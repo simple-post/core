@@ -41,6 +41,7 @@ export function DashboardStatusTabs({
   const failedCount = counts?.failed ?? 0;
   return (
     <PostStatusTabs
+      wrapOnMobile
       items={[
         {
           id: "drafts",

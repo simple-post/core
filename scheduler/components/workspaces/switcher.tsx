@@ -81,12 +81,10 @@ export function WorkspaceSwitcher() {
             size="sm"
             variant="ghost"
             aria-label={`Switch workspace: ${active?.name ?? DEFAULT_PERSONAL_WORKSPACE_NAME}`}
-            className="min-w-0 gap-1.5 px-1.5 sm:px-2">
+            className="h-11 max-w-full min-w-0 gap-1.5 px-1.5 lg:h-9 lg:px-2">
             <WorkspaceDot color={active?.color} />
-            <span className="max-w-14 truncate min-[375px]:max-w-24 sm:max-w-44">
-              {active?.name ?? DEFAULT_PERSONAL_WORKSPACE_NAME}
-            </span>
-            <ChevronDown className="size-3" />
+            <span className="truncate lg:max-w-44">{active?.name ?? DEFAULT_PERSONAL_WORKSPACE_NAME}</span>
+            <ChevronDown className="size-3 shrink-0" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-64">
@@ -192,7 +190,7 @@ function WorkspaceMenuRow({
   const accent = workspaceColorHex(color);
   return (
     <div role="group" aria-label={name} className="flex items-stretch gap-0.5">
-      <DropdownMenuItem onSelect={select} className="min-w-0 flex-1 cursor-pointer">
+      <DropdownMenuItem onSelect={select} className="min-h-10 min-w-0 flex-1 cursor-pointer lg:min-h-0">
         {logo && <img src={logo} alt="" className="size-4 shrink-0 rounded-sm object-cover" />}
         <span
           className="truncate rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground"

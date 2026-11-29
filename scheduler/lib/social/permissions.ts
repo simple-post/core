@@ -7,10 +7,11 @@ const permissions: Readonly<Record<string, readonly string[]>> = {
   youtube: ["https://www.googleapis.com/auth/youtube.force-ssl"],
 };
 
-export function enabledInboxScopes(platform: string): readonly string[] {
+export function enabledInboxScopes(platform: string, instagramUnified = false): readonly string[] {
   const configured = process.env.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
-  return platforms.has(platform) ? (permissions[platform] ?? []) : [];
+  if (!platforms.has(platform)) return [];
+  return platform === "instagram" && instagramUnified ? ["instagram_manage_comments"] : (permissions[platform] ?? []);
 }
 
 export function hasInboxScopes(scope: string | undefined | null, required: readonly string[]): boolean {

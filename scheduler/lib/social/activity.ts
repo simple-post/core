@@ -666,7 +666,10 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
           (account.socialActivitySync?.lastErrorCode === "authentication" ||
             !hasInboxScopes(
               account.scope,
-              enabledInboxScopes(mapPlatformName(account.platform)).filter((scope) => scope !== "like.read"),
+              enabledInboxScopes(
+                mapPlatformName(account.platform),
+                hasInboxScopes(account.scope, ["instagram_basic"]),
+              ).filter((scope) => scope !== "like.read"),
             ))
             ? `/api/connect/${account.platform}?inboxAccountId=${encodeURIComponent(account.id)}`
             : undefined,

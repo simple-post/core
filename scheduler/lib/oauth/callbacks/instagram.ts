@@ -44,7 +44,7 @@ type InstagramProfile = {
   profile_picture_url?: string;
 };
 
-async function fetchInstagramProfile(accessToken: string): Promise<InstagramProfile> {
+export async function fetchInstagramProfile(accessToken: string): Promise<InstagramProfile> {
   const url = new URL("https://graph.instagram.com/me");
   url.searchParams.set("fields", "id,user_id,username,name,profile_picture_url,account_type");
   const headers = { Authorization: `Bearer ${accessToken}` };
@@ -80,7 +80,7 @@ async function fetchInstagramProfile(accessToken: string): Promise<InstagramProf
   );
 }
 
-function profileIds(profile: InstagramProfile) {
+export function instagramProfileIds(profile: InstagramProfile) {
   return [profile.user_id, profile.id].filter((id): id is string => typeof id === "string" && /^\d+$/u.test(id));
 }
 
@@ -89,7 +89,7 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
     ctx.accessToken,
   );
   const profile = await fetchInstagramProfile(longLivedToken);
-  const grantedIds = profileIds(profile);
+  const grantedIds = instagramProfileIds(profile);
   let [platformAccountId] = grantedIds;
   if (!platformAccountId)
     throw new OAuthCallbackError("profile_fetch_failed", "Instagram did not return an account ID");
@@ -115,7 +115,7 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
       const previousProfile = await Promise.resolve()
         .then(() => fetchInstagramProfile(decryptConnectedAccountSecrets(stored).accessToken))
         .catch(() => null);
-      if (!previousProfile || !profileIds(previousProfile).some((id) => grantedIds.includes(id)))
+      if (!previousProfile || !instagramProfileIds(previousProfile).some((id) => grantedIds.includes(id)))
         throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
       previousIdentity = { platformAccountId: stored.platformAccountId, updatedAt: stored.updatedAt };
     }

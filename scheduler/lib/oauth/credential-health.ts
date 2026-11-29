@@ -9,6 +9,7 @@ import {
   acquireConnectedAccountCredentialLock,
   CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS,
 } from "@/lib/oauth/connected-account-lock";
+import { usesInstagramUnifiedLogin } from "@/lib/oauth/instagram-login";
 import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
 import {
@@ -213,6 +214,8 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
     }
     case "instagram":
     case "threads": {
+      if (platform === "instagram" && usesInstagramUnifiedLogin(metadata))
+        return { supported: false, ready: false, reason: "no refresh token is stored" };
       return account.accessToken
         ? { supported: true, ready: true }
         : { supported: true, ready: false, reason: "no access token is stored" };
@@ -385,7 +388,10 @@ export function getConnectedAccountCredentialStatus(
   }
 
   if (!account.expiresAt) {
-    if (isNonExpiringPlatform(platform)) {
+    if (
+      isNonExpiringPlatform(platform) ||
+      (platform === "instagram" && usesInstagramUnifiedLogin(account.tokenMetadata))
+    ) {
       return status(
         account,
         "non_expiring",
@@ -994,6 +1000,8 @@ function shouldRefreshAccount(
   options: { force?: boolean; minValidityMs: number; now: Date },
 ): boolean {
   if (account.credentialRefreshBlockedAt || hasStoredPermanentRefreshFailure(account)) return true;
+  if (account.platform.toLowerCase() === "instagram" && usesInstagramUnifiedLogin(account.tokenMetadata))
+    return isTokenExpired(account, options.now);
   if (options.force) {
     return true;
   }

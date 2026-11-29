@@ -17,8 +17,10 @@ import {
   exchangeCodeForBlueskyToken,
   handlePlatformCallback,
 } from "@/lib/oauth";
+import { exchangeInstagramUnifiedCode, handleInstagramUnifiedCallback } from "@/lib/oauth/callbacks/instagram-unified";
 import { getRefreshTokenExpiresAt } from "@/lib/oauth/credential-health";
 import { OAuthStateError } from "@/lib/oauth/state";
+import type { CallbackContext } from "@/lib/oauth/types";
 import { prisma } from "@/lib/prisma";
 import { enabledInboxScopes, hasInboxScopes } from "@/lib/social/permissions";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -149,6 +151,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.redirect(errorRedirect("invalid_state"));
     }
     if (stateData.inboxAccountId || pilotScopes?.inbox) await requireSocialInbox(userId);
+    const instagramUnified = platform === "instagram" && stateData.instagramUnified === true;
+    // The dialog resolves this signed target in the user's scoped accounts list.
+    if (platform === "instagram") instagramReconnectId = stateData.reconnectAccountId;
 
     let inboxIdentity: string | undefined;
     const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];
@@ -176,8 +181,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const redirectUri = `${baseURL}/api/connect/callback/${platform}`;
     let tokenMetadata: Prisma.InputJsonValue | null = null;
 
-    const tokenData =
-      platform === "bluesky"
+    const tokenData = instagramUnified
+      ? await exchangeInstagramUnifiedCode(code, redirectUri)
+      : platform === "bluesky"
         ? await (async () => {
             const exchange = await exchangeCodeForBlueskyToken(code, redirectUri, codeVerifier);
             tokenMetadata = {
@@ -199,7 +205,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       await failure("token_exchange_failed");
       return NextResponse.redirect(errorRedirect("token_exchange_failed"));
     }
-    if (inboxIdentity || pilotScopes) {
+    if (!instagramUnified && (inboxIdentity || pilotScopes)) {
       if (platform === "facebook") {
         const response = await fetch("https://graph.facebook.com/v25.0/me/permissions", {
           headers: { Authorization: `Bearer ${accessToken}` },
@@ -234,11 +240,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     tokenMetadata = mergeTokenMetadata(tokenMetadata, tokenData);
 
-    // The dialog looks up this signed target in the user's scoped accounts list.
-    if (platform === "instagram") instagramReconnectId = stateData.reconnectAccountId;
-
     // Dispatch to platform-specific handler
-    const response = await handlePlatformCallback({
+    const context: CallbackContext = {
       userId,
       platform,
       baseURL,
@@ -252,7 +255,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       inboxIdentity,
       workspaceId,
       reconnectAccountId: stateData.reconnectAccountId,
-    });
+    };
+    const response = instagramUnified
+      ? await handleInstagramUnifiedCallback(context, Boolean(inboxIdentity))
+      : await handlePlatformCallback(context);
 
     // A provider can return a selection screen or an error; neither is a completed connection.
     const location = response.headers.get("location");

@@ -222,3 +222,32 @@ describe("TikTok connection rollout", () => {
     });
   });
 });
+
+it("uses Unified Login for an ordinary Instagram reconnect once configured", async () => {
+  const env = process.env;
+  jest.replaceProperty(process, "env", {
+    ...env,
+    INSTAGRAM_UNIFIED_CLIENT_ID: "meta-app",
+    INSTAGRAM_UNIFIED_CLIENT_SECRET: "app-secret",
+    INSTAGRAM_UNIFIED_CONFIG_ID: "config-id",
+  });
+  try {
+    jest.mocked(hasFeature).mockResolvedValue(false);
+    jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "existing" } as never);
+    const response = await GET(
+      new NextRequest("https://app.simplepost.social/api/connect/instagram?reconnectAccountId=existing"),
+      { params: Promise.resolve({ platform: "instagram" }) },
+    );
+    expect(response.status).toBe(307);
+    const url = new URL(response.headers.get("location")!);
+    expect(url.origin).toBe("https://www.facebook.com");
+    expect(url.searchParams.get("config_id")).toBe("config-id");
+    expect(createOAuthState).toHaveBeenLastCalledWith("user-1", "instagram", undefined, undefined, undefined, {
+      workspaceId: undefined,
+      reconnectAccountId: "existing",
+      instagramUnified: true,
+    });
+  } finally {
+    jest.restoreAllMocks();
+  }
+});

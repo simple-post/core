@@ -53,6 +53,44 @@ describe("InstagramPublisher", () => {
     });
   });
 
+  it("publishes a Unified Login post with the system-user token on Facebook Graph", async () => {
+    const unified = new InstagramPublisher({
+      instagram: {
+        credentials: {
+          accessToken: "system-user-token",
+          businessAccountId: "professional-account",
+          graphApi: "unified",
+          expiresAt: Math.floor(Date.now() / 1000) + 60,
+        },
+      },
+    });
+    expect(mockedAxios.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        baseURL: "https://graph.facebook.com/v27.0",
+        headers: expect.objectContaining({ Authorization: "Bearer system-user-token" }),
+      }),
+    );
+    jest.spyOn(unified as unknown as { validateBeforeSend(): Promise<void> }, "validateBeforeSend").mockResolvedValue();
+    mockAxiosInstance.post
+      .mockResolvedValueOnce({ data: { id: "container" } })
+      .mockResolvedValueOnce({ data: { id: "published" } });
+    mockAxiosInstance.get
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/published/" } });
+    await expect(
+      unified.post({ text: "Photo", media: [{ type: "image", url: "https://example.invalid/photo.jpg" }] }),
+    ).resolves.toMatchObject({ error: PostErrorType.NO_ERROR, id: "published" });
+    expect(mockAxiosInstance.post).toHaveBeenNthCalledWith(
+      1,
+      "/professional-account/media",
+      expect.not.objectContaining({ access_token: expect.anything() }),
+    );
+    expect(mockAxiosInstance.post).toHaveBeenNthCalledWith(2, "/professional-account/media_publish", {
+      creation_id: "container",
+    });
+    expect(mockedAxios.get).not.toHaveBeenCalled();
+  });
+
   it("bounds the token refresh request before any publishing operation", async () => {
     const options: PostOptionsWithCredentials = {
       instagram: {

@@ -10,6 +10,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
 import { getPlatformOAuthConfig, createOAuthState, generatePkce, setPkceCookie } from "@/lib/oauth";
+import { instagramUnifiedAuthorizationUrl, instagramUnifiedConfig } from "@/lib/oauth/instagram-login";
 import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
 import { enabledInboxScopes } from "@/lib/social/permissions";
@@ -32,8 +33,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
 
+    const instagramUnified = platform === "instagram" ? instagramUnifiedConfig() : null;
     const config = getPlatformOAuthConfig(platform);
-    if (!config || !config.clientId) {
+    if (!config || (!config.clientId && !instagramUnified)) {
       throw new BadRequestError(serverMessage("Platform not supported or not configured"));
     }
 
@@ -62,10 +64,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       analyticsScope !== config.scope && hasFeature(session.user.id, "POST_ANALYTICS"),
       Boolean(inboxAccountId) || (inboxScopes.length > 0 && hasFeature(session.user.id, "SOCIAL_INBOX")),
     ]);
-    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
+    const requestedReconnectId =
+      request.nextUrl.searchParams.get("reconnectAccountId") || (instagramUnified ? inboxAccountId : null);
+    if (instagramUnified && inboxAccountId && requestedReconnectId !== inboxAccountId)
+      throw new BadRequestError("The connection to reconnect is unavailable.");
     let reconnectAccountId: string | undefined;
     if (requestedReconnectId) {
-      const authorized = Boolean(workspaceId || analytics || inbox);
+      const authorized = Boolean(instagramUnified || workspaceId || analytics || inbox);
       const features = authorized ? [] : await getUserFeatures(session.user.id);
       if (authorized || features.some((feature) => PILOT_CONNECTION_FEATURES.includes(feature))) {
         reconnectAccountId = requestedReconnectId;
@@ -96,8 +101,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       source,
       inboxAccountId ?? undefined,
       analytics || inbox ? { scope, analytics, inbox } : undefined,
-      { workspaceId: workspaceId ?? undefined, reconnectAccountId },
+      {
+        workspaceId: workspaceId ?? undefined,
+        reconnectAccountId,
+        ...(instagramUnified && { instagramUnified: true }),
+      },
     );
+
+    if (instagramUnified) {
+      authLogger.info({ platform, userId: session.user.id }, "OAuth connection started");
+      return NextResponse.redirect(instagramUnifiedAuthorizationUrl(instagramUnified, redirectUri, state));
+    }
 
     // Build authorization URL
     const authUrl = new URL(config.authUrl);

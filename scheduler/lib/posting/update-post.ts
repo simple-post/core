@@ -18,6 +18,7 @@ import type { PostingResultCallback } from "@/lib/posting";
 import { mergeAccountResults, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { isConfirmedUnattemptedScheduledPost } from "@/lib/posting/scheduled-preflight-failure";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
 import { prisma } from "@/lib/prisma";
@@ -128,7 +129,7 @@ export async function executePostUpdate(
         currentPost.accountResults?.[accountId]?.error ?? "",
       ),
     );
-    if (!checkpoints && !safelyUnattempted)
+    if (!checkpoints && !safelyUnattempted && !(await isConfirmedUnattemptedScheduledPost(currentPost)))
       throw new BadRequestError(
         serverMessage(
           "This post has no durable publishing record. Check its platform results, then explicitly duplicate only the content that still needs publishing.",

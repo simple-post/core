@@ -116,7 +116,7 @@ it("exports the actual registered schemas for every entitlement profile without 
     }));
   for (const profile of profiles) {
     expect(profile.tools).toHaveLength(
-      12 + (profile.profile.startsWith("extensions") ? 11 : 0) + (profile.profile.includes("analytics") ? 4 : 0),
+      12 + (profile.profile.startsWith("extensions") ? 11 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
     );
     const validation = profile.tools.find((tool) => tool.name === "validate_post")!;
     if (profile.profile.includes("fitting")) expect(validation.inputSchema).toHaveProperty("properties.imageFit");

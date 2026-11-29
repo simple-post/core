@@ -3,13 +3,31 @@
 import { AuthorizePage } from "@/components/authorize-page";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-export function OAuthConsent({ allowReadOnly }: { allowReadOnly: boolean }) {
+export function OAuthConsent({
+  allowReadOnly,
+  workspaceRead,
+  workspaceWrite,
+}: {
+  allowReadOnly: boolean;
+  workspaceRead?: boolean;
+  workspaceWrite?: boolean;
+}) {
   const { copy } = useUiCopy();
   return (
     <AuthorizePage
       config={{
         title: copy("Connect SimplePost"),
         allowReadOnly,
+        additionalPermissions: (readOnly) => [
+          ...(workspaceRead ? [copy("Read team workspace posts, members, files, analytics, and Inbox activity")] : []),
+          ...(!readOnly && workspaceWrite
+            ? [
+                copy(
+                  "Manage team posts, approvals, members, settings, files, and account connections within your workspace role",
+                ),
+              ]
+            : []),
+        ],
         description: allowReadOnly
           ? copy("Choose how much access Muse gets to your SimplePost account.")
           : copy(

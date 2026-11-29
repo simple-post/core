@@ -16,6 +16,7 @@ jest.mock("@/lib/mcp/server", () => ({
 }));
 jest.mock("@/lib/mcp/config", () => ({
   DEFAULT_MCP_SCOPE: "posts:read",
+  hasMcpScope: () => false,
   getAppBaseUrl: () => "https://app.simplepost.social",
   getMcpResourceUrl: () => "https://app.simplepost.social/mcp",
 }));

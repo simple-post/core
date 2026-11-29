@@ -1,11 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { oauthError } from "@/lib/i18n/oauth-display";
-import { serverMessage } from "@/lib/i18n/server";
-
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
+import { oauthError } from "@/lib/i18n/oauth-display";
+import { serverMessage } from "@/lib/i18n/server";
 import {
   applyMcpAccessMode,
   canUpgradeLegacyMcpClientScope,
@@ -95,7 +94,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const scopeResult = validateMcpScope(typeof scope === "string" ? scope : client.scope);
+    // Workspace grants must appear in the authorization request so the consent screen can show them.
+    const defaultClientScope = client.scope
+      ?.split(/\s+/)
+      .filter((entry) => entry !== "workspaces:read" && entry !== "workspaces:write")
+      .join(" ");
+    if (typeof scope !== "string" && client.scope?.trim() && !defaultClientScope?.trim())
+      return oauthError(req, "invalid_scope", serverMessage("Requested scopes exceed registered client scopes"), {
+        status: 400,
+      });
+    const scopeResult = validateMcpScope(typeof scope === "string" ? scope : defaultClientScope);
     if (!scopeResult.ok) {
       await recordFunnelEvent(measurementUserId, "assistant_authorization_failed", {
         properties: { reason: "invalid_request" },

@@ -2,10 +2,14 @@ import { env } from "@/lib/env";
 
 export const OIDC_SCOPES = ["openid", "email"] as const;
 export const MCP_SCOPES = ["accounts:read", "posts:read", "posts:validate", "posts:write"] as const;
-export const MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
-export const DEFAULT_MCP_SCOPE = MCP_AUTHORIZATION_SCOPES.join(" ");
+// Keep legacy and omitted grants personal. A client must explicitly request workspace access.
+export const WORKSPACE_MCP_SCOPES = ["workspaces:read", "workspaces:write"] as const;
+const ALL_MCP_SCOPES = [...MCP_SCOPES, ...WORKSPACE_MCP_SCOPES] as const;
+const DEFAULT_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
+export const MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...ALL_MCP_SCOPES] as const;
+export const DEFAULT_MCP_SCOPE = DEFAULT_AUTHORIZATION_SCOPES.join(" ");
 
-export type McpScope = (typeof MCP_SCOPES)[number];
+export type McpScope = (typeof ALL_MCP_SCOPES)[number];
 export type McpAuthorizationScope = (typeof MCP_AUTHORIZATION_SCOPES)[number];
 export type McpAccessMode = "read_only" | "read_write";
 
@@ -15,7 +19,8 @@ export function applyMcpAccessMode(scope: string, mode: McpAccessMode): string |
   // MCP validation/preview can import media even without imageFit, so they are
   // mixed read/write tools and are excluded from a genuinely read-only grant.
   const scopes = parseMcpAuthorizationScopes(scope).filter(
-    (item) => mode !== "read_only" || (item !== "posts:write" && item !== "posts:validate"),
+    (item) =>
+      mode !== "read_only" || (item !== "posts:write" && item !== "posts:validate" && item !== "workspaces:write"),
   );
   // An empty persisted scope is interpreted as a legacy full grant. Never emit one.
   return scopes.length > 0 ? scopes.join(" ") : null;
@@ -52,11 +57,11 @@ export function parseMcpScopes(scope?: string | null): McpScope[] {
     .map((item) => item.trim())
     .filter(Boolean);
 
-  return requested.filter((item): item is McpScope => MCP_SCOPES.includes(item as McpScope));
+  return requested.filter((item): item is McpScope => ALL_MCP_SCOPES.includes(item as McpScope));
 }
 
 export function parseMcpAuthorizationScopes(scope?: string | null): McpAuthorizationScope[] {
-  if (!scope?.trim()) return [...MCP_AUTHORIZATION_SCOPES];
+  if (!scope?.trim()) return [...DEFAULT_AUTHORIZATION_SCOPES];
 
   const requested = scope
     .split(/\s+/)

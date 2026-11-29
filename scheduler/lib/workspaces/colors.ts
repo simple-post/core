@@ -22,8 +22,10 @@ export const workspacePalette = {
 export const workspaceColors = Object.keys(workspacePalette) as (keyof typeof workspacePalette)[];
 export type WorkspaceColor = keyof typeof workspacePalette | `#${string}`;
 
+export const customWorkspaceColorPattern = /^#[0-9a-f]{6}$/i;
+
 export function isCustomWorkspaceColor(color: string): color is `#${string}` {
-  return /^#[0-9a-f]{6}$/i.test(color);
+  return customWorkspaceColorPattern.test(color);
 }
 
 export function workspaceColorHex(color?: string) {

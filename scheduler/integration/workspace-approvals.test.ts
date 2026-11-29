@@ -3,6 +3,7 @@ import { uploadFromBuffer, deleteFromStorage, generateFileKey } from "@simple-po
 import sharp from "sharp";
 
 import { PostsModel } from "@/lib/db";
+import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/analytics";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
@@ -428,6 +429,51 @@ it("retains analytics for old team deliveries under the publishing connection", 
   expect(personal.posts).toMatchObject([{ postId: delivery.id, teamPostId: postId, teamWorkspaceId: wid }]);
   const team = await listPostAnalytics(admin.id, { period: "last_7d", workspaceId: wid });
   expect(team.posts).toEqual([]);
+});
+
+it("isolates per-post and account MCP analytics between team and Personal", async () => {
+  const { id: postId } = await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "POST_ANALYTICS" } });
+  await send(editor, { action: "submit", postId, revision: 1 });
+  const workspace = await readWorkspace(admin, wid, { postId, page: 1, limit: 1 });
+  expect(workspace.pagination).toMatchObject({ total: 1, limit: 1 });
+  const reviewId = workspace.posts[0].currentReviewId;
+  const account = await prisma.connectedAccount.create({
+    data: {
+      userId: admin.id,
+      workspaceId: wid,
+      platform: "instagram",
+      platformAccountId: "team-instagram",
+      accessToken: "fixture",
+    },
+  });
+  const personalAccount = await prisma.connectedAccount.create({
+    data: { userId: admin.id, platform: "instagram", platformAccountId: "personal-instagram", accessToken: "fixture" },
+  });
+  const delivery = await prisma.post.create({
+    data: {
+      workspaceReviewId: reviewId,
+      userId: admin.id,
+      message: "Team delivery",
+      status: "published",
+      publishedAt: new Date(),
+      accounts: { connect: { id: account.id } },
+      accountResults: {
+        [account.id]: { accountId: account.id, platform: "instagram", postId: "team-native-post", success: true },
+      },
+    },
+  });
+
+  const access = { teamWorkspacesEnabled: true, scope: "workspaces:read posts:read accounts:read" };
+  const scoped = { workspaceId: wid, refresh: "none" as const };
+  const teamPost = await getPostAnalyticsTool(admin.id, { ...scoped, postIds: [delivery.id] }, access);
+  expect(teamPost.result.posts).toMatchObject([{ postId: delivery.id, accounts: [{ accountId: account.id }] }]);
+  const personalPost = await getPostAnalyticsTool(admin.id, { postIds: [delivery.id], refresh: "none" });
+  expect(personalPost.result).toMatchObject({ posts: [], notFound: [delivery.id] });
+  const teamAccounts = await getAccountAnalyticsTool(admin.id, scoped, access);
+  expect(teamAccounts.result.accounts.map(({ accountId }) => accountId)).toEqual([account.id]);
+  const personalAccounts = await getAccountAnalyticsTool(admin.id, { refresh: "none" });
+  expect(personalAccounts.result.accounts.map(({ accountId }) => accountId)).toEqual([personalAccount.id]);
 });
 
 it("keeps destinationless legacy drafts and reviews, with no way to publish them", async () => {

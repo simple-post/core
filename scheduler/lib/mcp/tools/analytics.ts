@@ -18,6 +18,7 @@ import {
 } from "@/lib/post-analytics/query";
 import {
   AccountAnalyticsOverviewSchema,
+  analyticsRefreshRequestSchema,
   AnalyticsModeSchema,
   AnalyticsPeriodSchema,
   AnalyticsSummarySchema,
@@ -30,7 +31,11 @@ import {
   refreshAnalyticsForUser,
 } from "@/lib/post-analytics/service";
 
+import { hasMcpScope } from "../config";
 import { platformLabel } from "../format";
+import { mcpReconnectUrl, mcpWorkspaceId, resolveMcpWorkspace } from "../workspace-scope";
+
+import type { McpToolAuthContext } from "../server";
 
 /* ------------------------------------------------------------------------ */
 /* Schemas                                                                   */
@@ -44,6 +49,7 @@ const RefreshSchema = z
   );
 
 const filterShape = {
+  workspaceId: mcpWorkspaceId,
   period: AnalyticsPeriodSchema.default("last_30d"),
   from: z
     .string()
@@ -60,11 +66,14 @@ const filterShape = {
 };
 
 export const getPostAnalyticsSchema = z.object({
+  workspaceId: mcpWorkspaceId,
   postIds: z
     .array(z.string())
     .min(1)
     .max(20)
-    .describe("Exact SimplePost post IDs (from inspect_posts or list_post_analytics)."),
+    .describe(
+      "Exact SimplePost delivery IDs from list_post_analytics or workspace review history. For personal posts, inspect_posts also returns these IDs.",
+    ),
   refresh: RefreshSchema,
 });
 
@@ -78,7 +87,7 @@ export const getAnalyticsSummarySchema = z.object({
   ...filterShape,
   compare: z.boolean().default(true).describe("Include the previous period of equal length and percentage changes."),
   granularity: z.enum(ANALYTICS_GRANULARITIES).optional().describe("Timeline bucket size (auto by default)."),
-  topLimit: z.number().int().min(0).max(25).default(5).describe("How many top posts to include."),
+  topLimit: z.number().int().min(0).max(50).default(5).describe("How many top posts to include."),
   topSortBy: z.enum(SORTABLE_METRICS).default("engagements").describe("Metric used to rank top posts."),
   refresh: RefreshSchema,
 });
@@ -95,7 +104,7 @@ export const listPostAnalyticsSchema = z.object({
     .default("engagements")
     .describe("Ranking metric: views, likes, comments, shares, engagements, engagementRate, publishedAt, …"),
   order: z.enum(["desc", "asc"]).default("desc").describe("desc = best first; asc = weakest first."),
-  limit: z.number().int().min(1).max(50).default(10),
+  limit: z.number().int().min(1).max(100).default(10),
   page: z.number().int().min(1).default(1),
   refresh: RefreshSchema,
 });
@@ -108,12 +117,14 @@ export const listPostAnalyticsOutputSchema = z.object({
   pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number() }),
 });
 
-export const getAccountAnalyticsSchema = z.object({ refresh: RefreshSchema });
+export const getAccountAnalyticsSchema = z.object({ workspaceId: mcpWorkspaceId, refresh: RefreshSchema });
 
 export const getAccountAnalyticsOutputSchema = z.object({
   kind: z.literal("account_analytics"),
   accounts: z.array(AccountAnalyticsOverviewSchema),
 });
+
+export const refreshAnalyticsSchema = analyticsRefreshRequestSchema.extend({ workspaceId: mcpWorkspaceId });
 
 /* ------------------------------------------------------------------------ */
 /* Text formatting (model-facing)                                            */
@@ -286,27 +297,50 @@ function formatAccounts(accounts: AccountAnalyticsOverview[]): string {
 
 type RefreshMode = z.infer<typeof RefreshSchema>;
 
-async function shouldRefresh(userId: string, refresh: RefreshMode, readOnly?: boolean): Promise<boolean> {
-  return refresh !== "none" && !readOnly && (await canRefreshAnalytics(userId));
+async function analyticsScope(context: McpToolAuthContext, id?: string, write = false) {
+  await requirePostAnalytics(context.userId);
+  return resolveMcpWorkspace(context, id, write);
+}
+
+type AnalyticsScope = Awaited<ReturnType<typeof analyticsScope>>;
+
+async function shouldRefresh(context: McpToolAuthContext, scope: AnalyticsScope, refresh: RefreshMode) {
+  if (context.readOnly || refresh === "none" || !scope.canManage) return false;
+  if (scope.workspaceId && !hasMcpScope(context.scope, "workspaces:write")) return false;
+  return canRefreshAnalytics(scope.userId);
+}
+
+function reconnectUrl(scope: AnalyticsScope, account: { accountId: string; reconnectRecommended: boolean }) {
+  return scope.canManage && account.reconnectRecommended
+    ? mcpReconnectUrl(account.accountId, "/analytics", scope.workspaceId)
+    : undefined;
 }
 
 export async function getPostAnalyticsTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof getPostAnalyticsSchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId } = scope;
   const postIds = [...new Set(input.postIds)];
-  await ((await shouldRefresh(userId, input.refresh, options.readOnly))
+  await ((await shouldRefresh(context, scope, input.refresh))
     ? refreshAnalyticsForUser(userId, {
+        workspaceId,
         postIds,
         force: input.refresh === "force",
         budgetMs: 20_000,
         accounts: false,
       })
-    : ensureAnalyticsRowsForUser(userId, { postIds }));
-  const views = await Promise.all(postIds.map((postId) => getPostAnalyticsView(userId, postId)));
-  const posts = views.filter((view): view is PostAnalyticsView => view !== null);
+    : ensureAnalyticsRowsForUser(userId, { workspaceId, postIds }));
+  const views = await Promise.all(postIds.map((postId) => getPostAnalyticsView(userId, postId, workspaceId)));
+  const posts = views
+    .filter((view): view is PostAnalyticsView => view !== null)
+    .map((view) => ({
+      ...view,
+      accounts: view.accounts.map((account) => ({ ...account, reconnectUrl: reconnectUrl(scope, account) })),
+    }));
   const result = {
     kind: "post_analytics" as const,
     posts,
@@ -332,41 +366,51 @@ function sinceFor(input: {
 }
 
 export async function getAnalyticsSummaryTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof getAnalyticsSummarySchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId } = scope;
   const since = sinceFor(input);
-  await ((await shouldRefresh(userId, input.refresh, options.readOnly))
+  await ((await shouldRefresh(context, scope, input.refresh))
     ? refreshAnalyticsForUser(userId, {
+        workspaceId,
         since,
         force: input.refresh === "force",
         budgetMs: 20_000,
         platforms: input.platforms,
       })
-    : ensureAnalyticsRowsForUser(userId, { since }));
-  const summary = await getAnalyticsSummary(userId, { ...input, accountIds: input.accountIds });
+    : ensureAnalyticsRowsForUser(userId, { workspaceId, since }));
+  const data = await getAnalyticsSummary(userId, { ...input, workspaceId });
+  const summary = {
+    ...data,
+    notices: data.notices.map((notice) => ({ ...notice, reconnectUrl: reconnectUrl(scope, notice) })),
+  };
   return { result: { kind: "analytics_summary" as const, summary }, text: formatSummary(summary) };
 }
 
 export async function listPostAnalyticsTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof listPostAnalyticsSchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId } = scope;
   const since = sinceFor(input);
-  await ((await shouldRefresh(userId, input.refresh, options.readOnly))
+  await ((await shouldRefresh(context, scope, input.refresh))
     ? refreshAnalyticsForUser(userId, {
+        workspaceId,
         since,
         force: input.refresh === "force",
         budgetMs: 20_000,
         accounts: false,
         platforms: input.platforms,
       })
-    : ensureAnalyticsRowsForUser(userId, { since }));
-  const list = await listPostAnalytics(userId, input);
+    : ensureAnalyticsRowsForUser(userId, { workspaceId, since }));
+  const list = await listPostAnalytics(userId, { ...input, workspaceId });
   const offset = (list.pagination.page - 1) * list.pagination.limit;
   const text =
     list.posts.length === 0
@@ -379,14 +423,33 @@ export async function listPostAnalyticsTool(
 }
 
 export async function getAccountAnalyticsTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof getAccountAnalyticsSchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
-  if (await shouldRefresh(userId, input.refresh, options.readOnly)) {
-    await refreshAccountAnalytics({ userId, force: input.refresh === "force", reason: "manual" });
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId } = scope;
+  if (await shouldRefresh(context, scope, input.refresh)) {
+    await refreshAccountAnalytics({ userId, workspaceId, force: input.refresh === "force", reason: "manual" });
   }
-  const accounts = await getAccountsAnalytics(userId);
+  const data = await getAccountsAnalytics(userId, workspaceId);
+  const accounts = data.map((account) => ({
+    ...account,
+    reconnectUrl: reconnectUrl(scope, account),
+  }));
   return { result: { kind: "account_analytics" as const, accounts }, text: formatAccounts(accounts) };
 }
+
+export async function refreshAnalyticsTool(context: McpToolAuthContext, input: z.infer<typeof refreshAnalyticsSchema>) {
+  const { userId, workspaceId } = await analyticsScope(context, input.workspaceId, true);
+  return refreshAnalyticsForUser(userId, {
+    workspaceId,
+    since: input.postIds ? undefined : sinceFor({ ...input, period: input.period ?? "last_90d" }),
+    postIds: input.postIds,
+    force: input.force,
+    platforms: input.platforms,
+  });
+}
+
+export { AnalyticsRefreshResponseSchema as refreshAnalyticsOutputSchema } from "@/lib/post-analytics/schemas";

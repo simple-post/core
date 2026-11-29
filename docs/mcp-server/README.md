@@ -20,9 +20,33 @@ Run the [Scheduler app](../scheduler-app/README.md). Use your deployment's `/mcp
 
 Tool registrations live in [`scheduler/lib/mcp/server.ts`](../../scheduler/lib/mcp/server.ts); implementations live in [`scheduler/lib/mcp/tools`](../../scheduler/lib/mcp/tools/). Widgets use MCP Apps with text/structured fallbacks. Build widgets with `yarn workspace @simple-post/scheduler build:mcp-widgets` from the repository root, or use the Scheduler's `dev`/`build` commands which include this step.
 
-## Analytics tools
+## Analytics and Social Inbox
 
-`get_analytics_summary`, `list_post_analytics`, `get_post_analytics` and `get_account_analytics` answer performance questions (periods, comparisons, rankings, single posts, followers). Their behavior and the metric model are described in [post analytics](../post-analytics/README.md).
+These tools require the corresponding SimplePost feature grant. Omit `workspaceId` for Personal or pass a team workspace ID from `list_workspaces`. Existing personal-only sessions keep their existing access.
+
+| Tool | What it returns or does |
+| --- | --- |
+| `get_analytics_summary` | Dashboard totals, comparisons, chart data, account and platform breakdowns, follower history, and best posting time slots. Supports dashboard periods, custom dates, timezone, and platform/account filters. |
+| `list_post_analytics` | The sortable, paginated published post list. |
+| `get_post_analytics` | Combined and per-account metrics, native metrics, and snapshot history for delivery IDs from the analytics list or team review history. |
+| `get_account_analytics` | Latest account metrics, metric coverage, and reauthorization guidance. |
+| `refresh_analytics` | Bounded refresh for selected posts, platforms, or a period. The result reports refreshed, failed, and skipped counts. |
+| `list_inbox_items` | Paginated comments, replies, and quotes with source previews, current reply and like status, and account sync state. |
+| `refresh_inbox` | Bounded provider sync. Check `hasMore` and provider status before retrying. |
+| `reply_to_inbox_item`, `like_inbox_item` | Act as the receiving account. Check the item's capabilities and preserve the idempotency key on reply retries. |
+
+Analytics reads and Inbox reads use the ordinary read scopes. Explicit refresh and Inbox actions require `posts:write`. A team workspace refresh or Inbox action also requires `workspaces:write` and workspace ownership. Metrics and interaction types depend on provider support and the account's connected permissions. Provider authorization still happens in a browser using the returned links. See [post analytics](../post-analytics/README.md) for the metric model.
+
+## Team workspace tools
+
+For team access, an OAuth client must register and explicitly request `workspaces:read` or `workspaces:write` as appropriate, alongside the usual posting scopes. Reauthorize the client to grant access. Legacy and omitted scopes do not grant team access. The server checks the Team Workspaces feature and applies the same membership, administrator, and approver permissions as the web UI.
+
+- Use `list_workspaces` to find Personal, team workspace IDs, and pending invitations. Send the exact `workspaceId` on each team call, so parallel or unrelated calls cannot change the target.
+- Use `get_team_workspace` for settings, members, files, workflow states, posts, reviews, discussion, and deliveries. Use the current IDs and revision when changing a post.
+- Use `update_workspace_post` for creating and editing drafts, moving states, submitting for review, voting to approve or request changes, commenting, and scheduling or canceling a delivery. Review approval and scheduling are separate actions. The workspace owner schedules approved posts using the workspace's own connected accounts.
+- Use `manage_workspaces` to create or join a workspace or change the Personal Workspace name, color, and logo. Use `manage_team_workspace` for team identity, current workflow, member roles, invitations, and file removal. Read the workspace again when a revision or workflow version is stale.
+- Use `get_workspace_connections` for connected accounts and connection links. Owners can disconnect with `disconnect_workspace_account`. Connect and reconnect are completed through the provider's authorization flow.
+- Use `upload_workspace_file` to add a registered attachment or media URL to the private library. `read_workspace_file` returns file details and supports reading the bytes in chunks.
 
 ## Contract checks
 

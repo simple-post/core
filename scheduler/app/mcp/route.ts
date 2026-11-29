@@ -17,7 +17,7 @@ import { hasFeature } from "@/lib/features";
 import { localeFromRequestHeaders, type Locale } from "@/lib/i18n/locales";
 import { createServerCopy, displayError } from "@/lib/i18n/server";
 import { createLogger, serializeError } from "@/lib/logger";
-import { DEFAULT_MCP_SCOPE, getAppBaseUrl, getMcpResourceUrl } from "@/lib/mcp/config";
+import { DEFAULT_MCP_SCOPE, getAppBaseUrl, getMcpResourceUrl, hasMcpScope } from "@/lib/mcp/config";
 import { EXTENSION_INSTRUCTIONS } from "@/lib/mcp/extensions/instructions";
 import { mcpRequestLocale, withMcpLocale } from "@/lib/mcp/locale";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
@@ -26,6 +26,7 @@ import {
   registerTools,
   SERVER_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
+  WORKSPACE_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
   THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
@@ -79,6 +80,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
+    workspaceActor: session.user,
     scope: session.session.scope,
     clientId: session.session.clientId,
   };
@@ -134,11 +136,19 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 }
 
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
-  const [imageFittingEnabled, pluginExtensionsEnabled, postAnalyticsEnabled, socialInboxEnabled] = await Promise.all([
+  const [
+    imageFittingEnabled,
+    pluginExtensionsEnabled,
+    postAnalyticsEnabled,
+    socialInboxEnabled,
+    teamWorkspacesEnabled,
+  ] = await Promise.all([
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
     hasFeature(authContext.userId, Feature.SOCIAL_INBOX),
+    (hasMcpScope(authContext.scope, "workspaces:read") || hasMcpScope(authContext.scope, "workspaces:write")) &&
+      hasFeature(authContext.userId, Feature.TEAM_WORKSPACES),
   ]);
   authContext = {
     ...authContext,
@@ -146,6 +156,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
+    teamWorkspacesEnabled,
   };
   const copy = createServerCopy(locale);
   const server = new McpServer(
@@ -161,6 +172,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
+        (teamWorkspacesEnabled ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS) : "") +
         (socialInboxEnabled
           ? "\n\n" +
             copy(

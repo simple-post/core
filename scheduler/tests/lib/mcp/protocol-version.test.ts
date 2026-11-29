@@ -6,6 +6,11 @@ import { POST } from "@/app/mcp/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { authenticateMcpToken } from "@/lib/mcp/oauth";
+import { getAccountsAnalytics } from "@/lib/post-analytics/query";
+import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
+import { prisma } from "@/lib/prisma";
+import { getSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/activity";
+import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 
 const TOOL_NAMES = [
   "list_accounts",
@@ -17,6 +22,7 @@ const TOOL_NAMES = [
   "create_post",
   "inspect_posts",
   "get_schedule",
+  "refresh_analytics",
   "get_analytics_summary",
   "list_post_analytics",
   "get_post_analytics",
@@ -42,7 +48,19 @@ jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
     callback: (...args: unknown[]) => unknown,
   ) => server.registerTool(name, config, callback),
 }));
-jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
+jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
+jest.mock("@/lib/post-analytics/query", () => ({
+  ...jest.requireActual("@/lib/post-analytics/query"),
+  getAccountsAnalytics: jest.fn(),
+}));
+jest.mock("@/lib/post-analytics/service", () => ({ refreshAnalyticsForUser: jest.fn() }));
+jest.mock("@/lib/prisma", () => ({ prisma: { teamMember: { findUnique: jest.fn() } } }));
+jest.mock("@/lib/social/activity", () => ({
+  getSocialInbox: jest.fn(),
+  sendSocialLike: jest.fn(),
+  sendSocialReply: jest.fn(),
+}));
+jest.mock("@/lib/workspaces/commands", () => ({ applyWorkspaceCommand: jest.fn() }));
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/mcp/oauth", () => ({ isMcpToken: () => true, authenticateMcpToken: jest.fn() }));
 jest.mock("@/lib/mcp/review-logging", () => ({ shouldLogReviewMcpExchange: () => false }));
@@ -64,7 +82,7 @@ beforeEach(() => {
   } as never);
 });
 
-function modernRequest(method: string): NextRequest {
+function modernRequest(method: string, params: Record<string, unknown> = {}): NextRequest {
   return new NextRequest("https://app.simplepost.social/mcp", {
     method: "POST",
     headers: {
@@ -72,6 +90,7 @@ function modernRequest(method: string): NextRequest {
       authorization: "Bearer test-secret",
       "content-type": "application/json",
       "mcp-method": method,
+      ...(typeof params.name === "string" && { "mcp-name": params.name }),
       "mcp-protocol-version": "2026-07-28",
     },
     body: JSON.stringify({
@@ -79,6 +98,7 @@ function modernRequest(method: string): NextRequest {
       id: 1,
       method,
       params: {
+        ...params,
         _meta: {
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
           "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
@@ -209,3 +229,143 @@ it.each([modernRequest, legacyRequest])(
     );
   },
 );
+
+const actor = { id: "signed-in-user", name: "Editor", email: "editor@example.com", emailVerified: true };
+const workspaces = [
+  "list_workspaces",
+  "get_team_workspace",
+  "get_workspace_connections",
+  "read_workspace_file",
+  "manage_workspaces",
+  "manage_team_workspace",
+  "update_workspace_post",
+  "upload_workspace_file",
+  "disconnect_workspace_account",
+];
+const workspaceReadTools = workspaces.slice(0, 4);
+const personalScopes = "accounts:read posts:read posts:validate posts:write";
+
+function enableWorkspaceTools(granted: string, entitled = true, user = actor) {
+  jest.mocked(authenticateMcpToken).mockResolvedValue({
+    user,
+    session: { scope: granted, clientId: "workspace-client" },
+  } as never);
+  jest
+    .mocked(hasFeature)
+    .mockImplementation(
+      async (_id, feature) =>
+        feature === Feature.POST_ANALYTICS ||
+        feature === Feature.SOCIAL_INBOX ||
+        (entitled && feature === Feature.TEAM_WORKSPACES),
+    );
+}
+
+async function callTool(name: string, args: Record<string, unknown>) {
+  const response = await POST(modernRequest("tools/call", { name, arguments: args }));
+  const payload = await response.json();
+  expect(payload).toHaveProperty("result");
+  return payload.result;
+}
+
+it.each([
+  { grants: personalScopes, entitled: true, expected: [] },
+  { grants: `${personalScopes} workspaces:read workspaces:write`, entitled: false, expected: [] },
+  { grants: `${personalScopes} workspaces:read`, entitled: true, expected: workspaceReadTools },
+  { grants: `${personalScopes} workspaces:read workspaces:write`, entitled: true, expected: workspaces },
+])("discovers the permitted workspace tools ($grants, feature=$entitled)", async ({ grants, entitled, expected }) => {
+  enableWorkspaceTools(grants, entitled);
+  const response = await POST(modernRequest("tools/list"));
+  const payload = await response.json();
+  expect(payload).toHaveProperty("result");
+  const { result } = payload;
+  expect(
+    result.tools
+      .map(({ name }: { name: string }) => name)
+      .filter((name: string) => workspaces.includes(name))
+      .sort(),
+  ).toEqual([...expected].sort());
+  for (const tool of result.tools.filter(({ name }: { name: string }) => workspaces.includes(name))) {
+    expect(tool.inputSchema).toMatchObject({ type: "object" });
+    expect(tool.annotations.readOnlyHint).toBe(workspaceReadTools.includes(tool.name));
+  }
+});
+
+it("keeps legacy personal analytics calls personal and rejects an explicit team ID without its OAuth grant", async () => {
+  enableWorkspaceTools(personalScopes);
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+  const personal = await callTool("get_account_analytics", { refresh: "none" });
+  expect(personal.structuredContent).toMatchObject({ accounts: [] });
+  expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null);
+
+  const team = await callTool("get_account_analytics", { workspaceId: "team-a" });
+  expect(team).toMatchObject({ isError: true });
+  expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
+  expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
+});
+
+it("reads only the selected workspace's analytics and inbox, and denies non-members and viewer writes", async () => {
+  enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+  const viewer = { role: "Viewer", workspace: { creatorId: "owner" } } as never;
+  jest
+    .mocked(prisma.teamMember.findUnique)
+    .mockResolvedValue(viewer)
+    .mockResolvedValueOnce(viewer)
+    .mockResolvedValueOnce(viewer)
+    .mockResolvedValueOnce(null);
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+  jest.mocked(getSocialInbox).mockResolvedValue({ accounts: [], items: [], nextCursor: undefined });
+  expect(await callTool("get_account_analytics", { workspaceId: "team-a", refresh: "force" })).toMatchObject({
+    structuredContent: { accounts: [] },
+  });
+  expect(getAccountsAnalytics).toHaveBeenCalledWith("owner", "team-a");
+  expect(
+    await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
+  ).toMatchObject({ structuredContent: { canManage: false } });
+  expect(getSocialInbox).toHaveBeenCalledWith("owner", {
+    workspaceId: "team-a",
+    platforms: ["instagram"],
+    needsReply: true,
+  });
+  expect(await callTool("list_inbox_items", { workspaceId: "team-b" })).toMatchObject({ isError: true });
+  expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({ isError: true });
+  expect(await callTool("refresh_analytics", { workspaceId: "team-a" })).toMatchObject({ isError: true });
+  expect(getSocialInbox).toHaveBeenCalledTimes(1);
+  expect(sendSocialLike).not.toHaveBeenCalled();
+  expect(refreshAnalyticsForUser).not.toHaveBeenCalled();
+});
+
+it("uses the authenticated actor for approvals and the scoped owner for Inbox and analytics writes", async () => {
+  enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+  jest.mocked(prisma.teamMember.findUnique).mockResolvedValue({
+    role: "Admin",
+    workspace: { creatorId: actor.id },
+  } as never);
+  jest.mocked(applyWorkspaceCommand).mockResolvedValue({ id: "post" });
+  const command = { action: "decide", outcome: "approved", postId: "post", reviewId: "review", body: "" };
+  expect(await callTool("update_workspace_post", { workspaceId: "team-a", command })).toMatchObject({
+    structuredContent: { id: "post" },
+  });
+  expect(applyWorkspaceCommand).toHaveBeenCalledWith(actor, "team-a", command);
+
+  jest.mocked(sendSocialReply).mockResolvedValue({ status: "sent", replyId: "reply" } as never);
+  jest.mocked(sendSocialLike).mockResolvedValue({ liked: true, status: "sent" });
+  const reply = { itemId: "item", body: "Thanks!", idempotencyKey: "reply-key-123", workspaceId: "team-a" };
+  expect(await callTool("reply_to_inbox_item", reply)).toMatchObject({ structuredContent: { status: "sent" } });
+  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, reply);
+  expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({
+    structuredContent: { liked: true },
+  });
+  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a");
+
+  jest.mocked(refreshAnalyticsForUser).mockResolvedValue({
+    posts: { refreshed: 0, succeeded: 0, failed: 0, skipped: 0 },
+    accounts: 0,
+  });
+  expect(await callTool("refresh_analytics", { workspaceId: "team-a", postIds: ["p"] })).toMatchObject({
+    structuredContent: { accounts: 0 },
+  });
+  expect(refreshAnalyticsForUser).toHaveBeenCalledWith(
+    actor.id,
+    expect.objectContaining({ workspaceId: "team-a", postIds: ["p"] }),
+  );
+});

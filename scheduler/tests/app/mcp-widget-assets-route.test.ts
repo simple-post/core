@@ -5,13 +5,11 @@ it.each(["schedule", "post-preview", "workspace", "post-editor"] as const)(
   "recovers a missing %s hash during rolling deployment",
   async (name) => {
     const asset = `${name}-OLDHASH1.js`;
-    const response = await GET(new Request(`https://app.simplepost.social/mcp-widgets/${asset}`), {
+    const response = await GET(new Request(`https://localhost:3000/mcp-widgets/${asset}`), {
       params: Promise.resolve({ asset }),
     });
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe(
-      `https://app.simplepost.social/mcp-widgets/${WIDGET_ASSETS[name].script}`,
-    );
+    expect(response.headers.get("location")).toBe(`/mcp-widgets/${WIDGET_ASSETS[name].script}`);
     expect(response.headers.get("cache-control")).toContain("no-store");
   },
 );
@@ -34,7 +32,7 @@ it("recovers a missing language file during rolling deployment without redirecti
   const asset = "locale-zh-Hant-OLDHASH1.js";
   const response = await GET(new Request(`${base}/${asset}`), { params: Promise.resolve({ asset }) });
   expect(response.status).toBe(307);
-  expect(response.headers.get("location")).toBe(`${base}/${WIDGET_LOCALE_ASSETS["zh-Hant"]}`);
+  expect(response.headers.get("location")).toBe(`/mcp-widgets/${WIDGET_LOCALE_ASSETS["zh-Hant"]}`);
   const unknown = "locale-nope-OLDHASH1.js";
   const unsupportedResponse = await GET(new Request(`${base}/${unknown}`), {
     params: Promise.resolve({ asset: unknown }),

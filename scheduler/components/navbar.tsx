@@ -52,6 +52,31 @@ export function Navbar({ actions }: NavbarProps) {
         : pathname === "/" || pathname.startsWith("/posts") || pathname.startsWith("/schedule")
           ? "posts"
           : null;
+  const navigation = (
+    <WorkspaceNavigation
+      mobileBar
+      showAnalytics={hasFeature("POST_ANALYTICS")}
+      active={activeSection}
+      includeInbox={!readOnly && hasFeature("SOCIAL_INBOX")}
+      renderItem={({ id: section, label, className, children }) => (
+        <Link
+          href={workspaceHref(section === "posts" ? "/" : `/${section}`, id)}
+          aria-label={label}
+          aria-current={section === activeSection ? "page" : undefined}
+          className={className}
+          style={
+            workspaceAccent && section === activeSection
+              ? {
+                  backgroundColor: `color-mix(in srgb, ${workspaceAccent} 19%, var(--background))`,
+                  boxShadow: `inset 0 -2px 0 ${workspaceAccent}`,
+                }
+              : undefined
+          }>
+          {children}
+        </Link>
+      )}
+    />
+  );
 
   return (
     <>
@@ -68,10 +93,10 @@ export function Navbar({ actions }: NavbarProps) {
           "sticky top-0 z-50 bg-background/80 backdrop-blur-[10px] transition-all duration-200",
           scrolled && "border-b border-border",
         )}>
-        <div className={cn("mx-auto flex h-14 max-w-6xl items-center gap-1 px-3 sm:gap-3 sm:px-6")}>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 lg:h-14 lg:flex-nowrap lg:gap-3 lg:px-6 lg:py-0">
           <Link
             href={workspaceHref("/", id)}
-            className="flex flex-shrink-0 items-center gap-2 transition-opacity hover:opacity-80"
+            className="flex h-11 w-10 shrink-0 items-center justify-center transition-opacity hover:opacity-80 lg:h-auto lg:w-auto"
             aria-label={current ? `${current.name} home` : t("simplePostHome")}>
             {workspace?.logo ? (
               <img src={workspace.logo} alt="" className="size-8 rounded-lg border border-border object-cover" />
@@ -91,42 +116,25 @@ export function Navbar({ actions }: NavbarProps) {
             )}
           </Link>
 
-          <WorkspaceSwitcher />
-          <WorkspaceNavigation
-            showAnalytics={hasFeature("POST_ANALYTICS")}
-            active={activeSection}
-            includeInbox={!readOnly && hasFeature("SOCIAL_INBOX")}
-            renderItem={({ id: section, label, className, children }) => (
-              <Link
-                href={workspaceHref(section === "posts" ? "/" : `/${section}`, id)}
-                aria-label={label}
-                aria-current={section === activeSection ? "page" : undefined}
-                className={className}
-                style={
-                  workspaceAccent && section === activeSection
-                    ? {
-                        backgroundColor: `color-mix(in srgb, ${workspaceAccent} 19%, var(--background))`,
-                        boxShadow: `inset 0 -2px 0 ${workspaceAccent}`,
-                      }
-                    : undefined
-                }>
-                {children}
-              </Link>
-            )}
-          />
+          <div className="min-w-0 flex-1 lg:flex-initial">
+            <WorkspaceSwitcher />
+          </div>
+          {/* Each layout puts the navigation in its visual reading order. */}
+          <div className="hidden lg:contents">{navigation}</div>
 
-          <div className="ms-auto flex flex-shrink-0 items-center gap-1.5 sm:gap-3">
+          <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:gap-3">
             {!readOnly && actions}
             {showCreateCta && (
-              <Button asChild size="sm" className="gap-2">
+              <Button asChild size="sm" className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3">
                 <Link href={workspaceHref("/schedule", id)} aria-label={t("createPost")}>
                   <Plus className="h-4 w-4" />
-                  <span className="hidden sm:inline">{t("createPost")}</span>
+                  <span className="hidden lg:inline">{t("createPost")}</span>
                 </Link>
               </Button>
             )}
             <UserMenu />
           </div>
+          <div className="contents lg:hidden">{navigation}</div>
         </div>
       </header>
       {!id && readOnly && billing?.trial && !pathname.startsWith("/billing") && pathname !== "/subscribe" && (

@@ -168,7 +168,7 @@ function CalendarBody({
               <ChevronRight className="h-4 w-4 rtl:rotate-180" />
             </Button>
 
-            <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold tracking-[-0.01em] text-foreground sm:text-base">
+            <h3 className="min-w-0 flex-1 px-1 text-sm leading-tight font-semibold tracking-[-0.01em] text-foreground wrap-anywhere sm:truncate sm:text-base">
               {displayPeriod}
             </h3>
 
@@ -590,11 +590,17 @@ function DayAgenda({
   const showCreate = emptyAction && allowCreate;
   const isToday = isSameDay(day, now);
   const itemCount = entries.reduce((count, entry) => count + Math.max(1, entry.posts.length), 0);
+  const compactEmpty = showHeader && !emptyAction && entries.length === 0;
 
   return (
-    <section className="p-3 sm:p-4" aria-label={date(day, "EEEE, MMMM d")}>
+    <section
+      className={cn(
+        "p-3 sm:p-4",
+        compactEmpty && "max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-2",
+      )}
+      aria-label={date(day, "EEEE, MMMM d")}>
       {showHeader ? (
-        <div className="mb-3 flex items-center gap-3">
+        <div className={cn("mb-3 flex min-w-0 items-center gap-3", compactEmpty && "max-sm:mb-0")}>
           <button
             type="button"
             disabled={!onOpenDay}
@@ -617,7 +623,7 @@ function DayAgenda({
             <h4 className="truncate text-sm font-semibold text-foreground">
               {isToday ? t("today") : date(day, "EEEE")}
             </h4>
-            <p className="text-xs text-muted-foreground">{date(day, "MMMM d, yyyy")}</p>
+            <p className="text-xs text-muted-foreground wrap-anywhere">{date(day, "MMMM d, yyyy")}</p>
           </div>
           {entries.length > 0 ? (
             <span className="ms-auto rounded-full bg-secondary px-2 py-1 text-[10px] tabular-nums text-muted-foreground">
@@ -639,8 +645,14 @@ function DayAgenda({
             "flex min-h-20 items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3",
             !emptyAction && "min-h-0 border-0 px-1 py-1",
           )}>
-          <div>
-            <p className="text-sm font-medium text-foreground/80">{t("nothingPlanned")}</p>
+          <div className={cn("min-w-0", compactEmpty && "max-sm:text-end")}>
+            <p
+              className={cn(
+                "text-sm font-medium text-foreground/80",
+                compactEmpty && "max-sm:text-xs max-sm:font-normal max-sm:text-muted-foreground",
+              )}>
+              {t("nothingPlanned")}
+            </p>
             {showCreate ? <p className="mt-0.5 text-xs text-muted-foreground">{t("readyForNewPost")}</p> : null}
           </div>
           {showCreate ? (
@@ -787,7 +799,7 @@ function CalendarPost({
     <Action
       target={{ kind: "post", id: post.id }}
       className={cn(
-        "group flex min-h-16 min-w-0 items-center gap-3 rounded-xl border px-3 py-3 transition-colors",
+        "group flex min-h-16 min-w-0 items-center gap-2 rounded-xl border px-3 py-3 transition-colors sm:gap-3",
         isFailed
           ? "border-destructive/35 bg-destructive/[0.06] hover:bg-destructive/10"
           : isPublished
@@ -796,14 +808,14 @@ function CalendarPost({
       )}>
       <time
         className={cn(
-          "w-16 shrink-0 text-xs font-semibold tabular-nums",
+          "shrink-0 text-xs font-semibold tabular-nums sm:w-16",
           isFailed ? "text-destructive" : isPublished ? "text-muted-foreground" : "text-primary",
         )}>
         {timeLabel}
       </time>
       <span
         className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
+          "flex size-7 shrink-0 items-center justify-center rounded-lg border sm:size-8",
           isFailed && "border-destructive/20 bg-destructive/10 text-destructive",
           isPublished && "border-border bg-secondary text-muted-foreground",
           !isFailed && !isPublished && "border-primary/20 bg-primary/10 text-primary",
@@ -817,7 +829,9 @@ function CalendarPost({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-foreground" dir="auto">
+        <span
+          className="line-clamp-2 text-sm font-medium text-foreground wrap-anywhere sm:line-clamp-none sm:block sm:truncate"
+          dir="auto">
           {message}
         </span>
         <span className={cn("mt-0.5 block text-[11px]", isFailed ? "text-destructive" : "text-muted-foreground")}>

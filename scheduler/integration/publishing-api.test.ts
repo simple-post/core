@@ -11,6 +11,7 @@ import { requireAuth } from "@/lib/middleware/auth";
 import { postToAccounts } from "@/lib/posting";
 import * as posting from "@/lib/posting";
 import { runDurablePublish } from "@/lib/posting/durable-publish";
+import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
 import { prisma } from "@/lib/prisma";
 import { sanitizeForJson } from "@/lib/utils/errors";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
@@ -263,6 +264,75 @@ it.each(["extra-account", "legacy-unknown"])("PATCH rejects %s retries before pl
   );
   expect(sdkPost).not.toHaveBeenCalled();
 });
+
+const scheduledValidationError =
+  "Scheduled post failed validation: Instagram invalidated this connection. Reconnect the account before publishing.";
+const legacyValidationDetails = {
+  error: scheduledValidationError,
+  stack: `ValidationError: ${scheduledValidationError}\n    at publishScheduledPost`,
+};
+const markedValidationDetails = { error: scheduledValidationError, code: SCHEDULED_PREFLIGHT_VALIDATION_FAILED };
+
+it.each([
+  ["new", markedValidationDetails],
+  ["legacy", legacyValidationDetails],
+] as const)("PATCH retries a %s scheduled validation failure on the original post", async (_kind, errorDetails) => {
+  const post = await failedPost();
+  await prisma.post.update({
+    where: { id: post.id },
+    data: { errorMessage: scheduledValidationError, errorDetails },
+  });
+  jest
+    .mocked(sdkPost)
+    .mockResolvedValueOnce(new Map([["x", { id: "root", error: PostErrorType.NO_ERROR }]]))
+    .mockResolvedValueOnce(new Map([["x", { id: "reply", error: PostErrorType.NO_ERROR }]]));
+
+  const response = await retry(
+    request(post.id, "PATCH", {
+      message: "Root",
+      media: [],
+      accountIds: ["account"],
+      thread: [{ message: "Reply" }],
+      postingMode: "now",
+    }),
+    context(post.id),
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ post: { id: post.id, status: "published" } });
+  expect(await prisma.post.count({ where: { userId } })).toBe(1);
+  expect(sdkPost).toHaveBeenCalledTimes(2);
+});
+
+it.each(["earlier publish attempt", "unverified legacy error"])(
+  "PATCH keeps the duplicate guard after a scheduled validation failure with an %s",
+  async (kind) => {
+    const post = await failedPost();
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        errorMessage: scheduledValidationError,
+        errorDetails:
+          kind === "earlier publish attempt" ? markedValidationDetails : { error: scheduledValidationError },
+      },
+    });
+    if (kind === "earlier publish attempt") {
+      await prisma.publishAttempt.create({ data: { postId: post.id, platform: "x", accountId: "account" } });
+    }
+
+    const response = await retry(
+      request(post.id, "PATCH", {
+        message: "Root",
+        media: [],
+        accountIds: ["account"],
+        postingMode: "now",
+      }),
+      context(post.id),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("no durable publishing record");
+    expect(sdkPost).not.toHaveBeenCalled();
+  },
+);
 
 it("HTTP reconciliation enforces owner, explicit confirmation, and current version without publishing", async () => {
   const post = await failedPost();

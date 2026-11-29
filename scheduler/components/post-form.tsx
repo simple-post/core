@@ -130,6 +130,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [outcomeUncertain, setOutcomeUncertain] = useState(false);
   const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
+  const [postingRequestError, setPostingRequestError] = useState<string>();
   const [postingSucceeded, setPostingSucceeded] = useState(false);
   const [serverValidation, setServerValidation] = useState<ValidationResponse | null>(null);
   const [showImageFit, setShowImageFit] = useState(false);
@@ -340,6 +341,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     }
 
     if (postingMode === "now") {
+      setPostingRequestError(undefined);
       setPostingResults(
         selectedAccounts.map((account) => ({
           accountId: account.id,
@@ -479,19 +481,23 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       if (postingMode === "schedule" && isScheduledTimeError(error)) {
         setScheduleError(errorMessage);
       }
+      const requestRejected = postingMode === "now" && !postingOutcomeUncertain(error);
       if (postingMode === "now") {
-        setOutcomeUncertain(postingOutcomeUncertain(error));
+        setOutcomeUncertain(!requestRejected);
         setPostingSucceeded(false);
-        setPostingResults((current) =>
-          failPendingPostingResults(current, errorMessage, postingOutcomeUncertain(error)),
-        );
+        if (requestRejected) {
+          setPostingRequestError(errorMessage);
+          setPostingResults((current) => current.filter((result) => result.success !== undefined));
+        } else {
+          setPostingResults((current) => failPendingPostingResults(current, errorMessage, true));
+        }
       }
       logClientError(error, `Failed to ${isRetry ? "retry" : mode} post`, {
         postId: existingPost.id,
         postingMode,
         accountCount: selectedAccountIds.length,
       });
-      toast.error(errorMessage);
+      if (!requestRejected) toast.error(errorMessage);
     }
   };
 
@@ -744,6 +750,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       <PostLinksModal
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
+        requestError={postingRequestError}
         outcomeUncertain={outcomeUncertain}
         onOpenChange={(open) => {
           setShowPostLinksModal(open);

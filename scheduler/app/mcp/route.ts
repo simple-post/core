@@ -27,6 +27,7 @@ import {
   SERVER_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
+  THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
@@ -155,6 +156,8 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     {
       instructions:
         copy(SERVER_INSTRUCTIONS) +
+        "\n\n" +
+        copy(THREADS_PAID_PARTNERSHIP_INSTRUCTIONS) +
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +

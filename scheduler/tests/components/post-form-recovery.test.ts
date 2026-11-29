@@ -8,6 +8,7 @@ import { CreatePostForm } from "@/components/create-post-form";
 import { PostForm } from "@/components/post-form";
 import type { PostLinksModal } from "@/components/post-links-modal";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ApiResponseError } from "@/lib/utils/api-response-error";
 import type { SocialPost } from "@/types";
 
 const mockPush = jest.fn();
@@ -169,6 +170,24 @@ it("keeps an existing failed post's retry in its editor and selects only the fai
   expect(mockModal.onEditFailed).toBe(mockSelect);
   mockModal.onEditFailed?.(["failed"]);
   expect(mockSelect).toHaveBeenCalledWith(["failed"]);
+});
+
+it("shows a rejected retry once without marking the individual destinations as failed", async () => {
+  const error = "This post has no durable publishing record.";
+  mockSubmit.mockRejectedValueOnce(new ApiResponseError({ error }, "Retry failed", 400));
+  const existingPost = {
+    id: "saved-post",
+    status: "failed",
+    message: "Original",
+    media: [],
+    accountIds: ["sent", "failed"],
+  } as unknown as SocialPost;
+  const view = mountForm(createElement(PostForm, { mode: "retry", existingPost }));
+  fireEvent.submit(view.container.querySelector("form")!);
+  await waitFor(() => expect(mockModal.requestError).toBe(error));
+  expect(mockModal.open).toBe(true);
+  expect(mockModal.results).toEqual([]);
+  expect(mockModal.outcomeUncertain).toBe(false);
 });
 
 it.each(["create", "duplicate"])(

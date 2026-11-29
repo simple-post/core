@@ -147,6 +147,34 @@ it.each(["instagram", "threads"])(
 );
 
 describe("connected account credential health", () => {
+  it("keeps a non-expiring Unified Login token out of the legacy refresh path", async () => {
+    const storedAccount = account({
+      platform: "instagram",
+      expiresAt: null,
+      tokenMetadata: { instagramLogin: "unified" },
+    });
+    const result = await refreshConnectedAccountIfNeeded(storedAccount, { force: true });
+
+    expect(result.status.state).toBe("non_expiring");
+    expect(result.refreshed).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires reconnecting an expired Unified Login grant without attempting legacy refresh", async () => {
+    const storedAccount = account({
+      platform: "instagram",
+      expiresAt: new Date(now.getTime() - 1000),
+      tokenMetadata: { instagramLogin: "unified" },
+    });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(storedAccount));
+    const result = await refreshConnectedAccountIfNeeded(storedAccount);
+
+    expect(result.status.action).toBe("reconnect");
+    expect(result.error).toContain("Reconnect");
+    expect(result.refreshed).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     [400, { error: "invalid_grant" }],
     [200, { error: "invalid_grant" }],

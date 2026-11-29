@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET } from "@/app/api/connect/callback/[platform]/route";
 import { hasFeature, requireSocialInbox } from "@/lib/features";
 import { exchangeCodeForToken, handlePlatformCallback, verifyOAuthState } from "@/lib/oauth";
+import { exchangeInstagramUnifiedCode, handleInstagramUnifiedCallback } from "@/lib/oauth/callbacks/instagram-unified";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
@@ -11,6 +12,10 @@ jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { 
 jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
 jest.mock("@/lib/prisma", () => ({
   prisma: { connectedAccount: { findFirst: async () => ({ platformAccountId: "123" }) } },
+}));
+jest.mock("@/lib/oauth/callbacks/instagram-unified", () => ({
+  exchangeInstagramUnifiedCode: jest.fn(),
+  handleInstagramUnifiedCallback: jest.fn(),
 }));
 jest.mock("@/lib/oauth", () => ({
   ...jest.requireActual("@/lib/oauth"),
@@ -159,3 +164,29 @@ it.each(["instagram", "threads"])(
     expect(destination.searchParams.has("access_token")).toBe(false);
   },
 );
+
+it("dispatches signed Unified callbacks with their inbox target and skips legacy scope parsing", async () => {
+  jest.mocked(verifyOAuthState).mockReturnValue({
+    userId: "user-1",
+    platform: "instagram",
+    timestamp: Date.now(),
+    instagramUnified: true,
+    inboxAccountId: "row",
+    reconnectAccountId: "row",
+  });
+  jest.mocked(exchangeInstagramUnifiedCode).mockResolvedValue({ access_token: "new-token" });
+  jest.mocked(handleInstagramUnifiedCallback).mockResolvedValue(NextResponse.redirect("http://localhost/accounts"));
+  await GET(new NextRequest("http://localhost/api/connect/callback/instagram?code=code&state=signed"), {
+    params: Promise.resolve({ platform: "instagram" }),
+  });
+  expect(exchangeInstagramUnifiedCode).toHaveBeenCalledWith(
+    "code",
+    expect.stringContaining("/api/connect/callback/instagram"),
+  );
+  expect(handleInstagramUnifiedCallback).toHaveBeenCalledWith(
+    expect.objectContaining({ accessToken: "new-token", reconnectAccountId: "row", inboxIdentity: "123" }),
+    true,
+  );
+  expect(exchangeCodeForToken).not.toHaveBeenCalled();
+  expect(handlePlatformCallback).not.toHaveBeenCalled();
+});

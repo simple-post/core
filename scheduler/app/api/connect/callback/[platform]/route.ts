@@ -19,6 +19,7 @@ import {
 } from "@/lib/oauth";
 import { exchangeInstagramUnifiedCode, handleInstagramUnifiedCallback } from "@/lib/oauth/callbacks/instagram-unified";
 import { getRefreshTokenExpiresAt } from "@/lib/oauth/credential-health";
+import { instagramUnifiedConfig } from "@/lib/oauth/instagram-login";
 import { OAuthStateError } from "@/lib/oauth/state";
 import type { CallbackContext } from "@/lib/oauth/types";
 import { prisma } from "@/lib/prisma";
@@ -152,6 +153,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     if (stateData.inboxAccountId || pilotScopes?.inbox) await requireSocialInbox(userId);
     const instagramUnified = platform === "instagram" && stateData.instagramUnified === true;
+    if (
+      platform === "instagram" &&
+      !instagramUnified &&
+      !stateData.instagramLegacyRecovery &&
+      instagramUnifiedConfig()
+    ) {
+      // Restart a legacy authorization opened before rollout so it cannot
+      // replace a Unified grant that was just saved.
+      await failure("state_expired");
+      return NextResponse.redirect(errorRedirect("state_expired"));
+    }
     // The dialog resolves this signed target in the user's scoped accounts list.
     if (platform === "instagram") instagramReconnectId = stateData.reconnectAccountId;
 
@@ -255,6 +267,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       inboxIdentity,
       workspaceId,
       reconnectAccountId: stateData.reconnectAccountId,
+      ...(stateData.instagramLegacyRecovery && { instagramLegacyRecovery: true }),
     };
     const response = instagramUnified
       ? await handleInstagramUnifiedCallback(context, Boolean(inboxIdentity))

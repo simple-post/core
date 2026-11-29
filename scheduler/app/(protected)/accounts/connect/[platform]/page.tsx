@@ -53,6 +53,8 @@ export default function ConnectAccountPickerPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [submitError, setSubmitError] = useState<MessageKey | null>(null);
+  const singleAccount = platformId === "instagram";
 
   const platformConfig = useMemo(() => getPlatformById(platformId), [platformId]);
 
@@ -82,7 +84,8 @@ export default function ConnectAccountPickerPage() {
           return;
         }
         setPending(data);
-        setSelectedIds(data.accounts.map((account) => account.id));
+        setSelectedIds(singleAccount ? [] : data.accounts.map((account) => account.id));
+        setSubmitError(null);
         setError(null);
       } catch {
         setError("pendingConnectionLoadFailed");
@@ -92,10 +95,13 @@ export default function ConnectAccountPickerPage() {
     };
 
     void loadPending();
-  }, [pendingId, platformId]);
+  }, [pendingId, platformId, singleAccount]);
 
   const toggleSelection = (accountId: string) => {
-    setSelectedIds((prev) => (prev.includes(accountId) ? prev.filter((id) => id !== accountId) : [...prev, accountId]));
+    setSelectedIds((prev) => {
+      if (prev.includes(accountId)) return prev.filter((id) => id !== accountId);
+      return singleAccount ? [accountId] : [...prev, accountId];
+    });
   };
 
   const selectAll = () => {
@@ -111,6 +117,7 @@ export default function ConnectAccountPickerPage() {
     if (!pendingId) return;
     try {
       setSubmitting(true);
+      setSubmitError(null);
       const response = await fetch(`/api/connect/pending/${pendingId}`, {
         method: "POST",
         headers: {
@@ -120,7 +127,7 @@ export default function ConnectAccountPickerPage() {
       });
 
       if (!response.ok) {
-        setError(pendingError(response.status, "connectAccountsFailed"));
+        setSubmitError(pendingError(response.status, "connectAccountsFailed"));
         return;
       }
 
@@ -129,7 +136,7 @@ export default function ConnectAccountPickerPage() {
         `/accounts?success=true&platform=${platformId}&count=${data.count || 0}${data.source === "assistant_handoff" ? "&source=assistant_handoff" : ""}${data.workspaceId ? `&workspace=${encodeURIComponent(data.workspaceId)}` : ""}`,
       );
     } catch {
-      setError("connectAccountsFailed");
+      setSubmitError("connectAccountsFailed");
     } finally {
       setSubmitting(false);
     }
@@ -186,14 +193,22 @@ export default function ConnectAccountPickerPage() {
           </div>
         </div>
 
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
-            {t("selectAll")}
-          </Button>
-          <Button variant="outline" size="sm" onClick={clearAll} disabled={selectedIds.length === 0}>
-            {t("clearSelection")}
-          </Button>
-        </div>
+        {submitError && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{t(submitError)}</AlertDescription>
+          </Alert>
+        )}
+        {!singleAccount && (
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
+              {t("selectAll")}
+            </Button>
+            <Button variant="outline" size="sm" onClick={clearAll} disabled={selectedIds.length === 0}>
+              {t("clearSelection")}
+            </Button>
+          </div>
+        )}
 
         <div className="grid gap-2">
           {pending.accounts.map((account) => {

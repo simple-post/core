@@ -17,6 +17,7 @@ export interface CallbackContext {
   inboxIdentity?: string;
   workspaceId?: string;
   reconnectAccountId?: string;
+  instagramLegacyRecovery?: true;
   source?: "assistant_handoff";
   userId: string;
   platform: string;

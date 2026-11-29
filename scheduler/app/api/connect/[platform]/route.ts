@@ -10,9 +10,15 @@ import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
 import { getPlatformOAuthConfig, createOAuthState, generatePkce, setPkceCookie } from "@/lib/oauth";
-import { instagramUnifiedAuthorizationUrl, instagramUnifiedConfig } from "@/lib/oauth/instagram-login";
+import {
+  instagramUnifiedAuthorizationUrl,
+  instagramUnifiedConfig,
+  usesInstagramUnifiedLogin,
+} from "@/lib/oauth/instagram-login";
+import { verifyOAuthState, type OAuthStatePayload } from "@/lib/oauth/state";
 import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
+import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { enabledInboxScopes } from "@/lib/social/permissions";
 import { handleApiError, BadRequestError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -33,7 +39,27 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
 
-    const instagramUnified = platform === "instagram" ? instagramUnifiedConfig() : null;
+    let recovery: OAuthStatePayload | undefined;
+    const recoveryState = request.nextUrl.searchParams.get("legacyRecovery");
+    if (recoveryState) {
+      try {
+        recovery = verifyOAuthState(recoveryState);
+      } catch {
+        throw new BadRequestError("The connection to reconnect is unavailable.");
+      }
+      if (
+        platform !== "instagram" ||
+        recovery.platform !== platform ||
+        recovery.userId !== session.user.id ||
+        recovery.instagramLegacyRecovery !== true ||
+        !recovery.reconnectAccountId ||
+        (recovery.inboxAccountId && recovery.inboxAccountId !== recovery.reconnectAccountId)
+      ) {
+        throw new BadRequestError("The connection to reconnect is unavailable.");
+      }
+      source = recovery.source;
+    }
+    const instagramUnified = platform === "instagram" && !recovery ? instagramUnifiedConfig() : null;
     const config = getPlatformOAuthConfig(platform);
     if (!config || (!config.clientId && !instagramUnified)) {
       throw new BadRequestError(serverMessage("Platform not supported or not configured"));
@@ -44,10 +70,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const { workspaceId } = await workspaceConnections(
       session.user.id,
-      request.nextUrl.searchParams.get("workspace"),
+      recovery ? (recovery.workspaceId ?? null) : request.nextUrl.searchParams.get("workspace"),
       true,
     );
-    const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
+    const inboxAccountId = recovery ? recovery.inboxAccountId : request.nextUrl.searchParams.get("inboxAccountId");
     const inboxScopes = enabledInboxScopes(platform);
     if (inboxAccountId) {
       await requireSocialInbox(session.user.id);
@@ -65,30 +91,31 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       Boolean(inboxAccountId) || (inboxScopes.length > 0 && hasFeature(session.user.id, "SOCIAL_INBOX")),
     ]);
     const requestedReconnectId =
-      request.nextUrl.searchParams.get("reconnectAccountId") || (instagramUnified ? inboxAccountId : null);
-    if (instagramUnified && inboxAccountId && requestedReconnectId !== inboxAccountId)
+      recovery?.reconnectAccountId ??
+      (request.nextUrl.searchParams.get("reconnectAccountId") || (platform === "instagram" ? inboxAccountId : null));
+    if (platform === "instagram" && inboxAccountId && requestedReconnectId !== inboxAccountId)
       throw new BadRequestError("The connection to reconnect is unavailable.");
     let reconnectAccountId: string | undefined;
     if (requestedReconnectId) {
-      const authorized = Boolean(instagramUnified || workspaceId || analytics || inbox);
+      const authorized = Boolean(platform === "instagram" || workspaceId || analytics || inbox);
       const features = authorized ? [] : await getUserFeatures(session.user.id);
       if (authorized || features.some((feature) => PILOT_CONNECTION_FEATURES.includes(feature))) {
         reconnectAccountId = requestedReconnectId;
       }
     }
-    if (
-      reconnectAccountId &&
-      !(await prisma.connectedAccount.findFirst({
+    if (reconnectAccountId) {
+      const account = await prisma.connectedAccount.findFirst({
         where: {
           id: reconnectAccountId,
           userId: session.user.id,
           workspaceId,
           platform: platform === "x" ? { in: ["x", "twitter"] } : platform,
         },
-        select: { id: true },
-      }))
-    )
-      throw new BadRequestError("The connection to reconnect is unavailable.");
+        select: { id: true, ...(recovery && { tokenMetadata: true }) },
+      });
+      if (!account || (recovery && usesInstagramUnifiedLogin(decryptTokenMetadata(account.tokenMetadata))))
+        throw new BadRequestError("The connection to reconnect is unavailable.");
+    }
     const scopeWithAnalytics = analytics ? analyticsScope : config.scope;
     const scope = inbox
       ? [...new Set([...scopeWithAnalytics.split(/[\s,]+/u), ...inboxScopes])].join(
@@ -105,6 +132,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         workspaceId: workspaceId ?? undefined,
         reconnectAccountId,
         ...(instagramUnified && { instagramUnified: true }),
+        ...(recovery && { instagramLegacyRecovery: true }),
       },
     );
 

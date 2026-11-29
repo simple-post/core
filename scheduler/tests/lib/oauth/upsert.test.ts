@@ -17,6 +17,7 @@ jest.mock("@/lib/prisma", () => ({
     postAnalytics: { updateMany: jest.fn() },
     connectedAccount: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },
@@ -28,6 +29,7 @@ const prismaMock = prisma as unknown as {
   $transaction: jest.Mock;
   connectedAccount: {
     findFirst: jest.Mock;
+    findUnique: jest.Mock;
     update: jest.Mock;
     updateMany: jest.Mock;
   };
@@ -138,4 +140,29 @@ describe("upsertConnectedAccount", () => {
       }),
     );
   });
+});
+
+it("refuses to overwrite a Unified grant that wins the race with legacy recovery", async () => {
+  prismaMock.connectedAccount.findUnique.mockResolvedValue({ tokenMetadata: { instagramLogin: "unified" } });
+  await expect(
+    upsertConnectedAccount({
+      userId: "user-1",
+      reconnectAccountId: "acct-1",
+      platform: "instagram",
+      platformAccountId: "legacy-id",
+      instagramLegacyRecovery: true,
+      accessToken: "new-legacy-token",
+      refreshToken: null,
+      expiresAt: null,
+      scope: "instagram_business_basic",
+      username: "creator",
+      displayName: "Creator",
+      email: null,
+      profilePicture: null,
+    }),
+  ).rejects.toMatchObject({ code: "state_expired" });
+  expect(prismaMock.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+    prismaMock.connectedAccount.findUnique.mock.invocationCallOrder[0],
+  );
+  expect(prismaMock.connectedAccount.update).not.toHaveBeenCalled();
 });

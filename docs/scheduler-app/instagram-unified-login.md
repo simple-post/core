@@ -16,3 +16,7 @@
 5. Before activating the new variables in production, put the Meta app in **Live** mode and obtain **Advanced Access** for any configured permissions that the app lacks. See [Meta’s setup and App Review guide](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started).
 
 Once all three variables are set, new connections and reconnects use Unified Login. Existing connections keep using their original credentials until the user reconnects. No database migration is required. Users can sign in with Instagram or Facebook and will select a professional account from a business portfolio. A Facebook Page is optional. See [Meta’s migration guide](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/migration-guide).
+
+If Meta grants access to several profiles, SimplePost asks which account to connect. If a reconnect cannot map a legacy account to a Unified Login ID because the old token is unavailable, SimplePost retries with legacy Instagram Login and verifies the existing account before replacing the token.
+
+To pause new Unified Login attempts, remove the three `INSTAGRAM_UNIFIED_*` variables and redeploy a build that supports both login types. Already-connected Unified Login accounts continue using their current tokens.

@@ -58,6 +58,9 @@ export async function reloadAccountSecrets(account: ConnectedAccount): Promise<C
   const fresh = decryptConnectedAccountSecrets(stored);
   return {
     ...account,
+    platformAccountId: fresh.platformAccountId,
+    username: fresh.username,
+    scope: fresh.scope,
     accessToken: fresh.accessToken,
     refreshToken: fresh.refreshToken,
     tokenMetadata: fresh.tokenMetadata,

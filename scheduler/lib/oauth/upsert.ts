@@ -6,8 +6,9 @@ import {
   CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS,
 } from "@/lib/oauth/connected-account-lock";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
+import { usesInstagramUnifiedLogin } from "@/lib/oauth/instagram-login";
 import { prisma } from "@/lib/prisma";
-import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptTokenMetadata, encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
 export interface UpsertAccountData {
   userId: string;
@@ -26,6 +27,7 @@ export interface UpsertAccountData {
   tokenMetadata?: Prisma.InputJsonValue;
   /** Only supply after verifying the old credentials authorize the same platform identity. */
   previousIdentity?: { platformAccountId: string; updatedAt: Date };
+  instagramLegacyRecovery?: true;
 }
 
 type TransactionClient = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
@@ -102,6 +104,14 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
   );
   if (existingAccount) {
     await acquireConnectedAccountCredentialLock(client, existingAccount.id);
+    if (data.instagramLegacyRecovery) {
+      const current = await client.connectedAccount.findUnique({
+        where: { id: existingAccount.id },
+        select: { tokenMetadata: true },
+      });
+      if (!current || usesInstagramUnifiedLogin(decryptTokenMetadata(current.tokenMetadata)))
+        throw new OAuthCallbackError("state_expired", "The Instagram connection changed. Please reconnect again.");
+    }
   }
 
   const encryptedCredentials = encryptConnectedAccountSecrets({

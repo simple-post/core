@@ -106,6 +106,24 @@ function expectToolSurface(body: { result: { tools: Array<{ name: string }> } })
   expect(body.result.tools.map((tool) => tool.name)).toEqual(TOOL_NAMES);
 }
 
+it("returns the browser workflow to remote clients at discovery", async () => {
+  const response = await POST(modernRequest("server/discover"));
+  expect(await response.json()).toMatchObject({
+    result: { instructions: expect.stringContaining("Options → Mark as paid partnership") },
+  });
+});
+
+it.each([modernRequest, legacyRequest])(
+  "advertises the labeled Threads route before creating a post",
+  async (request) => {
+    const response = await POST(request("tools/list"));
+    const body = await response.json();
+    expect(body.result.tools.find((tool: { name: string }) => tool.name === "create_post")).toMatchObject({
+      description: expect.stringContaining("signed-in Threads browser composer"),
+    });
+  },
+);
+
 it.each([
   { analytics: false, inbox: false },
   { analytics: true, inbox: false },

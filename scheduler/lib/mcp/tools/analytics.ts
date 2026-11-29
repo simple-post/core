@@ -2,6 +2,7 @@ import { PlatformSchema } from "@simple-post/sdk";
 import { POST_METRIC_DEFINITIONS, type PostMetric, type PostMetrics } from "@simple-post/sdk/analytics";
 import * as z from "zod";
 
+import { serverMessage } from "@/lib/i18n/server";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { ANALYTICS_GRANULARITIES, resolvePeriod } from "@/lib/post-analytics/periods";
 import {
@@ -30,6 +31,7 @@ import {
   refreshAccountAnalytics,
   refreshAnalyticsForUser,
 } from "@/lib/post-analytics/service";
+import { ForbiddenError } from "@/lib/utils/errors";
 
 import { hasMcpScope } from "../config";
 import { platformLabel } from "../format";
@@ -443,8 +445,12 @@ export async function getAccountAnalyticsTool(
 
 export async function refreshAnalyticsTool(context: McpToolAuthContext, input: z.infer<typeof refreshAnalyticsSchema>) {
   const { userId, workspaceId } = await analyticsScope(context, input.workspaceId, true);
+  if (!(await canRefreshAnalytics(userId))) {
+    throw new ForbiddenError(serverMessage("Analytics refresh requires an active plan or trial."));
+  }
   return refreshAnalyticsForUser(userId, {
     workspaceId,
+    budgetMs: 20_000,
     since: input.postIds ? undefined : sinceFor({ ...input, period: input.period ?? "last_90d" }),
     postIds: input.postIds,
     force: input.force,

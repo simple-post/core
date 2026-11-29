@@ -20,13 +20,24 @@ export type ScheduleData = z.infer<typeof showScheduleOutputSchema>;
 export type ScheduleView = ScheduleData["view"];
 export type ScheduleEntry = ScheduleData["days"][number]["entries"][number];
 
+function isScheduleData(data: unknown): data is ScheduleData {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    "kind" in data &&
+    data.kind === "schedule" &&
+    "days" in data &&
+    Array.isArray(data.days)
+  );
+}
+
 function textFromError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 function ScheduleApp() {
   const { app, data, setData, isConnected, error, toolError, setToolError, t, locale, messages } =
-    useMcpToolData<ScheduleData>("SimplePost Schedule");
+    useMcpToolData<ScheduleData>("SimplePost Schedule", isScheduleData);
   const [loading, setLoading] = useState(false);
 
   async function navigate(input: Record<string, unknown> = {}, workspaceId = data?.workspace?.id ?? undefined) {

@@ -172,6 +172,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   useEffect(() => {
     if (!app || !launch?.requestedPostId || requested.current === launch.requestedPostId) return;
     requested.current = launch.requestedPostId;
+    setTeamSchedule(null);
+    void attachSelection(app, null).catch(() => {});
     void act(() => openEditor(launch.requestedPostId!));
   }, [app, launch, act, openEditor]);
   useEffect(() => {

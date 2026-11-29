@@ -15,7 +15,7 @@ import { apiErrorLogPayload, ApiError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import type { Actor } from "@/lib/workspaces/contracts";
 
-import { hasMcpScope, MCP_SCOPES, type McpScope } from "./config";
+import { getAppBaseUrl, hasMcpScope, MCP_SCOPES, parseMcpAuthorizationScopes, type McpScope } from "./config";
 import { formatConnectAccountsGuidance, NO_CONNECTED_ACCOUNTS_CODE } from "./connect-guidance";
 import { registerExtensionTools } from "./extensions/register";
 import { formatBytes, formatDateTime as formatUtcDateTime, platformLabel, plural } from "./format";
@@ -63,6 +63,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { validatePost, validatePostOutputSchema, validatePostSchema } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
+import { WorkspaceScopeError } from "./workspace-scope";
 
 import type { PlacementResult } from "@simple-post/sdk";
 import type { z } from "zod";
@@ -281,6 +282,18 @@ function errorResult(error: unknown, context: McpToolAuthContext) {
     "MCP tool returned an error",
   );
 
+  const challenge =
+    error instanceof WorkspaceScopeError
+      ? [
+          "Bearer " +
+            [
+              `resource_metadata="${getAppBaseUrl()}/.well-known/oauth-protected-resource"`,
+              'error="insufficient_scope"',
+              'error_description="Authorize the requested SimplePost workspace permissions"',
+              `scope="${[...new Set([...parseMcpAuthorizationScopes(context.scope), "workspaces:read", error.scope])].join(" ")}"`,
+            ].join(", "),
+        ]
+      : undefined;
   const userMessage =
     diagnostic.code === NO_CONNECTED_ACCOUNTS_CODE
       ? accountGuidance()
@@ -298,6 +311,7 @@ function errorResult(error: unknown, context: McpToolAuthContext) {
     isError: true,
     _meta: {
       "simplepost/error": diagnostic,
+      ...(challenge && { "mcp/www_authenticate": challenge }),
       "simplepost/retryable": diagnostic.maxAutomaticRetries > 0,
     },
   };
@@ -588,16 +602,27 @@ function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, openin
   const { locale } = mcpUiTranslation();
   const summary = result.summary;
   if (result.workspace?.id) {
-    const entries = result.days.filter((day) => day.inPeriod).flatMap((day) => day.entries);
-    const list = entries
-      .slice(0, 20)
-      .map(
-        (entry) =>
-          `- ${entry.at} · ${entry.message ?? ""} · ${entry.status}${entry.workflowState ? ` · ${entry.workflowState}` : ""}`,
-      );
+    const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: result.timeZone });
+    const number = new Intl.NumberFormat(locale);
+    const list = result.days
+      .filter((day) => day.inPeriod)
+      .flatMap((day) =>
+        day.entries.map((entry) => {
+          const status = entry.status === "canceled" ? mcpText("postCanceled") : statusLabel(entry.status);
+          return `- ${day.date} ${time.format(new Date(entry.at))} · ${entry.message ?? ""} · ${status}${entry.workflowState ? ` · ${entry.workflowState}` : ""}`;
+        }),
+      )
+      .slice(0, 20);
     return [
-      `${result.workspace.name} · ${result.periodLabel} (${result.timeZone})`,
-      `${summary.scheduledCount} scheduled, ${summary.plannedCount ?? 0} planned, ${summary.publishedCount} published, ${summary.failedCount} failed.`,
+      mcpText(opening ? "mcpOpeningSchedule" : "mcpScheduleReady"),
+      `${result.workspace.name} · ${localizedSchedulePeriod(result, locale)} (${result.timeZone})`,
+      [
+        `${mcpText("postScheduled")} ${number.format(summary.scheduledCount)}`,
+        `${mcpText("drafts")} ${number.format(summary.plannedCount ?? 0)}`,
+        `${mcpText("postPublished")} ${number.format(summary.publishedCount)}`,
+        `${mcpText("postFailed")} ${number.format(summary.failedCount)}`,
+        `${mcpText("postCanceled")} ${number.format(summary.canceledCount ?? 0)}`,
+      ].join(" · "),
       ...list,
     ].join("\n");
   }
@@ -1107,7 +1132,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        requireScope(context, "posts:read");
+        if (!input.workspaceId) requireScope(context, "posts:read");
         const result = await getSchedule(context.userId, input, context);
         return {
           structuredContent: result,
@@ -1125,29 +1150,33 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
   );
 
   if (context.postAnalyticsEnabled) {
-    registerMeasuredTool(
-      context,
-      server,
-      "refresh_analytics",
-      {
-        title: "Refresh analytics",
-        description:
-          "Fetch the latest available analytics for a period, specific posts, or selected platforms. Returns refresh counts. In a team workspace only the workspace owner can refresh.",
-        inputSchema: refreshAnalyticsSchema,
-        outputSchema: refreshAnalyticsOutputSchema,
-        annotations: MCP_TOOL_ANNOTATIONS.refresh_analytics,
-        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
-      },
-      async (input) => {
-        try {
-          requireScope(context, "posts:write");
-          const result = await refreshAnalyticsTool(context, input);
-          return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
-        } catch (error) {
-          return errorResult(error, context);
-        }
-      },
-    );
+    if (!context.readOnly && hasMcpScope(context.scope, "posts:write"))
+      registerMeasuredTool(
+        context,
+        server,
+        "refresh_analytics",
+        {
+          title: mcpText("mcpRefreshAnalytics"),
+          description:
+            "Fetch the latest available analytics for a period, specific posts, or selected platforms. Returns refresh counts. In a team workspace only the workspace owner can refresh.",
+          inputSchema: refreshAnalyticsSchema,
+          outputSchema: refreshAnalyticsOutputSchema,
+          annotations: MCP_TOOL_ANNOTATIONS.refresh_analytics,
+          _meta: {
+            ...toolMeta("mcpReadingAnalytics", "mcpAnalyticsReady"),
+            securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }],
+          },
+        },
+        async (input) => {
+          try {
+            requireScope(context, "posts:write");
+            const result = await refreshAnalyticsTool(context, input);
+            return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+          } catch (error) {
+            return errorResult(error, context);
+          }
+        },
+      );
 
     registerMeasuredTool(
       context,
@@ -1256,7 +1285,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        requireScope(context, "posts:read");
+        if (!input.workspaceId) requireScope(context, "posts:read");
         const result = await getSchedule(context.userId, input, context);
         return {
           structuredContent: result,

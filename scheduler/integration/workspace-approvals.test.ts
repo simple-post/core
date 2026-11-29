@@ -1,10 +1,13 @@
 /* eslint-disable unicorn/no-await-expression-member -- Integration assertions inspect committed database values. */
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { uploadFromBuffer, deleteFromStorage, generateFileKey } from "@simple-post/sdk";
 import sharp from "sharp";
 
 import { PostsModel } from "@/lib/db";
 import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/analytics";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
+import { registerWorkspaceTools } from "@/lib/mcp/tools/workspaces";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
@@ -19,6 +22,15 @@ import { deliverWorkspaceInvitation } from "@/lib/workspaces/invitations";
 import { normalizeWorkspaceLogo } from "@/lib/workspaces/logo";
 import { runCommand } from "@/lib/workspaces/posts";
 import { cancelDelivery, release } from "@/lib/workspaces/release";
+
+jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
+  registerAppTool: (
+    server: { registerTool: (...args: unknown[]) => unknown },
+    name: string,
+    config: Record<string, unknown>,
+    callback: (...args: unknown[]) => unknown,
+  ) => server.registerTool(name, config, callback),
+}));
 
 jest.mock("@/lib/resend/notification-email", () => ({ sendNotificationEmail: jest.fn() }));
 
@@ -505,6 +517,14 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   const released = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
   expect(released.days[0].entries).toMatchObject([{ postId: first.id, status: "scheduled" }]);
   expect(released.summary).toMatchObject({ scheduledCount: 1, plannedCount: 0 });
+  const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: reviewId } });
+  await send(admin, { action: "cancelDelivery", postId: first.id, deliveryId: delivery.id });
+  const canceled = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
+  expect(canceled.days[0].entries).toMatchObject([{ postId: first.id, status: "canceled" }]);
+  expect(canceled.summary).toMatchObject({ scheduledCount: 0, failedCount: 0, canceledCount: 1 });
+  await expect(send(admin, { action: "release", postId: first.id, reviewId })).rejects.toThrow(
+    "This delivery was canceled",
+  );
 
   const personal = await getSchedule(admin.id, input, access);
   expect(personal.workspace?.id).toBeNull();
@@ -515,6 +535,69 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   await expect(getSchedule(other.id, { ...input, workspaceId: firstWorkspace }, access)).rejects.toMatchObject({
     statusCode: 404,
   });
+});
+
+it("runs the workspace tool's real draft, approval and release handlers under three roles", async () => {
+  await setup(true);
+  const account = await prisma.connectedAccount.findFirstOrThrow({ where: { workspaceId: wid } });
+  async function connect(actor: Actor, readOnly: boolean) {
+    const server = new McpServer({ name: "team-test", version: "1" });
+    registerWorkspaceTools(
+      server,
+      {
+        userId: actor.id,
+        workspaceActor: actor,
+        teamWorkspacesEnabled: true,
+        scope: "workspaces:read workspaces:write",
+        readOnly,
+      },
+      (error) => ({ isError: true, content: [{ type: "text", text: String(error) }] }),
+    );
+    const client = new Client({ name: "team-test-client", version: "1" });
+    const [local, remote] = InMemoryTransport.createLinkedPair();
+    await server.connect(remote);
+    await client.connect(local);
+    return { client, server };
+  }
+  const clients = await Promise.all([connect(editor, true), connect(viewer, true), connect(admin, false)]);
+  const [editorClient, reviewerClient, ownerClient] = clients.map(({ client }) => client);
+  const update = (client: Client, command: Record<string, unknown>) =>
+    client.callTool({ name: "update_workspace_post", arguments: { workspaceId: wid, command } });
+  try {
+    const created = await update(editorClient, {
+      action: "createPost",
+      ...fields,
+      title: "Created through MCP",
+      variants: [
+        {
+          ...fields.variants[0],
+          accountId: account.id,
+          destination: { label: "Launch brand", platformAccountId: account.platformAccountId },
+        },
+      ],
+    });
+    expect(created).toMatchObject({ structuredContent: { postId: expect.any(String) } });
+    const postId = (created.structuredContent as { postId: string }).postId;
+    const submitted = await update(editorClient, { action: "submit", postId, revision: 1 });
+    expect(submitted).toMatchObject({ structuredContent: { id: expect.any(String) } });
+    const reviewId = (submitted.structuredContent as { id: string }).id;
+    const decide = { action: "decide", postId, reviewId, outcome: "approved", body: "" };
+    expect(await update(editorClient, decide)).toMatchObject({ isError: true });
+    expect(await update(reviewerClient, decide)).toMatchObject({ structuredContent: { action: "decide" } });
+    expect(await update(reviewerClient, { action: "release", postId, reviewId })).toMatchObject({ isError: true });
+    expect(await update(ownerClient, { action: "release", postId, reviewId })).toMatchObject({
+      structuredContent: { action: "release" },
+    });
+    expect(await prisma.post.count({ where: { workspaceReviewId: reviewId, status: "scheduled" } })).toBe(1);
+    const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: reviewId } });
+    await update(ownerClient, { action: "cancelDelivery", postId, deliveryId: delivery.id });
+    expect(await update(ownerClient, { action: "release", postId, reviewId })).toMatchObject({
+      isError: true,
+      content: [expect.objectContaining({ text: expect.stringContaining("delivery was canceled") })],
+    });
+  } finally {
+    await Promise.all(clients.flatMap(({ client, server }) => [client.close(), server.close()]));
+  }
 });
 
 it("keeps destinationless legacy drafts and reviews, with no way to publish them", async () => {

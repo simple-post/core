@@ -18,8 +18,11 @@ function initialToolOutput<T>(): T | null {
   return ((window as ChatGptWindow).openai?.toolOutput as T | undefined) ?? null;
 }
 
-export function useMcpToolData<T>(name: string) {
-  const [data, setData] = useState<T | null>(() => initialToolOutput<T>());
+export function useMcpToolData<T>(name: string, accepts?: (data: unknown) => data is T) {
+  const [data, setData] = useState<T | null>(() => {
+    const initial = initialToolOutput<T>();
+    return accepts && !accepts(initial) ? null : initial;
+  });
   const [toolError, setToolError] = useState<string | null>(null);
 
   const onAppCreated = useCallback(
@@ -30,11 +33,12 @@ export function useMcpToolData<T>(name: string) {
           setToolError(message?.type === "text" ? message.text : "The tool call failed.");
           return;
         }
+        if (accepts && !accepts(result.structuredContent)) return;
         setToolError(null);
         setData(result.structuredContent as T);
       };
     },
-    [],
+    [accepts],
   );
 
   const state = useApp({

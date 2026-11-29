@@ -39,7 +39,7 @@ const scheduleEntrySchema = z.object({
   isPast: z.boolean(),
   postId: z.string().nullable(),
   message: z.string().nullable(),
-  status: z.enum(["open", "scheduled", "pending", "published", "failed", "past_due", "draft"]),
+  status: z.enum(["open", "scheduled", "pending", "published", "failed", "past_due", "draft", "canceled"]),
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
   workflowState: z.string().optional(),
@@ -82,6 +82,7 @@ export const showScheduleOutputSchema = z.object({
   summary: z.object({
     openSlotCount: z.number(),
     plannedCount: z.number().optional(),
+    canceledCount: z.number().optional(),
     scheduledCount: z.number(),
     publishedCount: z.number(),
     failedCount: z.number(),
@@ -273,6 +274,7 @@ function enumerateDays(start: CalendarDate, end: CalendarDate): CalendarDate[] {
 }
 
 function postStatus(post: { status: string; scheduledFor: Date | null }, now: Date) {
+  if (post.status === "canceled") return "canceled" as const;
   if (post.status === "draft") return "draft" as const;
   if (post.status === "failed") return "failed" as const;
   if (post.status === "published") return "published" as const;
@@ -341,6 +343,7 @@ export async function getSchedule(
     pastCount: 0,
   };
   let plannedCount = 0;
+  let canceledCount = 0;
   const periodStartKey = formatCalendarDate(period.periodStart);
   const periodEndKey = formatCalendarDate(period.periodEnd);
 
@@ -374,6 +377,10 @@ export async function getSchedule(
         switch (status) {
           case "draft": {
             plannedCount += 1;
+            break;
+          }
+          case "canceled": {
+            canceledCount += 1;
             break;
           }
           case "failed": {
@@ -447,7 +454,7 @@ export async function getSchedule(
     rangeStart: rangeStart.toISOString(),
     rangeEnd: rangeEnd.toISOString(),
     days,
-    summary: { ...summary, ...(team && { plannedCount }) },
+    summary: { ...summary, ...(team && { plannedCount, canceledCount }) },
     ...(!connected && { connectAccountsUrl: getConnectAccountsUrl() }),
   };
 }

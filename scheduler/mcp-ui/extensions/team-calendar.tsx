@@ -195,6 +195,9 @@ export function TeamCalendar({
           </header>
           {(review?.snapshot.variants ?? post.variants).map((variant) => {
             const account = selected.workspace.accounts.find(({ id }) => id === variant.accountId);
+            const audience =
+              tiktokAudience.find(([value]) => value === variant.options?.privacyLevel)?.[1] ??
+              linkedInAudience.find(([value]) => value === variant.options?.visibility)?.[1];
             return (
               <div className="sp-team-variant" key={variant.platform}>
                 <PlatformBadge platform={variant.platform} />
@@ -202,6 +205,11 @@ export function TeamCalendar({
                   <strong>
                     <bdi>{account?.displayName ?? account?.username ?? getPlatformName(variant.platform)}</bdi>
                   </strong>
+                  {audience ? (
+                    <small>
+                      {t("audience")} · {t(audience)}
+                    </small>
+                  ) : null}
                   {variant.caption ? <p>{variant.caption}</p> : null}
                   {variant.fileIds.map((id) => {
                     const file = selected.workspace.files.find((value) => value.id === id);
@@ -254,6 +262,16 @@ export function TeamCalendar({
 }
 
 type DraftCommand = Extract<WorkspaceCommand, { action: "createPost" }>;
+const tiktokAudience = [
+  ["PUBLIC_TO_EVERYONE", "audiencePublic"],
+  ["SELF_ONLY", "audienceOnlyMe"],
+  ["MUTUAL_FOLLOW_FRIENDS", "audienceFriends"],
+  ["FOLLOWER_OF_CREATOR", "audienceFollowers"],
+] as const;
+const linkedInAudience = [
+  ["PUBLIC", "audiencePublic"],
+  ["CONNECTIONS", "audienceConnections"],
+] as const;
 
 function TeamDraftForm({
   workspace,
@@ -271,6 +289,7 @@ function TeamDraftForm({
   const { t } = useUiTranslation();
   const { copy } = useUiCopy();
   const [error, setError] = useState("");
+  const [destinations, setDestinations] = useState<Record<string, string>>({});
   const platforms = [
     ...new Set(workspace.accounts.map((account) => account.platform)),
   ] as DraftCommand["variants"][number]["platform"][];
@@ -286,7 +305,28 @@ function TeamDraftForm({
           const caption = String(form.get("message")).trim();
           const variants = platforms.flatMap((platform) => {
             const accountId = String(form.get(platform) ?? "");
-            return accountId ? [{ platform, accountId, caption, fileIds, destination: null, options: {} }] : [];
+            const account = workspace.accounts.find(({ id }) => id === accountId);
+            if (!account) return [];
+            const privacyLevel = tiktokAudience.find(([value]) => value === form.get("tiktok-audience"))?.[0];
+            const visibility = linkedInAudience.find(([value]) => value === form.get("linkedin-audience"))?.[0];
+            return [
+              {
+                platform,
+                accountId,
+                caption,
+                fileIds,
+                destination: {
+                  label: account.displayName ?? account.username ?? account.platformAccountId,
+                  platformAccountId: account.platformAccountId,
+                },
+                options:
+                  platform === "tiktok" && privacyLevel
+                    ? { privacyLevel }
+                    : platform === "linkedin" && visibility
+                      ? { visibility }
+                      : {},
+              },
+            ];
           });
           if (variants.length === 0) throw new Error(t("choosePostingAccounts"));
           if (!caption && fileIds.length === 0) throw new Error(copy("Add a message or media."));
@@ -333,7 +373,13 @@ function TeamDraftForm({
             {platforms.map((platform) => (
               <label key={platform}>
                 {getPlatformName(platform)}
-                <select name={platform} defaultValue="">
+                <select
+                  name={platform}
+                  value={destinations[platform] ?? ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDestinations((current) => ({ ...current, [platform]: value }));
+                  }}>
                   <option value="">{copy("No account selected")}</option>
                   {workspace.accounts
                     .filter((account) => account.platform === platform)
@@ -349,6 +395,37 @@ function TeamDraftForm({
         ) : (
           <p>{t("noAccounts")}</p>
         )}
+        {destinations.tiktok || destinations.linkedin ? (
+          <div className="sp-team-draft-fields">
+            {destinations.tiktok ? (
+              <label>
+                TikTok · {t("audience")}
+                <select name="tiktok-audience" required defaultValue="" key={destinations.tiktok}>
+                  <option value="" disabled>
+                    {t("audience")}
+                  </option>
+                  {tiktokAudience.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {t(label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {destinations.linkedin ? (
+              <label>
+                LinkedIn · {t("audience")}
+                <select name="linkedin-audience" defaultValue="PUBLIC">
+                  {linkedInAudience.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {t(label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
         {workspace.files.length > 0 ? (
           <details>
             <summary>{t("media")}</summary>

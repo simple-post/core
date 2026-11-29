@@ -5,9 +5,9 @@ export const MCP_SCOPES = ["accounts:read", "posts:read", "posts:validate", "pos
 // Keep legacy and omitted grants personal. A client must explicitly request workspace access.
 export const WORKSPACE_MCP_SCOPES = ["workspaces:read", "workspaces:write"] as const;
 const ALL_MCP_SCOPES = [...MCP_SCOPES, ...WORKSPACE_MCP_SCOPES] as const;
-const DEFAULT_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
+export const DEFAULT_MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
 export const MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...ALL_MCP_SCOPES] as const;
-export const DEFAULT_MCP_SCOPE = DEFAULT_AUTHORIZATION_SCOPES.join(" ");
+export const DEFAULT_MCP_SCOPE = DEFAULT_MCP_AUTHORIZATION_SCOPES.join(" ");
 
 export type McpScope = (typeof ALL_MCP_SCOPES)[number];
 export type McpAuthorizationScope = (typeof MCP_AUTHORIZATION_SCOPES)[number];
@@ -61,7 +61,7 @@ export function parseMcpScopes(scope?: string | null): McpScope[] {
 }
 
 export function parseMcpAuthorizationScopes(scope?: string | null): McpAuthorizationScope[] {
-  if (!scope?.trim()) return [...DEFAULT_AUTHORIZATION_SCOPES];
+  if (!scope?.trim()) return [...DEFAULT_MCP_AUTHORIZATION_SCOPES];
 
   const requested = scope
     .split(/\s+/)
@@ -119,6 +119,17 @@ export function canUpgradeLegacyMcpClientScope(requestedScope: string, registere
   return (
     !missing.includes("posts:read") ||
     (registered.has("accounts:read") && registered.has("posts:validate") && registered.has("posts:write"))
+  );
+}
+
+/** Existing full-access clients can step up when the user explicitly grants workspace scopes. */
+export function canUpgradeLegacyWorkspaceScope(requestedScope: string, registeredScope: string | null | undefined) {
+  const registered = new Set(parseMcpAuthorizationScopes(registeredScope));
+  const missing = parseMcpAuthorizationScopes(requestedScope).filter((permission) => !registered.has(permission));
+  return (
+    MCP_SCOPES.every((scope) => registered.has(scope)) &&
+    missing.length > 0 &&
+    missing.every((scope) => scope === "workspaces:read" || scope === "workspaces:write")
   );
 }
 

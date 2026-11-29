@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "분석 새로 고침",
   "language": "언어",
   "skipContent": "본문으로 건너뛰기",
   "navMain": "주 메뉴",
@@ -205,6 +206,7 @@
   "postDraft": "초안",
   "postScheduled": "예약됨",
   "postPublished": "게시됨",
+  "postCanceled": "취소됨",
   "postFailed": "실패",
   "postPending": "대기 중",
   "mcpDraftTiming": "게시 시점: 초안으로 저장됨(예약하지 않음)",

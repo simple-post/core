@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Atualizar análises",
   "language": "Idioma",
   "skipContent": "Pular para o conteúdo",
   "navMain": "Navegação principal",
@@ -205,6 +206,7 @@
   "postDraft": "Rascunho",
   "postScheduled": "Agendado",
   "postPublished": "Publicado",
+  "postCanceled": "Cancelada",
   "postFailed": "Falhou",
   "postPending": "Pendente",
   "mcpDraftTiming": "Quando: salva como rascunho (sem agendamento)",

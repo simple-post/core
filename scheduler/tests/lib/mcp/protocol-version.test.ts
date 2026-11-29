@@ -6,10 +6,12 @@ import { POST } from "@/app/mcp/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { authenticateMcpToken } from "@/lib/mcp/oauth";
+import { canRefreshAnalytics } from "@/lib/post-analytics/access";
 import { getAccountsAnalytics } from "@/lib/post-analytics/query";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { prisma } from "@/lib/prisma";
 import { getSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/activity";
+import { PaymentRequiredError } from "@/lib/utils/errors";
 import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 
 const TOOL_NAMES = [
@@ -49,6 +51,10 @@ jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
   ) => server.registerTool(name, config, callback),
 }));
 jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
+jest.mock("@/lib/post-analytics/access", () => ({
+  ...jest.requireActual("@/lib/post-analytics/access"),
+  canRefreshAnalytics: jest.fn(),
+}));
 jest.mock("@/lib/post-analytics/query", () => ({
   ...jest.requireActual("@/lib/post-analytics/query"),
   getAccountsAnalytics: jest.fn(),
@@ -73,6 +79,7 @@ beforeEach(() => {
       async (_user, feature) => feature === Feature.IMAGE_FITTING || feature === Feature.POST_ANALYTICS,
     );
   jest.mocked(assertActiveSubscription).mockResolvedValue(undefined as never);
+  jest.mocked(canRefreshAnalytics).mockResolvedValue(true);
   jest.mocked(authenticateMcpToken).mockResolvedValue({
     user: { id: "user", email: "test@example.com" },
     session: {
@@ -198,7 +205,11 @@ it("keeps JSON responses and the complete tool surface for MCP 2025-11-25 client
 it.each([modernRequest, legacyRequest])(
   "adds extensions without removing legacy tools or resource URIs",
   async (request) => {
-    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature !== Feature.SOCIAL_INBOX);
+    jest
+      .mocked(hasFeature)
+      .mockImplementation(
+        async (_user, feature) => feature !== Feature.SOCIAL_INBOX && feature !== Feature.TEAM_WORKSPACES,
+      );
     const toolResponse = await POST(request("tools/list"));
     const toolBody = await toolResponse.json();
     const tools = toolBody.result.tools;
@@ -268,7 +279,7 @@ async function callTool(name: string, args: Record<string, unknown>) {
 }
 
 it.each([
-  { grants: personalScopes, entitled: true, expected: [] },
+  { grants: personalScopes, entitled: true, expected: ["list_workspaces"] },
   { grants: `${personalScopes} workspaces:read workspaces:write`, entitled: false, expected: [] },
   { grants: `${personalScopes} workspaces:read`, entitled: true, expected: workspaceReadTools },
   { grants: `${personalScopes} workspaces:read workspaces:write`, entitled: true, expected: workspaces },
@@ -298,9 +309,16 @@ it("keeps legacy personal analytics calls personal and rejects an explicit team 
   expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null);
 
   const team = await callTool("get_account_analytics", { workspaceId: "team-a" });
-  expect(team).toMatchObject({ isError: true });
+  expect(team).toMatchObject({
+    isError: true,
+    _meta: { "mcp/www_authenticate": [expect.stringContaining("workspaces:read")] },
+  });
   expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
   expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
+  expect(await callTool("list_workspaces", {})).toMatchObject({
+    isError: true,
+    _meta: { "mcp/www_authenticate": [expect.stringContaining("workspaces:read")] },
+  });
 });
 
 it("reads only the selected workspace's analytics and inbox, and denies non-members and viewer writes", async () => {
@@ -368,4 +386,37 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
     actor.id,
     expect.objectContaining({ workspaceId: "team-a", postIds: ["p"] }),
   );
+});
+
+it.each(["expired-trial", "subscription-required"])(
+  "lets a team member review while preserving the personal billing gate (%s)",
+  async (billing) => {
+    enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+    if (billing === "subscription-required") {
+      jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    } else {
+      jest
+        .mocked(assertActiveSubscription)
+        .mockResolvedValue({ active: false, trial: { status: "expired" }, subscription: null } as never);
+    }
+    jest.mocked(applyWorkspaceCommand).mockResolvedValue({ id: "post" });
+    const command = { action: "decide", outcome: "approved", postId: "post", reviewId: "review", body: "" };
+    expect(await callTool("update_workspace_post", { workspaceId: "team-a", command })).toMatchObject({
+      structuredContent: { id: "post" },
+    });
+    expect(applyWorkspaceCommand).toHaveBeenCalledWith(actor, "team-a", command);
+    expect(
+      await callTool("create_post", { accountIds: ["personal"], message: "Hello", postingMode: "draft" }),
+    ).toMatchObject({ isError: true });
+  },
+);
+
+it("blocks provider refresh when the workspace owner's plan is inactive", async () => {
+  enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+  jest
+    .mocked(prisma.teamMember.findUnique)
+    .mockResolvedValue({ role: "Admin", workspace: { creatorId: actor.id } } as never);
+  jest.mocked(canRefreshAnalytics).mockResolvedValue(false);
+  expect(await callTool("refresh_analytics", { workspaceId: "team-a" })).toMatchObject({ isError: true });
+  expect(refreshAnalyticsForUser).not.toHaveBeenCalled();
 });

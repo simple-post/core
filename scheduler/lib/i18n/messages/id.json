@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Segarkan analitik",
   "language": "Bahasa",
   "skipContent": "Lewati ke konten",
   "navMain": "Navigasi utama",
@@ -205,6 +206,7 @@
   "postDraft": "Draf",
   "postScheduled": "Terjadwal",
   "postPublished": "Terbit",
+  "postCanceled": "Dibatalkan",
   "postFailed": "Gagal",
   "postPending": "Menunggu",
   "mcpDraftTiming": "Waktu: disimpan sebagai draf (belum dijadwalkan)",

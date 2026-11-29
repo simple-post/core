@@ -3,10 +3,12 @@ import { type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/auth";
 import { assertActiveSubscription, assertPlanFeature, type BillingGateContext } from "@/lib/billing/subscriptions";
 import { hashCliCredential, isCliToken } from "@/lib/cli/tokens";
+import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { rememberRequestUser } from "@/lib/logger/request-context";
+import { hasMcpScope } from "@/lib/mcp/config";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
-import { allowsMcpRestRequest, socialInboxRestScope } from "@/lib/mcp/rest-scopes";
+import { allowsMcpRestRequest, socialInboxRestScope, workspaceRestScope } from "@/lib/mcp/rest-scopes";
 import { prisma } from "@/lib/prisma";
 import { hashApiKey, isApiKey } from "@/lib/security/api-keys";
 import { ForbiddenError, UnauthorizedError } from "@/lib/utils/errors";
@@ -69,13 +71,35 @@ async function authenticateMcpBearerToken(req: NextRequest) {
   if (!isMcpToken(token)) return null;
 
   const session = await authenticateMcpToken(token);
+  if (!session) return null;
+  const { scope } = session.session;
+  const workspaceGrant = hasMcpScope(scope, "workspaces:read") || hasMcpScope(scope, "workspaces:write");
+  const workspaceScope = workspaceRestScope(req);
   if (
-    session &&
-    (session.session.enforceRestScopes || socialInboxRestScope(req)) &&
-    !(await allowsMcpRestRequest(req, session.session.scope))
+    (session.session.enforceRestScopes || workspaceGrant || workspaceScope || socialInboxRestScope(req)) &&
+    !(await allowsMcpRestRequest(req, scope))
   ) {
     // A valid restricted bearer must never fall through to a broader browser session.
     throw new ForbiddenError(serverMessage("The connected app does not have permission for this request"));
+  }
+  // Some account reads take only an ID (for example the creator info endpoint).
+  // A missing query parameter must not turn a workspace account into a personal one.
+  const accountId = /^\/api\/v1\/accounts\/([a-z0-9_-]+)\//i.exec(req.nextUrl.pathname)?.[1];
+  if (accountId && ["GET", "HEAD"].includes(req.method)) {
+    const account = await prisma.connectedAccount.findFirst({
+      where: { id: accountId, userId: session.user.id, workspaceId: { not: null } },
+      select: { workspaceId: true },
+    });
+    const requestedWorkspace = req.nextUrl.searchParams.get("workspace");
+    if (
+      account?.workspaceId &&
+      ((requestedWorkspace && requestedWorkspace !== account.workspaceId) ||
+        !hasMcpScope(scope, "accounts:read") ||
+        !hasMcpScope(scope, "workspaces:read") ||
+        !(await hasFeature(session.user.id, "TEAM_WORKSPACES")))
+    ) {
+      throw new ForbiddenError(serverMessage("The connected app does not have permission for this request"));
+    }
   }
   return session;
 }

@@ -121,7 +121,8 @@ if (location.search.includes('localized-times')) {
 const query=new URLSearchParams(location.search);
 const teamChoice={id:'launch-team',name:'Launch Studio',color:'#60a5fa'};
 const teamAccount={accountId:'team-linkedin',platform:'linkedin',username:'launchstudio',displayName:'Launch Studio LinkedIn'};
-const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:[{...teamAccount,id:teamAccount.accountId}],files:[],posts:[]};
+const teamTikTok={accountId:'team-tiktok',platform:'tiktok',username:'launchstudio',displayName:'Launch Studio TikTok'};
+const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:[{...teamAccount,id:teamAccount.accountId,platformAccountId:"native-linkedin"},{...teamTikTok,id:teamTikTok.accountId,platformAccountId:"native-tiktok"}],files:[],posts:[]};
 if(query.has('team-calendar')){
  launch.schedule.workspaceChoices=[{id:null,name:'Personal Workspace',color:'none'},teamChoice];
  launch.schedule.workspace=launch.schedule.workspaceChoices[0];
@@ -147,6 +148,10 @@ if (location.search.includes('readonly')) { launch.canWrite=false; launch.canVal
 window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
 let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null}};
 window.propose=(patch)=>{ session={...session,proposal:{patch,explanation:'Shorter proposed text',revision:session.revision}}; document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:session}},'*'); };
+window.openPersonalEditor=()=>{
+ session={...session,postId:'personal-entry',status:'draft',content:{...session.content,message:'Personal editor draft'}};
+ document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:{...launch,kind:'editor_launch',requestedPostId:'personal-entry'}}},'*');
+};
 window.removeSelection=()=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{'openai/modelContext':null}},'*');
 const videoMedia=[{...${JSON.stringify(previewVideo)},url:location.origin+'${previewVideoPath}'}];
 if (query.has('editor-video')) session.content.media=videoMedia;
@@ -196,7 +201,11 @@ window.addEventListener('message', async event => {
    else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
    else throw Error('Unexpected tool '+name);
    if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
-   else send({content:[],structuredContent:result});
+   else {
+     send({content:[],structuredContent:result});
+     if(location.search.includes('legacy-schedule') && name==='get_workspace_connections')
+       event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:result}},'*');
+   }
  } else if(req.method==='ui/update-model-context'){ window.contexts.push(req.params); send({}); }
  else if(req.method==='ui/message'){window.messages.push(req.params);send({});}
  else if(req.method==='ui/open-link'){window.links.push(req.params);send({});}
@@ -638,6 +647,8 @@ try {
     await ui.getByLabel("Schedule · Europe/Berlin", { exact: true }).fill("2099-09-29T17:00");
     await ui.getByLabel("Message", { exact: true }).fill("The launch is ready.");
     await ui.getByRole("combobox", { name: "LinkedIn", exact: true }).selectOption("team-linkedin");
+    await ui.getByRole("combobox", { name: "TikTok", exact: true }).selectOption("team-tiktok");
+    await ui.getByRole("combobox", { name: "TikTok · Audience", exact: true }).selectOption("SELF_ONLY");
     await ui.getByRole("button", { name: "Save draft", exact: true }).click();
     const post = ui.getByRole("region", { name: "Workspace launch", exact: true });
     await post.getByRole("button", { name: "Submit for review", exact: true }).click();
@@ -655,10 +666,24 @@ try {
       ],
     );
     assert.equal(actions[0].args.command.variants[0].accountId, "team-linkedin");
+    assert.deepEqual(actions[0].args.command.variants[1].options, { privacyLevel: "SELF_ONLY" });
 
     await picker.selectOption("");
     await expect(picker).toHaveValue("");
     await expect(ui.getByText("Workspace launch", { exact: true })).toHaveCount(0);
+    if (!mode) {
+      await picker.selectOption("launch-team");
+      await expect(picker).toHaveValue("launch-team");
+      await page.evaluate(() => window.openPersonalEditor());
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.calls.find((call) => call.name === "start_post_editor_session")?.args.postId),
+        )
+        .toBe("personal-entry");
+      await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+      await expect(ui.locator("#sp-manual-editor textarea").first()).toHaveValue("Personal editor draft");
+      await expect(picker).toHaveCount(0);
+    }
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/?legacy-schedule&week&locale=ar-EG`);

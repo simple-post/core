@@ -39,7 +39,7 @@ Analytics reads and Inbox reads use the ordinary read scopes. Explicit refresh a
 
 ## Team workspace tools
 
-For team access, an OAuth client must register and explicitly request `workspaces:read` or `workspaces:write` as appropriate, alongside the usual posting scopes. Reauthorize the client to grant access. Legacy and omitted scopes do not grant team access. The server checks the Team Workspaces feature and applies the same membership, administrator, and approver permissions as the web UI.
+For team access, an OAuth client explicitly requests `workspaces:read` and adds `workspaces:write` for changes. New clients can register these scopes and eligible existing full-access clients can request them at reauthorization. Personal remains the default. The server checks the Team Workspaces feature and applies the same membership, administrator, and approver permissions as the web UI. Members can collaborate with an eligible workspace grant while publishing remains subject to the owner's plan.
 
 - Use `list_workspaces` to find Personal, team workspace IDs, and pending invitations. Send the exact `workspaceId` on each team call, so parallel or unrelated calls cannot change the target.
 - Use `get_team_workspace` for settings, members, files, workflow states, posts, reviews, discussion, and deliveries. Use the current IDs and revision when changing a post.

@@ -56,7 +56,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
   });
   const member = workspace?.members[0];
   if (!workspace || !member) throw new NotFoundError("Workspace not found");
-  const canWrite = !context.readOnly && hasMcpScope(context.scope, "workspaces:write");
+  const canWrite = hasMcpScope(context.scope, "workspaces:write");
   const canEdit = canWrite && (member.role === "Admin" || member.role === "Editor");
   return {
     workspace: { id: workspace.id, name: workspace.name, color: workspace.color },
@@ -64,7 +64,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       canReadAccounts: hasMcpScope(context.scope, "workspaces:read"),
       canEdit,
       canApprove: canWrite && member.approver,
-      canSchedule: canEdit && workspace.creatorId === context.userId,
+      canSchedule: !context.readOnly && canEdit && workspace.creatorId === context.userId,
     },
     posts: workspace.posts.map((post) => {
       const deliveries = post.reviews.find((review) => review.id === post.currentReviewId)?.deliveries ?? [];
@@ -85,8 +85,8 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
           variants.every((value) => value && typeof value === "object" && "accountId" in value && !value.accountId)
         )
           status = "published";
-        else if (deliveries.length === 0 || deliveries.some((item) => ["failed", "partial"].includes(item.status)))
-          status = "failed";
+        else if (deliveries.length === 0) status = "canceled";
+        else if (deliveries.some((item) => ["failed", "partial"].includes(item.status))) status = "failed";
         else if (deliveries.every((item) => item.status === "published")) status = "published";
         else status = deliveries.some((item) => item.status === "pending") ? "pending" : "scheduled";
       }

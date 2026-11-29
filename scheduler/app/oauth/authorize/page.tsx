@@ -9,12 +9,5 @@ export default async function OAuthAuthorizePage({
 }) {
   const params = await searchParams;
   const clientId = typeof params.client_id === "string" ? params.client_id : undefined;
-  const scopes = typeof params.scope === "string" ? params.scope.split(/\s+/) : [];
-  return (
-    <OAuthConsent
-      allowReadOnly={isPersonalMuseClient(clientId)}
-      workspaceRead={scopes.includes("workspaces:read")}
-      workspaceWrite={scopes.includes("workspaces:write")}
-    />
-  );
+  return <OAuthConsent allowReadOnly={isPersonalMuseClient(clientId)} />;
 }

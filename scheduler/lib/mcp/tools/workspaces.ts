@@ -27,7 +27,7 @@ import { readFile, saveFile } from "@/lib/workspaces/files";
 
 import { getAppBaseUrl, hasMcpScope } from "../config";
 import { registerMeasuredTool } from "../registration";
-import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
+import { mcpReconnectUrl, requireWorkspaceScope, resolveMcpWorkspace } from "../workspace-scope";
 
 import { listAccounts } from "./accounts";
 import { uploadMediaSchema } from "./media";
@@ -79,7 +79,7 @@ export function registerWorkspaceTools(
   const actor = context.workspaceActor;
   if (!context.teamWorkspacesEnabled || !actor) return;
   const canRead = hasMcpScope(context.scope, "workspaces:read");
-  const canWrite = !context.readOnly && hasMcpScope(context.scope, "workspaces:write");
+  const canWrite = canRead && hasMcpScope(context.scope, "workspaces:write");
 
   function tool<S extends z.ZodType>(
     name: string,
@@ -90,9 +90,15 @@ export function registerWorkspaceTools(
     handle: (input: StandardSchemaWithJSON.InferOutput<S>) => Promise<CallToolResult>,
   ) {
     const scope = access.write ? "workspaces:write" : "workspaces:read";
-    if (!(access.write ? canWrite : canRead)) return;
+    const personalBillingApplies = name === "disconnect_workspace_account";
+    const canDiscoverWorkspaceScope = name === "list_workspaces";
+    if (
+      !(access.write ? canWrite && !(personalBillingApplies && context.readOnly) : canRead || canDiscoverWorkspaceScope)
+    )
+      return;
     registerMeasuredTool(
-      context,
+      // Workspace membership and roles gate collaboration. Release still checks the owner's publishing plan.
+      { ...context, readOnly: personalBillingApplies && context.readOnly },
       server,
       name,
       {
@@ -106,7 +112,7 @@ export function registerWorkspaceTools(
           openWorldHint: access.external ?? false,
         },
         _meta: {
-          securitySchemes: [{ type: "oauth2", scopes: [scope] }],
+          securitySchemes: [{ type: "oauth2", scopes: access.write ? ["workspaces:read", scope] : [scope] }],
           ...(["get_team_workspace", "get_workspace_connections", "update_workspace_post"].includes(name) && {
             ui: { visibility: ["model", "app"] },
           }),
@@ -115,6 +121,7 @@ export function registerWorkspaceTools(
       },
       async (input) => {
         try {
+          requireWorkspaceScope(context, scope);
           return await handle(input);
         } catch (error) {
           return onError(error);
@@ -282,15 +289,20 @@ export function registerWorkspaceTools(
       if (offset === undefined) return result(metadata);
       if (offset >= metadata.size) throw new BadRequestError("Offset exceeds file size");
       const end = Math.min(offset + maxReadBytes, metadata.size);
-      return result(
-        {
-          ...metadata,
-          offset,
-          base64: Buffer.from(file.bytes.subarray(offset, end)).toString("base64"),
-          nextOffset: end < metadata.size ? end : undefined,
-        },
-        `Read bytes ${offset} to ${end - 1} of ${file.filename}. See structured content for data.`,
+      const base64 = Buffer.from(file.bytes.subarray(offset, end)).toString("base64");
+      const chunk = result(
+        { ...metadata, offset, base64, nextOffset: end < metadata.size ? end : undefined },
+        `Read bytes ${offset} to ${end - 1} of ${file.filename}.`,
       );
+      chunk.content.push({
+        type: "resource",
+        resource: {
+          uri: `${metadata.url}#bytes=${offset}-${end - 1}`,
+          mimeType: "application/octet-stream",
+          blob: base64,
+        },
+      });
+      return chunk;
     },
   );
 }

@@ -3,31 +3,29 @@
 import { AuthorizePage } from "@/components/authorize-page";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-export function OAuthConsent({
-  allowReadOnly,
-  workspaceRead,
-  workspaceWrite,
-}: {
-  allowReadOnly: boolean;
-  workspaceRead?: boolean;
-  workspaceWrite?: boolean;
-}) {
+export function OAuthConsent({ allowReadOnly }: { allowReadOnly: boolean }) {
   const { copy } = useUiCopy();
   return (
     <AuthorizePage
       config={{
         title: copy("Connect SimplePost"),
         allowReadOnly,
-        additionalPermissions: (readOnly) => [
-          ...(workspaceRead ? [copy("Read team workspace posts, members, files, analytics, and Inbox activity")] : []),
-          ...(!readOnly && workspaceWrite
-            ? [
-                copy(
-                  "Manage team posts, approvals, members, settings, files, and account connections within your workspace role",
-                ),
-              ]
-            : []),
-        ],
+        additionalPermissions: (readOnly, params) => {
+          // consent and the POST always derive from the same, single parameter
+          const scopes = params.get("scope")?.split(/\s+/) ?? [];
+          return [
+            ...(scopes.includes("workspaces:read")
+              ? [copy("Read team workspace posts, members, files, analytics, and Inbox activity")]
+              : []),
+            ...(!readOnly && scopes.includes("workspaces:write")
+              ? [
+                  copy(
+                    "Manage team posts, approvals, members, settings, files, and account connections within your workspace role",
+                  ),
+                ]
+              : []),
+          ];
+        },
         description: allowReadOnly
           ? copy("Choose how much access Muse gets to your SimplePost account.")
           : copy(
@@ -39,11 +37,11 @@ export function OAuthConsent({
         successMessage: copy("Authorization successful. You can close this tab and return to your app."),
         loginCallbackPath: "/oauth/authorize",
         validateParams: (params) =>
-          !!(
-            params.get("client_id") &&
-            params.get("redirect_uri") &&
-            params.get("state") &&
-            params.get("code_challenge")
+          ["client_id", "redirect_uri", "state", "code_challenge"].every(
+            (parameter) => params.getAll(parameter).length === 1 && Boolean(params.get(parameter)),
+          ) &&
+          ["scope", "code_challenge_method", "resource", "nonce"].every(
+            (parameter) => params.getAll(parameter).length <= 1,
           ),
         authorize: (params, accessMode) =>
           fetch("/api/oauth/authorize", {

@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "分析を更新",
   "language": "言語",
   "skipContent": "コンテンツへ移動",
   "navMain": "メインナビゲーション",
@@ -205,6 +206,7 @@
   "postDraft": "下書き",
   "postScheduled": "予約済み",
   "postPublished": "公開済み",
+  "postCanceled": "解約済み",
   "postFailed": "失敗",
   "postPending": "処理待ち",
   "mcpDraftTiming": "公開日時：下書きとして保存（予約なし）",

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 // Public files are served first. During a rolling deployment an old runtime may
 // reach an instance without its hash; keep the versioned mount contract available.
-export async function GET(request: Request, { params }: { params: Promise<{ asset: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ asset: string }> }) {
   const { asset } = await params;
   const match = /^(workspace|post-editor|schedule|post-preview)-[A-Z0-9]{8}\.(js|css)$/i.exec(asset);
   const locale = /^locale-(.+)-[A-Z0-9]{8}\.js$/.exec(asset)?.[1];
@@ -19,7 +19,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ asse
   return new Response(null, {
     status: 307,
     headers: {
-      Location: new URL(`/mcp-widgets/${current}`, request.url).toString(),
+      // Keep the browser on the public origin when a reverse proxy rewrites the request host.
+      Location: `/mcp-widgets/${current}`,
       "Cache-Control": "no-store, max-age=0",
       "Access-Control-Allow-Origin": "*",
       "Cross-Origin-Resource-Policy": "cross-origin",

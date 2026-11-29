@@ -52,6 +52,31 @@ export function Navbar({ actions }: NavbarProps) {
         : pathname === "/" || pathname.startsWith("/posts") || pathname.startsWith("/schedule")
           ? "posts"
           : null;
+  const navigation = (
+    <WorkspaceNavigation
+      mobileBar
+      showAnalytics={hasFeature("POST_ANALYTICS")}
+      active={activeSection}
+      includeInbox={!readOnly && hasFeature("SOCIAL_INBOX")}
+      renderItem={({ id: section, label, className, children }) => (
+        <Link
+          href={workspaceHref(section === "posts" ? "/" : `/${section}`, id)}
+          aria-label={label}
+          aria-current={section === activeSection ? "page" : undefined}
+          className={className}
+          style={
+            workspaceAccent && section === activeSection
+              ? {
+                  backgroundColor: `color-mix(in srgb, ${workspaceAccent} 19%, var(--background))`,
+                  boxShadow: `inset 0 -2px 0 ${workspaceAccent}`,
+                }
+              : undefined
+          }>
+          {children}
+        </Link>
+      )}
+    />
+  );
 
   return (
     <>
@@ -94,29 +119,8 @@ export function Navbar({ actions }: NavbarProps) {
           <div className="min-w-0 flex-1 lg:flex-initial">
             <WorkspaceSwitcher />
           </div>
-          <WorkspaceNavigation
-            mobileBar
-            showAnalytics={hasFeature("POST_ANALYTICS")}
-            active={activeSection}
-            includeInbox={!readOnly && hasFeature("SOCIAL_INBOX")}
-            renderItem={({ id: section, label, className, children }) => (
-              <Link
-                href={workspaceHref(section === "posts" ? "/" : `/${section}`, id)}
-                aria-label={label}
-                aria-current={section === activeSection ? "page" : undefined}
-                className={className}
-                style={
-                  workspaceAccent && section === activeSection
-                    ? {
-                        backgroundColor: `color-mix(in srgb, ${workspaceAccent} 19%, var(--background))`,
-                        boxShadow: `inset 0 -2px 0 ${workspaceAccent}`,
-                      }
-                    : undefined
-                }>
-                {children}
-              </Link>
-            )}
-          />
+          {/* Each layout puts the navigation in its visual reading order. */}
+          <div className="hidden lg:contents">{navigation}</div>
 
           <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:gap-3">
             {!readOnly && actions}
@@ -130,6 +134,7 @@ export function Navbar({ actions }: NavbarProps) {
             )}
             <UserMenu />
           </div>
+          <div className="contents lg:hidden">{navigation}</div>
         </div>
       </header>
       {!id && readOnly && billing?.trial && !pathname.startsWith("/billing") && pathname !== "/subscribe" && (

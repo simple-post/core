@@ -36,10 +36,10 @@ export function PostStatusTabs({
           className={cn(
             TIMELINE_TAB_TRIGGER_CLASS,
             wrapOnMobile &&
-              "max-sm:h-auto max-sm:min-h-10 max-sm:flex-row max-sm:justify-between max-sm:gap-1.5 max-sm:whitespace-normal max-sm:px-2.5 max-sm:text-start max-sm:[&:last-child:nth-child(odd)]:col-span-2",
+              "max-sm:h-auto max-sm:min-h-10 max-sm:flex-row max-sm:justify-start max-sm:gap-1.5 max-sm:whitespace-normal max-sm:px-2.5 max-sm:text-start max-sm:[&:last-child:nth-child(odd)]:col-span-2",
           )}>
           {item.icon}
-          {wrapOnMobile ? <span className="min-w-0 wrap-anywhere">{item.label}</span> : item.label}
+          {wrapOnMobile ? <span className="min-w-0 wrap-anywhere max-sm:flex-1">{item.label}</span> : item.label}
           {item.badge}
         </TabsTrigger>
       ))}

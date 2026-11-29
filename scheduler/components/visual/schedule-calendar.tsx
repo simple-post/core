@@ -808,7 +808,7 @@ function CalendarPost({
       )}>
       <time
         className={cn(
-          "shrink-0 text-xs font-semibold tabular-nums sm:w-16",
+          "w-14 shrink-0 text-xs font-semibold tabular-nums sm:w-16",
           isFailed ? "text-destructive" : isPublished ? "text-muted-foreground" : "text-primary",
         )}>
         {timeLabel}

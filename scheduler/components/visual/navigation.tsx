@@ -44,7 +44,7 @@ export function WorkspaceNavigation({
       className={cn(
         "simplepost-visual",
         mobileBar
-          ? "order-last grid w-full auto-cols-fr grid-flow-col gap-1 lg:order-none lg:ms-3 lg:flex lg:w-auto lg:items-center"
+          ? "grid w-full auto-cols-fr grid-flow-col gap-1 lg:ms-3 lg:flex lg:w-auto lg:items-center"
           : "flex items-center gap-0.5 sm:ms-3 sm:gap-1",
       )}
       aria-label={t("workspaceSections")}>

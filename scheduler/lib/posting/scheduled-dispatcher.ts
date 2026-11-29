@@ -13,6 +13,7 @@ import { recordSchedulerQueueLag, withScheduledDispatch } from "@/lib/observabil
 import { postToAccounts, getPostingSummary, repostToAccounts } from "@/lib/posting";
 import { getSucceededAccountIds, mergeAccountResults } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
 import { pausedTikTokResults } from "@/lib/posting/tiktok-pause";
 import { prisma } from "@/lib/prisma";
 import { buildQuoteTargets, hasSuccessfulQuoteSourceResult } from "@/lib/quote/targets";
@@ -435,6 +436,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     return { postId: post.id, success: true, status: "published" };
   }
 
+  let preflightValidationFailed = false;
   try {
     if (post.tiktokRetryApproved)
       await prisma.post.update({ where: { id: post.id }, data: { tiktokRetryApproved: false } });
@@ -460,6 +462,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       throw new Error("One or more accounts for this scheduled post no longer exist.");
     }
     if (!validation.summary.isValid) {
+      preflightValidationFailed = true;
       throw new ValidationError(
         validation,
         serverMessage("Scheduled post failed validation: {{value1}}", {
@@ -728,6 +731,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         status: "failed",
         errorMessage,
         errorDetails: sanitizeForJson({
+          ...(preflightValidationFailed && { code: SCHEDULED_PREFLIGHT_VALIDATION_FAILED }),
           error: error instanceof Error ? error.message : String(error),
           stack: error instanceof Error ? error.stack : undefined,
         }) as Prisma.InputJsonValue,

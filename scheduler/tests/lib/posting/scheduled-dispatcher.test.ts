@@ -458,6 +458,7 @@ describe("dispatchDueScheduledPosts", () => {
         data: expect.objectContaining({
           status: "failed",
           errorMessage: "Scheduled post failed validation: X images cannot exceed 5 MB.",
+          errorDetails: expect.objectContaining({ code: "SCHEDULED_PREFLIGHT_VALIDATION_FAILED" }),
         }),
       }),
     );

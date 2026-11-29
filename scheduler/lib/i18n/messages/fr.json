@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Actualiser les statistiques",
   "language": "Langue",
   "skipContent": "Aller au contenu",
   "navMain": "Navigation principale",
@@ -205,6 +206,7 @@
   "postDraft": "Brouillon",
   "postScheduled": "Planifié",
   "postPublished": "Publié",
+  "postCanceled": "Annulé",
   "postFailed": "Échec",
   "postPending": "En attente",
   "mcpDraftTiming": "Quand : enregistrée comme brouillon (non planifiée)",

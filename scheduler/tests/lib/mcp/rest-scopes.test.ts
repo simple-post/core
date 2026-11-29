@@ -74,3 +74,13 @@ it("allows scoped inbox reads and reserves refresh, reply, and like for write sc
     expect(await allowsMcpRestRequest(request(endpoint, method), "posts:write")).toBe(true);
   }
 });
+
+it("permits cached workspace analytics with read scopes and requires writes for provider refresh", async () => {
+  const teamRead = "posts:read workspaces:read";
+  const endpoint = "/api/v1/analytics/summary?workspace=team-a";
+  expect(await allowsMcpRestRequest(request(endpoint), teamRead)).toBe(true);
+  expect(await allowsMcpRestRequest(request(endpoint + "&refresh=force"), teamRead)).toBe(false);
+  expect(
+    await allowsMcpRestRequest(request(endpoint + "&refresh=force"), teamRead + " posts:write workspaces:write"),
+  ).toBe(true);
+});

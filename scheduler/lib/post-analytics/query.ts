@@ -289,12 +289,18 @@ export interface PostAnalyticsView {
   notPublished: boolean;
 }
 
-export async function getPostAnalyticsView(userId: string, postId: string): Promise<PostAnalyticsView | null> {
+export async function getPostAnalyticsView(
+  userId: string,
+  postId: string,
+  workspaceId: string | null = null,
+): Promise<PostAnalyticsView | null> {
   const post = await prisma.post.findFirst({
     where: {
       id: postId,
       userId,
-      OR: [{ workspaceReviewId: null }, { accounts: { some: { userId, workspaceId: null } } }],
+      ...(workspaceId
+        ? { workspaceReview: { post: { workspaceId } } }
+        : { OR: [{ workspaceReviewId: null }, { accounts: { some: { userId, workspaceId: null } } }] }),
     },
     select: { id: true, status: true, publishedAt: true, accountResults: true },
   });
@@ -305,13 +311,13 @@ export async function getPostAnalyticsView(userId: string, postId: string): Prom
       where: {
         postId,
         userId,
-        account: { userId, workspaceId: null },
+        account: { userId, workspaceId },
         platform: { notIn: PAUSED_ANALYTICS_PLATFORMS },
       },
       select: { ...ROW_SELECT, platformMetrics: true, account: { select: { updatedAt: true } } },
       orderBy: { platform: "asc" },
     }),
-    loadAnalyticsAccounts(userId),
+    loadAnalyticsAccounts(userId, workspaceId),
   ]);
   const results = (post.accountResults as AccountResultsMap | null) ?? {};
   const now = new Date();
@@ -1108,12 +1114,18 @@ export interface AccountAnalyticsOverview {
 }
 
 /** Latest account-level analytics (followers, …) for each connected account. */
-export async function getAccountsAnalytics(userId: string): Promise<AccountAnalyticsOverview[]> {
+export async function getAccountsAnalytics(
+  userId: string,
+  workspaceId: string | null = null,
+): Promise<AccountAnalyticsOverview[]> {
   const [accounts, scopes, latest] = await Promise.all([
-    loadAnalyticsAccounts(userId),
-    prisma.connectedAccount.findMany({ where: { userId }, select: { id: true, platform: true, scope: true } }),
+    loadAnalyticsAccounts(userId, workspaceId),
+    prisma.connectedAccount.findMany({
+      where: { userId, workspaceId },
+      select: { id: true, platform: true, scope: true },
+    }),
     prisma.accountAnalyticsSnapshot.findMany({
-      where: { userId },
+      where: { userId, account: { workspaceId } },
       orderBy: { capturedAt: "desc" },
       distinct: ["accountId"],
     }),

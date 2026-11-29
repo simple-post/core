@@ -30,9 +30,20 @@ async function approved(tx: Tx, actor: Actor, workspaceId: string, postId: strin
   return { post, content };
 }
 
+async function checkAlreadyReleased(tx: Tx, reviewId: string, content: ReturnType<typeof snapshotSchema.parse>) {
+  if (
+    content.variants.some((variant) => variant.accountId) &&
+    !(await tx.post.count({ where: { workspaceReviewId: reviewId } }))
+  ) {
+    throw new ConflictError("This delivery was canceled. Create a new draft to schedule it again.");
+  }
+}
+
 export async function release(actor: Actor, workspaceId: string, postId: string, reviewId: string) {
   const { post, content } = await prisma.$transaction((tx) => approved(tx, actor, workspaceId, postId, reviewId));
-  if (post.deliveredAt) return;
+  if (post.deliveredAt) return checkAlreadyReleased(prisma, reviewId, content);
+  // Avoid media uploads and provider checks when the owner cannot schedule.
+  await assertCanCreatePost(actor.id);
   const destinations = await requireWorkspaceDestinations(prisma, workspaceId, actor.id, content);
   const prepared: Parameters<typeof validatePostForAccounts>[0][] = [];
   const uploaded = new Map<string, MediaFile>();
@@ -82,7 +93,7 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
     await lockUserForQuota(tx, actor.id);
     await lockWorkspace(tx, workspaceId);
     const current = await approved(tx, actor, workspaceId, postId, reviewId);
-    if (current.post.deliveredAt) return;
+    if (current.post.deliveredAt) return checkAlreadyReleased(tx, reviewId, current.content);
     await requireWorkspaceDestinations(tx, workspaceId, actor.id, current.content);
     for (const params of prepared) {
       await assertCanCreatePost(actor.id, tx);

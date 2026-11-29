@@ -76,22 +76,25 @@ export const listAccountsOutputSchema = z.object({
     ),
 });
 
-export async function listAccounts(userId: string): Promise<z.infer<typeof listAccountsOutputSchema>> {
+export async function listAccounts(
+  userId: string,
+  workspaceId: string | null = null,
+): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [accounts, billing] = await Promise.all([
     prisma.connectedAccount.findMany({
-      where: { userId, workspaceId: null },
+      where: { userId, workspaceId },
       orderBy: { createdAt: "desc" },
     }),
-    getBillingStatus(userId),
+    workspaceId ? null : getBillingStatus(userId),
   ]);
 
   const mappedAccounts = accounts.map((storedAccount) => {
     const account = decryptConnectedAccountSecrets(storedAccount);
     const credentialStatus = credentialStatusDisplay(getConnectedAccountCredentialStatus(account));
-    const trialUsed = billing.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
+    const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
-      ...(billing.accessType === "trial" &&
+      ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {
             limit: billing.trial.postsPerPlatform,
@@ -128,12 +131,12 @@ export async function listAccounts(userId: string): Promise<z.infer<typeof listA
 
   return {
     kind: "accounts" as const,
-    connectionLinks: getAccountConnectionLinks(userId),
+    connectionLinks: workspaceId ? [] : getAccountConnectionLinks(userId),
     accounts: mappedAccounts,
     summary: {
       total: mappedAccounts.length,
       platforms: [...new Set(mappedAccounts.map((account) => account.platform))],
     },
-    ...(mappedAccounts.length === 0 && { connectAccountsUrl: getConnectAccountsUrl() }),
+    ...(!workspaceId && mappedAccounts.length === 0 && { connectAccountsUrl: getConnectAccountsUrl() }),
   };
 }

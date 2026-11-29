@@ -19,6 +19,11 @@
     "scopes": ["posts:read"],
     "effect": "Returns posting slots and calendar data without modifying schedules."
   },
+  "refresh_analytics": {
+    "class": "write",
+    "scopes": ["posts:write"],
+    "effect": "Requests fresh statistics from connected platforms and updates stored analytics snapshots."
+  },
   "get_analytics_summary": {
     "class": "read",
     "scopes": ["posts:read"],

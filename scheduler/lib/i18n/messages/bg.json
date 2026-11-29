@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Обновяване на анализите",
   "language": "Език",
   "skipContent": "Към съдържанието",
   "navMain": "Основна навигация",
@@ -205,6 +206,7 @@
   "postDraft": "Чернова",
   "postScheduled": "Планирано",
   "postPublished": "Публикувано",
+  "postCanceled": "Прекратен",
   "postFailed": "Неуспешно",
   "postPending": "В изчакване",
   "mcpDraftTiming": "Кога: запазено като чернова (не е планирано)",

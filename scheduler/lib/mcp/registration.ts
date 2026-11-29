@@ -40,6 +40,10 @@ const SAVED_DATA_TOOLS = new Set([
   "list_post_analytics",
   "get_post_analytics",
   "get_account_analytics",
+  "list_workspaces",
+  "get_team_workspace",
+  "get_workspace_connections",
+  "read_workspace_file",
 ]);
 /** Preserve the SDK's schema-derived callbacks and forward both supported schema forms unchanged. */
 export function registerMeasuredTool<Input extends StandardSchemaWithJSON, Output extends StandardSchemaWithJSON>(

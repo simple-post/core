@@ -11,13 +11,19 @@ import {
 import { Feature } from "@prisma/client";
 
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
-import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { assertActiveSubscription, type BillingStatus } from "@/lib/billing/subscriptions";
 import { withErrorContext, addErrorContext, requestErrorContext } from "@/lib/error-reporting";
 import { hasFeature } from "@/lib/features";
 import { localeFromRequestHeaders, type Locale } from "@/lib/i18n/locales";
 import { createServerCopy, displayError } from "@/lib/i18n/server";
 import { createLogger, serializeError } from "@/lib/logger";
-import { DEFAULT_MCP_SCOPE, getAppBaseUrl, getMcpResourceUrl } from "@/lib/mcp/config";
+import {
+  DEFAULT_MCP_SCOPE,
+  getAppBaseUrl,
+  getMcpResourceUrl,
+  WORKSPACE_MCP_SCOPES,
+  hasMcpScope,
+} from "@/lib/mcp/config";
 import { EXTENSION_INSTRUCTIONS } from "@/lib/mcp/extensions/instructions";
 import { mcpRequestLocale, withMcpLocale } from "@/lib/mcp/locale";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
@@ -26,10 +32,12 @@ import {
   registerTools,
   SERVER_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
+  WORKSPACE_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
   THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
+import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
@@ -66,12 +74,22 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     return null;
   }
 
-  const billing = await assertActiveSubscription(
-    session.user.id,
-    { action: "mcp_request" },
-    { allowExpiredTrialRead: true },
-  );
-  const readOnly = isExpiredTrialReadOnly(billing);
+  const { scope } = session.session;
+  let teamOnly = false;
+  let billing: BillingStatus | undefined;
+  try {
+    billing = await assertActiveSubscription(
+      session.user.id,
+      { action: "mcp_request" },
+      { allowExpiredTrialRead: true },
+    );
+  } catch (error) {
+    if (!(error instanceof PaymentRequiredError) || !(await hasTeamWorkspaceMcpAccess(session.user.id, scope)))
+      throw error;
+    // Team collaboration follows workspace roles. Personal MCP calls still need a plan.
+    teamOnly = true;
+  }
+  const readOnly = teamOnly || isExpiredTrialReadOnly(billing);
 
   return {
     readOnly,
@@ -79,7 +97,8 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
-    scope: session.session.scope,
+    workspaceActor: session.user,
+    scope: teamOnly ? WORKSPACE_MCP_SCOPES.filter((permission) => hasMcpScope(scope, permission)).join(" ") : scope,
     clientId: session.session.clientId,
   };
 }
@@ -134,11 +153,18 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 }
 
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
-  const [imageFittingEnabled, pluginExtensionsEnabled, postAnalyticsEnabled, socialInboxEnabled] = await Promise.all([
+  const [
+    imageFittingEnabled,
+    pluginExtensionsEnabled,
+    postAnalyticsEnabled,
+    socialInboxEnabled,
+    teamWorkspacesEnabled,
+  ] = await Promise.all([
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
     hasFeature(authContext.userId, Feature.SOCIAL_INBOX),
+    hasFeature(authContext.userId, Feature.TEAM_WORKSPACES),
   ]);
   authContext = {
     ...authContext,
@@ -146,6 +172,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
+    teamWorkspacesEnabled,
   };
   const copy = createServerCopy(locale);
   const server = new McpServer(
@@ -161,6 +188,9 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
+        (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "workspaces:read")
+          ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
+          : "") +
         (socialInboxEnabled
           ? "\n\n" +
             copy(

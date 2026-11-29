@@ -4,6 +4,7 @@ import sharp from "sharp";
 
 import { PostsModel } from "@/lib/db";
 import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/analytics";
+import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
@@ -474,6 +475,46 @@ it("isolates per-post and account MCP analytics between team and Personal", asyn
   expect(teamAccounts.result.accounts.map(({ accountId }) => accountId)).toEqual([account.id]);
   const personalAccounts = await getAccountAnalyticsTool(admin.id, { refresh: "none" });
   expect(personalAccounts.result.accounts.map(({ accountId }) => accountId)).toEqual([personalAccount.id]);
+});
+
+it("shows only the selected workspace in the schedule and distinguishes planned posts from deliveries", async () => {
+  const first = await setup(true);
+  const firstWorkspace = wid;
+  const secondWorkspace = await createWorkspace(admin, { ...newTeam, name: "Studio" });
+  await runCommand(
+    admin,
+    secondWorkspace.id,
+    commandSchema.parse({ action: "createPost", ...fields, title: "Studio post" }) as Extract<
+      ReturnType<typeof commandSchema.parse>,
+      { action: "createPost" }
+    >,
+  );
+  const access = { teamWorkspacesEnabled: true, scope: "workspaces:read workspaces:write posts:read" };
+  const input = { view: "day" as const, date: "2035-01-01", timeZone: "UTC" };
+
+  const team = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
+  expect(team.workspace?.id).toBe(firstWorkspace);
+  expect(team.workspaceChoices?.map(({ id }) => id)).toEqual([null, firstWorkspace, secondWorkspace.id]);
+  expect(team.days[0].entries).toMatchObject([{ postId: first.id, status: "draft", workflowState: "Draft" }]);
+  expect(team.summary).toMatchObject({ scheduledCount: 0, plannedCount: 1, openSlotCount: 0 });
+  expect(team.workspacePermissions?.canSchedule).toBe(true);
+  await send(editor, { action: "submit", postId: first.id, revision: first.revision });
+  const reviewId = (await prisma.teamPost.findUniqueOrThrow({ where: { id: first.id } })).currentReviewId;
+  await send(viewer, { action: "decide", postId: first.id, reviewId, outcome: "approved", body: "" });
+  await send(admin, { action: "release", postId: first.id, reviewId });
+  const released = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
+  expect(released.days[0].entries).toMatchObject([{ postId: first.id, status: "scheduled" }]);
+  expect(released.summary).toMatchObject({ scheduledCount: 1, plannedCount: 0 });
+
+  const personal = await getSchedule(admin.id, input, access);
+  expect(personal.workspace?.id).toBeNull();
+  expect(personal.days[0].entries.filter((entry) => entry.kind === "post")).toEqual([]);
+  await expect(getSchedule(admin.id, { ...input, workspaceId: firstWorkspace })).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  await expect(getSchedule(other.id, { ...input, workspaceId: firstWorkspace }, access)).rejects.toMatchObject({
+    statusCode: 404,
+  });
 });
 
 it("keeps destinationless legacy drafts and reviews, with no way to publish them", async () => {

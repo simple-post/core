@@ -107,6 +107,9 @@ export function registerWorkspaceTools(
         },
         _meta: {
           securitySchemes: [{ type: "oauth2", scopes: [scope] }],
+          ...(["get_team_workspace", "get_workspace_connections", "update_workspace_post"].includes(name) && {
+            ui: { visibility: ["model", "app"] },
+          }),
           ...(access.fileParam && { "openai/fileParams": ["file"] }),
         },
       },

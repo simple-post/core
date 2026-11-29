@@ -30,8 +30,9 @@ import { UiLocaleProvider } from "../../lib/i18n/client";
 import { Calendar } from "./calendar";
 import { Editor } from "./editor";
 import { askChat, attachSelection, callTool, isWorkspaceLaunch, restoreEditorHint, useExtensionHost } from "./host";
+import { ScheduleWorkspacePicker, TeamCalendar } from "./team-calendar";
 
-import type { ScheduleEntry } from "../schedule";
+import type { ScheduleData, ScheduleEntry } from "../schedule";
 import type { EditorData, WorkspaceData } from "./types";
 import type { SourceCopy } from "../../lib/i18n/source-copy";
 import "./design-system.css";
@@ -46,6 +47,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [editor, setEditor] = useState<EditorData | null>(null);
   const [manualEditor, setManualEditor] = useState(false);
   const [connectingAccount, setConnectingAccount] = useState(false);
+  const [teamSchedule, setTeamSchedule] = useState<ScheduleData | null>(null);
   const [selected, setSelected] = useState<ScheduleEntry | null>(null);
   const [chosenPosts, setChosenPosts] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
@@ -66,6 +68,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     !!app &&
     !chooserOnly &&
     !editor &&
+    !teamSchedule &&
     tab !== "accounts" &&
     !!launch?.canWrite &&
     !!onboarding &&
@@ -217,6 +220,73 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
       </main>
     );
 
+  const activeSchedule = teamSchedule ?? launch.schedule;
+  async function switchWorkspace(workspaceId?: string) {
+    if (!app || !launch) return;
+    await act(async () => {
+      if (workspaceId) {
+        const next = await callTool<ScheduleData>(app, "get_schedule", {
+          workspaceId,
+          view: activeSchedule.view,
+          date: activeSchedule.anchorDate,
+          timeZone: activeSchedule.timeZone,
+        });
+        setTeamSchedule(next);
+      } else {
+        await refresh({
+          view: activeSchedule.view,
+          date: activeSchedule.anchorDate,
+          timeZone: activeSchedule.timeZone,
+        });
+        setTeamSchedule(null);
+      }
+      setSelected(null);
+      setChosenPosts([]);
+      setTab("calendar");
+      void attachSelection(app, workspaceId ? { workspaceId } : null).catch(() => {});
+    });
+  }
+
+  async function navigateTeam(input: Record<string, unknown> = {}) {
+    if (!app || !teamSchedule?.workspace?.id) return;
+    const next = await callTool<ScheduleData>(app, "get_schedule", {
+      view: teamSchedule.view,
+      date: teamSchedule.anchorDate,
+      timeZone: teamSchedule.timeZone,
+      ...input,
+      workspaceId: teamSchedule.workspace.id,
+    });
+    setTeamSchedule((current) => (current?.workspace?.id === teamSchedule.workspace?.id ? next : current));
+  }
+
+  if (teamSchedule?.workspace?.id && app)
+    return (
+      <UiLocaleProvider locale={locale} messages={messages}>
+        <main className="sp-workspace">
+          <header className="sp-header">
+            <div>
+              <SimplePostBrand logoSrc={`${launch.accountsUrl.split("/accounts")[0]}/simplepost-logo.png`} />
+              <ScheduleWorkspacePicker data={teamSchedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
+            </div>
+          </header>
+          {notice ? (
+            <p role="alert" className="sp-notice">
+              {notice}
+            </p>
+          ) : null}
+          <TeamCalendar
+            key={teamSchedule.workspace.id}
+            workspaceId={teamSchedule.workspace.id}
+            app={app}
+            data={teamSchedule}
+            busy={busy}
+            onNavigate={(input) => void act(() => navigateTeam(input))}
+            onRefresh={() => navigateTeam()}
+          />
+        </main>
+      </UiLocaleProvider>
+    );
+
   const selection = {
     selectedSlot:
       selected?.kind === "slot"
@@ -242,6 +312,9 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
       <header className="sp-header">
         <div>
           <SimplePostBrand logoSrc={`${launch.accountsUrl.split("/accounts")[0]}/simplepost-logo.png`} />
+          {!editor && !chooserOnly ? (
+            <ScheduleWorkspacePicker data={launch.schedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
+          ) : null}
           {chooserOnly || editor ? null : (
             <WorkspaceNavigation
               active={tab === "accounts" ? "accounts" : "posts"}

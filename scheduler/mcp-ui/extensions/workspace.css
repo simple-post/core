@@ -785,3 +785,125 @@
     --picker-text: #f5f5f5;
   }
 }
+
+@layer components {
+  .sp-schedule-workspace {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    max-width: min(100%, 230px);
+    color: var(--sp-text);
+    background: var(--sp-card);
+    border: 1px solid var(--sp-border);
+    border-radius: 999px;
+  }
+  .sp-schedule-workspace select {
+    width: 100%;
+    min-width: 0;
+    appearance: none;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    padding: 7px 30px 7px 12px;
+    cursor: pointer;
+    text-overflow: ellipsis;
+  }
+  .sp-schedule-workspace option {
+    color: var(--sp-text);
+    background: var(--sp-card-strong);
+  }
+  .sp-schedule-workspace svg {
+    position: absolute;
+    inset-inline-end: 10px;
+    pointer-events: none;
+  }
+  .sp-team-calendar-tools,
+  .sp-team-post > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .sp-team-calendar-tools {
+    margin-block: 12px;
+  }
+  .sp-team-surface {
+    margin-block: 12px;
+    padding: 14px;
+    border: 1px solid var(--sp-border);
+    border-radius: 12px;
+    background: var(--sp-card);
+  }
+  .sp-team-account-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 12px;
+    margin: 0 0 12px;
+  }
+  .sp-team-account-list li,
+  .sp-team-variant {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sp-team-account-list small,
+  .sp-team-post small {
+    display: block;
+    color: var(--sp-muted);
+  }
+  .sp-team-post > header {
+    justify-content: space-between;
+  }
+  .sp-team-post h3,
+  .sp-team-variant p {
+    margin: 0;
+  }
+  .sp-team-variant {
+    margin-block: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--sp-border);
+  }
+  .sp-team-variant p {
+    white-space: pre-wrap;
+  }
+}
+
+@layer components {
+  .sp-team-draft legend {
+    margin-bottom: 10px;
+    font-weight: 650;
+  }
+  .sp-team-draft fieldset {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .sp-team-draft-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    gap: 10px;
+  }
+  .sp-team-draft label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .sp-team-draft textarea,
+  .sp-team-draft select {
+    max-width: 100%;
+    padding: 7px 10px;
+    color: var(--sp-text);
+    background: var(--sp-card-strong);
+    border: 1px solid var(--sp-border);
+    border-radius: 7px;
+  }
+  .sp-team-draft .sp-team-draft-file {
+    display: flex;
+    gap: 8px;
+    margin-top: 5px;
+  }
+}

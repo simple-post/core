@@ -1,9 +1,14 @@
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
+import { hasMcpScope } from "@/lib/mcp/config";
 import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-guidance";
+import type { McpToolAuthContext } from "@/lib/mcp/server";
+import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
 import { getUserPostingSlots } from "@/lib/posting-slots/settings";
 import { prisma } from "@/lib/prisma";
+
+import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
 
 export const scheduleViewSchema = z.enum(["day", "week", "month"]);
 export type ScheduleView = z.infer<typeof scheduleViewSchema>;
@@ -11,6 +16,7 @@ export type ScheduleView = z.infer<typeof scheduleViewSchema>;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export const showScheduleSchema = z.object({
+  workspaceId: mcpWorkspaceId,
   view: scheduleViewSchema
     .default("week")
     .describe("Calendar period to retrieve. Use day, week, or month based on the user's request."),
@@ -33,9 +39,10 @@ const scheduleEntrySchema = z.object({
   isPast: z.boolean(),
   postId: z.string().nullable(),
   message: z.string().nullable(),
-  status: z.enum(["open", "scheduled", "pending", "published", "failed", "past_due"]),
+  status: z.enum(["open", "scheduled", "pending", "published", "failed", "past_due", "draft"]),
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
+  workflowState: z.string().optional(),
 });
 
 const scheduleDaySchema = z.object({
@@ -48,7 +55,19 @@ const scheduleDaySchema = z.object({
   entries: z.array(scheduleEntrySchema),
 });
 
+const workspaceChoiceSchema = z.object({ id: z.string().nullable(), name: z.string(), color: z.string() });
+
 export const showScheduleOutputSchema = z.object({
+  workspace: workspaceChoiceSchema.optional(),
+  workspaceChoices: z.array(workspaceChoiceSchema).optional(),
+  workspacePermissions: z
+    .object({
+      canReadAccounts: z.boolean(),
+      canEdit: z.boolean(),
+      canApprove: z.boolean(),
+      canSchedule: z.boolean(),
+    })
+    .optional(),
   kind: z.literal("schedule"),
   view: scheduleViewSchema,
   anchorDate: z.string(),
@@ -62,6 +81,7 @@ export const showScheduleOutputSchema = z.object({
   days: z.array(scheduleDaySchema),
   summary: z.object({
     openSlotCount: z.number(),
+    plannedCount: z.number().optional(),
     scheduledCount: z.number(),
     publishedCount: z.number(),
     failedCount: z.number(),
@@ -253,6 +273,7 @@ function enumerateDays(start: CalendarDate, end: CalendarDate): CalendarDate[] {
 }
 
 function postStatus(post: { status: string; scheduledFor: Date | null }, now: Date) {
+  if (post.status === "draft") return "draft" as const;
   if (post.status === "failed") return "failed" as const;
   if (post.status === "published") return "published" as const;
   if (post.status === "pending") return "pending" as const;
@@ -260,17 +281,7 @@ function postStatus(post: { status: string; scheduledFor: Date | null }, now: Da
   return "scheduled" as const;
 }
 
-export async function getSchedule(
-  userId: string,
-  input: z.infer<typeof showScheduleSchema>,
-): Promise<z.infer<typeof showScheduleOutputSchema>> {
-  validateTimeZone(input.timeZone);
-  const now = new Date();
-  const today = calendarDateForInstant(now, input.timeZone);
-  const anchor = input.date ? parseCalendarDate(input.date) : today;
-  const period = getPeriod(input.view, anchor);
-  const rangeStart = zonedDateTimeToInstant(period.fetchStart, "00:00", input.timeZone);
-  const rangeEnd = zonedDateTimeToInstant(period.fetchEnd, "00:00", input.timeZone);
+async function loadPersonalCalendar(userId: string, rangeStart: Date, rangeEnd: Date) {
   const repository = new PostsModel(userId);
   const [slots, posts, connected] = await Promise.all([
     getUserPostingSlots(userId),
@@ -287,15 +298,40 @@ export async function getSchedule(
           select: { id: true, platform: true },
         });
   const platformByAccount = new Map(accounts.map((account) => [account.id, account.platform]));
-  const postsByMinute = new Map<string, typeof posts>();
+  return {
+    slots,
+    connected,
+    posts: posts.map((post) => ({
+      ...post,
+      platforms: [...new Set(post.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
+      workflowState: undefined,
+    })),
+  };
+}
 
-  for (const post of posts) {
-    if (!post.scheduledFor) continue;
-    const key = localMinuteKey(post.scheduledFor, input.timeZone);
-    const matching = postsByMinute.get(key) ?? [];
-    matching.push(post);
-    postsByMinute.set(key, matching);
-  }
+export async function getSchedule(
+  userId: string,
+  input: z.infer<typeof showScheduleSchema>,
+  access: Omit<McpToolAuthContext, "userId"> = {},
+): Promise<z.infer<typeof showScheduleOutputSchema>> {
+  const context = { ...access, userId };
+  validateTimeZone(input.timeZone);
+  const now = new Date();
+  const today = calendarDateForInstant(now, input.timeZone);
+  const anchor = input.date ? parseCalendarDate(input.date) : today;
+  const period = getPeriod(input.view, anchor);
+  const rangeStart = zonedDateTimeToInstant(period.fetchStart, "00:00", input.timeZone);
+  const rangeEnd = zonedDateTimeToInstant(period.fetchEnd, "00:00", input.timeZone);
+  const [choices, team] = await Promise.all([
+    scheduleWorkspaceChoices(context),
+    input.workspaceId ? loadTeamCalendar(context, input.workspaceId, rangeStart, rangeEnd) : undefined,
+  ]);
+  const { slots, posts, connected } = team
+    ? { slots: [], posts: team.posts, connected: true }
+    : await loadPersonalCalendar(userId, rangeStart, rangeEnd);
+  const occupiedMinutes = new Set(
+    posts.flatMap((post) => (post.scheduledFor ? [localMinuteKey(post.scheduledFor, input.timeZone)] : [])),
+  );
 
   const summary = {
     openSlotCount: 0,
@@ -304,6 +340,7 @@ export async function getSchedule(
     failedCount: 0,
     pastCount: 0,
   };
+  let plannedCount = 0;
   const periodStartKey = formatCalendarDate(period.periodStart);
   const periodEndKey = formatCalendarDate(period.periodEnd);
 
@@ -328,14 +365,29 @@ export async function getSchedule(
         postId: post.id,
         message: post.message,
         status,
-        platforms: [...new Set(post.accountIds.map((id) => platformByAccount.get(id)).filter(Boolean))] as string[],
+        platforms: post.platforms,
+        ...(post.workflowState && { workflowState: post.workflowState }),
         errorMessage: post.errorMessage ?? null,
       });
 
       if (dateKey >= periodStartKey && dateKey < periodEndKey) {
-        if (status === "failed") summary.failedCount += 1;
-        else if (status === "published") summary.publishedCount += 1;
-        else summary.scheduledCount += 1;
+        switch (status) {
+          case "draft": {
+            plannedCount += 1;
+            break;
+          }
+          case "failed": {
+            summary.failedCount += 1;
+            break;
+          }
+          case "published": {
+            summary.publishedCount += 1;
+            break;
+          }
+          default: {
+            summary.scheduledCount += 1;
+          }
+        }
         if (isPast) summary.pastCount += 1;
       }
     }
@@ -344,7 +396,7 @@ export async function getSchedule(
       const weekday = calendarDateToUtc(date).getUTCDay();
       if (!slot.weekdays.includes(weekday)) continue;
       const key = `${dateKey}T${slot.time}`;
-      if (postsByMinute.has(key)) continue;
+      if (occupiedMinutes.has(key)) continue;
       const instant = zonedDateTimeToInstant(date, slot.time, input.timeZone);
       const isPast = instant <= now;
       entries.push({
@@ -378,6 +430,13 @@ export async function getSchedule(
 
   return {
     kind: "schedule",
+    ...(choices && { workspaceChoices: choices, workspace: team?.workspace ?? choices[0] }),
+    ...(team
+      ? { workspacePermissions: team.permissions }
+      : access.scope !== undefined &&
+        hasMcpScope(context.scope, "accounts:read") && {
+          workspacePermissions: { canReadAccounts: true, canEdit: false, canApprove: false, canSchedule: false },
+        }),
     view: input.view,
     anchorDate: formatCalendarDate(anchor),
     previousAnchorDate: formatCalendarDate(getNavigationAnchor(input.view, anchor, -1)),
@@ -388,7 +447,7 @@ export async function getSchedule(
     rangeStart: rangeStart.toISOString(),
     rangeEnd: rangeEnd.toISOString(),
     days,
-    summary,
+    summary: { ...summary, ...(team && { plannedCount }) },
     ...(!connected && { connectAccountsUrl: getConnectAccountsUrl() }),
   };
 }

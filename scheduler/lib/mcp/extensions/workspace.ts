@@ -6,6 +6,7 @@ import { z } from "zod";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
 import { serverMessage } from "@/lib/i18n/server";
+import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { listAccounts } from "@/lib/mcp/tools/accounts";
 import { createPost, inspectPosts } from "@/lib/mcp/tools/posts";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
@@ -36,14 +37,22 @@ export const workspaceInputSchema = z.object({
   page: z.number().int().min(1).default(1),
 });
 
-export async function loadWorkspace(userId: string, input: z.infer<typeof workspaceInputSchema>) {
+export async function loadWorkspace(
+  userId: string,
+  input: z.infer<typeof workspaceInputSchema>,
+  access: Omit<McpToolAuthContext, "userId"> = {},
+) {
   const preferences = await readPublishingPreferences(userId);
   const [schedule, accounts, posts, sessions, hasPost] = await Promise.all([
-    getSchedule(userId, {
-      view: input.view ?? preferences.calendarView,
-      date: input.date,
-      timeZone: input.timeZone ?? preferences.timeZone,
-    }),
+    getSchedule(
+      userId,
+      {
+        view: input.view ?? preferences.calendarView,
+        date: input.date,
+        timeZone: input.timeZone ?? preferences.timeZone,
+      },
+      access,
+    ),
     listAccounts(userId),
     inspectPosts(userId, { status: input.status, page: input.page, limit: 20 }),
     prisma.postEditorSession.findMany({

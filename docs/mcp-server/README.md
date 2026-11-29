@@ -48,6 +48,12 @@ For team access, an OAuth client must register and explicitly request `workspace
 - Use `get_workspace_connections` for connected accounts and connection links. Owners can disconnect with `disconnect_workspace_account`. Connect and reconnect are completed through the provider's authorization flow.
 - Use `upload_workspace_file` to add a registered attachment or media URL to the private library. `read_workspace_file` returns file details and supports reading the bytes in chunks.
 
+## Workspace calendars
+
+Pass `workspaceId` to `get_schedule` for day, week, or month data or to `show_schedule` to open that workspace in the interactive calendar. Personal remains the default. Team calendars show planned posts, workflow states, and actual delivery status. Personal recurring slots stay in the Personal calendar.
+
+The MCP App calendar and publishing workspace both offer a workspace picker after the user grants `workspaces:read`. Changing workspaces keeps the date, view, and timezone. Connected Accounts shows the destinations for the selected workspace. With `workspaces:write` and the appropriate team role, the calendar can save a team draft, submit it for review, approve it, and schedule the approved version. Only the workspace owner can schedule it.
+
 ## Contract checks
 
 Run `yarn docs:export` from the repository root with a sibling docs checkout, then the docs workspace checks. They verify tool coverage and help links. Update the canonical tool guide with any registration or schema change. Read [release checks](https://docs.simplepost.social/release-policy#documentation-release-checklist).

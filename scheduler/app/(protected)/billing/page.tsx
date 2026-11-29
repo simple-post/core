@@ -534,7 +534,7 @@ export default function BillingPage() {
             {isTrial ? (
               <section
                 id="plans"
-                className="scroll-mt-20 rounded-2xl border border-border bg-card p-6 sm:p-8 animate-reveal animate-reveal-delay-2">
+                className="scroll-mt-28 rounded-2xl border border-border bg-card p-6 sm:p-8 animate-reveal animate-reveal-delay-2 lg:scroll-mt-20">
                 <PlanSelection
                   embedded
                   title={copy("Choose the plan that fits")}

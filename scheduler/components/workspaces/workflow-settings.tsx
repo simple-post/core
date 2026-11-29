@@ -43,11 +43,11 @@ export function WorkflowSettings({ workspace, run }: { workspace: Workspace; run
   }
 
   return (
-    <Card id="workflow" className="scroll-mt-20 gap-4 px-5 sm:px-6">
+    <Card id="workflow" className="scroll-mt-28 gap-4 px-5 sm:px-6 lg:scroll-mt-20">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Approval workflow</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Drag states to reorder them. Save when you’re done.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Reorder states, then save.</p>
         </div>
         <Button
           type="button"
@@ -172,7 +172,7 @@ export function WorkflowSettings({ workspace, run }: { workspace: Workspace; run
             The workflow could not be saved. Your edits are still here.
           </p>
         )}
-        <div className="mt-4 flex items-center justify-end gap-2">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
           {draft && (
             <Button
               type="button"

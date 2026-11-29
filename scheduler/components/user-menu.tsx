@@ -54,7 +54,7 @@ export function UserMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={t("accountMenu")}
-        className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="inline-flex size-11 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring lg:size-8">
         <Avatar className="size-8 cursor-pointer">
           <AvatarImage src={session.user.image ?? undefined} alt="" />
           <AvatarFallback className="text-xs font-medium">{initials}</AvatarFallback>
@@ -67,7 +67,7 @@ export function UserMenu() {
               <bdi>{session.user.name || t("user")}</bdi>
             </p>
             {session.user.email && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground wrap-anywhere">
                 <bdi>{session.user.email}</bdi>
               </p>
             )}

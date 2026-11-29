@@ -26,6 +26,7 @@ export function WorkspaceNavigation({
   showAnalytics = false,
   includeInbox = false,
   includeAccounts = true,
+  mobileBar = false,
 }: {
   active: WorkspaceSection | null;
   renderItem: (props: { id: WorkspaceSection; label: string; className: string; children: ReactNode }) => ReactNode;
@@ -33,31 +34,43 @@ export function WorkspaceNavigation({
   showAnalytics?: boolean;
   includeInbox?: boolean;
   includeAccounts?: boolean;
+  /** Give the web app navigation its own labeled row on phones and tablets. */
+  mobileBar?: boolean;
 }) {
   const { t } = useUiTranslation();
   const { copy } = useUiCopy();
   return (
-    <nav className="simplepost-visual flex items-center gap-0.5 sm:ms-3 sm:gap-1" aria-label={t("workspaceSections")}>
+    <nav
+      className={cn(
+        "simplepost-visual",
+        mobileBar
+          ? "order-last grid w-full auto-cols-fr grid-flow-col gap-1 lg:order-none lg:ms-3 lg:flex lg:w-auto lg:items-center"
+          : "flex items-center gap-0.5 sm:ms-3 sm:gap-1",
+      )}
+      aria-label={t("workspaceSections")}>
       {[
         { id: "posts" as const, label: t("posts"), Icon: LayoutGrid },
         ...(includeInbox ? [{ id: "inbox" as const, label: copy("Inbox"), Icon: Inbox }] : []),
         ...(showAnalytics ? [{ id: "analytics" as const, label: t("analytics"), Icon: BarChart3 }] : []),
         ...(includeAccounts ? [{ id: "accounts" as const, label: t("accounts"), Icon: Users }] : []),
       ].map(({ id, label, Icon }) => (
-        <span key={id}>
+        <span key={id} className={mobileBar ? "min-w-0" : undefined}>
           {renderItem({
             id,
             label,
             className: cn(
-              "inline-flex h-9 items-center gap-2 rounded-lg px-1.5 text-sm font-medium transition-colors sm:px-3",
+              "items-center rounded-lg font-medium transition-colors",
+              mobileBar
+                ? "flex min-h-11 w-full flex-col justify-center gap-0.5 px-1.5 text-[11px] lg:inline-flex lg:h-9 lg:min-h-0 lg:w-auto lg:flex-row lg:gap-2 lg:px-3 lg:text-sm"
+                : "inline-flex h-9 gap-2 px-1.5 text-sm sm:px-3",
               active === id
                 ? "bg-secondary text-foreground"
                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
             ),
             children: (
               <>
-                <Icon className="h-4 w-4" />
-                <span className="hidden sm:inline">{label}</span>
+                <Icon className="size-4 shrink-0" aria-hidden />
+                <span className={mobileBar ? "min-w-0 max-w-full truncate" : "hidden sm:inline"}>{label}</span>
               </>
             ),
           })}

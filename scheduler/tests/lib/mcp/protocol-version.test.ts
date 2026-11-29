@@ -174,6 +174,16 @@ it.each([
   );
 });
 
+it.each([modernRequest, legacyRequest])("publishes explicit Social Inbox read annotations", async (request) => {
+  jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.SOCIAL_INBOX);
+  const response = await POST(request("tools/list"));
+  const body = await response.json();
+  const { annotations } = body.result.tools.find((tool: { name: string }) => tool.name === "list_inbox_items");
+  expect(annotations.readOnlyHint).toBe(true);
+  expect(annotations.destructiveHint).toBe(false);
+  expect(annotations.openWorldHint).toBe(false);
+});
+
 it("publishes the complete tool surface over MCP 2026-07-28", async () => {
   const response = await POST(modernRequest("tools/list"));
   const body = await response.json();

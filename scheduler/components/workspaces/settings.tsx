@@ -46,7 +46,7 @@ export function TeamSettings({
   const removingOwner = removing?.userId === w.creatorId;
   return (
     <div className="space-y-5">
-      <Card id="general" className="scroll-mt-20 gap-5 px-5 sm:px-6">
+      <Card id="general" className="scroll-mt-28 gap-5 px-5 sm:px-6 lg:scroll-mt-20">
         <h2 className="text-lg font-semibold tracking-tight">General</h2>
         <form
           onSubmit={async (e) => {
@@ -76,7 +76,7 @@ export function TeamSettings({
           </div>
         </form>
       </Card>
-      <Card id="members" className="scroll-mt-20 gap-4 px-5 sm:px-6">
+      <Card id="members" className="scroll-mt-28 gap-4 px-5 sm:px-6 lg:scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold tracking-tight">Members</h2>
           <Button
@@ -94,14 +94,14 @@ export function TeamSettings({
         {w.members.map((m) => (
           <div
             key={m.userId}
-            className="grid items-center gap-3 border-b border-border pb-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="min-w-0 break-words">
+            className="grid grid-cols-1 items-center gap-3 border-b border-border pb-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div className="min-w-0 wrap-anywhere">
               <span className="text-sm font-medium">{m.user.name || m.user.email}</span>
               {m.user.name && <small className="block text-xs text-muted-foreground">{m.user.email}</small>}
             </div>
-            <div className="grid grid-cols-[6rem_6.5rem_4.5rem] items-center gap-2">
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-2 sm:grid-cols-[6rem_6.5rem_4.5rem]">
               <NativeSelect
-                aria-label={`Role for ${m.user.name}`}
+                aria-label={`Role for ${m.user.name || m.user.email}`}
                 disabled={m.userId === w.creatorId}
                 value={m.role}
                 onChange={(e) =>
@@ -111,7 +111,7 @@ export function TeamSettings({
                   <option key={r}>{r}</option>
                 ))}
               </NativeSelect>
-              <Label className="shrink-0">
+              <Label className="min-h-9 shrink-0 px-1">
                 <input
                   className="size-4 accent-primary"
                   type="checkbox"
@@ -126,7 +126,7 @@ export function TeamSettings({
                 variant="ghost"
                 size="icon"
                 type="button"
-                className="size-8 justify-self-end text-destructive"
+                className="size-9 justify-self-end text-destructive sm:size-8"
                 disabled={m.role === "Admin" && adminCount < 2}
                 title={m.role === "Admin" && adminCount < 2 ? "Add another admin first" : "Remove member"}
                 aria-label={`Remove ${m.user.name || m.user.email} from workspace`}
@@ -277,7 +277,7 @@ export function TeamSettings({
       </Card>
       <WorkflowSettings workspace={w} run={run} />
       {w.files.length > 0 && (
-        <Card id="files" className="scroll-mt-20 gap-4 px-5 sm:px-6">
+        <Card id="files" className="scroll-mt-28 gap-4 px-5 sm:px-6 lg:scroll-mt-20">
           <h2 className="text-lg font-semibold tracking-tight">Workspace files</h2>
           <p className="text-sm text-muted-foreground">
             Post attachments and reviewed files are retained. Remove unused uploads to free space.
@@ -285,8 +285,8 @@ export function TeamSettings({
           {w.files.map((file) => (
             <div
               key={file.id}
-              className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4 last:border-0 [&>input]:w-auto [&>input]:max-w-full">
-              <span>{file.filename}</span>
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4 last:border-0">
+              <span className="min-w-0 text-sm wrap-anywhere">{file.filename}</span>
               <Button variant="outline" size="sm" onClick={() => void run({ action: "removeFile", fileId: file.id })}>
                 Remove unused file
               </Button>

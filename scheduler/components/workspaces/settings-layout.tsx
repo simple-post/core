@@ -40,7 +40,9 @@ export function WorkspaceSettingsLayout({
           <h1 className="text-2xl font-semibold tracking-tight">Workspace settings</h1>
         </header>
         <div className="grid items-start gap-5 md:grid-cols-[10rem_minmax(0,1fr)] md:gap-8">
-          <nav aria-label="Settings sections" className="flex flex-wrap gap-1 md:sticky md:top-20 md:flex-col">
+          <nav
+            aria-label="Settings sections"
+            className="flex flex-wrap gap-1 md:sticky md:top-28 md:flex-col lg:top-20">
             {sections?.map(({ id: sectionId, label }) => (
               <a
                 key={sectionId}

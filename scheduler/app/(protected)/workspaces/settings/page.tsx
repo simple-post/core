@@ -24,7 +24,7 @@ export default function WorkspaceSettingsPage() {
       color={personal ? personal.color : undefined}
       sections={[{ id: "general", label: "General" }]}>
       {personal ? (
-        <Card id="general" className="scroll-mt-20 gap-5 px-5 sm:px-6">
+        <Card id="general" className="scroll-mt-28 gap-5 px-5 sm:px-6 lg:scroll-mt-20">
           <div>
             <h2 className="text-lg font-semibold">General</h2>
             <p className="mt-1 text-sm text-muted-foreground">

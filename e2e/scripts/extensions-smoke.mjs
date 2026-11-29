@@ -647,7 +647,12 @@ try {
     const actions = await page.evaluate(() => window.calls.filter((call) => call.name === "update_workspace_post"));
     assert.deepEqual(
       actions.map(({ args }) => [args.workspaceId, args.command.action]),
-      [["launch-team", "createPost"], ["launch-team", "submit"], ["launch-team", "decide"], ["launch-team", "release"]],
+      [
+        ["launch-team", "createPost"],
+        ["launch-team", "submit"],
+        ["launch-team", "decide"],
+        ["launch-team", "release"],
+      ],
     );
     assert.equal(actions[0].args.command.variants[0].accountId, "team-linkedin");
 

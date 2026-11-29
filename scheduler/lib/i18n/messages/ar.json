@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "تحديث التحليلات",
   "language": "اللغة",
   "skipContent": "انتقل إلى المحتوى",
   "navMain": "التنقل الرئيسي",
@@ -205,6 +206,7 @@
   "postDraft": "مسودة",
   "postScheduled": "مجدول",
   "postPublished": "منشور",
+  "postCanceled": "ملغى",
   "postFailed": "فشل",
   "postPending": "قيد الانتظار",
   "mcpDraftTiming": "الموعد: حُفظ كمسودة دون جدولة",

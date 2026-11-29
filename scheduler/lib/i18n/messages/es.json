@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Actualizar estadísticas",
   "language": "Idioma",
   "skipContent": "Saltar al contenido",
   "navMain": "Navegación principal",
@@ -205,6 +206,7 @@
   "postDraft": "Borrador",
   "postScheduled": "Programado",
   "postPublished": "Publicado",
+  "postCanceled": "Cancelado",
   "postFailed": "Fallido",
   "postPending": "Pendiente",
   "mcpDraftTiming": "Cuándo: guardada como borrador (sin programar)",

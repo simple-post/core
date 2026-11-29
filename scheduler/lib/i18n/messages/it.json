@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Aggiorna statistiche",
   "language": "Lingua",
   "skipContent": "Vai al contenuto",
   "navMain": "Navigazione principale",
@@ -205,6 +206,7 @@
   "postDraft": "Bozza",
   "postScheduled": "Programmato",
   "postPublished": "Pubblicato",
+  "postCanceled": "Annullato",
   "postFailed": "Non riuscito",
   "postPending": "In attesa",
   "mcpDraftTiming": "Quando: salvato come bozza (non programmato)",

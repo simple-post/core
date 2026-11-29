@@ -68,6 +68,13 @@ export const MCP_TOOL_ANNOTATIONS = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  refresh_analytics: {
+    title: "Refresh analytics",
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
+    idempotentHint: false,
+  },
   get_analytics_summary: {
     title: "Get a SimplePost analytics summary",
     readOnlyHint: true,

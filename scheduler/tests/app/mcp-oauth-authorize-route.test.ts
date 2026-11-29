@@ -3,12 +3,16 @@ import { NextRequest } from "next/server";
 import { POST } from "@/app/api/oauth/authorize/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
+import { hasFeature } from "@/lib/features";
 import { createAuthorizationCode, updateClientScope, validateClient } from "@/lib/mcp/oauth";
 import { requireBrowserSession } from "@/lib/middleware/auth";
+import { PaymentRequiredError } from "@/lib/utils/errors";
 
 jest.mock("@/lib/billing/subscriptions", () => ({
   assertActiveSubscription: jest.fn(),
 }));
+
+jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
 
 jest.mock("@/lib/billing/trial", () => ({ ensureTrialStarted: jest.fn() }));
 
@@ -165,4 +169,36 @@ it("does not enable Muse consent when the server allowlist is unset", async () =
       enforceRestScopes: false,
     }),
   );
+});
+
+it.each([
+  { scope: ["workspaces:read workspaces:write", "posts:read"] },
+  { client_id: ["muse-client", "other-client"] },
+  { redirect_uri: ["https://example.com/callback"] },
+  { scope: "workspaces:write" },
+])("does not issue consent for ambiguous parameters or a write-only workspace grant: %j", async (params) => {
+  const response = await POST(consentRequest(params));
+  expect(response.status).toBe(400);
+  expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+});
+
+it("allows explicit workspace consent for an eligible collaborator and preserves a previously registered Personal grant", async () => {
+  jest.mocked(hasFeature).mockResolvedValue(true);
+  assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+  const personal = "openid email accounts:read posts:read posts:validate posts:write";
+  const scope = "workspaces:read workspaces:write";
+  const response = await POST(consentRequest({ scope }));
+  expect(response.status).toBe(200);
+  expect(updateClientScopeMock).toHaveBeenCalledWith("muse-client", `${personal} ${scope}`);
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope }));
+});
+
+it("does not grant registered workspace access when the consent request omits the scope", async () => {
+  validateClientMock.mockResolvedValueOnce({
+    clientId: "muse-client",
+    scope: "posts:read workspaces:read workspaces:write",
+  } as never);
+  const response = await POST(consentRequest({ scope: null }));
+  expect(response.status).toBe(200);
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: "posts:read" }));
 });

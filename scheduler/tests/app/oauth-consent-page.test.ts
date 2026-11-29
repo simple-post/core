@@ -73,3 +73,28 @@ it("omits the Muse form field entirely for other clients", async () => {
   const body = JSON.parse(fetchMock.mock.calls[0][1]!.body as string);
   expect(body).not.toHaveProperty("access_mode");
 });
+
+it("rejects repeated OAuth parameters and discloses the exact workspace grant sent by single-valued consent", async () => {
+  const config = renderConfig({ allowReadOnly: true });
+  const params = new URLSearchParams({
+    client_id: "muse-client",
+    redirect_uri: "https://example.com/callback",
+    state: "state",
+    code_challenge: "challenge",
+    scope: "workspaces:read workspaces:write",
+  });
+  for (const key of ["scope", "client_id", "redirect_uri"]) {
+    const repeated = new URLSearchParams(params);
+    repeated.append(key, "other");
+    expect(config.validateParams(repeated)).toBe(false);
+  }
+  expect(config.validateParams(params)).toBe(true);
+  expect(config.additionalPermissions?.(false, params)).toEqual([
+    expect.stringContaining("Read team workspace"),
+    expect.stringContaining("Manage team posts"),
+  ]);
+  expect(config.additionalPermissions?.(true, params)).toEqual([expect.stringContaining("Read team workspace")]);
+  const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
+  await config.authorize(params, "read_write");
+  expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toMatchObject({ scope: params.get("scope") });
+});

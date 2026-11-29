@@ -1,22 +1,17 @@
 import { z } from "zod";
 
-import { isCustomWorkspaceColor, workspaceColors } from "./colors";
+import { customWorkspaceColorPattern, workspaceColors, type WorkspaceColor } from "./colors";
 
 export const roles = ["Admin", "Editor", "Viewer"] as const;
 export const platforms = ["instagram", "tiktok", "linkedin"] as const;
-const id = z.string().min(1).max(128);
+export const workspaceIdSchema = z.string().min(1).max(128);
+const id = workspaceIdSchema;
 const name = z.string().trim().min(1).max(80);
 const role = z.enum(roles);
 const timestamp = z.iso.datetime().transform((value) => new Date(value).toISOString());
 const workspaceColor = z
-  .union([
-    z.enum(workspaceColors),
-    z.custom<`#${string}`>(
-      (value) => typeof value === "string" && isCustomWorkspaceColor(value),
-      "Enter a six-digit hex color",
-    ),
-  ])
-  .transform((color) => color.toLowerCase() as typeof color);
+  .union([z.enum(workspaceColors), z.string().regex(customWorkspaceColorPattern, "Enter a six-digit hex color")])
+  .transform((color) => color.toLowerCase() as WorkspaceColor);
 const logo = z
   .string()
   .max(1_400_000)
@@ -58,7 +53,7 @@ export const snapshotSchema = z.object({
 const fields = snapshotSchema.extend({ ownerId: id.nullable(), dueAt: timestamp.nullable() });
 const postRef = { postId: id, revision: z.int().positive() };
 const membership = { role, approver: z.boolean() };
-export const commandSchema = z.discriminatedUnion("action", [
+const settingsCommands = [
   workspaceFields.extend({ action: z.literal("settings"), logo }),
   z.object({
     action: z.literal("workflow"),
@@ -83,6 +78,9 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remove"), userId: id }),
   z.object({ action: z.literal("state"), stateId: id.optional(), name, position: z.int().min(1).max(999) }),
   z.object({ action: z.literal("deleteState"), stateId: id }),
+] as const;
+
+const postCommands = [
   fields.extend({ action: z.literal("createPost") }),
   fields.extend({ action: z.literal("edit"), ...postRef }),
   z.object({ action: z.literal("move"), ...postRef, stateId: id }),
@@ -102,7 +100,11 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("comment"), postId: id, body: z.string().trim().min(1).max(4000) }),
   z.object({ action: z.literal("release"), postId: id, reviewId: id }),
   z.object({ action: z.literal("cancelDelivery"), postId: id, deliveryId: id }),
-]);
+] as const;
+
+export const workspaceSettingsCommandSchema = z.discriminatedUnion("action", settingsCommands);
+export const workspacePostCommandSchema = z.discriminatedUnion("action", postCommands);
+export const commandSchema = z.discriminatedUnion("action", [...settingsCommands, ...postCommands]);
 export type WorkspaceCommand = z.infer<typeof commandSchema>;
 export type Variant = z.infer<typeof variantSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;

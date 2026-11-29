@@ -69,8 +69,13 @@ it.each(
     .filter(([, entry]) => entry.class !== "read")
     .map(([name]) => name),
 )("denies %s under read-only consent before its service executes", async (name) => {
-  const call = register(readOnly).find((entry) => entry[1] === name)!;
-  const result = await call[3]({} as never, {} as never);
+  const call = register(readOnly).find((entry) => entry[1] === name);
+  if (name === "refresh_analytics") {
+    expect(call).toBeUndefined();
+    return;
+  }
+  expect(call).toBeDefined();
+  const result = await call![3]({} as never, {} as never);
   expect(result).toMatchObject({ isError: true });
   expect(JSON.stringify(result)).toMatch(/scope|access|permission/i);
 });
@@ -116,7 +121,7 @@ it("exports the actual registered schemas for every entitlement profile without 
     }));
   for (const profile of profiles) {
     expect(profile.tools).toHaveLength(
-      12 + (profile.profile.startsWith("extensions") ? 11 : 0) + (profile.profile.includes("analytics") ? 4 : 0),
+      12 + (profile.profile.startsWith("extensions") ? 11 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
     );
     const validation = profile.tools.find((tool) => tool.name === "validate_post")!;
     if (profile.profile.includes("fitting")) expect(validation.inputSchema).toHaveProperty("properties.imageFit");

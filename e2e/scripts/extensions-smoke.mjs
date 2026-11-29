@@ -119,6 +119,23 @@ if (location.search.includes('localized-times')) {
  }
 }
 const query=new URLSearchParams(location.search);
+const teamChoice={id:'launch-team',name:'Launch Studio',color:'#60a5fa'};
+const teamAccount={accountId:'team-linkedin',platform:'linkedin',username:'launchstudio',displayName:'Launch Studio LinkedIn'};
+const teamTikTok={accountId:'team-tiktok',platform:'tiktok',username:'launchstudio',displayName:'Launch Studio TikTok'};
+const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:[{...teamAccount,id:teamAccount.accountId,platformAccountId:"native-linkedin"},{...teamTikTok,id:teamTikTok.accountId,platformAccountId:"native-tiktok"}],files:[],posts:[]};
+if(query.has('team-calendar')){
+ launch.schedule.workspaceChoices=[{id:null,name:'Personal Workspace',color:'none'},teamChoice];
+ launch.schedule.workspace=launch.schedule.workspaceChoices[0];
+ launch.schedule.workspacePermissions={canReadAccounts:true,canEdit:false,canApprove:false,canSchedule:false};
+}
+function teamCalendar(args){
+ const date=args.date||launch.schedule.anchorDate;
+ const items=team.posts.filter(p=>p.plannedAt.slice(0,10)===date);
+ return {...launch.schedule,timeZone:args.timeZone,view:args.view,anchorDate:date,previousAnchorDate:'2099-09-28',nextAnchorDate:'2099-09-30',todayAnchorDate:'2099-09-29',periodLabel:'Launch Studio calendar',workspace:teamChoice,workspacePermissions:{canReadAccounts:true,canEdit:true,canApprove:true,canSchedule:true},
+   summary:{openSlotCount:0,plannedCount:items.filter(p=>!p.deliveredAt).length,scheduledCount:items.filter(p=>p.deliveredAt).length,publishedCount:0,failedCount:0,pastCount:0},
+   days:[{date,weekday:'Tuesday',weekdayShort:'Tue',dayNumber:Number(date.slice(-2)),inPeriod:true,isToday:true,entries:items.map(p=>({id:'post:'+p.id,kind:'post',at:p.plannedAt,localTime:'5:00 PM',isPast:false,postId:p.id,message:p.title,status:p.deliveredAt?'scheduled':'draft',platforms:['linkedin'],errorMessage:null,workflowState:team.states.find(item=>item.id===p.stateId).name}))}]};
+}
+
 if (query.has('onboarding')) {
  const destinations=launch.accounts;
  launch.accounts=[];
@@ -131,6 +148,10 @@ if (location.search.includes('readonly')) { launch.canWrite=false; launch.canVal
 window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
 let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null}};
 window.propose=(patch)=>{ session={...session,proposal:{patch,explanation:'Shorter proposed text',revision:session.revision}}; document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:session}},'*'); };
+window.openPersonalEditor=()=>{
+ session={...session,postId:'personal-entry',status:'draft',content:{...session.content,message:'Personal editor draft'}};
+ document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:{...launch,kind:'editor_launch',requestedPostId:'personal-entry'}}},'*');
+};
 window.removeSelection=()=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{'openai/modelContext':null}},'*');
 const videoMedia=[{...${JSON.stringify(previewVideo)},url:location.origin+'${previewVideoPath}'}];
 if (query.has('editor-video')) session.content.media=videoMedia;
@@ -155,13 +176,36 @@ window.addEventListener('message', async event => {
    if(name==='start_post_editor_session'||name==='read_post_editor_session') result=session;
    else if(name==='update_post_editor_session') { if(args.expectedRevision!==session.revision) throw Error('stale'); session={...session,content:args.content,revision:session.revision+1,proposal:null}; result=session; }
    else if(name==='update_simplepost_settings') { launch.preferences={...launch.preferences,...args.set,timeZoneConfirmed:true}; result=launch.preferences; }
+   else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
+   else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
+   else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:[teamAccount]};
+   else if(name==='list_accounts') result={accounts:launch.accounts};
+   else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
+     const command=args.command;
+     let item=team.posts.find(p=>p.id===command.postId);
+     if(command.action==='createPost'){
+       item={...command,id:'launch-post',stateId:'draft',revision:1,reviews:[]};
+       team.posts.push(item);
+     }else if(command.action==='submit'){
+       item.stateId='review';item.currentReviewId='launch-review';item.reviews=[{id:'launch-review',snapshot:{variants:item.variants},outcome:null}];
+     }else if(command.action==='decide'){
+       item.stateId='approved';item.reviews[0].outcome=command.outcome;
+     }else if(command.action==='release'){
+       item.deliveredAt='2099-09-29T16:00:00Z';
+     }else throw Error('Unexpected workspace command '+command.action);
+     result={id:item.id,postId:item.id};
+   }
    else if(name==='get_schedule') { if(args.view) launch.schedule.view=args.view;if(args.date)launch.schedule.anchorDate=args.date;result=launch.schedule;}
    else if(name==='get_simplepost_workspace') { if(args.timeZone) launch.schedule.timeZone=args.timeZone; if(args.view) launch.schedule.view=args.view; if(args.date) launch.schedule.anchorDate=args.date; result={...launch,recovery:[{id:session.sessionId,postId:session.postId,message:session.content.message,updatedAt:new Date().toISOString(),revision:session.revision,committing:false}]}; }
    else if(name==='commit_post_editor_session') { session={...session,postId:'saved',status:args.mode==='draft'?'draft':'scheduled',revision:session.revision+1}; result={editor:session,outcome:{post:{id:'saved'}}}; }
    else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
    else throw Error('Unexpected tool '+name);
    if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
-   else send({content:[],structuredContent:result});
+   else {
+     send({content:[],structuredContent:result});
+     if(location.search.includes('legacy-schedule') && name==='get_workspace_connections')
+       event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:result}},'*');
+   }
  } else if(req.method==='ui/update-model-context'){ window.contexts.push(req.params); send({}); }
  else if(req.method==='ui/message'){window.messages.push(req.params);send({});}
  else if(req.method==='ui/open-link'){window.links.push(req.params);send({});}
@@ -588,6 +632,60 @@ try {
   await ui.getByRole("radio", { name: "Month view", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.calls.at(-1)?.args.view)).toBe("month");
   await expect(ui.getByRole("button", { name: "Expand", exact: true })).toBeVisible();
+  for (const mode of ["", "&legacy-schedule"]) {
+    if (mode) await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`${base}/?team-calendar${mode}`);
+    const picker = ui.getByRole("combobox", { name: "Workspace", exact: true });
+    await expect(picker).toHaveValue("");
+    await picker.selectOption("launch-team");
+    await expect(picker).toHaveValue("launch-team");
+    await ui.getByRole("button", { name: "Connected accounts", exact: true }).click();
+    await expect(ui.getByText("Launch Studio LinkedIn", { exact: true })).toBeVisible();
+
+    await ui.getByRole("button", { name: "New draft", exact: true }).click();
+    await ui.getByLabel("Title", { exact: true }).fill("Workspace launch");
+    await ui.getByLabel("Schedule · Europe/Berlin", { exact: true }).fill("2099-09-29T17:00");
+    await ui.getByLabel("Message", { exact: true }).fill("The launch is ready.");
+    await ui.getByRole("combobox", { name: "LinkedIn", exact: true }).selectOption("team-linkedin");
+    await ui.getByRole("combobox", { name: "TikTok", exact: true }).selectOption("team-tiktok");
+    await ui.getByRole("combobox", { name: "TikTok · Audience", exact: true }).selectOption("SELF_ONLY");
+    await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+    const post = ui.getByRole("region", { name: "Workspace launch", exact: true });
+    await post.getByRole("button", { name: "Submit for review", exact: true }).click();
+    await post.getByRole("button", { name: "Approve", exact: true }).click();
+    await post.getByRole("button", { name: "Schedule", exact: true }).click();
+    await expect(ui.getByText("Post scheduled.", { exact: true })).toBeVisible();
+    const actions = await page.evaluate(() => window.calls.filter((call) => call.name === "update_workspace_post"));
+    assert.deepEqual(
+      actions.map(({ args }) => [args.workspaceId, args.command.action]),
+      [
+        ["launch-team", "createPost"],
+        ["launch-team", "submit"],
+        ["launch-team", "decide"],
+        ["launch-team", "release"],
+      ],
+    );
+    assert.equal(actions[0].args.command.variants[0].accountId, "team-linkedin");
+    assert.deepEqual(actions[0].args.command.variants[1].options, { privacyLevel: "SELF_ONLY" });
+
+    await picker.selectOption("");
+    await expect(picker).toHaveValue("");
+    await expect(ui.getByText("Workspace launch", { exact: true })).toHaveCount(0);
+    if (!mode) {
+      await picker.selectOption("launch-team");
+      await expect(picker).toHaveValue("launch-team");
+      await page.evaluate(() => window.openPersonalEditor());
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.calls.find((call) => call.name === "start_post_editor_session")?.args.postId),
+        )
+        .toBe("personal-entry");
+      await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+      await expect(ui.locator("#sp-manual-editor textarea").first()).toHaveValue("Personal editor draft");
+      await expect(picker).toHaveCount(0);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/?legacy-schedule&week&locale=ar-EG`);
   await expect(ui.locator("html")).toHaveAttribute("lang", "ar");
   await expect(ui.locator("html")).toHaveAttribute("dir", "rtl");
@@ -604,7 +702,7 @@ try {
   assert.deepEqual([...requestedLocales].sort(), ["ar", "ja"]);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS extensions browser smoke: AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
+    "PASS extensions browser smoke: workspace switching, workspace accounts, team draft through scheduled delivery, AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
   );
 } finally {
   await browser?.close();

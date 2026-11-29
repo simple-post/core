@@ -23,6 +23,7 @@ interface AuthorizePageConfig {
   validateParams: (searchParams: URLSearchParams) => boolean;
   authorize: (searchParams: URLSearchParams, accessMode: McpAccessMode) => Promise<Response>;
   allowReadOnly?: boolean;
+  additionalPermissions?: (readOnly: boolean, params: URLSearchParams) => string[];
   buildCancelUrl: (searchParams: URLSearchParams) => string;
 }
 
@@ -182,6 +183,7 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
               readOnly
                 ? copy("Inspect post history and upcoming schedules")
                 : copy("Create or schedule posts after you approve the tool call"),
+              ...(config.additionalPermissions?.(Boolean(readOnly), searchParams) ?? []),
             ].map((item) => (
               <li key={item} className="flex items-start gap-2.5">
                 <Check className="h-3.5 w-3.5 text-primary mt-0.5 flex-shrink-0" />

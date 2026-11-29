@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { getAppBaseUrl, getMcpDocumentationUrl, getMcpResourceUrl, MCP_AUTHORIZATION_SCOPES } from "@/lib/mcp/config";
+import {
+  getAppBaseUrl,
+  getMcpDocumentationUrl,
+  getMcpResourceUrl,
+  DEFAULT_MCP_AUTHORIZATION_SCOPES,
+} from "@/lib/mcp/config";
 
 /**
  * RFC 9728 — OAuth 2.0 Protected Resource Metadata.
@@ -13,7 +18,9 @@ export function GET() {
     {
       resource: getMcpResourceUrl(),
       authorization_servers: [baseUrl],
-      scopes_supported: MCP_AUTHORIZATION_SCOPES,
+      // MCP clients can adopt this list as their default request. Workspace
+      // access remains an explicit opt-in through the authorization server.
+      scopes_supported: DEFAULT_MCP_AUTHORIZATION_SCOPES,
       resource_documentation: getMcpDocumentationUrl(),
       bearer_methods_supported: ["header"],
     },

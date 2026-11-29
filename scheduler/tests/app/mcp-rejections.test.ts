@@ -9,7 +9,11 @@ import { PaymentRequiredError } from "@/lib/utils/errors";
 jest.mock("@/lib/features", () => ({ hasFeature: jest.fn().mockResolvedValue(false) }));
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/mcp/oauth", () => ({ isMcpToken: () => true, authenticateMcpToken: jest.fn() }));
-jest.mock("@/lib/mcp/server", () => ({ registerTools: jest.fn(), SERVER_INSTRUCTIONS: "test" }));
+jest.mock("@/lib/mcp/server", () => ({
+  registerTools: jest.fn(),
+  SERVER_INSTRUCTIONS: "test",
+  THREADS_PAID_PARTNERSHIP_INSTRUCTIONS: "Threads browser guidance",
+}));
 jest.mock("@/lib/mcp/config", () => ({
   DEFAULT_MCP_SCOPE: "posts:read",
   getAppBaseUrl: () => "https://app.simplepost.social",

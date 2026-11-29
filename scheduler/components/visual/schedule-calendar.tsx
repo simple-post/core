@@ -752,16 +752,17 @@ function CalendarPost({
   const { t } = useCalendarCopy();
   const isFailed = post.status === "failed" || post.status === "past_due";
   const isPublished = post.status === "published";
+  const isInactive = isPublished || post.status === "canceled" || post.status === "draft";
   const message = post.message.trim() || t("untitledPost");
-  const statusLabel = isFailed
-    ? post.status === "past_due"
-      ? t("pastDue")
-      : t("postFailed")
-    : isPublished
-      ? t("postPublished")
-      : post.status === "pending"
-        ? t("publishing")
-        : t("postScheduled");
+  const statusLabels: Record<string, string> = {
+    past_due: t("pastDue"),
+    failed: t("postFailed"),
+    published: t("postPublished"),
+    pending: t("publishing"),
+    draft: t("postDraft"),
+    canceled: t("postCanceled"),
+  };
+  const statusLabel = statusLabels[post.status] ?? t("postScheduled");
 
   if (variant === "compact") {
     return (
@@ -772,7 +773,7 @@ function CalendarPost({
           "block min-w-0 rounded-md border px-1.5 py-1 text-[10px] transition-colors",
           isFailed
             ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
-            : isPublished
+            : isInactive
               ? "border-border bg-secondary text-muted-foreground hover:text-foreground"
               : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
         )}>
@@ -802,7 +803,7 @@ function CalendarPost({
         "group flex min-h-16 min-w-0 items-center gap-2 rounded-xl border px-3 py-3 transition-colors sm:gap-3",
         isFailed
           ? "border-destructive/35 bg-destructive/[0.06] hover:bg-destructive/10"
-          : isPublished
+          : isInactive
             ? "border-border bg-background/25 hover:bg-secondary/70"
             : "border-primary/25 bg-primary/[0.035] hover:border-primary/40 hover:bg-primary/[0.07]",
       )}>

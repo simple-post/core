@@ -1,4 +1,11 @@
-import { canUpgradeLegacyMcpClientScope, isAllowedMcpRedirectUri, validateMcpScope } from "@/lib/mcp/config";
+import {
+  applyMcpAccessMode,
+  canUpgradeLegacyMcpClientScope,
+  DEFAULT_MCP_SCOPE,
+  hasMcpScope,
+  isAllowedMcpRedirectUri,
+  validateMcpScope,
+} from "@/lib/mcp/config";
 
 const originalNodeEnv = process.env.NODE_ENV;
 
@@ -68,4 +75,11 @@ describe("OIDC scopes", () => {
   it("does not allow arbitrary registered-scope expansion", () => {
     expect(canUpgradeLegacyMcpClientScope("openid email posts:write", "accounts:read")).toBe(false);
   });
+});
+
+it("requires explicit workspace grants and removes workspace writes from read-only consent", () => {
+  expect(validateMcpScope()).toEqual({ ok: true, scope: DEFAULT_MCP_SCOPE });
+  expect(hasMcpScope(null, "workspaces:read")).toBe(false);
+  expect(hasMcpScope(DEFAULT_MCP_SCOPE, "workspaces:write")).toBe(false);
+  expect(applyMcpAccessMode("workspaces:read workspaces:write posts:write", "read_only")).toBe("workspaces:read");
 });

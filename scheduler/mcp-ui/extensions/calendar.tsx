@@ -10,8 +10,8 @@ import {
   type CalendarActionProps,
   type DayEntry,
 } from "../../components/visual/schedule-calendar";
-
 import { useUiTranslation } from "../../lib/i18n/client";
+
 import { localDateTime } from "./timezone";
 
 import type { ScheduleData, ScheduleEntry } from "../schedule";
@@ -63,6 +63,9 @@ export function Calendar({
                     status: entry.status,
                     platforms: entry.platforms,
                     errorMessage: entry.errorMessage,
+                    details: entry.workflowState && (
+                      <span className="block truncate text-[10px] text-muted-foreground">{entry.workflowState}</span>
+                    ),
                   },
                 ]
               : [],

@@ -1,6 +1,8 @@
 import { GET as getJwks } from "@/app/api/oauth/jwks/route";
+import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
 
 import { GET as getOAuthMetadata } from "@/app/.well-known/oauth-authorization-server/route";
+import { GET as getResourceMetadata } from "@/app/.well-known/oauth-protected-resource/route";
 import { GET as getOidcMetadata } from "@/app/.well-known/openid-configuration/route";
 
 const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
@@ -38,6 +40,13 @@ it("also advertises OIDC capabilities in OAuth authorization-server metadata", a
       scopes_supported: expect.arrayContaining(["openid", "email"]),
     }),
   );
+});
+
+it("keeps the MCP resource's automatic scope request personal and advertises explicit grants at the authorization server", async () => {
+  const resource = await getResourceMetadata().json();
+  expect(resource.scopes_supported.join(" ")).toBe(DEFAULT_MCP_SCOPE);
+  const authorization = await getOAuthMetadata().json();
+  expect(authorization.scopes_supported).toEqual(expect.arrayContaining(["workspaces:read", "workspaces:write"]));
 });
 
 it("publishes an ES256 public key without private key material", async () => {

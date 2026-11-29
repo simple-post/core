@@ -95,7 +95,12 @@ export async function acceptInvite(actor: Actor, workspaceId: string, inviteId: 
     return { id: workspaceId };
   });
 }
-export async function readWorkspace(actor: Actor, id: string) {
+export async function readWorkspace(
+  actor: Actor,
+  id: string,
+  options?: { postId?: string; stateId?: string; page: number; limit: number },
+) {
+  const postFilter = { id: options?.postId, stateId: options?.stateId };
   return prisma.$transaction(
     async (tx) => {
       const member = await membership(tx, id, actor.id);
@@ -105,7 +110,9 @@ export async function readWorkspace(actor: Actor, id: string) {
           members: { include: { user: { select: { name: true, email: true } } }, orderBy: { user: { name: "asc" } } },
           states: { orderBy: [{ position: "asc" }, { id: "asc" }] },
           posts: {
-            orderBy: { plannedAt: "asc" },
+            where: postFilter,
+            orderBy: [{ plannedAt: "asc" }, { id: "asc" }],
+            ...(options && { skip: (options.page - 1) * options.limit, take: options.limit }),
             include: {
               reviews: {
                 orderBy: { requestedAt: "desc" },
@@ -135,7 +142,18 @@ export async function readWorkspace(actor: Actor, id: string) {
         select: { id: true, platform: true, username: true, displayName: true, platformAccountId: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
-      return { ...workspace, invites: workspace.invites ?? [], member, accounts };
+      const pagination = options && {
+        page: options.page,
+        limit: options.limit,
+        total: await tx.teamPost.count({ where: { workspaceId: id, ...postFilter } }),
+      };
+      return {
+        ...workspace,
+        invites: workspace.invites ?? [],
+        member,
+        accounts,
+        ...(pagination && { pagination }),
+      };
     },
     { isolationLevel: "RepeatableRead" },
   );

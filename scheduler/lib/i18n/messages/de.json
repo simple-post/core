@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Analysen aktualisieren",
   "language": "Sprache",
   "skipContent": "Zum Inhalt springen",
   "navMain": "Hauptnavigation",
@@ -205,6 +206,7 @@
   "postDraft": "Entwurf",
   "postScheduled": "Geplant",
   "postPublished": "Veröffentlicht",
+  "postCanceled": "Gekündigt",
   "postFailed": "Fehlgeschlagen",
   "postPending": "Ausstehend",
   "mcpDraftTiming": "Zeitpunkt: als Entwurf gespeichert (nicht geplant)",

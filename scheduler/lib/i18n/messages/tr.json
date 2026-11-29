@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Analizleri yenile",
   "language": "Dil",
   "skipContent": "İçeriğe geç",
   "navMain": "Ana gezinme",
@@ -205,6 +206,7 @@
   "postDraft": "Taslak",
   "postScheduled": "Zamanlandı",
   "postPublished": "Yayınlandı",
+  "postCanceled": "İptal edildi",
   "postFailed": "Başarısız",
   "postPending": "Bekliyor",
   "mcpDraftTiming": "Zaman: taslak olarak kaydedildi (zamanlanmadı)",

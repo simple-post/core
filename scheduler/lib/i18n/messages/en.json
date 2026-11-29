@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "Refresh analytics",
   "language": "Language",
   "skipContent": "Skip to content",
   "navMain": "Main navigation",
@@ -205,6 +206,7 @@
   "postDraft": "Draft",
   "postScheduled": "Scheduled",
   "postPublished": "Published",
+  "postCanceled": "Canceled",
   "postFailed": "Failed",
   "postPending": "Pending",
   "mcpDraftTiming": "When: saved as a draft (not scheduled)",

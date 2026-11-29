@@ -8,6 +8,15 @@ const READ_ONLY_WORKSPACE_PATHS = new Set([
   "/api/v1/publishing-preferences",
 ]);
 
+export function workspaceRestScope(req: NextRequest): McpScope | undefined {
+  if (!req.nextUrl.searchParams.get("workspace")) return undefined;
+  const path = req.nextUrl.pathname;
+  // Even GET starts a connection flow here. Account and data reads use the narrower grant.
+  if (path.startsWith("/api/connect/")) return "workspaces:write";
+  if (!/^\/api\/v1\/(?:accounts|analytics|social)(?:\/|$)/.test(path)) return undefined;
+  return ["GET", "HEAD"].includes(req.method) ? "workspaces:read" : "workspaces:write";
+}
+
 export function socialInboxRestScope(req: NextRequest): McpScope | undefined {
   const path = req.nextUrl.pathname;
   if (!path.startsWith("/api/v1/social/")) return undefined;
@@ -16,6 +25,15 @@ export function socialInboxRestScope(req: NextRequest): McpScope | undefined {
 
 /** REST accepts MCP credentials too; it must not bypass narrowed MCP consent. */
 export async function allowsMcpRestRequest(req: NextRequest, scope: string): Promise<boolean> {
+  const workspaceScope = workspaceRestScope(req);
+  if (workspaceScope && !hasMcpScope(scope, workspaceScope)) return false;
+  if (workspaceScope === "workspaces:read" && /^\/api\/v1\/analytics\/(summary|posts)$/.test(req.nextUrl.pathname)) {
+    const refresh = req.nextUrl.searchParams.get("refresh");
+    return (
+      hasMcpScope(scope, "posts:read") &&
+      (!refresh || refresh === "none" || (hasMcpScope(scope, "workspaces:write") && hasMcpScope(scope, "posts:write")))
+    );
+  }
   const inboxScope = socialInboxRestScope(req);
   if (inboxScope) return hasMcpScope(scope, inboxScope);
   const path = req.nextUrl.pathname;

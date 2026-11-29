@@ -96,7 +96,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     );
   }
   const workspace = async (input: z.infer<typeof workspaceInputSchema>) => ({
-    ...(await loadWorkspace(context.userId, input)),
+    ...(await loadWorkspace(context.userId, input, context)),
     accountsUrl: `${getAppBaseUrl()}/accounts?onboarding=connect`,
     connectionLinks: getAccountConnectionLinks(context.userId),
     canWrite: hasMcpScope(context.scope, "posts:write"),

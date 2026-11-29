@@ -6,83 +6,55 @@ import { Button } from "../components/ui/button";
 import { UiLocaleProvider } from "../lib/i18n/client";
 
 import { Calendar } from "./extensions/calendar";
-import { callTool } from "./extensions/host";
+import { attachSelection, callTool } from "./extensions/host";
+import { ScheduleAccounts, ScheduleWorkspacePicker, TeamCalendar } from "./extensions/team-calendar";
 import { useMcpToolData } from "./use-mcp-tool-data";
 
-import type { App } from "@modelcontextprotocol/ext-apps";
+import type { showScheduleOutputSchema } from "../lib/mcp/tools/schedule";
+import type { z } from "zod";
 
 import "./extensions/design-system.css";
 import "./extensions/workspace.css";
 
-export type ScheduleView = "day" | "week" | "month";
-type ScheduleStatus = "open" | "scheduled" | "pending" | "published" | "failed" | "past_due";
+export type ScheduleData = z.infer<typeof showScheduleOutputSchema>;
+export type ScheduleView = ScheduleData["view"];
+export type ScheduleEntry = ScheduleData["days"][number]["entries"][number];
 
-export type ScheduleEntry = {
-  id: string;
-  kind: "slot" | "post";
-  at: string;
-  localTime: string;
-  isPast: boolean;
-  postId: string | null;
-  message: string | null;
-  status: ScheduleStatus;
-  platforms: string[];
-  errorMessage: string | null;
-};
-
-export type ScheduleDay = {
-  date: string;
-  weekday: string;
-  weekdayShort: string;
-  dayNumber: number;
-  inPeriod: boolean;
-  isToday: boolean;
-  entries: ScheduleEntry[];
-};
-
-export type ScheduleData = {
-  kind: "schedule";
-  view: ScheduleView;
-  anchorDate: string;
-  previousAnchorDate: string;
-  nextAnchorDate: string;
-  todayAnchorDate: string;
-  timeZone: string;
-  periodLabel: string;
-  rangeStart: string;
-  rangeEnd: string;
-  days: ScheduleDay[];
-  summary: {
-    openSlotCount: number;
-    scheduledCount: number;
-    publishedCount: number;
-    failedCount: number;
-    pastCount: number;
-  };
-};
+function isScheduleData(data: unknown): data is ScheduleData {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    "kind" in data &&
+    data.kind === "schedule" &&
+    "days" in data &&
+    Array.isArray(data.days)
+  );
+}
 
 function textFromError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function loadSchedule(
-  app: App,
-  input: { view: ScheduleView; date: string; timeZone: string },
-): Promise<ScheduleData> {
-  return callTool<ScheduleData>(app, "get_schedule", input);
-}
-
 function ScheduleApp() {
   const { app, data, setData, isConnected, error, toolError, setToolError, t, locale, messages } =
-    useMcpToolData<ScheduleData>("SimplePost Schedule");
+    useMcpToolData<ScheduleData>("SimplePost Schedule", isScheduleData);
   const [loading, setLoading] = useState(false);
 
-  async function navigate(view: ScheduleView, date: string) {
+  async function navigate(input: Record<string, unknown> = {}, workspaceId = data?.workspace?.id ?? undefined) {
     if (!app || !data) return;
     setLoading(true);
     setToolError(null);
     try {
-      setData(await loadSchedule(app, { view, date, timeZone: data.timeZone }));
+      const next = await callTool<ScheduleData>(app, "get_schedule", {
+        view: data.view,
+        date: data.anchorDate,
+        timeZone: data.timeZone,
+        ...input,
+        ...(workspaceId && { workspaceId }),
+      });
+      setData((current) => (current?.workspace?.id === data.workspace?.id ? next : current));
+      if (next.workspace?.id !== data.workspace?.id)
+        void attachSelection(app, next.workspace?.id ? { workspaceId: next.workspace.id } : null).catch(() => {});
     } catch (nextError) {
       setToolError(textFromError(nextError));
     } finally {
@@ -90,12 +62,14 @@ function ScheduleApp() {
     }
   }
 
-  if (error || toolError) {
+  if (error || (toolError && !data)) {
     return <div className="state-card error-card">{error?.message ?? toolError}</div>;
   }
   if (!isConnected || !data) {
     return <div className="state-card">{t("loadingSchedule")}</div>;
   }
+
+  const selectWorkspace = (id?: string) => void navigate({}, id ?? "");
 
   return (
     <UiLocaleProvider locale={locale} messages={messages}>
@@ -104,18 +78,33 @@ function ScheduleApp() {
           <div>
             <span className="sp-mark">SP</span>
             <strong>SimplePost</strong>
+            <ScheduleWorkspacePicker data={data} busy={loading} onChange={selectWorkspace} />
           </div>
           <Button variant="outline" size="sm" onClick={() => void app?.requestDisplayMode({ mode: "fullscreen" })}>
             {t("expand")}
           </Button>
         </header>
-        <Calendar
-          data={data}
-          busy={loading}
-          onNavigate={(input) =>
-            void navigate((input.view as ScheduleView) ?? data.view, (input.date as string) ?? data.anchorDate)
-          }
-        />
+        {toolError ? (
+          <p role="alert" className="sp-notice">
+            {toolError}
+          </p>
+        ) : null}
+        {data.workspace?.id && app ? (
+          <TeamCalendar
+            key={data.workspace.id}
+            workspaceId={data.workspace.id}
+            app={app}
+            data={data}
+            busy={loading}
+            onNavigate={(input) => void navigate(input)}
+            onRefresh={() => navigate()}
+          />
+        ) : (
+          <>
+            {app && data.workspacePermissions?.canReadAccounts ? <ScheduleAccounts app={app} busy={loading} /> : null}
+            <Calendar data={data} busy={loading} onNavigate={(input) => void navigate(input)} />
+          </>
+        )}
         {data.summary.pastCount > 0 ? (
           <p className="text-xs text-muted-foreground mt-3">{t("pastItems", { count: data.summary.pastCount })}</p>
         ) : null}

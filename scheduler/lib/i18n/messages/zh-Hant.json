@@ -1,4 +1,5 @@
 {
+  "mcpRefreshAnalytics": "重新整理數據分析",
   "language": "語言",
   "skipContent": "跳到內容",
   "navMain": "主導覽",
@@ -205,6 +206,7 @@
   "postDraft": "草稿",
   "postScheduled": "已排程",
   "postPublished": "已發佈",
+  "postCanceled": "已取消",
   "postFailed": "失敗",
   "postPending": "待處理",
   "mcpDraftTiming": "發佈時間：已儲存為草稿（未排程）",

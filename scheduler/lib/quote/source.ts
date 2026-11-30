@@ -10,6 +10,7 @@ interface ValidateQuoteSourceOptions {
   postingMode: QuotePostingMode;
   scheduledFor: Date | null;
   currentPostId?: string;
+  workspaceId?: string;
 }
 
 /** Validates and returns the SimplePost source selected for a new quote. */
@@ -21,7 +22,11 @@ export async function validateQuoteSource(options: ValidateQuoteSourceOptions) {
   }
 
   const source = await prisma.post.findFirst({
-    where: { id: options.quotePostId, userId: options.userId },
+    where: {
+      id: options.quotePostId,
+      userId: options.userId,
+      ...(options.workspaceId && { workspaceReview: { post: { workspaceId: options.workspaceId } } }),
+    },
     select: {
       id: true,
       status: true,

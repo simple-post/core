@@ -1,3 +1,4 @@
+import { ALL_SOCIAL_PLATFORMS, getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import type { WorkspaceColor } from "@/lib/workspaces/colors";
 import type { Snapshot, Variant, WorkspaceCommand } from "@/lib/workspaces/contracts";
@@ -38,7 +39,7 @@ export type Item = Snapshot & {
   }[];
   events: { id: string; kind: string; body: string; actorName: string; createdAt: string; reviewId: string | null }[];
 };
-export type FileInfo = { id: string; filename: string; mime: string };
+export type FileInfo = { id: string; filename: string; mime: string; size?: number | null };
 export type Workspace = {
   id: string;
   name: string;
@@ -62,16 +63,16 @@ export type Workspace = {
   invites: { id: string; email: string; role: string; approver: boolean; emailSentAt?: string | null }[];
 };
 export type Run = (cmd: WorkspaceCommand) => Promise<boolean>;
-export const platformName: Record<Variant["platform"], string> = {
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  linkedin: "LinkedIn",
-};
+export const platforms = ALL_SOCIAL_PLATFORMS.map(({ id }) => id as Variant["platform"]);
+export const platformName = Object.fromEntries(platforms.map((platform) => [platform, getPlatformName(platform)]));
+export function variantKey(variant: Pick<Variant, "accountId" | "platform">) {
+  return variant.accountId ?? `draft:${variant.platform}`;
+}
 export function workspaceAccountForVariant(accounts: Workspace["accounts"], variant: Variant) {
   return accounts.find(
     (account) =>
       account.id === variant.accountId &&
-      account.platform === variant.platform &&
+      normalizePlatformId(account.platform) === variant.platform &&
       (!variant.destination || account.platformAccountId === variant.destination.platformAccountId),
   );
 }

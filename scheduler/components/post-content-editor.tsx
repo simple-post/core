@@ -27,6 +27,7 @@ interface PostContentEditorProps {
     onMessageChange: (index: number, message: string) => void;
     onMediaChange: (index: number, media: MediaFile[]) => void;
     maxThreadSegments?: number | null;
+    onUploadingChange?: (index: number, busy: boolean) => void;
   };
   uploadProps?: Pick<
     React.ComponentProps<typeof MediaUpload>,
@@ -106,6 +107,8 @@ export function PostContentEditor({
           onMediaChange={thread.onMediaChange}
           onPasteMedia={onPasteMedia}
           maxThreadSegments={thread.maxThreadSegments}
+          uploadProps={uploadProps}
+          onUploadingChange={thread.onUploadingChange}
         />
       ) : null}
     </div>

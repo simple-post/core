@@ -1,4 +1,4 @@
-import { ALL_SOCIAL_PLATFORMS } from "@/components/visual/platforms";
+import { ALL_SOCIAL_PLATFORMS, normalizePlatformId } from "@/components/visual/platforms";
 export * from "@/components/visual/platforms";
 
 export const SOCIAL_PLATFORM_IDS = ALL_SOCIAL_PLATFORMS.map((platform) => platform.id);
@@ -21,5 +21,5 @@ const enabledSocialProviderIds = parseEnabledSocialProviderIds(process.env.NEXT_
 export const SOCIAL_PLATFORMS = ALL_SOCIAL_PLATFORMS.filter((platform) => enabledSocialProviderIds.has(platform.id));
 
 export function isSocialPlatformEnabled(platformId: string): boolean {
-  return enabledSocialProviderIds.has(platformId.toLowerCase());
+  return enabledSocialProviderIds.has(normalizePlatformId(platformId));
 }

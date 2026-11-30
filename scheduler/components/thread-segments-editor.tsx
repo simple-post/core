@@ -22,6 +22,11 @@ interface ThreadSegmentsEditorProps {
   onPasteMedia?: () => void;
   /** Disables adding once the trial thread limit is reached. */
   maxThreadSegments?: number | null;
+  uploadProps?: Pick<
+    React.ComponentProps<typeof MediaUpload>,
+    "storeFile" | "maxFiles" | "maxFileSize" | "acceptedTypes"
+  >;
+  onUploadingChange?: (index: number, busy: boolean) => void;
 }
 
 /** Follow-up posts after a root message, shared by the common composer and per-account customization. */
@@ -33,6 +38,8 @@ export function ThreadSegmentsEditor({
   onMediaChange,
   onPasteMedia,
   maxThreadSegments,
+  uploadProps,
+  onUploadingChange,
 }: ThreadSegmentsEditorProps) {
   const { copy } = useUiCopy();
   const mediaUploadRefs = useRef<Array<MediaUploadHandle | null>>([]);
@@ -81,6 +88,8 @@ export function ThreadSegmentsEditor({
                   className="min-h-20 resize-none text-sm"
                 />
                 <MediaUpload
+                  {...uploadProps}
+                  onUploadingChange={onUploadingChange ? (busy) => onUploadingChange(index, busy) : undefined}
                   ref={(node) => {
                     mediaUploadRefs.current[index] = node;
                   }}

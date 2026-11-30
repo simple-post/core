@@ -46,7 +46,8 @@ A single SimplePost connection covers Personal and the team workspaces available
 - Use `update_workspace_post` for creating and editing drafts, moving states, submitting for review, voting to approve or request changes, commenting, and scheduling or canceling a delivery. Review approval and scheduling are separate actions. The workspace owner schedules approved posts using the workspace's own connected accounts.
 - Use `manage_workspaces` to create or join a workspace or change the Personal Workspace name, color, and logo. Use `manage_team_workspace` for team identity, current workflow, member roles, invitations, and file removal. Read the workspace again when a revision or workflow version is stale.
 - Use `get_workspace_connections` for connected accounts and connection links. Owners can disconnect with `disconnect_workspace_account`. Connect and reconnect are completed through the provider's authorization flow.
-- Use `upload_workspace_file` to add a registered attachment or media URL to the private library. `read_workspace_file` returns file details and supports reading the bytes in chunks.
+- Use `upload_workspace_file` to add a registered attachment or media URL to the private library. It uses the same 500 MiB upload ceiling and accepted formats as `upload_media`. Image and provider limits still apply. `read_workspace_file` returns file details and supports reading the bytes in chunks.
+- Workspace posts support the same connected platforms and per-account options as Personal. Use one variant per selected account. Each variant can carry its own caption, file IDs, and thread segments. Quote sources must come from the same workspace. Auto-repost settings and quote sources are included in the approved version. A release uses the same provider validation and plan limits as Personal.
 
 ## Workspace calendars
 

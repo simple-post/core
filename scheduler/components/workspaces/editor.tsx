@@ -2,6 +2,12 @@ import { useRef, useState } from "react";
 
 import Link from "next/link";
 
+import {
+  isQuoteCapablePlatform,
+  isRepostCapablePlatform,
+  isThreadCapablePlatform,
+} from "@simple-post/sdk/platform-names";
+
 import { AccountRowPicker } from "@/components/account-row-picker";
 import { ComposerColumns } from "@/components/composer-columns";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -11,14 +17,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { normalizePlatformId } from "@/components/visual/platforms";
+import { AccountOptionsComponent } from "@/features/platform-options/account-options";
+import { VideoPlacement } from "@/features/platform-options/video-placement";
+import { useAccounts } from "@/hooks/use-accounts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { maxFileSize, platforms, type Variant } from "@/lib/workspaces/contracts";
+import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
+import type { Variant } from "@/lib/workspaces/contracts";
 
-import { WorkspacePreview, variantMedia, workspaceMedia } from "./preview";
+import { WorkspacePreview, variantMedia, workspaceMedia, workspaceThread } from "./preview";
 import { workspaceHref } from "./switcher";
 import {
   localTime,
   platformName,
+  platforms,
+  variantKey,
   request,
   workspaceAccountForVariant,
   type FileInfo,
@@ -28,7 +41,7 @@ import {
 } from "./types";
 
 function freshVariant(platform: Variant["platform"], accounts: Workspace["accounts"]): Variant {
-  const matches = accounts.filter((account) => account.platform === platform);
+  const matches = accounts.filter((account) => normalizePlatformId(account.platform) === platform);
   return {
     platform,
     caption: "",
@@ -54,28 +67,42 @@ export function PostEditor({
   const { copy } = useUiCopy();
   const [baseRevision] = useState(post?.revision);
   const connectedPlatforms = platforms.filter((platform) =>
-    w.accounts.some((account) => account.platform === platform),
+    w.accounts.some((account) => normalizePlatformId(account.platform) === platform),
   );
   const [variants, setVariants] = useState<Variant[]>(
     () => post?.variants ?? [freshVariant(connectedPlatforms[0] ?? "instagram", w.accounts)],
   );
-  const deselectedVariants = useRef<Partial<Record<Variant["platform"], Variant>>>({});
+  const deselectedVariants = useRef<Record<string, Variant>>({});
   const [files, setFiles] = useState(w.files);
-  const [uploading, setUploading] = useState(false);
-  const [activePlatform, setActivePlatform] = useState(variants[0]?.platform);
-  const active = variants.find((v) => v.platform === activePlatform) ?? variants[0];
+  const [uploads, setUploads] = useState<Record<string, boolean>>({});
+  const uploading = Object.values(uploads).some(Boolean);
+  const [activeId, setActiveId] = useState(variants[0] && variantKey(variants[0]));
+  const active = variants.find((v) => variantKey(v) === activeId) ?? variants[0];
+  const key = active ? variantKey(active) : "";
+  const { data: connectedAccounts = [] } = useAccounts(w.id);
+  const optionAccount = connectedAccounts.find((account) => account.id === active?.accountId);
+  const media = variantMedia(w.id, files, active);
+  const thread = active?.thread ?? [];
+  const filesPath = `/api/v1/workspaces/${w.id}/files`;
+  const optionValues = active?.thumbnailFileId
+    ? { ...active.options, thumbnailUrl: `${filesPath}/${active.thumbnailFileId}` }
+    : active?.options;
   const ownsConnections = w.member.userId === w.creatorId;
-  const accounts = w.accounts.filter((account) => account.platform === active?.platform);
+  const accounts = w.accounts.filter((account) => normalizePlatformId(account.platform) === active?.platform);
   const selectedAccount = active ? workspaceAccountForVariant(accounts, active) : undefined;
   const availableFiles = files.filter((file) => !active?.fileIds.includes(file.id));
-  const draftChoices = platforms.filter(
-    (platform) =>
-      connectedPlatforms.length === 0 ||
-      variants.some((v) => v.platform === platform && !workspaceAccountForVariant(w.accounts, v)),
-  );
-  const destinations = [
+  const draftChoices =
+    connectedPlatforms.length === 0 ? platforms : variants.filter((v) => !v.accountId).map((v) => v.platform);
+  const destinations: Array<{
+    id: string;
+    platform: Variant["platform"];
+    label: string;
+    accessibleLabel: string;
+    accountId: string | null;
+    destination: Variant["destination"];
+  }> = [
     ...w.accounts.flatMap((account) => {
-      const platform = platforms.find((value) => value === account.platform);
+      const platform = platforms.find((value) => value === normalizePlatformId(account.platform));
       if (!platform) return [];
       const label = account.displayName || account.username || platformName[platform];
       const pickerLabel = account.displayName && account.username ? `${label} · ${account.username}` : label;
@@ -99,9 +126,40 @@ export function PostEditor({
       destination: null,
     })),
   ];
-  const selectedDestinations = variants.map(
-    (variant) => workspaceAccountForVariant(w.accounts, variant)?.id ?? `draft:${variant.platform}`,
+  for (const variant of variants) {
+    if (variant.accountId && !workspaceAccountForVariant(w.accounts, variant)) {
+      const label = variant.destination?.label ?? platformName[variant.platform];
+      destinations.push({
+        id: variantKey(variant),
+        platform: variant.platform,
+        label,
+        accessibleLabel: label,
+        accountId: variant.accountId,
+        destination: variant.destination,
+      });
+    }
+  }
+  const selectedDestinations = variants.map((variant) => variantKey(variant));
+  const [quotePostId, setQuotePostId] = useState(post?.quotePostId ?? "");
+  const [repost, setRepost] = useState(post?.repost ?? { enabled: false, delayHours: 12 });
+  const quoteSources = w.posts.flatMap(
+    (item) =>
+      item.reviews
+        .find((review) => review.id === item.currentReviewId)
+        ?.deliveries.filter(
+          (delivery) =>
+            ["scheduled", "published"].includes(delivery.status) &&
+            delivery.accounts.some((account) =>
+              variants.some(
+                (variant) =>
+                  normalizePlatformId(account.platform) === variant.platform &&
+                  isQuoteCapablePlatform(variant.platform),
+              ),
+            ),
+        )
+        .map((delivery) => ({ id: delivery.id, title: item.title })) ?? [],
   );
+  const canRepost = variants.some((variant) => isRepostCapablePlatform(variant.platform));
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
   const [initialPlan] = useState(() => {
     if (post) return localTime(post.plannedAt);
@@ -116,8 +174,32 @@ export function PostEditor({
   const [time, setTime] = useState(initialPlan.split("T")[1]);
   const planned = date + "T" + time;
   const validDate = Number.isFinite(Date.parse(planned)) ? new Date(planned) : undefined;
-  function patch(platform: string, change: Partial<Variant>) {
-    setVariants((list) => list.map((v) => (v.platform === platform ? { ...v, ...change } : v)));
+  function patch(id: string, change: Partial<Variant>) {
+    setVariants((list) => list.map((v) => (variantKey(v) === id ? { ...v, ...change } : v)));
+  }
+  function setUpload(id: string, active: boolean) {
+    setUploads((previous) => (Boolean(previous[id]) === active ? previous : { ...previous, [id]: active }));
+  }
+  function patchThread(index: number, update: Partial<NonNullable<Variant["thread"]>[number]>) {
+    patch(key, { thread: thread.map((segment, i) => (i === index ? { ...segment, ...update } : segment)) });
+  }
+  function changeOptions(options: Record<string, Record<string, unknown> | undefined>) {
+    if (!active?.accountId) return;
+    const next = { ...options[active.accountId] } as Variant["options"];
+    const thumbnailUrl = next.thumbnailUrl;
+    const thumbnailFileId = thumbnailUrl?.startsWith(filesPath + "/") ? thumbnailUrl.slice(filesPath.length + 1) : null;
+    if (thumbnailFileId) delete next.thumbnailUrl;
+    patch(key, { options: next, thumbnailFileId });
+  }
+  async function storeThumbnail(file: File) {
+    const uploadKey = key + ":thumbnail";
+    setUpload(uploadKey, true);
+    try {
+      const thumbnail = await storeFile(file);
+      return thumbnail.url;
+    } finally {
+      setUpload(uploadKey, false);
+    }
   }
   async function storeFile(file: File) {
     const info = await request<FileInfo>(
@@ -152,6 +234,8 @@ export function PostEditor({
             plannedAt: post && (post.deliveredAt || planned === initialPlan) ? post.plannedAt : validDate.toISOString(),
             dueAt: value("due") ? new Date(value("due")).toISOString() : null,
             ownerId: value("owner") || null,
+            quotePostId: quotePostId || null,
+            repost: repost.enabled ? repost : null,
             variants,
           };
           const saved = await run(
@@ -166,9 +250,6 @@ export function PostEditor({
             <h2 className="text-sm font-semibold">
               {connectedPlatforms.length > 0 ? copy("Workspace accounts") : copy("Draft channels")}
             </h2>
-            {w.accounts.length > connectedPlatforms.length && (
-              <p className="text-xs text-muted-foreground">{copy("Choose one account per platform.")}</p>
-            )}
             <AccountRowPicker
               compact
               title={connectedPlatforms.length > 0 ? copy("Workspace accounts") : copy("Draft channels")}
@@ -181,22 +262,24 @@ export function PostEditor({
                 const destination = destinations.find((entry) => entry.id === id);
                 if (!destination) return;
                 const { platform, accountId, destination: identity } = destination;
-                const previous = variants.find((variant) => variant.platform === platform);
-                if (selectedDestinations.includes(id)) {
-                  if (previous) deselectedVariants.current[platform] = previous;
-                  setVariants((list) => list.filter((v) => v.platform !== platform));
+                const previous = variants.find((variant) => variantKey(variant) === id);
+                if (previous) {
+                  deselectedVariants.current[id] = previous;
+                  setVariants((list) => list.filter((v) => variantKey(v) !== id));
                   return;
                 }
-                if (previous) patch(platform, { accountId, destination: identity });
-                else {
-                  const draft = deselectedVariants.current[platform] ?? {
+                const placeholder = variants.find((variant) => variant.platform === platform && !variant.accountId);
+                if (accountId && placeholder) {
+                  patch(variantKey(placeholder), { accountId, destination: identity });
+                } else {
+                  const draft = deselectedVariants.current[id] ?? {
                     ...freshVariant(platform, w.accounts),
                     caption: active?.caption ?? "",
                     fileIds: active?.fileIds ?? [],
                   };
                   setVariants((list) => [...list, { ...draft, accountId, destination: identity }]);
                 }
-                setActivePlatform(platform);
+                setActiveId(id);
               }}
             />
           </div>
@@ -205,32 +288,41 @@ export function PostEditor({
               {variants.length > 1 && (
                 <Label>
                   {copy("Editing")}
-                  <NativeSelect
-                    value={active.platform}
-                    onChange={(e) => setActivePlatform(e.target.value as Variant["platform"])}>
+                  <NativeSelect value={key} onChange={(e) => setActiveId(e.target.value)}>
                     {variants.map((v) => (
-                      <option key={v.platform} value={v.platform}>
+                      <option key={variantKey(v)} value={variantKey(v)}>
                         {platformName[v.platform]}
+                        {v.destination ? ` · ${v.destination.label}` : ""}
                       </option>
                     ))}
                   </NativeSelect>
                 </Label>
               )}
               <PostContentEditor
-                key={active.platform}
+                key={key}
                 id="message"
                 message={active.caption}
-                onMessageChange={(caption) => patch(active.platform, { caption })}
-                maxTextLength={12_000}
-                media={variantMedia(w.id, files, active)}
-                onMediaChange={(media) => patch(active.platform, { fileIds: media.map((f) => f.id) })}
+                onMessageChange={(caption) => patch(key, { caption })}
+                media={media}
+                onMediaChange={(media) => patch(key, { fileIds: media.map((f) => f.id) })}
                 uploadProps={{
                   storeFile,
-                  maxFileSize,
-                  maxFiles: 10,
-                  acceptedTypes: ["image/png", "image/jpeg", "image/webp", "video/mp4"],
-                  onUploadingChange: setUploading,
+                  maxFileSize: WEB_UPLOAD_MAX_BYTES,
+                  onUploadingChange: (busy) => setUpload(key, busy),
                 }}
+                thread={
+                  isThreadCapablePlatform(active.platform)
+                    ? {
+                        segments: workspaceThread(w.id, files, active),
+                        onAdd: () => patch(key, { thread: [...thread, { message: "", fileIds: [] }] }),
+                        onRemove: (index) => patch(key, { thread: thread.filter((_, i) => index !== i) }),
+                        onMessageChange: (index, message) => patchThread(index, { message }),
+                        onMediaChange: (index, segmentMedia) =>
+                          patchThread(index, { fileIds: segmentMedia.map((file) => file.id) }),
+                        onUploadingChange: (index, busy) => setUpload(`${key}:${index}`, busy),
+                      }
+                    : undefined
+                }
               />
               {!selectedAccount && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3.5 py-3">
@@ -254,47 +346,24 @@ export function PostEditor({
                   )}
                 </div>
               )}
-              {active.platform === "tiktok" && (
-                <Label className="min-w-0 flex-col items-stretch">
-                  {copy("TikTok audience")}
-                  <NativeSelect
-                    value={active.options.privacyLevel ?? ""}
-                    onChange={(e) =>
-                      patch(active.platform, {
-                        options: e.target.value
-                          ? { privacyLevel: e.target.value as Variant["options"]["privacyLevel"] }
-                          : {},
-                      })
-                    }>
-                    <option value="">{copy("Choose audience")}</option>
-                    {Object.entries({
-                      PUBLIC_TO_EVERYONE: copy("Public"),
-                      MUTUAL_FOLLOW_FRIENDS: copy("Mutual followers"),
-                      FOLLOWER_OF_CREATOR: copy("Followers"),
-                      SELF_ONLY: copy("Only you"),
-                    }).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Label>
-              )}
-              {active.platform === "linkedin" && (
-                <Label className="min-w-0 flex-col items-stretch">
-                  {copy("LinkedIn visibility")}
-                  <NativeSelect
-                    value={active.options.visibility ?? ""}
-                    onChange={(e) =>
-                      patch(active.platform, {
-                        options: e.target.value ? { visibility: e.target.value as "PUBLIC" | "CONNECTIONS" } : {},
-                      })
-                    }>
-                    <option value="">{copy("Platform default")}</option>
-                    <option value="PUBLIC">{copy("Public")}</option>
-                    <option value="CONNECTIONS">{copy("Connections")}</option>
-                  </NativeSelect>
-                </Label>
+              {optionAccount && (
+                <>
+                  <VideoPlacement
+                    accounts={[optionAccount]}
+                    media={media}
+                    overrides={{}}
+                    options={{ [optionAccount.id]: optionValues }}
+                    onChange={changeOptions}
+                  />
+                  <AccountOptionsComponent
+                    workspaceId={w.id}
+                    storeThumbnail={storeThumbnail}
+                    selectedAccountIds={[optionAccount.id]}
+                    options={{ [optionAccount.id]: optionValues }}
+                    onOptionsChange={changeOptions}
+                    media={media}
+                  />
+                </>
               )}
               {active.fileIds.length > 1 && (
                 <Label>
@@ -304,7 +373,7 @@ export function PostEditor({
                     onChange={(e) => {
                       const id = e.target.value;
                       const ids = active.fileIds.filter((key) => key !== id);
-                      patch(active.platform, { fileIds: [id, ...ids] });
+                      patch(key, { fileIds: [id, ...ids] });
                     }}>
                     <option value="">{copy("Move file to first position")}</option>
                     {active.fileIds.slice(1).map((id) => (
@@ -315,12 +384,10 @@ export function PostEditor({
                   </NativeSelect>
                 </Label>
               )}
-              {active.fileIds.length < 10 && availableFiles.length > 0 && (
+              {active.fileIds.length < WEB_UPLOAD_MAX_FILES && availableFiles.length > 0 && (
                 <Label className="min-w-0 flex-col items-stretch">
                   {copy("Attach an existing file")}
-                  <NativeSelect
-                    value=""
-                    onChange={(e) => patch(active.platform, { fileIds: [...active.fileIds, e.target.value] })}>
+                  <NativeSelect value="" onChange={(e) => patch(key, { fileIds: [...active.fileIds, e.target.value] })}>
                     <option value="" disabled>
                       {copy("Select file")}
                     </option>
@@ -334,6 +401,47 @@ export function PostEditor({
               )}
             </div>
           )}
+          {quoteSources.length > 0 || quotePostId ? (
+            <Label>
+              {copy("Quote post")}
+              <NativeSelect value={quotePostId} onChange={(event) => setQuotePostId(event.target.value)}>
+                <option value="">{copy("No post selected")}</option>
+                {quotePostId && !quoteSources.some((source) => source.id === quotePostId) ? (
+                  <option value={quotePostId}>{quotePostId}</option>
+                ) : null}
+                {quoteSources.map((source) => (
+                  <option key={source.id} value={source.id}>
+                    {source.title}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Label>
+          ) : null}
+          {canRepost || repost.enabled ? (
+            <div className="space-y-2">
+              <Label>
+                <input
+                  type="checkbox"
+                  checked={repost.enabled}
+                  onChange={(event) => setRepost({ ...repost, enabled: event.target.checked })}
+                />
+                {copy("Auto-repost")}
+              </Label>
+              {repost.enabled ? (
+                <Label>
+                  {copy("Delay in hours")}
+                  <Input
+                    type="number"
+                    min={1}
+                    max={720}
+                    required
+                    value={repost.delayHours}
+                    onChange={(event) => setRepost({ ...repost, delayHours: Number(event.target.value) })}
+                  />
+                </Label>
+              ) : null}
+            </div>
+          ) : null}
         </fieldset>
         <fieldset disabled={!!post?.deliveredAt} className="space-y-2">
           <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
@@ -401,9 +509,9 @@ export function PostEditor({
       </form>
       <div className="lg:sticky lg:top-24 self-start">
         <WorkspacePreview
-          activePlatform={active?.platform}
-          onPlatformChange={(platform) => {
-            if (!uploading) setActivePlatform(platform);
+          activeId={key}
+          onAccountChange={(id) => {
+            if (!uploading) setActiveId(id);
           }}
           workspace={w}
           variants={variants}

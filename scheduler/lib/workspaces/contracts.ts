@@ -1,9 +1,9 @@
+import { AccountOptionsValueSchema, MAX_THREAD_SEGMENTS, PlatformSchema, RepostSettingsSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
 import { customWorkspaceColorPattern, workspaceColors, type WorkspaceColor } from "./colors";
 
 export const roles = ["Admin", "Editor", "Viewer"] as const;
-export const platforms = ["instagram", "tiktok", "linkedin"] as const;
 export const workspaceIdSchema = z.string().min(1).max(128);
 const id = workspaceIdSchema;
 const name = z.string().trim().min(1).max(80);
@@ -26,29 +26,33 @@ export const workspaceFields = z.object({
   description: z.string().trim().max(500),
 });
 export const variantSchema = z.object({
-  platform: z.enum(platforms),
-  caption: z.string().max(12_000),
+  platform: PlatformSchema,
+  caption: z.string(),
   accountId: id.nullable(),
   destination: z
     .object({ label: z.string().max(512), platformAccountId: id })
     .nullable()
     .default(null),
-  fileIds: z.array(id).max(10),
-  options: z.strictObject({
-    visibility: z.enum(["PUBLIC", "CONNECTIONS"]).optional(),
-    privacyLevel: z
-      .enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"])
-      .optional(),
-  }),
+  fileIds: z.array(id),
+  options: AccountOptionsValueSchema.catchall(z.json()),
+  thumbnailFileId: id.nullish(),
+  thread: z
+    .array(z.object({ message: z.string().default(""), fileIds: z.array(id).default([]) }))
+    .max(MAX_THREAD_SEGMENTS)
+    .optional(),
 });
 export const snapshotSchema = z.object({
   title: name,
   plannedAt: timestamp,
+  quotePostId: id.nullish(),
+  repost: RepostSettingsSchema.nullish(),
   variants: z
     .array(variantSchema)
     .min(1)
-    .max(platforms.length)
-    .refine((v) => new Set(v.map((item) => item.platform)).size === v.length, "Choose each platform once"),
+    .refine(
+      (v) => new Set(v.map((item) => item.accountId ?? `draft:${item.platform}`)).size === v.length,
+      "Choose each account once",
+    ),
 });
 const fields = snapshotSchema.extend({ ownerId: id.nullable(), dueAt: timestamp.nullable() });
 const postRef = { postId: id, revision: z.int().positive() };
@@ -109,4 +113,10 @@ export type WorkspaceCommand = z.infer<typeof commandSchema>;
 export type Variant = z.infer<typeof variantSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export type Actor = { id: string; name: string; email: string; emailVerified: boolean };
-export const maxFileSize = 8 * 1024 * 1024;
+export function variantFileIds(variant: Variant): string[] {
+  return [
+    ...(variant.thumbnailFileId ? [variant.thumbnailFileId] : []),
+    ...variant.fileIds,
+    ...(variant.thread ?? []).flatMap((segment) => segment.fileIds),
+  ];
+}

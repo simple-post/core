@@ -1,4 +1,5 @@
-import type { ConnectedAccount, AccountOptionsMap } from "@/types";
+import { usesInstagramUnifiedLogin } from "@/lib/oauth/instagram-login";
+import type { AccountOptionsMap, ConnectedAccount } from "@/types";
 
 import type { PostOptions } from "@simple-post/sdk";
 
@@ -48,6 +49,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   instagram: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
     businessAccountId: account.platformAccountId,
+    ...(usesInstagramUnifiedLogin(account.tokenMetadata) && { graphApi: "unified" }),
   }),
   tiktok: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,

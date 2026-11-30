@@ -5,8 +5,10 @@ import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
+import type { InstagramPendingAccount, InstagramPendingGrant } from "@/lib/oauth/callbacks/instagram-unified";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
 import { prisma } from "@/lib/prisma";
+import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { handleApiError, BadRequestError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -15,11 +17,12 @@ type PendingAccount = {
   name?: string | null;
   username?: string | null;
   profilePicture?: string | null;
-  accessToken: string;
-};
+  accessToken?: string;
+} & InstagramPendingAccount;
 
 type PendingData = {
   source?: "assistant_handoff";
+  instagramGrant?: InstagramPendingGrant;
   accounts: PendingAccount[];
   scope?: string | null;
   workspaceId?: string;
@@ -126,8 +129,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
-    if (data.reconnectAccountId && selectedAccountIds.length !== 1)
-      throw new BadRequestError("Select the account to reconnect.");
+    const instagramGrant = pending.platform === "instagram" ? data.instagramGrant : undefined;
+    if ((data.reconnectAccountId || instagramGrant) && selectedAccountIds.length !== 1)
+      throw new BadRequestError("Select one account.");
+    const instagramCredentials = instagramGrant
+      ? decryptConnectedAccountSecrets({ ...instagramGrant, refreshToken: null })
+      : undefined;
     const selectedAccounts = data.accounts.filter((account) => selectedAccountIds.includes(account.id));
     if (selectedAccounts.length === 0) {
       throw new BadRequestError(serverMessage("Selected accounts not found"));
@@ -139,17 +146,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       for (const account of selectedAccounts) {
         const displayName = account.name || account.username || account.id;
         const username = pending.platform === "instagram" ? account.username || null : null;
+        const accessToken = instagramCredentials?.accessToken ?? account.accessToken;
+        if (!accessToken) throw new BadRequestError(serverMessage("Invalid pending connection data"));
+        const previous = instagramGrant ? account.previousIdentity : undefined;
 
         await upsertConnectedAccount(
           {
             userId: session.user.id,
             workspaceId: data.workspaceId,
-            reconnectAccountId: data.reconnectAccountId,
+            reconnectAccountId: instagramGrant ? account.reconnectAccountId : data.reconnectAccountId,
+            ...(previous && {
+              previousIdentity: {
+                platformAccountId: previous.platformAccountId,
+                updatedAt: new Date(previous.updatedAt),
+              },
+            }),
             platform: pending.platform,
             platformAccountId: account.id,
-            accessToken: account.accessToken,
+            accessToken,
             refreshToken: null,
-            expiresAt: null,
+            expiresAt: instagramGrant?.expiresAt ? new Date(instagramGrant.expiresAt) : null,
+            ...(instagramGrant && {
+              tokenMetadata: {
+                ...instagramGrant.tokenMetadata,
+                instagramLegacyAccountIds: account.legacyAccountIds ?? [],
+              },
+            }),
             scope,
             username,
             displayName,

@@ -95,6 +95,7 @@ export async function checkAccountReadiness(
       let base = "https://graph.instagram.com/v25.0";
       if (platform === "threads") base = "https://graph.threads.net/v1.0";
       else if (instagram?.graphApi === "facebook") base = "https://graph.facebook.com/v25.0";
+      else if (instagram?.graphApi === "unified") base = "https://graph.facebook.com/v27.0";
       const id = platform === "instagram" ? instagram!.businessAccountId : options!.threads!.credentials!.userId;
       const quota = await get<{ data?: Array<{ quota_usage?: number; config?: { quota_total?: number } }> }>(
         `${base}/${encodeURIComponent(id)}/${platform === "instagram" ? "content_publishing_limit" : "threads_publishing_limit"}`,

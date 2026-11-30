@@ -4,6 +4,7 @@ import { mapErrorToCode, OAuthCallbackError } from "@/lib/oauth/errors";
 import { exchangeCodeForToken } from "@/lib/oauth/token-exchange";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
+import { encryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { UnauthorizedError } from "@/lib/utils/errors";
 
 jest.mock("@/lib/logger", () => ({ authLogger: { error: jest.fn(), info: jest.fn() } }));
@@ -15,7 +16,7 @@ jest.mock("@/lib/oauth/config", () => ({
   }),
 }));
 jest.mock("@/lib/oauth/upsert", () => ({ upsertConnectedAccount: jest.fn() }));
-jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn(), findMany: jest.fn() } } }));
 const fetchMock = jest.fn();
 const originalFetch = global.fetch;
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -33,6 +34,7 @@ const context = {
 beforeEach(() => {
   jest.clearAllMocks();
   fetchMock.mockReset();
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([]);
   global.fetch = fetchMock;
 });
 afterAll(() => {
@@ -131,5 +133,48 @@ it("rejects an Instagram reconnect when the profile is different even if the use
   await expect(handleInstagramCallback({ ...context, reconnectAccountId: "ig-1" })).rejects.toMatchObject({
     code: "reconnect_account_mismatch",
   });
+  expect(upsertConnectedAccount).not.toHaveBeenCalled();
+});
+
+it("uses saved Meta aliases to reconnect through legacy login after rollout is paused", async () => {
+  const updatedAt = new Date("2026-11-01");
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({
+    platformAccountId: "17841400000000001",
+    updatedAt,
+    tokenMetadata: encryptTokenMetadata({
+      instagramLogin: "unified",
+      instagramLegacyAccountIds: ["17840000000000003"],
+    }),
+  } as never);
+  fetchMock
+    .mockResolvedValueOnce(response({ access_token: "legacy-fresh" }))
+    .mockResolvedValueOnce(response({ user_id: "17840000000000003", username: "creator" }));
+  await handleInstagramCallback({ ...context, reconnectAccountId: "original" });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(upsertConnectedAccount).toHaveBeenCalledWith(
+    expect.objectContaining({
+      accessToken: "legacy-fresh",
+      reconnectAccountId: "original",
+      platformAccountId: "17840000000000003",
+      previousIdentity: { platformAccountId: "17841400000000001", updatedAt },
+    }),
+  );
+});
+
+it("keeps a matching Unified connection when a user chooses Add account after rollout is paused", async () => {
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([
+    {
+      platformAccountId: "17841400000000001",
+      tokenMetadata: encryptTokenMetadata({
+        instagramLogin: "unified",
+        instagramLegacyAccountIds: ["17840000000000003"],
+      }),
+    },
+  ] as never);
+  fetchMock
+    .mockResolvedValueOnce(response({ access_token: "legacy-fresh" }))
+    .mockResolvedValueOnce(response({ user_id: "17840000000000003", username: "creator" }));
+  const result = await handleInstagramCallback(context);
+  expect(result.headers.get("location")).toContain("success=true&platform=instagram");
   expect(upsertConnectedAccount).not.toHaveBeenCalled();
 });

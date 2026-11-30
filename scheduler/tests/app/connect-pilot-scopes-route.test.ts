@@ -4,6 +4,7 @@ import { GET } from "@/app/api/connect/[platform]/route";
 import { getUserFeatures, hasFeature, requireSocialInbox } from "@/lib/features";
 import { createOAuthState } from "@/lib/oauth";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
+import { createOAuthState as signOAuthState } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
 
@@ -244,4 +245,97 @@ describe("TikTok connection rollout", () => {
       reconnectAccountId: "account-1",
     });
   });
+});
+
+it("uses Unified Login for an ordinary Instagram reconnect once configured", async () => {
+  const env = process.env;
+  jest.replaceProperty(process, "env", {
+    ...env,
+    INSTAGRAM_UNIFIED_CLIENT_ID: "meta-app",
+    INSTAGRAM_UNIFIED_CLIENT_SECRET: "app-secret",
+    INSTAGRAM_UNIFIED_CONFIG_ID: "config-id",
+  });
+  try {
+    jest.mocked(hasFeature).mockResolvedValue(false);
+    jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "existing" } as never);
+    const response = await GET(
+      new NextRequest("https://app.simplepost.social/api/connect/instagram?reconnectAccountId=existing"),
+      { params: Promise.resolve({ platform: "instagram" }) },
+    );
+    expect(response.status).toBe(307);
+    const url = new URL(response.headers.get("location")!);
+    expect(url.origin).toBe("https://www.facebook.com");
+    expect(url.searchParams.get("config_id")).toBe("config-id");
+    expect(createOAuthState).toHaveBeenLastCalledWith("user-1", "instagram", undefined, undefined, undefined, {
+      workspaceId: undefined,
+      reconnectAccountId: "existing",
+      instagramUnified: true,
+    });
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
+
+it("allows only a signed recovery for an owned legacy Instagram account", async () => {
+  const env = process.env;
+  jest.replaceProperty(process, "env", {
+    ...env,
+    INSTAGRAM_UNIFIED_CLIENT_ID: "meta-app",
+    INSTAGRAM_UNIFIED_CLIENT_SECRET: "app-secret",
+    INSTAGRAM_UNIFIED_CONFIG_ID: "config-id",
+  });
+  try {
+    jest.mocked(hasFeature).mockResolvedValue(false);
+    jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "existing", tokenMetadata: null } as never);
+    const attempt = (legacyRecovery: string) =>
+      GET(
+        new NextRequest(
+          "https://app.simplepost.social/api/connect/instagram?" + new URLSearchParams({ legacyRecovery }),
+        ),
+        {
+          params: Promise.resolve({ platform: "instagram" }),
+        },
+      );
+    const forged = await attempt("forged");
+    expect(forged.status).toBe(400);
+    const state = signOAuthState("user-1", "instagram", undefined, undefined, undefined, {
+      reconnectAccountId: "existing",
+      instagramLegacyRecovery: true,
+    });
+    const response = await attempt(state);
+    expect(response.status).toBe(307);
+    expect(new URL(response.headers.get("location")!).hostname).toBe("www.instagram.com");
+    expect(createOAuthState).toHaveBeenLastCalledWith("user-1", "instagram", undefined, undefined, undefined, {
+      workspaceId: undefined,
+      reconnectAccountId: "existing",
+      instagramLegacyRecovery: true,
+    });
+    jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({
+      id: "existing",
+      tokenMetadata: { instagramLogin: "unified" },
+    } as never);
+    const migrated = await attempt(state);
+    expect(migrated.status).toBe(400);
+  } finally {
+    jest.restoreAllMocks();
+  }
+});
+
+it("keeps legacy Instagram login available when Unified environment settings are incomplete", async () => {
+  const env = process.env;
+  jest.replaceProperty(process, "env", {
+    ...env,
+    INSTAGRAM_UNIFIED_CLIENT_ID: "meta-app",
+    INSTAGRAM_UNIFIED_CLIENT_SECRET: "",
+    INSTAGRAM_UNIFIED_CONFIG_ID: "config-id",
+  });
+  try {
+    const response = await GET(new NextRequest("https://app.simplepost.social/api/connect/instagram"), {
+      params: Promise.resolve({ platform: "instagram" }),
+    });
+    expect(response.status).toBe(307);
+    expect(new URL(response.headers.get("location")!).hostname).toBe("www.instagram.com");
+  } finally {
+    jest.restoreAllMocks();
+  }
 });

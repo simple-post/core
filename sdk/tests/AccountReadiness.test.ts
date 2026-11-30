@@ -5,17 +5,23 @@ import { checkAccountReadiness, readinessFailure } from "../src/utils/account-re
 jest.mock("axios");
 const get = jest.mocked(axios.get);
 beforeEach(() => jest.resetAllMocks());
-it("uses the returned Instagram quota instead of a hardcoded daily limit", async () => {
+it.each([
+  { graphApi: undefined, base: "https://graph.instagram.com/v25.0" },
+  { graphApi: "unified" as const, base: "https://graph.facebook.com/v27.0" },
+])("checks the returned Instagram quota on $base", async ({ graphApi, base }) => {
   get.mockResolvedValueOnce({ data: { data: [{ quota_usage: 42, config: { quota_total: 42 } }] } });
   const issues = await checkAccountReadiness(
     "instagram",
     {},
-    { instagram: { credentials: { accessToken: "secret", businessAccountId: "123" } } },
+    { instagram: { credentials: { accessToken: "secret", businessAccountId: "123", graphApi } } },
   );
   expect(issues).toContainEqual(
     expect.objectContaining({ code: "publishing_quota_exhausted", actual: 42, limit: 42, severity: "error" }),
   );
-  expect(get.mock.calls[0][0]).toContain("/123/content_publishing_limit");
+  expect(get).toHaveBeenCalledWith(
+    `${base}/123/content_publishing_limit`,
+    expect.objectContaining({ headers: { Authorization: "Bearer secret" } }),
+  );
   expect(axios.post).not.toHaveBeenCalled();
 });
 it("does not declare an unknown quota valid", async () => {

@@ -210,7 +210,9 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   useEffect(() => {
     if (!connectingPlatform) return;
     if (!connectingPlatform.pilot) {
-      const timer = window.setTimeout(() => window.location.assign(`/api/connect/${connectingPlatform.platform}`), 0);
+      const url = new URL(`/api/connect/${connectingPlatform.platform}`, window.location.origin);
+      if (connectingPlatform.accountId) url.searchParams.set("reconnectAccountId", connectingPlatform.accountId);
+      const timer = window.setTimeout(() => window.location.assign(url.pathname + url.search), 0);
       return () => window.clearTimeout(timer);
     }
     // Give the dialog one frame to paint before leaving the page.
@@ -288,7 +290,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       handleConnect(
         account.platform,
         recoveryReturnPath(searchParams.get("returnTo")) ?? accountsHref,
-        pilotConnection ? account.id : undefined,
+        pilotConnection || account.platform === "instagram" ? account.id : undefined,
       );
     else {
       setConnectionError("accountDisconnectedSaved");
@@ -548,7 +550,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                           variant="outline"
                           size="sm"
                           onClick={() =>
-                            pilotConnection
+                            pilotConnection || account.platform === "instagram"
                               ? handleConnect(account.platform, accountsHref, account.id)
                               : handleConnect(account.platform)
                           }
@@ -585,7 +587,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         onBack={clearConnectionReturn}
         onDismiss={dismissInstagramReconnect}
         onRetry={
-          instagramReconnectAccount && pilotConnection && !featuresPending && !readOnly
+          instagramReconnectAccount && !featuresPending && !readOnly
             ? () => handleConnect("instagram", recoveryReturnTo ?? accountsHref, instagramReconnectAccount.id)
             : undefined
         }

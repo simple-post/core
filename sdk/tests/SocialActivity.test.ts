@@ -210,7 +210,11 @@ describe("social activity adapters", () => {
     });
   });
 
-  it("uses Instagram Login comment endpoints and replies to a nested comment through its parent", async () => {
+  it.each([
+    { credentials: undefined, base: "https://graph.instagram.com/v25.0" },
+    { credentials: { instagramLogin: "unified" }, base: "https://graph.facebook.com/v27.0" },
+  ])("reads Instagram comments and replies to their parent on $base", async ({ credentials, base }) => {
+    const connection = { ...account("instagram"), credentials };
     fetchMock.mockResolvedValueOnce(
       json({
         data: [
@@ -223,11 +227,13 @@ describe("social activity adapters", () => {
         paging: { cursors: { after: "leaked-on-final-page" } },
       }),
     );
-    const comments = await listSocialPostComments(account("instagram"), {
+    const comments = await listSocialPostComments(connection, {
       ...post("999"),
       nativeUrl: "https://www.instagram.com/p/example/",
     });
     expect(comments).toMatchObject({ ok: true, data: { data: [{ nativeId: "111" }, { nativeId: "222" }] } });
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.origin + url.pathname).toBe(`${base}/999/comments`);
     if (!comments.ok) throw new Error("expected comments");
     expect(comments.data.nextCursor).toBeUndefined();
     const nested = comments.data.data.find((value) => value.nativeId === "222");
@@ -235,9 +241,9 @@ describe("social activity adapters", () => {
     expect(nested?.nativeUrl).toBe("https://www.instagram.com/p/example/?comment_id=222");
 
     fetchMock.mockResolvedValueOnce(json({ id: "333" }));
-    const reply = await replyToSocialComment({ account: account("instagram"), target: nested!, text: "Thanks" });
+    const reply = await replyToSocialComment({ account: connection, target: nested!, text: "Thanks" });
     expect(reply).toMatchObject({ ok: true, data: { nativeId: "333" } });
-    expect(new URL(String(fetchMock.mock.calls[1][0])).pathname).toBe("/v25.0/111/replies");
+    expect(String(fetchMock.mock.calls[1][0])).toBe(`${base}/111/replies`);
   });
 
   it("recognizes a Threads quote reply when it quotes the tracked post", async () => {

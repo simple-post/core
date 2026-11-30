@@ -80,7 +80,7 @@ export class InstagramPublisher extends Publisher {
   private businessAccountId: string;
   private accessToken: string;
   private expiresAt?: number;
-  private graphApi: "instagram" | "facebook";
+  private graphApi: "instagram" | "facebook" | "unified";
 
   private s3MediaUploader: S3MediaUploader;
   private s3TempFileKeys: string[] = [];
@@ -107,19 +107,20 @@ export class InstagramPublisher extends Publisher {
     this.expiresAt = expiresAt;
     this.graphApi = graphApi ?? "instagram";
 
-    // Create axios client - graph.instagram.com for Instagram Login tokens, graph.facebook.com for Page access tokens
-    const baseURL =
-      this.graphApi === "facebook"
-        ? `https://graph.facebook.com/${FACEBOOK_GRAPH_API_VERSION}`
-        : `https://graph.instagram.com/${INSTAGRAM_API_VERSION}`;
+    // Traditional Facebook Login uses Page tokens. Unified Login uses a system user bearer token.
+    const graphUrls = {
+      facebook: `https://graph.facebook.com/${FACEBOOK_GRAPH_API_VERSION}`,
+      unified: "https://graph.facebook.com/v27.0",
+      instagram: `https://graph.instagram.com/${INSTAGRAM_API_VERSION}`,
+    };
     this.client = axios.create({
-      baseURL,
+      baseURL: graphUrls[this.graphApi],
       timeout: 30_000, // 30 seconds timeout
       maxContentLength: Infinity,
       maxBodyLength: Infinity,
       headers: {
         "Content-Type": "application/json",
-        ...(this.graphApi === "instagram" ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(this.graphApi === "facebook" ? {} : { Authorization: `Bearer ${accessToken}` }),
       },
     });
 

@@ -3,11 +3,12 @@ import { NextResponse } from "next/server";
 import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
+import { instagramUnifiedLegacyIds, usesInstagramUnifiedLogin } from "@/lib/oauth/instagram-login";
 import { readMetaError } from "@/lib/oauth/meta-error";
 import type { CallbackContext } from "@/lib/oauth/types";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
-import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 
 async function exchangeForLongLivedToken(shortLivedToken: string): Promise<{ accessToken: string; expiresIn: number }> {
   const config = getPlatformOAuthConfig("instagram")!;
@@ -44,7 +45,7 @@ type InstagramProfile = {
   profile_picture_url?: string;
 };
 
-async function fetchInstagramProfile(accessToken: string): Promise<InstagramProfile> {
+export async function fetchInstagramProfile(accessToken: string): Promise<InstagramProfile> {
   const url = new URL("https://graph.instagram.com/me");
   url.searchParams.set("fields", "id,user_id,username,name,profile_picture_url,account_type");
   const headers = { Authorization: `Bearer ${accessToken}` };
@@ -80,7 +81,7 @@ async function fetchInstagramProfile(accessToken: string): Promise<InstagramProf
   );
 }
 
-function profileIds(profile: InstagramProfile) {
+export function instagramProfileIds(profile: InstagramProfile) {
   return [profile.user_id, profile.id].filter((id): id is string => typeof id === "string" && /^\d+$/u.test(id));
 }
 
@@ -89,46 +90,78 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
     ctx.accessToken,
   );
   const profile = await fetchInstagramProfile(longLivedToken);
-  const grantedIds = profileIds(profile);
+  const grantedIds = instagramProfileIds(profile);
   let [platformAccountId] = grantedIds;
   if (!platformAccountId)
     throw new OAuthCallbackError("profile_fetch_failed", "Instagram did not return an account ID");
 
+  let reconnectAccountId = ctx.reconnectAccountId;
   let previousIdentity: { platformAccountId: string; updatedAt: Date } | undefined;
-  if (ctx.reconnectAccountId) {
+  let verifiedReconnectIdentity: string | undefined;
+  if (!reconnectAccountId && !ctx.inboxIdentity) {
+    const existing = await prisma.connectedAccount.findMany({
+      where: { userId: ctx.userId, workspaceId: ctx.workspaceId ?? null, platform: "instagram" },
+      select: { id: true, platformAccountId: true, username: true, tokenMetadata: true },
+    });
+    const unified = existing.flatMap((account) => {
+      const metadata = decryptTokenMetadata(account.tokenMetadata);
+      return usesInstagramUnifiedLogin(metadata) ? [{ account, ids: instagramUnifiedLegacyIds(metadata) }] : [];
+    });
+    if (
+      unified.some(({ account, ids }) => grantedIds.some((id) => id === account.platformAccountId || ids.includes(id)))
+    )
+      return NextResponse.redirect(`${ctx.baseURL}/accounts?success=true&platform=instagram`);
+    const candidate = unified.find(
+      ({ account }) => account.username?.toLowerCase() === profile.username?.toLowerCase(),
+    );
+    if (candidate) reconnectAccountId = candidate.account.id;
+  }
+  if (reconnectAccountId) {
     const stored = await prisma.connectedAccount.findFirst({
       where: {
-        id: ctx.reconnectAccountId,
+        id: reconnectAccountId,
         userId: ctx.userId,
         workspaceId: ctx.workspaceId ?? null,
         platform: "instagram",
       },
     });
     if (!stored) throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
+    if (ctx.instagramLegacyRecovery) {
+      const granted = new Set(ctx.scope?.split(/[\s,]+/u));
+      const previous = stored.scope?.split(/[\s,]+/u).filter(Boolean) ?? [];
+      if (previous.some((scope) => !granted.has(scope)))
+        throw new OAuthCallbackError(
+          "token_exchange_failed",
+          "The recovery grant omits an existing Instagram permission.",
+        );
+    }
     if (grantedIds.includes(stored.platformAccountId)) {
       // Either Graph ID can be returned by Instagram. Keep the identity
       // already used by the connection and its publishing history.
       platformAccountId = stored.platformAccountId;
     } else {
-      // Older grants may expose a different identifier. Require both tokens
-      // to identify the same profile before changing a stored identity.
-      const previousProfile = await Promise.resolve()
-        .then(() => fetchInstagramProfile(decryptConnectedAccountSecrets(stored).accessToken))
-        .catch(() => null);
-      if (!previousProfile || !profileIds(previousProfile).some((id) => grantedIds.includes(id)))
-        throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
+      const metadata = decryptTokenMetadata(stored.tokenMetadata);
+      const matches = usesInstagramUnifiedLogin(metadata)
+        ? instagramUnifiedLegacyIds(metadata).some((id) => grantedIds.includes(id))
+        : await Promise.resolve()
+            .then(() => fetchInstagramProfile(decryptConnectedAccountSecrets(stored).accessToken))
+            .then((previous) => instagramProfileIds(previous).some((id) => grantedIds.includes(id)))
+            .catch(() => false);
+      if (!matches) throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
       previousIdentity = { platformAccountId: stored.platformAccountId, updatedAt: stored.updatedAt };
     }
+    verifiedReconnectIdentity = stored.platformAccountId;
   }
   if (ctx.inboxIdentity) {
-    if (!grantedIds.includes(ctx.inboxIdentity))
+    if (!grantedIds.includes(ctx.inboxIdentity) && verifiedReconnectIdentity !== ctx.inboxIdentity)
       return NextResponse.redirect(`${ctx.baseURL}/inbox?connection=account`);
-    if (!ctx.reconnectAccountId) platformAccountId = ctx.inboxIdentity;
+    if (!reconnectAccountId) platformAccountId = ctx.inboxIdentity;
   }
   await upsertConnectedAccount({
     userId: ctx.userId,
     ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),
-    ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),
+    ...(reconnectAccountId && { reconnectAccountId }),
+    ...(ctx.instagramLegacyRecovery && { instagramLegacyRecovery: true }),
     platform: "instagram",
     platformAccountId,
     ...(previousIdentity && { previousIdentity }),

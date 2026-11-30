@@ -88,6 +88,26 @@ describe("posting credentials", () => {
     expect(credentials).not.toHaveProperty("clientId");
   });
 
+  it("selects the Instagram publishing API separately for each connection", () => {
+    const legacy = account({ platform: "instagram", platformAccountId: "legacy-id" });
+    const unified = account({
+      platform: "instagram",
+      platformAccountId: "unified-id",
+      accessToken: "system-user-token",
+      tokenMetadata: { instagramLogin: "unified" },
+    });
+
+    expect(buildPostOptions(legacy).instagram?.credentials).toEqual({
+      accessToken: legacy.accessToken,
+      businessAccountId: legacy.platformAccountId,
+    });
+    expect(buildPostOptions(unified).instagram?.credentials).toEqual({
+      accessToken: unified.accessToken,
+      businessAccountId: unified.platformAccountId,
+      graphApi: "unified",
+    });
+  });
+
   it.each(["instagram", "threads"])("does not let %s refresh independently during publishing", (platform) => {
     const credentials = buildCredentials(account({ platform }));
 

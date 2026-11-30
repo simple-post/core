@@ -406,6 +406,9 @@ export function PostDetail({
                     </AlertDialogContent>
                   </AlertDialog>
                 )}
+                {delivery.status === "failed" && delivery.errorMessage && (
+                  <p className="basis-full text-sm text-destructive wrap-anywhere">{delivery.errorMessage}</p>
+                )}
               </li>
             );
           })}

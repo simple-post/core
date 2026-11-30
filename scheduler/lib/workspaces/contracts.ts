@@ -2,8 +2,8 @@ import { AccountOptionsValueSchema, MAX_THREAD_SEGMENTS, PlatformSchema, RepostS
 import { z } from "zod";
 
 import { customWorkspaceColorPattern, workspaceColors, type WorkspaceColor } from "./colors";
+import { roles } from "./roles";
 
-export const roles = ["Admin", "Editor", "Viewer"] as const;
 export const workspaceIdSchema = z.string().min(1).max(128);
 const id = workspaceIdSchema;
 const name = z.string().trim().min(1).max(80);

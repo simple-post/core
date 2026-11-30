@@ -158,20 +158,27 @@ describe("social activity adapters", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it("uses Facebook's per-comment reply permission", async () => {
+  it("requests Facebook comment names and preserves each reply’s parent and permissions", async () => {
     fetchMock.mockResolvedValueOnce(
       json({
         data: [
-          { id: "11", can_comment: false },
-          { id: "12", can_comment: true, parent: { id: "11" } },
+          { id: "11", can_comment: false, from: { id: "21", name: "Page visitor" } },
+          { id: "12", can_comment: true, parent: { id: "11" }, from: { id: "22", name: "Page profile" } },
         ],
       }),
     );
     const result = await listSocialPostComments(account("facebook"), post("123_456"));
-    expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields")?.split(",")).toContain("can_comment");
+    const fields = new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields");
+    expect(fields).toContain("from{id,name}");
+    expect(fields).toContain("can_comment");
     expect(result).toMatchObject({
       ok: true,
-      data: { data: [{ canReply: false }, { kind: "reply", canReply: true }] },
+      data: {
+        data: [
+          { author: { id: "21", name: "Page visitor" }, canReply: false },
+          { author: { id: "22", name: "Page profile" }, kind: "reply", parentNativeId: "11", canReply: true },
+        ],
+      },
     });
   });
 
@@ -217,7 +224,8 @@ describe("social activity adapters", () => {
           {
             id: "111",
             text: "Top level",
-            replies: { data: [{ id: "222", text: "Nested" }] },
+            from: { id: "511", username: "top.author" },
+            replies: { data: [{ id: "222", text: "Nested", from: { id: "522", username: "nested.author" } }] },
           },
         ],
         paging: { cursors: { after: "leaked-on-final-page" } },
@@ -227,7 +235,18 @@ describe("social activity adapters", () => {
       ...post("999"),
       nativeUrl: "https://www.instagram.com/p/example/",
     });
-    expect(comments).toMatchObject({ ok: true, data: { data: [{ nativeId: "111" }, { nativeId: "222" }] } });
+    expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields")).toContain(
+      "from,username,like_count,replies.limit(50){id,text,timestamp,from,username,like_count}",
+    );
+    expect(comments).toMatchObject({
+      ok: true,
+      data: {
+        data: [
+          { nativeId: "111", author: { id: "511", username: "top.author", name: "top.author" } },
+          { nativeId: "222", author: { id: "522", username: "nested.author" }, parentNativeId: "111" },
+        ],
+      },
+    });
     if (!comments.ok) throw new Error("expected comments");
     expect(comments.data.nextCursor).toBeUndefined();
     const nested = comments.data.data.find((value) => value.nativeId === "222");

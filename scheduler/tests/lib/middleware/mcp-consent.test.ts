@@ -66,27 +66,33 @@ it("keeps Muse enforcement after its client is removed from the deployment allow
 });
 
 it.each([
+  ["/api/v1/accounts", "GET", "accounts:read", "posts:read"],
   ["/api/v1/accounts?workspace=team-a", "GET", "accounts:read", "posts:read"],
+  ["/api/v1/social/items/id/like", "PUT", "posts:write", "posts:read"],
   ["/api/v1/social/items/id/like?workspace=team-a", "PUT", "posts:write", "posts:read"],
+  ["/api/connect/instagram", "GET", "posts:write", "posts:read"],
   ["/api/connect/instagram?workspace=team-a", "GET", "posts:write", "posts:read"],
-])("uses the ordinary scope on workspace requests to %s", async (path, method, requiredScope, insufficientScope) => {
-  const req = new NextRequest(`http://localhost:3000${path}`, {
-    method,
-    headers: { authorization: "Bearer sp_mcp_existing", cookie: "session=broader-browser" },
-  });
-  jest.mocked(authenticateMcpToken).mockResolvedValue({
-    user: { id: "existing-client" },
-    session: { scope: insufficientScope, enforceRestScopes: false },
-  } as never);
-  await expect(requireAuth(req)).rejects.toMatchObject({ statusCode: 403 });
+])(
+  "uses the same scope for personal and workspace requests to %s",
+  async (path, method, requiredScope, insufficientScope) => {
+    const req = new NextRequest(`http://localhost:3000${path}`, {
+      method,
+      headers: { authorization: "Bearer sp_mcp_existing", cookie: "session=broader-browser" },
+    });
+    jest.mocked(authenticateMcpToken).mockResolvedValue({
+      user: { id: "existing-client" },
+      session: { scope: insufficientScope, enforceRestScopes: false },
+    } as never);
+    await expect(requireAuth(req)).rejects.toMatchObject({ statusCode: 403 });
 
-  jest.mocked(authenticateMcpToken).mockResolvedValue({
-    user: { id: "existing-client" },
-    session: { scope: requiredScope, enforceRestScopes: false },
-  } as never);
-  await expect(requireAuth(req)).resolves.toMatchObject({ user: { id: "existing-client" } });
-  expect(auth.api.getSession).not.toHaveBeenCalled();
-});
+    jest.mocked(authenticateMcpToken).mockResolvedValue({
+      user: { id: "existing-client" },
+      session: { scope: requiredScope, enforceRestScopes: false },
+    } as never);
+    await expect(requireAuth(req)).resolves.toMatchObject({ user: { id: "existing-client" } });
+    expect(auth.api.getSession).not.toHaveBeenCalled();
+  },
+);
 
 it("does not turn a workspace-only grant into personal REST access", async () => {
   jest.mocked(authenticateMcpToken).mockResolvedValue({

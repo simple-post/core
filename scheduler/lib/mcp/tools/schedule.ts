@@ -60,6 +60,7 @@ const workspaceChoiceSchema = z.object({ id: z.string().nullable(), name: z.stri
 export const showScheduleOutputSchema = z.object({
   workspace: workspaceChoiceSchema.optional(),
   workspaceChoices: z.array(workspaceChoiceSchema).optional(),
+  canReadAccounts: z.boolean().optional().describe("Whether the connection can list Personal Workspace destinations."),
   workspacePermissions: z
     .object({
       canReadAccounts: z.boolean(),
@@ -67,7 +68,8 @@ export const showScheduleOutputSchema = z.object({
       canApprove: z.boolean(),
       canSchedule: z.boolean(),
     })
-    .optional(),
+    .optional()
+    .describe("Team workflow permissions, returned only for a team calendar."),
   kind: z.literal("schedule"),
   view: scheduleViewSchema,
   anchorDate: z.string(),
@@ -440,10 +442,7 @@ export async function getSchedule(
     ...(choices && { workspaceChoices: choices, workspace: team?.workspace ?? choices[0] }),
     ...(team
       ? { workspacePermissions: team.permissions }
-      : access.scope !== undefined &&
-        hasMcpScope(context.scope, "accounts:read") && {
-          workspacePermissions: { canReadAccounts: true, canEdit: false, canApprove: false, canSchedule: false },
-        }),
+      : { canReadAccounts: hasMcpScope(context.scope, "accounts:read") }),
     view: input.view,
     anchorDate: formatCalendarDate(anchor),
     previousAnchorDate: formatCalendarDate(getNavigationAnchor(input.view, anchor, -1)),

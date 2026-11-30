@@ -122,7 +122,10 @@ const query=new URLSearchParams(location.search);
 const teamChoice={id:'launch-team',name:'Launch Studio',color:'#60a5fa'};
 const teamAccount={accountId:'team-linkedin',platform:'linkedin',username:'launchstudio',displayName:'Launch Studio LinkedIn'};
 const teamTikTok={accountId:'team-tiktok',platform:'tiktok',username:'launchstudio',displayName:'Launch Studio TikTok'};
-const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:[{...teamAccount,id:teamAccount.accountId,platformAccountId:"native-linkedin"},{...teamTikTok,id:teamTikTok.accountId,platformAccountId:"native-tiktok"}],files:[],posts:[]};
+const teamLinkedInSecond={accountId:'team-linkedin-second',platform:'linkedin',username:'launchnews',displayName:'Launch News'};
+const teamYouTube={accountId:'team-youtube',platform:'youtube',username:'launchstudio',displayName:'Launch Studio YouTube'};
+const teamAccounts=[teamAccount,teamTikTok,teamLinkedInSecond,teamYouTube];
+const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
 if(query.has('team-calendar')){
  launch.schedule.workspaceChoices=[{id:null,name:'Personal Workspace',color:'none'},teamChoice];
  launch.schedule.workspace=launch.schedule.workspaceChoices[0];
@@ -178,7 +181,7 @@ window.addEventListener('message', async event => {
    else if(name==='update_simplepost_settings') { launch.preferences={...launch.preferences,...args.set,timeZoneConfirmed:true}; result=launch.preferences; }
    else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
    else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
-   else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:[teamAccount]};
+   else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
    else if(name==='list_accounts') result={accounts:launch.accounts};
    else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
      const command=args.command;
@@ -646,9 +649,12 @@ try {
     await ui.getByLabel("Title", { exact: true }).fill("Workspace launch");
     await ui.getByLabel("Schedule · Europe/Berlin", { exact: true }).fill("2099-09-29T17:00");
     await ui.getByLabel("Message", { exact: true }).fill("The launch is ready.");
-    await ui.getByRole("combobox", { name: "LinkedIn", exact: true }).selectOption("team-linkedin");
-    await ui.getByRole("combobox", { name: "TikTok", exact: true }).selectOption("team-tiktok");
-    await ui.getByRole("combobox", { name: "TikTok · Audience", exact: true }).selectOption("SELF_ONLY");
+    await ui.getByRole("checkbox", { name: "LinkedIn · Launch Studio LinkedIn", exact: true }).check();
+    await ui.getByRole("checkbox", { name: "LinkedIn · Launch News", exact: true }).check();
+    await ui.getByRole("checkbox", { name: "TikTok · Launch Studio TikTok", exact: true }).check();
+    await ui.locator('select[name="audience:team-tiktok"]').selectOption("SELF_ONLY");
+    await ui.getByRole("checkbox", { name: "YouTube · Launch Studio YouTube", exact: true }).check();
+    await ui.locator('input[name="title:team-youtube"]').fill("Launch day");
     await ui.getByRole("button", { name: "Save draft", exact: true }).click();
     const post = ui.getByRole("region", { name: "Workspace launch", exact: true });
     await post.getByRole("button", { name: "Submit for review", exact: true }).click();
@@ -665,8 +671,15 @@ try {
         ["launch-team", "release"],
       ],
     );
-    assert.equal(actions[0].args.command.variants[0].accountId, "team-linkedin");
-    assert.deepEqual(actions[0].args.command.variants[1].options, { privacyLevel: "SELF_ONLY" });
+    assert.deepEqual(
+      Object.fromEntries(actions[0].args.command.variants.map(({ accountId, options }) => [accountId, options])),
+      {
+        "team-linkedin": { visibility: "PUBLIC" },
+        "team-linkedin-second": { visibility: "PUBLIC" },
+        "team-tiktok": { privacyLevel: "SELF_ONLY" },
+        "team-youtube": { title: "Launch day" },
+      },
+    );
 
     await picker.selectOption("");
     await expect(picker).toHaveValue("");

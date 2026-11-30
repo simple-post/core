@@ -171,6 +171,117 @@ it("advances reply and quote cursors on successful destinations, excluding self 
   expect(bluesky.items).toEqual([]);
 });
 
+it.each(["facebook", "instagram"])("keeps %s self-replies in history and out of the inbox", async (platform) => {
+  await prisma.connectedAccount.update({
+    where: { id: accountId },
+    data: {
+      platform,
+      username: "OurAccount",
+      displayName: "Our Display Name",
+      scope:
+        platform === "facebook"
+          ? "pages_read_engagement,pages_read_user_content,pages_manage_engagement"
+          : "instagram_business_manage_comments",
+    },
+  });
+  await prisma.socialActivityItem.update({ where: { id: itemId }, data: { platform } });
+
+  // Before the fix, an already synced reply without author data could appear as incoming.
+  const cachedOwnReply = await prisma.socialActivityItem.create({
+    data: {
+      userId,
+      accountId,
+      postId,
+      platform,
+      kind: "reply",
+      nativeId: "511",
+      nativePostId: "500",
+      body: "Previously cached self-reply",
+      canReply: true,
+      eventAt: new Date(),
+    },
+  });
+  const incoming = {
+    nativeId: "501",
+    nativePostId: "500",
+    author: { id: "801", name: "A reader" },
+    body: "First question",
+    canReply: true,
+  };
+  const ownReply = {
+    nativeId: "511",
+    nativePostId: "500",
+    parentNativeId: "501",
+    kind: "reply" as const,
+    author: platform === "instagram" ? { id: "999", username: "@ouraccount" } : { id: "101" },
+    body: "Answered on the platform",
+    canReply: true,
+  };
+  const otherReply = {
+    ...ownReply,
+    nativeId: "512",
+    author: { id: "803", name: "Our Display Name" },
+    body: "Follow-up from a different reader",
+  };
+  jest.mocked(listSocialPostComments).mockResolvedValueOnce({
+    ok: true,
+    data: { data: [ownReply, incoming, otherReply] },
+  });
+  await refreshSocialInbox(userId, { reset: true, platforms: [platform] });
+
+  const inbox = await getSocialInbox(userId, { platform });
+  expect(inbox.items).toHaveLength(2);
+  expect(inbox.items.find((item) => item.id === itemId)).toMatchObject({
+    author: { name: "A reader" },
+    reply: { status: "sent", body: "Answered on the platform" },
+  });
+  expect(await getSocialInbox(userId, { platform, needsReply: true })).toMatchObject({
+    items: [{ body: "Follow-up from a different reader" }],
+  });
+  await expect(sendSocialReply(userId, { ...input, itemId: cachedOwnReply.id })).rejects.toThrow(
+    "Social inbox item not found",
+  );
+
+  // A later provider page with fewer identity fields preserves the known name and receipt.
+  jest.mocked(listSocialPostComments).mockResolvedValueOnce({
+    ok: true,
+    data: {
+      data: [
+        { ...incoming, author: { id: "801" } },
+        { ...ownReply, author: undefined },
+      ],
+    },
+  });
+  await refreshSocialInbox(userId, { reset: true, platforms: [platform] });
+  const refreshed = await getSocialInbox(userId, { platform });
+  expect(refreshed.items.find((item) => item.id === itemId)?.author?.name).toBe("A reader");
+  expect(await prisma.socialActivityReply.count({ where: { activityItemId: itemId } })).toBe(1);
+
+  // If sync cached an unidentified reply before the send receipt arrived, hide it immediately.
+  await prisma.socialActivityItem.create({
+    data: {
+      userId,
+      accountId,
+      postId,
+      platform,
+      kind: "reply",
+      nativeId: "502",
+      nativePostId: "500",
+      body: "Local fixture reply",
+      canReply: true,
+      eventAt: new Date(),
+    },
+  });
+  const itemToReplyTo = inbox.items.find((item) => item.body === otherReply.body)!;
+  await expect(sendSocialReply(userId, { ...input, itemId: itemToReplyTo.id })).resolves.toMatchObject({
+    status: "sent",
+  });
+  const updated = await getSocialInbox(userId, { platform });
+  const unanswered = await getSocialInbox(userId, { platform, needsReply: true });
+  expect(updated.items).toHaveLength(2);
+  expect(unanswered.items).toEqual([]);
+});
+
 it("cascades inbox cache, cursors, and receipts when the account is disconnected", async () => {
   await sendSocialReply(userId, input);
   await prisma.socialActivitySync.create({ data: { accountId } });

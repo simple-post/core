@@ -308,7 +308,7 @@ type AnalyticsScope = Awaited<ReturnType<typeof analyticsScope>>;
 
 async function shouldRefresh(context: McpToolAuthContext, scope: AnalyticsScope, refresh: RefreshMode) {
   if (context.readOnly || refresh === "none" || !scope.canManage) return false;
-  if (scope.workspaceId && !hasMcpScope(context.scope, "workspaces:write")) return false;
+  if (!hasMcpScope(context.scope, "posts:write")) return false;
   return canRefreshAnalytics(scope.userId);
 }
 

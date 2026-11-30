@@ -289,10 +289,9 @@ async function callTool(name: string, args: Record<string, unknown>) {
 }
 
 it.each([
-  { grants: personalScopes, entitled: true, expected: ["list_workspaces"] },
-  { grants: `${personalScopes} workspaces:read workspaces:write`, entitled: false, expected: [] },
-  { grants: `${personalScopes} workspaces:read`, entitled: true, expected: workspaceReadTools },
-  { grants: `${personalScopes} workspaces:read workspaces:write`, entitled: true, expected: workspaces },
+  { grants: personalScopes, entitled: false, expected: [] },
+  { grants: "accounts:read posts:read", entitled: true, expected: workspaceReadTools },
+  { grants: personalScopes, entitled: true, expected: workspaces },
 ])("discovers the permitted workspace tools ($grants, feature=$entitled)", async ({ grants, entitled, expected }) => {
   enableWorkspaceTools(grants, entitled);
   const response = await POST(modernRequest("tools/list"));
@@ -307,32 +306,30 @@ it.each([
   ).toEqual([...expected].sort());
   for (const tool of result.tools.filter(({ name }: { name: string }) => workspaces.includes(name))) {
     expect(tool.inputSchema).toMatchObject({ type: "object" });
-    expect(tool.annotations.readOnlyHint).toBe(workspaceReadTools.includes(tool.name));
+    const readOnly = workspaceReadTools.includes(tool.name);
+    expect(tool.annotations.readOnlyHint).toBe(readOnly);
+    expect(tool._meta.securitySchemes).toEqual([
+      { type: "oauth2", scopes: readOnly ? ["posts:read"] : ["posts:read", "posts:write"] },
+    ]);
   }
 });
 
-it("keeps legacy personal analytics calls personal and rejects an explicit team ID without its OAuth grant", async () => {
-  enableWorkspaceTools(personalScopes);
+it("keeps personal analytics available and rejects a team ID for users outside the pilot", async () => {
+  enableWorkspaceTools(personalScopes, false);
   jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
   const personal = await callTool("get_account_analytics", { refresh: "none" });
   expect(personal.structuredContent).toMatchObject({ accounts: [] });
   expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null);
 
   const team = await callTool("get_account_analytics", { workspaceId: "team-a" });
-  expect(team).toMatchObject({
-    isError: true,
-    _meta: { "mcp/www_authenticate": [expect.stringContaining("workspaces:read")] },
-  });
+  expect(team).toMatchObject({ isError: true });
+  expect(team._meta).not.toHaveProperty("mcp/www_authenticate");
   expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
   expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
-  expect(await callTool("list_workspaces", {})).toMatchObject({
-    isError: true,
-    _meta: { "mcp/www_authenticate": [expect.stringContaining("workspaces:read")] },
-  });
 });
 
 it("reads only the selected workspace's analytics and inbox, and denies non-members and viewer writes", async () => {
-  enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+  enableWorkspaceTools(personalScopes);
   const viewer = { role: "Viewer", workspace: { creatorId: "owner" } } as never;
   jest
     .mocked(prisma.teamMember.findUnique)
@@ -363,7 +360,7 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
 });
 
 it("uses the authenticated actor for approvals and the scoped owner for Inbox and analytics writes", async () => {
-  enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+  enableWorkspaceTools(personalScopes);
   jest.mocked(prisma.teamMember.findUnique).mockResolvedValue({
     role: "Admin",
     workspace: { creatorId: actor.id },
@@ -401,7 +398,7 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
 it.each(["expired-trial", "subscription-required"])(
   "lets a team member review while preserving the personal billing gate (%s)",
   async (billing) => {
-    enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+    enableWorkspaceTools(personalScopes);
     if (billing === "subscription-required") {
       jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));
     } else {
@@ -415,6 +412,11 @@ it.each(["expired-trial", "subscription-required"])(
       structuredContent: { id: "post" },
     });
     expect(applyWorkspaceCommand).toHaveBeenCalledWith(actor, "team-a", command);
+    if (billing === "subscription-required") {
+      expect(await callTool("get_schedule", {})).toMatchObject({ isError: true });
+      expect(await callTool("get_account_analytics", { refresh: "none" })).toMatchObject({ isError: true });
+      expect(getAccountsAnalytics).not.toHaveBeenCalled();
+    }
     expect(
       await callTool("create_post", { accountIds: ["personal"], message: "Hello", postingMode: "draft" }),
     ).toMatchObject({ isError: true });
@@ -422,7 +424,7 @@ it.each(["expired-trial", "subscription-required"])(
 );
 
 it("blocks provider refresh when the workspace owner's plan is inactive", async () => {
-  enableWorkspaceTools(`${personalScopes} workspaces:read workspaces:write`);
+  enableWorkspaceTools(personalScopes);
   jest
     .mocked(prisma.teamMember.findUnique)
     .mockResolvedValue({ role: "Admin", workspace: { creatorId: actor.id } } as never);

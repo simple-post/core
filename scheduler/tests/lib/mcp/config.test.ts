@@ -77,9 +77,14 @@ describe("OIDC scopes", () => {
   });
 });
 
-it("requires explicit workspace grants and removes workspace writes from read-only consent", () => {
+it("ignores retired scopes in cached requests without converting them into new permissions", () => {
   expect(validateMcpScope()).toEqual({ ok: true, scope: DEFAULT_MCP_SCOPE });
-  expect(hasMcpScope(null, "workspaces:read")).toBe(false);
-  expect(hasMcpScope(DEFAULT_MCP_SCOPE, "workspaces:write")).toBe(false);
-  expect(applyMcpAccessMode("workspaces:read workspaces:write posts:write", "read_only")).toBe("workspaces:read");
+  expect(validateMcpScope("posts:read workspaces:read workspaces:write")).toEqual({
+    ok: true,
+    scope: "posts:read",
+  });
+  expect(validateMcpScope("workspaces:read")).toEqual({ ok: false, unsupported: ["workspaces:read"] });
+  expect(validateMcpScope("posts:read workspaces:read unknown")).toEqual({ ok: false, unsupported: ["unknown"] });
+  expect(hasMcpScope("workspaces:write", "posts:write")).toBe(false);
+  expect(applyMcpAccessMode("posts:read posts:write", "read_only")).toBe("posts:read");
 });

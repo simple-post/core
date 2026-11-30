@@ -27,7 +27,7 @@ import { readFile, saveFile } from "@/lib/workspaces/files";
 
 import { getAppBaseUrl, hasMcpScope } from "../config";
 import { registerMeasuredTool } from "../registration";
-import { mcpReconnectUrl, requireWorkspaceScope, resolveMcpWorkspace } from "../workspace-scope";
+import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
 
 import { listAccounts } from "./accounts";
 import { uploadMediaSchema } from "./media";
@@ -77,9 +77,8 @@ export function registerWorkspaceTools(
   onError: (error: unknown) => CallToolResult,
 ) {
   const actor = context.workspaceActor;
-  if (!context.teamWorkspacesEnabled || !actor) return;
-  const canRead = hasMcpScope(context.scope, "workspaces:read");
-  const canWrite = canRead && hasMcpScope(context.scope, "workspaces:write");
+  if (!context.teamWorkspacesEnabled || !actor || !hasMcpScope(context.scope, "posts:read")) return;
+  const canWrite = hasMcpScope(context.scope, "posts:write");
 
   function tool<S extends z.ZodType>(
     name: string,
@@ -89,13 +88,8 @@ export function registerWorkspaceTools(
     access: { write?: boolean; destructive?: boolean; external?: boolean; fileParam?: boolean },
     handle: (input: StandardSchemaWithJSON.InferOutput<S>) => Promise<CallToolResult>,
   ) {
-    const scope = access.write ? "workspaces:write" : "workspaces:read";
     const personalBillingApplies = name === "disconnect_workspace_account";
-    const canDiscoverWorkspaceScope = name === "list_workspaces";
-    if (
-      !(access.write ? canWrite && !(personalBillingApplies && context.readOnly) : canRead || canDiscoverWorkspaceScope)
-    )
-      return;
+    if (access.write && (!canWrite || (personalBillingApplies && context.readOnly))) return;
     registerMeasuredTool(
       // Workspace membership and roles gate collaboration. Release still checks the owner's publishing plan.
       { ...context, readOnly: personalBillingApplies && context.readOnly },
@@ -112,7 +106,7 @@ export function registerWorkspaceTools(
           openWorldHint: access.external ?? false,
         },
         _meta: {
-          securitySchemes: [{ type: "oauth2", scopes: access.write ? ["workspaces:read", scope] : [scope] }],
+          securitySchemes: [{ type: "oauth2", scopes: access.write ? ["posts:read", "posts:write"] : ["posts:read"] }],
           ...(["get_team_workspace", "get_workspace_connections", "update_workspace_post"].includes(name) && {
             ui: { visibility: ["model", "app"] },
           }),
@@ -121,7 +115,6 @@ export function registerWorkspaceTools(
       },
       async (input) => {
         try {
-          requireWorkspaceScope(context, scope);
           return await handle(input);
         } catch (error) {
           return onError(error);

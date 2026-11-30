@@ -22,7 +22,7 @@ Tool registrations live in [`scheduler/lib/mcp/server.ts`](../../scheduler/lib/m
 
 ## Analytics and Social Inbox
 
-These tools require the corresponding SimplePost feature grant. Omit `workspaceId` for Personal or pass a team workspace ID from `list_workspaces`. Existing personal-only sessions keep their existing access.
+These tools require the corresponding SimplePost feature grant. Omit `workspaceId` for Personal or pass a team workspace ID from `list_workspaces`. Existing SimplePost connections can use these tools when their accounts have the corresponding feature.
 
 | Tool | What it returns or does |
 | --- | --- |
@@ -35,11 +35,11 @@ These tools require the corresponding SimplePost feature grant. Omit `workspaceI
 | `refresh_inbox` | Bounded provider sync. Check `hasMore` and provider status before retrying. |
 | `reply_to_inbox_item`, `like_inbox_item` | Act as the receiving account. Check the item's capabilities and preserve the idempotency key on reply retries. |
 
-Analytics reads and Inbox reads use the ordinary read scopes. Explicit refresh and Inbox actions require `posts:write`. A team workspace refresh or Inbox action also requires `workspaces:write` and workspace ownership. Metrics and interaction types depend on provider support and the account's connected permissions. Provider authorization still happens in a browser using the returned links. See [post analytics](../post-analytics/README.md) for the metric model.
+Analytics reads and Inbox reads use the ordinary read scopes. Explicit refresh and Inbox actions require `posts:write`. A team workspace refresh or Inbox action also requires workspace ownership. Metrics and interaction types depend on provider support and the account's connected permissions. Provider authorization still happens in a browser using the returned links. See [post analytics](../post-analytics/README.md) for the metric model.
 
 ## Team workspace tools
 
-For team access, an OAuth client explicitly requests `workspaces:read` and adds `workspaces:write` for changes. New clients can register these scopes and eligible existing full-access clients can request them at reauthorization. Personal remains the default. The server checks the Team Workspaces feature and applies the same membership, administrator, and approver permissions as the web UI. Members can collaborate with an eligible workspace grant while publishing remains subject to the owner's plan.
+A single SimplePost connection covers Personal and the team workspaces available to the user. Workspace reads use `posts:read`, and changes use `posts:write`. The server checks the Team Workspaces feature and applies the same membership, administrator, and approver permissions as the web UI. Members can collaborate while publishing remains subject to the owner's plan.
 
 - Use `list_workspaces` to find Personal, team workspace IDs, and pending invitations. Send the exact `workspaceId` on each team call, so parallel or unrelated calls cannot change the target.
 - Use `get_team_workspace` for settings, members, files, workflow states, posts, reviews, discussion, and deliveries. Use the current IDs and revision when changing a post.
@@ -52,7 +52,7 @@ For team access, an OAuth client explicitly requests `workspaces:read` and adds 
 
 Pass `workspaceId` to `get_schedule` for day, week, or month data or to `show_schedule` to open that workspace in the interactive calendar. Personal remains the default. Team calendars show planned posts, workflow states, and actual delivery status. Personal recurring slots stay in the Personal calendar.
 
-The MCP App calendar and publishing workspace both offer a workspace picker after the user grants `workspaces:read`. Changing workspaces keeps the date, view, and timezone. Connected Accounts shows the destinations for the selected workspace. With `workspaces:write` and the appropriate team role, the calendar can save a team draft, submit it for review, approve it, and schedule the approved version. Only the workspace owner can schedule it.
+The MCP App calendar and publishing workspace both offer a workspace picker for eligible users after connecting SimplePost. Changing workspaces keeps the date, view, and timezone. Connected Accounts shows the destinations for the selected workspace. With the appropriate team role, the calendar can save a team draft, submit it for review, approve it, and schedule the approved version. Only the workspace owner can schedule it.
 
 ## Contract checks
 

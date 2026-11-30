@@ -11,11 +11,11 @@ import { mcpText, mcpUiTranslation } from "@/lib/mcp/locale";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { prisma } from "@/lib/prisma";
-import { apiErrorLogPayload, ApiError } from "@/lib/utils/errors";
+import { apiErrorLogPayload, ApiError, PaymentRequiredError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import type { Actor } from "@/lib/workspaces/contracts";
 
-import { getAppBaseUrl, hasMcpScope, MCP_SCOPES, parseMcpAuthorizationScopes, type McpScope } from "./config";
+import { hasMcpScope, MCP_SCOPES, type McpScope } from "./config";
 import { formatConnectAccountsGuidance, NO_CONNECTED_ACCOUNTS_CODE } from "./connect-guidance";
 import { registerExtensionTools } from "./extensions/register";
 import { formatBytes, formatDateTime as formatUtcDateTime, platformLabel, plural } from "./format";
@@ -63,7 +63,6 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { validatePost, validatePostOutputSchema, validatePostSchema } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
-import { WorkspaceScopeError } from "./workspace-scope";
 
 import type { PlacementResult } from "@simple-post/sdk";
 import type { z } from "zod";
@@ -224,6 +223,7 @@ export interface McpToolAuthContext {
   postAnalyticsEnabled?: boolean;
   socialInboxEnabled?: boolean;
   teamWorkspacesEnabled?: boolean;
+  teamOnly?: boolean;
   workspaceActor?: Actor;
   pluginExtensionsEnabled?: boolean;
   clientId?: string;
@@ -282,18 +282,6 @@ function errorResult(error: unknown, context: McpToolAuthContext) {
     "MCP tool returned an error",
   );
 
-  const challenge =
-    error instanceof WorkspaceScopeError
-      ? [
-          "Bearer " +
-            [
-              `resource_metadata="${getAppBaseUrl()}/.well-known/oauth-protected-resource"`,
-              'error="insufficient_scope"',
-              'error_description="Authorize the requested SimplePost workspace permissions"',
-              `scope="${[...new Set([...parseMcpAuthorizationScopes(context.scope), "workspaces:read", error.scope])].join(" ")}"`,
-            ].join(", "),
-        ]
-      : undefined;
   const userMessage =
     diagnostic.code === NO_CONNECTED_ACCOUNTS_CODE
       ? accountGuidance()
@@ -311,7 +299,6 @@ function errorResult(error: unknown, context: McpToolAuthContext) {
     isError: true,
     _meta: {
       "simplepost/error": diagnostic,
-      ...(challenge && { "mcp/www_authenticate": challenge }),
       "simplepost/retryable": diagnostic.maxAutomaticRetries > 0,
     },
   };
@@ -337,10 +324,6 @@ const scopeMessage = (scope: McpScope) => {
         { scope },
       );
     }
-    case "workspaces:read":
-    case "workspaces:write": {
-      return serverMessage("This SimplePost connection requires the {{scope}} OAuth permission.", { scope });
-    }
     case "posts:write": {
       return serverMessage(
         "SimplePost doesn't have permission to create or change posts for this connection. Please reconnect SimplePost and approve the requested access (missing OAuth scope: {{scope}}).",
@@ -349,7 +332,10 @@ const scopeMessage = (scope: McpScope) => {
     }
   }
 };
-function requireScope(context: McpToolAuthContext, scope: McpScope): void {
+function requireScope(context: McpToolAuthContext, scope: McpScope, workspaceId?: string): void {
+  if (context.teamOnly && !workspaceId) {
+    throw new PaymentRequiredError(serverMessage("Choose a plan in SimplePost before retrying this request."));
+  }
   if (!hasMcpScope(context.scope, scope)) {
     const message = scopeMessage(scope);
     throw authoredError(new Error(canonicalMessage(message)), message);
@@ -1132,7 +1118,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        if (!input.workspaceId) requireScope(context, "posts:read");
+        requireScope(context, "posts:read", input.workspaceId);
         const result = await getSchedule(context.userId, input, context);
         return {
           structuredContent: result,
@@ -1192,7 +1178,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       },
       async (input) => {
         try {
-          requireScope(context, "posts:read");
+          requireScope(context, "posts:read", input.workspaceId);
           const { result, text } = await getAnalyticsSummaryTool(context.userId, input, context);
           return { structuredContent: result, content: [{ type: "text", text }] };
         } catch (error) {
@@ -1215,7 +1201,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       },
       async (input) => {
         try {
-          requireScope(context, "posts:read");
+          requireScope(context, "posts:read", input.workspaceId);
           const { result, text } = await listPostAnalyticsTool(context.userId, input, context);
           return { structuredContent: result, content: [{ type: "text", text }] };
         } catch (error) {
@@ -1238,7 +1224,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       },
       async (input) => {
         try {
-          requireScope(context, "posts:read");
+          requireScope(context, "posts:read", input.workspaceId);
           const { result, text } = await getPostAnalyticsTool(context.userId, input, context);
           return { structuredContent: result, content: [{ type: "text", text }] };
         } catch (error) {
@@ -1261,7 +1247,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       },
       async (input) => {
         try {
-          requireScope(context, "accounts:read");
+          requireScope(context, "accounts:read", input.workspaceId);
           const { result, text } = await getAccountAnalyticsTool(context.userId, input, context);
           return { structuredContent: result, content: [{ type: "text", text }] };
         } catch (error) {
@@ -1285,7 +1271,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        if (!input.workspaceId) requireScope(context, "posts:read");
+        requireScope(context, "posts:read", input.workspaceId);
         const result = await getSchedule(context.userId, input, context);
         return {
           structuredContent: result,

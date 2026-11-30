@@ -14,7 +14,7 @@ import { UiCopy } from "@/components/ui-copy";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError, logClientInfo, logClientWarning } from "@/lib/logger/client";
-import { WEB_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
+import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { generateThumbnail } from "@/lib/utils/client-thumbnail";
 import type { MediaFile } from "@/types";
 
@@ -229,7 +229,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   {
     media,
     onMediaChange,
-    maxFiles = 35,
+    maxFiles = WEB_UPLOAD_MAX_FILES,
     maxFileSize = WEB_UPLOAD_MAX_BYTES,
     acceptedTypes = ["image/*", "video/*"],
     compact = false,

@@ -1055,6 +1055,8 @@ model TeamPost {
   dueAt DateTime?
   plannedAt DateTime
   variants Json
+  quotePostId String?
+  repost Json?
   revision Int @default(1)
   currentReviewId String?
   deliveredAt DateTime?
@@ -1098,5 +1100,17 @@ model TeamFile {
   filename String
   mime String
   bytes Bytes
+  size Int?
+  chunks TeamFileChunk[]
   @@index([workspaceId])
+}
+
+
+model TeamFileChunk {
+  fileId String
+  file TeamFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  number Int
+  bytes Bytes
+
+  @@id([fileId, number])
 }

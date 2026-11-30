@@ -3,7 +3,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 
-import { platforms, workspaceFields, type Actor } from "./contracts";
+import { workspaceFields, type Actor } from "./contracts";
 
 import type { Prisma } from "@prisma/client";
 
@@ -134,13 +134,13 @@ export async function readWorkspace(
               events: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
             },
           },
-          files: { select: { id: true, filename: true, mime: true } },
+          files: { select: { id: true, filename: true, mime: true, size: true } },
           invites:
             member.role === "Admin" ? { where: { expiresAt: { gt: new Date() } }, orderBy: { email: "asc" } } : false,
         },
       });
       const accounts = await tx.connectedAccount.findMany({
-        where: { userId: workspace.creatorId, workspaceId: id, platform: { in: [...platforms] } },
+        where: { userId: workspace.creatorId, workspaceId: id },
         select: { id: true, platform: true, username: true, displayName: true, platformAccountId: true },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });

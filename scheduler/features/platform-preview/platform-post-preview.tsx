@@ -18,6 +18,10 @@ type PreviewAccount = Pick<
 
 interface PlatformPostPreviewProps {
   activePlatform?: PreviewPlatform;
+  /** Account-level selection also shows separate previews for accounts on the same platform. */
+  byAccount?: boolean;
+  activeAccountId?: string;
+  onAccountChange?: (accountId: string) => void;
   onPlatformChange?: (platform: PreviewPlatform) => void;
   message: string;
   media: MediaFile[];
@@ -69,6 +73,9 @@ function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
  */
 export function PlatformPostPreview({
   activePlatform,
+  byAccount,
+  activeAccountId,
+  onAccountChange,
   onPlatformChange,
   message,
   media,
@@ -84,20 +91,25 @@ export function PlatformPostPreview({
     const result: PlatformAccount[] = [];
     for (const account of selectedAccounts) {
       const platform = normalizePreviewPlatform(account.platform);
-      if (platform && !seen.has(platform)) {
+      if (platform && (byAccount || !seen.has(platform))) {
         seen.add(platform);
         result.push({ platform, account });
       }
     }
     return result;
-  }, [selectedAccounts]);
+  }, [byAccount, selectedAccounts]);
 
   const [selectedPlatform, setSelectedPlatform] = useState<PreviewPlatform | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [now] = useState(() => new Date());
   const previewDate = publishDate ?? now;
 
   const active =
-    platformAccounts.find((entry) => entry.platform === (activePlatform ?? selectedPlatform)) ?? platformAccounts[0];
+    platformAccounts.find((entry) =>
+      byAccount
+        ? entry.account.id === (activeAccountId ?? selectedAccountId)
+        : entry.platform === (activePlatform ?? selectedPlatform),
+    ) ?? platformAccounts[0];
   const platform = active?.platform;
   const activeAccount = active?.account;
   const platformConfig = platform ? getPlatformById(platform) : undefined;
@@ -156,17 +168,22 @@ export function PlatformPostPreview({
 
       <PreviewSwitcher
         items={platformAccounts.map((entry) => ({
-          id: entry.platform,
+          id: byAccount ? entry.account.id : entry.platform,
           platform: entry.platform,
           platformLabel: getPlatformById(entry.platform)?.name ?? entry.platform,
           accountLabel: getAccountDisplayName(entry.account),
           accessibleLabel: copy("Preview {{platform}}", {
             platform: getPlatformById(entry.platform)?.name ?? entry.platform,
           }),
-          data: entry.platform === platform ? previewData : undefined,
+          data: entry === active ? previewData : undefined,
         }))}
-        selectedId={platform ?? null}
+        selectedId={(byAccount ? activeAccount?.id : platform) ?? null}
         onSelect={(id) => {
+          if (byAccount) {
+            setSelectedAccountId(id);
+            onAccountChange?.(id);
+            return;
+          }
           const platform = id as PreviewPlatform;
           setSelectedPlatform(platform);
           onPlatformChange?.(platform);

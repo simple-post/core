@@ -1,12 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
 
+import { Prisma } from "@prisma/client";
+
+import { normalizePlatformId } from "@/components/visual/platforms";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
 import { authorize, lockWorkspace, membership, type Tx } from "./access";
 import { requireWorkspaceDestinations } from "./connections";
-import { snapshotSchema, type Actor, type Snapshot, type WorkspaceCommand } from "./contracts";
+import { snapshotSchema, variantFileIds, type Actor, type Snapshot, type WorkspaceCommand } from "./contracts";
 import { prepareOwnerRemoval } from "./ownership";
 import { changeSettings } from "./settings";
 
@@ -114,8 +117,12 @@ export async function runCommand(
     if (cmd.action !== "edit" && cmd.action !== "createPost")
       throw new BadRequestError(serverMessage("Unknown post action"));
     if (cmd.ownerId) await membership(tx, workspaceId, cmd.ownerId);
-    const snapshot: Snapshot = snapshotSchema.parse(cmd);
-    const fileIds = [...new Set(snapshot.variants.flatMap((v) => v.fileIds))];
+    const snapshot: Snapshot = snapshotSchema.parse({
+      ...cmd,
+      quotePostId: cmd.quotePostId === undefined ? (current?.quotePostId ?? null) : cmd.quotePostId,
+      repost: cmd.repost === undefined ? (current?.repost ?? null) : cmd.repost,
+    });
+    const fileIds = [...new Set(snapshot.variants.flatMap((variant) => variantFileIds(variant)))];
     if (fileIds.length !== (await tx.teamFile.count({ where: { workspaceId, id: { in: fileIds } } })))
       throw new BadRequestError(serverMessage("File unavailable"));
     const workspace = await tx.teamWorkspace.findUniqueOrThrow({ where: { id: workspaceId } });
@@ -133,9 +140,13 @@ export async function runCommand(
         continue;
       }
       const account = await tx.connectedAccount.findFirst({
-        where: { id: v.accountId, workspaceId, userId: workspace.creatorId, platform: v.platform },
+        where: { id: v.accountId, workspaceId, userId: workspace.creatorId },
       });
-      if (!account || (v.destination && v.destination.platformAccountId !== account.platformAccountId))
+      if (
+        !account ||
+        normalizePlatformId(account.platform) !== v.platform ||
+        (v.destination && v.destination.platformAccountId !== account.platformAccountId)
+      )
         throw new BadRequestError(
           serverMessage("Connected destination unavailable. Choose an account connected to this workspace."),
         );
@@ -146,6 +157,7 @@ export async function runCommand(
     }
     const data = {
       ...snapshot,
+      repost: snapshot.repost ?? Prisma.DbNull,
       plannedAt: new Date(snapshot.plannedAt),
       ownerId: cmd.ownerId,
       dueAt: cmd.dueAt ? new Date(cmd.dueAt) : null,

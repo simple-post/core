@@ -44,15 +44,26 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
     }
     case "removeFile": {
       // The caller holds the same workspace lock as edits and review creation.
-      const where = { array_contains: [{ fileIds: [cmd.fileId] }] };
       const [post, review] = await Promise.all([
-        tx.teamPost.findFirst({ where: { workspaceId, variants: where }, select: { id: true } }),
-        tx.teamReview.findFirst({
-          where: { post: { workspaceId }, snapshot: { path: ["variants"], ...where } },
-          select: { id: true },
-        }),
+        tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "TeamPost" WHERE "workspaceId" = ${workspaceId}
+          AND (
+            jsonb_path_exists(variants, '$[*].**.fileIds[*] ? (@ == $id)', jsonb_build_object('id', ${cmd.fileId}::text))
+            OR variants @> jsonb_build_array(jsonb_build_object('thumbnailFileId', ${cmd.fileId}::text))
+          )
+          LIMIT 1
+        `,
+        tx.$queryRaw<{ id: string }[]>`
+          SELECT review.id FROM "TeamReview" review JOIN "TeamPost" post ON post.id = review."postId"
+          WHERE post."workspaceId" = ${workspaceId}
+          AND (
+            jsonb_path_exists(review.snapshot->'variants', '$[*].**.fileIds[*] ? (@ == $id)', jsonb_build_object('id', ${cmd.fileId}::text))
+            OR (review.snapshot->'variants') @> jsonb_build_array(jsonb_build_object('thumbnailFileId', ${cmd.fileId}::text))
+          )
+          LIMIT 1
+        `,
       ]);
-      if (post || review)
+      if (post.length > 0 || review.length > 0)
         throw new ConflictError(serverMessage("This file belongs to a post or a retained review version"));
       return tx.teamFile.deleteMany({ where: { workspaceId, id: cmd.fileId } });
     }

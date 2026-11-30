@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { maxFileSize, platforms, type Variant } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview, variantMedia, workspaceMedia } from "./preview";
@@ -50,6 +51,7 @@ export function PostEditor({
   close: () => void;
   plannedDay?: Date;
 }) {
+  const { copy } = useUiCopy();
   const [baseRevision] = useState(post?.revision);
   const connectedPlatforms = platforms.filter((platform) =>
     w.accounts.some((account) => account.platform === platform),
@@ -118,10 +120,14 @@ export function PostEditor({
     setVariants((list) => list.map((v) => (v.platform === platform ? { ...v, ...change } : v)));
   }
   async function storeFile(file: File) {
-    const info = await request<FileInfo>(`/api/v1/workspaces/${w.id}/files?name=${encodeURIComponent(file.name)}`, {
-      method: "POST",
-      body: file,
-    });
+    const info = await request<FileInfo>(
+      copy,
+      `/api/v1/workspaces/${w.id}/files?name=${encodeURIComponent(file.name)}`,
+      {
+        method: "POST",
+        body: file,
+      },
+    );
     setFiles((list) => [...list, info]);
     return workspaceMedia(w.id, info, file.size);
   }
@@ -158,14 +164,14 @@ export function PostEditor({
         <fieldset disabled={!!post?.deliveredAt || uploading} className="min-w-0 space-y-4">
           <div className="space-y-2">
             <h2 className="text-sm font-semibold">
-              {connectedPlatforms.length > 0 ? "Workspace accounts" : "Draft channels"}
+              {connectedPlatforms.length > 0 ? copy("Workspace accounts") : copy("Draft channels")}
             </h2>
             {w.accounts.length > connectedPlatforms.length && (
-              <p className="text-xs text-muted-foreground">Choose one account per platform.</p>
+              <p className="text-xs text-muted-foreground">{copy("Choose one account per platform.")}</p>
             )}
             <AccountRowPicker
               compact
-              title={connectedPlatforms.length > 0 ? "Workspace accounts" : "Draft channels"}
+              title={connectedPlatforms.length > 0 ? copy("Workspace accounts") : copy("Draft channels")}
               selectedIds={selectedDestinations}
               items={destinations.map((destination) => ({
                 ...destination,
@@ -198,7 +204,7 @@ export function PostEditor({
             <div className="space-y-4">
               {variants.length > 1 && (
                 <Label>
-                  Editing
+                  {copy("Editing")}
                   <NativeSelect
                     value={active.platform}
                     onChange={(e) => setActivePlatform(e.target.value as Variant["platform"])}>
@@ -230,21 +236,27 @@ export function PostEditor({
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border px-3.5 py-3">
                   <p className="text-sm text-muted-foreground">
                     {accounts.length > 0
-                      ? `Select a workspace account for ${platformName[active.platform]} above.`
+                      ? copy("Select a workspace account for {{platform}} above.", {
+                          platform: platformName[active.platform],
+                        })
                       : ownsConnections
-                        ? `Connect a ${platformName[active.platform]} account to publish from this workspace.`
-                        : `Ask the workspace owner to connect a ${platformName[active.platform]} account before publishing.`}
+                        ? copy("Connect a {{platform}} account to publish from this workspace.", {
+                            platform: platformName[active.platform],
+                          })
+                        : copy("Ask the workspace owner to connect a {{platform}} account before publishing.", {
+                            platform: platformName[active.platform],
+                          })}
                   </p>
                   {accounts.length === 0 && ownsConnections && (
                     <Button variant="outline" size="sm" asChild>
-                      <Link href={workspaceHref("/accounts", w.id)}>Open Accounts</Link>
+                      <Link href={workspaceHref("/accounts", w.id)}>{copy("Open Accounts")}</Link>
                     </Button>
                   )}
                 </div>
               )}
               {active.platform === "tiktok" && (
                 <Label className="min-w-0 flex-col items-stretch">
-                  TikTok audience
+                  {copy("TikTok audience")}
                   <NativeSelect
                     value={active.options.privacyLevel ?? ""}
                     onChange={(e) =>
@@ -254,16 +266,23 @@ export function PostEditor({
                           : {},
                       })
                     }>
-                    <option value="">Choose audience</option>
-                    {["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"].map((o) => (
-                      <option key={o}>{o}</option>
+                    <option value="">{copy("Choose audience")}</option>
+                    {Object.entries({
+                      PUBLIC_TO_EVERYONE: copy("Public"),
+                      MUTUAL_FOLLOW_FRIENDS: copy("Mutual followers"),
+                      FOLLOWER_OF_CREATOR: copy("Followers"),
+                      SELF_ONLY: copy("Only you"),
+                    }).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
                     ))}
                   </NativeSelect>
                 </Label>
               )}
               {active.platform === "linkedin" && (
                 <Label className="min-w-0 flex-col items-stretch">
-                  LinkedIn visibility
+                  {copy("LinkedIn visibility")}
                   <NativeSelect
                     value={active.options.visibility ?? ""}
                     onChange={(e) =>
@@ -271,15 +290,15 @@ export function PostEditor({
                         options: e.target.value ? { visibility: e.target.value as "PUBLIC" | "CONNECTIONS" } : {},
                       })
                     }>
-                    <option value="">Platform default</option>
-                    <option value="PUBLIC">Public</option>
-                    <option value="CONNECTIONS">Connections</option>
+                    <option value="">{copy("Platform default")}</option>
+                    <option value="PUBLIC">{copy("Public")}</option>
+                    <option value="CONNECTIONS">{copy("Connections")}</option>
                   </NativeSelect>
                 </Label>
               )}
               {active.fileIds.length > 1 && (
                 <Label>
-                  Media order
+                  {copy("Media order")}
                   <NativeSelect
                     value=""
                     onChange={(e) => {
@@ -287,7 +306,7 @@ export function PostEditor({
                       const ids = active.fileIds.filter((key) => key !== id);
                       patch(active.platform, { fileIds: [id, ...ids] });
                     }}>
-                    <option value="">Move file to first position</option>
+                    <option value="">{copy("Move file to first position")}</option>
                     {active.fileIds.slice(1).map((id) => (
                       <option key={id} value={id}>
                         {files.find((f) => f.id === id)?.filename}
@@ -298,12 +317,12 @@ export function PostEditor({
               )}
               {active.fileIds.length < 10 && availableFiles.length > 0 && (
                 <Label className="min-w-0 flex-col items-stretch">
-                  Attach an existing file
+                  {copy("Attach an existing file")}
                   <NativeSelect
                     value=""
                     onChange={(e) => patch(active.platform, { fileIds: [...active.fileIds, e.target.value] })}>
                     <option value="" disabled>
-                      Select file
+                      {copy("Select file")}
                     </option>
                     {availableFiles.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -317,11 +336,11 @@ export function PostEditor({
           )}
         </fieldset>
         <fieldset disabled={!!post?.deliveredAt} className="space-y-2">
-          <legend className="text-sm font-medium">Planned publication</legend>
+          <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
           {post && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
             <Label>
               <Input
-                aria-label="Planned publication date and time"
+                aria-label={copy("Planned publication date and time")}
                 type="datetime-local"
                 required
                 value={planned}
@@ -343,16 +362,16 @@ export function PostEditor({
           )}
         </fieldset>
         <section className="space-y-4">
-          <h2 className="text-sm font-semibold">Team planning</h2>
+          <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
           <Label className="min-w-0 flex-col items-stretch">
-            Post title (optional)
+            {copy("Post title (optional)")}
             <Input name="title" maxLength={80} defaultValue={post?.title} disabled={!!post?.deliveredAt} />
           </Label>
           <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
             <Label className="min-w-0 flex-col items-stretch">
-              Owner
+              {copy("Owner")}
               <NativeSelect name="owner" defaultValue={post ? (post.ownerId ?? "") : w.member.userId}>
-                <option value="">Unassigned</option>
+                <option value="">{copy("Unassigned")}</option>
                 {w.members.map((m) => (
                   <option key={m.userId} value={m.userId}>
                     {m.user.name}
@@ -361,22 +380,22 @@ export function PostEditor({
               </NativeSelect>
             </Label>
             <Label className="min-w-0 flex-col items-stretch">
-              Internal deadline
+              {copy("Internal deadline")}
               <Input type="datetime-local" name="due" defaultValue={post?.dueAt ? localTime(post.dueAt) : ""} />
             </Label>
           </div>
         </section>
         {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !post?.deliveredAt && (
           <p className="text-sm text-muted-foreground">
-            Changing the content, destination, or planned time requires a new review.
+            {copy("Changing the content, destination, or planned time requires a new review.")}
           </p>
         )}
         <div className="flex flex-wrap items-end gap-3">
           <Button size="sm" disabled={variants.length === 0 || uploading || !validDate}>
-            {uploading ? "Uploading…" : post ? "Save changes" : "Save draft"}
+            {uploading ? copy("Uploading…") : post ? copy("Save changes") : copy("Save draft")}
           </Button>
           <Button variant="outline" size="sm" type="button" onClick={close}>
-            Cancel
+            {copy("Cancel")}
           </Button>
         </div>
       </form>

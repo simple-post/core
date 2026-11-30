@@ -1,3 +1,4 @@
+import { serverMessage } from "@/lib/i18n/server";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
 import { normalizeWorkspaceLogo } from "./logo";
@@ -51,7 +52,8 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
           select: { id: true },
         }),
       ]);
-      if (post || review) throw new ConflictError("This file belongs to a post or a retained review version");
+      if (post || review)
+        throw new ConflictError(serverMessage("This file belongs to a post or a retained review version"));
       return tx.teamFile.deleteMany({ where: { workspaceId, id: cmd.fileId } });
     }
     case "invite": {
@@ -60,7 +62,7 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
           where: { workspaceId, user: { email: { equals: cmd.email, mode: "insensitive" } } },
         })
       )
-        throw new ConflictError("Already a member");
+        throw new ConflictError(serverMessage("Already a member"));
       const previous = await tx.teamInvite.findUnique({
         where: { workspaceId_email: { workspaceId, email: cmd.email } },
       });
@@ -86,7 +88,7 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
       const invite = await tx.teamInvite.findFirst({
         where: { id: cmd.inviteId, workspaceId, expiresAt: { gt: new Date() } },
       });
-      if (!invite) throw new NotFoundError("Invitation expired or unavailable");
+      if (!invite) throw new NotFoundError(serverMessage("Invitation expired or unavailable"));
       return invite;
     }
     case "revoke": {
@@ -96,10 +98,10 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
     case "remove": {
       const where = { workspaceId_userId: { workspaceId, userId: cmd.userId } };
       const target = await tx.teamMember.findUnique({ where, select: { role: true } });
-      if (!target) throw new NotFoundError("Member not found");
+      if (!target) throw new NotFoundError(serverMessage("Member not found"));
       if (cmd.action === "member") {
         if (cmd.userId === workspace.creatorId && cmd.role !== "Admin")
-          throw new BadRequestError("Remove the workspace owner to hand ownership to another admin.");
+          throw new BadRequestError(serverMessage("Remove the workspace owner to hand ownership to another admin."));
         return tx.teamMember.update({ where, data: { role: cmd.role, approver: cmd.approver } });
       }
       if (target.role === "Admin") {
@@ -107,7 +109,7 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
           where: { workspaceId, userId: { not: cmd.userId }, role: "Admin" },
           select: { userId: true },
         });
-        if (!remaining) throw new ConflictError("Add another admin before removing the last admin.");
+        if (!remaining) throw new ConflictError(serverMessage("Add another admin before removing the last admin."));
       }
       if (cmd.userId === workspace.creatorId) {
         const next =
@@ -116,7 +118,7 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
             where: { workspaceId, userId: successor, role: "Admin" },
             select: { userId: true },
           }));
-        if (!next) throw new ConflictError("Workspace admins changed. Reload and try again.");
+        if (!next) throw new ConflictError(serverMessage("Workspace admins changed. Reload and try again."));
         await transferWorkspaceOwnership(tx, workspaceId, cmd.userId, next.userId);
       }
       await tx.teamPost.updateMany({
@@ -130,14 +132,14 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
       const current = cmd.stateId
         ? await tx.teamState.findUnique({ where: { workspaceId_id: { workspaceId, id: cmd.stateId } } })
         : null;
-      if (cmd.stateId && !current) throw new NotFoundError("State not found");
+      if (cmd.stateId && !current) throw new NotFoundError(serverMessage("State not found"));
       if (cmd.action === "deleteState") {
         if (current?.kind !== "custom" || (await tx.teamPost.count({ where: { workspaceId, stateId: cmd.stateId } })))
-          throw new ConflictError("Only unused custom states can be removed");
+          throw new ConflictError(serverMessage("Only unused custom states can be removed"));
         return tx.teamState.delete({ where: { id: cmd.stateId } });
       }
       if (current?.kind === "approved" || cmd.name.toLowerCase() === "approved")
-        throw new BadRequestError("Approved is the protected final state");
+        throw new BadRequestError(serverMessage("Approved is the protected final state"));
       if (
         await tx.teamState.findFirst({
           where: {
@@ -147,7 +149,7 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
           },
         })
       )
-        throw new ConflictError("State name already in use");
+        throw new ConflictError(serverMessage("State name already in use"));
       return current
         ? tx.teamState.update({
             where: { id: current.id },

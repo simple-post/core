@@ -1,3 +1,4 @@
+import type { SourceCopy } from "@/lib/i18n/source-copy";
 import type { WorkspaceColor } from "@/lib/workspaces/colors";
 import type { Snapshot, Variant, WorkspaceCommand } from "@/lib/workspaces/contracts";
 export type WorkspaceIndex = {
@@ -78,26 +79,28 @@ export function localTime(iso: string) {
   const date = new Date(iso);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
-export function displayDate(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
+export function displayDate(iso: string, locale?: string) {
+  return new Date(iso).toLocaleString(locale, {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });
 }
-export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(copy: SourceCopy, path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options);
   if (!response.ok && !response.headers.get("content-type")?.includes("application/json"))
     throw new Error(
       response.status === 413
-        ? "The uploaded file is too large."
-        : `Workspace request failed (HTTP ${response.status})`,
+        ? copy("The uploaded file is too large.")
+        : copy("Workspace request failed (HTTP {{status}})", { status: response.status }),
     );
   const data = await response.json();
   if (!response.ok)
     throw new Error(
-      typeof data.error === "string" ? data.error : data.error?.message || data.message || "Workspace request failed",
+      typeof data.error === "string"
+        ? data.error
+        : data.error?.message || data.message || copy("Workspace request failed"),
     );
   return data as T;
 }
@@ -115,24 +118,31 @@ export function deliveryStatus(post: Item) {
   return statuses.every((s) => s === "published") ? "published" : "scheduled";
 }
 
-const deliveryLabels = {
-  draft: "Draft",
-  scheduled: "Scheduled",
-  published: "Published",
-  failed: "Delivery needs attention",
-};
+const deliveryLabels = (copy: SourceCopy) => ({
+  draft: copy("Draft"),
+  scheduled: copy("Scheduled"),
+  published: copy("Published"),
+  failed: copy("Delivery needs attention"),
+});
 
-export function workspacePostStatus(workspace: Workspace, post: Item, snapshot: Snapshot) {
+export function workspacePostStatus(
+  workspace: Workspace,
+  post: Item,
+  snapshot: Snapshot,
+  copy: SourceCopy = (source) => source,
+) {
   const review = post.reviews.find((item) => item.id === post.currentReviewId);
   const missingPlatforms = snapshot.variants
     .filter((variant) => !variant.destination || !workspaceAccountForVariant(workspace.accounts, variant))
     .map((variant) => variant.platform);
-  const stage = workspace.states.find((state) => state.id === post.stateId)?.name ?? "Draft";
+  const state = workspace.states.find((state) => state.id === post.stateId);
+  const stage = state?.kind === "approved" ? copy("Approved") : (state?.name ?? copy("Draft"));
   const delivery = deliveryStatus(post);
-  let label = review?.outcome === "changes" ? "Changes requested" : stage;
+  let label = review?.outcome === "changes" ? copy("Changes requested") : stage;
   if (post.deliveredAt) {
-    if (post.variants.every((variant) => !variant.accountId)) label = "Published outside SimplePost";
-    else label = delivery === "failed" && !review?.deliveries.length ? "Canceled" : deliveryLabels[delivery];
+    if (post.variants.every((variant) => !variant.accountId)) label = copy("Published outside SimplePost");
+    else
+      label = delivery === "failed" && !review?.deliveries.length ? copy("Canceled") : deliveryLabels(copy)[delivery];
   }
   return { label, missingPlatforms, timePassed: Date.parse(snapshot.plannedAt) <= Date.now() };
 }

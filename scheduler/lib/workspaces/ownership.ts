@@ -1,6 +1,7 @@
 import { type Prisma } from "@prisma/client";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { serverMessage } from "@/lib/i18n/server";
 import { ConflictError } from "@/lib/utils/errors";
 
 import { authorize, membership, type Tx } from "./access";
@@ -44,7 +45,9 @@ export async function transferWorkspaceOwnership(tx: Tx, workspaceId: string, pr
     data: { userId: successor, idempotencyKey: null },
   });
   if (await tx.post.findFirst({ where: posts, select: { id: true } }))
-    throw new ConflictError("Wait for the workspace’s current publishing run to finish, then try again.");
+    throw new ConflictError(
+      serverMessage("Wait for the workspace’s current publishing run to finish, then try again."),
+    );
 
   const accounts = { workspaceId, userId: previous };
   await tx.postAnalytics.updateMany({

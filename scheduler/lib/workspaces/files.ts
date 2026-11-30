@@ -1,3 +1,4 @@
+import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, NotFoundError } from "@/lib/utils/errors";
 
@@ -17,10 +18,11 @@ export function mediaType(bytes: Buffer) {
     )
   )
     return "video/mp4";
-  throw new BadRequestError("Choose a JPEG, PNG, WebP or MP4 file");
+  throw new BadRequestError(serverMessage("Choose a JPEG, PNG, WebP or MP4 file"));
 }
 export async function saveFile(actor: Actor, workspaceId: string, filename: string, bytes: Buffer) {
-  if (bytes.length === 0 || bytes.length > maxFileSize) throw new BadRequestError("Files must be 8 MiB or smaller");
+  if (bytes.length === 0 || bytes.length > maxFileSize)
+    throw new BadRequestError(serverMessage("Files must be 8 MiB or smaller"));
   const mime = mediaType(bytes);
   return prisma.$transaction(async (tx) => {
     await lockWorkspace(tx, workspaceId);
@@ -29,7 +31,7 @@ export async function saveFile(actor: Actor, workspaceId: string, filename: stri
       { size: bigint }[]
     >`SELECT COALESCE(SUM(octet_length(bytes)),0) AS size FROM "TeamFile" WHERE "workspaceId"=${workspaceId}`;
     if (Number(usage.size) + bytes.length > 512 * 1024 * 1024)
-      throw new BadRequestError("Workspace media storage is full");
+      throw new BadRequestError(serverMessage("Workspace media storage is full"));
     return tx.teamFile.create({
       data: { workspaceId, filename: filename.slice(0, 180), mime, bytes: Uint8Array.from(bytes) },
       select: { id: true, filename: true, mime: true },
@@ -40,6 +42,6 @@ export async function readFile(actor: Actor, workspaceId: string, id: string) {
   const file = await prisma.teamFile.findFirst({
     where: { id, workspaceId, workspace: { members: { some: { userId: actor.id } } } },
   });
-  if (!file) throw new NotFoundError("File not found");
+  if (!file) throw new NotFoundError(serverMessage("File not found"));
   return file;
 }

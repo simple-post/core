@@ -161,7 +161,7 @@
   "API key not found": ["app/api/v1/api-keys/[id]/rotate/route.ts:39", "app/api/v1/api-keys/[id]/route.ts:38"],
   "Approve the current version before releasing it": ["lib/workspaces/release.ts:28"],
   "Approved is the protected final state": ["lib/workspaces/settings.ts:142"],
-  "Authentication required": ["lib/middleware/auth.ts:195", "lib/middleware/auth.ts:246"],
+  "Authentication required": ["lib/middleware/auth.ts:193", "lib/middleware/auth.ts:244"],
   "Authorization code has expired": ["app/api/oauth/token/route.ts:19"],
   "Authorization code not found or already used": ["app/api/oauth/token/route.ts:14"],
   "Authorize a local CLI session": ["app/api/cli/authorize/openapi.ts:16"],
@@ -788,7 +788,7 @@
     "lib/workspaces/release.ts:25"
   ],
   "Present only when no account is connected, even if earlier posts remain on the calendar: the SimplePost page where the user connects one.": [
-    "lib/mcp/tools/schedule.ts:95"
+    "lib/mcp/tools/schedule.ts:97"
   ],
   "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.": [
     "lib/mcp/tools/posts.ts:391"
@@ -1058,7 +1058,8 @@
   "Stripe did not return a Checkout URL": ["app/api/billing/checkout/route.ts:98"],
   "Subscription has no billable item": ["app/api/billing/change-plan/route.ts:74"],
   "Supply a nonempty article title.": ["../sdk/src/validation/final-options.ts:84"],
-  "Team workspace ID returned by list_workspaces.": ["lib/mcp/tools/workspaces.ts:39", "lib/mcp/workspace-scope.ts:14"],
+  "Team workflow permissions, returned only for a team calendar.": ["lib/mcp/tools/schedule.ts:72"],
+  "Team workspace ID returned by list_workspaces.": ["lib/mcp/tools/workspaces.ts:39", "lib/mcp/workspace-scope.ts:13"],
   "Telegram {{mode}}: {{reason}}. Escape literal formatting characters with a backslash or correct the markup.": [
     "../sdk/src/validation/telegram-markdown.ts:19"
   ],
@@ -1106,9 +1107,8 @@
   ],
   "The authorizing user no longer exists": ["app/api/oauth/token/route.ts:15"],
   "The connected app does not have permission for this request": [
-    "lib/mcp/workspace-scope.ts:24",
-    "lib/middleware/auth.ts:100",
-    "lib/middleware/auth.ts:83"
+    "lib/middleware/auth.ts:82",
+    "lib/middleware/auth.ts:98"
   ],
   "The connection is no longer authorized, so SimplePost cannot publish to this account until you reconnect it.": [
     "lib/notifications/disconnect-email.ts:45"
@@ -1434,7 +1434,7 @@
   "Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.": [
     "lib/mcp/server.ts:951"
   ],
-  "Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. It also returns a text fallback. Use get_schedule for the same period as data without UI.": [
+  "Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode \"schedule\". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.": [
     "lib/mcp/server.ts:1266"
   ],
   "Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally.": [
@@ -1443,7 +1443,7 @@
   "Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally. Optional imageFit uploads fitted image previews and requires posts:write scope.": [
     "lib/mcp/server.ts:855"
   ],
-  "Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like \"What social posts are scheduled next week?\", not meeting calendars, reminders, or engagement analytics.": [
+  "Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode \"schedule\". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like \"What social posts are scheduled next week?\", not meeting calendars, reminders, or engagement analytics.": [
     "lib/mcp/server.ts:1113"
   ],
   "User not found": [
@@ -1487,6 +1487,7 @@
     "app/mcp/route.ts:191",
     "lib/mcp/server.ts:78"
   ],
+  "Whether the connection can list Personal Workspace destinations.": ["lib/mcp/tools/schedule.ts:63"],
   "Which post status to inspect. Use 'all' to inspect drafts, scheduled, already posted, and failed posts.": [
     "lib/mcp/tools/posts.ts:221"
   ],

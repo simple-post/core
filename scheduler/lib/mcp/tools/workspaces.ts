@@ -1,9 +1,9 @@
-import { readFile as readLocalFile, unlink } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 
-import { downloadToTempFile } from "@simple-post/sdk";
 import { z } from "zod";
 
 import { disconnectAccount } from "@/lib/accounts/disconnect";
+import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, NotFoundError } from "@/lib/utils/errors";
 import {
@@ -16,21 +16,20 @@ import {
 } from "@/lib/workspaces/access";
 import { applyWorkspaceCommand, updatePersonalWorkspace } from "@/lib/workspaces/commands";
 import {
-  maxFileSize,
   personalWorkspaceFields,
   workspaceFields,
   workspaceIdSchema,
   workspacePostCommandSchema,
   workspaceSettingsCommandSchema,
 } from "@/lib/workspaces/contracts";
-import { readFile, saveFile } from "@/lib/workspaces/files";
+import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
 
 import { getAppBaseUrl, hasMcpScope } from "../config";
 import { registerMeasuredTool } from "../registration";
 import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
 
 import { listAccounts } from "./accounts";
-import { uploadMediaSchema } from "./media";
+import { resolveUploadSource, uploadMediaSchema } from "./media";
 
 import type { McpToolAuthContext } from "../server";
 import type { CallToolResult, McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
@@ -53,7 +52,7 @@ const workspaceIndexCommand = z.discriminatedUnion("action", [
 const uploadWorkspaceFileSchema = z
   .object({
     ...workspace,
-    ...uploadMediaSchema.pick({ file: true, url: true, filename: true }).shape,
+    ...uploadMediaSchema.pick({ file: true, url: true, filename: true, mimeType: true }).shape,
   })
   .refine(({ file, url }) => Boolean(file) !== Boolean(url), { message: "Provide one file attachment or URL." });
 const maxReadBytes = 256 * 1024;
@@ -238,28 +237,17 @@ export function registerWorkspaceTools(
   tool(
     "upload_workspace_file",
     "Upload a private workspace file",
-    "Add a registered attachment or a publicly downloadable JPEG, PNG, WebP, or MP4 up to 8 MiB to the workspace's private file library. Use the returned file ID in post variants.",
+    "Import a registered attachment or a publicly downloadable media URL into the workspace’s private library. Pass exactly one source. Uses the same formats and up to 500 MiB per upload as upload_media, subject to image and provider limits. Use the returned file ID in post variants.",
     uploadWorkspaceFileSchema,
     { write: true, external: true, fileParam: true },
-    async ({ workspaceId, file, url, filename }) => {
-      await authorize(await membership(prisma, workspaceId, actor.id), "edit");
-      const source = file?.download_url ?? url;
-      if (!source) throw new BadRequestError("Choose a file");
-      let path: string | undefined;
+    async ({ workspaceId, ...input }) => {
+      authorize(await membership(prisma, workspaceId, actor.id), "edit");
+      const source = await resolveUploadSource(input);
       try {
-        path = await downloadToTempFile(source, ".tmp", maxFileSize);
-      } catch {
-        throw new BadRequestError(
-          "Could not download the file. Use a fresh attachment or a direct media URL up to 8 MiB.",
-        );
-      }
-      try {
-        const name =
-          filename ?? file?.file_name ?? file?.name ?? (new URL(source).pathname.split("/").pop() || "media");
-        const saved = await saveFile(actor, workspaceId, name, await readLocalFile(path));
+        const saved = await saveFile(actor, workspaceId, source.filename, source.tempPath);
         return result({ ...saved, url: fileUrl(workspaceId, saved.id) });
       } finally {
-        await unlink(path).catch(() => {});
+        await unlink(source.tempPath).catch(() => {});
       }
     },
   );
@@ -268,7 +256,7 @@ export function registerWorkspaceTools(
     "read_workspace_file",
     "Read a private workspace file",
     "Read private workspace media by file ID. Use the browser URL to preview or download it, or pass offset to fetch a chunk of bytes as base64. Continue from nextOffset when it is present.",
-    z.object({ ...workspace, fileId: id, offset: z.int().min(0).max(maxFileSize).optional() }),
+    z.object({ ...workspace, fileId: id, offset: z.int().min(0).max(API_UPLOAD_MAX_BYTES).optional() }),
     {},
     async ({ workspaceId, fileId, offset }) => {
       const file = await readFile(actor, workspaceId, fileId);
@@ -276,13 +264,14 @@ export function registerWorkspaceTools(
         fileId,
         name: file.filename,
         mime: file.mime,
-        size: file.bytes.byteLength,
+        size: file.size,
         url: fileUrl(workspaceId, fileId),
       };
       if (offset === undefined) return result(metadata);
       if (offset >= metadata.size) throw new BadRequestError("Offset exceeds file size");
       const end = Math.min(offset + maxReadBytes, metadata.size);
-      const base64 = Buffer.from(file.bytes.subarray(offset, end)).toString("base64");
+      const bytes = await fileRange(file, offset, end);
+      const base64 = bytes.toString("base64");
       const chunk = result(
         { ...metadata, offset, base64, nextOffset: end < metadata.size ? end : undefined },
         `Read bytes ${offset} to ${end - 1} of ${file.filename}.`,

@@ -4,7 +4,7 @@ import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { credentialStatusDisplay } from "@/lib/i18n/validation-display";
-import { requireReadAuth } from "@/lib/middleware/auth";
+import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { getConnectedAccountCredentialStatus } from "@/lib/oauth/credential-health";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
@@ -15,12 +15,13 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireReadAuth(req);
+    const requestedWorkspace = req.nextUrl.searchParams.get("workspace");
+    const session =
+      requestedWorkspace && !req.headers.has("authorization")
+        ? await requireBrowserSession(req)
+        : await requireReadAuth(req);
 
-    const { userId, workspaceId, canManage } = await workspaceConnections(
-      session.user.id,
-      req.nextUrl.searchParams.get("workspace"),
-    );
+    const { userId, workspaceId, canManage } = await workspaceConnections(session.user.id, requestedWorkspace);
 
     // Fetch user's connected social media accounts (for posting)
     const storedAccounts = await prisma.connectedAccount.findMany({

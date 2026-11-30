@@ -305,7 +305,7 @@ async function readMediaSample(tempPath: string): Promise<MediaSample> {
   }
 }
 
-async function resolveUploadSource(input: UploadMediaInput): Promise<ResolvedUploadSource> {
+export async function resolveUploadSource(input: UploadMediaInput): Promise<ResolvedUploadSource> {
   if (Boolean(input.file) === Boolean(input.url)) {
     throw mediaError(
       "MEDIA_SOURCE_REQUIRED",

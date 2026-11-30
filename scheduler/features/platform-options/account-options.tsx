@@ -24,6 +24,8 @@ import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
 interface AccountOptionsProps {
+  workspaceId?: string;
+  storeThumbnail?: (file: File) => Promise<string>;
   selectedAccountIds: string[];
   options: AccountOptionsMap;
   onOptionsChange: (options: AccountOptionsMap) => void;
@@ -167,7 +169,11 @@ async function uploadThumbnailViaServer(file: File, copy: SourceCopy): Promise<s
   return result.url;
 }
 
-async function uploadYouTubeThumbnail(file: File, copy: SourceCopy): Promise<string> {
+async function uploadYouTubeThumbnail(
+  file: File,
+  copy: SourceCopy,
+  store?: (file: File) => Promise<string>,
+): Promise<string> {
   if (file.size > MAX_YOUTUBE_THUMBNAIL_SIZE) {
     throw new Error(copy("YouTube thumbnails must be 2MB or smaller."));
   }
@@ -176,6 +182,8 @@ async function uploadYouTubeThumbnail(file: File, copy: SourceCopy): Promise<str
   if (!YOUTUBE_THUMBNAIL_TYPES.has(contentType)) {
     throw new Error(copy("YouTube thumbnails must be JPG or PNG images."));
   }
+
+  if (store) return store(file);
 
   try {
     const { uploadUrl, publicUrl } = await getPresignedThumbnailUrl(file.name, contentType, file.size, copy);
@@ -187,6 +195,8 @@ async function uploadYouTubeThumbnail(file: File, copy: SourceCopy): Promise<str
 }
 
 export function AccountOptionsComponent({
+  workspaceId,
+  storeThumbnail,
   selectedAccountIds,
   options,
   onOptionsChange,
@@ -194,7 +204,7 @@ export function AccountOptionsComponent({
   onBlockingChange,
 }: AccountOptionsProps) {
   const { copy, locale } = useUiCopy();
-  const { data: accounts = [], isLoading: loading } = useAccounts();
+  const { data: accounts = [], isLoading: loading } = useAccounts(workspaceId);
   const thumbnailInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const optionsRef = useRef(options);
   const [pinterestBoards, setPinterestBoards] = useState<Record<string, PinterestBoard[]>>({});
@@ -234,7 +244,9 @@ export function AccountOptionsComponent({
       setBoardsError((prev) => ({ ...prev, [accountId]: null }));
 
       try {
-        const response = await fetch(`/api/v1/accounts/${accountId}/boards`);
+        const response = await fetch(
+          `/api/v1/accounts/${accountId}/boards${workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : ""}`,
+        );
         if (!response.ok) {
           const error = await response.json().catch(() => ({}));
           throw new Error((error as { error?: string }).error || copy("Failed to fetch boards"));
@@ -250,7 +262,7 @@ export function AccountOptionsComponent({
         setBoardsLoading((prev) => ({ ...prev, [accountId]: false }));
       }
     },
-    [copy],
+    [copy, workspaceId],
   );
 
   useEffect(() => {
@@ -300,7 +312,10 @@ export function AccountOptionsComponent({
       setTikTokInfoLoading((prev) => ({ ...prev, [accountId]: true }));
       setTikTokInfoErrors((prev) => ({ ...prev, [accountId]: null }));
 
-      fetch(`/api/v1/accounts/${accountId}/tiktok/creator-info`, { signal: controller.signal })
+      fetch(
+        `/api/v1/accounts/${accountId}/tiktok/creator-info${workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : ""}`,
+        { signal: controller.signal },
+      )
         .then(async (response) => {
           const data = (await response.json().catch(() => ({}))) as {
             creatorInfo?: TikTokCreatorInfo;
@@ -332,7 +347,7 @@ export function AccountOptionsComponent({
         controller.abort();
       }
     };
-  }, [accounts, selectedAccountIds, copy]);
+  }, [accounts, selectedAccountIds, copy, workspaceId]);
 
   const selectedAccounts = useMemo(
     () => accounts.filter((acc: { id: string }) => selectedAccountIds.includes(acc.id)),
@@ -496,7 +511,7 @@ export function AccountOptionsComponent({
     setThumbnailErrors((prev) => ({ ...prev, [accountId]: null }));
 
     try {
-      const thumbnailUrl = await uploadYouTubeThumbnail(file, copy);
+      const thumbnailUrl = await uploadYouTubeThumbnail(file, copy, storeThumbnail);
       updateOption(accountId, "thumbnailUrl", thumbnailUrl);
     } catch (error) {
       setThumbnailErrors((prev) => ({

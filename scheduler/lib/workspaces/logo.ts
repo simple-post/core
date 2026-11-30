@@ -1,5 +1,6 @@
 import sharp from "sharp";
 
+import { serverMessage } from "@/lib/i18n/server";
 import { BadRequestError } from "@/lib/utils/errors";
 
 export async function normalizeWorkspaceLogo(logo: string | null | undefined) {
@@ -12,6 +13,6 @@ export async function normalizeWorkspaceLogo(logo: string | null | undefined) {
     const bytes = await image.rotate().resize(160, 160, { fit: "cover" }).webp({ quality: 82 }).toBuffer();
     return `data:image/webp;base64,${bytes.toString("base64")}`;
   } catch {
-    throw new BadRequestError("Choose a valid PNG, JPEG, or WebP image for the workspace logo.");
+    throw new BadRequestError(serverMessage("Choose a valid PNG, JPEG, or WebP image for the workspace logo."));
   }
 }

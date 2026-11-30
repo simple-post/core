@@ -1,6 +1,7 @@
 import { useScheduleCalendarState } from "@/components/schedule-calendar-context";
 import { ScheduleCalendarView, type DayEntry } from "@/components/visual/schedule-calendar";
 import { addDays, addMonths, dayKey, getCalendarRange, getPeriodLabel } from "@/lib/calendar-range";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
 import { deliveryStatus, type Workspace } from "./types";
@@ -14,6 +15,7 @@ export function PlannerCalendar({
   open: (id: string) => void;
   create?: (day: Date) => void;
 }) {
+  const { copy, locale } = useUiCopy();
   const { view, setView, anchorDate: anchor, setAnchorDate: setAnchor } = useScheduleCalendarState();
   const now = new Date();
   const range = getCalendarRange(view, anchor);
@@ -34,7 +36,11 @@ export function PlannerCalendar({
           message: post.title,
           status: deliveryStatus(post),
           platforms: post.variants.map((v) => v.platform),
-          details: state && <span className="block truncate text-[10px] text-muted-foreground">{state.name}</span>,
+          details: state && (
+            <span className="block truncate text-[10px] text-muted-foreground">
+              {state.kind === "approved" ? copy("Approved") : state.name}
+            </span>
+          ),
         },
       ],
     });
@@ -42,10 +48,10 @@ export function PlannerCalendar({
   }
   for (const day of entries.values()) day.sort((a, b) => a.time.getTime() - b.time.getTime());
   return (
-    <section aria-label="Editorial calendar">
+    <section aria-label={copy("Editorial calendar")}>
       <ScheduleCalendarView
         view={view}
-        periodLabel={getPeriodLabel(view, range)}
+        periodLabel={getPeriodLabel(view, range, locale)}
         range={range}
         anchorDate={anchor}
         now={now}

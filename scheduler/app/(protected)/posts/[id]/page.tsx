@@ -219,7 +219,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
 
             {post.workspaceReviewId && hasFeature("TEAM_WORKSPACES") && (
               <Link href={`/workspaces?delivery=${encodeURIComponent(post.id)}`} className="text-sm underline">
-                Managed by team workspace
+                {copy("Managed by team workspace")}
               </Link>
             )}
             {!readOnly && (

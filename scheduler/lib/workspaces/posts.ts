@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
+import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
@@ -13,7 +14,7 @@ export async function recordEvent(tx: Tx, postId: string, actor: Actor, kind: st
   await tx.teamEvent.create({ data: { postId, actorId: actor.id, actorName: actor.name, kind, body, reviewId } });
 }
 export function stale(): never {
-  throw new ConflictError("This post changed. Reload it before continuing.");
+  throw new ConflictError(serverMessage("This post changed. Reload it before continuing."));
 }
 export async function runCommand(
   actor: Actor,
@@ -36,7 +37,7 @@ export async function runCommand(
             include: { state: true, workspace: { select: { creatorId: true } } },
           })
         : null;
-    if (cmd.action !== "createPost" && !post) throw new NotFoundError("Post not found");
+    if (cmd.action !== "createPost" && !post) throw new NotFoundError(serverMessage("Post not found"));
     const states = await tx.teamState.findMany({ where: { workspaceId } });
     const state = (kind: string) => states.find((s) => s.kind === kind)!.id;
     if (cmd.action === "comment") {
@@ -81,10 +82,10 @@ export async function runCommand(
     }
     if (cmd.action === "submit" && post && current) {
       if (post.deliveredAt || post.state.kind === "approved")
-        throw new ConflictError("This version is already approved");
+        throw new ConflictError(serverMessage("This version is already approved"));
       if (post.state.kind === "review") return { id: post.currentReviewId };
       if (current.variants.some((v) => !v.caption.trim() && v.fileIds.length === 0))
-        throw new BadRequestError("Add a caption or media to each platform");
+        throw new BadRequestError(serverMessage("Add a caption or media to each platform"));
       await requireWorkspaceDestinations(tx, workspaceId, post.workspace.creatorId, current);
       const review = await tx.teamReview.create({
         data: { postId: post.id, snapshot: current, requestedBy: actor.id },
@@ -98,9 +99,10 @@ export async function runCommand(
     }
     if (cmd.action === "move" && post) {
       const next = states.find((s) => s.id === cmd.stateId);
-      if (!next) throw new ConflictError("This workflow state was removed. Reload the post and try again.");
+      if (!next)
+        throw new ConflictError(serverMessage("This workflow state was removed. Reload the post and try again."));
       if (post.deliveredAt || ["approved", "review"].includes(next.kind))
-        throw new BadRequestError("Use a review decision to enter this state");
+        throw new BadRequestError(serverMessage("Use a review decision to enter this state"));
       if (post.stateId === next.id) return;
       await invalidate();
       await recordEvent(tx, post.id, actor, "moved", next.name);
@@ -109,12 +111,13 @@ export async function runCommand(
         data: { stateId: next.id, currentReviewId: null, revision: { increment: 1 } },
       });
     }
-    if (cmd.action !== "edit" && cmd.action !== "createPost") throw new BadRequestError("Unknown post action");
+    if (cmd.action !== "edit" && cmd.action !== "createPost")
+      throw new BadRequestError(serverMessage("Unknown post action"));
     if (cmd.ownerId) await membership(tx, workspaceId, cmd.ownerId);
     const snapshot: Snapshot = snapshotSchema.parse(cmd);
     const fileIds = [...new Set(snapshot.variants.flatMap((v) => v.fileIds))];
     if (fileIds.length !== (await tx.teamFile.count({ where: { workspaceId, id: { in: fileIds } } })))
-      throw new BadRequestError("File unavailable");
+      throw new BadRequestError(serverMessage("File unavailable"));
     const workspace = await tx.teamWorkspace.findUniqueOrThrow({ where: { id: workspaceId } });
     for (const v of snapshot.variants) {
       if (!v.accountId) {
@@ -133,7 +136,9 @@ export async function runCommand(
         where: { id: v.accountId, workspaceId, userId: workspace.creatorId, platform: v.platform },
       });
       if (!account || (v.destination && v.destination.platformAccountId !== account.platformAccountId))
-        throw new BadRequestError("Connected destination unavailable. Choose an account connected to this workspace.");
+        throw new BadRequestError(
+          serverMessage("Connected destination unavailable. Choose an account connected to this workspace."),
+        );
       v.destination = {
         label: account.displayName || account.username || account.platformAccountId,
         platformAccountId: account.platformAccountId,
@@ -151,7 +156,7 @@ export async function runCommand(
       return item;
     }
     const changed = !isDeepStrictEqual(snapshot, current);
-    if (changed && post.deliveredAt) throw new ConflictError("Released content is locked");
+    if (changed && post.deliveredAt) throw new ConflictError(serverMessage("Released content is locked"));
     if (changed) await invalidate();
     await recordEvent(tx, post.id, actor, "edited", "");
     return tx.teamPost.update({

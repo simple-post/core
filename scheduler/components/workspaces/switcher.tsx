@@ -20,7 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useSession } from "@/lib/auth/auth-client";
-import { DEFAULT_PERSONAL_WORKSPACE_NAME, workspaceColorHex } from "@/lib/workspaces/colors";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { workspaceColorHex } from "@/lib/workspaces/colors";
 
 import { json, request, type WorkspaceIndex } from "./types";
 
@@ -28,12 +29,13 @@ export function workspaceHref(path: string, id?: string | null) {
   return id ? `${path}${path.includes("?") ? "&" : "?"}workspace=${encodeURIComponent(id)}` : path;
 }
 export function useWorkspaceIndex() {
+  const { copy } = useUiCopy();
   const { id, requested, enabled, isPending: featuresPending } = useWorkspaceScope();
   const { data: session } = useSession();
   const query = useQuery({
     queryKey: ["workspaces", session?.user.id],
     enabled,
-    queryFn: () => request<WorkspaceIndex>("/api/v1/workspaces"),
+    queryFn: () => request<WorkspaceIndex>(copy, "/api/v1/workspaces"),
   });
   const data = enabled ? query.data : undefined;
   return {
@@ -49,6 +51,7 @@ export function useWorkspaceIndex() {
 }
 
 export function WorkspaceSwitcher() {
+  const { copy } = useUiCopy();
   const { id, data, refresh } = useWorkspaceIndex();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -63,12 +66,12 @@ export function WorkspaceSwitcher() {
     setBusy(true);
     setError("");
     try {
-      const workspace = await request<{ id: string }>("/api/v1/workspaces", json(body));
+      const workspace = await request<{ id: string }>(copy, "/api/v1/workspaces", json(body));
       await refresh();
       setCreating(false);
       router.push(workspaceHref("/", workspace.id));
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Could not update workspace");
+      setError(error_ instanceof Error ? error_.message : copy("Could not update workspace"));
     } finally {
       setBusy(false);
     }
@@ -80,10 +83,12 @@ export function WorkspaceSwitcher() {
           <Button
             size="sm"
             variant="ghost"
-            aria-label={`Switch workspace: ${active?.name ?? DEFAULT_PERSONAL_WORKSPACE_NAME}`}
+            aria-label={copy("Switch workspace: {{workspace}}", {
+              workspace: active?.name ?? copy("Personal Workspace"),
+            })}
             className="h-11 max-w-full min-w-0 gap-1.5 px-1.5 lg:h-9 lg:px-2">
             <WorkspaceDot color={active?.color} />
-            <span className="truncate lg:max-w-44">{active?.name ?? DEFAULT_PERSONAL_WORKSPACE_NAME}</span>
+            <span className="truncate lg:max-w-44">{active?.name ?? copy("Personal Workspace")}</span>
             <ChevronDown className="size-3 shrink-0" />
           </Button>
         </DropdownMenuTrigger>
@@ -112,7 +117,7 @@ export function WorkspaceSwitcher() {
               disabled={busy}
               key={i.id}
               onSelect={() => void submit({ action: "accept", workspaceId: i.workspaceId, inviteId: i.id })}>
-              Join {i.workspace.name}
+              {copy("Join {{workspace}}", { workspace: i.workspace.name })}
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
@@ -121,7 +126,7 @@ export function WorkspaceSwitcher() {
               setError("");
               setCreating(true);
             }}>
-            <Plus /> Create workspace
+            <Plus /> {copy("Create workspace")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -133,7 +138,7 @@ export function WorkspaceSwitcher() {
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create workspace</DialogTitle>
+            <DialogTitle>{copy("Create workspace")}</DialogTitle>
           </DialogHeader>
           <form
             className="space-y-4"
@@ -142,7 +147,7 @@ export function WorkspaceSwitcher() {
               void submit({ name: new FormData(e.currentTarget).get("name"), icon: "◉", description: "" });
             }}>
             <Label className="flex-col items-stretch">
-              Workspace name
+              {copy("Workspace name")}
               <Input name="name" maxLength={80} required autoFocus />
             </Label>
             {error && (
@@ -150,7 +155,7 @@ export function WorkspaceSwitcher() {
                 {error}
               </p>
             )}
-            <Button disabled={busy}>Create workspace</Button>
+            <Button disabled={busy}>{copy("Create workspace")}</Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -187,6 +192,7 @@ function WorkspaceMenuRow({
   select: () => void;
   settingsHref?: string;
 }) {
+  const { copy } = useUiCopy();
   const accent = workspaceColorHex(color);
   return (
     <div role="group" aria-label={name} className="flex items-stretch gap-0.5">
@@ -201,7 +207,10 @@ function WorkspaceMenuRow({
       </DropdownMenuItem>
       {settingsHref && (
         <DropdownMenuItem asChild className="cursor-pointer px-2.5">
-          <Link href={settingsHref} aria-label={`Settings for ${name}`} title={`Settings for ${name}`}>
+          <Link
+            href={settingsHref}
+            aria-label={copy("Settings for {{workspace}}", { workspace: name })}
+            title={copy("Settings for {{workspace}}", { workspace: name })}>
             <Settings className="size-4" aria-hidden />
           </Link>
         </DropdownMenuItem>

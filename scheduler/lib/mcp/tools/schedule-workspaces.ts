@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { NotFoundError } from "@/lib/utils/errors";
 
 export async function scheduleWorkspaceChoices(context: McpToolAuthContext) {
-  if (!context.teamWorkspacesEnabled || !hasMcpScope(context.scope, "workspaces:read")) return undefined;
+  if (!context.teamWorkspacesEnabled || !hasMcpScope(context.scope, "posts:read")) return undefined;
   const [personal, memberships] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: context.userId },
@@ -56,12 +56,12 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
   });
   const member = workspace?.members[0];
   if (!workspace || !member) throw new NotFoundError("Workspace not found");
-  const canWrite = hasMcpScope(context.scope, "workspaces:write");
+  const canWrite = hasMcpScope(context.scope, "posts:write");
   const canEdit = canWrite && (member.role === "Admin" || member.role === "Editor");
   return {
     workspace: { id: workspace.id, name: workspace.name, color: workspace.color },
     permissions: {
-      canReadAccounts: hasMcpScope(context.scope, "workspaces:read"),
+      canReadAccounts: hasMcpScope(context.scope, "posts:read"),
       canEdit,
       canApprove: canWrite && member.approver,
       canSchedule: !context.readOnly && canEdit && workspace.creatorId === context.userId,

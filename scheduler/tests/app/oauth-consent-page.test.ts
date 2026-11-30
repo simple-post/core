@@ -5,6 +5,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { OAuthConsent } from "@/app/oauth/authorize/oauth-consent";
 import OAuthAuthorizePage from "@/app/oauth/authorize/page";
 import { AuthorizePage } from "@/components/authorize-page";
+import { auth } from "@/lib/auth/auth";
+import { hasFeature } from "@/lib/features";
+
+jest.mock("next/headers", () => ({ headers: async () => new Headers() }));
+jest.mock("@/lib/auth/auth", () => ({ auth: { api: { getSession: jest.fn().mockResolvedValue(null) } } }));
+jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
 
 jest.mock("@/components/authorize-page", () => ({ AuthorizePage: jest.fn(() => null) }));
 
@@ -25,7 +31,9 @@ it.each(["chatgpt-client", "claude-client", "cursor-client", undefined, ["muse-c
     process.env.MUSE_OAUTH_CLIENT_IDS = "muse-client";
     const page = await OAuthAuthorizePage({ searchParams: Promise.resolve({ client_id, platform: "muse" }) });
     expect(page.props.allowReadOnly).toBe(false);
-    expect(renderConfig(page.props).allowReadOnly).toBe(false);
+    const config = renderConfig(page.props);
+    expect(config.allowReadOnly).toBe(false);
+    expect(config.additionalPermissions).toBeUndefined();
   },
 );
 
@@ -74,14 +82,17 @@ it("omits the Muse form field entirely for other clients", async () => {
   expect(body).not.toHaveProperty("access_mode");
 });
 
-it("rejects repeated OAuth parameters and discloses the exact workspace grant sent by single-valued consent", async () => {
-  const config = renderConfig({ allowReadOnly: true });
+it("rejects repeated OAuth parameters and describes role-based team access as part of ordinary consent", async () => {
+  jest.mocked(auth.api.getSession).mockResolvedValueOnce({ user: { id: "team-user" } } as never);
+  jest.mocked(hasFeature).mockResolvedValueOnce(true);
+  const page = await OAuthAuthorizePage({ searchParams: Promise.resolve({ client_id: "muse-client" }) });
+  const config = renderConfig(page.props);
   const params = new URLSearchParams({
     client_id: "muse-client",
     redirect_uri: "https://example.com/callback",
     state: "state",
     code_challenge: "challenge",
-    scope: "workspaces:read workspaces:write",
+    scope: "posts:read posts:write",
   });
   for (const key of ["scope", "client_id", "redirect_uri"]) {
     const repeated = new URLSearchParams(params);
@@ -89,11 +100,11 @@ it("rejects repeated OAuth parameters and discloses the exact workspace grant se
     expect(config.validateParams(repeated)).toBe(false);
   }
   expect(config.validateParams(params)).toBe(true);
-  expect(config.additionalPermissions?.(false, params)).toEqual([
+  expect(config.additionalPermissions?.(false)).toEqual([
     expect.stringContaining("Read team workspace"),
     expect.stringContaining("Manage team posts"),
   ]);
-  expect(config.additionalPermissions?.(true, params)).toEqual([expect.stringContaining("Read team workspace")]);
+  expect(config.additionalPermissions?.(true)).toEqual([expect.stringContaining("Read team workspace")]);
   const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}"));
   await config.authorize(params, "read_write");
   expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toMatchObject({ scope: params.get("scope") });

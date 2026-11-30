@@ -8,11 +8,8 @@ import { serverMessage } from "@/lib/i18n/server";
 import {
   applyMcpAccessMode,
   canUpgradeLegacyMcpClientScope,
-  canUpgradeLegacyWorkspaceScope,
   getAppBaseUrl,
-  hasMcpScope,
   isMcpScopeSubset,
-  parseMcpAuthorizationScopes,
   resolveMcpResource,
   validateMcpScope,
 } from "@/lib/mcp/config";
@@ -101,16 +98,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Workspace grants must appear in the authorization request so the consent screen can show them.
-    const defaultClientScope = client.scope
-      ?.split(/\s+/)
-      .filter((entry) => entry !== "workspaces:read" && entry !== "workspaces:write")
-      .join(" ");
-    if (typeof scope !== "string" && client.scope?.trim() && !defaultClientScope?.trim())
-      return oauthError(req, "invalid_scope", serverMessage("Request workspace access explicitly."), {
-        status: 400,
-      });
-    const scopeResult = validateMcpScope(typeof scope === "string" ? scope : defaultClientScope);
+    const scopeResult = validateMcpScope(typeof scope === "string" ? scope : client.scope);
     if (!scopeResult.ok) {
       await recordFunnelEvent(measurementUserId, "assistant_authorization_failed", {
         properties: { reason: "invalid_request" },
@@ -121,12 +109,6 @@ export async function POST(req: NextRequest) {
         serverMessage("Unsupported scope(s): {{scopes}}", { scopes: scopeResult.unsupported.join(", ") }),
         { status: 400 },
       );
-    }
-
-    if (hasMcpScope(scopeResult.scope, "workspaces:write") && !hasMcpScope(scopeResult.scope, "workspaces:read")) {
-      return oauthError(req, "invalid_scope", serverMessage("Workspace write access requires workspace read access."), {
-        status: 400,
-      });
     }
 
     const grantedScope = museClient ? applyMcpAccessMode(scopeResult.scope, accessMode) : scopeResult.scope;
@@ -152,19 +134,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (!isMcpScopeSubset(scopeResult.scope, client.scope)) {
-      const workspaceUpgrade =
-        canUpgradeLegacyWorkspaceScope(scopeResult.scope, client.scope) &&
-        (await hasTeamWorkspaceMcpAccess(session.user.id, grantedScope));
-      // Existing ChatGPT dynamic clients registered before posts:read need a
-      // one-time compatibility upgrade when the user approves the new scope.
-      if (workspaceUpgrade) {
-        await updateClientScope(
-          client_id,
-          [
-            ...new Set([...parseMcpAuthorizationScopes(client.scope), ...parseMcpAuthorizationScopes(grantedScope)]),
-          ].join(" "),
-        );
-      } else if (canUpgradeLegacyMcpClientScope(scopeResult.scope, client.scope)) {
+      // Older registrations can add identity and post-read scopes at consent.
+      if (canUpgradeLegacyMcpClientScope(scopeResult.scope, client.scope)) {
         await updateClientScope(client_id, scopeResult.scope);
       } else {
         return oauthError(req, "invalid_scope", serverMessage("Requested scopes exceed registered client scopes"), {

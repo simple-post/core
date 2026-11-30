@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getAppBaseUrl, getOidcJwksUrl, getOidcUserInfoUrl, MCP_AUTHORIZATION_SCOPES } from "@/lib/mcp/config";
+import { getAppBaseUrl, getOidcJwksUrl, getOidcUserInfoUrl, DEFAULT_MCP_AUTHORIZATION_SCOPES } from "@/lib/mcp/config";
 
 /**
  * RFC 8414 — OAuth 2.0 Authorization Server Metadata.
@@ -23,7 +23,7 @@ export function GET() {
       token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
       revocation_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post", "none"],
       code_challenge_methods_supported: ["S256"],
-      scopes_supported: MCP_AUTHORIZATION_SCOPES,
+      scopes_supported: DEFAULT_MCP_AUTHORIZATION_SCOPES,
       subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["ES256"],
       claims_supported: ["sub", "email", "email_verified", "name"],

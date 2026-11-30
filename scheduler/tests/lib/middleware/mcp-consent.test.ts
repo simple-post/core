@@ -66,23 +66,23 @@ it("keeps Muse enforcement after its client is removed from the deployment allow
 });
 
 it.each([
-  ["/api/v1/accounts?workspace=team-a", "GET", "accounts:read", "workspaces:read"],
-  ["/api/v1/social/items/id/like?workspace=team-a", "PUT", "posts:write", "workspaces:write"],
-  ["/api/connect/instagram?workspace=team-a", "GET", "posts:write", "workspaces:write"],
-])("requires explicit workspace consent on %s", async (path, method, personalScope, teamScope) => {
+  ["/api/v1/accounts?workspace=team-a", "GET", "accounts:read", "posts:read"],
+  ["/api/v1/social/items/id/like?workspace=team-a", "PUT", "posts:write", "posts:read"],
+  ["/api/connect/instagram?workspace=team-a", "GET", "posts:write", "posts:read"],
+])("uses the ordinary scope on workspace requests to %s", async (path, method, requiredScope, insufficientScope) => {
   const req = new NextRequest(`http://localhost:3000${path}`, {
     method,
     headers: { authorization: "Bearer sp_mcp_existing", cookie: "session=broader-browser" },
   });
   jest.mocked(authenticateMcpToken).mockResolvedValue({
     user: { id: "existing-client" },
-    session: { scope: personalScope, enforceRestScopes: false },
+    session: { scope: insufficientScope, enforceRestScopes: false },
   } as never);
   await expect(requireAuth(req)).rejects.toMatchObject({ statusCode: 403 });
 
   jest.mocked(authenticateMcpToken).mockResolvedValue({
     user: { id: "existing-client" },
-    session: { scope: `${personalScope} ${teamScope}`, enforceRestScopes: false },
+    session: { scope: requiredScope, enforceRestScopes: false },
   } as never);
   await expect(requireAuth(req)).resolves.toMatchObject({ user: { id: "existing-client" } });
   expect(auth.api.getSession).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ it("does not turn a workspace-only grant into personal REST access", async () =>
   expect(auth.api.getSession).not.toHaveBeenCalled();
 });
 
-it("checks the workspace scope on account subresource reads even without a workspace query", async () => {
+it("checks the account scope and team feature for account reads without a workspace query", async () => {
   jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ workspaceId: "team-a" } as never);
   jest.mocked(hasFeature).mockResolvedValue(true);
   const request = new NextRequest("http://localhost:3000/api/v1/accounts/id/tiktok/creator-info", {
@@ -109,13 +109,13 @@ it("checks the workspace scope on account subresource reads even without a works
   });
   jest.mocked(authenticateMcpToken).mockResolvedValue({
     user: { id: "owner" },
-    session: { scope: "accounts:read", enforceRestScopes: false },
+    session: { scope: "posts:read", enforceRestScopes: false },
   } as never);
   await expect(requireAuth(request)).rejects.toMatchObject({ statusCode: 403 });
 
   jest.mocked(authenticateMcpToken).mockResolvedValue({
     user: { id: "owner" },
-    session: { scope: "accounts:read workspaces:read", enforceRestScopes: false },
+    session: { scope: "accounts:read", enforceRestScopes: false },
   } as never);
   await expect(requireAuth(request)).resolves.toMatchObject({ user: { id: "owner" } });
   expect(auth.api.getSession).not.toHaveBeenCalled();

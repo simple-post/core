@@ -4,6 +4,7 @@ import { POST } from "@/app/api/oauth/authorize/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
 import { hasFeature } from "@/lib/features";
+import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
 import { createAuthorizationCode, updateClientScope, validateClient } from "@/lib/mcp/oauth";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { PaymentRequiredError } from "@/lib/utils/errors";
@@ -38,6 +39,7 @@ beforeEach(() => {
   requireBrowserSessionMock.mockResolvedValue({ user: { id: "review-user" } } as never);
   assertActiveSubscriptionMock.mockResolvedValue({} as never);
   jest.mocked(ensureTrialStarted).mockResolvedValue(null);
+  jest.mocked(hasFeature).mockResolvedValue(false);
   validateClientMock.mockImplementation(
     async (clientId) =>
       ({
@@ -182,18 +184,25 @@ it.each([
   expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
 });
 
-it("allows explicit workspace consent for an eligible collaborator and preserves a previously registered Personal grant", async () => {
-  jest.mocked(hasFeature).mockResolvedValue(true);
-  assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
-  const personal = "openid email accounts:read posts:read posts:validate posts:write";
-  const scope = "workspaces:read workspaces:write";
-  const response = await POST(consentRequest({ scope }));
+it.each([false, true])("reconnects with one standard grant for a user with team access %s", async (teamAccess) => {
+  jest.mocked(hasFeature).mockResolvedValue(teamAccess);
+  const response = await POST(
+    consentRequest({ client_id: "chatgpt-client", scope: `${DEFAULT_MCP_SCOPE} workspaces:read` }),
+  );
   expect(response.status).toBe(200);
-  expect(updateClientScopeMock).toHaveBeenCalledWith("muse-client", `${personal} ${scope}`);
-  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope }));
+  expect(updateClientScopeMock).not.toHaveBeenCalled();
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
 });
 
-it("does not grant registered workspace access when the consent request omits the scope", async () => {
+it("lets an eligible team collaborator connect through standard consent without a personal plan", async () => {
+  jest.mocked(hasFeature).mockResolvedValue(true);
+  assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+  const response = await POST(consentRequest({ scope: DEFAULT_MCP_SCOPE }));
+  expect(response.status).toBe(200);
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
+});
+
+it("leaves retired scopes out when using a client's saved default scope", async () => {
   validateClientMock.mockResolvedValueOnce({
     clientId: "muse-client",
     scope: "posts:read workspaces:read workspaces:write",

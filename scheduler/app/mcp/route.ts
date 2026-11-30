@@ -21,8 +21,8 @@ import {
   DEFAULT_MCP_SCOPE,
   getAppBaseUrl,
   getMcpResourceUrl,
-  WORKSPACE_MCP_SCOPES,
   hasMcpScope,
+  parseMcpAuthorizationScopes,
 } from "@/lib/mcp/config";
 import { EXTENSION_INSTRUCTIONS } from "@/lib/mcp/extensions/instructions";
 import { mcpRequestLocale, withMcpLocale } from "@/lib/mcp/locale";
@@ -93,12 +93,13 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
 
   return {
     readOnly,
+    teamOnly,
     onboardingTrialDays: getOnboardingTrialDays(billing),
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
     workspaceActor: session.user,
-    scope: teamOnly ? WORKSPACE_MCP_SCOPES.filter((permission) => hasMcpScope(scope, permission)).join(" ") : scope,
+    scope,
     clientId: session.session.clientId,
   };
 }
@@ -188,7 +189,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
-        (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "workspaces:read")
+        (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")
           ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
           : "") +
         (socialInboxEnabled
@@ -225,7 +226,7 @@ function toSdkAuthInfo(authContext: McpToolAuthContext): AuthInfo {
     // duplicate the bearer credential in the per-request SDK context.
     token: "validated",
     clientId: authContext.clientId ?? "unknown",
-    scopes: authContext.scope?.split(/\s+/).filter(Boolean) ?? [],
+    scopes: parseMcpAuthorizationScopes(authContext.scope),
     resource: new URL(getMcpResourceUrl()),
     extra: { [SIMPLEPOST_AUTH_CONTEXT_KEY]: authContext },
   };

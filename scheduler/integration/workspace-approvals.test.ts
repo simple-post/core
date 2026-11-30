@@ -477,7 +477,7 @@ it("isolates per-post and account MCP analytics between team and Personal", asyn
     },
   });
 
-  const access = { teamWorkspacesEnabled: true, scope: "workspaces:read posts:read accounts:read" };
+  const access = { teamWorkspacesEnabled: true, scope: "posts:read accounts:read" };
   const scoped = { workspaceId: wid, refresh: "none" as const };
   const teamPost = await getPostAnalyticsTool(admin.id, { ...scoped, postIds: [delivery.id] }, access);
   expect(teamPost.result.posts).toMatchObject([{ postId: delivery.id, accounts: [{ accountId: account.id }] }]);
@@ -501,7 +501,7 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
       { action: "createPost" }
     >,
   );
-  const access = { teamWorkspacesEnabled: true, scope: "workspaces:read workspaces:write posts:read" };
+  const access = { teamWorkspacesEnabled: true, scope: "posts:read posts:write" };
   const input = { view: "day" as const, date: "2035-01-01", timeZone: "UTC" };
 
   const team = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
@@ -530,7 +530,7 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   expect(personal.workspace?.id).toBeNull();
   expect(personal.days[0].entries.filter((entry) => entry.kind === "post")).toEqual([]);
   await expect(getSchedule(admin.id, { ...input, workspaceId: firstWorkspace })).rejects.toMatchObject({
-    statusCode: 403,
+    statusCode: 404,
   });
   await expect(getSchedule(other.id, { ...input, workspaceId: firstWorkspace }, access)).rejects.toMatchObject({
     statusCode: 404,
@@ -548,7 +548,7 @@ it("runs the workspace tool's real draft, approval and release handlers under th
         userId: actor.id,
         workspaceActor: actor,
         teamWorkspacesEnabled: true,
-        scope: "workspaces:read workspaces:write",
+        scope: "posts:read posts:write",
         readOnly,
       },
       (error) => ({ isError: true, content: [{ type: "text", text: String(error) }] }),

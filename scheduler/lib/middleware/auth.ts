@@ -6,7 +6,7 @@ import { hashCliCredential, isCliToken } from "@/lib/cli/tokens";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { rememberRequestUser } from "@/lib/logger/request-context";
-import { hasMcpScope } from "@/lib/mcp/config";
+import { hasMcpScope, isRetiredMcpScope } from "@/lib/mcp/config";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
 import { allowsMcpRestRequest, socialInboxRestScope, workspaceRestScope } from "@/lib/mcp/rest-scopes";
 import { prisma } from "@/lib/prisma";
@@ -73,10 +73,10 @@ async function authenticateMcpBearerToken(req: NextRequest) {
   const session = await authenticateMcpToken(token);
   if (!session) return null;
   const { scope } = session.session;
-  const workspaceGrant = hasMcpScope(scope, "workspaces:read") || hasMcpScope(scope, "workspaces:write");
+  const legacyWorkspaceGrant = scope.split(/\s+/).some((permission) => isRetiredMcpScope(permission));
   const workspaceScope = workspaceRestScope(req);
   if (
-    (session.session.enforceRestScopes || workspaceGrant || workspaceScope || socialInboxRestScope(req)) &&
+    (session.session.enforceRestScopes || legacyWorkspaceGrant || workspaceScope || socialInboxRestScope(req)) &&
     !(await allowsMcpRestRequest(req, scope))
   ) {
     // A valid restricted bearer must never fall through to a broader browser session.
@@ -95,7 +95,6 @@ async function authenticateMcpBearerToken(req: NextRequest) {
       account?.workspaceId &&
       ((requestedWorkspace && requestedWorkspace !== account.workspaceId) ||
         !hasMcpScope(scope, "accounts:read") ||
-        !hasMcpScope(scope, "workspaces:read") ||
         !(await hasFeature(session.user.id, "TEAM_WORKSPACES")))
     ) {
       throw new ForbiddenError(serverMessage("The connected app does not have permission for this request"));

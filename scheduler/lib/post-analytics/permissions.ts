@@ -1,6 +1,8 @@
 import { supportsAccountAnalytics, supportsPostAnalytics, type AnalyticsStatus } from "@simple-post/sdk/analytics";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { env } from "@/lib/env";
+
 /**
  * Extra OAuth scopes requested for users granted post analytics.
  */
@@ -32,7 +34,15 @@ const RECOMMENDED_POST_SCOPES: Partial<Record<string, string[]>> = {
 };
 
 function enabledPlatforms(): Set<string> {
-  const raw = (process.env.OAUTH_ANALYTICS_SCOPES ?? "facebook,instagram,threads,tiktok,youtube").trim().toLowerCase();
+  const configured = process.env.OAUTH_ANALYTICS_SCOPES;
+  if (configured === undefined) {
+    const defaults = new Set(["facebook", "instagram", "threads", "tiktok", "youtube"]);
+    // TikTok's extended scopes are pending approval for the hosted production app.
+    if (env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "") === "https://app.simplepost.social") defaults.delete("tiktok");
+    return defaults;
+  }
+
+  const raw = configured.trim().toLowerCase();
   if (!raw) return new Set();
   if (raw === "all" || raw === "true") return new Set(Object.keys(ANALYTICS_OAUTH_SCOPES));
   return new Set(raw.split(/[\s,]+/).filter(Boolean));

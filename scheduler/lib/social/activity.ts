@@ -348,6 +348,10 @@ function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComm
   );
 }
 
+function isMetaCommentPlatform(platform: string): boolean {
+  return platform === "instagram" || platform === "facebook";
+}
+
 async function saveItems(
   tx: Prisma.TransactionClient,
   userId: string,
@@ -363,14 +367,53 @@ async function saveItems(
     }))
   )
     return;
+  const platform = mapPlatformName(account.platform);
+  const meta = isMetaCommentPlatform(platform);
+  const recordNativeReplies = meta || platform === "x";
+  const ownReplies: Array<SocialComment & { parentNativeId: string }> = [];
+  const ownNativeIds: string[] = [];
+  const pendingNativeIds = meta ? items.map((item) => item.nativeId).filter((id) => isUsableNativeId(id)) : [];
+  const [cachedItems, sentReplies] =
+    pendingNativeIds.length > 0
+      ? await Promise.all([
+          tx.socialActivityItem.findMany({
+            where: { userId, accountId: account.id, nativeId: { in: pendingNativeIds } },
+            select: { nativeId: true, author: true, isOwnActivity: true },
+          }),
+          tx.socialActivityReply.findMany({
+            where: { userId, accountId: account.id, status: "sent", nativeReplyId: { in: pendingNativeIds } },
+            select: { nativeReplyId: true },
+          }),
+        ])
+      : [[], []];
+  const cachedById = new Map(cachedItems.map((item) => [item.nativeId, item]));
+  const sentIds = new Set(sentReplies.map((reply) => reply.nativeReplyId));
+
   for (const item of items) {
-    if (!isUsableNativeId(item.nativeId) || isSelf(account, target, item)) continue;
+    if (!isUsableNativeId(item.nativeId)) continue;
+    const cached = cachedById.get(item.nativeId);
+    const currentAuthor = boundedJson(item.author);
+    // A later page can contain an ID alone or omit the author entirely.
+    const author = meta ? boundedJson({ ...object(cached?.author), ...currentAuthor }) : currentAuthor;
+    const alreadySent = sentIds.has(item.nativeId);
+    if (alreadySent || cached?.isOwnActivity || isSelf(account, target, meta ? { ...item, author } : item)) {
+      if (meta) ownNativeIds.push(item.nativeId);
+      const parentNativeId = item.parentNativeId;
+      if (
+        recordNativeReplies &&
+        !alreadySent &&
+        item.nativeId !== target.nativePostId &&
+        isUsableNativeId(parentNativeId)
+      )
+        ownReplies.push({ ...item, parentNativeId });
+      continue;
+    }
     const kind = phase === "quotes" ? "quote" : (item.kind ?? "comment");
     const liked = item.liked === true;
     const data = {
       nativeUrl: safeNativeUrl(item.nativeUrl),
       body: item.body.slice(0, 10_000),
-      author: boundedJson(item.author) as Prisma.InputJsonValue | undefined,
+      author: author as Prisma.InputJsonValue | undefined,
       providerData: boundedJson(item.replyTarget) as Prisma.InputJsonValue | undefined,
       canReply: item.canReply,
       canLike: item.canLike ?? false,
@@ -384,7 +427,7 @@ async function saveItems(
         userId,
         accountId: account.id,
         postId: target.postId,
-        platform: mapPlatformName(account.platform),
+        platform,
         kind,
         nativeId: item.nativeId,
         nativePostId: target.nativePostId,
@@ -395,19 +438,23 @@ async function saveItems(
       update: { ...data, ...(kind === "quote" ? { kind } : {}) },
     });
   }
-  // Conversation reads include replies written directly on X. Match only a
-  // reply by the connected identity to its explicit parent in this inbox.
-  if (mapPlatformName(account.platform) !== "x") return;
-  for (const item of items) {
-    if (
-      !isUsableNativeId(item.nativeId) ||
-      !isUsableNativeId(item.parentNativeId) ||
-      !isSelf(account, target, item) ||
-      item.nativeId === target.nativePostId
-    )
-      continue;
+  if (ownNativeIds.length > 0) {
+    await tx.socialActivityItem.updateMany({
+      where: { userId, accountId: account.id, nativeId: { in: ownNativeIds }, isOwnActivity: false },
+      data: { isOwnActivity: true },
+    });
+  }
+
+  // Keep native replies as history on the incoming item's explicit parent.
+  for (const item of ownReplies) {
     const parent = await tx.socialActivityItem.findFirst({
-      where: { accountId: account.id, nativeId: item.parentNativeId, userId },
+      where: {
+        userId,
+        accountId: account.id,
+        ...(meta && { nativePostId: target.nativePostId }),
+        nativeId: item.parentNativeId,
+        isOwnActivity: false,
+      },
       select: { id: true },
     });
     if (!parent) continue;
@@ -416,7 +463,7 @@ async function saveItems(
       select: { id: true },
     });
     if (!recorded) {
-      const idempotencyKey = `native:x:${account.id}:${item.nativeId}`;
+      const idempotencyKey = `native:${platform}:${account.id}:${item.nativeId}`;
       await tx.socialActivityReply.upsert({
         where: { userId_idempotencyKey: { userId, idempotencyKey } },
         update: {},
@@ -558,6 +605,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
       where: {
         userId,
         account: { workspaceId: options.workspaceId ?? null },
+        isOwnActivity: false,
         kind: options.kind,
         platform: options.platforms?.length ? { in: options.platforms } : options.platform,
         accountId: options.accountId,
@@ -1078,6 +1126,7 @@ async function ownedItem(userId: string, itemId: string, workspaceId: string | n
     where: {
       id: itemId,
       userId,
+      isOwnActivity: false,
       account: { userId, workspaceId },
       post: { userId },
     },
@@ -1190,7 +1239,7 @@ export async function sendSocialReply(
     ok: false as const,
     error: { code: "uncertain" as const, message: "Check the platform to confirm delivery." },
   }));
-  const result = await prisma.socialActivityReply.update({
+  const replyUpdate = {
     where: { id: reply.id },
     data: response.ok
       ? {
@@ -1203,7 +1252,24 @@ export async function sendSocialReply(
           errorCode: response.error.code,
           errorMessage: response.error.message,
         },
-  });
+  };
+  if (!response.ok || !isMetaCommentPlatform(mapPlatformName(account.platform))) {
+    return replyReceipt(await prisma.socialActivityReply.update(replyUpdate));
+  }
+
+  const result = await prisma.$transaction(
+    async (tx) => {
+      // The sync transaction locks this row before it reads receipts and saves a page.
+      await tx.$queryRaw`SELECT id FROM social_activity_sync WHERE "accountId" = ${account.id} FOR UPDATE`;
+      const updated = await tx.socialActivityReply.update(replyUpdate);
+      await tx.socialActivityItem.updateMany({
+        where: { userId, accountId: account.id, nativeId: response.data.nativeId, isOwnActivity: false },
+        data: { isOwnActivity: true },
+      });
+      return updated;
+    },
+    { timeout: 15_000 },
+  );
   return replyReceipt(result);
 }
 

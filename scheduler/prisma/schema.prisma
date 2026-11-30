@@ -563,6 +563,7 @@ model SocialActivityItem {
   createdAtNative  DateTime?
   canReply         Boolean  @default(false)
   canLike          Boolean  @default(false)
+  isOwnActivity    Boolean  @default(false)
   liked            Boolean  @default(false)
   likeStatus       String?
   likeAttemptAt    DateTime?

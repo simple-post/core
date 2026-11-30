@@ -128,6 +128,8 @@ The main use cases are:
 
 For hosted use, follow [Get started](https://docs.simplepost.social/getting-started). For development and self-hosting, start with [the repository documentation index](docs/README.md).
 
+Find the self-hosted MCP server in the [Glama directory](https://glama.ai/mcp/servers/simple-post/core).
+
 Release and compatibility references:
 
 - [Changelog](CHANGELOG.md)

@@ -154,7 +154,7 @@
   "An active SimplePost subscription is required to connect accounts": ["lib/billing/subscriptions.ts:828"],
   "An active subscription is required": ["lib/utils/errors.ts:119"],
   "An active subscription is required to change plans": ["app/api/billing/change-plan/route.ts:49"],
-  "An image path or public URL is required.": ["../sdk/src/utils/image-fitting.ts:60"],
+  "An image path or public URL is required.": ["../sdk/src/utils/image-fitting.ts:76"],
   "Analytics refresh requires an active plan or trial.": ["lib/mcp/tools/analytics.ts:449"],
   "API access is not included in your {{plan}} plan": ["lib/billing/subscriptions.ts:652"],
   "API access is not included in your current plan": ["lib/billing/subscriptions.ts:653"],
@@ -284,7 +284,7 @@
     "app/api/connect/telegram/route.ts:69"
   ],
   "Could not fit this image within the selected platforms' limits. Choose a smaller image.": [
-    "../sdk/src/utils/image-fitting.ts:166"
+    "../sdk/src/utils/image-fitting.ts:182"
   ],
   "Could not inspect the video duration and encoding. Upload a complete playable video; validation is incomplete.": [
     "../sdk/src/validation/media-rules.ts:111"
@@ -472,9 +472,9 @@
   "IDs of connected accounts to validate against. Use list_accounts to get available IDs.": [
     "lib/mcp/tools/validation.ts:40"
   ],
-  "Image fitting accepts files up to 32 MB.": ["../sdk/src/utils/image-fitting.ts:64"],
+  "Image fitting accepts files up to 32 MB.": ["../sdk/src/utils/image-fitting.ts:80"],
   "Image fitting is not enabled for this account.": ["lib/features.ts:57"],
-  "Image fitting requires an image.": ["../sdk/src/utils/image-fitting.ts:67"],
+  "Image fitting requires an image.": ["../sdk/src/utils/image-fitting.ts:83"],
   "Import an image or video into SimplePost storage from either an external URL or a registered file parameter supplied by the current chat client. Pass exactly one of url or file. Never construct, copy, or reuse a file reference. A file call can fail either with MEDIA_FILE_REFERENCE_UNAVAILABLE from SimplePost or with UNREGISTERED_FILE_REFERENCE raised by the chat client itself; both mean the same thing. On either one, if the same media has a public URL, retry once with url and omit file; otherwise ask the user to reattach it and do not retry the same reference. Returns a public media URL and metadata for posting tools.": [
     "lib/mcp/server.ts:823",
     "lib/mcp/tools/media.ts:36"
@@ -648,7 +648,7 @@
   "One or more accounts were not found": [
     "lib/posting/create-post.ts:170",
     "lib/posting/update-post.ts:177",
-    "lib/validation/sdk-validation.ts:80"
+    "lib/validation/sdk-validation.ts:82"
   ],
   "Only active API keys can be rotated": ["app/api/v1/api-keys/[id]/rotate/route.ts:47"],
   "Only authorization_code is supported": ["app/api/oauth/token/route.ts:66"],
@@ -998,7 +998,7 @@
   ],
   "SimplePost connected account ID to pass to posting tools.": ["lib/mcp/tools/accounts.ts:15"],
   "SimplePost could not store the validated media because of a temporary storage failure. Retry once.": [
-    "lib/mcp/tools/media.ts:461"
+    "lib/mcp/tools/media.ts:451"
   ],
   "SimplePost couldn't fully inspect this media file. Check its path, permissions and encoding; install a supported ffprobe binary.": [
     "../sdk/src/utils/media-inspection.ts:197"
@@ -1047,7 +1047,7 @@
     "app/api/connect/callback/[platform]/openapi.ts:17"
   ],
   "Some media has expired or been deleted. Upload it again before saving this post.": [
-    "lib/utils/storage-lifecycle.ts:40"
+    "lib/utils/storage-lifecycle.ts:49"
   ],
   "Start a social platform OAuth connection": ["app/api/connect/[platform]/openapi.ts:17"],
   "State name already in use": ["lib/workspaces/settings.ts:152"],
@@ -1148,13 +1148,14 @@
     "../sdk/src/utils/media-inspection.ts:102"
   ],
   "The media URL could not be downloaded because of a temporary network or origin failure. Retry once.": [
-    "lib/mcp/tools/media.ts:381"
+    "lib/mcp/tools/media.ts:371"
   ],
   "The media URL could not be downloaded. Provide a direct, publicly downloadable media URL.": [
-    "lib/mcp/tools/media.ts:383"
+    "lib/mcp/tools/media.ts:373"
   ],
   "The media URL is missing or expired. Provide a fresh public URL or reattach the file.": [
-    "lib/mcp/tools/media.ts:364"
+    "../sdk/src/utils/image-fitting.ts:51",
+    "lib/mcp/tool-errors.ts:57"
   ],
   "The media URL requires authentication. Provide a direct, publicly downloadable media URL.": [
     "lib/mcp/tools/media.ts:353"

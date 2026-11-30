@@ -123,6 +123,8 @@ export async function readWorkspace(
                     select: {
                       id: true,
                       status: true,
+                      // Human-readable outcome only; errorDetails may hold provider diagnostics.
+                      errorMessage: true,
                       accounts: {
                         where: { workspaceId: id },
                         select: { platform: true, displayName: true, username: true },

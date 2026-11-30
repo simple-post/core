@@ -34,6 +34,7 @@ export type Item = Snapshot & {
     deliveries: {
       id: string;
       status: string;
+      errorMessage?: string | null;
       accounts: { platform: string; displayName: string | null; username: string | null }[];
     }[];
   }[];

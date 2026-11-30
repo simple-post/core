@@ -32,6 +32,8 @@ const log = createLogger("scheduled-dispatcher");
 
 const MAX_POSTS_PER_RUN = 100;
 
+const ACCOUNTS_NO_LONGER_EXIST = "One or more accounts for this scheduled post no longer exist.";
+
 // A post stuck in "pending" longer than this is considered abandoned (the
 // process that claimed it crashed or was killed mid-publish) and is failed
 // out so the user sees an actionable error instead of a silently stuck post.
@@ -96,6 +98,9 @@ interface DuePost {
   quotePostId: string | null;
   scheduledFor: Date;
   quotePost: { status: string } | null;
+  // Team deliveries are linked to their workspace only through the approved
+  // review; Personal posts have no review and validate in the Personal scope.
+  workspaceReview?: { post: { workspaceId: string } } | null;
   user?: { email: string; name: string };
   media: MediaFile[];
   accounts: Array<{
@@ -347,6 +352,19 @@ async function claimReposts(posts: DueRepostPost[]): Promise<DueRepostPost[]> {
   return claimed;
 }
 
+/**
+ * Disconnecting an account removes its link from scheduled posts. Team releases
+ * persist every selected destination as an accountOverrides key (one key for
+ * legacy split deliveries, all keys for aggregated ones), so compare against
+ * those IDs. A destination that already published no longer needs its link.
+ */
+function hasMissingTeamDestination(post: DuePost, succeededAccountIds: Set<string>): boolean {
+  const overrides = post.accountOverrides;
+  if (!post.workspaceReview || !overrides || typeof overrides !== "object" || Array.isArray(overrides)) return false;
+  const linkedIds = new Set(post.accounts.map((account) => account.id));
+  return Object.keys(overrides).some((id) => !linkedIds.has(id) && !succeededAccountIds.has(id));
+}
+
 function getRateLimit(platform: string): PlatformRateLimit {
   return PLATFORM_RATE_LIMITS[platform.toLowerCase()] ?? DEFAULT_RATE_LIMIT;
 }
@@ -362,6 +380,7 @@ async function getSentCountForPlatform(platform: string, intervalMinutes: number
 async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> {
   const previousResults = (post.accountResults as AccountResultsMap | null) ?? undefined;
   const succeededAccountIds = getSucceededAccountIds(previousResults);
+  const missingAccount = hasMissingTeamDestination(post, succeededAccountIds);
 
   // A retried post (rescheduled after a partial failure) only publishes to
   // the accounts that have no recorded success — never double-post.
@@ -373,7 +392,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
   const pausedIds = new Set(pausedResults.map((result) => result.accountId));
   const accountIds = pendingAccountIds.filter((id) => !pausedIds.has(id));
 
-  if (accountIds.length === 0 && pausedResults.length > 0) {
+  if (accountIds.length === 0 && pausedResults.length > 0 && !missingAccount) {
     const minuteOnly = pausedResults.every((result) => result.error === "LOCAL_RATE_LIMIT");
     await prisma.post.update({
       where: { id: post.id },
@@ -403,7 +422,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     );
   }
 
-  if (accountIds.length === 0) {
+  if (accountIds.length === 0 && !missingAccount) {
     const publishedAt = new Date();
     const repostState = buildPublishedRepostState({
       enabled: post.repostEnabled,
@@ -438,6 +457,8 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
 
   let preflightValidationFailed = false;
   try {
+    // Fail before any platform attempt rather than publishing a partial delivery.
+    if (missingAccount) throw new Error(ACCOUNTS_NO_LONGER_EXIST);
     if (post.tiktokRetryApproved)
       await prisma.post.update({ where: { id: post.id }, data: { tiktokRetryApproved: false } });
     await assertActiveSubscription(post.userId, {
@@ -451,6 +472,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     // posts scheduled before trusted size measurement was introduced.
     const validation = await validatePostForAccounts({
       userId: post.userId,
+      workspaceId: post.workspaceReview?.post.workspaceId,
       message: post.message,
       media: post.media,
       accountIds,
@@ -459,7 +481,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       thread: post.thread ?? undefined,
     });
     if (validation.accounts.length !== accountIds.length) {
-      throw new Error("One or more accounts for this scheduled post no longer exist.");
+      throw new Error(ACCOUNTS_NO_LONGER_EXIST);
     }
     if (!validation.summary.isValid) {
       preflightValidationFailed = true;
@@ -516,6 +538,22 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       post.tiktokRetryApproved,
       previousResults,
     );
+
+    // postToAccounts skips accounts that vanished after preflight. For a team
+    // delivery, record them as unsent so the delivery cannot look complete.
+    if (post.workspaceReview) {
+      const returnedIds = new Set(postingResults.map((result) => result.accountId));
+      for (const account of post.accounts) {
+        if (!accountIds.includes(account.id) || returnedIds.has(account.id)) continue;
+        postingResults.push({
+          accountId: account.id,
+          platform: account.platform,
+          success: false,
+          error: "ACCOUNT_NOT_FOUND",
+          message: ACCOUNTS_NO_LONGER_EXIST,
+        });
+      }
+    }
 
     postingResults.push(...pausedResults);
     const summary = getPostingSummary(postingResults);
@@ -904,6 +942,11 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
         quotePost: {
           select: {
             status: true,
+          },
+        },
+        workspaceReview: {
+          select: {
+            post: { select: { workspaceId: true } },
           },
         },
         user: {

@@ -66,9 +66,13 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       canApprove: canWrite && member.approver,
       canSchedule: !context.readOnly && canEdit && workspace.creatorId === context.userId,
     },
-    posts: workspace.posts.map((post) => {
+    posts: workspace.posts.flatMap((post) => {
       const deliveries = post.reviews.find((review) => review.id === post.currentReviewId)?.deliveries ?? [];
       const variants = Array.isArray(post.variants) ? post.variants : [];
+      const publishedOutsideSimplePost = variants.every(
+        (value) => value && typeof value === "object" && "accountId" in value && !value.accountId,
+      );
+      if (post.deliveredAt && deliveries.length === 0 && !publishedOutsideSimplePost) return [];
       const platforms = [
         ...new Set(
           variants.flatMap((value) =>
@@ -80,25 +84,21 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       ];
       let status = "draft";
       if (post.deliveredAt) {
-        if (
-          deliveries.length === 0 &&
-          variants.every((value) => value && typeof value === "object" && "accountId" in value && !value.accountId)
-        )
-          status = "published";
-        else if (deliveries.length === 0) status = "canceled";
-        else if (deliveries.some((item) => ["failed", "partial"].includes(item.status))) status = "failed";
+        if (deliveries.some((item) => ["failed", "partial"].includes(item.status))) status = "failed";
         else if (deliveries.every((item) => item.status === "published")) status = "published";
         else status = deliveries.some((item) => item.status === "pending") ? "pending" : "scheduled";
       }
-      return {
-        id: post.id,
-        message: post.title,
-        scheduledFor: post.plannedAt,
-        status,
-        platforms,
-        workflowState: post.state.name,
-        errorMessage: deliveries.find((item) => item.errorMessage)?.errorMessage ?? null,
-      };
+      return [
+        {
+          id: post.id,
+          message: post.title,
+          scheduledFor: post.plannedAt,
+          status,
+          platforms,
+          workflowState: post.state.name,
+          errorMessage: deliveries.find((item) => item.errorMessage)?.errorMessage ?? null,
+        },
+      ];
     }),
   };
 }

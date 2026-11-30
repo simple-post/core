@@ -1,19 +1,22 @@
-import { generateFileKey, uploadFromBuffer } from "@simple-post/sdk";
+import { generateFileKey, S3MediaUploader, uploadFromBuffer } from "@simple-post/sdk";
 
-import { assertCanCreatePost, lockUserForQuota } from "@/lib/billing/subscriptions";
+import { assertCanCreatePost, lockUserForQuota, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
+import { longestThreadLength } from "@/lib/posting/thread-length";
 import { prisma } from "@/lib/prisma";
+import { validateQuoteSource } from "@/lib/quote/source";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import type { MediaFile } from "@/types";
+import type { AccountOptionsMap, AccountOverridesMap, MediaFile } from "@/types";
 
 import { authorize, lockWorkspace, membership, type Tx } from "./access";
 import { requireWorkspaceDestinations } from "./connections";
 import { snapshotSchema, type Actor } from "./contracts";
+import { fileRange, fileStream, releaseFile } from "./files";
 import { recordEvent } from "./posts";
 
 async function approved(tx: Tx, actor: Actor, workspaceId: string, postId: string, reviewId: string) {
@@ -47,49 +50,72 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
   // Avoid media uploads and provider checks when the owner cannot schedule.
   await assertCanCreatePost(actor.id);
   const destinations = await requireWorkspaceDestinations(prisma, workspaceId, actor.id, content);
-  const prepared: Parameters<typeof validatePostForAccounts>[0][] = [];
+  const scheduledFor = new Date(content.plannedAt);
+  await validateQuoteSource({
+    userId: actor.id,
+    workspaceId,
+    quotePostId: content.quotePostId ?? undefined,
+    postingMode: "schedule",
+    scheduledFor,
+  });
   const uploaded = new Map<string, MediaFile>();
-  for (const { variant, accountId } of destinations) {
-    const media: MediaFile[] = [];
-    for (const fileId of variant.fileIds) {
-      let copy = uploaded.get(fileId);
-      if (!copy) {
-        const file = await prisma.teamFile.findFirstOrThrow({ where: { id: fileId, workspaceId } });
-        const key = generateFileKey(actor.id, "approved." + file.mime.split("/")[1]);
-        const url = await uploadFromBuffer(Buffer.from(file.bytes), key, file.mime);
-        await prisma.$transaction((tx) => queueStorageDeletion(tx, actor.id, url));
-        copy = {
-          id: file.id,
-          url,
-          type: file.mime.startsWith("video/") ? "video" : "image",
-          filename: file.filename,
-          size: file.bytes.length,
-          contentType: file.mime,
-        };
-        uploaded.set(fileId, copy);
-      }
-      media.push(copy);
-    }
-    const params = {
-      userId: actor.id,
-      workspaceId,
-      message: variant.caption,
-      accountIds: [accountId],
-      media,
-      accountOptions: { [accountId]: variant.options },
-      accountOverrides: { [accountId]: { media } },
+  let uploader: S3MediaUploader | undefined;
+  async function upload(fileId: string): Promise<MediaFile> {
+    const prior = uploaded.get(fileId);
+    if (prior) return prior;
+    const file = await releaseFile(workspaceId, fileId);
+    const key = generateFileKey(actor.id, file.filename);
+    const url = file.legacy
+      ? await uploadFromBuffer(await fileRange(file, 0, file.size), key, file.mime)
+      : await (uploader ??= new S3MediaUploader()).uploadStream(fileStream(file), key, file.mime, {
+          timeoutMs: 10 * 60_000,
+        });
+    await prisma.$transaction((tx) => queueStorageDeletion(tx, actor.id, url));
+    const media: MediaFile = {
+      id: file.id,
+      url,
+      type: file.mime.startsWith("video/") ? "video" : "image",
+      filename: file.filename,
+      size: file.size,
+      contentType: file.mime,
     };
-    const validation = await validatePostForAccounts(params);
-    if (!validation.summary.isValid)
-      throw new BadRequestError(validation.summary.errors.map((e) => e.message).join(" "));
-    const issues = await getCredentialIssuesForPublishTime({
-      userId: actor.id,
-      accountIds: [accountId],
-      publishAt: new Date(content.plannedAt),
-    });
-    if (issues.length > 0) throw new BadRequestError(joinedValidationMessages(issues, " "));
-    prepared.push(params);
+    uploaded.set(fileId, media);
+    return media;
   }
+  const accountOptions: AccountOptionsMap = {};
+  const accountOverrides: AccountOverridesMap = {};
+  const accountIds = destinations.map(({ accountId }) => accountId);
+  for (const { variant, accountId } of destinations) {
+    const media = [];
+    for (const fileId of variant.fileIds) media.push(await upload(fileId));
+    const thread = [];
+    for (const segment of variant.thread ?? []) {
+      const segmentMedia = [];
+      for (const fileId of segment.fileIds) segmentMedia.push(await upload(fileId));
+      thread.push({ message: segment.message, media: segmentMedia });
+    }
+    const thumbnail = variant.thumbnailFileId ? await releaseFile(workspaceId, variant.thumbnailFileId) : undefined;
+    if (thumbnail && (!["image/jpeg", "image/png"].includes(thumbnail.mime) || thumbnail.size > 2 * 1024 * 1024))
+      throw new BadRequestError(serverMessage("Invalid content type"));
+    const thumbnailMedia = thumbnail ? await upload(thumbnail.id) : undefined;
+    accountOptions[accountId] = thumbnailMedia
+      ? { ...variant.options, thumbnailUrl: thumbnailMedia.url }
+      : variant.options;
+    accountOverrides[accountId] = { message: variant.caption, media, thread };
+  }
+  const params = {
+    userId: actor.id,
+    workspaceId,
+    message: content.variants[0].caption,
+    accountIds,
+    media: [],
+    accountOptions,
+    accountOverrides,
+  };
+  const validation = await validatePostForAccounts(params);
+  if (!validation.summary.isValid) throw new BadRequestError(validation.summary.errors.map((e) => e.message).join(" "));
+  const issues = await getCredentialIssuesForPublishTime({ userId: actor.id, accountIds, publishAt: scheduledFor });
+  if (issues.length > 0) throw new BadRequestError(joinedValidationMessages(issues, " "));
   return prisma.$transaction(async (tx) => {
     // Billing always locks the creator first. Uploads and platform checks run outside both locks.
     await lockUserForQuota(tx, actor.id);
@@ -97,14 +123,24 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
     const current = await approved(tx, actor, workspaceId, postId, reviewId);
     if (current.post.deliveredAt) return checkAlreadyReleased(tx, reviewId, current.content);
     await requireWorkspaceDestinations(tx, workspaceId, actor.id, current.content);
-    for (const params of prepared) {
-      await assertCanCreatePost(actor.id, tx);
-      await new PostsModel(actor.id).createPost(
-        { ...params, workspaceReviewId: reviewId, scheduledFor: new Date(content.plannedAt), status: "scheduled" },
-        actor.id,
-        tx,
-      );
-    }
+    await assertCanCreatePost(actor.id, tx, {
+      action: "create_schedule_post",
+      socialAccounts: toBillingSocialAccounts(validation.accounts),
+      threadSegments: longestThreadLength(accountIds, undefined, accountOverrides),
+    });
+    await new PostsModel(actor.id).createPost(
+      {
+        ...params,
+        workspaceReviewId: reviewId,
+        scheduledFor,
+        status: "scheduled",
+        quotePostId: content.quotePostId ?? undefined,
+        repostEnabled: content.repost?.enabled,
+        repostDelayHours: content.repost?.delayHours,
+      },
+      actor.id,
+      tx,
+    );
     await tx.teamPost.update({ where: { id: postId }, data: { deliveredAt: new Date(), revision: { increment: 1 } } });
     await recordEvent(tx, postId, actor, "scheduled", "", reviewId);
   });

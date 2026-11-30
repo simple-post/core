@@ -113,13 +113,13 @@
     "lib/mcp/server.ts:83"
   ],
   "A bearer access token is required": ["app/api/oauth/userinfo/route.ts:32"],
-  "A post cannot quote itself.": ["lib/quote/source.ts:20"],
+  "A post cannot quote itself.": ["lib/quote/source.ts:21"],
   "A repost for this post is already in progress": ["app/api/v1/posts/[id]/repost/route.ts:88"],
   "A retry cannot add accounts. Duplicate the post to target new accounts.": ["lib/posting/update-post.ts:124"],
   "A save is already in progress.": ["lib/mcp/extensions/workspace.ts:271"],
-  "A scheduled post can only be quoted by a post scheduled after it is published.": ["lib/quote/source.ts:48"],
+  "A scheduled post can only be quoted by a post scheduled after it is published.": ["lib/quote/source.ts:53"],
   "A selected account is unavailable. Choose an account connected to this workspace.": [
-    "lib/workspaces/connections.ts:39"
+    "lib/workspaces/connections.ts:40"
   ],
   "A valid mount identifier is required.": ["app/mcp-ui/runtime.js/route.ts:31"],
   "A working copy and live previews for every destination.": ["lib/mcp/ui/resources.ts:241"],
@@ -128,7 +128,7 @@
   "Account disconnected successfully": ["app/api/v1/accounts/[id]/route.ts:24"],
   "Account not found": [
     "app/api/v1/accounts/[id]/avatar/route.ts:92",
-    "app/api/v1/accounts/[id]/boards/route.ts:35",
+    "app/api/v1/accounts/[id]/boards/route.ts:41",
     "lib/accounts/disconnect.ts:16",
     "lib/posting/reconciliation.ts:40",
     "lib/tiktok/account-creator-info.ts:12",
@@ -143,13 +143,13 @@
     "lib/oauth/credential-health.ts:464",
     "lib/oauth/credential-health.ts:492"
   ],
-  "Add a caption or media to each platform": ["lib/workspaces/posts.ts:88"],
-  "Add another admin before removing the last admin.": ["lib/workspaces/settings.ts:112"],
+  "Add a caption or media to each platform": ["lib/workspaces/posts.ts:91"],
+  "Add another admin before removing the last admin.": ["lib/workspaces/settings.ts:123"],
   "Advance a bounded inbox refresh": ["app/api/v1/social/inbox/refresh/openapi.ts:16"],
   "After checking the platform and ensuring the old worker has stopped, explicitly confirm whether this operation published. Use updatedAt from GET. A published Bluesky result requires its URI and CID. This records the result; retry the existing post afterward to resume remaining segments.": [
     "app/api/v1/posts/[id]/reconcile/openapi.ts:47"
   ],
-  "Already a member": ["lib/workspaces/access.ts:92", "lib/workspaces/settings.ts:65"],
+  "Already a member": ["lib/workspaces/access.ts:92", "lib/workspaces/settings.ts:76"],
   "An active SimplePost subscription is required": ["lib/billing/subscriptions.ts:683"],
   "An active SimplePost subscription is required to connect accounts": ["lib/billing/subscriptions.ts:828"],
   "An active subscription is required": ["lib/utils/errors.ts:119"],
@@ -159,8 +159,8 @@
   "API access is not included in your {{plan}} plan": ["lib/billing/subscriptions.ts:652"],
   "API access is not included in your current plan": ["lib/billing/subscriptions.ts:653"],
   "API key not found": ["app/api/v1/api-keys/[id]/rotate/route.ts:39", "app/api/v1/api-keys/[id]/route.ts:38"],
-  "Approve the current version before releasing it": ["lib/workspaces/release.ts:28"],
-  "Approved is the protected final state": ["lib/workspaces/settings.ts:142"],
+  "Approve the current version before releasing it": ["lib/workspaces/release.ts:31"],
+  "Approved is the protected final state": ["lib/workspaces/settings.ts:153"],
   "Authentication required": ["lib/middleware/auth.ts:195", "lib/middleware/auth.ts:246"],
   "Authorization code has expired": ["app/api/oauth/token/route.ts:19"],
   "Authorization code not found or already used": ["app/api/oauth/token/route.ts:14"],
@@ -238,7 +238,7 @@
   "Check credentials": ["lib/oauth/credential-health.ts:403"],
   "Checkout Session does not belong to this account": ["app/api/billing/finalize-checkout/route.ts:43"],
   "Checkout Session is not a subscription": ["app/api/billing/finalize-checkout/route.ts:46"],
-  "Choose a connected workspace account for every platform in this post.": ["lib/workspaces/connections.ts:29"],
+  "Choose a connected workspace account for every platform in this post.": ["lib/workspaces/connections.ts:30"],
   "Choose a cover index within the attached photos (starting at 0).": [
     "../sdk/src/publishers/tiktok/validation.ts:141"
   ],
@@ -247,8 +247,7 @@
     "lib/posting/update-post.ts:70",
     "lib/validations/scheduled-time.ts:1"
   ],
-  "Choose a future publication time before continuing.": ["lib/workspaces/connections.ts:25"],
-  "Choose a JPEG, PNG, WebP or MP4 file": ["lib/workspaces/files.ts:21"],
+  "Choose a future publication time before continuing.": ["lib/workspaces/connections.ts:26"],
   "Choose a plan in SimplePost before retrying this request.": ["app/mcp/route.ts:131", "lib/mcp/server.ts:337"],
   "Choose a valid numeric YouTube video category.": ["../sdk/src/validation/final-options.ts:50"],
   "Choose a valid plan": ["app/api/billing/change-plan/route.ts:37"],
@@ -273,7 +272,7 @@
   "Connected account IDs for an unsaved preview. Use list_accounts first. Ignored when postId is provided.": [
     "lib/mcp/tools/post-preview-ui.ts:32"
   ],
-  "Connected destination unavailable. Choose an account connected to this workspace.": ["lib/workspaces/posts.ts:140"],
+  "Connected destination unavailable. Choose an account connected to this workspace.": ["lib/workspaces/posts.ts:151"],
   "Connected social account management.": ["lib/openapi/document.ts:30"],
   "Connected TikTok account ID returned by list_accounts.": ["lib/mcp/tools/tiktok.ts:6"],
   "Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode \"now\" publishes immediately, \"schedule\" requires a future timezone-aware scheduledFor, and \"draft\" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. If Threads' native Paid Partnership label is required, use the signed-in Threads browser composer for publishing or scheduling that target. Keep any copy in SimplePost as a draft.": [
@@ -317,7 +316,7 @@
   "Deactivate an API key": ["app/api/v1/api-keys/[id]/openapi.ts:18"],
   "Delete a post": ["app/api/v1/posts/[id]/openapi.ts:58"],
   "Delete a webhook endpoint": ["app/api/v1/webhooks/[id]/openapi.ts:29"],
-  "Delivery unavailable": ["lib/workspaces/release.ts:122"],
+  "Delivery unavailable": ["lib/workspaces/release.ts:158"],
   "desc = best first; asc = weakest first.": ["lib/mcp/tools/analytics.ts:108"],
   "DEV/Forem is not enabled in this environment": ["app/api/connect/forem/route.ts:29"],
   "Discard a scheduled SimplePost post": ["lib/mcp/tool-annotations.ts:121"],
@@ -375,7 +374,7 @@
   ],
   "Facebook text cannot exceed {{value1}} characters.": ["../sdk/src/publishers/facebook/validation.ts:60"],
   "Facebook video posts can only contain a single video.": ["../sdk/src/publishers/facebook/validation.ts:94"],
-  "Failed to fetch Pinterest boards: {{value1}}": ["app/api/v1/accounts/[id]/boards/route.ts:57"],
+  "Failed to fetch Pinterest boards: {{value1}}": ["app/api/v1/accounts/[id]/boards/route.ts:63"],
   "Failed to send verification code. Please try again.": ["lib/auth/auth.ts:137"],
   "Failed to validate Telegram credentials. Please check your bot token and chat ID. The bot must be added as an admin to the channel/group.": [
     "app/api/connect/telegram/route.ts:121"
@@ -395,12 +394,16 @@
   ],
   "File contents do not match the declared type: {{value1}}": ["app/api/v1/upload/route.ts:42"],
   "File id assigned by the chat client.": ["lib/mcp/tools/media.ts:41"],
-  "File not found": ["lib/workspaces/files.ts:45"],
+  "File not found": ["lib/workspaces/files.ts:101", "lib/workspaces/files.ts:92"],
   "File size in bytes when provided by the host.": ["lib/mcp/tools/media.ts:46"],
   "File size in bytes. Preserve this value when reusing an upload_media result.": ["lib/mcp/tools/media-schema.ts:33"],
-  "File too large. Maximum size is {{value1}} MiB": ["app/api/v1/upload/route.ts:178"],
-  "File unavailable": ["lib/workspaces/posts.ts:120"],
-  "Files must be 8 MiB or smaller": ["lib/workspaces/files.ts:25"],
+  "File too large. Maximum size is {{value1}} MiB": [
+    "app/api/v1/upload/route.ts:178",
+    "app/api/v1/workspaces/[id]/files/route.ts:35",
+    "lib/workspaces/files.ts:40",
+    "lib/workspaces/files.ts:47"
+  ],
+  "File unavailable": ["lib/workspaces/files.ts:69", "lib/workspaces/posts.ts:127"],
   "Follow-up segments for this account only. Omit to use the shared thread; pass [] so this account publishes no follow-ups.": [
     "lib/mcp/tools/media-schema.ts:81"
   ],
@@ -479,13 +482,13 @@
     "lib/mcp/server.ts:809",
     "lib/mcp/tools/media.ts:36"
   ],
-  "Include the inline workspace logo image.": ["lib/mcp/tools/workspaces.ts:46"],
+  "Include the inline workspace logo image.": ["lib/mcp/tools/workspaces.ts:45"],
   "Include the previous period of equal length and percentage changes.": ["lib/mcp/tools/analytics.ts:90"],
   "Indicate whether this content promotes your brand, a third-party brand, or both.": [
     "lib/validation/post-validation.ts:163"
   ],
   "Inspect durable publishing progress": ["app/api/v1/posts/[id]/reconcile/openapi.ts:19"],
-  "Inspect one team post, including its reviews, discussion, and delivery history.": ["lib/mcp/tools/workspaces.ts:42"],
+  "Inspect one team post, including its reviews, discussion, and delivery history.": ["lib/mcp/tools/workspaces.ts:41"],
   "Inspect SimplePost posts": ["lib/mcp/tool-annotations.ts:58"],
   "Instagram and Facebook Page video placement. \"post\" uses the regular destination (Instagram Reel or Facebook Page video), \"story\" publishes only a Story, and \"both\" publishes to both.": [
     "../sdk/src/types/post.ts:123"
@@ -520,7 +523,11 @@
   "Internal server error": ["lib/utils/errors.ts:202"],
   "Invalid bot token": ["app/api/connect/telegram/route.ts:48"],
   "Invalid client secret": ["app/api/oauth/token/route.ts:117"],
-  "Invalid content type": ["app/api/v1/upload/presign/route.ts:31"],
+  "Invalid content type": [
+    "app/api/v1/upload/presign/route.ts:31",
+    "lib/workspaces/files.ts:21",
+    "lib/workspaces/release.ts:99"
+  ],
   "Invalid content type: {{resolvedContentType}}": ["app/api/v1/upload/presign/route.ts:36"],
   "Invalid file type: {{value1}}": ["app/api/v1/upload/route.ts:129"],
   "Invalid format. Check the tool's input schema.": ["lib/i18n/schema-display.ts:107"],
@@ -536,7 +543,7 @@
   "Invalid value. Check the tool's input schema.": ["lib/i18n/schema-display.ts:113", "lib/i18n/schema-display.ts:70"],
   "Invalid YouTube playlist ID": ["lib/youtube/readback.ts:75"],
   "Invalid YouTube video ID": ["lib/youtube/readback.ts:73"],
-  "Invitation expired or unavailable": ["lib/workspaces/settings.ts:91"],
+  "Invitation expired or unavailable": ["lib/workspaces/settings.ts:102"],
   "Invitation expired or unavailable for this email": ["lib/workspaces/access.ts:90"],
   "Invite-only replies, comments, and quote posts.": ["lib/openapi/document.ts:32"],
   "JPEG image": ["lib/mcp/tools/media.ts:100"],
@@ -609,7 +616,7 @@
     "../sdk/src/publishers/youtube/validation.ts:67"
   ],
   "Media upload and presigned upload URL endpoints.": ["lib/openapi/document.ts:38"],
-  "Member not found": ["lib/workspaces/settings.ts:101"],
+  "Member not found": ["lib/workspaces/settings.ts:112"],
   "Metric used to rank top posts.": ["lib/mcp/tools/analytics.ts:93"],
   "MIME type when provided by the chat client.": ["lib/mcp/tools/media.ts:44"],
   "MIME type when provided by the host.": ["lib/mcp/tools/media.ts:45"],
@@ -653,15 +660,15 @@
   "Only active API keys can be rotated": ["app/api/v1/api-keys/[id]/rotate/route.ts:47"],
   "Only authorization_code is supported": ["app/api/oauth/token/route.ts:66"],
   "Only one file may be uploaded": ["app/api/v1/upload/route.ts:160"],
-  "Only published posts and future scheduled posts can be quoted.": ["lib/quote/source.ts:43"],
+  "Only published posts and future scheduled posts can be quoted.": ["lib/quote/source.ts:48"],
   "Only published posts can be reposted": ["app/api/v1/posts/[id]/repost/route.ts:50"],
   "Only S256 code_challenge_method is supported": ["app/api/oauth/authorize/route.ts:49"],
   "Only scheduled posts, drafts and failed posts can be edited": ["lib/posting/update-post.ts:103"],
-  "Only the workspace owner can manage connections": ["lib/workspaces/connections.ts:19"],
-  "Only the workspace owner can schedule posts.": ["lib/workspaces/release.ts:31"],
+  "Only the workspace owner can manage connections": ["lib/workspaces/connections.ts:20"],
+  "Only the workspace owner can schedule posts.": ["lib/workspaces/release.ts:34"],
   "Only these connected account IDs from list_accounts.": ["lib/mcp/tools/analytics.ts:66"],
   "Only these platforms.": ["lib/mcp/tools/analytics.ts:65"],
-  "Only unused custom states can be removed": ["lib/workspaces/settings.ts:138"],
+  "Only unused custom states can be removed": ["lib/workspaces/settings.ts:149"],
   "Only unused custom states can be removed.": ["lib/workspaces/workflow.ts:40"],
   "Open Accounts in SimplePost, click Reconnect next to your {{platform}} account, and complete the login.": [
     "lib/notifications/disconnect-email.ts:48"
@@ -784,8 +791,8 @@
     "lib/posting/reconciliation.ts:34",
     "lib/posting/schedule-tiktok-retry.ts:24",
     "lib/posting/update-post.ts:100",
-    "lib/workspaces/posts.ts:40",
-    "lib/workspaces/release.ts:25"
+    "lib/workspaces/posts.ts:43",
+    "lib/workspaces/release.ts:28"
   ],
   "Present only when no account is connected, even if earlier posts remain on the calendar: the SimplePost page where the user connects one.": [
     "lib/mcp/tools/schedule.ts:95"
@@ -887,8 +894,8 @@
   ],
   "Registration failed: {{detail}}": ["app/api/oauth/register/route.ts:104"],
   "Reject SSE MCP transport": ["app/mcp/openapi.ts:10"],
-  "Released content is locked": ["lib/workspaces/posts.ts:159"],
-  "Remove the workspace owner to hand ownership to another admin.": ["lib/workspaces/settings.ts:104"],
+  "Released content is locked": ["lib/workspaces/posts.ts:171"],
+  "Remove the workspace owner to hand ownership to another admin.": ["lib/workspaces/settings.ts:115"],
   "Remove unrecognized fields: {{fields}}.": ["lib/i18n/schema-display.ts:100"],
   "Remove YAML front matter and use the title, tags, published, and other article options. Front matter can override validated metadata.": [
     "../sdk/src/validation/final-options.ts:91"
@@ -966,7 +973,7 @@
     "lib/mcp/tools/post-preview-ui.ts:24"
   ],
   "Schedule another attempt for a recoverable TikTok failure": ["app/api/v1/posts/[id]/retry/openapi.ts:17"],
-  "Schedule the quote after the post it quotes is due to be published.": ["lib/quote/source.ts:58"],
+  "Schedule the quote after the post it quotes is due to be published.": ["lib/quote/source.ts:63"],
   "Scheduled post failed validation: {{value1}}": ["lib/posting/scheduled-dispatcher.ts:468"],
   "Scheduled time must be in the future. Please choose a later date and time.": [
     "lib/posting/update-post.ts:65",
@@ -990,7 +997,7 @@
   ],
   "Shared dispatch secret configured as SCHEDULED_POST_DISPATCH_SECRET.": ["lib/openapi/document.ts:73"],
   "Show a SimplePost preview": ["lib/mcp/tool-annotations.ts:44"],
-  "Show only posts in this workflow state.": ["lib/mcp/tools/workspaces.ts:43"],
+  "Show only posts in this workflow state.": ["lib/mcp/tools/workspaces.ts:42"],
   "Show the SimplePost schedule": ["lib/mcp/tool-annotations.ts:107"],
   "Sign in with the SimplePost account connected to your AI assistant, then continue with this connection.": [
     "lib/accounts/assistant-handoff.ts:33"
@@ -1049,8 +1056,8 @@
     "lib/utils/storage-lifecycle.ts:40"
   ],
   "Start a social platform OAuth connection": ["app/api/connect/[platform]/openapi.ts:17"],
-  "State name already in use": ["lib/workspaces/settings.ts:152"],
-  "State not found": ["lib/workspaces/settings.ts:135"],
+  "State name already in use": ["lib/workspaces/settings.ts:163"],
+  "State not found": ["lib/workspaces/settings.ts:146"],
   "Stories use the video only. Add any on-screen text to the video before uploading.": [
     "../sdk/src/validation/story-placement.ts:52"
   ],
@@ -1058,7 +1065,7 @@
   "Stripe did not return a Checkout URL": ["app/api/billing/checkout/route.ts:98"],
   "Subscription has no billable item": ["app/api/billing/change-plan/route.ts:74"],
   "Supply a nonempty article title.": ["../sdk/src/validation/final-options.ts:84"],
-  "Team workspace ID returned by list_workspaces.": ["lib/mcp/tools/workspaces.ts:39", "lib/mcp/workspace-scope.ts:14"],
+  "Team workspace ID returned by list_workspaces.": ["lib/mcp/tools/workspaces.ts:38", "lib/mcp/workspace-scope.ts:14"],
   "Telegram {{mode}}: {{reason}}. Escape literal formatting characters with a backslash or correct the markup.": [
     "../sdk/src/validation/telegram-markdown.ts:19"
   ],
@@ -1171,7 +1178,7 @@
   ],
   "The post can't be published because it failed validation: {{errors}}": ["lib/mcp/tools/posts.ts:1389"],
   "The post can't be scheduled because it failed validation: {{errors}}": ["lib/mcp/tools/posts.ts:1386"],
-  "The post selected for quoting was not found.": ["lib/quote/source.ts:35"],
+  "The post selected for quoting was not found.": ["lib/quote/source.ts:40"],
   "The post text content": ["lib/mcp/tools/posts.ts:66", "lib/mcp/tools/validation.ts:38"],
   "The post text that was validated, echoed back so the UI can show a preview.": ["lib/mcp/tools/validation.ts:78"],
   "The previous upload outcome is uncertain. Reconcile it before retrying.": [
@@ -1225,9 +1232,9 @@
   "This complimentary access invitation is not valid": ["lib/invites/complimentary-access.ts:52"],
   "This connection link has expired. Ask your AI assistant for a new link.": ["lib/accounts/assistant-handoff.ts:28"],
   "This connection link is invalid. Ask your AI assistant for a new link.": ["lib/accounts/assistant-handoff.ts:24"],
-  "This delivery is no longer scheduled.": ["lib/workspaces/release.ts:124"],
-  "This delivery was canceled. Create a new draft to schedule it again.": ["lib/workspaces/release.ts:40"],
-  "This endpoint only supports Pinterest accounts": ["app/api/v1/accounts/[id]/boards/route.ts:43"],
+  "This delivery is no longer scheduled.": ["lib/workspaces/release.ts:160"],
+  "This delivery was canceled. Create a new draft to schedule it again.": ["lib/workspaces/release.ts:43"],
+  "This endpoint only supports Pinterest accounts": ["app/api/v1/accounts/[id]/boards/route.ts:49"],
   "This endpoint only supports TikTok accounts": ["lib/tiktok/account-creator-info.ts:20"],
   "This extreme Threads image ratio may be rejected; crop to a conventional portrait or landscape ratio.": [
     "../sdk/src/validation/media-rules.ts:57"
@@ -1235,7 +1242,7 @@
   "This Facebook Page connection does not have permission to create content. Reconnect with Page publishing access.": [
     "../sdk/src/utils/account-readiness.ts:260"
   ],
-  "This file belongs to a post or a retained review version": ["lib/workspaces/settings.ts:56"],
+  "This file belongs to a post or a retained review version": ["lib/workspaces/settings.ts:67"],
   "This file doesn't appear to be a valid {{value1}}. Please re-upload it or try a different file.": [
     "lib/mcp/tools/media.ts:223"
   ],
@@ -1259,7 +1266,7 @@
   "This post cannot be edited. Inspect its results in SimplePost.": ["lib/mcp/extensions/workspace.ts:93"],
   "This post changed or is publishing. Reload it before trying again.": ["lib/db/index.ts:520"],
   "This post changed or started publishing. Reload it before trying again.": ["lib/db/index.ts:457"],
-  "This post changed. Reload it before continuing.": ["lib/workspaces/posts.ts:17"],
+  "This post changed. Reload it before continuing.": ["lib/workspaces/posts.ts:20"],
   "This post changed. Reload it before discarding.": ["lib/mcp/tools/posts.ts:1200"],
   "This post changed. Reload it before saving or publishing.": ["lib/posting/update-post.ts:109"],
   "This post changed. Reload it before saving.": ["lib/mcp/tools/posts.ts:988"],
@@ -1275,14 +1282,14 @@
   ],
   "This post is publishing or no longer editable.": ["lib/mcp/extensions/workspace.ts:302"],
   "This post is the source of a draft, scheduled, publishing, or retryable quote. Remove that quote first.": [
-    "lib/quote/source.ts:77"
+    "lib/quote/source.ts:82"
   ],
   "This SimplePost widget mount has been superseded.": ["lib/mcp/ui/runtime.ts:34"],
   "This URL or file does not contain a supported image or video. Upload the file directly; links to sign-in, preview, or download-confirmation pages cannot be published.": [
     "../sdk/src/utils/media-inspection.ts:54"
   ],
-  "This version is already approved": ["lib/workspaces/posts.ts:85"],
-  "This workflow state was removed. Reload the post and try again.": ["lib/workspaces/posts.ts:103"],
+  "This version is already approved": ["lib/workspaces/posts.ts:88"],
+  "This workflow state was removed. Reload the post and try again.": ["lib/workspaces/posts.ts:106"],
   "This working copy changed or a save is in progress. Reload it without discarding your changes.": [
     "lib/mcp/extensions/workspace.ts:199"
   ],
@@ -1366,7 +1373,7 @@
   "Unknown client": ["app/api/oauth/token/route.ts:108"],
   "Unknown client or invalid redirect URI": ["app/api/oauth/authorize/route.ts:69"],
   "Unknown plan": ["app/api/billing/change-plan/route.ts:42", "app/api/billing/checkout/route.ts:41"],
-  "Unknown post action": ["lib/workspaces/posts.ts:115"],
+  "Unknown post action": ["lib/workspaces/posts.ts:118"],
   "Unknown SimplePost widget mode.": ["app/mcp-ui/runtime.js/route.ts:25"],
   "Unsupported access mode": ["app/api/oauth/authorize/route.ts:82"],
   "Unsupported interface language": ["app/api/ui-preference/route.ts:26"],
@@ -1385,7 +1392,7 @@
   ],
   "Upload media through the Scheduler app": ["app/api/v1/upload/openapi.ts:16"],
   "Upload media to SimplePost": ["lib/mcp/tool-annotations.ts:23"],
-  "Use a review decision to enter this state": ["lib/workspaces/posts.ts:105"],
+  "Use a review decision to enter this state": ["lib/workspaces/posts.ts:108"],
   "Use a unique name for each state. Approved is the protected final state.": ["lib/workspaces/workflow.ts:33"],
   "Use a valid ISO 8601 publication time with a timezone.": ["../sdk/src/validation/final-options.ts:150"],
   "Use at least {{count, number}} characters.": ["lib/i18n/schema-display.ts:76"],
@@ -1490,12 +1497,11 @@
   "Which post status to inspect. Use 'all' to inspect drafts, scheduled, already posted, and failed posts.": [
     "lib/mcp/tools/posts.ts:221"
   ],
-  "Workspace admins changed. Reload and try again.": ["lib/workspaces/settings.ts:121"],
-  "Workspace media storage is full": ["lib/workspaces/files.ts:34"],
+  "Workspace admins changed. Reload and try again.": ["lib/workspaces/settings.ts:132"],
   "Workspace not found": [
     "lib/workspaces/access.ts:16",
-    "lib/workspaces/connections.ts:12",
-    "lib/workspaces/connections.ts:17"
+    "lib/workspaces/connections.ts:13",
+    "lib/workspaces/connections.ts:18"
   ],
   "X allows only one cashtag ($SYMBOL) per post, including repeated symbols. Remove the $ from additional mentions or put them in separate thread posts.": [
     "../sdk/src/publishers/x/validation.ts:71"
@@ -1524,7 +1530,7 @@
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": ["app/api/v1/webhooks/route.ts:76"],
   "You don't have permission to access this account": [
     "app/api/v1/accounts/[id]/avatar/route.ts:96",
-    "app/api/v1/accounts/[id]/boards/route.ts:39",
+    "app/api/v1/accounts/[id]/boards/route.ts:45",
     "lib/tiktok/account-creator-info.ts:16"
   ],
   "You don't have permission to delete this account": ["lib/accounts/disconnect.ts:14"],

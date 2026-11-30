@@ -1,3 +1,4 @@
+import { normalizePlatformId } from "@/components/visual/platforms";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
@@ -28,13 +29,13 @@ export async function requireWorkspaceDestinations(tx: Tx, workspaceId: string, 
     if (!variant.accountId || !variant.destination)
       throw new ConflictError(serverMessage("Choose a connected workspace account for every platform in this post."));
     // Keep a disconnect or identity change from racing the review or delivery write.
-    const [account] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "connected_account"
+    const [account] = await tx.$queryRaw<{ id: string; platform: string }[]>`
+      SELECT id, platform FROM "connected_account"
       WHERE id = ${variant.accountId} AND "workspaceId" = ${workspaceId} AND "userId" = ${ownerId}
-        AND platform = ${variant.platform} AND "platformAccountId" = ${variant.destination.platformAccountId}
+        AND "platformAccountId" = ${variant.destination.platformAccountId}
       FOR SHARE
     `;
-    if (!account)
+    if (!account || normalizePlatformId(account.platform) !== variant.platform)
       throw new ConflictError(
         serverMessage("A selected account is unavailable. Choose an account connected to this workspace."),
       );

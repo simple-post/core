@@ -1,7 +1,11 @@
 /* eslint-disable unicorn/no-await-expression-member -- Integration assertions inspect committed database values. */
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
-import { uploadFromBuffer, deleteFromStorage, generateFileKey } from "@simple-post/sdk";
+import { uploadFromBuffer, deleteFromStorage, generateFileKey, PlatformSchema } from "@simple-post/sdk";
 import sharp from "sharp";
 
 import { PostsModel } from "@/lib/db";
@@ -17,7 +21,7 @@ import { collectUnusedStorage } from "@/lib/utils/storage-lifecycle";
 import { acceptInvite, createWorkspace, readWorkspace } from "@/lib/workspaces/access";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { commandSchema, snapshotSchema, type Actor } from "@/lib/workspaces/contracts";
-import { readFile, saveFile } from "@/lib/workspaces/files";
+import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
 import { deliverWorkspaceInvitation } from "@/lib/workspaces/invitations";
 import { normalizeWorkspaceLogo } from "@/lib/workspaces/logo";
 import { runCommand } from "@/lib/workspaces/posts";
@@ -296,7 +300,7 @@ it("serializes a decision racing a content edit and retains the exact submitted 
   expect(await readFile(admin, wid, file.id)).toMatchObject({ id: file.id });
 });
 
-it("retains a shared approved file across two connected deliveries and audits cancellation", async () => {
+it("retains a file shared by two account variants and audits cancellation", async () => {
   const { id: postId } = await setup();
   const previousBase = process.env.S3_STORAGE_BASE_URL;
   process.env.S3_STORAGE_BASE_URL = "https://media.example.invalid";
@@ -325,10 +329,15 @@ it("retains a shared approved file across two connected deliveries and audits ca
     await send(viewer, { action: "decide", postId, reviewId, outcome: "approved", body: "" });
     await release(admin, wid, postId, reviewId);
     const deliveries = await prisma.post.findMany({ where: { workspaceReviewId: reviewId }, include: { media: true } });
-    expect(deliveries).toHaveLength(2);
+    expect(deliveries).toHaveLength(1);
     expect(uploadFromBuffer).toHaveBeenCalledTimes(1);
-    expect(deliveries[0].media[0].url).toBe(deliveries[1].media[0].url);
-    expect(deliveries[0].media[0].id).not.toBe(deliveries[1].media[0].id);
+    expect(
+      Object.values(deliveries[0].accountOverrides as Record<string, { media: { url: string }[] }>).map(
+        (override) => override.media[0].url,
+      ),
+    ).toEqual(
+      Array.from({ length: 2 }).fill("https://media.example.invalid/" + jest.mocked(uploadFromBuffer).mock.calls[0][1]),
+    );
     const sharedKey = jest.mocked(uploadFromBuffer).mock.calls[0][1];
     await prisma.storageDeletion.update({ where: { key: sharedKey }, data: { dueAt: new Date(0) } });
     await collectUnusedStorage();
@@ -916,4 +925,116 @@ it("lets the owner remove themself once another member is an admin", async () =>
 
   expect(await readWorkspace(editor, wid)).toMatchObject({ creatorId: editor.id, member: { role: "Admin" } });
   await expect(readWorkspace(admin, wid)).rejects.toThrow("Workspace not found");
+});
+
+it("lists every Personal platform and schedules duplicate-platform accounts in a single approved post", async () => {
+  const { id: postId } = await setup();
+  const accounts = await Promise.all(
+    [...PlatformSchema.options, "x"].map((platform, i) =>
+      prisma.connectedAccount.create({
+        data: {
+          userId: admin.id,
+          workspaceId: wid,
+          platform: i === 0 ? "twitter" : platform,
+          platformAccountId: "parity-" + i,
+          accessToken: "fixture",
+        },
+      }),
+    ),
+  );
+  const workspace = await readWorkspace(editor, wid);
+  expect(workspace.accounts.map(({ id }) => id).sort()).toEqual(accounts.map(({ id }) => id).sort());
+  const xAccounts = [accounts[0], accounts.at(-1)!];
+  const xVariants = xAccounts.map((account, i) => ({
+    platform: "x",
+    accountId: account.id,
+    caption: "Root " + i,
+    fileIds: [],
+    options: {},
+    thread: [{ message: "Reply " + i, fileIds: [] }],
+  }));
+  const youtube = accounts.find((account) => account.platform === "youtube")!;
+  const file = await saveFile(editor, wid, "demo.mp4", Buffer.from("00000010667479706d70343200000000", "hex"));
+  const thumbnail = await saveFile(editor, wid, "cover.png", Buffer.from("89504e470d0a1a0a", "hex"));
+  const variants = [
+    ...xVariants,
+    {
+      platform: "youtube",
+      accountId: youtube.id,
+      caption: "A short video",
+      fileIds: [file.id],
+      thumbnailFileId: thumbnail.id,
+      options: { title: "A short video", privacyStatus: "unlisted", selfDeclaredMadeForKids: false },
+    },
+  ];
+  expect(() => snapshotSchema.parse({ ...fields, variants: [...variants, xVariants[0]] })).toThrow();
+  await send(editor, {
+    ...fields,
+    action: "edit",
+    postId,
+    revision: 1,
+    variants,
+    repost: { enabled: true, delayHours: 2 },
+  });
+  await send(editor, { action: "submit", postId, revision: 2 });
+  const reviewId = (await prisma.teamPost.findUniqueOrThrow({ where: { id: postId } })).currentReviewId!;
+  await send(viewer, { action: "decide", postId, reviewId, outcome: "approved", body: "" });
+  await expect(send(admin, { action: "removeFile", fileId: thumbnail.id })).rejects.toThrow("retained review");
+  const thumbnailUrl = "https://media.example.invalid/cover.png";
+  jest.mocked(uploadFromBuffer).mockResolvedValueOnce("https://media.example.invalid/demo.mp4");
+  jest.mocked(uploadFromBuffer).mockResolvedValueOnce(thumbnailUrl);
+  await release(admin, wid, postId, reviewId);
+  const deliveries = await prisma.post.findMany({
+    where: { workspaceReviewId: reviewId },
+    include: { accounts: true },
+  });
+  expect(deliveries).toHaveLength(1);
+  expect(deliveries[0].accounts.map(({ id }) => id).sort()).toEqual(
+    [...xAccounts.map(({ id }) => id), youtube.id].sort(),
+  );
+  expect(deliveries[0]).toMatchObject({
+    repostEnabled: true,
+    repostDelayHours: 2,
+    accountOptions: { [youtube.id]: { ...variants[2].options, thumbnailUrl } },
+    accountOverrides: Object.fromEntries(
+      xAccounts.map((account, i) => [
+        account.id,
+        {
+          message: "Root " + i,
+          thread: [{ message: "Reply " + i, media: [] }],
+        },
+      ]),
+    ),
+  });
+});
+
+it("stores larger private uploads and serves ranges across chunk boundaries", async () => {
+  await setup();
+  const directory = await mkdtemp(path.join(tmpdir(), "simplepost-workspace-test-"));
+  try {
+    const filename = path.join(directory, "clip.webm");
+    const bytes = Buffer.alloc(9 * 1024 * 1024, 42);
+    bytes.set(Buffer.from("1a45dfa3", "hex"));
+    await writeFile(filename, bytes);
+    const created = await saveFile(editor, wid, "clip.webm", filename);
+    expect(created).toMatchObject({ mime: "video/webm", size: bytes.length });
+    const stored = await readFile(viewer, wid, created.id);
+    expect(stored.legacy).toBe(false);
+    const offset = 4 * 1024 * 1024 - 2;
+    expect(await fileRange(stored, offset, offset + 4)).toEqual(bytes.subarray(offset, offset + 4));
+    await expect(readFile(other, wid, created.id)).rejects.toThrow();
+    const { id } = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId: wid } });
+    await send(editor, {
+      ...fields,
+      action: "edit",
+      postId: id,
+      revision: 1,
+      variants: [{ ...fields.variants[0], thread: [{ message: "Follow-up", fileIds: [created.id] }] }],
+    });
+    await expect(send(admin, { action: "removeFile", fileId: created.id })).rejects.toThrow(
+      "This file belongs to a post",
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

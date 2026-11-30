@@ -25,13 +25,22 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { platforms, type Snapshot } from "@/lib/workspaces/contracts";
+import type { Snapshot } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview } from "./preview";
 import { workspaceHref } from "./switcher";
-import { displayDate, platformName, workspacePostStatus, type Item, type Workspace, type Run } from "./types";
+import {
+  displayDate,
+  platformName,
+  variantKey,
+  workspacePostStatus,
+  type Item,
+  type Workspace,
+  type Run,
+} from "./types";
 
 const activity = (copy: SourceCopy): Record<string, string> => ({
   changes: copy("requested changes"),
@@ -67,8 +76,21 @@ export function Content({ workspace: w, snapshot }: { workspace: Workspace; snap
   return (
     <div className="grid gap-3">
       <WorkspacePreview workspace={w} variants={snapshot.variants} date={new Date(snapshot.plannedAt)} />
+      {snapshot.quotePostId ? (
+        <p className="text-xs text-muted-foreground">
+          {copy("Quote post")} ·{" "}
+          {w.posts.find((post) =>
+            post.reviews.some((review) => review.deliveries.some((delivery) => delivery.id === snapshot.quotePostId)),
+          )?.title ?? snapshot.quotePostId}
+        </p>
+      ) : null}
+      {snapshot.repost?.enabled ? (
+        <p className="text-xs text-muted-foreground">
+          {copy("Auto-repost")} · {snapshot.repost.delayHours}h
+        </p>
+      ) : null}
       {snapshot.variants.map((v) => (
-        <div key={v.platform} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <div key={variantKey(v)} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{platformName[v.platform]}</span>
           <span className="min-w-0 wrap-anywhere">
             {[v.destination?.label ?? copy("No account selected"), ...Object.values(v.options)].join(" · ")}
@@ -123,7 +145,7 @@ export function PostDetail({
   const { label, missingPlatforms, timePassed } = workspacePostStatus(w, p, snapshot, copy);
   const hasDestinations = missingPlatforms.length === 0;
   const needsConnection = missingPlatforms.some(
-    (platform) => !w.accounts.some((account) => account.platform === platform),
+    (platform) => !w.accounts.some((account) => normalizePlatformId(account.platform) === platform),
   );
   const missingNames = missingPlatforms.map((platform) => platformName[platform]).join(", ");
   const publishable = hasDestinations && !timePassed;
@@ -344,11 +366,13 @@ export function PostDetail({
       {p.deliveredAt && deliveries.length > 0 && (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {deliveries.map((delivery) => {
-            const account = delivery.accounts[0];
-            const platform = platforms.find((value) => value === account?.platform);
-            const destination = [platform && platformName[platform], account?.displayName || account?.username]
-              .filter(Boolean)
-              .join(" · ");
+            const destination = delivery.accounts
+              .map((account) =>
+                [getPlatformName(account.platform), account.displayName || account.username]
+                  .filter(Boolean)
+                  .join(" · "),
+              )
+              .join(", ");
             return (
               <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">

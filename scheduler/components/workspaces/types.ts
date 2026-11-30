@@ -143,9 +143,9 @@ export function workspacePostStatus(
   const stage = state?.kind === "approved" ? copy("Approved") : (state?.name ?? copy("Draft"));
   const delivery = deliveryStatus(post);
   let label = review?.outcome === "changes" ? copy("Changes requested") : stage;
-  if (post.deliveredAt) {
-    if (post.variants.every((variant) => !variant.accountId)) label = copy("Published outside SimplePost");
-    else label = deliveryLabels(copy)[delivery];
-  }
+  if (post.deliveredAt)
+    label = post.variants.every((variant) => !variant.accountId)
+      ? copy("Published outside SimplePost")
+      : deliveryLabels(copy)[delivery];
   return { label, missingPlatforms, timePassed: Date.parse(snapshot.plannedAt) <= Date.now() };
 }

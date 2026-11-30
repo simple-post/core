@@ -616,7 +616,7 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   const direct = await readWorkspace(admin, firstWorkspace, { postId: first.id, page: 1, limit: 1 });
   expect(direct.posts).toMatchObject([{ id: first.id, currentReviewId: reviewId }]);
   // The web client sees the same serialized workspace when loading the direct URL.
-  const browserWorkspace = JSON.parse(JSON.stringify(direct)) as Parameters<typeof workspacePostStatus>[0];
+  const browserWorkspace = (await Response.json(direct).json()) as Parameters<typeof workspacePostStatus>[0];
   const item = browserWorkspace.posts[0];
   expect(deliveryStatus(item)).toBe("canceled");
   expect(workspacePostStatus(browserWorkspace, item, item).label).toBe("Canceled");

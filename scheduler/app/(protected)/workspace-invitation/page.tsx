@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { json, request } from "@/components/workspaces/types";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function WorkspaceInvitationPage() {
+  const { copy } = useUiCopy();
   const { data, pending, refresh } = useWorkspaceIndex();
   const search = useSearchParams();
   const router = useRouter();
@@ -25,6 +27,7 @@ export default function WorkspaceInvitationPage() {
     setError("");
     try {
       const result = await request<{ id: string }>(
+        copy,
         "/api/v1/workspaces",
         json({
           action: "accept",
@@ -35,7 +38,7 @@ export default function WorkspaceInvitationPage() {
       await refresh();
       router.replace(workspaceHref("/", result.id));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not accept the invitation.");
+      setError(error instanceof Error ? error.message : copy("Could not accept the invitation."));
       setBusy(false);
     }
   }
@@ -44,16 +47,18 @@ export default function WorkspaceInvitationPage() {
       <Navbar />
       <main className="mx-auto max-w-lg px-5 py-10">
         <Card className="gap-4 p-6">
-          <h1 className="text-xl font-semibold">{invite ? `Join ${invite.workspace.name}` : "Workspace invitation"}</h1>
+          <h1 className="text-xl font-semibold">
+            {invite ? copy("Join {{workspace}}", { workspace: invite.workspace.name }) : copy("Workspace invitation")}
+          </h1>
           {pending ? (
-            <p role="status">Loading invitation…</p>
+            <p role="status">{copy("Loading invitation…")}</p>
           ) : invite ? (
             <Button disabled={busy} onClick={() => void accept()}>
-              Accept invitation
+              {copy("Accept invitation")}
             </Button>
           ) : (
             <p className="text-sm text-muted-foreground">
-              This invitation is unavailable. Sign in with the invited email address and workspace access.
+              {copy("This invitation is unavailable. Sign in with the invited email address and workspace access.")}
             </p>
           )}
           {error && (

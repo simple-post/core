@@ -16,6 +16,7 @@ import { PostListFooter } from "@/components/posts-list";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PostCardView } from "@/components/visual/post-card";
 import { useSession } from "@/lib/auth/auth-client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { PlannerCalendar } from "./calendar";
 import { PostDetail } from "./detail";
@@ -46,6 +47,7 @@ export function TeamScreen({
   view: "dashboard" | "compose" | "edit" | "detail" | "settings";
   embedded?: boolean;
 }) {
+  const { copy, locale } = useUiCopy();
   const router = useRouter();
   const params = useSearchParams();
   const { data: session } = useSession();
@@ -55,7 +57,7 @@ export function TeamScreen({
     queryKey: ["team-workspace", session?.user.id, id],
     enabled: !!current,
     staleTime: 0,
-    queryFn: () => request<Workspace>(path),
+    queryFn: () => request<Workspace>(copy, path),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -66,7 +68,7 @@ export function TeamScreen({
     setBusy(true);
     setError("");
     try {
-      const result = await request<{ id: string | null; invitationEmailSent?: boolean }>(path, json(cmd));
+      const result = await request<{ id: string | null; invitationEmailSent?: boolean }>(copy, path, json(cmd));
       if (cmd.action === "remove" && cmd.userId === session?.user.id) {
         await refresh();
         router.replace("/");
@@ -75,13 +77,13 @@ export function TeamScreen({
       await query.refetch({ throwOnError: true });
       if (cmd.action === "settings" || cmd.action === "remove" || cmd.action === "member") await refresh();
       if (cmd.action === "invite" || cmd.action === "resendInvite") {
-        if (result.invitationEmailSent) toast.success("Invitation email sent");
-        else toast.error("Invitation saved. The email could not be sent. Try again from Members.");
+        if (result.invitationEmailSent) toast.success(copy("Invitation email sent"));
+        else toast.error(copy("Invitation saved. The email could not be sent. Try again from Members."));
       }
       if (cmd.action === "createPost" && result.id) router.push(postHref(result.id));
       return true;
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Could not save changes");
+      setError(error_ instanceof Error ? error_.message : copy("Could not save changes"));
       return false;
     } finally {
       setBusy(false);
@@ -102,7 +104,7 @@ export function TeamScreen({
             setReload((n) => n + 1);
           });
         }}>
-        Reload workspace
+        {copy("Reload workspace")}
       </button>
     </p>
   );
@@ -112,7 +114,9 @@ export function TeamScreen({
     return (
       <PostsDashboard
         calendar={
-          notice || <p role="status">{pending || current ? "Loading workspace…" : "Workspace unavailable."}</p>
+          notice || (
+            <p role="status">{pending || current ? copy("Loading workspace…") : copy("Workspace unavailable.")}</p>
+          )
         }>
         {null}
       </PostsDashboard>
@@ -151,7 +155,7 @@ export function TeamScreen({
             extra={[
               {
                 id: "approvals",
-                label: "Approvals",
+                label: copy("Approvals"),
                 icon: <ClipboardCheck className="hidden h-3.5 w-3.5 sm:block" />,
                 badge: <TabCountBadge count={counts.approvals} className="ml-0 sm:ml-1" />,
               },
@@ -169,9 +173,9 @@ export function TeamScreen({
                     status: deliveryStatus(p),
                     media: variantMedia(id, w.files, p.variants[0]),
                   }}
-                  draftLabel={workspacePostStatus(w, p, p).label}
+                  draftLabel={workspacePostStatus(w, p, p, copy).label}
                   platforms={p.variants.map((v) => v.platform)}
-                  dateLabel={displayDate(p.plannedAt)}
+                  dateLabel={displayDate(p.plannedAt, locale)}
                   accountLabels={p.variants.map((v) => v.destination?.label).filter((name): name is string => !!name)}
                 />
               </Link>
@@ -193,7 +197,7 @@ export function TeamScreen({
             )}
             {posts.length === 0 && (
               <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                {tab === "approvals" ? "No posts awaiting approval." : "No posts in this view."}
+                {tab === "approvals" ? copy("No posts awaiting approval.") : copy("No posts in this view.")}
               </p>
             )}
           </TabsContent>
@@ -203,10 +207,10 @@ export function TeamScreen({
   }
   if (view === "settings") {
     const sections = [
-      { id: "general", label: "General" },
-      { id: "members", label: "Members" },
-      { id: "workflow", label: "Approval workflow" },
-      ...(w?.files.length ? [{ id: "files", label: "Files" }] : []),
+      { id: "general", label: copy("General") },
+      { id: "members", label: copy("Members") },
+      { id: "workflow", label: copy("Approval workflow") },
+      ...(w?.files.length ? [{ id: "files", label: copy("Files") }] : []),
     ];
     return (
       <WorkspaceSettingsLayout id={id} name={w?.name} color={w?.color} sections={w ? sections : []}>
@@ -216,7 +220,9 @@ export function TeamScreen({
             <TeamSettings workspace={w} run={run} busy={busy || w.member.role !== "Admin"} actionError={error} />
           </fieldset>
         ) : (
-          !notice && <p role="status">{pending || current ? "Loading workspace…" : "Workspace unavailable."}</p>
+          !notice && (
+            <p role="status">{pending || current ? copy("Loading workspace…") : copy("Workspace unavailable.")}</p>
+          )
         )}
       </WorkspaceSettingsLayout>
     );
@@ -228,7 +234,7 @@ export function TeamScreen({
       {notice}
       {w ? (
         postId && !item ? (
-          <p>Post unavailable.</p>
+          <p>{copy("Post unavailable.")}</p>
         ) : view === "detail" && item ? (
           <fieldset disabled={busy}>
             <PostDetail
@@ -252,11 +258,11 @@ export function TeamScreen({
             />
           </fieldset>
         ) : (
-          <p>Workspace unavailable.</p>
+          <p>{copy("Workspace unavailable.")}</p>
         )
       ) : (
         <p role="status">
-          {!pending && !current ? "Workspace unavailable." : query.isError ? null : "Loading workspace…"}
+          {!pending && !current ? copy("Workspace unavailable.") : query.isError ? null : copy("Loading workspace…")}
         </p>
       )}
     </>
@@ -268,9 +274,9 @@ export function TeamScreen({
       <main className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-6">
         <BackLink
           href={view === "edit" && postId ? postHref(postId) : href("/")}
-          label={view === "edit" ? "Back to post" : "Back to posts"}
+          label={view === "edit" ? copy("Back to post") : copy("Back to posts")}
         />
-        {view === "edit" && <h1 className="my-6 text-xl font-semibold tracking-tight">Edit post</h1>}
+        {view === "edit" && <h1 className="my-6 text-xl font-semibold tracking-tight">{copy("Edit post")}</h1>}
         <div className="mt-4">{content}</div>
       </main>
     </div>

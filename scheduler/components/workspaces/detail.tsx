@@ -25,42 +25,45 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { SourceCopy } from "@/lib/i18n/source-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { platforms, type Snapshot } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview } from "./preview";
 import { workspaceHref } from "./switcher";
 import { displayDate, platformName, workspacePostStatus, type Item, type Workspace, type Run } from "./types";
 
-const activity: Record<string, string> = {
-  changes: "requested changes",
-  approved: "approved this version",
-  created: "created the post",
-  edited: "edited the post",
-  moved: "moved the post to",
-  submitted: "submitted a version for review",
-  superseded: "withdrew the review request",
-  "approval invalidated": "reopened the approved post",
-  "delivery removed": "removed a SimplePost delivery",
-  comment: "commented",
-  scheduled: "scheduled the approved version",
-  "published natively": "recorded a previously published post",
-};
+const activity = (copy: SourceCopy): Record<string, string> => ({
+  changes: copy("requested changes"),
+  approved: copy("approved this version"),
+  created: copy("created the post"),
+  edited: copy("edited the post"),
+  moved: copy("moved the post to"),
+  submitted: copy("submitted a version for review"),
+  superseded: copy("withdrew the review request"),
+  "approval invalidated": copy("reopened the approved post"),
+  "delivery removed": copy("removed a SimplePost delivery"),
+  comment: copy("commented"),
+  scheduled: copy("scheduled the approved version"),
+  "published natively": copy("recorded a previously published post"),
+});
 
-const reviewOutcomes: Record<string, string> = {
-  approved: "Approved",
-  changes: "Changes requested",
-  superseded: "Withdrawn",
-};
+const reviewOutcomes = (copy: SourceCopy): Record<string, string> => ({
+  approved: copy("Approved"),
+  changes: copy("Changes requested"),
+  superseded: copy("Withdrawn"),
+});
 
-const deliveryStatuses: Record<string, string> = {
-  scheduled: "Scheduled",
-  pending: "Publishing",
-  published: "Published",
-  failed: "Failed",
-  partial: "Partially published",
-};
+const deliveryStatuses = (copy: SourceCopy): Record<string, string> => ({
+  scheduled: copy("Scheduled"),
+  pending: copy("Publishing"),
+  published: copy("Published"),
+  failed: copy("Failed"),
+  partial: copy("Partially published"),
+});
 
 export function Content({ workspace: w, snapshot }: { workspace: Workspace; snapshot: Snapshot }) {
+  const { copy } = useUiCopy();
   return (
     <div className="grid gap-3">
       <WorkspacePreview workspace={w} variants={snapshot.variants} date={new Date(snapshot.plannedAt)} />
@@ -68,7 +71,7 @@ export function Content({ workspace: w, snapshot }: { workspace: Workspace; snap
         <div key={v.platform} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{platformName[v.platform]}</span>
           <span className="min-w-0 wrap-anywhere">
-            {[v.destination?.label ?? "No account selected", ...Object.values(v.options)].join(" · ")}
+            {[v.destination?.label ?? copy("No account selected"), ...Object.values(v.options)].join(" · ")}
           </span>
           {v.fileIds.map((id) => {
             const file = w.files.find((f) => f.id === id);
@@ -104,6 +107,7 @@ export function PostDetail({
   edit: () => void;
   queue?: boolean;
 }) {
+  const { copy, locale } = useUiCopy();
   const [feedback, setFeedback] = useState("");
   const [requesting, setRequesting] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Workspace["states"][number]>();
@@ -116,7 +120,7 @@ export function PostDetail({
   const moveTargets = w.states.filter((s) => !["review", "approved"].includes(s.kind) && s.id !== p.stateId);
   const snapshot = queue && review ? review.snapshot : p;
   const ownsConnections = w.creatorId === w.member.userId;
-  const { label, missingPlatforms, timePassed } = workspacePostStatus(w, p, snapshot);
+  const { label, missingPlatforms, timePassed } = workspacePostStatus(w, p, snapshot, copy);
   const hasDestinations = missingPlatforms.length === 0;
   const needsConnection = missingPlatforms.some(
     (platform) => !w.accounts.some((account) => account.platform === platform),
@@ -138,13 +142,13 @@ export function PostDetail({
           {canEdit && (
             <div className="flex flex-wrap gap-1">
               <Button variant="ghost" size="sm" onClick={edit}>
-                <Pencil aria-hidden /> Edit post
+                <Pencil aria-hidden /> {copy("Edit post")}
               </Button>
               {!p.deliveredAt && moveTargets.length > 0 && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="sm">
-                      <ArrowRightLeft aria-hidden /> Move to <ChevronDown aria-hidden />
+                      <ArrowRightLeft aria-hidden /> {copy("Move to")} <ChevronDown aria-hidden />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -166,20 +170,20 @@ export function PostDetail({
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
           <span>
-            Planned <b>{displayDate(snapshot.plannedAt)}</b>
+            {copy("Planned")} <b>{displayDate(snapshot.plannedAt, locale)}</b>
           </span>
           <span>
-            Owner <b>{w.members.find((m) => m.userId === p.ownerId)?.user.name ?? "Unassigned"}</b>
+            {copy("Owner")} <b>{w.members.find((m) => m.userId === p.ownerId)?.user.name ?? copy("Unassigned")}</b>
           </span>
           <span>
-            Due <b>{p.dueAt ? displayDate(p.dueAt) : "No deadline"}</b>
+            {copy("Due")} <b>{p.dueAt ? displayDate(p.dueAt, locale) : copy("No deadline")}</b>
           </span>
           {p.dueAt && new Date(p.dueAt) < new Date() && state.kind !== "approved" && !p.deliveredAt && (
-            <Badge variant="destructive">Overdue</Badge>
+            <Badge variant="destructive">{copy("Overdue")}</Badge>
           )}
           {review && (
             <span>
-              Review version <b>{p.reviews.length - p.reviews.indexOf(review)}</b>
+              {copy("Review version")} <b>{p.reviews.length - p.reviews.indexOf(review)}</b>
             </span>
           )}
         </div>
@@ -187,14 +191,20 @@ export function PostDetail({
       <AlertDialog open={Boolean(moveTarget)} onOpenChange={(open) => !open && setMoveTarget(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{moveTarget ? `Move to ${moveTarget.name}?` : "Move post?"}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {moveTarget ? copy("Move to {{state}}?", { state: moveTarget.name }) : copy("Move post?")}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {pending ? "This will withdraw the current review request." : "This version will need approval again."}
+              {pending
+                ? copy("This will withdraw the current review request.")
+                : copy("This version will need approval again.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => moveTarget && void move(moveTarget.id)}>Move post</AlertDialogAction>
+            <AlertDialogCancel>{copy("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => moveTarget && void move(moveTarget.id)}>
+              {copy("Move post")}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -208,27 +218,31 @@ export function PostDetail({
             )}
             <div className="min-w-0">
               <h3 className="text-sm font-semibold">
-                {hasDestinations ? "Planned time has passed" : "Workspace account needed"}
+                {hasDestinations ? copy("Planned time has passed") : copy("Workspace account needed")}
               </h3>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {hasDestinations
                   ? editor
-                    ? "Choose a future publication time to continue."
-                    : "An editor needs to set a new publication time."
+                    ? copy("Choose a future publication time to continue.")
+                    : copy("An editor needs to set a new publication time.")
                   : needsConnection && !ownsConnections
-                    ? `The workspace owner needs to connect an account for ${missingNames}.`
-                    : `A connected workspace account must be selected for ${missingNames}.`}
+                    ? copy("The workspace owner needs to connect an account for {{platforms}}.", {
+                        platforms: missingNames,
+                      })
+                    : copy("A connected workspace account must be selected for {{platforms}}.", {
+                        platforms: missingNames,
+                      })}
               </p>
             </div>
           </div>
           {!hasDestinations && needsConnection && ownsConnections ? (
             <Button size="sm" variant="outline" asChild>
-              <Link href={workspaceHref("/accounts", w.id)}>Open Accounts</Link>
+              <Link href={workspaceHref("/accounts", w.id)}>{copy("Open Accounts")}</Link>
             </Button>
           ) : (
             editor && (
               <Button size="sm" variant="outline" onClick={edit}>
-                {hasDestinations ? "Edit planned time" : "Edit destinations"}
+                {hasDestinations ? copy("Edit planned time") : copy("Edit destinations")}
               </Button>
             )
           )}
@@ -237,11 +251,11 @@ export function PostDetail({
       {reviewToDecide && (
         <section className="rounded-xl border border-border bg-secondary/40 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Review decision</h3>
+            <h3 className="text-sm font-semibold">{copy("Review decision")}</h3>
             {!requesting && (
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={() => setRequesting(true)}>
-                  Request changes
+                  {copy("Request changes")}
                 </Button>
                 <Button
                   size="sm"
@@ -255,7 +269,7 @@ export function PostDetail({
                       body: "",
                     })
                   }>
-                  Approve
+                  {copy("Approve")}
                 </Button>
               </div>
             )}
@@ -279,7 +293,7 @@ export function PostDetail({
                 }
               }}>
               <Label className="min-w-0 flex-col items-stretch">
-                Requested changes
+                {copy("Requested changes")}
                 <Textarea
                   autoFocus
                   required
@@ -290,10 +304,10 @@ export function PostDetail({
               </Label>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setRequesting(false)}>
-                  Cancel
+                  {copy("Cancel")}
                 </Button>
                 <Button size="sm" type="submit" disabled={!feedback.trim()}>
-                  Send change request
+                  {copy("Send change request")}
                 </Button>
               </div>
             </form>
@@ -301,26 +315,28 @@ export function PostDetail({
         </section>
       )}
       {pending && !reviewToDecide && publishable && (
-        <p className="text-sm text-muted-foreground">Waiting for an approver to review this version.</p>
+        <p className="text-sm text-muted-foreground">{copy("Waiting for an approver to review this version.")}</p>
       )}
       {canSubmit && (
         <div className="flex justify-end">
           <Button size="sm" onClick={() => void run({ action: "submit", postId: p.id, revision: p.revision })}>
-            Submit for review
+            {copy("Submit for review")}
           </Button>
         </div>
       )}
       {!p.deliveredAt && state.kind === "approved" && review && publishable && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3.5 sm:p-4">
           <div>
-            <h3 className="text-sm font-semibold">Ready to schedule</h3>
+            <h3 className="text-sm font-semibold">{copy("Ready to schedule")}</h3>
             {!canSchedule && (
-              <p className="mt-0.5 text-xs text-muted-foreground">The workspace owner can schedule this post.</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {copy("The workspace owner can schedule this post.")}
+              </p>
             )}
           </div>
           {canSchedule && (
             <Button size="sm" onClick={() => void run({ action: "release", postId: p.id, reviewId: review.id })}>
-              Schedule post
+              {copy("Schedule post")}
             </Button>
           )}
         </section>
@@ -336,8 +352,8 @@ export function PostDetail({
             return (
               <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium wrap-anywhere">{destination || "Delivery"}</span>
-                  <Badge variant="secondary">{deliveryStatuses[delivery.status] ?? delivery.status}</Badge>
+                  <span className="text-sm font-medium wrap-anywhere">{destination || copy("Delivery")}</span>
+                  <Badge variant="secondary">{deliveryStatuses(copy)[delivery.status] ?? delivery.status}</Badge>
                 </div>
                 {ownsConnections && delivery.status === "scheduled" && (
                   <AlertDialog>
@@ -345,20 +361,22 @@ export function PostDetail({
                       <Button
                         size="sm"
                         variant="outline"
-                        aria-label={destination ? `Cancel ${destination} delivery` : undefined}>
-                        Cancel delivery
+                        aria-label={destination ? copy("Cancel {{destination}} delivery", { destination }) : undefined}>
+                        {copy("Cancel delivery")}
                       </Button>
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Cancel scheduled delivery?</AlertDialogTitle>
-                        <AlertDialogDescription>The approved post stays in your workspace.</AlertDialogDescription>
+                        <AlertDialogTitle>{copy("Cancel scheduled delivery?")}</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          {copy("The approved post stays in your workspace.")}
+                        </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
-                        <AlertDialogCancel>Keep scheduled</AlertDialogCancel>
+                        <AlertDialogCancel>{copy("Keep scheduled")}</AlertDialogCancel>
                         <AlertDialogAction
                           onClick={() => void run({ action: "cancelDelivery", postId: p.id, deliveryId: delivery.id })}>
-                          Cancel delivery
+                          {copy("Cancel delivery")}
                         </AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
@@ -375,16 +393,20 @@ export function PostDetail({
       </div>
       {p.reviews.length > 0 && (
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold">Review history</h3>
+          <h3 className="text-sm font-semibold">{copy("Review history")}</h3>
           <div className="space-y-2">
             {p.reviews.map((r, i) => (
               <details key={r.id} className="group min-w-0 rounded-xl border border-border text-sm">
                 <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-3.5 py-2.5 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
-                    <span className="font-medium">Version {p.reviews.length - i}</span>
-                    <Badge variant="secondary">{(r.outcome && reviewOutcomes[r.outcome]) || "Awaiting decision"}</Badge>
+                    <span className="font-medium">
+                      {copy("Version {{number, number}}", { number: p.reviews.length - i })}
+                    </span>
+                    <Badge variant="secondary">
+                      {(r.outcome && reviewOutcomes(copy)[r.outcome]) || copy("Awaiting decision")}
+                    </Badge>
                     <time dateTime={r.requestedAt} className="text-xs text-muted-foreground @min-[36rem]:ms-auto">
-                      {displayDate(r.requestedAt)}
+                      {displayDate(r.requestedAt, locale)}
                     </time>
                   </div>
                   <ChevronDown
@@ -394,7 +416,9 @@ export function PostDetail({
                 </summary>
                 <div className="space-y-2 border-t border-border px-3.5 py-3">
                   <p className="font-medium wrap-anywhere">{r.snapshot.title}</p>
-                  <p className="text-xs text-muted-foreground">Planned {displayDate(r.snapshot.plannedAt)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Planned")} {displayDate(r.snapshot.plannedAt, locale)}
+                  </p>
                   <Content workspace={w} snapshot={r.snapshot} />
                 </div>
               </details>
@@ -407,6 +431,7 @@ export function PostDetail({
 }
 
 function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canComment: boolean }) {
+  const { copy } = useUiCopy();
   const [comment, setComment] = useState("");
   const discussion = post.events.filter(
     (event) => event.kind === "comment" || (event.kind === "changes" && event.body),
@@ -416,7 +441,7 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
     <aside className="min-w-0 space-y-4 border-t border-border pt-4 @min-[52rem]:border-s @min-[52rem]:border-t-0 @min-[52rem]:ps-4 @min-[52rem]:pt-0">
       {(discussion.length > 0 || canComment) && (
         <section className="space-y-3">
-          <h3 className="text-sm font-semibold">Discussion</h3>
+          <h3 className="text-sm font-semibold">{copy("Discussion")}</h3>
           {discussion.length > 0 && <PostEvents events={discussion} />}
           {canComment && (
             <form
@@ -427,8 +452,8 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
               }}>
               <Textarea
                 required
-                aria-label="Add a comment"
-                placeholder="Add a comment…"
+                aria-label={copy("Add a comment")}
+                placeholder={copy("Add a comment…")}
                 maxLength={4000}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -436,7 +461,7 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
               />
               <div className="flex justify-end px-1 pt-1 pb-1">
                 <Button type="submit" variant="secondary" size="sm" disabled={!comment.trim()} className="h-8 text-xs">
-                  Post comment
+                  {copy("Post comment")}
                 </Button>
               </div>
             </form>
@@ -446,7 +471,7 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
       {log.length > 0 && (
         <details className="group rounded-xl border border-border">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-            Activity
+            {copy("Activity")}
             <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" aria-hidden />
           </summary>
           <div className="border-t border-border px-3.5 py-3">
@@ -459,6 +484,8 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
 }
 
 function PostEvents({ events }: { events: Item["events"] }) {
+  const { copy, locale } = useUiCopy();
+  const labels = activity(copy);
   return (
     <ol className="relative space-y-3 before:absolute before:start-3 before:top-3 before:bottom-3 before:w-px before:bg-border">
       {events.map((event) => (
@@ -473,10 +500,10 @@ function PostEvents({ events }: { events: Item["events"] }) {
           <div className="min-w-0 pt-0.5 text-sm wrap-anywhere">
             <p>
               <strong className="font-medium">{event.actorName}</strong>{" "}
-              <span className="text-muted-foreground">{activity[event.kind] ?? event.kind}</span>
+              <span className="text-muted-foreground">{labels[event.kind] ?? event.kind}</span>
             </p>
             <time dateTime={event.createdAt} className="block text-xs text-muted-foreground">
-              {displayDate(event.createdAt)}
+              {displayDate(event.createdAt, locale)}
             </time>
             {event.body && <p className="mt-1 whitespace-pre-wrap">{event.body}</p>}
           </div>

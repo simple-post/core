@@ -21,7 +21,7 @@ import { ScheduleCalendarView, type CalendarActionProps, type DayEntry } from ".
  * touch-friendly agendas on mobile.
  */
 export function ScheduleCalendar() {
-  const { copy } = useUiCopy();
+  const { copy, locale } = useUiCopy();
   const readOnly = useWorkspaceReadOnly();
   const { view, setView, anchorDate, setAnchorDate } = useScheduleCalendarState();
   const [now, setNow] = useState(() => new Date());
@@ -94,7 +94,7 @@ export function ScheduleCalendar() {
   };
 
   const isLoading = slotsLoading || postsLoading;
-  const periodLabel = getPeriodLabel(view, range);
+  const periodLabel = getPeriodLabel(view, range, locale);
 
   return (
     <ScheduleCalendarView

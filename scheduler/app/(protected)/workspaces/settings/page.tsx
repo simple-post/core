@@ -11,8 +11,10 @@ import { WorkspaceSettingsLayout } from "@/components/workspaces/settings-layout
 import { useWorkspaceIndex } from "@/components/workspaces/switcher";
 import { TeamScreen } from "@/components/workspaces/team-screen";
 import { json, request } from "@/components/workspaces/types";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function WorkspaceSettingsPage() {
+  const { copy } = useUiCopy();
   const { id, requested, pending, data, refresh } = useWorkspaceIndex();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,13 +24,13 @@ export default function WorkspaceSettingsPage() {
     <WorkspaceSettingsLayout
       name={personal ? personal.name : undefined}
       color={personal ? personal.color : undefined}
-      sections={[{ id: "general", label: "General" }]}>
+      sections={[{ id: "general", label: copy("General") }]}>
       {personal ? (
         <Card id="general" className="scroll-mt-28 gap-5 px-5 sm:px-6 lg:scroll-mt-20">
           <div>
-            <h2 className="text-lg font-semibold">General</h2>
+            <h2 className="text-lg font-semibold">{copy("General")}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Choose how your personal workspace appears in the switcher and navigation bar.
+              {copy("Choose how your personal workspace appears in the switcher and navigation bar.")}
             </p>
           </div>
           <form
@@ -39,18 +41,19 @@ export default function WorkspaceSettingsPage() {
               setError("");
               try {
                 await request(
+                  copy,
                   "/api/v1/workspaces",
                   json({
                     action: "personalSettings",
                     name: data.get("name"),
                     color: data.get("color"),
-                    logo: await workspaceLogoInput(data),
+                    logo: await workspaceLogoInput(data, copy),
                   }),
                 );
                 await refresh();
-                toast.success("Workspace settings saved");
+                toast.success(copy("Workspace settings saved"));
               } catch (error) {
-                setError(error instanceof Error ? error.message : "Could not save workspace settings.");
+                setError(error instanceof Error ? error.message : copy("Could not save workspace settings."));
               } finally {
                 setBusy(false);
               }
@@ -63,13 +66,13 @@ export default function WorkspaceSettingsPage() {
                 </p>
               )}
               <Button type="submit" size="sm" disabled={busy}>
-                Save changes
+                {copy("Save changes")}
               </Button>
             </div>
           </form>
         </Card>
       ) : (
-        <p role="status">{pending ? "Loading workspace…" : "Workspace unavailable."}</p>
+        <p role="status">{pending ? copy("Loading workspace…") : copy("Workspace unavailable.")}</p>
       )}
     </WorkspaceSettingsLayout>
   );

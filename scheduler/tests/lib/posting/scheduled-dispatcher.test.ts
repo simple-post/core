@@ -110,6 +110,7 @@ interface DuePostFixture {
   tiktokRetryApproved?: boolean;
   errorDetails?: unknown;
   quotePost?: { status: string } | null;
+  workspaceReview?: { post: { workspaceId: string } } | null;
 }
 
 function duePost(fixture: DuePostFixture) {
@@ -462,6 +463,227 @@ describe("dispatchDueScheduledPosts", () => {
         }),
       }),
     );
+  });
+
+  describe("workspace scope at dispatch", () => {
+    const teamAccounts = ["t1", "t2", "t3", "t4", "t5"].map((id) => ({ id, platform: "x" }));
+
+    // Mirrors the validator's lookup: accounts resolve only in their own scope
+    // (`workspaceId ?? null`), so a scope mismatch drops them from the result.
+    function scopeAwareValidator(accountScopes: Record<string, string | null>) {
+      validatePostForAccountsMock.mockImplementation(async ({ accountIds, workspaceId }) => ({
+        platforms: ["x"],
+        results: [],
+        summary: { errors: [], warnings: [], isValid: true },
+        accounts: accountIds
+          .filter((id) => accountScopes[id] === (workspaceId ?? null))
+          .map((id) => ({ id })) as Awaited<ReturnType<typeof validatePostForAccounts>>["accounts"],
+      }));
+    }
+
+    it("publishes a team delivery with still-linked team accounts in its workspace scope", async () => {
+      scopeAwareValidator(Object.fromEntries(teamAccounts.map(({ id }) => [id, "ws-1"])));
+      const workspaceReview = { post: { workspaceId: "ws-1" } };
+      mockFindMany({ due: [duePost({ id: "team-delivery", accounts: teamAccounts, workspaceReview })] });
+      postToAccountsMock.mockResolvedValue(successFor(teamAccounts.map(({ id }) => id)));
+
+      const result = await dispatchDueScheduledPosts();
+
+      expect(validatePostForAccountsMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: "user-1",
+          workspaceId: "ws-1",
+          accountIds: ["t1", "t2", "t3", "t4", "t5"],
+        }),
+      );
+      expect(postToAccountsMock).toHaveBeenCalledTimes(1);
+      expect(postToAccountsMock.mock.calls[0][3]).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+      expect(result.publishedPosts).toBe(1);
+      expect(result.failedPosts).toBe(0);
+    });
+
+    it("keeps Personal posts in the Personal scope", async () => {
+      scopeAwareValidator({ p1: null });
+      mockFindMany({
+        due: [duePost({ id: "personal", accounts: [{ id: "p1", platform: "x" }], workspaceReview: null })],
+      });
+      postToAccountsMock.mockResolvedValue(successFor(["p1"]));
+
+      const result = await dispatchDueScheduledPosts();
+
+      expect(validatePostForAccountsMock.mock.calls[0][0].workspaceId).toBeUndefined();
+      expect(result.publishedPosts).toBe(1);
+    });
+
+    it("does not resolve team accounts for a post without a workspace link", async () => {
+      scopeAwareValidator({ t1: "ws-1" });
+      mockFindMany({ due: [duePost({ id: "unlinked", accounts: [{ id: "t1", platform: "x" }] })] });
+
+      const result = await dispatchDueScheduledPosts();
+
+      expect(postToAccountsMock).not.toHaveBeenCalled();
+      expect(result.failedPosts).toBe(1);
+      expect(prismaMock.post.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "unlinked" },
+          data: expect.objectContaining({
+            status: "failed",
+            errorMessage: "One or more accounts for this scheduled post no longer exist.",
+          }),
+        }),
+      );
+    });
+
+    it("still fails a team delivery whose account left the workspace", async () => {
+      scopeAwareValidator({ t1: "ws-1", t2: "ws-other" });
+      mockFindMany({
+        due: [
+          duePost({
+            id: "team-delivery",
+            accounts: [
+              { id: "t1", platform: "x" },
+              { id: "t2", platform: "x" },
+            ],
+            workspaceReview: { post: { workspaceId: "ws-1" } },
+          }),
+        ],
+      });
+
+      const result = await dispatchDueScheduledPosts();
+
+      expect(postToAccountsMock).not.toHaveBeenCalled();
+      expect(result.failedPosts).toBe(1);
+    });
+
+    describe("disconnected team destinations", () => {
+      const workspaceReview = { post: { workspaceId: "ws-1" } };
+      const overrides = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, { message: "hello" }]));
+      const expectFailedUnsent = (postId: string) => {
+        expect(postToAccountsMock).not.toHaveBeenCalled();
+        expect(prismaMock.post.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { id: postId },
+            data: expect.objectContaining({
+              status: "failed",
+              errorMessage: "One or more accounts for this scheduled post no longer exist.",
+            }),
+          }),
+        );
+        expect(prismaMock.post.update).not.toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ status: "published" }) }),
+        );
+      };
+
+      it.each([
+        { lost: "every destination", linked: [] as string[], selected: ["gone"] },
+        { lost: "one of several destinations", linked: ["t1"], selected: ["t1", "gone"] },
+      ])("fails before sending when $lost was disconnected", async ({ linked, selected }) => {
+        const accounts = linked.map((id) => ({ id, platform: "x" }));
+        mockFindMany({
+          due: [duePost({ id: "team", accounts, accountOverrides: overrides(...selected), workspaceReview })],
+        });
+
+        const result = await dispatchDueScheduledPosts();
+
+        expect(result.failedPosts).toBe(1);
+        expectFailedUnsent("team");
+      });
+
+      it("does not count a disconnected destination that already published as unsent", async () => {
+        mockFindMany({
+          due: [
+            duePost({
+              id: "team",
+              accounts: [{ id: "t2", platform: "x" }],
+              accountOverrides: overrides("t1", "t2"),
+              accountResults: toAccountResultsMap(successFor(["t1"])),
+              workspaceReview,
+            }),
+          ],
+        });
+        postToAccountsMock.mockResolvedValue(successFor(["t2"]));
+
+        const result = await dispatchDueScheduledPosts();
+
+        expect(postToAccountsMock.mock.calls[0][3]).toEqual(["t2"]);
+        expect(result.publishedPosts).toBe(1);
+      });
+
+      it("reports a disconnected destination even when the only linked account is paused", async () => {
+        mockFindMany({
+          due: [
+            duePost({
+              id: "team",
+              accounts: [{ id: "tk", platform: "tiktok" }],
+              accountOverrides: overrides("tk", "gone"),
+              workspaceReview,
+            }),
+          ],
+        });
+        jest
+          .mocked(prisma.tikTokUploadPause.findMany)
+          .mockResolvedValueOnce([
+            { accountId: "tk", code: "spam_risk_too_many_pending_share", resumeAt: null },
+          ] as never);
+
+        const result = await dispatchDueScheduledPosts();
+
+        expect(result.failedPosts).toBe(1);
+        expectFailedUnsent("team");
+      });
+
+      it.each([
+        { kind: "Personal posts", team: false },
+        { kind: "legacy team rows without destination keys", team: true },
+      ])("keeps existing handling for $kind", async ({ team }) => {
+        mockFindMany({
+          due: [
+            duePost({
+              id: "existing",
+              accounts: [{ id: "a1", platform: "x" }],
+              accountOverrides: team ? null : overrides("a1", "gone"),
+              workspaceReview: team ? workspaceReview : null,
+            }),
+          ],
+        });
+        postToAccountsMock.mockResolvedValue(successFor(["a1"]));
+
+        const result = await dispatchDueScheduledPosts();
+
+        expect(postToAccountsMock.mock.calls[0][3]).toEqual(["a1"]);
+        expect(result.publishedPosts).toBe(1);
+      });
+
+      it("records a destination that vanished after preflight as unsent", async () => {
+        mockFindMany({
+          due: [
+            duePost({
+              id: "team",
+              accounts: [
+                { id: "t1", platform: "x" },
+                { id: "t2", platform: "x" },
+              ],
+              accountOverrides: overrides("t1", "t2"),
+              workspaceReview,
+            }),
+          ],
+        });
+        postToAccountsMock.mockResolvedValue(successFor(["t1"]));
+
+        const result = await dispatchDueScheduledPosts();
+
+        expect(result.failedPosts).toBe(1);
+        const failedUpdate = prismaMock.post.update.mock.calls.find(([args]) => args.data.status === "failed");
+        expect(failedUpdate?.[0].data).toMatchObject({
+          status: "failed",
+          errorMessage: "One or more accounts for this scheduled post no longer exist.",
+          accountResults: {
+            t1: expect.objectContaining({ success: true }),
+            t2: expect.objectContaining({ success: false, error: "ACCOUNT_NOT_FOUND" }),
+          },
+        });
+      });
+    });
   });
 
   it("records an expired-trial billing stop as blocked instead of an operational failure", async () => {

@@ -17,6 +17,8 @@ import { registerWorkspaceTools } from "@/lib/mcp/tools/workspaces";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
+import { postToAccounts } from "@/lib/posting";
+import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { prisma } from "@/lib/prisma";
 import { sendNotificationEmail } from "@/lib/resend/notification-email";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
@@ -41,6 +43,24 @@ jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
 }));
 
 jest.mock("@/lib/resend/notification-email", () => ({ sendNotificationEmail: jest.fn() }));
+
+jest.mock("@/lib/posting", () => ({
+  ...jest.requireActual("@/lib/posting"),
+  postToAccounts: jest.fn(),
+}));
+jest.mock("@/lib/oauth/credential-health", () => ({
+  ...jest.requireActual("@/lib/oauth/credential-health"),
+  refreshExpiringConnectedAccounts: async () => ({ checked: 0, refreshed: 0, failed: 0, skipped: 0 }),
+}));
+jest.mock("@/lib/notifications/billing-notifications", () => ({
+  ...jest.requireActual("@/lib/notifications/billing-notifications"),
+  dispatchBillingNotifications: jest.fn(),
+}));
+jest.mock("@/lib/notifications/disconnect-notifications", () => ({
+  ...jest.requireActual("@/lib/notifications/disconnect-notifications"),
+  dispatchDisconnectNotifications: jest.fn(),
+}));
+jest.mock("@/lib/webhooks", () => ({ dispatchPostWebhooks: jest.fn() }));
 
 jest.mock("@simple-post/sdk", () => ({
   ...jest.requireActual("@simple-post/sdk"),
@@ -270,6 +290,52 @@ it("queues only an approved connected snapshot once, leaving personal editing an
   expect(await repo.getPostsBetween(new Date("2035-01-01"), new Date("2035-01-02"))).toHaveLength(1);
   await expect(repo.getPostById(deliveries[0].id)).resolves.toBeNull();
 });
+
+it.each([true, false])(
+  "dispatches an approved workspace delivery only when its account is connected: %s",
+  async (connected) => {
+    const { id: postId } = await setup(true);
+    const account = await prisma.connectedAccount.findFirstOrThrow({ where: { workspaceId: wid } });
+    await send(editor, { action: "submit", postId, revision: 1 });
+    const { currentReviewId: reviewId } = await prisma.teamPost.findUniqueOrThrow({ where: { id: postId } });
+    await send(viewer, { action: "decide", postId, reviewId, outcome: "approved", body: "" });
+    await release(admin, wid, postId, reviewId!);
+    const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: reviewId! } });
+    await prisma.post.update({ where: { id: delivery.id }, data: { scheduledFor: new Date(0) } });
+    if (!connected) await prisma.connectedAccount.delete({ where: { id: account.id } });
+    jest.mocked(postToAccounts).mockImplementation(async (_userId, _message, _media, accountIds) =>
+      accountIds.map((accountId) => ({
+        accountId,
+        platform: "linkedin",
+        success: true,
+        postId: "published-workspace-post",
+      })),
+    );
+
+    const result = await dispatchDueScheduledPosts();
+    const saved = await prisma.post.findUniqueOrThrow({ where: { id: delivery.id } });
+
+    if (connected) {
+      expect(result.postResults).toContainEqual({ postId: delivery.id, success: true, status: "published" });
+      expect(saved).toMatchObject({
+        status: "published",
+        accountResults: { [account.id]: { success: true, postId: "published-workspace-post" } },
+      });
+    } else {
+      const errorMessage = "One or more accounts for this scheduled post no longer exist.";
+      expect(result.postResults).toContainEqual({
+        postId: delivery.id,
+        success: false,
+        status: "failed",
+        errorMessage,
+      });
+      expect(saved).toMatchObject({ status: "failed", publishedAt: null, accountResults: null, errorMessage });
+      const workspace = await readWorkspace(viewer, wid, { postId, page: 1, limit: 1 });
+      expect(workspace.posts[0].reviews[0].deliveries[0]).toMatchObject({ id: delivery.id, errorMessage });
+      expect(workspace.posts[0].reviews[0].deliveries[0]).not.toHaveProperty("errorDetails");
+    }
+  },
+);
 
 it("serializes a decision racing a content edit and retains the exact submitted media", async () => {
   const { id: postId } = await setup(true);

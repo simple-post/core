@@ -22,7 +22,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { WorkspaceColor } from "@/lib/workspaces/colors";
-import { roles } from "@/lib/workspaces/contracts";
+import { roles } from "@/lib/workspaces/roles";
 
 import { WorkspaceGeneralFields, workspaceLogoInput } from "./appearance";
 import { WorkflowSettings } from "./workflow-settings";

@@ -5,10 +5,14 @@ import {
 } from "@/lib/post-analytics/permissions";
 
 describe("analytics permissions", () => {
-  const original = process.env.OAUTH_ANALYTICS_SCOPES;
+  const originalEnv = process.env;
+
+  beforeEach(() => {
+    process.env = { ...originalEnv, NEXT_PUBLIC_APP_URL: "https://dev.simplepost.social" };
+  });
+
   afterEach(() => {
-    if (original === undefined) delete process.env.OAUTH_ANALYTICS_SCOPES;
-    else process.env.OAUTH_ANALYTICS_SCOPES = original;
+    process.env = originalEnv;
   });
 
   it("requests analytics scopes only for enabled platforms", () => {
@@ -25,6 +29,24 @@ describe("analytics permissions", () => {
     process.env.OAUTH_ANALYTICS_SCOPES = "all";
     expect(withAnalyticsScopes("linkedin", "openid profile")).toBe("openid profile");
     expect(withAnalyticsScopes("x", "tweet.read")).toBe("tweet.read");
+  });
+
+  it("suppresses TikTok analytics reconnect prompts on hosted production until explicitly enabled", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://app.simplepost.social/";
+    delete process.env.OAUTH_ANALYTICS_SCOPES;
+    const tiktok = { platform: "tiktok", scope: "user.info.basic,video.upload,video.publish,user.info.profile" };
+
+    expect(withAnalyticsScopes("tiktok", tiktok.scope)).toBe(tiktok.scope);
+    expect(withAnalyticsScopes("threads", "threads_basic,threads_content_publish")).toContain(
+      "threads_manage_insights",
+    );
+    expect(analyticsAccountReadiness(tiktok)).toMatchObject({ ready: false, reconnectRecommended: false });
+    expect(accountAnalyticsReadiness(tiktok)).toMatchObject({ ready: false, reconnectRecommended: false });
+
+    process.env.OAUTH_ANALYTICS_SCOPES = "facebook,instagram,threads,tiktok,youtube";
+    expect(withAnalyticsScopes("tiktok", tiktok.scope)).toBe(tiktok.scope + ",video.list,user.info.stats");
+    expect(analyticsAccountReadiness(tiktok).reconnectRecommended).toBe(true);
+    expect(accountAnalyticsReadiness(tiktok).reconnectRecommended).toBe(true);
   });
 
   it("reports missing required scopes with a reconnect hint when the installation requests them", () => {

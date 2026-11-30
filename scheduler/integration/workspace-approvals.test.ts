@@ -8,6 +8,7 @@ import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { uploadFromBuffer, deleteFromStorage, generateFileKey, PlatformSchema } from "@simple-post/sdk";
 import sharp from "sharp";
 
+import { deliveryStatus, workspacePostStatus } from "@/components/workspaces/types";
 import { PostsModel } from "@/lib/db";
 import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
 import { registerTools } from "@/lib/mcp/server";
@@ -610,8 +611,15 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: reviewId } });
   await send(admin, { action: "cancelDelivery", postId: first.id, deliveryId: delivery.id });
   const canceled = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
-  expect(canceled.days[0].entries).toMatchObject([{ postId: first.id, status: "canceled" }]);
-  expect(canceled.summary).toMatchObject({ scheduledCount: 0, failedCount: 0, canceledCount: 1 });
+  expect(canceled.days[0].entries).toEqual([]);
+  expect(canceled.summary).toMatchObject({ scheduledCount: 0, failedCount: 0, canceledCount: 0 });
+  const direct = await readWorkspace(admin, firstWorkspace, { postId: first.id, page: 1, limit: 1 });
+  expect(direct.posts).toMatchObject([{ id: first.id, currentReviewId: reviewId }]);
+  // The web client sees the same serialized workspace when loading the direct URL.
+  const browserWorkspace = JSON.parse(JSON.stringify(direct)) as Parameters<typeof workspacePostStatus>[0];
+  const item = browserWorkspace.posts[0];
+  expect(deliveryStatus(item)).toBe("canceled");
+  expect(workspacePostStatus(browserWorkspace, item, item).label).toBe("Canceled");
   await expect(send(admin, { action: "release", postId: first.id, reviewId })).rejects.toThrow(
     "This delivery was canceled",
   );

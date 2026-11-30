@@ -8,7 +8,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { rememberRequestUser } from "@/lib/logger/request-context";
 import { hasMcpScope, isRetiredMcpScope } from "@/lib/mcp/config";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
-import { allowsMcpRestRequest, socialInboxRestScope, workspaceRestScope } from "@/lib/mcp/rest-scopes";
+import { allowsMcpRestRequest, hasWorkspaceRestTarget, socialInboxRestScope } from "@/lib/mcp/rest-scopes";
 import { prisma } from "@/lib/prisma";
 import { hashApiKey, isApiKey } from "@/lib/security/api-keys";
 import { ForbiddenError, UnauthorizedError } from "@/lib/utils/errors";
@@ -74,9 +74,11 @@ async function authenticateMcpBearerToken(req: NextRequest) {
   if (!session) return null;
   const { scope } = session.session;
   const legacyWorkspaceGrant = scope.split(/\s+/).some((permission) => isRetiredMcpScope(permission));
-  const workspaceScope = workspaceRestScope(req);
   if (
-    (session.session.enforceRestScopes || legacyWorkspaceGrant || workspaceScope || socialInboxRestScope(req)) &&
+    (session.session.enforceRestScopes ||
+      legacyWorkspaceGrant ||
+      hasWorkspaceRestTarget(req) ||
+      socialInboxRestScope(req)) &&
     !(await allowsMcpRestRequest(req, scope))
   ) {
     // A valid restricted bearer must never fall through to a broader browser session.

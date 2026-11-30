@@ -9,7 +9,7 @@ export const WIDGET_ASSETS = {
     stylesheet: "post-editor-IB36VRD4.css",
   },
   schedule: {
-    script: "schedule-QG5B5I4H.js",
+    script: "schedule-D34HCQSM.js",
     stylesheet: "schedule-PWDKAQIX.css",
   },
   "post-preview": {

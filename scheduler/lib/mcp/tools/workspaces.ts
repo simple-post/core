@@ -77,8 +77,7 @@ export function registerWorkspaceTools(
   onError: (error: unknown) => CallToolResult,
 ) {
   const actor = context.workspaceActor;
-  if (!context.teamWorkspacesEnabled || !actor || !hasMcpScope(context.scope, "posts:read")) return;
-  const canWrite = hasMcpScope(context.scope, "posts:write");
+  if (!context.teamWorkspacesEnabled || !actor) return;
 
   function tool<S extends z.ZodType>(
     name: string,
@@ -89,7 +88,8 @@ export function registerWorkspaceTools(
     handle: (input: StandardSchemaWithJSON.InferOutput<S>) => Promise<CallToolResult>,
   ) {
     const personalBillingApplies = name === "disconnect_workspace_account";
-    if (access.write && (!canWrite || (personalBillingApplies && context.readOnly))) return;
+    const scope = access.write ? "posts:write" : "posts:read";
+    if (!hasMcpScope(context.scope, scope) || (personalBillingApplies && context.readOnly)) return;
     registerMeasuredTool(
       // Workspace membership and roles gate collaboration. Release still checks the owner's publishing plan.
       { ...context, readOnly: personalBillingApplies && context.readOnly },
@@ -106,7 +106,7 @@ export function registerWorkspaceTools(
           openWorldHint: access.external ?? false,
         },
         _meta: {
-          securitySchemes: [{ type: "oauth2", scopes: access.write ? ["posts:read", "posts:write"] : ["posts:read"] }],
+          securitySchemes: [{ type: "oauth2", scopes: [scope] }],
           ...(["get_team_workspace", "get_workspace_connections", "update_workspace_post"].includes(name) && {
             ui: { visibility: ["model", "app"] },
           }),

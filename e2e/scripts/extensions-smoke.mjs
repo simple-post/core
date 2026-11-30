@@ -126,12 +126,13 @@ const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:
 if(query.has('team-calendar')){
  launch.schedule.workspaceChoices=[{id:null,name:'Personal Workspace',color:'none'},teamChoice];
  launch.schedule.workspace=launch.schedule.workspaceChoices[0];
- launch.schedule.workspacePermissions={canReadAccounts:true,canEdit:false,canApprove:false,canSchedule:false};
+ launch.schedule.canReadAccounts=true;
 }
 function teamCalendar(args){
  const date=args.date||launch.schedule.anchorDate;
  const items=team.posts.filter(p=>p.plannedAt.slice(0,10)===date);
- return {...launch.schedule,timeZone:args.timeZone,view:args.view,anchorDate:date,previousAnchorDate:'2099-09-28',nextAnchorDate:'2099-09-30',todayAnchorDate:'2099-09-29',periodLabel:'Launch Studio calendar',workspace:teamChoice,workspacePermissions:{canReadAccounts:true,canEdit:true,canApprove:true,canSchedule:true},
+ const {canReadAccounts,...calendar}=launch.schedule;
+ return {...calendar,timeZone:args.timeZone,view:args.view,anchorDate:date,previousAnchorDate:'2099-09-28',nextAnchorDate:'2099-09-30',todayAnchorDate:'2099-09-29',periodLabel:'Launch Studio calendar',workspace:teamChoice,workspacePermissions:{canReadAccounts:true,canEdit:true,canApprove:true,canSchedule:true},
    summary:{openSlotCount:0,plannedCount:items.filter(p=>!p.deliveredAt).length,scheduledCount:items.filter(p=>p.deliveredAt).length,publishedCount:0,failedCount:0,pastCount:0},
    days:[{date,weekday:'Tuesday',weekdayShort:'Tue',dayNumber:Number(date.slice(-2)),inPeriod:true,isToday:true,entries:items.map(p=>({id:'post:'+p.id,kind:'post',at:p.plannedAt,localTime:'5:00 PM',isPast:false,postId:p.id,message:p.title,status:p.deliveredAt?'scheduled':'draft',platforms:['linkedin'],errorMessage:null,workflowState:team.states.find(item=>item.id===p.stateId).name}))}]};
 }

@@ -5,6 +5,8 @@ import { uploadFromBuffer, deleteFromStorage, generateFileKey } from "@simple-po
 import sharp from "sharp";
 
 import { PostsModel } from "@/lib/db";
+import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
+import { registerTools } from "@/lib/mcp/server";
 import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/analytics";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { registerWorkspaceTools } from "@/lib/mcp/tools/workspaces";
@@ -13,6 +15,7 @@ import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
 import { prisma } from "@/lib/prisma";
 import { sendNotificationEmail } from "@/lib/resend/notification-email";
+import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { collectUnusedStorage } from "@/lib/utils/storage-lifecycle";
 import { acceptInvite, createWorkspace, readWorkspace } from "@/lib/workspaces/access";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -24,6 +27,7 @@ import { runCommand } from "@/lib/workspaces/posts";
 import { cancelDelivery, release } from "@/lib/workspaces/release";
 
 jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
+  registerAppResource: jest.fn(),
   registerAppTool: (
     server: { registerTool: (...args: unknown[]) => unknown },
     name: string,
@@ -510,6 +514,17 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   expect(team.days[0].entries).toMatchObject([{ postId: first.id, status: "draft", workflowState: "Draft" }]);
   expect(team.summary).toMatchObject({ scheduledCount: 0, plannedCount: 1, openSlotCount: 0 });
   expect(team.workspacePermissions?.canSchedule).toBe(true);
+  const readOnlyCalendar = await getSchedule(
+    admin.id,
+    { ...input, workspaceId: firstWorkspace },
+    { ...access, scope: "posts:read" },
+  );
+  expect(readOnlyCalendar.workspacePermissions).toEqual({
+    canReadAccounts: true,
+    canEdit: false,
+    canApprove: false,
+    canSchedule: false,
+  });
   await send(editor, { action: "submit", postId: first.id, revision: first.revision });
   const reviewId = (await prisma.teamPost.findUniqueOrThrow({ where: { id: first.id } })).currentReviewId;
   await send(viewer, { action: "decide", postId: first.id, reviewId, outcome: "approved", body: "" });
@@ -528,6 +543,8 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
 
   const personal = await getSchedule(admin.id, input, access);
   expect(personal.workspace?.id).toBeNull();
+  expect(personal.canReadAccounts).toBe(false);
+  expect(personal).not.toHaveProperty("workspacePermissions");
   expect(personal.days[0].entries.filter((entry) => entry.kind === "post")).toEqual([]);
   await expect(getSchedule(admin.id, { ...input, workspaceId: firstWorkspace })).rejects.toMatchObject({
     statusCode: 404,
@@ -537,10 +554,56 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   });
 });
 
+it.each([false, true])("schedules a Personal post through MCP with team workspaces enabled: %s", async (enabled) => {
+  if (enabled) await createWorkspace(admin, newTeam);
+  const account = await prisma.connectedAccount.create({
+    data: encryptConnectedAccountSecrets({
+      userId: admin.id,
+      platform: "linkedin",
+      platformAccountId: "personal-profile",
+      accessToken: "fixture",
+    }),
+  });
+  const server = new McpServer({ name: "personal-scheduling", version: "1" });
+  registerTools(server, {
+    userId: admin.id,
+    scope: DEFAULT_MCP_SCOPE,
+    teamWorkspacesEnabled: enabled,
+    workspaceActor: admin,
+  });
+  const client = new Client({ name: "chatgpt-fixture", version: "1" });
+  const [local, remote] = InMemoryTransport.createLinkedPair();
+  await server.connect(remote);
+  await client.connect(local);
+  const day = { view: "day", date: "2035-01-01", timeZone: "UTC" };
+  try {
+    for (const name of ["get_schedule", "show_schedule"]) {
+      const before = await client.callTool({ name, arguments: day });
+      expect(before).toMatchObject({ structuredContent: { canReadAccounts: true, summary: { scheduledCount: 0 } } });
+      expect(before.structuredContent).not.toHaveProperty("workspacePermissions");
+    }
+    const scheduled = await client.callTool({
+      name: "create_post",
+      arguments: {
+        accountIds: [account.id],
+        message: "Personal LinkedIn post",
+        postingMode: "schedule",
+        scheduledFor: fields.plannedAt,
+        idempotencyKey: "personal-after-calendar",
+      },
+    });
+    expect(scheduled).toMatchObject({ structuredContent: { post: { status: "scheduled" } } });
+    const calendar = await client.callTool({ name: "get_schedule", arguments: day });
+    expect(calendar).toMatchObject({ structuredContent: { summary: { scheduledCount: 1 } } });
+  } finally {
+    await Promise.all([client.close(), server.close()]);
+  }
+});
+
 it("runs the workspace tool's real draft, approval and release handlers under three roles", async () => {
   await setup(true);
   const account = await prisma.connectedAccount.findFirstOrThrow({ where: { workspaceId: wid } });
-  async function connect(actor: Actor, readOnly: boolean) {
+  async function connect(actor: Actor, readOnly: boolean, scope: string) {
     const server = new McpServer({ name: "team-test", version: "1" });
     registerWorkspaceTools(
       server,
@@ -548,7 +611,7 @@ it("runs the workspace tool's real draft, approval and release handlers under th
         userId: actor.id,
         workspaceActor: actor,
         teamWorkspacesEnabled: true,
-        scope: "posts:read posts:write",
+        scope,
         readOnly,
       },
       (error) => ({ isError: true, content: [{ type: "text", text: String(error) }] }),
@@ -559,7 +622,11 @@ it("runs the workspace tool's real draft, approval and release handlers under th
     await client.connect(local);
     return { client, server };
   }
-  const clients = await Promise.all([connect(editor, true), connect(viewer, true), connect(admin, false)]);
+  const clients = await Promise.all([
+    connect(editor, true, "posts:write"),
+    connect(viewer, true, "posts:read posts:write"),
+    connect(admin, false, "posts:read posts:write"),
+  ]);
   const [editorClient, reviewerClient, ownerClient] = clients.map(({ client }) => client);
   const update = (client: Client, command: Record<string, unknown>) =>
     client.callTool({ name: "update_workspace_post", arguments: { workspaceId: wid, command } });

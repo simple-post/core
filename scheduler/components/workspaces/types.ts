@@ -116,7 +116,8 @@ export function deliveryStatus(post: Item) {
   if (!post.deliveredAt) return "draft";
   if (post.variants.every((v) => !v.accountId)) return "published";
   const statuses = post.reviews.find((r) => r.id === post.currentReviewId)?.deliveries.map((d) => d.status) ?? [];
-  if (statuses.length === 0 || statuses.some((s) => s === "failed" || s === "partial")) return "failed";
+  if (statuses.length === 0) return "canceled";
+  if (statuses.some((s) => s === "failed" || s === "partial")) return "failed";
   return statuses.every((s) => s === "published") ? "published" : "scheduled";
 }
 
@@ -124,6 +125,7 @@ const deliveryLabels = (copy: SourceCopy) => ({
   draft: copy("Draft"),
   scheduled: copy("Scheduled"),
   published: copy("Published"),
+  canceled: copy("Canceled"),
   failed: copy("Delivery needs attention"),
 });
 
@@ -141,10 +143,9 @@ export function workspacePostStatus(
   const stage = state?.kind === "approved" ? copy("Approved") : (state?.name ?? copy("Draft"));
   const delivery = deliveryStatus(post);
   let label = review?.outcome === "changes" ? copy("Changes requested") : stage;
-  if (post.deliveredAt) {
-    if (post.variants.every((variant) => !variant.accountId)) label = copy("Published outside SimplePost");
-    else
-      label = delivery === "failed" && !review?.deliveries.length ? copy("Canceled") : deliveryLabels(copy)[delivery];
-  }
+  if (post.deliveredAt)
+    label = post.variants.every((variant) => !variant.accountId)
+      ? copy("Published outside SimplePost")
+      : deliveryLabels(copy)[delivery];
   return { label, missingPlatforms, timePassed: Date.parse(snapshot.plannedAt) <= Date.now() };
 }

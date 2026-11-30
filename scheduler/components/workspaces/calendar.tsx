@@ -23,6 +23,8 @@ export function PlannerCalendar({
   for (const post of workspace.posts) {
     const time = new Date(post.plannedAt);
     if (time < range.fetchStart || time >= range.fetchEnd) continue;
+    const status = deliveryStatus(post);
+    if (status === "canceled") continue;
     const state = workspace.states.find((s) => s.id === post.stateId);
     const key = dayKey(time);
     const day = entries.get(key) ?? [];
@@ -34,7 +36,7 @@ export function PlannerCalendar({
         {
           id: post.id,
           message: post.title,
-          status: deliveryStatus(post),
+          status,
           platforms: post.variants.map((v) => v.platform),
           details: state && (
             <span className="block truncate text-[10px] text-muted-foreground">

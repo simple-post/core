@@ -607,7 +607,6 @@ function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, openin
         `${mcpText("drafts")} ${number.format(summary.plannedCount ?? 0)}`,
         `${mcpText("postPublished")} ${number.format(summary.publishedCount)}`,
         `${mcpText("postFailed")} ${number.format(summary.failedCount)}`,
-        `${mcpText("postCanceled")} ${number.format(summary.canceledCount ?? 0)}`,
       ].join(" · "),
       ...list,
     ].join("\n");

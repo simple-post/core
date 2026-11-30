@@ -230,7 +230,7 @@
     "app/api/auth/[...all]/openapi.ts:38"
   ],
   "Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone.": [
-    "lib/mcp/server.ts:1297"
+    "lib/mcp/server.ts:1296"
   ],
   "Changes only the retry time on the original post. Preserves successful destinations and durable publishing progress. Uncertain outcomes require reconciliation. Inbox mode schedules delivery to TikTok, where the user still finishes publishing; acceptance is not guaranteed.": [
     "app/api/v1/posts/[id]/retry/openapi.ts:19"
@@ -276,7 +276,7 @@
   "Connected social account management.": ["lib/openapi/document.ts:30"],
   "Connected TikTok account ID returned by list_accounts.": ["lib/mcp/tools/tiktok.ts:6"],
   "Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode \"now\" publishes immediately, \"schedule\" requires a future timezone-aware scheduledFor, and \"draft\" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. If Threads' native Paid Partnership label is required, use the signed-in Threads browser composer for publishing or scheduling that target. Keep any copy in SimplePost as a draft.": [
-    "lib/mcp/server.ts:983"
+    "lib/mcp/server.ts:982"
   ],
   "Content-Type must be multipart/form-data": ["app/api/v1/upload/route.ts:85"],
   "Could not find the chat. Make sure the bot is added as an admin to the channel/group, or use the numeric chat ID (you can get it from @userinfobot).": [
@@ -384,7 +384,7 @@
   ],
   "Fetch a connected account avatar": ["app/api/v1/accounts/[id]/avatar/openapi.ts:19"],
   "Fetch the latest available analytics for a period, specific posts, or selected platforms. Returns refresh counts. In a team workspace only the workspace owner can refresh.": [
-    "lib/mcp/server.ts:1147"
+    "lib/mcp/server.ts:1146"
   ],
   "Fetches current owner-authorized data from YouTube using the connected account, including upload file details and processing status when available. Does not return tokens or infer metadata from saved posting options.": [
     "app/api/v1/accounts/[id]/youtube/videos/[videoId]/openapi.ts:20"
@@ -434,7 +434,7 @@
   "Generated API reference metadata.": ["lib/openapi/document.ts:25"],
   "Generated OpenAPI 3.1 document.": ["lib/openapi/schemas.ts:755"],
   "Get a connected TikTok creator's current identity, allowed privacy levels, interaction settings and posting limits when inspecting settings or troubleshooting publishing. MCP posts default to public; pass accountOptions[accountId].privacyLevel to create_post to override that audience. Does not publish content.": [
-    "lib/mcp/server.ts:783"
+    "lib/mcp/server.ts:782"
   ],
   "Get a post": ["app/api/v1/posts/[id]/openapi.ts:24"],
   "Get a SimplePost analytics summary": ["lib/mcp/tool-annotations.ts:79"],
@@ -479,7 +479,7 @@
   "Image fitting is not enabled for this account.": ["lib/features.ts:57"],
   "Image fitting requires an image.": ["../sdk/src/utils/image-fitting.ts:83"],
   "Import an image or video into SimplePost storage from either an external URL or a registered file parameter supplied by the current chat client. Pass exactly one of url or file. Never construct, copy, or reuse a file reference. A file call can fail either with MEDIA_FILE_REFERENCE_UNAVAILABLE from SimplePost or with UNREGISTERED_FILE_REFERENCE raised by the chat client itself; both mean the same thing. On either one, if the same media has a public URL, retry once with url and omit file; otherwise ask the user to reattach it and do not retry the same reference. Returns a public media URL and metadata for posting tools.": [
-    "lib/mcp/server.ts:809",
+    "lib/mcp/server.ts:808",
     "lib/mcp/tools/media.ts:36"
   ],
   "Include the inline workspace logo image.": ["lib/mcp/tools/workspaces.ts:45"],
@@ -630,7 +630,7 @@
   "Multipart form fields are not accepted": ["app/api/v1/upload/route.ts:163"],
   "Multipart request contains too many parts": ["app/api/v1/upload/route.ts:166"],
   "no access token is stored": ["lib/oauth/credential-health.ts:218"],
-  "No action is needed for this scheduled attempt.": ["lib/mcp/server.ts:709"],
+  "No action is needed for this scheduled attempt.": ["lib/mcp/server.ts:708"],
   "No file provided": ["app/api/v1/upload/route.ts:172", "app/api/v1/upload/route.ts:88"],
   "no refresh token is stored": [
     "lib/oauth/credential-health.ts:203",
@@ -649,7 +649,7 @@
   "OAuth client authentication failed": ["app/api/oauth/revoke/route.ts:45"],
   "OAuth endpoints for MCP clients.": ["lib/openapi/document.ts:29"],
   "Offer to reschedule this original post for tomorrow or a chosen time; get approval for exact times and timezone.": [
-    "lib/mcp/server.ts:709"
+    "lib/mcp/server.ts:708"
   ],
   "One or more accounts do not belong to this post": ["app/api/v1/posts/[id]/repost/route.ts:59"],
   "One or more accounts were not found": [
@@ -943,7 +943,7 @@
   "Retry a failed post using its existing ID to resume durable progress. Successful segments are reused; uncertain outcomes require explicit reconciliation. A retry cannot add accounts.": [
     "app/api/v1/posts/[id]/openapi.ts:38"
   ],
-  "Retry scheduled for {{date}}. Placements that already published will be skipped.": ["lib/mcp/server.ts:1316"],
+  "Retry scheduled for {{date}}. Placements that already published will be skipped.": ["lib/mcp/server.ts:1315"],
   "Retry scheduled. TikTok may still require action in its app; acceptance is not guaranteed.": [
     "app/api/v1/posts/[id]/retry/route.ts:22"
   ],
@@ -974,7 +974,7 @@
   ],
   "Schedule another attempt for a recoverable TikTok failure": ["app/api/v1/posts/[id]/retry/openapi.ts:17"],
   "Schedule the quote after the post it quotes is due to be published.": ["lib/quote/source.ts:63"],
-  "Scheduled post failed validation: {{value1}}": ["lib/posting/scheduled-dispatcher.ts:468"],
+  "Scheduled post failed validation: {{value1}}": ["lib/posting/scheduled-dispatcher.ts:490"],
   "Scheduled time must be in the future. Please choose a later date and time.": [
     "lib/posting/update-post.ts:65",
     "lib/validations/scheduled-time.ts:3"
@@ -1410,49 +1410,49 @@
     "../sdk/src/validation/story-placement.ts:44"
   ],
   "Use this for a text and structured-data preflight before creating a post. It resolves accounts, media, thread, quote source, timing, and validation without saving a post or rendering UI. Optional imageFit uploads fitted image previews and requires posts:write scope. scheduledFor must be a timezone-aware ISO 8601 datetime.": [
-    "lib/mcp/server.ts:903"
+    "lib/mcp/server.ts:902"
   ],
   "Use this for a text and structured-data preflight before creating a post. It resolves accounts, media, thread, quote source, timing, and validation without saving a post or rendering UI. scheduledFor must be a timezone-aware ISO 8601 datetime.": [
-    "lib/mcp/server.ts:903"
+    "lib/mcp/server.ts:902"
   ],
   "Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter. It cannot read comment text or social inbox messages.": [
-    "lib/mcp/server.ts:1060"
+    "lib/mcp/server.ts:1059"
   ],
   "Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter. Posted posts include cached engagement totals; use get_post_analytics, get_analytics_summary or list_post_analytics for detailed, fresh analytics. It cannot read comment text or social inbox messages.": [
-    "lib/mcp/server.ts:1060"
+    "lib/mcp/server.ts:1059"
   ],
   "Use this to list the authenticated user's connected social accounts and obtain the exact accountId values required by posting tools. Also use this when the user asks how to connect a social account. To add a destination, show the requested platform’s connectionLinks URL unchanged, even if accounts already exist. Ask which platform only if unclear; fall back to connectAccountsUrl if platform links are unavailable. After the user returns, call this tool again to verify the connection. It only reads SimplePost data; connecting, disconnecting, or reauthorizing accounts is handled in the SimplePost web app.": [
-    "lib/mcp/server.ts:745"
+    "lib/mcp/server.ts:744"
   ],
   "Use this to rank or list SimplePost posts by performance for a period: \"my top 5 posts this month\", \"which posts got the most comments\", \"worst performing posts on Instagram\", \"posts with the best engagement rate\". Sort by views, reach, likes, comments, shares, quotes, saves, clicks, engagements, engagementRate or publishedAt, ascending or descending, with pagination and platform/account filters. Returns post IDs, text, platforms and combined metrics. Use get_post_analytics for a per-platform breakdown of one post.": [
-    "lib/mcp/server.ts:1196"
+    "lib/mcp/server.ts:1195"
   ],
   "Use this when the user asks about their audience size per connected account (followers, following, total posts, total views or likes), or which analytics each platform supports and whether an account needs to be reconnected to unlock analytics. For follower growth over a period use get_analytics_summary.": [
-    "lib/mcp/server.ts:1242"
+    "lib/mcp/server.ts:1241"
   ],
   "Use this when the user asks how specific SimplePost posts performed: views, reach, likes, comments, shares, quotes, saves, clicks, profile visits, follows, watch time and engagement rate, per platform account and combined, plus each platform's native metrics and growth history. Find post IDs with inspect_posts or list_post_analytics first; never invent IDs. Stale numbers are refreshed from the platforms by default. Some platforms need extra permissions: when an account reports missing_permission or reconnectRecommended, tell the user to reconnect that account in the SimplePost web app. Telegram cannot report post analytics.": [
-    "lib/mcp/server.ts:1219"
+    "lib/mcp/server.ts:1218"
   ],
   "Use this when the user asks how their social posts are performing overall or for a period: \"how did my posts do this week\", \"last 24 hours\", \"monthly report\", \"this year vs last year\", \"which platform works best\", \"when should I post\", \"how many followers did I gain\". Returns totals (views, reach, likes, comments, shares, quotes, saves, clicks, engagements, engagement rate), change vs the previous period, per-platform and per-account breakdowns, a timeline, top posts, best publishing weekday/hour and follower growth. Periods: last_24h, last_7d, last_30d, last_90d, last_365d, today, yesterday, this_week, last_week, this_month, last_month, this_quarter, last_quarter, this_year, last_year, all_time, or from/to. mode \"published\" (default) reports lifetime metrics of posts published in the period; mode \"activity\" reports what all posts gained during the period. Filter with platforms or accountIds for a single-platform drill-down. Pass the user's timeZone. Platforms report different metrics; a missing metric means the platform does not report it.": [
-    "lib/mcp/server.ts:1173"
+    "lib/mcp/server.ts:1172"
   ],
   "Use this when the user asks to cancel, delete, or discard a draft or future scheduled SimplePost post by postId. It permanently deletes the SimplePost record and stored media. It cannot remove or undo posts already published to external platforms.": [
-    "lib/mcp/server.ts:1355"
+    "lib/mcp/server.ts:1354"
   ],
   "Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.": [
-    "lib/mcp/server.ts:951"
+    "lib/mcp/server.ts:950"
   ],
   "Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode \"schedule\". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.": [
-    "lib/mcp/server.ts:1266"
+    "lib/mcp/server.ts:1265"
   ],
   "Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally.": [
-    "lib/mcp/server.ts:855"
+    "lib/mcp/server.ts:854"
   ],
   "Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally. Optional imageFit uploads fitted image previews and requires posts:write scope.": [
-    "lib/mcp/server.ts:855"
+    "lib/mcp/server.ts:854"
   ],
   "Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode \"schedule\". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like \"What social posts are scheduled next week?\", not meeting calendars, reminders, or engagement analytics.": [
-    "lib/mcp/server.ts:1113"
+    "lib/mcp/server.ts:1112"
   ],
   "User not found": [
     "app/api/billing/checkout/route.ts:56",

@@ -125,8 +125,15 @@ export function TeamScreen({
     const statusTab = { draft: "drafts", scheduled: "scheduled", published: "past", failed: "failed" } as const;
     const counts = { drafts: 0, approvals: 0, scheduled: 0, past: 0, failed: 0 };
     const reviewState = w.states.find((s) => s.kind === "review");
-    const postTab = (post: Item) => (post.stateId === reviewState?.id ? "approvals" : statusTab[deliveryStatus(post)]);
-    for (const post of w.posts) counts[postTab(post)]++;
+    const postTab = (post: Item) => {
+      const status = deliveryStatus(post);
+      if (status === "canceled") return null;
+      return post.stateId === reviewState?.id ? "approvals" : statusTab[status];
+    };
+    for (const post of w.posts) {
+      const tab = postTab(post);
+      if (tab) counts[tab]++;
+    }
     const requested = params.get("tab") ?? "drafts";
     const tab = Object.hasOwn(counts, requested) ? requested : "drafts";
     const posts = w.posts.filter((post) => postTab(post) === tab);

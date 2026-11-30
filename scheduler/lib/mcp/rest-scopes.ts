@@ -16,18 +16,18 @@ function analyticsRestScope(req: NextRequest): McpScope | undefined {
     : "posts:write";
 }
 
-/** Keep scope enforcement on workspace-aware routes for legacy REST grants. */
-export function hasWorkspaceRestTarget(req: NextRequest): boolean {
-  if (!req.nextUrl.searchParams.get("workspace")) return false;
+/** Apply the same scopes to personal and team destinations, including for older grants. */
+export function enforcesMcpRestScopes(req: NextRequest): boolean {
   const path = req.nextUrl.pathname;
   return (
     path.startsWith("/api/connect/") ||
     /^\/api\/v1\/accounts(?:\/|$)/.test(path) ||
-    analyticsRestScope(req) !== undefined
+    analyticsRestScope(req) !== undefined ||
+    socialInboxRestScope(req) !== undefined
   );
 }
 
-export function socialInboxRestScope(req: NextRequest): McpScope | undefined {
+function socialInboxRestScope(req: NextRequest): McpScope | undefined {
   const path = req.nextUrl.pathname;
   if (!path.startsWith("/api/v1/social/")) return undefined;
   return path === "/api/v1/social/inbox" && ["GET", "HEAD"].includes(req.method) ? "posts:read" : "posts:write";

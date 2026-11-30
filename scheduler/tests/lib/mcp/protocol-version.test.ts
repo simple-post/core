@@ -291,6 +291,11 @@ async function callTool(name: string, args: Record<string, unknown>) {
 it.each([
   { grants: personalScopes, entitled: false, expected: [] },
   { grants: "accounts:read posts:read", entitled: true, expected: workspaceReadTools },
+  {
+    grants: "posts:write",
+    entitled: true,
+    expected: workspaces.filter((name) => !workspaceReadTools.includes(name)),
+  },
   { grants: personalScopes, entitled: true, expected: workspaces },
 ])("discovers the permitted workspace tools ($grants, feature=$entitled)", async ({ grants, entitled, expected }) => {
   enableWorkspaceTools(grants, entitled);
@@ -308,9 +313,7 @@ it.each([
     expect(tool.inputSchema).toMatchObject({ type: "object" });
     const readOnly = workspaceReadTools.includes(tool.name);
     expect(tool.annotations.readOnlyHint).toBe(readOnly);
-    expect(tool._meta.securitySchemes).toEqual([
-      { type: "oauth2", scopes: readOnly ? ["posts:read"] : ["posts:read", "posts:write"] },
-    ]);
+    expect(tool._meta.securitySchemes).toEqual([{ type: "oauth2", scopes: [readOnly ? "posts:read" : "posts:write"] }]);
   }
 });
 
@@ -326,6 +329,23 @@ it("keeps personal analytics available and rejects a team ID for users outside t
   expect(team._meta).not.toHaveProperty("mcp/www_authenticate");
   expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
   expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
+});
+
+it("uses the account-read grant for both Personal and team analytics", async () => {
+  enableWorkspaceTools("accounts:read");
+  jest.mocked(prisma.teamMember.findUnique).mockResolvedValue({
+    role: "Viewer",
+    workspace: { creatorId: "owner" },
+  } as never);
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+
+  for (const workspaceId of [undefined, "team-a"]) {
+    expect(await callTool("get_account_analytics", { workspaceId, refresh: "none" })).toMatchObject({
+      structuredContent: { accounts: [] },
+    });
+  }
+  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(1, actor.id, null);
+  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(2, "owner", "team-a");
 });
 
 it("reads only the selected workspace's analytics and inbox, and denies non-members and viewer writes", async () => {

@@ -76,7 +76,7 @@ describe("default pilot OAuth scopes", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env = { ...originalEnv };
+    process.env = { ...originalEnv, NEXT_PUBLIC_APP_URL: "https://dev.simplepost.social" };
     delete process.env.OAUTH_ANALYTICS_SCOPES;
     delete process.env.SOCIAL_INBOX_OAUTH_PLATFORMS;
   });
@@ -108,6 +108,29 @@ describe("default pilot OAuth scopes", () => {
       }
     }
   });
+
+  it.each([false, true])(
+    "requests only regular TikTok scopes on hosted production (reconnect=%s)",
+    async (reconnect) => {
+      process.env.NEXT_PUBLIC_APP_URL = "https://app.simplepost.social";
+      jest.mocked(hasFeature).mockResolvedValue(true);
+      jest.mocked(getUserFeatures).mockResolvedValue(["POST_ANALYTICS", "SOCIAL_INBOX"]);
+      jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "account-1" } as never);
+      const url = new URL("/api/connect/tiktok", process.env.NEXT_PUBLIC_APP_URL);
+      if (reconnect) url.searchParams.set("reconnectAccountId", "account-1");
+
+      const response = await GET(new NextRequest(url), { params: Promise.resolve({ platform: "tiktok" }) });
+
+      expect(response.status).toBe(307);
+      const { searchParams } = new URL(response.headers.get("location")!);
+      expect(searchParams.get("scope")).toBe(getPlatformOAuthConfig("tiktok")?.scope);
+      expect(searchParams.get("client_key")).toBe("client");
+      expect(createOAuthState).toHaveBeenLastCalledWith("user-1", "tiktok", undefined, undefined, undefined, {
+        workspaceId: undefined,
+        reconnectAccountId: reconnect ? "account-1" : undefined,
+      });
+    },
+  );
 
   it("honors explicit empty settings for both sets of scopes", async () => {
     process.env.OAUTH_ANALYTICS_SCOPES = "";

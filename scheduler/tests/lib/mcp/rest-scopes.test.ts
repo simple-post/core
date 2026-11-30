@@ -75,13 +75,16 @@ it("allows scoped inbox reads and reserves refresh, reply, and like for write sc
   }
 });
 
-it("permits cached workspace analytics with read scopes and requires writes for provider refresh", async () => {
-  const teamRead = "posts:read";
-  const endpoint = "/api/v1/analytics/summary?workspace=team-a";
-  expect(await allowsMcpRestRequest(request(endpoint), teamRead)).toBe(true);
-  expect(await allowsMcpRestRequest(request(endpoint + "&refresh=force"), teamRead)).toBe(false);
-  expect(await allowsMcpRestRequest(request(endpoint + "&refresh=force"), teamRead + " posts:write")).toBe(true);
-});
+it.each(["", "&workspace=team-a"])(
+  "uses the same grant for cached and refreshed analytics (%s)",
+  async (workspaceQuery) => {
+    const endpoint = "/api/v1/analytics/summary?period=last_30d" + workspaceQuery;
+    expect(await allowsMcpRestRequest(request(endpoint), "posts:read")).toBe(true);
+    expect(await allowsMcpRestRequest(request(endpoint), "posts:write")).toBe(false);
+    expect(await allowsMcpRestRequest(request(endpoint + "&refresh=force"), "posts:read")).toBe(false);
+    expect(await allowsMcpRestRequest(request(endpoint + "&refresh=force"), "posts:read posts:write")).toBe(true);
+  },
+);
 
 it("keeps account analytics refresh unavailable to read-only clients with a workspace parameter", async () => {
   const endpoint = "/api/v1/analytics/accounts?workspace=team-a&refresh=force";

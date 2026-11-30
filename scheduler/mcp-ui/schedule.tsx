@@ -101,7 +101,9 @@ function ScheduleApp() {
           />
         ) : (
           <>
-            {app && data.workspacePermissions?.canReadAccounts ? <ScheduleAccounts app={app} busy={loading} /> : null}
+            {app && (data.canReadAccounts ?? data.workspacePermissions?.canReadAccounts) ? (
+              <ScheduleAccounts app={app} busy={loading} />
+            ) : null}
             <Calendar data={data} busy={loading} onNavigate={(input) => void navigate(input)} />
           </>
         )}

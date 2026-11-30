@@ -2,6 +2,7 @@ import { generateFileKey, uploadFromBuffer } from "@simple-post/sdk";
 
 import { assertCanCreatePost, lockUserForQuota } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { prisma } from "@/lib/prisma";
@@ -21,12 +22,13 @@ async function approved(tx: Tx, actor: Actor, workspaceId: string, postId: strin
     where: { id: postId, workspaceId },
     include: { state: true, workspace: { select: { creatorId: true } } },
   });
-  if (!post) throw new NotFoundError("Post not found");
+  if (!post) throw new NotFoundError(serverMessage("Post not found"));
   const review = await tx.teamReview.findFirst({ where: { id: reviewId, postId, outcome: "approved" } });
   if (!review || post.currentReviewId !== review.id || post.state.kind !== "approved")
-    throw new ConflictError("Approve the current version before releasing it");
+    throw new ConflictError(serverMessage("Approve the current version before releasing it"));
   const content = snapshotSchema.parse(review.snapshot);
-  if (post.workspace.creatorId !== actor.id) throw new ForbiddenError("Only the workspace owner can schedule posts.");
+  if (post.workspace.creatorId !== actor.id)
+    throw new ForbiddenError(serverMessage("Only the workspace owner can schedule posts."));
   return { post, content };
 }
 
@@ -35,7 +37,7 @@ async function checkAlreadyReleased(tx: Tx, reviewId: string, content: ReturnTyp
     content.variants.some((variant) => variant.accountId) &&
     !(await tx.post.count({ where: { workspaceReviewId: reviewId } }))
   ) {
-    throw new ConflictError("This delivery was canceled. Create a new draft to schedule it again.");
+    throw new ConflictError(serverMessage("This delivery was canceled. Create a new draft to schedule it again."));
   }
 }
 
@@ -117,8 +119,9 @@ export async function cancelDelivery(actor: Actor, workspaceId: string, postId: 
       where: { id: deliveryId, userId: actor.id, workspaceReview: { post: { id: postId, workspaceId } } },
       select: { updatedAt: true, status: true },
     });
-    if (!delivery) throw new NotFoundError("Delivery unavailable");
-    if (delivery.status !== "scheduled") throw new ConflictError("This delivery is no longer scheduled.");
+    if (!delivery) throw new NotFoundError(serverMessage("Delivery unavailable"));
+    if (delivery.status !== "scheduled")
+      throw new ConflictError(serverMessage("This delivery is no longer scheduled."));
     await new PostsModel(actor.id).deletePost(deliveryId, delivery.updatedAt, tx);
   });
 }

@@ -1,4 +1,5 @@
 import { hasFeature } from "@/lib/features";
+import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 
@@ -12,7 +13,7 @@ export async function lockWorkspace(tx: Tx, id: string) {
 }
 export async function membership(tx: Tx, workspaceId: string, userId: string) {
   const member = await tx.teamMember.findUnique({ where: { workspaceId_userId: { workspaceId, userId } } });
-  if (!member) throw new NotFoundError("Workspace not found");
+  if (!member) throw new NotFoundError(serverMessage("Workspace not found"));
   return member;
 }
 export function authorize(member: { role: string; approver: boolean }, permission: "edit" | "admin" | "approve") {
@@ -22,7 +23,7 @@ export function authorize(member: { role: string; approver: boolean }, permissio
       : permission === "admin"
         ? member.role === "Admin"
         : ["Admin", "Editor"].includes(member.role);
-  if (!allowed) throw new ForbiddenError("Your workspace permissions do not allow this action");
+  if (!allowed) throw new ForbiddenError(serverMessage("Your workspace permissions do not allow this action"));
 }
 export async function listWorkspaces(actor: Actor) {
   const [memberships, invites, personal] = await Promise.all([
@@ -85,9 +86,10 @@ export async function acceptInvite(actor: Actor, workspaceId: string, inviteId: 
     const invite = await tx.teamInvite.findFirst({
       where: { id: inviteId, workspaceId, email: actor.email.toLowerCase(), expiresAt: { gt: new Date() } },
     });
-    if (!actor.emailVerified || !invite) throw new NotFoundError("Invitation expired or unavailable for this email");
+    if (!actor.emailVerified || !invite)
+      throw new NotFoundError(serverMessage("Invitation expired or unavailable for this email"));
     if (await tx.teamMember.findUnique({ where: { workspaceId_userId: { workspaceId, userId: actor.id } } }))
-      throw new ConflictError("Already a member");
+      throw new ConflictError(serverMessage("Already a member"));
     await tx.teamMember.create({
       data: { workspaceId, userId: actor.id, role: invite.role, approver: invite.approver },
     });

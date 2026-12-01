@@ -23,7 +23,9 @@ interface AuthorizePageConfig {
   validateParams: (searchParams: URLSearchParams) => boolean;
   authorize: (searchParams: URLSearchParams, accessMode: McpAccessMode) => Promise<Response>;
   allowReadOnly?: boolean;
-  additionalPermissions?: (readOnly: boolean) => string[];
+  destination?: string;
+  canPublish?: boolean;
+  permissions?: (readOnly: boolean) => string[];
   buildCancelUrl: (searchParams: URLSearchParams) => string;
 }
 
@@ -38,6 +40,7 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
   const [accessMode, setAccessMode] = useState<McpAccessMode>("read_write");
   const readOnly = config.allowReadOnly && accessMode === "read_only";
 
+  const permissions = config.permissions?.(Boolean(readOnly));
   const paramsValid = config.validateParams(searchParams);
 
   if (isPending) {
@@ -124,7 +127,9 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
           <span className="section-kicker-dot" />
           <span className="section-kicker-label">{copy("Authorize")}</span>
         </div>
-        <h2 className="text-2xl font-semibold tracking-[-0.025em] text-foreground mb-2">{config.title}</h2>
+        <h2 className="text-2xl font-semibold tracking-[-0.025em] text-foreground mb-2 [overflow-wrap:anywhere]">
+          {config.title}
+        </h2>
         <p className="text-sm text-muted-foreground mb-6">{config.description}</p>
 
         {error && (
@@ -145,7 +150,21 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
             {copy("Signed in as")}
           </p>
           <p className="font-medium text-foreground text-sm">{session.user.name || copy("User")}</p>
-          {session.user.email && <p className="text-xs text-muted-foreground mt-0.5">{session.user.email}</p>}
+          {session.user.email && (
+            <p className="text-xs text-muted-foreground mt-0.5 break-all">
+              <bdi>{session.user.email}</bdi>
+            </p>
+          )}
+          {config.destination && (
+            <div className="mt-3 border-t border-border pt-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                {copy("Return destination")}
+              </p>
+              <bdi dir="ltr" className="text-sm font-medium [overflow-wrap:anywhere]">
+                {config.destination}
+              </bdi>
+            </div>
+          )}
         </div>
 
         {config.allowReadOnly && (
@@ -177,14 +196,15 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
             {copy("This app will be able to")}{" "}
           </p>
           <ul className="space-y-2 text-sm text-muted-foreground">
-            {[
-              copy("View connected social accounts"),
-              readOnly ? copy("Show saved post previews") : copy("Validate draft post text against platform rules"),
-              readOnly
-                ? copy("Inspect post history and upcoming schedules")
-                : copy("Create or schedule posts after you approve the tool call"),
-              ...(config.additionalPermissions?.(Boolean(readOnly)) ?? []),
-            ].map((item) => (
+            {(
+              permissions ?? [
+                copy("View connected social accounts"),
+                readOnly ? copy("Show saved post previews") : copy("Validate draft post text against platform rules"),
+                readOnly
+                  ? copy("Inspect post history and upcoming schedules")
+                  : copy("Create or schedule posts after you approve the tool call"),
+              ]
+            ).map((item) => (
               <li key={item} className="flex items-start gap-2.5">
                 <Check className="h-3.5 w-3.5 text-primary mt-0.5 flex-shrink-0" />
                 <span>{item}</span>
@@ -194,7 +214,8 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
           <p className="text-xs text-muted-foreground pt-1">
             {readOnly
               ? copy("Read-only access cannot validate drafts, upload media, or change posts.")
-              : copy(
+              : config.canPublish !== false &&
+                copy(
                   "Publishing now creates public content on the selected platforms. Review the tool-call details before approving.",
                 )}
             {config.allowReadOnly && !readOnly && <> {copy("Connecting does not approve individual writes.")}</>}
@@ -205,7 +226,7 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
           <Button variant="outline" onClick={handleCancel} disabled={isLoading} className="flex-1">
             {copy("Cancel")}{" "}
           </Button>
-          <Button onClick={handleApprove} disabled={isLoading} className="flex-1">
+          <Button onClick={handleApprove} disabled={isLoading || permissions?.length === 0} className="flex-1">
             {isLoading ? copy("Authorizing…") : copy("Approve")}
           </Button>
         </div>

@@ -14,6 +14,7 @@
           { "/": "/api/auth/callback/google" },
           { "/": "/api/connect/callback/*" },
           { "/": "/import" },
+          { "/": "/partner-connection" },
           { "/": "/workspace-invitation" },
           { "/": "/invite/*" },
           { "/": "/schedule", "?": { "fromPhoto": "?*" } },

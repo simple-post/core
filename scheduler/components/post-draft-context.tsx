@@ -37,6 +37,10 @@ export interface PostDraftState {
   quotePostId: string | null;
 }
 
+type ImportedDraft = Pick<
+  PostDraftState,
+  "message" | "media" | "selectedAccountIds" | "postingMode" | "scheduledDate" | "scheduledTime"
+>;
 interface PostDraftContextValue extends PostDraftState {
   hasDraftContent: boolean;
   /** True once the draft has been loaded from localStorage; writes before that are dropped. */
@@ -63,6 +67,7 @@ interface PostDraftContextValue extends PostDraftState {
   updateThreadSegmentMessage: (index: number, message: string) => void;
   updateThreadSegmentMedia: (index: number, media: MediaFile[]) => void;
   resetDraft: () => void;
+  importDraft: (fields: ImportedDraft) => void;
   saveRecoveryDraft: (returnTo: string, accountIds: string[]) => boolean;
   clearRecoveryDraft: () => void;
 }
@@ -600,6 +605,14 @@ export function PostDraftProvider({
     setDraftState(DEFAULT_DRAFT);
   }, [setDraftState, storageKey]);
 
+  const importDraft = useCallback(
+    (fields: ImportedDraft) => {
+      const next = { ...DEFAULT_DRAFT, ...fields };
+      setDraftState(next);
+      persistDraft(next);
+    },
+    [setDraftState, persistDraft],
+  );
   const value = useMemo<PostDraftContextValue>(
     () => ({
       hasDraftContent,
@@ -636,6 +649,7 @@ export function PostDraftProvider({
       removeThreadSegment,
       updateThreadSegmentMessage,
       updateThreadSegmentMedia,
+      importDraft,
       resetDraft,
       saveRecoveryDraft,
       clearRecoveryDraft,
@@ -672,6 +686,7 @@ export function PostDraftProvider({
       setAccountOverrideMedia,
       setAccountOverrideMessage,
       setAccountOverrideThread,
+      importDraft,
       resetDraft,
       saveRecoveryDraft,
       clearRecoveryDraft,

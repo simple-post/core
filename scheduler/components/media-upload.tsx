@@ -1,14 +1,15 @@
 "use client";
 
 import type React from "react";
-import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 
 import { normalizeContentType } from "@simple-post/sdk/media-types";
 import { Upload, X, Video, ImageIcon, Images, AlertCircle, Info, Loader2 } from "lucide-react";
 
-import { PartnerLibrary } from "@/components/partner-library";
+import { PartnerUserContext } from "@/components/partner-context";
+import { PartnerLibrary, PartnerLibraryButton } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
@@ -374,6 +375,8 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [copy, storeFile],
   );
 
+  const userId = useContext(PartnerUserContext);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [partnerImporting, setPartnerImporting] = useState(false);
   const latestMedia = useRef(media);
   useLayoutEffect(() => {
@@ -661,25 +664,38 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     </div>
   );
 
+  const partnerButton =
+    !storeFile && userId ? <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} /> : null;
+  const addMediaRow = (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 min-w-0">{stripUploadArea}</div>
+      {partnerButton}
+      {uploadLimitsInfo()}
+    </div>
+  );
   return (
     <div className="space-y-4">
-      {!storeFile && (
+      {libraryOpen && userId && (
         <PartnerLibrary
-          disabled={isUploading || media.length >= maxFiles}
+          userId={userId}
+          remaining={maxFiles - totalFiles}
+          close={() => setLibraryOpen(false)}
           setImporting={(busy) => {
             setPartnerImporting(busy);
             onUploadingChange?.(busy);
           }}
-          add={(file) => onMediaChange([...latestMedia.current, { ...file, id: crypto.randomUUID() }])}
+          add={(files) => onMediaChange([...latestMedia.current, ...files])}
         />
       )}
       {/* Show upload area when no media and nothing uploading */}
       {media.length === 0 &&
         uploading.length === 0 &&
         (compact ? (
-          <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0">{stripUploadArea}</div>
-            {uploadLimitsInfo()}
+          addMediaRow
+        ) : partnerButton ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-40 flex-1">{largeUploadArea}</div>
+            {partnerButton}
           </div>
         ) : (
           largeUploadArea
@@ -786,7 +802,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           ))}
 
           {/* Compact add button at the end of the grid */}
-          {canAddMore && compactAddButton}
+          {canAddMore && (partnerButton ? <div className="col-span-full">{addMediaRow}</div> : compactAddButton)}
         </div>
       )}
     </div>

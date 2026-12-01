@@ -8,9 +8,9 @@ import { cohortRange } from "@/lib/analytics/report";
 import { auth } from "@/lib/auth/auth";
 import { env } from "@/lib/env";
 import { EXPERIMENT_IDS } from "@/lib/experiments/contract";
-import { attribution, buildExperimentReport, wilson } from "@/lib/experiments/report";
+import { wilson } from "@/lib/experiments/report";
 import { getUiCopy } from "@/lib/i18n/request-copy";
-import { prisma } from "@/lib/prisma";
+import { experimentReport } from "@/lib/analytics/operator-reports";
 
 export const dynamic = "force-dynamic";
 export default async function Experiments({
@@ -50,34 +50,8 @@ export default async function Experiments({
       </main>
     );
   }
-  const now = new Date();
-  const [exposures, accounts] = await Promise.all([
-    prisma.experimentExposure.findMany({
-      where: { experimentId: experiment, exposedAt: { gte: range.start, lt: range.end } },
-      orderBy: { exposedAt: "asc" },
-      take: 10_001,
-    }),
-    prisma.user.findMany({
-      where: {
-        experimentAttribution: { not: null },
-        createdAt: { gte: range.start, lt: new Date(Math.min(+now + 1, +range.end + 7 * 86_400_000)) },
-      },
-      select: {
-        createdAt: true,
-        experimentAttribution: true,
-        activationMilestone: { select: { socialConnectedAt: true, firstPostPublishedAt: true } },
-        firstPayment: { select: { paidAt: true, amountPaid: true } },
-      },
-      take: 10_001,
-    }),
-  ]);
-  if (exposures.length > 10_000 || accounts.length > 10_000)
-    return <main className="p-8">{copy("Choose a smaller date range (10,000 record limit).")}</main>;
-  const report = buildExperimentReport(
-    exposures,
-    accounts.filter((a) => attribution(a.experimentAttribution)?.experimentId === experiment),
-    now,
-  );
+  const report = await experimentReport(experiment, range);
+  if (!report) return <main className="p-8">{copy("Choose a smaller date range (10,000 record limit).")}</main>;
   return (
     <main className="max-w-5xl mx-auto p-8 space-y-6">
       <a className="underline" href="/admin/analytics">

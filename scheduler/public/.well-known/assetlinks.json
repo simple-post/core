@@ -1,0 +1,26 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "social.simplepost.android",
+      "sha256_cert_fingerprints": [
+        "11:D8:DC:7E:BC:77:9F:18:A3:2F:05:CF:D7:6D:5F:6A:12:51:CB:B0:92:A6:19:CA:B5:84:BD:EB:13:01:2E:D8"
+      ]
+    },
+    "relation_extensions": {
+      "delegate_permission/common.handle_all_urls": {
+        "dynamic_app_link_components": [
+          { "/": "/api/auth/callback/google" },
+          { "/": "/api/connect/callback/*" },
+          { "/": "/import" },
+          { "/": "/partner-connection" },
+          { "/": "/workspace-invitation" },
+          { "/": "/invite/*" },
+          { "/": "/schedule", "?": { "fromPhoto": "?*" } },
+          { "/": "*", "exclude": true }
+        ]
+      }
+    }
+  }
+]

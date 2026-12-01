@@ -1,6 +1,8 @@
 import { SOCIAL_PLATFORMS } from "@/lib/config";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 
+export const dynamic = "force-dynamic";
+
 /** The native client uses the same deployment-specific sign-in and connection choices as the website. */
 export function GET() {
   return Response.json({

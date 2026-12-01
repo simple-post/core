@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { Link2 } from "lucide-react";
-import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 export function ConnectionDialog({
   title,
   description,

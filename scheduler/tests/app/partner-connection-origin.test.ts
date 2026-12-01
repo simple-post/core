@@ -1,6 +1,6 @@
-import fr from "@/lib/i18n/server-messages/fr.json";
 import { POST } from "@/app/api/partner-link/manage/route";
 import { metadata } from "@/app/partner-connection/page";
+import fr from "@/lib/i18n/server-messages/fr.json";
 
 jest.mock("@/components/login-form", () => ({ LoginForm: () => null }));
 jest.mock("@/lib/partner/connection", () => ({ currentConnection: async () => ({ id: "existing" }) }));

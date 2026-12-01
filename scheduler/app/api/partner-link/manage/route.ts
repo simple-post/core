@@ -1,6 +1,5 @@
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { createServerCopy } from "@/lib/i18n/server";
-
 import { confirm, currentConnection, disconnect, finish } from "@/lib/partner/connection";
 import { ownOrigin, checkKeyAccess } from "@/lib/partner/local";
 import { approve, invite, LinkError, peerOrigin, pilot } from "@/lib/partner/protocol";

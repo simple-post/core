@@ -1,8 +1,8 @@
-import { getUiCopy } from "@/lib/i18n/request-copy";
 import { ArrowLeftRight, Images, Send } from "lucide-react";
 
 import { ConnectionDialog } from "@/components/partner-connection-dialog";
 import { Button } from "@/components/ui/button";
+import { getUiCopy } from "@/lib/i18n/request-copy";
 import { peerApp } from "@/lib/partner/identity";
 import { readTicket } from "@/lib/partner/protocol";
 

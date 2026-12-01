@@ -1,8 +1,8 @@
 "use client";
-import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 // Complete the browser round trip in the session that started it. The button also works without JavaScript.
 export function FinishConnection({ ticket }: { ticket: string }) {
   const { copy } = useUiCopy();

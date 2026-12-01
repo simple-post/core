@@ -1,5 +1,4 @@
 "use client";
-import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { useContext, useState } from "react";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -8,6 +7,7 @@ import { ArrowLeft, Check, Images, Loader2, Search, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogHeader } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MediaFile } from "@/types";
 
 import { PartnerUserContext } from "./partner-context";

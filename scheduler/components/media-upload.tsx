@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 
@@ -374,10 +374,15 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [copy, storeFile],
   );
 
+  const [partnerImporting, setPartnerImporting] = useState(false);
+  const latestMedia = useRef(media);
+  useLayoutEffect(() => {
+    latestMedia.current = media;
+  }, [media]);
   const privateUploadInFlight = useRef(false);
   const processFiles = useCallback(
     async (files: FileList | File[]) => {
-      if (storeFile && privateUploadInFlight.current) return;
+      if (partnerImporting || (storeFile && privateUploadInFlight.current)) return;
       const newErrors: string[] = [];
       const filesToUpload: File[] = [];
 
@@ -434,7 +439,18 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         onUploadingChange?.(false);
       }
     },
-    [media, uploading.length, maxFiles, onMediaChange, uploadFile, validateFile, copy, onUploadingChange, storeFile],
+    [
+      media,
+      partnerImporting,
+      uploading.length,
+      maxFiles,
+      onMediaChange,
+      uploadFile,
+      validateFile,
+      copy,
+      onUploadingChange,
+      storeFile,
+    ],
   );
 
   useImperativeHandle(ref, () => ({ processFiles }), [processFiles]);
@@ -490,7 +506,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bytes / Math.pow(k, i)) + " " + sizes[i];
   };
 
-  const isUploading = uploading.length > 0;
+  const isUploading = uploading.length > 0 || partnerImporting;
   const totalFiles = media.length + uploading.length;
 
   const canAddMore = totalFiles < maxFiles && !isUploading;
@@ -650,7 +666,11 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       {!storeFile && (
         <PartnerLibrary
           disabled={isUploading || media.length >= maxFiles}
-          add={(file) => onMediaChange([...media, file])}
+          setImporting={(busy) => {
+            setPartnerImporting(busy);
+            onUploadingChange?.(busy);
+          }}
+          add={(file) => onMediaChange([...latestMedia.current, { ...file, id: crypto.randomUUID() }])}
         />
       )}
       {/* Show upload area when no media and nothing uploading */}

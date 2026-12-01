@@ -30,12 +30,12 @@ export function PartnerSettingsLink() {
     </Link>
   ) : null;
 }
-type PickerProps = { add: (file: MediaFile) => void; disabled: boolean };
+type PickerProps = { setImporting: (busy: boolean) => void; add: (file: MediaFile) => void; disabled: boolean };
 export function PartnerLibrary(props: PickerProps) {
   const userId = useContext(PartnerUserContext);
   return userId ? <LibraryPicker key={userId} {...props} userId={userId} /> : null;
 }
-function LibraryPicker({ add, disabled, userId }: PickerProps & { userId: string }) {
+function LibraryPicker({ add, disabled, userId, setImporting }: PickerProps & { userId: string }) {
   const [show, setShow] = useState(false);
   const [q, setQ] = useState("");
   const [galleryId, setGallery] = useState("");
@@ -61,6 +61,7 @@ function LibraryPicker({ add, disabled, userId }: PickerProps & { userId: string
   async function select(id: string) {
     setError("");
     setBusy(true);
+    setImporting(true);
     try {
       add(
         await json(endpoint, {
@@ -73,6 +74,7 @@ function LibraryPicker({ add, disabled, userId }: PickerProps & { userId: string
       setError(error_ instanceof Error ? error_.message : "Import failed.");
     } finally {
       setBusy(false);
+      setImporting(false);
     }
   }
   return (

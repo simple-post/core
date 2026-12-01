@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth/auth";
 import { hasFeature } from "@/lib/features";
+import { callbackProvider } from "@/lib/mcp/callback-provider";
 import { canUpgradeLegacyMcpClientScope, isMcpScopeSubset, validateMcpScope } from "@/lib/mcp/config";
 import { validateClient } from "@/lib/mcp/oauth";
 import { isPersonalMuseClient } from "@/lib/mcp/personal-muse";
@@ -32,6 +33,7 @@ export default async function OAuthAuthorizePage({
       ? {
           clientId: client.clientId,
           name: client.name,
+          provider: callbackProvider(url),
           redirectUri,
           destination: url.origin === "null" ? url.protocol + "//" + url.host : url.origin,
           requestedScope,

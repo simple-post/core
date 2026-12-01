@@ -1376,6 +1376,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "スイッチャーとナビゲーションバーでの個人ワークスペースの表示方法を選択します。",
   "commented": "コメントしました",
   "Confirm which account you use": "使用するアカウントを確認",
+  "Connect through {{provider}}?": "{{provider}} 経由で接続しますか？",
   "Connect {{client}}?": "{{client}} と接続しますか？",
   "Connect a {{platform}} account to publish from this workspace.": "このワークスペースから公開するには、{{platform}}アカウントを連携してください。",
   "Could not accept the invitation.": "招待を承諾できませんでした。",

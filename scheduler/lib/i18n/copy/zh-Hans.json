@@ -1376,6 +1376,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "选择你的个人工作区在切换器和导航栏中的显示方式。",
   "commented": "评论了",
   "Confirm which account you use": "确认你使用的账户",
+  "Connect through {{provider}}?": "通过 {{provider}} 连接？",
   "Connect {{client}}?": "连接 {{client}}？",
   "Connect a {{platform}} account to publish from this workspace.": "请连接 {{platform}} 账号,以便从此工作区发布。",
   "Could not accept the invitation.": "无法接受邀请。",

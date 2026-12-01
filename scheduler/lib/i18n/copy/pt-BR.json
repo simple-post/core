@@ -1452,6 +1452,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "Escolha como seu workspace pessoal aparece no seletor e na barra de navegação.",
   "commented": "comentou",
   "Confirm which account you use": "Confirme qual conta você usa",
+  "Connect through {{provider}}?": "Conectar pelo {{provider}}?",
   "Connect {{client}}?": "Conectar {{client}}?",
   "Connect a {{platform}} account to publish from this workspace.": "Conecte uma conta do {{platform}} para publicar a partir deste workspace.",
   "Could not accept the invitation.": "Não foi possível aceitar o convite.",

@@ -1376,6 +1376,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "전환기와 탐색 바에 개인 워크스페이스가 표시되는 방식을 선택하세요.",
   "commented": "댓글을 남김",
   "Confirm which account you use": "사용할 계정 확인",
+  "Connect through {{provider}}?": "{{provider}}을(를) 통해 연결할까요?",
   "Connect {{client}}?": "{{client}}을(를) 연결할까요?",
   "Connect a {{platform}} account to publish from this workspace.": "이 워크스페이스에서 게시하려면 {{platform}} 계정을 연결하세요.",
   "Could not accept the invitation.": "초대를 수락할 수 없습니다.",

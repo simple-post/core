@@ -1376,6 +1376,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "Pilih tampilan workspace pribadi Anda di pengalih dan bilah navigasi.",
   "commented": "mengomentari",
   "Confirm which account you use": "Konfirmasi akun yang Anda gunakan",
+  "Connect through {{provider}}?": "Hubungkan melalui {{provider}}?",
   "Connect {{client}}?": "Hubungkan {{client}}?",
   "Connect a {{platform}} account to publish from this workspace.": "Hubungkan akun {{platform}} untuk memublikasikan dari workspace ini.",
   "Could not accept the invitation.": "Tidak dapat menerima undangan.",

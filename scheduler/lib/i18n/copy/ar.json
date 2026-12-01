@@ -1566,6 +1566,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "اختر كيف تظهر مساحة عملك الشخصية في أداة التبديل وشريط التنقل.",
   "commented": "علّق",
   "Confirm which account you use": "أكّد الحساب الذي تستخدمه",
+  "Connect through {{provider}}?": "هل تريد الاتصال عبر {{provider}}؟",
   "Connect {{client}}?": "هل تريد ربط {{client}}؟",
   "Connect a {{platform}} account to publish from this workspace.": "اربط حساب {{platform}} للنشر من مساحة العمل هذه.",
   "Could not accept the invitation.": "تعذّر قبول الدعوة.",

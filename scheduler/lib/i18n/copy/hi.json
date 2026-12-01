@@ -1414,6 +1414,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "चुनें कि आपका निजी वर्कस्पेस स्विचर और नेविगेशन बार में कैसा दिखे।",
   "commented": "ने टिप्पणी की",
   "Confirm which account you use": "पुष्टि करें कि आप कौन-सा खाता इस्तेमाल करते हैं",
+  "Connect through {{provider}}?": "{{provider}} के ज़रिए कनेक्ट करें?",
   "Connect {{client}}?": "{{client}} कनेक्ट करें?",
   "Connect a {{platform}} account to publish from this workspace.": "इस वर्कस्पेस से प्रकाशित करने के लिए {{platform}} खाता कनेक्ट करें।",
   "Could not accept the invitation.": "आमंत्रण स्वीकार नहीं किया जा सका।",

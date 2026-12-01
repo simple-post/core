@@ -16,7 +16,7 @@ import type { McpAccessMode } from "@/lib/mcp/config";
 
 interface AuthorizePageConfig {
   title: string;
-  description: string;
+  description?: string;
   invalidMessage: React.ReactNode;
   successMessage: string;
   loginCallbackPath: string;
@@ -130,7 +130,7 @@ function AuthorizeContent({ config }: { config: AuthorizePageConfig }) {
         <h2 className="text-2xl font-semibold tracking-[-0.025em] text-foreground mb-2 [overflow-wrap:anywhere]">
           {config.title}
         </h2>
-        <p className="text-sm text-muted-foreground mb-6">{config.description}</p>
+        {config.description && <p className="text-sm text-muted-foreground mb-6">{config.description}</p>}
 
         {error && (
           <div className="p-3 mb-4 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-lg">

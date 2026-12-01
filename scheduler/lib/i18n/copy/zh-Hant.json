@@ -1376,6 +1376,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "選擇你的個人工作區在切換器和導覽列中的顯示方式。",
   "commented": "已留言",
   "Confirm which account you use": "確認你使用的帳號",
+  "Connect through {{provider}}?": "透過 {{provider}} 連線？",
   "Connect {{client}}?": "連線至 {{client}}？",
   "Connect a {{platform}} account to publish from this workspace.": "請連結 {{platform}} 帳號,以便從此工作區發佈。",
   "Could not accept the invitation.": "無法接受邀請。",

@@ -6,6 +6,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 export interface ConsentReview {
   clientId: string;
   name: string;
+  provider: string | null;
   redirectUri: string;
   destination: string;
   requestedScope: string | null;
@@ -23,15 +24,22 @@ export function OAuthConsent({
 }) {
   const { copy } = useUiCopy();
   const scopes = new Set(review?.scopes);
+  let title = copy("Connect SimplePost");
+  let description;
+  if (allowReadOnly) {
+    title = copy("Connect {{client}}?", { client: "Muse" });
+    description = copy("Choose how much access Muse gets to your SimplePost account.");
+  } else if (review?.provider) {
+    title = copy("Connect through {{provider}}?", { provider: review.provider });
+  } else if (review) {
+    title = copy("Connect {{client}}?", { client: review.name || copy("An app") });
+    description = copy("Unverified app name");
+  }
   return (
     <AuthorizePage
       config={{
-        title: review
-          ? copy("Connect {{client}}?", { client: allowReadOnly ? "Muse" : review.name || copy("An app") })
-          : copy("Connect SimplePost"),
-        description: allowReadOnly
-          ? copy("Choose how much access Muse gets to your SimplePost account.")
-          : copy("Unverified app name"),
+        title,
+        description,
         allowReadOnly,
         destination: review?.destination,
         canPublish: scopes.has("posts:write"),

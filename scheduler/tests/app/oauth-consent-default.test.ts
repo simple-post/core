@@ -22,6 +22,7 @@ jest.mock("@/components/ui/button", () => ({
 const review = {
   clientId: "client",
   name: "Field Notes",
+  provider: null,
   redirectUri: "https://example.com",
   destination: "https://example.com",
   requestedScope: null,
@@ -74,4 +75,17 @@ it("limits the summary to the granted scopes", () => {
   expect(html).not.toContain("publish posts");
   expect(html).not.toContain("Publishing now");
   expect(html).not.toContain("View connected social accounts");
+});
+
+it("names the callback provider without giving the requesting app Muse privileges", () => {
+  const html = renderToStaticMarkup(
+    createElement(OAuthConsent, {
+      review: { ...review, provider: "Claude" },
+      allowReadOnly: false,
+    }),
+  );
+  expect(html).toContain("Connect through Claude?");
+  expect(html).not.toContain("Unverified app name");
+  expect(html).not.toContain("Field Notes");
+  expect(html).not.toContain("Choose access");
 });

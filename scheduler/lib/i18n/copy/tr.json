@@ -1414,6 +1414,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "Kişisel çalışma alanınızın geçiş menüsünde ve gezinme çubuğunda nasıl görüneceğini seçin.",
   "commented": "yorum yaptı",
   "Confirm which account you use": "Kullandığınız hesabı onaylayın",
+  "Connect through {{provider}}?": "{{provider}} üzerinden bağlanılsın mı?",
   "Connect {{client}}?": "{{client}} bağlansın mı?",
   "Connect a {{platform}} account to publish from this workspace.": "Bu çalışma alanından yayın yapmak için bir {{platform}} hesabı bağlayın.",
   "Could not accept the invitation.": "Davet kabul edilemedi.",

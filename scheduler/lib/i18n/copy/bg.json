@@ -1414,6 +1414,7 @@
   "Choose how your personal workspace appears in the switcher and navigation bar.": "Изберете как личното ви работно пространство се показва в превключвателя и навигационната лента.",
   "commented": "коментира",
   "Confirm which account you use": "Потвърдете кой акаунт използвате",
+  "Connect through {{provider}}?": "Свързване чрез {{provider}}?",
   "Connect {{client}}?": "Да свържем ли {{client}}?",
   "Connect a {{platform}} account to publish from this workspace.": "Свържете акаунт в {{platform}}, за да публикувате от това работно пространство.",
   "Could not accept the invitation.": "Поканата не можа да бъде приета.",

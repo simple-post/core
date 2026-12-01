@@ -23,8 +23,9 @@ export async function runCommand(
   actor: Actor,
   workspaceId: string,
   cmd: Exclude<WorkspaceCommand, { action: "release" | "cancelDelivery" }>,
+  options?: { transaction: Tx; newPostId: string },
 ) {
-  return prisma.$transaction(async (tx) => {
+  const execute = async (tx: Tx) => {
     const successor =
       cmd.action === "remove" ? await prepareOwnerRemoval(tx, workspaceId, actor.id, cmd.userId) : undefined;
     await lockWorkspace(tx, workspaceId);
@@ -163,7 +164,9 @@ export async function runCommand(
       dueAt: cmd.dueAt ? new Date(cmd.dueAt) : null,
     };
     if (!post) {
-      const item = await tx.teamPost.create({ data: { ...data, workspaceId, stateId: state("draft") } });
+      const item = await tx.teamPost.create({
+        data: { ...data, id: options?.newPostId, workspaceId, stateId: state("draft") },
+      });
       await recordEvent(tx, item.id, actor, "created", "");
       return item;
     }
@@ -179,5 +182,6 @@ export async function runCommand(
         ...(changed && post.currentReviewId ? { currentReviewId: null, stateId: state("progress") } : {}),
       },
     });
-  });
+  };
+  return options ? execute(options.transaction) : prisma.$transaction(execute);
 }

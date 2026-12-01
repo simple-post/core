@@ -29,6 +29,7 @@ model UserFeature {
 }
 
 model User {
+  partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
   personalWorkspaceColor String @default("none")
   personalWorkspaceLogo String?
@@ -508,6 +509,7 @@ model CliAuthorizationCode {
 
 // API keys for direct Scheduler API access
 model ApiKey {
+  partnerConnection PartnerConnection?
   id         String    @id @default(cuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1114,4 +1116,23 @@ model TeamFileChunk {
   bytes Bytes
 
   @@id([fileId, number])
+}
+
+model PartnerConnection {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner String
+  peerUserId String
+  peerEmail String
+  phase String
+  expiresAt DateTime
+  stagedKey String?
+  remoteKey String?
+  issuedKeyId String? @unique
+  issuedKey ApiKey? @relation(fields: [issuedKeyId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, partner])
+  @@map("partner_connection")
 }

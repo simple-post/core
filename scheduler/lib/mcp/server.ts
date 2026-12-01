@@ -10,6 +10,7 @@ import { createLogger, serializeError } from "@/lib/logger";
 import { mcpText, mcpUiTranslation } from "@/lib/mcp/locale";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
+import { registerPartnerTools } from "@/lib/partner/mcp";
 import { prisma } from "@/lib/prisma";
 import { apiErrorLogPayload, ApiError, PaymentRequiredError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
@@ -216,6 +217,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
+  partnerPilot?: boolean;
   uiLocale?: Locale;
   readOnly?: boolean;
   onboardingTrialDays?: number | null;
@@ -723,6 +725,8 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
  * The userId is bound to tool handlers so they operate on the authenticated user's data.
  */
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
+  if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
+    registerPartnerTools(server, context);
   registerMcpUiResources(server, context.pluginExtensionsEnabled);
   registerWorkspaceTools(server, context, (error) => errorResult(error, context));
   if (context.pluginExtensionsEnabled) registerExtensionTools(server, context, errorResult);

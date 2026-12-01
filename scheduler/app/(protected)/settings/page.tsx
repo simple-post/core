@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { SetupReminderPreference } from "@/components/onboarding/setup-reminder-preference";
+import { PartnerSettingsLink } from "@/components/partner-library";
 import { createSlotRows, PostingSlotsSection, type PostingSlotRow } from "@/components/posting-slots-settings";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -145,6 +146,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
+        <PartnerSettingsLink />
         <HelpLink path="/scheduling#automatic-reposts">{t("automaticRepostHelp")}</HelpLink>
         <RepostDefaultsSection
           enabled={enabled}

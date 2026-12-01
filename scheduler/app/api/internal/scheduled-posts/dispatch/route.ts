@@ -5,6 +5,7 @@ import { after, type NextRequest, NextResponse } from "next/server";
 import { relayOpenAiMilestones } from "@/lib/analytics/openai-ads";
 import { env } from "@/lib/env";
 import { createLogger, serializeError } from "@/lib/logger";
+import { maintainConnections } from "@/lib/partner/connection";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { runBackgroundInboxRefresh } from "@/lib/social/activity";
@@ -57,6 +58,11 @@ export async function POST(req: NextRequest) {
       log.warn({ err: serializeError(error) }, "Background analytics refresh failed; publishing results are preserved");
     }
     after(async () => {
+      try {
+        await maintainConnections();
+      } catch {
+        log.warn("Partner connection synchronization will retry");
+      }
       try {
         const inbox = await runBackgroundInboxRefresh();
         if (inbox?.accounts.length) {

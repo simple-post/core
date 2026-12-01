@@ -4,7 +4,7 @@ import { assertPlanFeature } from "@/lib/billing/subscriptions";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
-import { generateApiKey, getApiKeyPrefix, hashApiKey } from "@/lib/security/api-keys";
+import { apiKeyRecord, generateApiKey } from "@/lib/security/api-keys";
 import { BadRequestError, ForbiddenError, handleApiError, NotFoundError } from "@/lib/utils/errors";
 
 function serializeApiKey(apiKey: {
@@ -55,12 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
 
       return tx.apiKey.create({
-        data: {
-          userId: session.user.id,
-          name: currentKey.name,
-          tokenHash: hashApiKey(apiKey),
-          keyPrefix: getApiKeyPrefix(apiKey),
-        },
+        data: apiKeyRecord(session.user.id, currentKey.name, apiKey),
       });
     });
 

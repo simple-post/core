@@ -7,6 +7,7 @@ import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
 import { getUserPostingSlots } from "@/lib/posting-slots/settings";
 import { prisma } from "@/lib/prisma";
+import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
 
 import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
 
@@ -33,13 +34,14 @@ export const showScheduleSchema = z.object({
 
 const scheduleEntrySchema = z.object({
   id: z.string(),
-  kind: z.enum(["slot", "post"]),
+  kind: z.enum(["slot", "post", "external"]),
+  threadsSchedule: z.object({ handle: z.string(), url: z.string() }).optional(),
   at: z.string(),
   localTime: z.string(),
   isPast: z.boolean(),
   postId: z.string().nullable(),
   message: z.string().nullable(),
-  status: z.enum(["open", "scheduled", "pending", "published", "failed", "past_due", "draft", "canceled"]),
+  status: z.enum(["open", "scheduled", "pending", "published", "failed", "past_due", "draft", "canceled", "external"]),
   platforms: z.array(z.string()),
   errorMessage: z.string().nullable(),
   workflowState: z.string().optional(),
@@ -287,10 +289,11 @@ function postStatus(post: { status: string; scheduledFor: Date | null }, now: Da
 
 async function loadPersonalCalendar(userId: string, rangeStart: Date, rangeEnd: Date) {
   const repository = new PostsModel(userId);
-  const [slots, posts, connected] = await Promise.all([
+  const [slots, posts, connected, markers] = await Promise.all([
     getUserPostingSlots(userId),
     repository.getPostsBetween(rangeStart, rangeEnd),
     hasConnectedAccounts(userId),
+    listThreadsScheduleMarkers(userId, rangeStart, rangeEnd),
   ]);
 
   const accountIds = [...new Set(posts.flatMap((post) => post.accountIds))];
@@ -305,6 +308,7 @@ async function loadPersonalCalendar(userId: string, rangeStart: Date, rangeEnd: 
   return {
     slots,
     connected,
+    markers,
     posts: posts.map((post) => ({
       ...post,
       platforms: [...new Set(post.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
@@ -330,8 +334,8 @@ export async function getSchedule(
     scheduleWorkspaceChoices(context),
     input.workspaceId ? loadTeamCalendar(context, input.workspaceId, rangeStart, rangeEnd) : undefined,
   ]);
-  const { slots, posts, connected } = team
-    ? { slots: [], posts: team.posts, connected: true }
+  const { slots, posts, connected, markers } = team
+    ? { slots: [], posts: team.posts, connected: true, markers: [] }
     : await loadPersonalCalendar(userId, rangeStart, rangeEnd);
   const occupiedMinutes = new Set(
     posts.flatMap((post) => (post.scheduledFor ? [localMinuteKey(post.scheduledFor, input.timeZone)] : [])),
@@ -344,6 +348,7 @@ export async function getSchedule(
     failedCount: 0,
     pastCount: 0,
   };
+  for (const marker of markers) occupiedMinutes.add(localMinuteKey(marker.scheduledFor, input.timeZone));
   let plannedCount = 0;
   let canceledCount = 0;
   const periodStartKey = formatCalendarDate(period.periodStart);
@@ -398,6 +403,28 @@ export async function getSchedule(
           }
         }
         if (isPast) summary.pastCount += 1;
+      }
+    }
+
+    for (const marker of markers) {
+      if (formatCalendarDate(calendarDateForInstant(marker.scheduledFor, input.timeZone)) !== dateKey) continue;
+      const isPast = marker.scheduledFor <= now;
+      entries.push({
+        id: `external:${marker.id}`,
+        kind: "external",
+        at: marker.scheduledFor.toISOString(),
+        localTime: localTimeLabel(marker.scheduledFor, input.timeZone),
+        isPast,
+        postId: null,
+        message: marker.message,
+        status: "external",
+        platforms: ["threads"],
+        errorMessage: null,
+        threadsSchedule: { handle: marker.handle, url: marker.threadsUrl },
+      });
+      if (dateKey >= periodStartKey && dateKey < periodEndKey) {
+        if (isPast) summary.pastCount += 1;
+        else summary.scheduledCount += 1;
       }
     }
 

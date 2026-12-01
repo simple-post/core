@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Threads에서 예약됨",
+  "threadsScheduleDetails": "{{handle}}의 이 예약은 Threads에서 관리합니다. 확인하거나 변경하려면 Threads를 여세요.",
+  "openInThreads": "Threads에서 열기",
   "mcpRefreshAnalytics": "분석 새로 고침",
   "language": "언어",
   "skipContent": "본문으로 건너뛰기",

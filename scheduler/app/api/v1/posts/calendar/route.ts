@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { PostsModel } from "@/lib/db";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireReadAuth } from "@/lib/middleware/auth";
+import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
@@ -44,8 +45,11 @@ export async function GET(req: NextRequest) {
     }
 
     const repository = new PostsModel(session.user.id);
-    const posts = await repository.getPostsBetween(from, to);
-    return NextResponse.json({ posts });
+    const [posts, threadsSchedules] = await Promise.all([
+      repository.getPostsBetween(from, to),
+      listThreadsScheduleMarkers(session.user.id, from, to),
+    ]);
+    return NextResponse.json({ posts, threadsSchedules });
   } catch (error) {
     return handleApiError(error, req);
   }

@@ -78,7 +78,12 @@ export function ScheduleCalendar() {
       for (const entry of entries) {
         if (entry.time < range.periodStart || entry.time >= range.periodEnd) continue;
         if (entry.isSlot && entry.posts.length === 0 && entry.time > now) open += 1;
-        scheduled += entry.posts.filter((post) => post.status === "scheduled" || post.status === "pending").length;
+        scheduled += entry.posts.filter(
+          (post) =>
+            post.status === "scheduled" ||
+            post.status === "pending" ||
+            (post.status === "external" && entry.time > now),
+        ).length;
         posted += entry.posts.filter((post) => post.status === "published").length;
       }
     }

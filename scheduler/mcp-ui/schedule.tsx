@@ -104,7 +104,12 @@ function ScheduleApp() {
             {app && (data.canReadAccounts ?? data.workspacePermissions?.canReadAccounts) ? (
               <ScheduleAccounts app={app} busy={loading} />
             ) : null}
-            <Calendar data={data} busy={loading} onNavigate={(input) => void navigate(input)} />
+            <Calendar
+              data={data}
+              onOpenLink={app ? (url) => void app.openLink({ url }) : undefined}
+              busy={loading}
+              onNavigate={(input) => void navigate(input)}
+            />
           </>
         )}
         {data.summary.pastCount > 0 ? (

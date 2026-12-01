@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "已在 Threads 排期",
+  "threadsScheduleDetails": "Threads 管理 {{handle}} 的这条定时帖子。打开 Threads 即可查看或更改。",
+  "openInThreads": "在 Threads 中打开",
   "mcpRefreshAnalytics": "刷新数据分析",
   "language": "语言",
   "skipContent": "跳转到内容",

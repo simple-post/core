@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Threadsで予約済み",
+  "threadsScheduleDetails": "{{handle}} の投稿予約はThreadsが管理しています。確認や変更はThreadsで行えます。",
+  "openInThreads": "Threadsで開く",
   "mcpRefreshAnalytics": "分析を更新",
   "language": "言語",
   "skipContent": "コンテンツへ移動",

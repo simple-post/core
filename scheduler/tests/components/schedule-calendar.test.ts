@@ -43,3 +43,30 @@ it("renders a separate post link for every post at the same time in compact and 
   expect(html).not.toContain("+2");
   expect(html).toContain("3 items");
 });
+
+it("opens a Threads placeholder in place with a link to the native schedule", () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 8, 7, 9));
+  const url = "https://www.threads.com/@creator/post/Ab12";
+  jest.mocked(usePostingSlots).mockReturnValue({ data: [], isLoading: false } as never);
+  jest.mocked(useCalendarPosts).mockReturnValue({
+    data: [
+      {
+        id: "marker",
+        scheduledFor: new Date(2026, 8, 7, 12),
+        message: "Sponsor caption",
+        status: "external",
+        threadsSchedule: { handle: "creator", url },
+      },
+    ],
+    isLoading: false,
+  } as never);
+  const html = renderToStaticMarkup(
+    createElement(ScheduleCalendarProvider, { children: createElement(ScheduleCalendar) }),
+  );
+  expect(html).toContain("<details");
+  expect(html).toContain("Scheduled in Threads");
+  expect(html).toContain("Sponsor caption");
+  expect(html).toContain("Threads manages this schedule for @creator");
+  expect(html.split(`href="${url}"`)).toHaveLength(3);
+  expect(html).not.toContain("/posts/marker");
+});

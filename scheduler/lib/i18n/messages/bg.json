@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Насрочено в Threads",
+  "threadsScheduleDetails": "Threads управлява тази публикация за {{handle}}. Отворете Threads, за да я видите или промените.",
+  "openInThreads": "Отваряне в Threads",
   "mcpRefreshAnalytics": "Обновяване на анализите",
   "language": "Език",
   "skipContent": "Към съдържанието",

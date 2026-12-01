@@ -26,7 +26,20 @@ export default defineRoute({
         }),
       },
       responses: {
-        "200": jsonResponse("Posts scheduled inside the requested range.", PostsEnvelopeSchema),
+        "200": jsonResponse(
+          "Posts scheduled inside the requested range.",
+          PostsEnvelopeSchema.pick({ posts: true }).extend({
+            threadsSchedules: z.array(
+              z.object({
+                id: z.string(),
+                handle: z.string(),
+                message: z.string(),
+                scheduledFor: z.iso.datetime(),
+                threadsUrl: z.url(),
+              }),
+            ),
+          }),
+        ),
         ...userAuthErrorResponses,
         ...basicErrorResponses,
       },

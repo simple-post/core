@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Scheduled in Threads",
+  "threadsScheduleDetails": "Threads manages this schedule for {{handle}}. Open Threads to view or change it.",
+  "openInThreads": "Open in Threads",
   "mcpRefreshAnalytics": "Refresh analytics",
   "language": "Language",
   "skipContent": "Skip to content",

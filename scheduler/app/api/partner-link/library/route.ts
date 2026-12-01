@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { assertPlanFeature } from "@/lib/billing/subscriptions";
-import { browseLibrary, importAsset } from "@/lib/partner/library";
+import { browseLibrary, importAsset, importComposerHandoff } from "@/lib/partner/library";
 import { ownOrigin } from "@/lib/partner/local";
 import { LinkError, pilot } from "@/lib/partner/protocol";
 import { sessionFor } from "@/lib/partner/session";
@@ -13,14 +13,18 @@ async function handle(req: Request) {
     await assertPlanFeature(session.user.id, "apiAccess", { action: "partner_library" });
     if (req.method === "POST") {
       if (req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
-      const body = z.object({ id: z.string().min(1).max(128) }).parse(await req.json());
+      const body = z
+        .object({ id: z.string().min(1).max(128), kind: z.enum(["asset", "composer-handoff"]).default("asset") })
+        .parse(await req.json());
+      if (body.kind === "composer-handoff")
+        return Response.json(await importComposerHandoff(session.user.id, body.id), { headers });
       return Response.json(await importAsset(session.user.id, body.id), { headers });
     }
     const params = new URL(req.url).searchParams;
     return Response.json(
       await browseLibrary(
         session.user.id,
-        params.get("kind") === "galleries" ? "galleries" : "assets",
+        z.enum(["assets", "galleries", "gallery-media"]).parse(params.get("kind") || "assets"),
         Object.fromEntries(params),
       ),
       { headers },

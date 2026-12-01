@@ -1,8 +1,11 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+
 import { TrialScheduleNotice } from "@/components/billing/trial-post-allowance";
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { Navbar } from "@/components/navbar";
+import { PhotoComposerImport } from "@/components/photo-composer-import";
 import { PreviewImport } from "@/components/preview-import";
 import { SchedulePostForm } from "@/components/schedule-post-form";
 import { UiCopy } from "@/components/ui-copy";
@@ -11,6 +14,7 @@ import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function SchedulePage() {
+  const handoff = useSearchParams().get("fromPhoto");
   const id = useWorkspaceScope().id;
   const { copy } = useUiCopy();
   return (
@@ -32,6 +36,8 @@ export default function SchedulePage() {
         </div>
         {id ? (
           <TeamScreen key={id} id={id} view="compose" embedded />
+        ) : handoff ? (
+          <PhotoComposerImport key={handoff} id={handoff} />
         ) : (
           <>
             <CreatePostWebMcp />

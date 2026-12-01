@@ -116,7 +116,7 @@ export async function peerRequest(path: string, options: NonNullable<Parameters<
     ...options,
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(30_000),
+    signal: options.signal ?? AbortSignal.timeout(30_000),
   });
 }
 export async function rpc(body: Record<string, unknown>) {

@@ -1,10 +1,12 @@
 "use client";
 import { useContext, useState } from "react";
 
-import Link from "next/link";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Check, Folder, Images, Loader2, Search, Video } from "lucide-react";
 
-import { useQuery } from "@tanstack/react-query";
-
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogHeader } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import type { MediaFile } from "@/types";
 
 import { PartnerUserContext } from "./partner-context";
@@ -17,7 +19,7 @@ async function json(url: string, options?: RequestInit) {
   if (!response.ok) throw new Error(body.error || "Library unavailable.");
   return body;
 }
-export function PartnerSettingsLink() {
+function usePartnerStatus() {
   const userId = useContext(PartnerUserContext);
   const status = useQuery({
     queryKey: ["partner-connection", userId],
@@ -25,6 +27,10 @@ export function PartnerSettingsLink() {
     retry: false,
     queryFn: async (): Promise<{ connected: boolean; peerEmail?: string }> => json("/api/partner-link/manage"),
   });
+  return { userId, status };
+}
+export function PartnerSettingsLink() {
+  const { userId, status } = usePartnerStatus();
   return userId ? (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">
       <h2 className="text-sm font-semibold">Connected apps</h2>
@@ -35,109 +41,308 @@ export function PartnerSettingsLink() {
     </section>
   ) : null;
 }
-type PickerProps = { setImporting: (busy: boolean) => void; add: (file: MediaFile) => void; disabled: boolean };
-export function PartnerLibrary(props: PickerProps) {
-  const userId = useContext(PartnerUserContext);
-  return userId ? <LibraryPicker key={userId} {...props} userId={userId} /> : null;
+export function PartnerLibraryButton({ disabled, open }: { disabled: boolean; open: () => void }) {
+  const { status } = usePartnerStatus();
+  return status.data?.connected ? (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={disabled}
+      onClick={open}
+      className="max-w-full whitespace-normal">
+      <Images className="size-4 shrink-0" />
+      Add from SimplePhoto
+    </Button>
+  ) : null;
 }
-function LibraryPicker({ add, disabled, userId, setImporting }: PickerProps & { userId: string }) {
-  const [show, setShow] = useState(false);
-  const [q, setQ] = useState("");
-  const [galleryId, setGallery] = useState("");
-  const [offset, setOffset] = useState(0);
+type Gallery = { id: string; name: string };
+type Item = {
+  itemId: string;
+  assetId: string;
+  name: string;
+  mediaType: "image" | "video";
+  sectionId: string;
+  sectionTitle: string | null;
+  thumbnailUrl: string | null;
+};
+type Props = {
+  userId: string;
+  remaining: number;
+  close: () => void;
+  add: (files: MediaFile[]) => void;
+  setImporting: (busy: boolean) => void;
+};
+export function PartnerLibrary({ userId, remaining, close, add, setImporting }: Props) {
+  const [gallery, setGallery] = useState<Gallery | null>(null);
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const items = useQuery({
-    queryKey: ["partner-assets", userId, q, galleryId, offset],
-    enabled: show,
-    retry: false,
-    queryFn: async (): Promise<{ assets: { id: string; name: string | null; mimeType: string }[] }> =>
-      json(endpoint + "?" + new URLSearchParams({ q, galleryId, offset: String(offset) })),
-  });
-  const galleries = useQuery({
+  const galleries = useInfiniteQuery({
     queryKey: ["partner-galleries", userId],
-    enabled: show,
+    enabled: !gallery,
     retry: false,
-    queryFn: async (): Promise<{ galleries: { id: string; name: string }[] }> =>
-      json(endpoint + "?kind=galleries&limit=100"),
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }): Promise<{ galleries: Gallery[] }> =>
+      json(endpoint + "?kind=galleries&limit=50&offset=" + pageParam, { signal }),
+    getNextPageParam: (last, _pages, offset) => (last.galleries.length === 50 ? offset + 50 : undefined),
   });
-
-  async function select(id: string) {
-    setError("");
+  const items = useInfiniteQuery({
+    queryKey: ["partner-gallery-media", userId, gallery?.id, query],
+    enabled: !!gallery,
+    retry: false,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }): Promise<{ items: Item[]; nextOffset: number | null }> =>
+      json(
+        endpoint +
+          "?" +
+          new URLSearchParams({
+            kind: "gallery-media",
+            galleryId: gallery!.id,
+            limit: "60",
+            offset: String(pageParam),
+            q: query,
+          }),
+        { signal },
+      ),
+    getNextPageParam: (last) => last.nextOffset ?? undefined,
+  });
+  const sections = new Map<string, { title: string; items: Item[] }>();
+  for (const page of items.data?.pages ?? [])
+    for (const item of page.items) {
+      const section = sections.get(item.sectionId) ?? { title: item.sectionTitle || "Untitled section", items: [] };
+      section.items.push(item);
+      sections.set(item.sectionId, section);
+    }
+  async function importSelected() {
+    if (busy || selected.length === 0 || selected.length > remaining) return;
+    const copied: MediaFile[] = [];
     setBusy(true);
     setImporting(true);
+    setError("");
     try {
-      add(
-        await json(endpoint, {
+      for (const id of selected) {
+        const file = await json(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id }),
-        }),
-      );
+        });
+        copied.push({ ...file, id: crypto.randomUUID() });
+      }
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Import failed.");
+      setError(error_ instanceof Error ? error_.message : "An import failed. Retry the remaining selection.");
     } finally {
+      if (copied.length > 0) add(copied);
+      setSelected(selected.slice(copied.length));
       setBusy(false);
       setImporting(false);
+      if (copied.length === selected.length) close();
     }
   }
+  const active = gallery ? items : galleries;
   return (
-    <div className="space-y-2 text-sm">
-      <button type="button" className="underline" onClick={() => setShow(!show)}>
-        Choose from Simple Photo
-      </button>
-      {show && (
-        <div className="space-y-2 rounded border p-3">
-          <Link href="/partner-connection" className="underline">
-            Manage connection
-          </Link>
-          <input
-            aria-label="Search Simple Photo"
-            placeholder="Search photos and videos"
-            className="block w-full rounded border p-2"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setOffset(0);
-            }}
-          />
-          <select
-            aria-label="Gallery"
-            value={galleryId}
-            onChange={(e) => {
-              setGallery(e.target.value);
-              setOffset(0);
-            }}>
-            <option value="">All owned media</option>
-            {galleries.data?.galleries.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) close();
+      }}>
+      <DialogContent showCloseButton={!busy} className="flex max-h-[88dvh] flex-col overflow-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
+          <DialogTitle>Add from SimplePhoto</DialogTitle>
+          <DialogDescription>
+            {gallery
+              ? "Select photos and videos to add to your post."
+              : "Choose a gallery from your connected account."}
+          </DialogDescription>
+        </DialogHeader>
+        {gallery && (
+          <div className="space-y-3 px-5">
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                disabled={busy}
+                size="icon"
+                variant="outline"
+                aria-label="Choose another gallery"
+                onClick={() => {
+                  setGallery(null);
+                  setInput("");
+                  setQuery("");
+                }}>
+                <ArrowLeft />
+              </Button>
+              <h3 className="truncate font-semibold">{gallery.name}</h3>
+            </div>
+            <div role="search" className="flex gap-2">
+              <Input
+                aria-label="AI photo search"
+                placeholder="Describe a photo, e.g. a hiker at sunset"
+                maxLength={200}
+                disabled={busy}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    setQuery(input.trim());
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                disabled={!input.trim() || busy}
+                variant="outline"
+                onClick={() => setQuery(input.trim())}>
+                <Search className="size-4" />
+                AI search
+              </Button>
+            </div>
+            {query && (
+              <Button
+                size="sm"
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setInput("");
+                  setQuery("");
+                }}>
+                Clear search
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="min-h-24 flex-1 space-y-5 overflow-y-auto px-5 pb-3">
+          {active.isPending && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {query ? "Searching photos…" : gallery ? "Loading media…" : "Loading galleries…"}
+            </p>
+          )}
+          {active.error && (
+            <div role="alert" className="text-sm">
+              {active.error.message}{" "}
+              <Button size="sm" type="button" variant="ghost" onClick={() => void active.refetch()}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {!gallery && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {galleries.data?.pages
+                .flatMap((page) => page.galleries)
+                .map((g) => (
+                  <button
+                    type="button"
+                    key={g.id}
+                    onClick={() => setGallery(g)}
+                    className="flex items-center gap-3 rounded-lg border p-3 text-start hover:bg-accent">
+                    <Folder className="size-5 shrink-0 text-muted-foreground" />
+                    <span className="truncate font-medium">{g.name}</span>
+                  </button>
+                ))}
+            </div>
+          )}
+          {!gallery && galleries.isSuccess && galleries.data.pages[0].galleries.length === 0 && (
+            <p className="text-sm text-muted-foreground">No galleries yet.</p>
+          )}
+          {gallery &&
+            [...sections].map(([id, section]) => (
+              <section key={id}>
+                <h4 className="mb-2 text-sm font-semibold">{section.title}</h4>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                  {section.items.map((item) => {
+                    const chosen = selected.includes(item.assetId);
+                    return (
+                      <button
+                        key={item.itemId}
+                        type="button"
+                        aria-label={item.name}
+                        title={item.name}
+                        aria-pressed={chosen}
+                        disabled={busy || (!chosen && selected.length >= remaining)}
+                        onClick={() =>
+                          setSelected((ids) =>
+                            ids.includes(item.assetId)
+                              ? ids.filter((id) => id !== item.assetId)
+                              : [...ids, item.assetId],
+                          )
+                        }
+                        className={
+                          "relative aspect-square overflow-hidden rounded-md border-2 bg-muted focus-visible:outline-ring disabled:opacity-60 " +
+                          (chosen ? "border-primary" : "border-transparent hover:border-muted-foreground")
+                        }>
+                        {item.thumbnailUrl ? (
+                          <img
+                            src={item.thumbnailUrl}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <Images className="m-auto size-6 text-muted-foreground" />
+                        )}
+                        {item.mediaType === "video" && (
+                          <Video className="absolute bottom-1 start-1 size-4 rounded bg-black/70 text-white" />
+                        )}
+                        {chosen && (
+                          <span className="absolute end-1 top-1 rounded-full bg-primary p-1 text-primary-foreground">
+                            <Check className="size-3" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             ))}
-          </select>
-          {items.isFetching && <p>Loading media…</p>}
-          {items.error && <p role="alert">{items.error.message}</p>}
-          {items.data?.assets.length === 0 && <p>No matching media.</p>}
-          <ul>
-            {items.data?.assets.map((a) => (
-              <li key={a.id}>
-                <button type="button" disabled={busy || disabled} onClick={() => void select(a.id)}>
-                  {a.name || a.id} · {a.mimeType}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" disabled={!offset} onClick={() => setOffset(offset - 25)}>
-            Previous
-          </button>{" "}
-          <button type="button" disabled={items.data?.assets.length !== 25} onClick={() => setOffset(offset + 25)}>
-            Next
-          </button>
-          {busy && <p>Importing media…</p>}
-          {error && <p role="alert">{error}</p>}
+          {gallery && items.isSuccess && sections.size === 0 && (
+            <p className="text-sm text-muted-foreground">
+              {query ? "No indexed photos matched your search." : "This gallery has no available media."}
+            </p>
+          )}
+          {active.hasNextPage && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={active.isFetchingNextPage || busy}
+              onClick={() => void active.fetchNextPage()}>
+              Load more
+            </Button>
+          )}
         </div>
-      )}
-    </div>
+        <div className="border-t px-5 py-3">
+          {error && (
+            <p className="mb-2 text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground" aria-live="polite">
+              {selected.length} selected
+            </span>
+            <Button
+              type="button"
+              disabled={busy || selected.length === 0 || selected.length > remaining}
+              onClick={() => void importSelected()}>
+              {busy ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Adding media…
+                </>
+              ) : selected.length > 0 ? (
+                "Add " + selected.length + " to post"
+              ) : (
+                "Add to post"
+              )}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

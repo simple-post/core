@@ -8,13 +8,12 @@ import { buildLandingReport, type LandingRow } from "@/lib/analytics/landing-rep
 import { openAiAdsConfigured, OPENAI_ADS_KINDS } from "@/lib/analytics/openai-ads";
 import { acquisitionLabels, buildAcquisitionReport, cohortRange } from "@/lib/analytics/report";
 import { auth } from "@/lib/auth/auth";
-import { DEMO_LOGIN_EMAIL } from "@/lib/auth/test-users";
 import { getPlanByKey } from "@/lib/billing/plans";
 import { env } from "@/lib/env";
 import { planName, subscriptionStatusLabel } from "@/lib/i18n/billing-display";
 import { getUiCopy } from "@/lib/i18n/request-copy";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
-import { prisma } from "@/lib/prisma";
+import { acquisitionAccounts } from "@/lib/analytics/operator-reports";
 
 export const dynamic = "force-dynamic";
 
@@ -61,39 +60,7 @@ export default async function AcquisitionReport({
       </main>
     );
   }
-  const accounts = await prisma.user.findMany({
-    where: {
-      createdAt: { gte: range.start, lt: range.end },
-      acquisition: { not: null },
-      isAdmin: false,
-      analyticsExcluded: false,
-      email: { not: DEMO_LOGIN_EMAIL },
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      createdAt: true,
-      acquisition: true,
-      freeTrial: { select: { startsAt: true, expiresAt: true } },
-      firstPayment: { select: { paidAt: true, planKey: true } },
-      subscription: { select: { status: true, planKey: true } },
-      openAiAdsMeasurement: {
-        select: { permissionRevokedAt: true, reportedKinds: true, skippedKinds: true, lastError: true },
-      },
-      activationMilestone: {
-        select: {
-          socialConnectedAt: true,
-          aiConnectedAt: true,
-          firstPostCreatedAt: true,
-          firstPostScheduledAt: true,
-          firstPostPublishedAt: true,
-        },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 10_001,
-  });
+  const accounts = await acquisitionAccounts(range);
   if (accounts.length > 10_000)
     return (
       <main className="max-w-5xl mx-auto p-8">

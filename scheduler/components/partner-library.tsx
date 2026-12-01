@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { MediaFile } from "@/types";
 
 import { PartnerUserContext } from "./partner-context";
+import { PartnerSettingsRow } from "./partner-settings-row";
 
 const endpoint = "/api/partner-link/library";
 async function json(url: string, options?: RequestInit) {
@@ -25,9 +26,13 @@ export function PartnerSettingsLink() {
     queryFn: async (): Promise<{ connected: boolean; peerEmail?: string }> => json("/api/partner-link/manage"),
   });
   return userId ? (
-    <Link href="/partner-connection" className="block underline">
-      {status.data?.connected ? "Connected to Simple Photo · " + status.data.peerEmail : "Connect Simple Photo"}
-    </Link>
+    <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+      <h2 className="text-sm font-semibold">Connected apps</h2>
+      <PartnerSettingsRow
+        peerEmail={status.data?.connected ? status.data.peerEmail : undefined}
+        pending={!!status.data?.peerEmail && !status.data.connected}
+      />
+    </section>
   ) : null;
 }
 type PickerProps = { setImporting: (busy: boolean) => void; add: (file: MediaFile) => void; disabled: boolean };

@@ -11,18 +11,21 @@ export function ConnectionDialog({
   title,
   description,
   children,
+  actions,
 }: {
   title: string;
   description: string;
   children: ReactNode;
+  actions: ReactNode;
 }) {
   const router = useRouter();
   const close = () => router.replace("/settings", { scroll: false });
   const body = (
     <>
       {children}
-      <div className="flex justify-end">
-        <Button type="button" variant="ghost" size="sm" onClick={close}>
+      <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap sm:justify-end">
+        {actions}
+        <Button type="button" variant="ghost" onClick={close}>
           Back to settings
         </Button>
       </div>

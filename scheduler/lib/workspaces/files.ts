@@ -8,7 +8,7 @@ import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, NotFoundError } from "@/lib/utils/errors";
 
-import { authorize, lockWorkspace, membership } from "./access";
+import { authorize, lockWorkspace, membership, type Tx } from "./access";
 
 import type { Actor } from "./contracts";
 
@@ -29,6 +29,7 @@ export async function saveFile(
   filename: string,
   input: string | Buffer,
   maxBytes = API_UPLOAD_MAX_BYTES,
+  transaction?: Tx,
 ) {
   const source = typeof input === "string" ? await open(input, "r") : undefined;
   try {
@@ -48,32 +49,30 @@ export async function saveFile(
           value1: String(MAX_INSPECTABLE_IMAGE_BYTES / (1024 * 1024)),
         }),
       );
-    return await prisma.$transaction(
-      async (tx) => {
-        await lockWorkspace(tx, workspaceId);
-        authorize(await membership(tx, workspaceId, actor.id), "edit");
-        if (buffer && size <= CHUNK_BYTES)
-          return tx.teamFile.create({
-            data: { workspaceId, filename: filename.slice(0, 180), mime, bytes: buffer },
-            select: fileSelect,
-          });
-        const file = await tx.teamFile.create({
-          data: { workspaceId, filename: filename.slice(0, 180), mime, bytes: new Uint8Array(0), size },
+    const write = async (tx: Tx) => {
+      await lockWorkspace(tx, workspaceId);
+      authorize(await membership(tx, workspaceId, actor.id), "edit");
+      if (buffer && size <= CHUNK_BYTES)
+        return tx.teamFile.create({
+          data: { workspaceId, filename: filename.slice(0, 180), mime, bytes: buffer },
           select: fileSelect,
         });
-        for (let offset = 0; offset < size; offset += CHUNK_BYTES) {
-          const length = Math.min(CHUNK_BYTES, size - offset);
-          const bytes = buffer ? buffer.subarray(offset, offset + length) : Buffer.allocUnsafe(length);
-          if (source) {
-            const { bytesRead } = await source.read(bytes, 0, length, offset);
-            if (bytesRead !== length) throw new BadRequestError(serverMessage("File unavailable"));
-          }
-          await tx.teamFileChunk.create({ data: { fileId: file.id, number: offset / CHUNK_BYTES, bytes } });
+      const file = await tx.teamFile.create({
+        data: { workspaceId, filename: filename.slice(0, 180), mime, bytes: new Uint8Array(0), size },
+        select: fileSelect,
+      });
+      for (let offset = 0; offset < size; offset += CHUNK_BYTES) {
+        const length = Math.min(CHUNK_BYTES, size - offset);
+        const bytes = buffer ? buffer.subarray(offset, offset + length) : Buffer.allocUnsafe(length);
+        if (source) {
+          const { bytesRead } = await source.read(bytes, 0, length, offset);
+          if (bytesRead !== length) throw new BadRequestError(serverMessage("File unavailable"));
         }
-        return file;
-      },
-      { timeout: 120_000 },
-    );
+        await tx.teamFileChunk.create({ data: { fileId: file.id, number: offset / CHUNK_BYTES, bytes } });
+      }
+      return file;
+    };
+    return await (transaction ? write(transaction) : prisma.$transaction(write, { timeout: 120_000 }));
   } finally {
     await source?.close();
   }

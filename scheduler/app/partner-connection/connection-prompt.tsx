@@ -49,7 +49,27 @@ export function ConnectionPrompt({
           ? "Finish synchronizing or disconnect these accounts."
           : "Choose photos and videos from Simple Photo and publish them with SimplePost.";
   return (
-    <ConnectionDialog title={title} description={description}>
+    <ConnectionDialog
+      title={title}
+      description={description}
+      actions={
+        expired ? (
+          <Action action="start" label="Start again" />
+        ) : params.invite ? (
+          <Action action="approve" label="Approve connection" ticket={params.invite} />
+        ) : params.approval ? (
+          <FinishConnection ticket={params.approval} />
+        ) : row ? (
+          <>
+            {["confirming", "revoking"].includes(row.phase) && (
+              <Action action="retry" id={row.id} label="Retry synchronization" />
+            )}
+            <Action action="disconnect" id={row.id} label="Disconnect both apps" />
+          </>
+        ) : (
+          <Action action="start" label="Connect Simple Photo" />
+        )
+      }>
       {params.error && (
         <p role="alert" className="text-sm text-destructive">
           {params.error.slice(0, 200)}
@@ -83,22 +103,6 @@ export function ConnectionPrompt({
           Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.
         </p>
       )}
-      {expired ? (
-        <Action action="start" label="Start again" />
-      ) : params.invite ? (
-        <Action action="approve" label="Approve connection" ticket={params.invite} />
-      ) : params.approval ? (
-        <FinishConnection ticket={params.approval} />
-      ) : row ? (
-        <div className="flex flex-wrap gap-2">
-          {["confirming", "revoking"].includes(row.phase) && (
-            <Action action="retry" id={row.id} label="Retry synchronization" />
-          )}
-          <Action action="disconnect" id={row.id} label="Disconnect both apps" />
-        </div>
-      ) : (
-        <Action action="start" label="Connect Simple Photo" />
-      )}
     </ConnectionDialog>
   );
 }
@@ -108,7 +112,7 @@ function Action({ action, label, ticket, id }: { action: string; label: string; 
       <input type="hidden" name="action" value={action} />
       {ticket && <input type="hidden" name="ticket" value={ticket} />}
       {id && <input type="hidden" name="id" value={id} />}
-      <Button type="submit" variant={action === "disconnect" ? "destructive" : "default"}>
+      <Button type="submit" className="w-full" variant={action === "disconnect" ? "destructive" : "default"}>
         {label}
       </Button>
     </form>

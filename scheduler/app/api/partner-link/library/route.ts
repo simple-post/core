@@ -1,0 +1,36 @@
+import { z } from "zod";
+
+import { assertPlanFeature } from "@/lib/billing/subscriptions";
+import { browseLibrary, importAsset } from "@/lib/partner/library";
+import { ownOrigin } from "@/lib/partner/local";
+import { LinkError, pilot } from "@/lib/partner/protocol";
+import { sessionFor } from "@/lib/partner/session";
+async function handle(req: Request) {
+  const headers = { "Cache-Control": "no-store" };
+  try {
+    const session = await sessionFor(new Headers(req.headers));
+    if (!session || !pilot(session.user)) return new Response(null, { status: 404 });
+    await assertPlanFeature(session.user.id, "apiAccess", { action: "partner_library" });
+    if (req.method === "POST") {
+      if (req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
+      const body = z.object({ id: z.string().min(1).max(128) }).parse(await req.json());
+      return Response.json(await importAsset(session.user.id, body.id), { headers });
+    }
+    const params = new URL(req.url).searchParams;
+    return Response.json(
+      await browseLibrary(
+        session.user.id,
+        params.get("kind") === "galleries" ? "galleries" : "assets",
+        Object.fromEntries(params),
+      ),
+      { headers },
+    );
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof LinkError ? error.message : "Library request failed." },
+      { status: error instanceof LinkError ? error.status : error instanceof z.ZodError ? 400 : 403, headers },
+    );
+  }
+}
+export const GET = handle;
+export const POST = handle;

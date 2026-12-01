@@ -39,6 +39,7 @@ import {
 } from "@/lib/mcp/server";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
+import { pilot } from "@/lib/partner/protocol";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
@@ -98,6 +99,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
+    partnerPilot: pilot(session.user) && !readOnly,
     workspaceActor: session.user,
     scope,
     clientId: session.session.clientId,

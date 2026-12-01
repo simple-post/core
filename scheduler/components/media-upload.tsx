@@ -8,6 +8,7 @@ import Link from "next/link";
 import { normalizeContentType } from "@simple-post/sdk/media-types";
 import { Upload, X, Video, ImageIcon, Images, AlertCircle, Info, Loader2 } from "lucide-react";
 
+import { PartnerLibrary } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
@@ -646,6 +647,12 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
 
   return (
     <div className="space-y-4">
+      {!storeFile && (
+        <PartnerLibrary
+          disabled={isUploading || media.length >= maxFiles}
+          add={(file) => onMediaChange([...media, file])}
+        />
+      )}
       {/* Show upload area when no media and nothing uploading */}
       {media.length === 0 &&
         uploading.length === 0 &&

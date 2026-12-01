@@ -370,6 +370,10 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
                       aria-describedby="code-help"
                       readOnly={isLoading}
                       autoFocus
+                      onPasteCapture={(event) => {
+                        const pasted = event.clipboardData.getData("text/plain");
+                        if (pasted.match(/[0-9]/g)?.length === 6) event.currentTarget.select();
+                      }}
                       pasteTransformer={(text) => text.replaceAll(/[^0-9]/g, "")}
                       onChange={(value) => {
                         setCode(value);

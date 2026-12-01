@@ -11,7 +11,8 @@ import { FinishConnection } from "./finish-connection";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Connected apps",
-  referrer: "no-referrer" as const,
+  // Native form POSTs need their same-origin Origin header for the connection guard.
+  referrer: "same-origin" as const,
   robots: { index: false, follow: false },
 };
 

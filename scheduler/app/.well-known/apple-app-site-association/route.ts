@@ -7,7 +7,15 @@ export function GET() {
       webcredentials: { apps: [appID] },
       applinks: {
         details: [
-          { appIDs: [appID], components: [{ "/": "/import" }, { "/": "/workspace-invitation" }, { "/": "/invite/*" }] },
+          {
+            appIDs: [appID],
+            components: [
+              { "/": "/import" },
+              { "/": "/workspace-invitation" },
+              { "/": "/invite/*" },
+              { "/": "/schedule", "?": { fromPhoto: "?*" } },
+            ],
+          },
         ],
       },
     },

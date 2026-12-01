@@ -1,0 +1,116 @@
+import { ArrowLeftRight, Images, Send } from "lucide-react";
+
+import { ConnectionDialog } from "@/components/partner-connection-dialog";
+import { Button } from "@/components/ui/button";
+import { peerApp } from "@/lib/partner/identity";
+import { readTicket } from "@/lib/partner/protocol";
+
+import { FinishConnection } from "./finish-connection";
+
+export type ConnectionParams = { partner?: string; invite?: string; approval?: string; error?: string };
+type Connection = { id: string; phase: string; peerEmail: string; issuedKey: { revokedAt: Date | null } | null };
+export function ConnectionPrompt({
+  params,
+  email,
+  row,
+}: {
+  params: ConnectionParams;
+  email: string;
+  row: Connection | null;
+}) {
+  let ticket;
+  try {
+    if (params.invite) ticket = readTicket(params.invite, "invite", peerApp);
+    else if (params.approval) ticket = readTicket(params.approval, "approval", peerApp);
+  } catch {
+    /* Expired and invalid requests share a recovery path. */
+  }
+  const expired = !!(params.invite || params.approval) && !ticket;
+  const connected = row?.phase === "active" && !!row.issuedKey && !row.issuedKey.revokedAt;
+  const peerEmail = ticket ? (params.invite ? ticket.initiator.email : ticket.approver?.email) : row?.peerEmail;
+  const title = expired
+    ? "Connection request expired"
+    : params.invite
+      ? "Approve connection"
+      : params.approval
+        ? "Finishing connection"
+        : connected
+          ? "Connected to Simple Photo"
+          : row
+            ? "Manage connection"
+            : "Connect Simple Photo";
+  const description = expired
+    ? "Start again to review the two accounts."
+    : params.approval
+      ? "Saving the connection in both apps."
+      : connected
+        ? "These accounts can share media and posts until you disconnect."
+        : row
+          ? "Finish synchronizing or disconnect these accounts."
+          : "Choose photos and videos from Simple Photo and publish them with SimplePost.";
+  return (
+    <ConnectionDialog title={title} description={description}>
+      {params.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {params.error.slice(0, 200)}
+        </p>
+      )}
+      {!expired && (
+        <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+          <div className="flex items-center gap-3">
+            <Send aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="font-medium">SimplePost</p>
+              <p className="break-all text-muted-foreground">{email}</p>
+            </div>
+          </div>
+          <div className="my-2 flex items-center gap-2 text-muted-foreground">
+            <ArrowLeftRight aria-hidden="true" className="size-3.5" />
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          <div className="flex items-center gap-3">
+            <Images aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <p className="font-medium">Simple Photo</p>
+              <p className="break-all text-muted-foreground">{peerEmail || "Review your account in Simple Photo"}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      {!expired && !params.approval && !row && (
+        <p className="text-sm text-muted-foreground">
+          Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media.
+          Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.
+        </p>
+      )}
+      {expired ? (
+        <Action action="start" label="Start again" />
+      ) : params.invite ? (
+        <Action action="approve" label="Approve connection" ticket={params.invite} />
+      ) : params.approval ? (
+        <FinishConnection ticket={params.approval} />
+      ) : row ? (
+        <div className="flex flex-wrap gap-2">
+          {["confirming", "revoking"].includes(row.phase) && (
+            <Action action="retry" id={row.id} label="Retry synchronization" />
+          )}
+          <Action action="disconnect" id={row.id} label="Disconnect both apps" />
+        </div>
+      ) : (
+        <Action action="start" label="Connect Simple Photo" />
+      )}
+    </ConnectionDialog>
+  );
+}
+function Action({ action, label, ticket, id }: { action: string; label: string; ticket?: string; id?: string }) {
+  return (
+    <form method="post" action="/api/partner-link/manage">
+      <input type="hidden" name="action" value={action} />
+      {ticket && <input type="hidden" name="ticket" value={ticket} />}
+      {id && <input type="hidden" name="id" value={id} />}
+      <Button type="submit" variant={action === "disconnect" ? "destructive" : "default"}>
+        {label}
+      </Button>
+    </form>
+  );
+}

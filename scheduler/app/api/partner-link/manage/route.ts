@@ -49,7 +49,11 @@ export async function GET(req: Request) {
   if (!session || !pilot(session.user)) return new Response(null, { status: 404 });
   const row = await currentConnection(session.user.id);
   return Response.json(
-    { connected: row?.phase === "active" && !!row.issuedKey && !row.issuedKey.revokedAt, peerEmail: row?.peerEmail },
+    {
+      connected: row?.phase === "active" && !!row.issuedKey && !row.issuedKey.revokedAt,
+      peerEmail: row?.peerEmail,
+      connection: row ? { id: row.id, phase: row.phase } : null,
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -6,7 +6,17 @@ export function GET() {
     {
       webcredentials: { apps: [appID] },
       applinks: {
-        details: [{ appIDs: [appID], components: [{ "/": "/import" }, { "/": "/workspace-invitation" }] }],
+        details: [
+          {
+            appIDs: [appID],
+            components: [
+              { "/": "/import" },
+              { "/": "/workspace-invitation" },
+              { "/": "/invite/*" },
+              { "/": "/schedule", "?": { fromPhoto: "?*" } },
+            ],
+          },
+        ],
       },
     },
     { headers: { "Cache-Control": "public, max-age=3600" } },

@@ -24,6 +24,7 @@ export default async function OAuthAuthorizePage({
   const scope = validateMcpScope(requestedScope ?? client?.scope);
   const review =
     client &&
+    redirectUri &&
     url &&
     scope.ok &&
     !Array.isArray(params.scope) &&
@@ -31,8 +32,8 @@ export default async function OAuthAuthorizePage({
       ? {
           clientId: client.clientId,
           name: client.name,
-          redirectUri: redirectUri!,
-          destination: url.origin !== "null" ? url.origin : url.protocol + "//" + url.host,
+          redirectUri,
+          destination: url.origin === "null" ? url.protocol + "//" + url.host : url.origin,
           requestedScope,
           scopes: scope.scope.split(" "),
         }

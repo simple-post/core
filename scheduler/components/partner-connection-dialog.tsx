@@ -1,0 +1,49 @@
+"use client";
+import type { ReactNode } from "react";
+
+import { useRouter } from "next/navigation";
+
+import { Link2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+export function ConnectionDialog({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const close = () => router.replace("/settings", { scroll: false });
+  const body = (
+    <>
+      {children}
+      <div className="flex justify-end">
+        <Button type="button" variant="ghost" size="sm" onClick={close}>
+          Back to settings
+        </Button>
+      </div>
+    </>
+  );
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 pe-6">
+            <Link2 className="size-5 text-primary" aria-hidden="true" />
+            {title}
+          </DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {body}
+      </DialogContent>
+    </Dialog>
+  );
+}

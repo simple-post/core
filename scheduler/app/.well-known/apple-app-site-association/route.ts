@@ -1,7 +1,14 @@
 /** Allows Apple's authentication session to deliver HTTPS callbacks to SimplePost for iOS. */
+const appID = "32GG6NDK8P.com.creafexlab.simplepost";
+
 export function GET() {
   return Response.json(
-    { webcredentials: { apps: ["32GG6NDK8P.com.creafexlab.simplepost"] } },
+    {
+      webcredentials: { apps: [appID] },
+      applinks: {
+        details: [{ appIDs: [appID], components: [{ "/": "/import" }, { "/": "/workspace-invitation" }] }],
+      },
+    },
     { headers: { "Cache-Control": "public, max-age=3600" } },
   );
 }

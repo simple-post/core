@@ -48,7 +48,9 @@ export function PartnerSettingsRow({ peerEmail, pending = false }: { peerEmail?:
       </div>
       {info && (
         <p id={id} className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-          {copy("Approve once to share media and create posts in either app. You can disconnect both accounts here at any time.")}
+          {copy(
+            "Approve once to share media and create posts in either app. You can disconnect both accounts here at any time.",
+          )}
         </p>
       )}
     </div>

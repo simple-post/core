@@ -120,7 +120,10 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
   const sections = new Map<string, { title: string; items: Item[] }>();
   for (const page of items.data?.pages ?? [])
     for (const item of page.items) {
-      const section = sections.get(item.sectionId) ?? { title: item.sectionTitle || copy("Untitled section"), items: [] };
+      const section = sections.get(item.sectionId) ?? {
+        title: item.sectionTitle || copy("Untitled section"),
+        items: [],
+      };
       section.items.push(item);
       sections.set(item.sectionId, section);
     }

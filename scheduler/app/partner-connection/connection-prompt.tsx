@@ -94,14 +94,18 @@ export async function ConnectionPrompt({
             <Images aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <p className="font-medium">Simple Photo</p>
-              <p className="break-all text-muted-foreground">{peerEmail || copy("Review your account in Simple Photo")}</p>
+              <p className="break-all text-muted-foreground">
+                {peerEmail || copy("Review your account in Simple Photo")}
+              </p>
             </div>
           </div>
         </div>
       )}
       {!expired && !params.approval && !row && (
         <p className="text-sm text-muted-foreground">
-          {copy("Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.")}
+          {copy(
+            "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.",
+          )}
         </p>
       )}
     </ConnectionDialog>

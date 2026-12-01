@@ -76,7 +76,7 @@ it.each(Object.entries(pages))(
     expect(screen.getByLabelText("Verification code")).toBe(codeField);
     expect((codeField as HTMLInputElement).value).toBe("012");
     expect((screen.getByLabelText("Email address") as HTMLInputElement).value).toBe("person@example.com");
-    expect(codeField.getAttribute("placeholder")).toBe("Enter code");
+    expect(codeField.getAttribute("autocomplete")).toBe("one-time-code");
 
     mockSession = { data: null, isPending: false };
     view.rerender(page());

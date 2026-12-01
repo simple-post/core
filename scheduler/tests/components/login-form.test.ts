@@ -30,22 +30,6 @@ jest.mock("@/lib/analytics/first-touch", () => ({ captureFirstTouch: jest.fn() }
 jest.mock("@/lib/analytics/plausible", () => ({ trackEvent: jest.fn() }));
 jest.mock("@/lib/logger/client", () => ({ logClientError: jest.fn() }));
 
-// jsdom has no layout engine. The OTP input observes its container for sizing.
-const originalResizeObserver = global.ResizeObserver;
-const originalElementFromPoint = document.elementFromPoint;
-beforeAll(() => {
-  document.elementFromPoint = () => null;
-  global.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-});
-afterAll(() => {
-  document.elementFromPoint = originalElementFromPoint;
-  global.ResizeObserver = originalResizeObserver;
-});
-
 const originalFetch = global.fetch;
 beforeEach(() => {
   jest.clearAllMocks();

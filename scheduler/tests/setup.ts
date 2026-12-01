@@ -11,3 +11,13 @@ process.env.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS = "*";
 // Keep pino on the JSON (non-pretty) path. NODE_ENV is typed read-only in
 // Next.js, hence the defineProperty.
 Object.defineProperty(process.env, "NODE_ENV", { value: "production", writable: true });
+
+// jsdom lacks the layout APIs used to size the segmented code field.
+if (typeof document !== "undefined") {
+  document.elementFromPoint ??= () => null;
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}

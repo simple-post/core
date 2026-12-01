@@ -2,7 +2,7 @@
 import { useContext, useState } from "react";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Folder, Images, Loader2, Search, Video } from "lucide-react";
+import { ArrowLeft, Check, Images, Loader2, Search, Video } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogHeader } from "@/components/ui/dialog";
@@ -47,16 +47,18 @@ export function PartnerLibraryButton({ disabled, open }: { disabled: boolean; op
     <Button
       type="button"
       size="sm"
-      variant="outline"
+      variant="ghost"
+      aria-label="Add from Simple Photo"
+      title="Add from Simple Photo"
       disabled={disabled}
       onClick={open}
-      className="max-w-full whitespace-normal">
+      className="shrink-0 gap-1.5 px-2 font-normal text-muted-foreground">
       <Images className="size-4 shrink-0" />
-      Add from SimplePhoto
+      <span className="hidden sm:inline">Add from Simple Photo</span>
     </Button>
   ) : null;
 }
-type Gallery = { id: string; name: string };
+type Gallery = { id: string; name: string; thumbnailUrl?: string | null };
 type Item = {
   itemId: string;
   assetId: string;
@@ -152,7 +154,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
       }}>
       <DialogContent showCloseButton={!busy} className="flex max-h-[88dvh] flex-col overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
-          <DialogTitle>Add from SimplePhoto</DialogTitle>
+          <DialogTitle>Add from Simple Photo</DialogTitle>
           <DialogDescription>
             {gallery
               ? "Select photos and videos to add to your post."
@@ -231,7 +233,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
             </div>
           )}
           {!gallery && (
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {galleries.data?.pages
                 .flatMap((page) => page.galleries)
                 .map((g) => (
@@ -239,9 +241,15 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
                     type="button"
                     key={g.id}
                     onClick={() => setGallery(g)}
-                    className="flex items-center gap-3 rounded-lg border p-3 text-start hover:bg-accent">
-                    <Folder className="size-5 shrink-0 text-muted-foreground" />
-                    <span className="truncate font-medium">{g.name}</span>
+                    className="group min-w-0 overflow-hidden rounded-lg border text-start hover:bg-accent focus-visible:outline-ring">
+                    <span className="grid aspect-[3/2] place-items-center overflow-hidden bg-muted">
+                      {g.thumbnailUrl ? (
+                        <img src={g.thumbnailUrl} alt="" loading="lazy" className="size-full object-cover" />
+                      ) : (
+                        <Images className="size-6 text-muted-foreground" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="block truncate px-3 py-2 text-sm font-medium">{g.name}</span>
                   </button>
                 ))}
             </div>

@@ -888,5 +888,19 @@
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.. Remove extra attachments before publishing.": "X admite hasta {{limit}} fotos y vídeos combinados por publicación. Elimina los archivos adjuntos adicionales antes de publicar.. Elimina los archivos adjuntos adicionales antes de publicar.",
   "Your workspace permissions do not allow this action": "Los permisos de tu espacio de trabajo no permiten esta acción",
   "auto (default): refresh stale numbers from the platforms first (time-bounded). none: cached numbers only, fastest. force: re-read everything not read in the last two minutes — only when the user explicitly asks for the very latest numbers.": "auto (predeterminado): primero actualiza las cifras desactualizadas desde las plataformas (con límite de tiempo). none: solo cifras en caché, lo más rápido. force: vuelve a leer todo lo que no se haya leído en los últimos dos minutos; solo si el usuario pide expresamente las cifras más recientes.",
-  "desc = best first; asc = weakest first.": "desc = las mejores primero; asc = las peores primero."
+  "desc = best first; asc = weakest first.": "desc = las mejores primero; asc = las peores primero.",
+  "A connection is already in progress or needs to be disconnected.": "Ya hay una conexión en curso o es necesario desconectarla.",
+  "Choose a gallery.": "Elige una galería.",
+  "Connection unavailable.": "Conexión no disponible.",
+  "Connection unavailable. Check your API access and try again.": "Conexión no disponible. Verifique su acceso a la API y vuelva a intentarlo.",
+  "Could not read the selected library media.": "No se pudieron leer los medios de la biblioteca seleccionados.",
+  "Invalid partner key.": "Clave de socio no válida.",
+  "Library request failed.": "La solicitud de la biblioteca falló.",
+  "Open connection settings to connect the accounts.": "Abra la configuración de conexión para conectar las cuentas.",
+  "Open your existing connection first.": "Primero abra su conexión existente.",
+  "Return to the browser where you started this connection.": "Regrese al navegador donde inició esta conexión.",
+  "The Simple Photo key was revoked. Reconnect in settings.": "La clave Foto simple fue revocada. Vuelva a conectarse en la configuración.",
+  "The other account already has a connection. Open its connection settings.": "La otra cuenta ya tiene conexión. Abra su configuración de conexión.",
+  "The other app could not complete this request. Try again.": "La otra aplicación no pudo completar esta solicitud. Intentar otra vez.",
+  "This connection request expired or is invalid. Start again.": "Esta solicitud de conexión expiró o no es válida. Empezar de nuevo."
 }

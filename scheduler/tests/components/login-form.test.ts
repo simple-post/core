@@ -30,6 +30,22 @@ jest.mock("@/lib/analytics/first-touch", () => ({ captureFirstTouch: jest.fn() }
 jest.mock("@/lib/analytics/plausible", () => ({ trackEvent: jest.fn() }));
 jest.mock("@/lib/logger/client", () => ({ logClientError: jest.fn() }));
 
+// jsdom has no layout engine. The OTP input observes its container for sizing.
+const originalResizeObserver = global.ResizeObserver;
+const originalElementFromPoint = document.elementFromPoint;
+beforeAll(() => {
+  document.elementFromPoint = () => null;
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+afterAll(() => {
+  document.elementFromPoint = originalElementFromPoint;
+  global.ResizeObserver = originalResizeObserver;
+});
+
 const originalFetch = global.fetch;
 beforeEach(() => {
   jest.clearAllMocks();
@@ -64,8 +80,9 @@ it("uses email codes for regular accounts even when demo login is enabled", asyn
   expect(mockSendOtp).toHaveBeenCalledWith({ email: "person@example.com", type: "sign-in" });
   expect(screen.queryByLabelText("Password")).toBeNull();
   fireEvent.change(field, { target: { value: "012345" } });
-  fireEvent.click(screen.getByRole("button", { name: "Verify code" }));
+  expect(document.querySelectorAll('[data-slot="input-otp-slot"]')).toHaveLength(6);
   await screen.findByText("Invalid or expired code. Try again or request a new code.");
+  expect(mockSignIn).toHaveBeenCalledTimes(1);
   expect(mockSignIn).toHaveBeenCalledWith({ email: "person@example.com", otp: "012345" });
   fireEvent.click(screen.getByRole("button", { name: "Change email" }));
   expect(screen.queryByLabelText("Verification code")).toBeNull();

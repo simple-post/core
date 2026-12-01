@@ -1,13 +1,16 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
+
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 
 import { PlatformIcon } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { captureFirstTouch } from "@/lib/analytics/first-touch";
 import { trackEvent } from "@/lib/analytics/plausible";
@@ -50,6 +53,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
   const [success, setSuccess] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const verifying = useRef(false);
   const [codeSent, setCodeSent] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [testUserLoginConfig, setTestUserLoginConfig] = useState<TestUserLoginConfigResponse | null>(null);
@@ -152,17 +156,23 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       await sendCode();
       return;
     }
-    const validCode = isMuseReviewLogin ? isMuseReviewPassword(code) : /^\d{6}$/.test(code);
+    await verifyCode(code);
+  };
+
+  const verifyCode = async (value: string) => {
+    if (isLoading || verifying.current) return;
+    const validCode = isMuseReviewLogin ? isMuseReviewPassword(value) : /^\d{6}$/.test(value);
     if (!validCode) {
       setError(usesPassword ? t("enterPassword") : t("enterSixDigits"));
       return;
     }
 
+    verifying.current = true;
     setIsLoading(true);
     setError(null);
     setSuccess(null);
     try {
-      const result = await authClient.signIn.emailOtp({ email: normalizedEmail, otp: code });
+      const result = await authClient.signIn.emailOtp({ email: normalizedEmail, otp: value });
       if (result.error) {
         trackEvent("Sign In Failed", {
           method: "email",
@@ -180,6 +190,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       logClientError(error_, "Email code sign-in error");
       setError(t("signInFailed"));
     } finally {
+      verifying.current = false;
       setIsLoading(false);
     }
   };
@@ -327,27 +338,50 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
                     className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                     {usesPassword ? t("password") : t("verificationCode")}
                   </Label>
-                  <Input
-                    key={usesPassword ? "password" : "otp"}
-                    id="code"
-                    name={usesPassword ? "password" : "code"}
-                    type={usesPassword ? "password" : "text"}
-                    inputMode={isMuseReviewLogin ? "text" : "numeric"}
-                    dir="ltr"
-                    autoComplete={usesPassword ? "current-password" : "one-time-code"}
-                    pattern={isMuseReviewLogin ? `[a-f0-9]{${MUSE_REVIEW_PASSWORD_LENGTH}}` : "[0-9]{6}"}
-                    maxLength={isMuseReviewLogin ? MUSE_REVIEW_PASSWORD_LENGTH : 6}
-                    placeholder={usesPassword ? t("password") : t("enterCode")}
-                    value={code}
-                    onChange={(event) =>
-                      setCode(isMuseReviewLogin ? event.target.value : event.target.value.replaceAll(/\D/g, ""))
-                    }
-                    disabled={isLoading}
-                    className="h-11 tabular-nums"
-                    autoFocus
-                    required
-                    aria-describedby={usesPassword ? undefined : "code-help"}
-                  />
+                  {usesPassword ? (
+                    <Input
+                      id="code"
+                      name="password"
+                      type="password"
+                      inputMode={isMuseReviewLogin ? "text" : "numeric"}
+                      dir="ltr"
+                      autoComplete="current-password"
+                      pattern={isMuseReviewLogin ? `[a-f0-9]{${MUSE_REVIEW_PASSWORD_LENGTH}}` : "[0-9]{6}"}
+                      maxLength={isMuseReviewLogin ? MUSE_REVIEW_PASSWORD_LENGTH : 6}
+                      placeholder={t("password")}
+                      value={code}
+                      onChange={(event) =>
+                        setCode(isMuseReviewLogin ? event.target.value : event.target.value.replaceAll(/\D/g, ""))
+                      }
+                      disabled={isLoading}
+                      className="h-11 tabular-nums"
+                      autoFocus
+                      required
+                    />
+                  ) : (
+                    <InputOTP
+                      id="code"
+                      name="code"
+                      maxLength={6}
+                      value={code}
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
+                      pattern={REGEXP_ONLY_DIGITS}
+                      aria-describedby="code-help"
+                      readOnly={isLoading}
+                      autoFocus
+                      pasteTransformer={(text) => text.replaceAll(/[^0-9]/g, "")}
+                      onChange={(value) => {
+                        setCode(value);
+                        if (value.length === 6) void verifyCode(value);
+                      }}>
+                      <InputOTPGroup aria-hidden="true" dir="ltr" className="w-full">
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <InputOTPSlot key={index} index={index} className="h-11 min-w-0 flex-1 text-xl" />
+                        ))}
+                      </InputOTPGroup>
+                    </InputOTP>
+                  )}
                   {!usesPassword && (
                     <p id="code-help" className="text-xs text-muted-foreground">
                       {t("codeHelp")}

@@ -1,4 +1,5 @@
 "use client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { useContext, useState } from "react";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -30,10 +31,11 @@ function usePartnerStatus() {
   return { userId, status };
 }
 export function PartnerSettingsLink() {
+  const { copy } = useUiCopy();
   const { userId, status } = usePartnerStatus();
   return userId ? (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">
-      <h2 className="text-sm font-semibold">Connected apps</h2>
+      <h2 className="text-sm font-semibold">{copy("Connected apps")}</h2>
       <PartnerSettingsRow
         peerEmail={status.data?.connected ? status.data.peerEmail : undefined}
         pending={!!status.data?.peerEmail && !status.data.connected}
@@ -42,19 +44,20 @@ export function PartnerSettingsLink() {
   ) : null;
 }
 export function PartnerLibraryButton({ disabled, open }: { disabled: boolean; open: () => void }) {
+  const { copy } = useUiCopy();
   const { status } = usePartnerStatus();
   return status.data?.connected ? (
     <Button
       type="button"
       size="sm"
       variant="ghost"
-      aria-label="Add from Simple Photo"
-      title="Add from Simple Photo"
+      aria-label={copy("Add from Simple Photo")}
+      title={copy("Add from Simple Photo")}
       disabled={disabled}
       onClick={open}
       className="shrink-0 gap-1.5 px-2 font-normal text-muted-foreground">
       <Images className="size-4 shrink-0" />
-      <span className="hidden sm:inline">Add from Simple Photo</span>
+      <span className="hidden sm:inline">{copy("Add from Simple Photo")}</span>
     </Button>
   ) : null;
 }
@@ -76,6 +79,7 @@ type Props = {
   setImporting: (busy: boolean) => void;
 };
 export function PartnerLibrary({ userId, remaining, close, add, setImporting }: Props) {
+  const { copy } = useUiCopy();
   const [gallery, setGallery] = useState<Gallery | null>(null);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
@@ -116,7 +120,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
   const sections = new Map<string, { title: string; items: Item[] }>();
   for (const page of items.data?.pages ?? [])
     for (const item of page.items) {
-      const section = sections.get(item.sectionId) ?? { title: item.sectionTitle || "Untitled section", items: [] };
+      const section = sections.get(item.sectionId) ?? { title: item.sectionTitle || copy("Untitled section"), items: [] };
       section.items.push(item);
       sections.set(item.sectionId, section);
     }
@@ -154,11 +158,11 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
       }}>
       <DialogContent showCloseButton={!busy} className="flex max-h-[88dvh] flex-col overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
-          <DialogTitle>Add from Simple Photo</DialogTitle>
+          <DialogTitle>{copy("Add from Simple Photo")}</DialogTitle>
           <DialogDescription>
             {gallery
-              ? "Select photos and videos to add to your post."
-              : "Choose a gallery from your connected account."}
+              ? copy("Select photos and videos to add to your post.")
+              : copy("Choose a gallery from your connected account.")}
           </DialogDescription>
         </DialogHeader>
         {gallery && (
@@ -169,7 +173,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
                 disabled={busy}
                 size="icon"
                 variant="outline"
-                aria-label="Choose another gallery"
+                aria-label={copy("Choose another gallery")}
                 onClick={() => {
                   setGallery(null);
                   setInput("");
@@ -181,8 +185,8 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
             </div>
             <div role="search" className="flex gap-2">
               <Input
-                aria-label="AI photo search"
-                placeholder="Describe a photo, e.g. a hiker at sunset"
+                aria-label={copy("AI photo search")}
+                placeholder={copy("Describe a photo, e.g. a hiker at sunset")}
                 maxLength={200}
                 disabled={busy}
                 value={input}
@@ -200,7 +204,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
                 variant="outline"
                 onClick={() => setQuery(input.trim())}>
                 <Search className="size-4" />
-                AI search
+                {copy("AI search")}
               </Button>
             </div>
             {query && (
@@ -213,7 +217,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
                   setInput("");
                   setQuery("");
                 }}>
-                Clear search
+                {copy("Clear search")}
               </Button>
             )}
           </div>
@@ -221,14 +225,14 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
         <div className="min-h-24 flex-1 space-y-5 overflow-y-auto px-5 pb-3">
           {active.isPending && (
             <p role="status" className="text-sm text-muted-foreground">
-              {query ? "Searching photos…" : gallery ? "Loading media…" : "Loading galleries…"}
+              {query ? copy("Searching photos…") : gallery ? copy("Loading media…") : copy("Loading galleries…")}
             </p>
           )}
           {active.error && (
             <div role="alert" className="text-sm">
               {active.error.message}{" "}
               <Button size="sm" type="button" variant="ghost" onClick={() => void active.refetch()}>
-                Retry
+                {copy("Retry")}
               </Button>
             </div>
           )}
@@ -255,7 +259,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
             </div>
           )}
           {!gallery && galleries.isSuccess && galleries.data.pages[0].galleries.length === 0 && (
-            <p className="text-sm text-muted-foreground">No galleries yet.</p>
+            <p className="text-sm text-muted-foreground">{copy("No galleries yet.")}</p>
           )}
           {gallery &&
             [...sections].map(([id, section]) => (
@@ -310,7 +314,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
             ))}
           {gallery && items.isSuccess && sections.size === 0 && (
             <p className="text-sm text-muted-foreground">
-              {query ? "No indexed photos matched your search." : "This gallery has no available media."}
+              {query ? copy("No indexed photos matched your search.") : copy("This gallery has no available media.")}
             </p>
           )}
           {active.hasNextPage && (
@@ -319,7 +323,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
               variant="outline"
               disabled={active.isFetchingNextPage || busy}
               onClick={() => void active.fetchNextPage()}>
-              Load more
+              {copy("Load more")}
             </Button>
           )}
         </div>
@@ -331,7 +335,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
           )}
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm text-muted-foreground" aria-live="polite">
-              {selected.length} selected
+              {copy("{{total}} selected", { total: selected.length })}
             </span>
             <Button
               type="button"
@@ -340,10 +344,10 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
               {busy ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Adding media…
+                  {copy("Adding media…")}
                 </>
               ) : selected.length > 0 ? (
-                "Add " + selected.length + " to post"
+                copy("Add {{total}} to post", { total: selected.length })
               ) : (
                 "Add to post"
               )}

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 
 import { Link2 } from "lucide-react";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,6 +19,7 @@ export function ConnectionDialog({
   children: ReactNode;
   actions: ReactNode;
 }) {
+  const { copy } = useUiCopy();
   const router = useRouter();
   const close = () => router.replace("/settings", { scroll: false });
   const body = (
@@ -26,7 +28,7 @@ export function ConnectionDialog({
       <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:flex-wrap sm:justify-end">
         {actions}
         <Button type="button" variant="ghost" onClick={close}>
-          Back to settings
+          {copy("Back to settings")}
         </Button>
       </div>
     </>

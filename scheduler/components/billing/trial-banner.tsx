@@ -59,7 +59,7 @@ export function TrialBanner() {
             </div>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               <UiCopy
-                source="Ends on <part1></part1>. Every feature is unlocked, with {{count, number}} posts per platform. No credit card needed. <part2>Trial details</part2>"
+                source="Your trial ends on <part1></part1>. You can publish up to {{count, number}} posts per platform. No credit card needed. <part2>Trial details</part2>"
                 values={{ count: trial.postsPerPlatform }}
                 components={{
                   part1: (

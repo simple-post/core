@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { assertPlanFeature } from "@/lib/billing/subscriptions";
+import { localeFromRequestHeaders } from "@/lib/i18n/locales";
+import { createServerCopy } from "@/lib/i18n/server";
 import { browseLibrary, importAsset, importComposerHandoff } from "@/lib/partner/library";
 import { ownOrigin } from "@/lib/partner/local";
 import { LinkError, pilot } from "@/lib/partner/protocol";
@@ -30,8 +32,9 @@ async function handle(req: Request) {
       { headers },
     );
   } catch (error) {
+    const copy = createServerCopy(localeFromRequestHeaders(req.headers));
     return Response.json(
-      { error: error instanceof LinkError ? error.message : "Library request failed." },
+      { error: error instanceof LinkError ? copy(error.message) : copy("Library request failed.") },
       { status: error instanceof LinkError ? error.status : error instanceof z.ZodError ? 400 : 403, headers },
     );
   }

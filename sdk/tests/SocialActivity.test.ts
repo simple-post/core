@@ -357,5 +357,21 @@ describe("social activity adapters", () => {
     const proof = headers.DPoP.split(".")[1];
     const payload = JSON.parse(Buffer.from(proof, "base64url").toString("utf8"));
     expect(payload).toMatchObject({ nonce: "challenge", htu: "https://bsky.social/xrpc/app.bsky.feed.getQuotes" });
+
+    const target = post("at://did:plc:bob/app.bsky.feed.post/3k000");
+    fetchMock.mockResolvedValueOnce(json({ posts: [] }, 200, { "DPoP-Nonce": "rotated" }));
+    fetchMock.mockResolvedValue(json({ posts: [] }));
+    await listSocialPostQuotes(bskyAccount, target);
+    await listSocialPostQuotes(bskyAccount, target);
+    await listSocialPostQuotes({ ...bskyAccount, accountId: "another-account" }, target);
+    await listSocialPostQuotes(
+      { ...bskyAccount, credentials: { ...bskyAccount.credentials, pdsUrl: "https://another.bsky.network" } },
+      target,
+    );
+    const nonces = fetchMock.mock.calls.slice(2).map(([, init]) => {
+      const jwt = (init?.headers as Record<string, string>).DPoP;
+      return JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8")).nonce;
+    });
+    expect(nonces).toEqual(["challenge", "rotated", undefined, undefined]);
   });
 });

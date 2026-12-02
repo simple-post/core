@@ -778,21 +778,29 @@ async function refreshBluesky(account: ConnectedAccount, now: Date): Promise<Tok
   };
 
   const storedNonce = typeof metadata.tokenDpopNonce === "string" ? metadata.tokenDpopNonce : undefined;
-  let response = await makeRequest(storedNonce);
+  let usedNonce = storedNonce;
+  let response = await makeRequest(usedNonce);
   if (!response.ok) {
     const nonce = response.headers.get("DPoP-Nonce");
     const challenge = providerErrorDetails(await parseJsonObject(response.clone()));
     // A DPoP-Nonce header can accompany unrelated OAuth errors. Reusing a
     // single-use refresh token is safe only for an explicit nonce challenge.
-    if (nonce && challenge.code?.toLowerCase() === "use_dpop_nonce") {
-      response = await makeRequest(nonce);
+    if (
+      dpopPublicJwk &&
+      dpopPrivateJwk &&
+      [400, 401].includes(response.status) &&
+      nonce &&
+      challenge.code?.toLowerCase() === "use_dpop_nonce"
+    ) {
+      usedNonce = nonce;
+      response = await makeRequest(usedNonce);
     }
   }
   const refreshed = buildRefreshResult(account, await expectTokenResponse("bluesky", response), now, {
     fallbackExpiresInSec: 3600,
     keepRefreshToken: true,
   });
-  const nextNonce = response.headers.get("DPoP-Nonce");
+  const nextNonce = response.headers.get("DPoP-Nonce") ?? usedNonce;
   if (nextNonce) {
     refreshed.tokenMetadataPatch = { tokenDpopNonce: nextNonce };
   }

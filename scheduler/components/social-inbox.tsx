@@ -555,7 +555,7 @@ export function SocialInbox({
             aria-label={copy("Activity type")}
             value={activityKind}
             onChange={(event) => setActivityKind(event.target.value)}>
-            <option value="">{copy("All activity")}</option>
+            <option value="">{copy("Show all activity")}</option>
             <option value="comment">{copy("Comment")}</option>
             <option value="reply">{copy("Reply")}</option>
             <option value="quote">{copy("Quote post")}</option>

@@ -24,6 +24,7 @@ import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
+import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
@@ -214,6 +215,13 @@ export const createPostOutputSchema = z.object({
 });
 
 export const inspectPostsSchema = z.object({
+  nativeHistory: z
+    .boolean()
+    .optional()
+    .describe(
+      "List only posts tracked from the social platforms, including posts made outside SimplePost. Use status posted or all.",
+    ),
+  workspaceId: mcpWorkspaceId.describe("Optional team workspace for tracked native posts. Omit for Personal."),
   status: z
     .enum(["drafts", "scheduled", "posted", "failed", "all"])
     .default("all")
@@ -533,8 +541,8 @@ function mapStoredAccountOverrides(
   );
 }
 
-async function getAccountMap(userId: string) {
-  const result = await listAccounts(userId);
+async function getAccountMap(userId: string, workspaceId?: string | null) {
+  const result = workspaceId ? await listAccounts(userId, workspaceId) : await listAccounts(userId);
   return new Map(result.accounts.map((account) => [account.accountId, account]));
 }
 
@@ -804,16 +812,29 @@ export async function previewPost(
   };
 }
 
-export async function inspectPosts(userId: string, input: z.infer<typeof inspectPostsSchema>) {
+export async function inspectPosts(
+  actorId: string,
+  input: z.infer<typeof inspectPostsSchema>,
+  teamWorkspacesEnabled = false,
+) {
+  const nativeScope =
+    input.nativeHistory || input.workspaceId
+      ? await resolveMcpWorkspace({ userId: actorId, teamWorkspacesEnabled }, input.workspaceId)
+      : undefined;
+  const userId = nativeScope?.userId ?? actorId;
+  if (nativeScope && input.status !== "posted" && input.status !== "all" && !input.postId)
+    throw new Error("Tracked native posts are published posts. Use status posted.");
   const repository = new PostsModel(userId);
-  const accountMap = await getAccountMap(userId);
+  const accountMap = await getAccountMap(userId, nativeScope?.workspaceId);
   const page = input.page ?? 1;
   const limit = input.limit ?? 10;
   const guidance: { connectAccountsUrl?: string } =
     accountMap.size === 0 ? { connectAccountsUrl: getConnectAccountsUrl() } : {};
 
   if (input.postId) {
-    const post = await repository.getPostById(input.postId);
+    const post = nativeScope
+      ? await repository.getPostById(input.postId, nativeScope)
+      : await repository.getPostById(input.postId);
     if (!post) {
       throw new Error(POST_NOT_FOUND_MESSAGE);
     }
@@ -829,9 +850,11 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
     };
   }
 
-  const status = input.status ?? "all";
+  const status = nativeScope ? "posted" : (input.status ?? "all");
   if (status !== "all") {
-    const result = await getPostsForStatus(repository, status, { page, limit });
+    const result = nativeScope
+      ? await repository.getPublishedPosts({ page, limit }, nativeScope)
+      : await getPostsForStatus(repository, status, { page, limit });
     const posts = result.data.map((post) => mapManagedPost(post, accountMap));
 
     return {

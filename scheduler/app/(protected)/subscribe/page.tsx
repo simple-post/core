@@ -49,7 +49,7 @@ export default async function SubscribePage({ searchParams }: SubscribePageProps
               <AlertTitle>{copy("You are on the free trial")}</AlertTitle>
               <AlertDescription>
                 {copy(
-                  "Every feature is unlocked through {{date}}. No payment method is required unless you choose a paid plan below.",
+                  "Your trial ends on {{date}}. No payment method is required unless you choose a paid plan below.",
                   {
                     date: new Date(freeTrial.expiresAt).toLocaleDateString(locale, {
                       day: "numeric",

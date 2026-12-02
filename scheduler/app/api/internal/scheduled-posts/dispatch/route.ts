@@ -5,6 +5,7 @@ import { after, type NextRequest, NextResponse } from "next/server";
 import { relayOpenAiMilestones } from "@/lib/analytics/openai-ads";
 import { env } from "@/lib/env";
 import { createLogger, serializeError } from "@/lib/logger";
+import { runNativePostTracking } from "@/lib/native-posts/import";
 import { maintainConnections } from "@/lib/partner/connection";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
@@ -77,6 +78,11 @@ export async function POST(req: NextRequest) {
         }
       } catch (error) {
         log.warn({ err: serializeError(error) }, "Background social inbox refresh failed");
+      }
+      try {
+        await runNativePostTracking();
+      } catch {
+        log.warn("Native post tracking will retry");
       }
     });
     return NextResponse.json(result, { status: 200 });

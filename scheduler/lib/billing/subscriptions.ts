@@ -8,6 +8,7 @@ import {
   TRIAL_PLAN,
   type AccessPlan,
   type BillingPlan,
+  type PlanKey,
 } from "@/lib/billing/plans";
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
 import { getStripe } from "@/lib/billing/stripe";
@@ -261,23 +262,30 @@ function getSubscriptionPeriod(subscription: Stripe.Subscription): {
   };
 }
 
-function resolvePlanForSubscription(subscription: UserSubscription | null): BillingPlan | null {
+function resolvePlanForSubscription(
+  subscription: Pick<UserSubscription, "planKey" | "stripePriceId"> | null,
+): BillingPlan | null {
   if (!subscription) return null;
   return getPlanByKey(subscription.planKey) ?? getPlanByStripePriceId(subscription.stripePriceId);
 }
 
-function resolvePlanForComplimentaryAccess(access: ComplimentaryAccess | null): BillingPlan | null {
+function resolvePlanForComplimentaryAccess(access: Pick<ComplimentaryAccess, "planKey"> | null): BillingPlan | null {
   if (!access) return null;
   return getPlanByKey(access.planKey);
 }
 
-function isSubscriptionRecordActive(subscription: UserSubscription | null): boolean {
+function isSubscriptionRecordActive(
+  subscription: Pick<UserSubscription, "status" | "currentPeriodEnd"> | null,
+): boolean {
   if (!subscription) return false;
   if (!ACTIVE_SUBSCRIPTION_STATUSES.has(subscription.status)) return false;
   return !subscription.currentPeriodEnd || subscription.currentPeriodEnd.getTime() >= Date.now();
 }
 
-function isComplimentaryAccessActive(access: ComplimentaryAccess | null, now: Date): boolean {
+function isComplimentaryAccessActive(
+  access: Pick<ComplimentaryAccess, "startsAt" | "expiresAt"> | null,
+  now: Date,
+): boolean {
   if (!access) return false;
   return access.startsAt.getTime() <= now.getTime() && access.expiresAt.getTime() > now.getTime();
 }
@@ -526,6 +534,7 @@ async function getBillingEvaluation(userId: string, client: BillingClient = pris
       : (complimentaryPeriod?.start ?? new Date(0));
   const end = stripeActive ? (subscription?.currentPeriodEnd ?? undefined) : complimentaryPeriod?.end;
   const postWhere = {
+    importedNativeAccountId: null,
     userId,
     createdAt: {
       gte: start,
@@ -577,6 +586,27 @@ async function getBillingEvaluation(userId: string, client: BillingClient = pris
       },
     },
   };
+}
+
+/** Resolve the effective paid tier without counting posts or loading trial usage. */
+export async function getActivePaidPlanKey(userId: string, client: BillingClient = prisma): Promise<PlanKey | null> {
+  if (env.SELF_HOSTED) return "pro";
+  const user = await client.user.findUnique({
+    where: { id: userId },
+    select: {
+      subscription: { select: { planKey: true, stripePriceId: true, status: true, currentPeriodEnd: true } },
+      complimentaryAccess: { select: { planKey: true, startsAt: true, expiresAt: true } },
+    },
+  });
+  const subscription = user?.subscription ?? null;
+  if (isSubscriptionRecordActive(subscription)) {
+    const plan = resolvePlanForSubscription(subscription);
+    if (plan) return plan.key;
+  }
+  const access = user?.complimentaryAccess ?? null;
+  return isComplimentaryAccessActive(access, new Date())
+    ? (resolvePlanForComplimentaryAccess(access)?.key ?? null)
+    : null;
 }
 
 export async function getBillingStatus(userId: string, client: BillingClient = prisma): Promise<BillingStatus> {

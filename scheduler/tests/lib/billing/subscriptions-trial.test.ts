@@ -1,4 +1,9 @@
-import { assertActiveSubscription, assertCanCreatePost, getBillingStatus } from "@/lib/billing/subscriptions";
+import {
+  assertActiveSubscription,
+  assertCanCreatePost,
+  getActivePaidPlanKey,
+  getBillingStatus,
+} from "@/lib/billing/subscriptions";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
@@ -49,6 +54,24 @@ describe("free trial billing status", () => {
   });
 
   afterEach(() => jest.useRealTimers());
+
+  it("resolves paid tiers without counting usage and prefers an active subscription over a complimentary grant", async () => {
+    const complimentaryAccess = { planKey: "pro", startsAt: ACTIVE_TRIAL.startsAt, expiresAt: ACTIVE_TRIAL.expiresAt };
+    const subscription = { planKey: "basic", status: "active", currentPeriodEnd: ACTIVE_TRIAL.expiresAt };
+    mockPrisma.user.findUnique
+      .mockResolvedValueOnce({ subscription, complimentaryAccess })
+      .mockResolvedValueOnce({ subscription: { ...subscription, status: "canceled" }, complimentaryAccess })
+      .mockResolvedValueOnce({
+        complimentaryAccess: { ...complimentaryAccess, expiresAt: NOW },
+        freeTrial: ACTIVE_TRIAL,
+      });
+    await expect(getActivePaidPlanKey("user-1")).resolves.toBe("basic");
+    await expect(getActivePaidPlanKey("user-1")).resolves.toBe("pro");
+    await expect(getActivePaidPlanKey("user-1")).resolves.toBeNull();
+    expect(mockPrisma.connectedAccount.count).not.toHaveBeenCalled();
+    expect(mockPrisma.post.count).not.toHaveBeenCalled();
+    expect(mockPrisma.post.findMany).not.toHaveBeenCalled();
+  });
 
   it("puts a user with only a trial on the trial plan with every feature", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({

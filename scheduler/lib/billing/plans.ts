@@ -63,9 +63,7 @@ export interface AccessPlan extends Omit<BillingPlan, "key"> {
 }
 
 /**
- * The plan a user is on before they ever pay. Capability is deliberately
- * Pro-level, because the point of the trial is to show the AI/MCP integration
- * rather than ration features, with volume capped per platform, not per month.
+ * The free trial includes AI, CLI and API publishing with a per-platform post allowance.
  * Not part of {@link BILLING_PLANS}, so it can never be selected in Checkout.
  */
 export const TRIAL_PLAN: AccessPlan = {
@@ -74,7 +72,7 @@ export const TRIAL_PLAN: AccessPlan = {
   price: "$0",
   prices: { usd: "$0", eur: "€0" },
   priceMonthly: 0,
-  description: `Every feature for ${TRIAL_DURATION_DAYS} days. No credit card required.`,
+  description: `Schedule posts for ${TRIAL_DURATION_DAYS} days. No credit card required.`,
   stripePriceEnv: "",
   limits: {
     socialAccounts: null,

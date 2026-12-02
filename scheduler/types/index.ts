@@ -218,4 +218,11 @@ export interface ConnectedAccount {
   createdAt: Date;
   updatedAt: Date;
   credentialStatus?: ConnectedAccountCredentialStatus;
+  nativeTrackingPolicy?: {
+    automaticHours: number | null;
+    linkedinEnabled: boolean;
+    manualAvailableAt: string | null;
+  };
+  nativeTrackingEnabled?: boolean;
+  nativeTrackingError?: string;
 }

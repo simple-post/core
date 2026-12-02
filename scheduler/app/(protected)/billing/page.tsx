@@ -366,19 +366,11 @@ export default function BillingPage() {
                   <div className="section-kicker">
                     <span className="section-kicker-dot" />
                     <span className="section-kicker-label">
-                      {isTrial
-                        ? copy("Free trial")
-                        : isComplimentary
-                          ? copy("Complimentary access")
-                          : copy("Current plan")}
+                      {isComplimentary ? copy("Complimentary access") : copy("Current plan")}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
-                    {/* The kicker above already says copy("Free trial"), so name the
-                        benefit here instead of repeating it. */}
-                    <h2 className="text-2xl font-semibold tracking-[-0.025em]">
-                      {isTrial ? copy("All features unlocked") : planName(plan.name, copy)}
-                    </h2>
+                    <h2 className="text-2xl font-semibold tracking-[-0.025em]">{planName(plan.name, copy)}</h2>
                     <Badge variant="outline" className="border-primary/40 text-primary">
                       {isTrial
                         ? trial && trial.daysRemaining <= 1
@@ -397,7 +389,7 @@ export default function BillingPage() {
                   <p className="mt-2 text-sm text-muted-foreground">
                     {isTrial
                       ? copy(
-                          "Every feature is unlocked through {{date}}, with {{count}} posts per platform. No credit card required.",
+                          "Your trial ends on {{date}}. You can publish up to {{count}} posts per platform. No credit card needed.",
                           {
                             date: formatDate(trial?.expiresAt ?? null, locale, copy),
                             count: trial?.postsPerPlatform ?? 0,

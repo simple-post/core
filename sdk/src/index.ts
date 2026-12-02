@@ -469,3 +469,6 @@ export {
   replyToSocialComment,
 } from "./social";
 export type * from "./types/social";
+
+export { listNativePosts, NativePostRequestRejectedError } from "./native-posts";
+export type { NativePost, NativePostPage } from "./native-posts";

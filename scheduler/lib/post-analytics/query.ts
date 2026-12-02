@@ -299,8 +299,13 @@ export async function getPostAnalyticsView(
       id: postId,
       userId,
       ...(workspaceId
-        ? { workspaceReview: { post: { workspaceId } } }
-        : { OR: [{ workspaceReviewId: null }, { accounts: { some: { userId, workspaceId: null } } }] }),
+        ? { OR: [{ workspaceReview: { post: { workspaceId } } }, { importedNativeAccount: { userId, workspaceId } }] }
+        : {
+            OR: [
+              { workspaceReviewId: null, importedNativeAccountId: null },
+              { accounts: { some: { userId, workspaceId: null } } },
+            ],
+          }),
     },
     select: { id: true, status: true, publishedAt: true, accountResults: true },
   });

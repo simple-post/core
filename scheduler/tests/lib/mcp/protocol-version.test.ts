@@ -21,6 +21,7 @@ const TOOL_NAMES = [
   "validate_post",
   "preview_post",
   "show_post_preview",
+  "record_threads_schedule",
   "create_post",
   "inspect_posts",
   "get_schedule",
@@ -135,9 +136,9 @@ function expectToolSurface(body: { result: { tools: Array<{ name: string }> } })
 
 it("returns the browser workflow to remote clients at discovery", async () => {
   const response = await POST(modernRequest("server/discover"));
-  expect(await response.json()).toMatchObject({
-    result: { instructions: expect.stringContaining("Options → Mark as paid partnership") },
-  });
+  const { result } = await response.json();
+  expect(result.instructions).toContain("Options → Mark as paid partnership");
+  expect(result.instructions).toContain("call record_threads_schedule");
 });
 
 it.each([modernRequest, legacyRequest])(

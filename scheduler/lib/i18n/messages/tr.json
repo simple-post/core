@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Threads’te planlandı",
+  "threadsScheduleDetails": "{{handle}} için bu planlamayı Threads yönetir. Görüntülemek veya değiştirmek için Threads’i açın.",
+  "openInThreads": "Threads’te aç",
   "mcpRefreshAnalytics": "Analizleri yenile",
   "language": "Dil",
   "skipContent": "İçeriğe geç",

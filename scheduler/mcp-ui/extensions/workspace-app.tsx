@@ -525,6 +525,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                   </div>
                   <Calendar
                     data={launch.schedule}
+                    onOpenLink={app ? (url) => void app.openLink({ url }) : undefined}
                     onCreate={() => void act(() => openEditor())}
                     busy={busy}
                     selectedId={selected?.id}

@@ -143,6 +143,9 @@
     "lib/oauth/credential-health.ts:464",
     "lib/oauth/credential-health.ts:492"
   ],
+  "Add a calendar placeholder after verifying the Paid Partnership schedule in Threads. Threads handles delivery.": [
+    "lib/mcp/server.ts:989"
+  ],
   "Add a caption or media to each platform": ["lib/workspaces/posts.ts:91"],
   "Add another admin before removing the last admin.": ["lib/workspaces/settings.ts:123"],
   "Advance a bounded inbox refresh": ["app/api/v1/social/inbox/refresh/openapi.ts:16"],
@@ -409,6 +412,9 @@
   ],
   "For direct messages, the user must message the bot with /start first before you can connect.": [
     "app/api/connect/telegram/route.ts:66"
+  ],
+  "For Personal, choose a stable key before scheduling. After verifying the scheduled entry in Threads, call record_threads_schedule with the same key on every retry. Report any calendar error separately and preserve the confirmed Threads schedule.": [
+    "app/mcp/route.ts:194"
   ],
   "Forbidden": ["lib/utils/errors.ts:134"],
   "Forem API key is required": ["app/api/connect/forem/route.ts:33"],
@@ -865,6 +871,7 @@
   "Reconnect SimplePost to approve the required access ({{scope}}).": ["lib/mcp/extensions/register.ts:57"],
   "Reconnect your {{platform}} account": ["lib/notifications/disconnect-email.ts:55"],
   "Reconnect your {{platform}} account in SimplePost": ["lib/notifications/disconnect-email.ts:54"],
+  "Record a Threads calendar placeholder": ["lib/mcp/server.ts:987", "lib/mcp/tool-annotations.ts:51"],
   "Redirect target URL.": ["lib/openapi/helpers.ts:41"],
   "Redirect URI does not match the authorization code": ["app/api/oauth/token/route.ts:17"],
   "redirect uri mismatch": ["app/api/cli/token/route.ts:18"],

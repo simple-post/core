@@ -191,6 +191,12 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         copy(SERVER_INSTRUCTIONS) +
         "\n\n" +
         copy(THREADS_PAID_PARTNERSHIP_INSTRUCTIONS) +
+        (!authContext.readOnly && !authContext.teamOnly && hasMcpScope(authContext.scope, "posts:write")
+          ? "\n" +
+            copy(
+              "For Personal, choose a stable key before scheduling. After verifying the scheduled entry in Threads, call record_threads_schedule with the same key on every retry. Report any calendar error separately and preserve the confirmed Threads schedule.",
+            )
+          : "") +
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +

@@ -292,10 +292,10 @@ export async function importNativePosts(
       : (!isX && continuing && state.resumeScheduleAt) || new Date(admittedAt.getTime() + interval);
     // X timelines can lag behind wall-clock time. Advance to the requested upper bound.
     const startedAt = continuing ? state.startedAt! : new Date(now.getTime() - (isX ? 30_000 : 0));
-    const since =
-      continuing && state.since
-        ? state.since
-        : new Date(Math.max(cutoff.getTime(), (state.completedAt?.getTime() ?? 0) - (isX ? 0 : 10 * 60_000)));
+    const previousSince =
+      continuing && state.since ? state.since.getTime() : (state.completedAt?.getTime() ?? 0) - (isX ? 0 : 10 * 60_000);
+    // X may return a cursor several hours before its next permitted request. Keep every page inside the moving window.
+    const since = new Date(Math.max(cutoff.getTime(), previousSince));
     let requestStarted = false;
     let page;
     try {

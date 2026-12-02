@@ -321,6 +321,17 @@ it("keeps automatic X attempts through errors, reconnect aliases, empty pages an
   await prisma.nativePostImport.update({ where: { accountId: alias.id }, data: { nextCheckAt: new Date(0) } });
   await importNativePosts(userId, null, alias.id);
   expect(read).toHaveBeenCalledTimes(3);
+  await advanceScanClocks(7);
+  await prisma.nativePostImport.update({
+    where: { accountId: alias.id },
+    data: { nextCheckAt: new Date(0), since: new Date(Date.now() - MONTH - 2 * HOUR) },
+  });
+  const earliest = Date.now() - MONTH;
+  read.mockResolvedValueOnce({ posts: [], fetched: 0 });
+  await importNativePosts(userId, null, alias.id);
+  const lastRequest = read.mock.calls.at(-1)!;
+  expect(lastRequest[1].getTime()).toBeGreaterThanOrEqual(earliest);
+  expect(lastRequest[3]).toBe("older");
 });
 
 it("reserves one manual sweep per owner across platforms and restores its automatic due time after pagination", async () => {

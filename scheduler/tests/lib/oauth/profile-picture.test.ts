@@ -2,6 +2,7 @@ import {
   extractLinkedInDecoratedProfilePicture,
   fetchLinkedInProfilePicture,
   fetchThreadsProfilePicture,
+  fetchFreshProfilePicture,
 } from "@/lib/oauth/profile-picture";
 
 jest.mock("@/lib/logger", () => ({
@@ -116,4 +117,24 @@ it("treats a successful LinkedIn profile without a photo as a normal absence", a
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ sub: "member" }), { status: 200 }));
   await expect(fetchLinkedInProfilePicture("linkedin-access-token")).resolves.toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("refreshes a Page logo from its organization without loading the admin's profile", async () => {
+  fetchMock
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ results: { "123": { logoV2: { original: "urn:li:digitalmediaAsset:LOGO" } } } })),
+    )
+    .mockResolvedValueOnce(new Response(JSON.stringify({ downloadUrl: "https://media.licdn.com/company.jpg" })));
+  await expect(fetchFreshProfilePicture("linkedin", "token", "urn:li:organization:123")).resolves.toBe(
+    "https://media.licdn.com/company.jpg",
+  );
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[0][0]).toContain("rest/organizationsLookup?ids=List(123)");
+});
+
+it("does not substitute the admin photo when a Page logo cannot be loaded", async () => {
+  fetchMock.mockResolvedValueOnce(new Response("forbidden", { status: 403 }));
+  await expect(fetchFreshProfilePicture("linkedin", "token", "urn:li:organization:123")).resolves.toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toContain("rest/organizationsLookup?ids=List(123)");
 });

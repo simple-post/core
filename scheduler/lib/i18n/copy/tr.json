@@ -1618,5 +1618,9 @@
   "This connection is unavailable for the signed-in account.": "Bu bağlantı, oturum açılmış hesap için kullanılamıyor.",
   "This gallery has no available media.": "Bu galeride kullanılabilir medya yok.",
   "Untitled section": "Başlıksız bölüm",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Bu bestecide tamamlanmamış bir yazınız var. Basit Fotoğraf'taki seçimle değiştirilsin mi?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Bu bestecide tamamlanmamış bir yazınız var. Basit Fotoğraf'taki seçimle değiştirilsin mi?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "Kişisel profilinizi, şirket sayfalarını veya her ikisini seçin. Seçtiğiniz her hedef bir bağlı hesap olarak sayılır.",
+  "Company Page": "Şirket sayfası",
+  "Company Page posts are public.": "Şirket sayfası gönderileri herkese açıktır.",
+  "Personal profile": "Kişisel profil"
 }

@@ -17,6 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { getPlatformById, isSocialPlatformEnabled } from "@/lib/config";
 import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 type PendingAccount = {
@@ -24,12 +25,14 @@ type PendingAccount = {
   name?: string | null;
   username?: string | null;
   profilePicture?: string | null;
+  accountType?: string;
 };
 
 type PendingConnection = {
   id: string;
   platform: string;
   accounts: PendingAccount[];
+  warning?: string;
 };
 
 function pendingError(status: number, fallback: MessageKey): MessageKey {
@@ -41,6 +44,7 @@ function pendingError(status: number, fallback: MessageKey): MessageKey {
 
 export default function ConnectAccountPickerPage() {
   const { t } = useUiTranslation();
+  const { copy } = useUiCopy();
   const router = useRouter();
   const params = useParams<{ platform: string }>();
   const searchParams = useSearchParams();
@@ -82,7 +86,8 @@ export default function ConnectAccountPickerPage() {
           return;
         }
         setPending(data);
-        setSelectedIds(data.accounts.map((account) => account.id));
+        // Connecting Pages can consume multiple account slots; let users choose destinations explicitly.
+        setSelectedIds(platformId === "linkedin" ? [] : data.accounts.map((account) => account.id));
         setError(null);
       } catch {
         setError("pendingConnectionLoadFailed");
@@ -147,7 +152,7 @@ export default function ConnectAccountPickerPage() {
     );
   }
 
-  if (error || !pending || !platformConfig) {
+  if (!pending || !platformConfig) {
     return (
       <div className="min-h-screen bg-background">
         <Navbar />
@@ -185,6 +190,26 @@ export default function ConnectAccountPickerPage() {
             </h1>
           </div>
         </div>
+
+        {platformId === "linkedin" && (
+          <p className="text-sm text-muted-foreground">
+            {copy(
+              "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.",
+            )}
+          </p>
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{t(error)}</AlertDescription>
+          </Alert>
+        )}
+        {pending.warning && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{pending.warning}</AlertDescription>
+          </Alert>
+        )}
 
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
@@ -226,9 +251,14 @@ export default function ConnectAccountPickerPage() {
                       <div dir="auto" className="font-medium text-sm">
                         {account.name || account.username || account.id}
                       </div>
+                      {platformId === "linkedin" && (
+                        <div className="text-xs text-muted-foreground">
+                          {account.accountType === "organization" ? copy("Company Page") : copy("Personal profile")}
+                        </div>
+                      )}
                       {account.username && (
                         <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground mt-0.5">
-                          @{account.username.replace(/^@/, "")}
+                          {platformId === "linkedin" ? account.username : `@${account.username.replace(/^@/, "")}`}
                         </div>
                       )}
                     </div>

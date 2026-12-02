@@ -1580,5 +1580,9 @@
   "This connection is unavailable for the signed-in account.": "この接続は、サインインしているアカウントでは使用できません。",
   "This gallery has no available media.": "このギャラリーには利用可能なメディアがありません。",
   "Untitled section": "無題のセクション",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "この作曲家には未完成の投稿があります。シンプルフォトからの選択に置き換えますか?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "この作曲家には未完成の投稿があります。シンプルフォトからの選択に置き換えますか?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "個人プロフィール、企業ページ、またはその両方を選択してください。選択した投稿先はそれぞれ1件の連携アカウントとしてカウントされます。",
+  "Company Page": "企業ページ",
+  "Company Page posts are public.": "企業ページの投稿は一般公開されます。",
+  "Personal profile": "個人プロフィール"
 }

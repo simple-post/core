@@ -6,6 +6,7 @@ import { handleBlueskyCallback } from "./bluesky";
 import { handleFacebookCallback } from "./facebook";
 import { handleGenericCallback } from "./generic";
 import { handleInstagramCallback } from "./instagram";
+import { handleLinkedInCallback } from "./linkedin";
 import { handleThreadsCallback } from "./threads";
 import { handleYouTubeCallback } from "./youtube";
 
@@ -13,6 +14,7 @@ const platformHandlers: Record<string, (ctx: CallbackContext) => Promise<NextRes
   bluesky: handleBlueskyCallback,
   instagram: handleInstagramCallback,
   facebook: handleFacebookCallback,
+  linkedin: handleLinkedInCallback,
   threads: handleThreadsCallback,
   youtube: handleYouTubeCallback,
 };

@@ -427,6 +427,11 @@ export {
 } from "./types/post";
 
 export { validatePostMedia } from "./utils/post-media-validation";
+export {
+  fetchLinkedInPages,
+  fetchLinkedInOrganization,
+  fetchLinkedInMemberProfile,
+} from "./publishers/linkedin/accounts";
 export { getMetaCredentialRejection, isMetaCredentialPlatform } from "./utils/meta-credential-rejection";
 export type { MetaCredentialPlatform } from "./utils/meta-credential-rejection";
 export type { CredentialRejection } from "./types/validation";

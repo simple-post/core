@@ -1618,5 +1618,9 @@
   "This connection is unavailable for the signed-in account.": "Diese Verbindung ist für das angemeldete Konto nicht verfügbar.",
   "This gallery has no available media.": "Für diese Galerie sind keine Medien verfügbar.",
   "Untitled section": "Abschnitt ohne Titel",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Sie haben einen unvollendeten Beitrag in diesem Composer. Ersetzen Sie es durch die Auswahl aus Simple Photo?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Sie haben einen unvollendeten Beitrag in diesem Composer. Ersetzen Sie es durch die Auswahl aus Simple Photo?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "Wähle dein persönliches Profil, Unternehmensseiten oder beides aus. Jedes ausgewählte Ziel zählt als ein verbundenes Konto.",
+  "Company Page": "Unternehmensseite",
+  "Company Page posts are public.": "Beiträge auf Unternehmensseiten sind öffentlich.",
+  "Personal profile": "Persönliches Profil"
 }

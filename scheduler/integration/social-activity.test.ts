@@ -615,6 +615,14 @@ it("syncs due personal and team accounts with no browser and claims them once ac
   await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
 });
 
+it("skips LinkedIn comment reads in both scheduler and manual inbox refreshes", async () => {
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "linkedin" } });
+  await runBackgroundInboxRefresh();
+  await refreshSocialInbox(userId, { platform: "linkedin", reset: true });
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+  expect(await prisma.socialActivitySync.findUnique({ where: { accountId } })).toBeNull();
+});
+
 it("checks X on a slower schedule with small pages and applies the background pause switch", async () => {
   await prisma.connectedAccount.update({ where: { id: accountId }, data: { scope: "like.read" } });
   jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });

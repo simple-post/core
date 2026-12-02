@@ -84,7 +84,7 @@ export const listAccountsOutputSchema = z.object({
 export async function listAccounts(
   userId: string,
   workspaceId: string | null = null,
-  canEdit = true,
+  canEdit = workspaceId === null,
 ): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [accounts, billing] = await Promise.all([
     prisma.connectedAccount.findMany({

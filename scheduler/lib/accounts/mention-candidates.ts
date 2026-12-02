@@ -82,7 +82,7 @@ type UserRecord = { id?: string; name?: string; username?: string };
 
 async function xCandidates(account: ConnectedAccount, { userId, mode, query }: Lookup) {
   if (!hasXMentionLookupScope(account.scope))
-    throw new BadRequestError("Reconnect this X account with users.read permission before looking up tag targets.");
+    throw new BadRequestError("Reconnect this X account with users.read and tweet.read before looking up tag targets.");
   const username = query.replace(/^@/, "");
   const exact = mode === "exact";
   if (exact && !xUsername.test(username)) throw new BadRequestError("Enter an exact X handle of up to 15 characters.");

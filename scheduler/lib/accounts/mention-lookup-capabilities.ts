@@ -11,7 +11,9 @@ export function getXMentionLookupMonthlyLimit() {
 
 export function hasXMentionLookupScope(scope: string | null | undefined) {
   // Older connections may predate storage of granted scopes. X still validates their token.
-  return !scope?.trim() || scope.split(/[\s,]+/).includes("users.read");
+  if (!scope?.trim()) return true;
+  const grants = scope.split(/[\s,]+/);
+  return grants.includes("users.read") && grants.includes("tweet.read");
 }
 
 export function getMentionLookupCapabilities(account: LookupAccount, canEdit = true) {

@@ -95,8 +95,10 @@ it("requires an active personal account for new live Facebook Page requests", as
 it("rejects known insufficient X grants before refreshing or spending and permits historical unknown grants", async () => {
   find
     .mockResolvedValueOnce({ ...account, scope: "tweet.read tweet.write" })
+    .mockResolvedValueOnce({ ...account, scope: "users.read tweet.write" })
     .mockResolvedValueOnce({ ...account, scope: null });
   await expect(lookupMentionCandidates(input)).rejects.toThrow("users.read");
+  await expect(lookupMentionCandidates(input)).rejects.toThrow("tweet.read");
   expect(refreshConnectedAccountIfNeeded).not.toHaveBeenCalled();
   expect(reserveXMentionLookup).not.toHaveBeenCalled();
   expect(request).not.toHaveBeenCalled();

@@ -71,9 +71,9 @@ function InboxRow({
   const author = item.author?.name || item.author?.username || copy("Unknown author");
   const kind =
     item.kind === "mention"
-      ? copy("Mention")
+      ? copy("Account mention")
       : item.kind === "tag"
-        ? copy("Tag")
+        ? copy("Account tag")
         : item.kind === "quote"
           ? copy("Quote post")
           : item.kind === "reply"
@@ -549,8 +549,8 @@ export function SocialInbox({
             value={activityKind}
             onChange={(event) => setActivityKind(event.target.value)}>
             <option value="">{copy("All activity")}</option>
-            <option value="mention">{copy("Mentions")}</option>
-            <option value="tag">{copy("Tags")}</option>
+            <option value="mention">{copy("Account mentions")}</option>
+            <option value="tag">{copy("Account tags")}</option>
           </select>
           <Button
             size="sm"

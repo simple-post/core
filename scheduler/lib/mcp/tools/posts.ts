@@ -33,6 +33,7 @@ import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
 import { executePostUpdate } from "@/lib/posting/update-post";
+import { attributionPreview } from "@/lib/posts/attribution-preview";
 import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
@@ -172,7 +173,12 @@ export const previewPostOutputSchema = z.object({
   scheduledFor: z.string().nullable(),
   quotePostId: z.string().nullable(),
   mediaCount: z.number(),
-  accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
+  accounts: z.array(
+    mcpAccountIdentitySchema.extend({
+      placement: StoryPlacementSchema.optional(),
+      attribution: z.array(z.string()).optional(),
+    }),
+  ),
   validation: validatePostOutputSchema,
   summary: z.object({
     accountCount: z.number(),
@@ -792,6 +798,7 @@ export async function previewPost(
       displayName: account.displayName,
       profilePicture: account.profilePicture,
       placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
+      attribution: attributionPreview(input.accountOptions?.[account.accountId]),
     })),
     validation,
     summary: {

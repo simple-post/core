@@ -224,3 +224,16 @@ it("loads organization credentials from the environment without requiring a memb
     process.env = previous;
   }
 });
+
+it("creates clickable Page mentions and escapes adjoining commentary exactly once", async () => {
+  http.post.mockResolvedValue(postResponse);
+  await create().postContent(
+    { text: "Thanks to A (EU) | #news" },
+    { linkedin: { credentials, linkedinMentions: [{ name: "A (EU)", urn: "urn:li:organization:42" }] } },
+  );
+  expect(http.post).toHaveBeenLastCalledWith(
+    expect.stringContaining("/posts"),
+    expect.objectContaining({ commentary: String.raw`Thanks to @[A \(EU\)](urn:li:organization:42) \| \#news` }),
+    expect.anything(),
+  );
+});

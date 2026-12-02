@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { StoryPlacementSchema, type Platform } from "./post";
+import { AttributionFields, StoryPlacementSchema, type Platform } from "./post";
 
 import { ImageFitSchema } from "../image-fit";
 
@@ -19,6 +19,7 @@ export type MediaFile = z.infer<typeof MediaFileSchema>;
 
 export const AccountOptionsValueSchema = z
   .object({
+    ...AttributionFields,
     replyToId: z.string().optional(),
     tags: z.array(z.string()).optional(),
     categoryId: z.string().optional(),

@@ -1,9 +1,14 @@
 "use client";
 
-import { useUiTranslation } from "@/lib/i18n/client";
+import { attributionPreview } from "@/lib/posts/attribution-preview";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+("use client");
+
 import { useId, useRef } from "react";
 
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
+
+import { useUiTranslation } from "@/lib/i18n/client";
 
 import { PlatformIcon } from "../platform-icon";
 
@@ -36,6 +41,8 @@ export function PreviewSwitcher({
     items.findIndex((item) => item.id === selectedId),
   );
   const active = items[activeIndex];
+  const { copy } = useUiCopy();
+  const attribution = attributionPreview(active?.data?.options, copy);
   return (
     <div className="simplepost-preview">
       <div
@@ -102,6 +109,13 @@ export function PreviewSwitcher({
         {active?.data ? (
           <div data-testid={`platform-preview-${active.platform}`}>
             <PostPreview key={active.id} data={{ ...active.data, locale }} />
+            {attribution.length > 0 && (
+              <ul aria-label={copy("Tags and mentions")} className="preview-attribution">
+                {attribution.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            )}
           </div>
         ) : (
           <p className="preview-empty">{t("selectDestinations")}</p>

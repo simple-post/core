@@ -198,6 +198,7 @@ export interface PlatformOptions {
 }
 
 export interface ConnectedAccount {
+  canSearchMentionFollowers?: boolean;
   id: string;
   userId: string;
   platform: string;

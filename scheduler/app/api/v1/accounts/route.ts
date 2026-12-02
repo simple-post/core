@@ -42,6 +42,12 @@ export async function GET(req: NextRequest) {
       return {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
+        ...(account.platform === "linkedin" && {
+          canSearchMentionFollowers:
+            process.env.LINKEDIN_MENTION_LOOKUP === "true" &&
+            account.platformAccountId.startsWith("urn:li:organization:") &&
+            Boolean(account.scope?.split(/[ ,]+/).includes("r_organization_followers")),
+        }),
         previewOnly,
         credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale),
       };

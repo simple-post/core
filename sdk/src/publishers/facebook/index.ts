@@ -12,6 +12,7 @@ import { PostError, PostErrorType } from "../../types";
 import { getContentType, resolveMediaPath, TempFileManager } from "../../utils";
 import { getDownloadedSourceUrl, rememberDownloadedSource } from "../../utils/resolved-media-source";
 import { validateContentForPlatform } from "../../validation";
+import { locateMentions } from "../../validation/attribution";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
@@ -54,7 +55,11 @@ export class FacebookPublisher extends Publisher {
     });
   }
 
-  private async uploadImage(image: Image, resolvedPath: string): Promise<string> {
+  private async uploadImage(
+    image: Image,
+    resolvedPath: string,
+    tags?: NonNullable<PostOptions["facebook"]>["facebookTags"],
+  ): Promise<string> {
     try {
       const formData = new FormData();
 
@@ -69,6 +74,17 @@ export class FacebookPublisher extends Publisher {
       formData.append("access_token", this.pageAccessToken);
       formData.append("published", "false");
 
+      if (tags?.length)
+        formData.append(
+          "tags",
+          JSON.stringify(
+            tags.map(({ userId, x, y }) => ({
+              tag_uid: userId,
+              x: x * 100,
+              y: y * 100,
+            })),
+          ),
+        );
       if (image.caption) formData.append("caption", image.caption);
 
       const response = await this.client.post(`/${this.pageId}/photos`, formData, {
@@ -150,7 +166,14 @@ export class FacebookPublisher extends Publisher {
       };
 
       // Add text message
-      if (content.text) postData.message = content.text;
+      if (content.text) {
+        let message = content.text;
+        // Replace from right to left to preserve all original offsets.
+        for (const mention of locateMentions(message, options?.facebook?.facebookMentions).reverse())
+          message =
+            message.slice(0, mention.start) + `@[${mention.pageId}]` + message.slice(mention.start + mention.length);
+        postData.message = message;
+      }
 
       // Add scheduling if specified
       if (options?.facebook?.publishAt) {
@@ -162,13 +185,17 @@ export class FacebookPublisher extends Publisher {
       // Add the media
       if (content.media && content.media.length > 0) {
         const attachedMedia = [];
-        for (const media of content.media.slice(0, FACEBOOK_MAX_MEDIA_COUNT)) {
+        for (const [index, media] of content.media.slice(0, FACEBOOK_MAX_MEDIA_COUNT).entries()) {
           // Resolve media path (download if URL)
           const { path: resolvedPath, cleanup } = await resolveMediaPath(media);
           tempFileManager.add(cleanup);
 
           // If we are here we know that the media is an Image. If the user is posting video, only 1 media is allowed and this case is handled above.
-          const mediaId = await this.uploadImage(media as Image, resolvedPath);
+          const mediaId = await this.uploadImage(
+            media as Image,
+            resolvedPath,
+            options?.facebook?.facebookTags?.filter((tag) => tag.mediaIndex === index),
+          );
 
           this.logger.info(`Media uploaded: ${mediaId}`);
 

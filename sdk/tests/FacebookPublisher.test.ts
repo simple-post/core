@@ -112,6 +112,33 @@ describe("FacebookPublisher", () => {
       },
     };
 
+    it("publishes Page mentions and positional photo tags to the correct Graph edges", async () => {
+      mockAxiosInstance.post.mockResolvedValue({ data: { id: "123" } });
+      await publisher.postContent(
+        {
+          text: "News from ACME",
+          media: [
+            { type: "image", path: "/a.jpg" },
+            { type: "image", path: "/b.jpg" },
+          ],
+        },
+        {
+          facebook: {
+            ...options.facebook!,
+            facebookMentions: [{ name: "ACME", pageId: "37" }],
+            facebookTags: [{ mediaIndex: 1, userId: "18", x: 0.25, y: 0.9 }],
+          },
+        },
+      );
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        "/test_page_id/feed",
+        expect.objectContaining({ message: "News from @[37]" }),
+      );
+      const form = mockedFormData.mock.results[1].value;
+      expect(form.append.mock.calls.filter(([key]: string[]) => key === "tags")).toEqual([
+        ["tags", '[{"tag_uid":"18","x":25,"y":90}]'],
+      ]);
+    });
     it("should post text-only content successfully", async () => {
       const content: Content = {
         text: "Hello, Facebook!",

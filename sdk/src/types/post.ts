@@ -20,6 +20,7 @@ export const PlatformSchema = z.enum([
 
 const BaseImageSchema = z.object({
   type: z.literal("image"),
+  id: z.string().optional(),
   contentType: z.string().optional(),
   path: z.string().optional(),
   url: z.url().optional(),
@@ -33,6 +34,7 @@ export const ImageSchema = BaseImageSchema.refine((data) => data.path || data.ur
 
 const BaseVideoSchema = z.object({
   type: z.literal("video"),
+  id: z.string().optional(),
   contentType: z.string().optional(),
   path: z.string().optional(),
   url: z.url().optional(),
@@ -69,7 +71,43 @@ export const XCredentialsSchema = z
     message: "X credentials require either accessToken, or clientId + refreshToken (or both)",
   });
 
+const nativeUserId = z.string().regex(/^[0-9]{1,20}$/u);
+const instagramUsername = z.string().regex(/^[A-Za-z0-9._]{1,30}$/u);
+const photoPosition = z.object({
+  mediaIndex: z.number().int().min(0),
+  mediaId: z.string().min(1).optional().describe("Saved attachment identity for composer tags."),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+});
+export const AttributionFields = {
+  taggedUserIds: z.array(nativeUserId).max(10).optional().describe("X media tags: numeric X user IDs."),
+  collaborators: z.array(instagramUsername).max(3).optional().describe("Instagram collaborator invitation usernames."),
+  instagramTags: z
+    .array(photoPosition.extend({ username: instagramUsername }))
+    .max(20)
+    .optional(),
+  facebookMentions: z
+    .array(z.object({ name: z.string().min(1).max(160), pageId: nativeUserId }))
+    .max(30)
+    .optional()
+    .describe("Facebook feed mentions: use each target Page name once in the post text."),
+  facebookTags: z
+    .array(photoPosition.extend({ userId: nativeUserId }))
+    .max(50)
+    .optional(),
+  linkedinMentions: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(160),
+        urn: z.string().regex(/^urn:li:(?:person:[A-Za-z0-9_-]+|organization:[0-9]+)$/u),
+      }),
+    )
+    .max(30)
+    .optional()
+    .describe("Use the exact display name once in the post text for each LinkedIn mention."),
+};
 export const XOptionsSchema = z.object({
+  taggedUserIds: AttributionFields.taggedUserIds,
   replyToId: z.string().optional(),
   credentials: XCredentialsSchema.optional(),
 });
@@ -126,6 +164,8 @@ export const StoryPlacementSchema = z
 export type StoryPlacement = z.infer<typeof StoryPlacementSchema>;
 
 export const FacebookOptionsSchema = z.object({
+  facebookTags: AttributionFields.facebookTags,
+  facebookMentions: AttributionFields.facebookMentions,
   placement: StoryPlacementSchema.optional(),
   publishAt: z.string().optional(),
   credentials: z
@@ -137,6 +177,8 @@ export const FacebookOptionsSchema = z.object({
 });
 
 export const InstagramOptionsSchema = z.object({
+  collaborators: AttributionFields.collaborators,
+  instagramTags: AttributionFields.instagramTags,
   placement: StoryPlacementSchema.optional(),
   credentials: z
     .object({
@@ -226,6 +268,7 @@ export const ThreadsOptionsSchema = z.object({
 });
 
 export const LinkedInOptionsSchema = z.object({
+  linkedinMentions: AttributionFields.linkedinMentions,
   visibility: z.enum(["PUBLIC", "CONNECTIONS"]).optional(),
   credentials: z
     .object({

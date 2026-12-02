@@ -69,6 +69,13 @@ interface InstagramRefreshResponse {
   expires_in: number;
 }
 
+function instagramUserTags(options: PostOptions["instagram"], index: number, withPosition: boolean) {
+  const tags = options?.instagramTags
+    ?.filter((tag) => tag.mediaIndex === index)
+    .map(({ username, x, y }) => (withPosition ? { username, x, y } : { username }));
+  return tags?.length ? { user_tags: tags } : {};
+}
+
 export class InstagramPublisher extends Publisher {
   static readonly mediaRequirement = "url" as const;
 
@@ -443,7 +450,13 @@ export class InstagramPublisher extends Publisher {
     }
   }
 
-  private async createMediaObject(media: Media, isCarousel: boolean, caption?: string, story = false): Promise<string> {
+  private async createMediaObject(
+    media: Media,
+    isCarousel: boolean,
+    caption?: string,
+    story = false,
+    attribution: Record<string, unknown> = {},
+  ): Promise<string> {
     // Get the Instagram media type
     // Standalone videos are Reels, while a video inside a carousel is a
     // carousel video child. Meta rejects a REELS child in a mixed carousel.
@@ -460,6 +473,7 @@ export class InstagramPublisher extends Publisher {
       const response = await withTransientRetry(
         () =>
           this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
+            ...attribution,
             media_type: mediaType,
             caption: isCarousel ? undefined : caption,
             is_carousel_item: story ? undefined : isCarousel,
@@ -483,11 +497,15 @@ export class InstagramPublisher extends Publisher {
     }
   }
 
-  private async createMediaContainer(content: Content): Promise<string> {
+  private async createMediaContainer(content: Content, options: PostOptions["instagram"]): Promise<string> {
     // Create containers for each object
     const mediaObjectIds: string[] = [];
-    for (const media of content.media!) {
-      const mediaObjectId = await this.createMediaObject(media, content.media!.length > 1, content.text);
+    for (const [index, media] of content.media!.entries()) {
+      const carousel = content.media!.length > 1;
+      const mediaObjectId = await this.createMediaObject(media, carousel, content.text, false, {
+        ...instagramUserTags(options, index, media.type === "image"),
+        ...(!carousel && options?.collaborators?.length && { collaborators: options.collaborators }),
+      });
       // A carousel cannot reference a video child that is still processing.
       if (content.media!.length > 1 && media.type === "video") await this.waitForMediaReady(mediaObjectId);
       mediaObjectIds.push(mediaObjectId);
@@ -504,6 +522,7 @@ export class InstagramPublisher extends Publisher {
             this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
               media_type: "CAROUSEL",
               caption: content.text,
+              ...(options?.collaborators?.length && { collaborators: options.collaborators }),
               children: mediaObjectIds.join(","),
             }),
           { shouldRetry: (error) => this.retryPreparation(error) },
@@ -559,8 +578,14 @@ export class InstagramPublisher extends Publisher {
       // Create media container
       const story = _options?.instagram?.placement === "story";
       containerId = story
-        ? await this.createMediaObject(normalizedContent.media![0], false, undefined, true)
-        : await this.createMediaContainer(normalizedContent);
+        ? await this.createMediaObject(
+            normalizedContent.media![0],
+            false,
+            undefined,
+            true,
+            instagramUserTags(_options?.instagram, 0, true),
+          )
+        : await this.createMediaContainer(normalizedContent, _options?.instagram);
 
       // Wait for the container to be ready
       await this.waitForMediaReady(containerId);

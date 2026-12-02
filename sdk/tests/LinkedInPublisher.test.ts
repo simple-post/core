@@ -100,6 +100,30 @@ describe("LinkedInPublisher", () => {
       expect(mockedAxios.put).toHaveBeenCalled();
     });
 
+    it("sends UTF-16 offsets and member URNs on personal UGC posts", async () => {
+      mockAxiosInstance.post.mockResolvedValue({ data: { id: "urn:li:ugcPost:7" }, headers: {} });
+      await publisher.postContent(
+        { text: "🚀 Sam and Samsung" },
+        {
+          linkedin: {
+            credentials: { accessToken: "test", memberId: "member_123" },
+            linkedinMentions: [{ name: "Sam", urn: "urn:li:person:abc" }],
+          },
+        },
+      );
+      const commentary =
+        mockAxiosInstance.post.mock.calls[0][1].specificContent["com.linkedin.ugc.ShareContent"].shareCommentary;
+      expect(commentary).toEqual({
+        text: "🚀 Sam and Samsung",
+        attributes: [
+          {
+            start: 3,
+            length: 3,
+            value: { "com.linkedin.common.MemberAttributedEntity": { member: "urn:li:person:abc" } },
+          },
+        ],
+      });
+    });
     describe("video preparation recovery", () => {
       const video: Content = { text: "Video", media: [{ type: "video", path: "./video.mp4", title: "Demo" }] };
       const registration = {

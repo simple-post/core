@@ -2,6 +2,7 @@ import { ArrowLeftRight, Images, Send } from "lucide-react";
 
 import { ConnectionDialog } from "@/components/partner-connection-dialog";
 import { Button } from "@/components/ui/button";
+import { getUiCopy } from "@/lib/i18n/request-copy";
 import { peerApp } from "@/lib/partner/identity";
 import { readTicket } from "@/lib/partner/protocol";
 
@@ -9,7 +10,7 @@ import { FinishConnection } from "./finish-connection";
 
 export type ConnectionParams = { partner?: string; invite?: string; approval?: string; error?: string };
 type Connection = { id: string; phase: string; peerEmail: string; issuedKey: { revokedAt: Date | null } | null };
-export function ConnectionPrompt({
+export async function ConnectionPrompt({
   params,
   email,
   row,
@@ -18,6 +19,7 @@ export function ConnectionPrompt({
   email: string;
   row: Connection | null;
 }) {
+  const { copy } = await getUiCopy();
   let ticket;
   try {
     if (params.invite) ticket = readTicket(params.invite, "invite", peerApp);
@@ -29,45 +31,45 @@ export function ConnectionPrompt({
   const connected = row?.phase === "active" && !!row.issuedKey && !row.issuedKey.revokedAt;
   const peerEmail = ticket ? (params.invite ? ticket.initiator.email : ticket.approver?.email) : row?.peerEmail;
   const title = expired
-    ? "Connection request expired"
+    ? copy("Connection request expired")
     : params.invite
-      ? "Approve connection"
+      ? copy("Approve connection")
       : params.approval
-        ? "Finishing connection"
+        ? copy("Finishing connection")
         : connected
-          ? "Connected to Simple Photo"
+          ? copy("Connected to Simple Photo")
           : row
-            ? "Manage connection"
-            : "Connect Simple Photo";
+            ? copy("Manage connection")
+            : copy("Connect Simple Photo");
   const description = expired
-    ? "Start again to review the two accounts."
+    ? copy("Start again to review the two accounts.")
     : params.approval
-      ? "Saving the connection in both apps."
+      ? copy("Saving the connection in both apps.")
       : connected
-        ? "These accounts can share media and posts until you disconnect."
+        ? copy("These accounts can share media and posts until you disconnect.")
         : row
-          ? "Finish synchronizing or disconnect these accounts."
-          : "Choose photos and videos from Simple Photo and publish them with SimplePost.";
+          ? copy("Finish synchronizing or disconnect these accounts.")
+          : copy("Choose photos and videos from Simple Photo and publish them with SimplePost.");
   return (
     <ConnectionDialog
       title={title}
       description={description}
       actions={
         expired ? (
-          <Action action="start" label="Start again" />
+          <Action action="start" label={copy("Start again")} />
         ) : params.invite ? (
-          <Action action="approve" label="Approve connection" ticket={params.invite} />
+          <Action action="approve" label={copy("Approve connection")} ticket={params.invite} />
         ) : params.approval ? (
           <FinishConnection ticket={params.approval} />
         ) : row ? (
           <>
             {["confirming", "revoking"].includes(row.phase) && (
-              <Action action="retry" id={row.id} label="Retry synchronization" />
+              <Action action="retry" id={row.id} label={copy("Retry synchronization")} />
             )}
-            <Action action="disconnect" id={row.id} label="Disconnect both apps" />
+            <Action action="disconnect" id={row.id} label={copy("Disconnect both apps")} />
           </>
         ) : (
-          <Action action="start" label="Connect Simple Photo" />
+          <Action action="start" label={copy("Connect Simple Photo")} />
         )
       }>
       {params.error && (
@@ -92,15 +94,18 @@ export function ConnectionPrompt({
             <Images aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <p className="font-medium">Simple Photo</p>
-              <p className="break-all text-muted-foreground">{peerEmail || "Review your account in Simple Photo"}</p>
+              <p className="break-all text-muted-foreground">
+                {peerEmail || copy("Review your account in Simple Photo")}
+              </p>
             </div>
           </div>
         </div>
       )}
       {!expired && !params.approval && !row && (
         <p className="text-sm text-muted-foreground">
-          Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media.
-          Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.
+          {copy(
+            "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.",
+          )}
         </p>
       )}
     </ConnectionDialog>

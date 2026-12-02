@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { PartnerUserContext } from "@/components/partner-context";
 import { usePostDraft } from "@/components/post-draft-context";
 import { Button } from "@/components/ui/button";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MediaFile } from "@/types";
 
 type ImportResult = {
@@ -19,6 +20,7 @@ type ImportResult = {
   scheduledFor?: string;
 };
 export function PhotoComposerImport({ id }: { id: string }) {
+  const { copy } = useUiCopy();
   const router = useRouter();
   const user = useContext(PartnerUserContext);
   const { hasDraftContent, isHydrated, importDraft } = usePostDraft();
@@ -71,12 +73,12 @@ export function PhotoComposerImport({ id }: { id: string }) {
   }, [hasDraftContent, start]);
   return (
     <section className="space-y-3 rounded-xl border bg-card p-5">
-      <h2 className="font-semibold">Open selection from Simple Photo</h2>
+      <h2 className="font-semibold">{copy("Open selection from Simple Photo")}</h2>
       {user ? (
         busy || !isHydrated ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
             <Loader2 className="size-4 animate-spin" />
-            Preparing your media and post settings…
+            {copy("Preparing your media and post settings…")}
           </p>
         ) : error ? (
           <p role="alert" className="text-sm text-destructive">
@@ -84,16 +86,16 @@ export function PhotoComposerImport({ id }: { id: string }) {
           </p>
         ) : hasDraftContent ? (
           <p className="text-sm text-muted-foreground">
-            You have an unfinished post in this composer. Replace it with the selection from Simple Photo?
+            {copy("You have an unfinished post in this composer. Replace it with the selection from Simple Photo?")}
           </p>
         ) : null
       ) : (
-        <p>This connection is unavailable for the signed-in account.</p>
+        <p>{copy("This connection is unavailable for the signed-in account.")}</p>
       )}
       {!busy && isHydrated && (
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={() => router.replace("/schedule")}>
-            Back to composer
+            {copy("Back to composer")}
           </Button>
           {user && (error || hasDraftContent) && (
             <Button
@@ -102,7 +104,7 @@ export function PhotoComposerImport({ id }: { id: string }) {
                 started.current = false;
                 void start();
               }}>
-              {error ? "Retry import" : "Replace unfinished post"}
+              {error ? copy("Retry import") : copy("Replace unfinished post")}
             </Button>
           )}
         </div>

@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Threads में शेड्यूल किया गया",
+  "threadsScheduleDetails": "{{handle}} की इस पोस्ट का शेड्यूल Threads संभालता है। इसे देखने या बदलने के लिए Threads खोलें।",
+  "openInThreads": "Threads में खोलें",
   "mcpRefreshAnalytics": "विश्लेषण रीफ़्रेश करें",
   "language": "भाषा",
   "skipContent": "सीधे मुख्य सामग्री पर जाएँ",

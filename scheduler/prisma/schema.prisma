@@ -67,6 +67,7 @@ model User {
   billingNotifications         BillingNotification[]
   redeemedComplimentaryInvites ComplimentaryAccessInvite[] @relation("RedeemedComplimentaryInvites")
   repostSettings               UserRepostSettings?
+  threadsScheduleMarkers        ThreadsScheduleMarker[]
   postingSlots                 PostingSlot[]
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
@@ -212,6 +213,22 @@ model PostingSlot {
   @@unique([userId, time])
   @@index([userId])
   @@map("posting_slot")
+}
+
+// Calendar reminders for schedules verified in the native Threads composer.
+model ThreadsScheduleMarker {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  handle         String
+  message        String
+  scheduledFor   DateTime
+  threadsUrl     String
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, scheduledFor])
+  @@map("threads_schedule_marker")
 }
 
 model Session {

@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "已在 Threads 排程",
+  "threadsScheduleDetails": "Threads 管理 {{handle}} 的這篇排程貼文。開啟 Threads 即可查看或修改。",
+  "openInThreads": "在 Threads 中開啟",
   "mcpRefreshAnalytics": "重新整理數據分析",
   "language": "語言",
   "skipContent": "跳到內容",

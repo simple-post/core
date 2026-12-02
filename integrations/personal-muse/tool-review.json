@@ -72,6 +72,11 @@
     "conditionalScopes": "posts:write when imageFit is supplied",
     "effect": "Resolves timing, accounts, quote source and validation. Uses the same media-importing validation path; never schedules or publishes."
   },
+  "record_threads_schedule": {
+    "class": "write",
+    "scopes": ["posts:write"],
+    "effect": "Records a verified native Threads schedule on the personal calendar. Threads handles delivery."
+  },
   "create_post": {
     "class": "sensitive_write",
     "scopes": ["posts:write"],

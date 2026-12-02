@@ -25,6 +25,7 @@ export function Calendar({
   onSelect,
   onNavigate,
   onSettings,
+  onOpenLink,
   onCreate,
 }: {
   data: ScheduleData;
@@ -33,6 +34,7 @@ export function Calendar({
   onSelect?: (entry: ScheduleEntry) => void;
   onNavigate: (input: Record<string, unknown>) => void;
   onSettings?: () => void;
+  onOpenLink?: (url: string) => void;
   onCreate?: () => void;
 }) {
   const { t } = useUiTranslation();
@@ -43,6 +45,7 @@ export function Calendar({
     entriesByDay.set(
       day.date,
       day.entries.map((entry) => {
+        const { threadsSchedule } = entry;
         entries.set(entry.id, entry);
         if (entry.postId) entries.set(entry.postId, entry);
         return {
@@ -55,20 +58,24 @@ export function Calendar({
           isPast: entry.isPast,
           isSlot: entry.kind === "slot",
           posts:
-            entry.kind === "post"
-              ? [
+            entry.kind === "slot"
+              ? []
+              : [
                   {
                     id: entry.postId ?? entry.id,
                     message: entry.message ?? "",
                     status: entry.status,
                     platforms: entry.platforms,
                     errorMessage: entry.errorMessage,
+                    threadsSchedule: threadsSchedule && {
+                      ...threadsSchedule,
+                      open: onOpenLink && (() => onOpenLink(threadsSchedule.url)),
+                    },
                     details: entry.workflowState && (
                       <span className="block truncate text-[10px] text-muted-foreground">{entry.workflowState}</span>
                     ),
                   },
-                ]
-              : [],
+                ],
         };
       }),
     );

@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Dijadwalkan di Threads",
+  "threadsScheduleDetails": "Threads mengelola jadwal ini untuk {{handle}}. Buka Threads untuk melihat atau mengubahnya.",
+  "openInThreads": "Buka di Threads",
   "mcpRefreshAnalytics": "Segarkan analitik",
   "language": "Bahasa",
   "skipContent": "Lewati ke konten",

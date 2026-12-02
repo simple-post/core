@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Agendado no Threads",
+  "threadsScheduleDetails": "O Threads gerencia este agendamento para {{handle}}. Abra o Threads para visualizá-lo ou alterá-lo.",
+  "openInThreads": "Abrir no Threads",
   "mcpRefreshAnalytics": "Atualizar análises",
   "language": "Idioma",
   "skipContent": "Pular para o conteúdo",

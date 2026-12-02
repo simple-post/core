@@ -527,7 +527,7 @@ export function SocialInbox({
                   (account.permissionUrl
                     ? copy("Reconnect to enable inbox activity.")
                     : account.needsMentionPermission
-                      ? copy("Account mentions")
+                      ? copy("Reconnect to enable account mentions.")
                       : account.needsLikePermission
                         ? copy("Reconnect to sync likes from X.")
                         : copy("No posts with a saved platform ID for comment and reply tracking."))}

@@ -1336,6 +1336,7 @@
   "Opening {{platform}}": "{{platform}} を開いています",
   "Original post": "元の投稿",
   "Preview original post": "元の投稿をプレビュー",
+  "Reconnect to enable account mentions.": "アカウントを再接続してメンションを有効にしてください。",
   "Reconnect to enable inbox activity.": "受信箱にアクティビティを表示するには、アカウントを再連携してください。",
   "Sort posts": "投稿を並べ替え",
   "TikTok rejected a requested permission. TikTok must approve it before this account can grant access.": "TikTok が要求された権限を拒否しました。このアカウントがアクセスを許可するには、TikTok の承認が必要です。",

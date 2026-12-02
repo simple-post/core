@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         itemId,
         ...body,
         workspaceId,
-        hideLinkedInMentions: !canViewLinkedInMentions(session, userId),
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
       }),
     );
   } catch (error) {

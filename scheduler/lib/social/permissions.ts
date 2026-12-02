@@ -35,9 +35,15 @@ export function enabledMentionStreams(platform: string, nativeId: string): strin
 export function canViewLinkedInMentions(
   session: { user: { id: string }; session: { token: string } },
   ownerId: string,
+  request: Request,
 ): boolean {
   const credential = session.session?.token;
-  return Boolean(credential && !["mcp", "cli", "api_key"].includes(credential) && session.user.id === ownerId);
+  return Boolean(
+    credential &&
+    !request.headers.has("authorization") &&
+    !["mcp", "cli", "api_key"].includes(credential) &&
+    session.user.id === ownerId,
+  );
 }
 
 export function enabledCommentScopes(platform: string, nativeId = ""): readonly string[] {

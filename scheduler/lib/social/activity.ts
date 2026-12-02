@@ -1060,12 +1060,12 @@ async function processInstagramMentionDeliveries(accountIds?: string[]) {
   const accountFilter = accountIds ? { accountId: { in: accountIds } } : {};
   // Keep failed deliveries observable for two days; no third-party content is stored in this queue.
   await prisma.instagramMentionDelivery.deleteMany({
-    where: { ...accountFilter, receivedAt: { lt: new Date(now.getTime() - 2 * 86_400_000) } },
+    where: { ...accountFilter, attempts: { gte: 8 }, receivedAt: { lt: new Date(now.getTime() - 2 * 86_400_000) } },
   });
   const pending = await prisma.instagramMentionDelivery.findMany({
     where: { ...accountFilter, account: eligibleMentionOwner(), nextAttemptAt: { lte: now }, attempts: { lt: 8 } },
     orderBy: [{ nextAttemptAt: "asc" }, { id: "asc" }],
-    take: 8,
+    take: accountIds ? 8 : 100,
     include: { account: { select: syncAccountSelect } },
   });
   const deadline = Date.now() + SYNC_BUDGET_MS;
@@ -1097,7 +1097,17 @@ async function processInstagramMentionDeliveries(accountIds?: string[]) {
       if (!result.ok && result.error.code !== "not_found") {
         await prisma.instagramMentionDelivery.updateMany({
           where: { id, attempts },
-          data: { lastError: result.error.code },
+          data: {
+            lastError: result.error.code,
+            ...(["permission_required", "app_permission_required", "authentication", "invalid_request"].includes(
+              result.error.code,
+            )
+              ? { attempts: 8 }
+              : {}),
+            ...(result.error.retryAfterSeconds
+              ? { nextAttemptAt: new Date(Date.now() + Math.min(result.error.retryAfterSeconds, 86_400) * 1000) }
+              : {}),
+          },
         });
         continue;
       }
@@ -1112,10 +1122,13 @@ async function processInstagramMentionDeliveries(accountIds?: string[]) {
         if (acknowledged.count && result.ok && result.data)
           await insertMentions(tx, account, "instagram", [result.data]);
       });
-    } catch {
+    } catch (error) {
       await prisma.instagramMentionDelivery.updateMany({
         where: { id, attempts },
-        data: { lastError: "connection_unavailable" },
+        data: {
+          lastError: "connection_unavailable",
+          ...(error instanceof InboxReconnectRequiredError ? { attempts: 8 } : {}),
+        },
       });
     }
   }

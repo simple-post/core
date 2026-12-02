@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
       await getSocialInbox(userId, {
         ...options,
         workspaceId,
-        hideLinkedInMentions: !canViewLinkedInMentions(session, userId),
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
       }),
       {
         headers: { "Cache-Control": "private, no-store" },

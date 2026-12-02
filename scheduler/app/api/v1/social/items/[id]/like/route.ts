@@ -17,7 +17,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     );
     const { id } = await params;
     return NextResponse.json(
-      await sendSocialLike(userId, inboxItemIdSchema.parse(id), workspaceId, !canViewLinkedInMentions(session, userId)),
+      await sendSocialLike(userId, inboxItemIdSchema.parse(id), workspaceId, !canViewLinkedInMentions(session, userId, req)),
     );
   } catch (error) {
     return handleApiError(error, req);

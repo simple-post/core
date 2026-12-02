@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { ConnectedAccount, MediaFile } from "@/types";
 
-type Row = Record<string, string | number>;
+type Row = Record<string, string | number | undefined>;
 type Candidate = { name: string; urn: string };
 type Props = {
   account: ConnectedAccount;
@@ -298,7 +298,11 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
                           min={0}
                           max={100}
                           value={tag[axis] === undefined ? "" : Math.round(Number(tag[axis]) * 100)}
-                          onChange={(e) => change(mediaKey, index, { [axis]: Number(e.target.value) / 100 })}
+                          onChange={(e) =>
+                            change(mediaKey, index, {
+                              [axis]: e.target.value === "" ? undefined : Number(e.target.value) / 100,
+                            })
+                          }
                         />
                       </label>
                     ))}

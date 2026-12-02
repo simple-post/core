@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { MONTH, saveNativePosts } from "@/lib/native-posts/import";
-import { canRefreshAnalytics } from "@/lib/post-analytics/access";
+import { getNativeScanPolicy } from "@/lib/native-posts/policy";
 import { prisma } from "@/lib/prisma";
 
 const message = z.object({
@@ -106,7 +106,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ acc
   )
     return new NextResponse(null, { status: 204 });
   const { userId, workspaceId } = state.account;
-  if (await canRefreshAnalytics(userId)) {
+  if ((await getNativeScanPolicy(userId)).automaticHours !== null) {
     await prisma.$transaction(async (tx) => {
       await lockUserForQuota(tx, userId);
       const active = await tx.nativePostImport.findFirst({

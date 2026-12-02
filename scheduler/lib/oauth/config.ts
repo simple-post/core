@@ -1,3 +1,4 @@
+import { linkedinNativeHistoryEnabled } from "@/lib/native-posts/linkedin";
 import { getBlueskyClientId } from "@/lib/oauth/bluesky-client";
 
 const BLUESKY_OAUTH_ISSUER = process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
@@ -129,7 +130,7 @@ export function getPlatformOAuthConfig(platform: string): PlatformOAuthConfig | 
   const config = OAUTH_CONFIGS[platform];
   const approved = new Set(process.env.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u));
   const optionalScopes: Record<string, string[]> = {
-    linkedin: ["r_member_social", "r_organization_social"],
+    linkedin: linkedinNativeHistoryEnabled() ? ["r_member_social", "r_organization_social"] : [],
     tiktok: ["video.list"],
   };
   const available = optionalScopes[platform] ?? [];

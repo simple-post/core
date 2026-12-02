@@ -218,4 +218,6 @@ export interface ConnectedAccount {
   createdAt: Date;
   updatedAt: Date;
   credentialStatus?: ConnectedAccountCredentialStatus;
+  nativeTrackingEnabled?: boolean;
+  nativeTrackingError?: string;
 }

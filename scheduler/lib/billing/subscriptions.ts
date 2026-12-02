@@ -526,6 +526,7 @@ async function getBillingEvaluation(userId: string, client: BillingClient = pris
       : (complimentaryPeriod?.start ?? new Date(0));
   const end = stripeActive ? (subscription?.currentPeriodEnd ?? undefined) : complimentaryPeriod?.end;
   const postWhere = {
+    importedNativeAccountId: null,
     userId,
     createdAt: {
       gte: start,

@@ -127,6 +127,7 @@ describe("billing when self-hosted mode is off", () => {
     });
     expect(mockPrisma.post.count).toHaveBeenCalledWith({
       where: {
+        importedNativeAccountId: null,
         userId: "user-1",
         createdAt: {
           gte: new Date("2026-07-01T00:00:00.000Z"),

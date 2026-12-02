@@ -191,7 +191,10 @@ export class PostsModel {
     return this.getPublishedPosts(options);
   }
 
-  async getPublishedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
+  async getPublishedPosts(
+    options: PaginationOptions = {},
+    nativeScope?: { workspaceId: string | null },
+  ): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
 
@@ -199,6 +202,9 @@ export class PostsModel {
     const where = {
       userId: this.userId,
       workspaceReviewId: null,
+      ...(nativeScope
+        ? { importedNativeAccount: { workspaceId: nativeScope.workspaceId, userId: this.userId } }
+        : { OR: [{ importedNativeAccountId: null }, { importedNativeAccount: { workspaceId: null } }] }),
       status: "published",
     };
 
@@ -463,12 +469,15 @@ export class PostsModel {
     return this.mapPostToSocialPost(post);
   }
 
-  async getPostById(id: string): Promise<PostSnapshot | null> {
+  async getPostById(id: string, nativeScope?: { workspaceId: string | null }): Promise<PostSnapshot | null> {
     const post = await prisma.post.findFirst({
       where: {
         id,
         userId: this.userId,
         workspaceReviewId: null,
+        ...(nativeScope
+          ? { importedNativeAccount: { workspaceId: nativeScope.workspaceId, userId: this.userId } }
+          : { OR: [{ importedNativeAccountId: null }, { importedNativeAccount: { workspaceId: null } }] }),
       },
       include: {
         media: true,

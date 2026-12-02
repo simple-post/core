@@ -212,6 +212,7 @@ async function ownedTargetPage(
   after: string | undefined,
   recent: boolean,
   prioritizeRootReplies: boolean,
+  excludeImportedX: boolean,
 ) {
   const limit = recent ? RECENT_POSTS_PER_SNAPSHOT : POSTS_PER_SNAPSHOT;
   const cursor = decodePostCursor(after);
@@ -219,6 +220,7 @@ async function ownedTargetPage(
     where: {
       userId,
       accounts: { some: { id: accountId, userId, workspaceId } },
+      ...(excludeImportedX && { importedNativeAccountId: null }),
       status: { in: ["published", "failed"] },
       accountResults: { path: [accountId, "success"], equals: true },
       ...(cursor
@@ -966,6 +968,7 @@ async function refreshInboxAccounts(
             after,
             options.automatic === true,
             prioritizeRootReplies,
+            mapPlatformName(account.platform) === "x",
           );
           stored = serializeTargetSnapshot(
             page.targets,

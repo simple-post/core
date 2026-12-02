@@ -29,13 +29,15 @@ export async function GET(req: NextRequest) {
         userId,
         workspaceId,
       },
+      include: { nativePostImport: { select: { enabledAt: true, lastError: true } } },
       orderBy: {
         createdAt: "desc",
       },
     });
     const locale = localeFromRequestHeaders(req.headers);
     const connectedAccounts = storedAccounts.map((storedAccount) => {
-      const account = decryptConnectedAccountSecrets(storedAccount);
+      const { nativePostImport, ...credentials } = storedAccount;
+      const account = decryptConnectedAccountSecrets(credentials);
       const { accessToken: _accessToken, refreshToken: _refreshToken, tokenMetadata, ...safeAccount } = account;
       const previewOnly = isPreviewOnlyTokenMetadata(tokenMetadata);
 
@@ -43,6 +45,8 @@ export async function GET(req: NextRequest) {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
         previewOnly,
+        nativeTrackingEnabled: Boolean(nativePostImport?.enabledAt),
+        ...(nativePostImport?.lastError && { nativeTrackingError: nativePostImport.lastError }),
         credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale),
       };
     });

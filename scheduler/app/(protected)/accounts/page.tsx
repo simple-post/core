@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
+import { NativePostTracking } from "@/components/accounts/native-post-tracking";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIcon, PlatformIconBadge } from "@/components/platform-icons";
@@ -524,6 +525,9 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                   }
                   details={
                     <>
+                      {!account.previewOnly && (
+                        <NativePostTracking account={account} workspaceId={workspaceId} readOnly={readOnly} />
+                      )}
                       {account.email && <p className="text-xs text-muted-foreground mt-1 truncate">{account.email}</p>}
                       {credentialBadge && account.credentialStatus && (
                         <p className="text-xs text-muted-foreground mt-1 max-w-xl">

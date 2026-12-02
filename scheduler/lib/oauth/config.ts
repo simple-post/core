@@ -126,5 +126,9 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
 };
 
 export function getPlatformOAuthConfig(platform: string): PlatformOAuthConfig | undefined {
-  return OAUTH_CONFIGS[platform];
+  const config = OAUTH_CONFIGS[platform];
+  const extra = platform === "linkedin" ? "r_member_social" : platform === "tiktok" ? "video.list" : null;
+  if (!config || !extra || !process.env.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u).includes(extra))
+    return config;
+  return { ...config, scope: [config.scope, extra].join(config.scope.includes(",") ? "," : " ") };
 }

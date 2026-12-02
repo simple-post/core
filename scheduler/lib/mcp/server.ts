@@ -1096,7 +1096,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "inspect_posts",
     {
       title: mcpText("mcpInspectPosts"),
-      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts include cached engagement totals; use get_post_analytics, get_analytics_summary or list_post_analytics for detailed, fresh analytics." : ""} It cannot read comment text or social inbox messages.`,
+      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. For posts published directly on a platform and imported from a connected account, use nativeHistory=true and optionally workspaceId from list_workspaces. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts include cached engagement totals; use get_post_analytics, get_analytics_summary or list_post_analytics for detailed, fresh analytics." : ""} It cannot read comment text or social inbox messages.`,
       inputSchema: inspectPostsSchema,
       outputSchema: inspectPostsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
@@ -1105,7 +1105,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     async (input) => {
       try {
         requireScope(context, "posts:read");
-        const result = await inspectPosts(context.userId, input);
+        const result = await inspectPosts(context.userId, input, context.teamWorkspacesEnabled);
         const statusBreakdown = [
           result.summary.draftCount > 0 ? plural(result.summary.draftCount, "draft") : "",
           result.summary.scheduledCount > 0 ? `${result.summary.scheduledCount} scheduled` : "",

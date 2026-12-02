@@ -1,0 +1,186 @@
+import { listNativePosts, NativePostRequestRejectedError } from "@simple-post/sdk";
+
+import { POST as telegram } from "@/app/api/webhooks/telegram/channel-posts/[accountId]/route";
+import { PostsModel } from "@/lib/db";
+import { inspectPosts } from "@/lib/mcp/tools/posts";
+import { configureNativeTracking, importNativePosts, MONTH } from "@/lib/native-posts/import";
+import { refreshPostAnalytics } from "@/lib/post-analytics/service";
+import { prisma } from "@/lib/prisma";
+import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+
+jest.mock("@simple-post/sdk", () => ({ ...jest.requireActual("@simple-post/sdk"), listNativePosts: jest.fn() }));
+jest.mock("@/lib/post-analytics/access", () => ({
+  ...jest.requireActual("@/lib/post-analytics/access"),
+  canRefreshAnalytics: jest.fn().mockResolvedValue(true),
+}));
+
+const userId = "tracking-integration";
+async function account(id: string, platform: string, workspaceId: string | null = null) {
+  return prisma.connectedAccount.create({
+    data: {
+      userId,
+      id,
+      platform,
+      scope: ["x", "twitter"].includes(platform) ? "tweet.read users.read" : null,
+      workspaceId,
+      platformAccountId: platform === "telegram" ? "-100123" : id,
+      ...encryptConnectedAccountSecrets({ accessToken: "fixture", refreshToken: null }),
+    },
+  });
+}
+function native(id: string) {
+  return { id, body: "From provider", publishedAt: new Date(Date.now() - 3_600_000).toISOString() };
+}
+beforeEach(async () => {
+  jest.clearAllMocks();
+  await prisma.nativeReadReservation.deleteMany({ where: { userId } });
+  await prisma.user.deleteMany({ where: { id: userId } });
+  await prisma.user.create({ data: { id: userId, name: "Native posts", email: "native-posts@example.invalid" } });
+});
+afterAll(async () => {
+  await prisma.nativeReadReservation.deleteMany({ where: { userId } });
+  await prisma.user.deleteMany({ where: { id: userId } });
+  await prisma.$disconnect();
+});
+it("reserves at most one hundred reads across concurrent personal and workspace X connections, including ambiguous failures", async () => {
+  const team = await prisma.teamWorkspace.create({
+    data: { creatorId: userId, name: "Team", description: "", icon: "T" },
+  });
+  await account("tracking-x1", "x");
+  await account("tracking-x2", "twitter", team.id);
+  await Promise.all([
+    configureNativeTracking(userId, null, "tracking-x1", true),
+    configureNativeTracking(userId, team.id, "tracking-x2", true),
+  ]);
+  const read = jest.mocked(listNativePosts).mockRejectedValue(new Error("network timeout"));
+  await Promise.allSettled([
+    importNativePosts(userId, null, "tracking-x1"),
+    importNativePosts(userId, team.id, "tracking-x2"),
+  ]);
+  expect(read).toHaveBeenCalledTimes(1);
+  const limit = read.mock.calls[0][2];
+  expect(limit).toBe(100);
+  expect(await prisma.nativeReadReservation.aggregate({ where: { userId }, _sum: { quantity: true } })).toEqual({
+    _sum: { quantity: 100 },
+  });
+  await prisma.nativeReadReservation.updateMany({
+    where: { userId },
+    data: { createdAt: new Date(Date.now() - MONTH - 1000) },
+  });
+  await prisma.nativePostImport.updateMany({ where: { accountId: "tracking-x1" }, data: { nextCheckAt: new Date(0) } });
+  read.mockResolvedValue({ posts: [native("1")], fetched: 1 });
+  await importNativePosts(userId, null, "tracking-x1");
+  expect(await prisma.nativeReadReservation.aggregate({ where: { userId }, _sum: { quantity: true } })).toEqual({
+    _sum: { quantity: 1 },
+  });
+});
+it("recognizes root, thread, placement and imported IDs, resumes pages, and isolates team deliveries", async () => {
+  const team = await prisma.teamWorkspace.create({
+    data: { creatorId: userId, name: "Team", description: "", icon: "T" },
+  });
+  await prisma.userFeature.create({ data: { userId, feature: "TEAM_WORKSPACES" } });
+  await prisma.teamMember.create({ data: { workspaceId: team.id, userId, role: "Admin", approver: true } });
+  const acct = await account("tracking-team", "facebook", team.id);
+  await prisma.post.create({
+    data: {
+      userId,
+      accounts: { connect: { id: acct.id } },
+      message: "published",
+      status: "published",
+      accountResults: { [acct.id]: { postId: "root", placementResults: [{ postId: "placement" }] } },
+      threadResults: { [acct.id]: [{ postId: "thread" }] },
+    },
+  });
+  await configureNativeTracking(userId, team.id, acct.id, true);
+  const read = jest
+    .mocked(listNativePosts)
+    .mockResolvedValueOnce({
+      posts: ["root", "placement", "thread", "native"].map((id) => native(id)),
+      cursor: "second",
+      fetched: 4,
+    })
+    .mockResolvedValueOnce({ posts: [native("native"), native("later")], fetched: 2 });
+  expect(await importNativePosts(userId, team.id, acct.id)).toEqual({ imported: 1, hasMore: true });
+  expect(await importNativePosts(userId, team.id, acct.id)).toEqual({ imported: 1, hasMore: false });
+  expect(read.mock.calls[1][3]).toBe("second");
+  const imported = await prisma.post.findMany({
+    where: { importedNativeAccountId: acct.id },
+    include: { accounts: true },
+  });
+  expect(imported).toHaveLength(2);
+  expect(imported.every((post) => post.accounts[0].id === acct.id)).toBe(true);
+  expect(await new PostsModel(userId).getPostById(imported[0].id)).toBeNull();
+  const personal = await new PostsModel(userId).getPublishedPosts();
+  expect(personal.data.some((post) => post.id === imported[0].id)).toBe(false);
+  const input = { status: "posted" as const, nativeHistory: true, page: 1, limit: 10 };
+  const fromTeam = await inspectPosts(userId, { ...input, workspaceId: team.id }, true);
+  expect(fromTeam.posts.map((post) => post.id).sort()).toEqual(imported.map((post) => post.id).sort());
+  await expect(inspectPosts(userId, input)).resolves.toMatchObject({ posts: [] });
+  await expect(inspectPosts(userId, { ...input, workspaceId: team.id }, false)).rejects.toThrow("Workspace");
+  await prisma.post.create({
+    data: {
+      userId,
+      accounts: { connect: { id: acct.id } },
+      message: "Late publish receipt",
+      status: "published",
+      accountResults: { [acct.id]: { postId: "native" } },
+    },
+  });
+  expect(await prisma.post.count({ where: { importedNativeAccountId: acct.id } })).toBe(1);
+  await prisma.connectedAccount.delete({ where: { id: acct.id } });
+  expect(await prisma.post.count({ where: { importedNativeAccountId: { not: null }, userId } })).toBe(0);
+});
+it("accepts only new updates for the enabled Telegram channel, deduplicates retries and revokes its secret", async () => {
+  const acct = await account("tracking-tg", "telegram");
+  const setup = await configureNativeTracking(userId, null, acct.id, true);
+  const secret = "secret" in setup ? setup.secret : "";
+  async function send(token: string, chatId: number, date: number) {
+    return telegram(
+      new Request("https://example.invalid", {
+        method: "POST",
+        headers: { "x-telegram-bot-api-secret-token": token },
+        body: JSON.stringify({
+          channel_post: { message_id: 123, date, chat: { type: "channel", id: chatId }, text: "channel post" },
+        }),
+      }),
+      { params: Promise.resolve({ accountId: acct.id }) },
+    );
+  }
+  const now = Math.floor(Date.now() / 1000);
+  await expect(send("wrong", -100_123, now)).resolves.toMatchObject({ status: 403 });
+  await expect(send(secret!, -100_321, now)).resolves.toMatchObject({ status: 204 });
+  await expect(send(secret!, -100_123, now - 3600)).resolves.toMatchObject({ status: 204 });
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  await Promise.all([send(secret!, -100_123, now), send(secret!, -100_123, now)]);
+  expect(await prisma.post.count({ where: { userId } })).toBe(1);
+  await configureNativeTracking(userId, null, acct.id, false);
+  await expect(send(secret!, -100_123, now)).resolves.toMatchObject({ status: 403 });
+});
+
+it("releases refused X requests, settles after mid-flight disable, and only uses already returned metrics", async () => {
+  const acct = await account("tracking-x-auth", "twitter");
+  await configureNativeTracking(userId, null, acct.id, true);
+  const read = jest.mocked(listNativePosts);
+  read.mockRejectedValueOnce(new NativePostRequestRejectedError(403));
+  await expect(importNativePosts(userId, null, acct.id)).rejects.toThrow();
+  expect(await prisma.nativeReadReservation.count({ where: { userId } })).toBe(0);
+  await prisma.nativePostImport.updateMany({ where: { accountId: acct.id }, data: { nextCheckAt: new Date(0) } });
+  read.mockImplementationOnce(async () => {
+    await configureNativeTracking(userId, null, acct.id, false);
+    return { fetched: 2, posts: [native("1"), native("2")] };
+  });
+  await expect(importNativePosts(userId, null, acct.id)).rejects.toThrow("Tracking changed");
+  expect(await prisma.nativeReadReservation.aggregate({ where: { userId }, _sum: { quantity: true } })).toEqual({
+    _sum: { quantity: 2 },
+  });
+  await configureNativeTracking(userId, null, acct.id, true);
+  read.mockResolvedValueOnce({ fetched: 1, posts: [{ ...native("3"), metrics: { views: 5, likes: 1 } }] });
+  await importNativePosts(userId, null, acct.id);
+  const row = await prisma.postAnalytics.findFirstOrThrow({ where: { userId, accountId: acct.id } });
+  expect(row).toMatchObject({ platform: "x", views: 5, likes: 1, status: "ok" });
+  expect(await refreshPostAnalytics({ userId, postIds: [row.postId], rowIds: [row.id], force: true })).toMatchObject({
+    refreshed: 0,
+  });
+  const personal = await inspectPosts(userId, { nativeHistory: true, status: "posted", page: 1, limit: 10 });
+  expect(personal.posts.map((post) => post.id)).toEqual([row.postId]);
+});

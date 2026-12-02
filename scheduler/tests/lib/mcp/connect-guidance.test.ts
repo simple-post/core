@@ -11,7 +11,12 @@ import { inspectPosts, inspectPostsOutputSchema } from "@/lib/mcp/tools/posts";
 import { getSchedule, showScheduleOutputSchema } from "@/lib/mcp/tools/schedule";
 import { prisma } from "@/lib/prisma";
 
-jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { count: jest.fn(), findMany: jest.fn() } } }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    threadsScheduleMarker: { findMany: jest.fn().mockResolvedValue([]) },
+    connectedAccount: { count: jest.fn(), findMany: jest.fn() },
+  },
+}));
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn() }));
 jest.mock("@/lib/posting-slots/settings", () => ({ getUserPostingSlots: jest.fn().mockResolvedValue([]) }));
 jest.mock("@/lib/mcp/tools/accounts", () => ({
@@ -104,4 +109,26 @@ it("flags an empty post listing only while no account is connected", async () =>
   jest.mocked(listAccounts).mockResolvedValue({ accounts: [{ accountId: "x-1", platform: "x" }] } as never);
   const connected = await inspectPosts("user", { status: "drafts", page: 1, limit: 10 });
   expect(connected.connectAccountsUrl).toBeUndefined();
+});
+
+it("returns a native Threads schedule as a calendar reference without an editable post ID", async () => {
+  jest.mocked(PostsModel).mockImplementation(() => ({ getPostsBetween: async () => [] }) as never);
+  const marker = {
+    id: "marker",
+    handle: "creator",
+    message: "Sponsor",
+    scheduledFor: new Date("2099-01-05T10:00:00Z"),
+    threadsUrl: "https://www.threads.com/@creator",
+  };
+  jest.mocked(prisma.threadsScheduleMarker.findMany).mockResolvedValueOnce([marker] as never);
+  const result = await getSchedule("user", { view: "day", date: "2099-01-05", timeZone: "UTC" });
+  expect(showScheduleOutputSchema.parse(result).days[0].entries).toEqual([
+    expect.objectContaining({
+      kind: "external",
+      status: "external",
+      postId: null,
+      threadsSchedule: { handle: "creator", url: marker.threadsUrl },
+    }),
+  ]);
+  expect(result.summary.scheduledCount).toBe(1);
 });

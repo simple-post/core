@@ -22,6 +22,7 @@ export type CalendarPostData = {
   platforms?: string[];
   errorMessage?: string | null;
   details?: ReactNode;
+  threadsSchedule?: { handle: string; url: string; open?: () => void };
 };
 export interface DayEntry {
   key: string;
@@ -750,6 +751,41 @@ function CalendarPost({
   variant: "compact" | "agenda";
 }) {
   const { t } = useCalendarCopy();
+  if (post.threadsSchedule) {
+    const { handle, url, open } = post.threadsSchedule;
+    return (
+      <details
+        className={cn(
+          "min-w-0 rounded-md border border-dashed border-muted-foreground/50 bg-secondary/30",
+          variant === "compact" ? "p-1.5 text-[11px]" : "p-3 text-sm",
+        )}>
+        <summary className="cursor-pointer">
+          <time className="tabular-nums">{timeLabel}</time>
+          {" · "}
+          {t("scheduledInThreads")}
+          <span className="block truncate" dir="auto">
+            {post.message || `@${handle}`}
+          </span>
+        </summary>
+        <p className="my-2">{t("threadsScheduleDetails", { handle: `@${handle}` })}</p>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+          onClick={
+            open
+              ? (event) => {
+                  event.preventDefault();
+                  open();
+                }
+              : undefined
+          }>
+          {t("openInThreads")}
+        </a>
+      </details>
+    );
+  }
   const isFailed = post.status === "failed" || post.status === "past_due";
   const isPublished = post.status === "published";
   const isInactive = isPublished || post.status === "canceled" || post.status === "draft";

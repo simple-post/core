@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "In Threads geplant",
+  "threadsScheduleDetails": "Threads verwaltet diesen Termin für {{handle}}. Öffne Threads, um ihn anzusehen oder zu ändern.",
+  "openInThreads": "In Threads öffnen",
   "mcpRefreshAnalytics": "Analysen aktualisieren",
   "language": "Sprache",
   "skipContent": "Zum Inhalt springen",

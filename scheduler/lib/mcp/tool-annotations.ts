@@ -47,6 +47,13 @@ export const MCP_TOOL_ANNOTATIONS = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  record_threads_schedule: {
+    title: "Record a Threads calendar placeholder",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   create_post: {
     title: "Create or publish a SimplePost post",
     readOnlyHint: false,

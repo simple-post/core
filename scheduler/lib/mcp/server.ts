@@ -12,6 +12,7 @@ import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { registerPartnerTools } from "@/lib/partner/mcp";
 import { prisma } from "@/lib/prisma";
+import { recordThreadsSchedule, recordThreadsScheduleSchema } from "@/lib/threads-schedule-markers";
 import { apiErrorLogPayload, ApiError, PaymentRequiredError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import type { Actor } from "@/lib/workspaces/contracts";
@@ -976,6 +977,39 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       }
     },
   );
+
+  if (!context.readOnly && !context.teamOnly && hasMcpScope(context.scope, "posts:write")) {
+    registerMeasuredTool(
+      context,
+      server,
+      "record_threads_schedule",
+      {
+        title: "Record a Threads calendar placeholder",
+        description:
+          "Add a calendar placeholder after verifying the Paid Partnership schedule in Threads. Threads handles delivery.",
+        inputSchema: recordThreadsScheduleSchema,
+        annotations: MCP_TOOL_ANNOTATIONS.record_threads_schedule,
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
+      },
+      async (input) => {
+        try {
+          requireScope(context, "posts:write");
+          const marker = await recordThreadsSchedule(context.userId, input);
+          return {
+            structuredContent: marker,
+            content: [
+              {
+                type: "text",
+                text: `${mcpText("scheduledInThreads")} · @${marker.handle} · ${marker.scheduledFor} · ${marker.threadsUrl}`,
+              },
+            ],
+          };
+        } catch (error) {
+          return errorResult(error, context);
+        }
+      },
+    );
+  }
 
   registerMeasuredTool(
     context,

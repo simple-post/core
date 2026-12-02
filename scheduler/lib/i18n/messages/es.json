@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "Programada en Threads",
+  "threadsScheduleDetails": "Threads gestiona esta publicación programada para {{handle}}. Abre Threads para verla o cambiarla.",
+  "openInThreads": "Abrir en Threads",
   "mcpRefreshAnalytics": "Actualizar estadísticas",
   "language": "Idioma",
   "skipContent": "Saltar al contenido",

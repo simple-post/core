@@ -1,4 +1,7 @@
 {
+  "scheduledInThreads": "مجدول في Threads",
+  "threadsScheduleDetails": "يدير Threads جدولة هذا المنشور للحساب {{handle}}. افتح Threads لعرضه أو تعديله.",
+  "openInThreads": "فتح في Threads",
   "mcpRefreshAnalytics": "تحديث التحليلات",
   "language": "اللغة",
   "skipContent": "انتقل إلى المحتوى",

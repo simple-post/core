@@ -1618,5 +1618,9 @@
   "This connection is unavailable for the signed-in account.": "Тази връзка не е налична за акаунта, в който сте влезли.",
   "This gallery has no available media.": "Тази галерия няма налични медии.",
   "Untitled section": "Раздел без заглавие",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Имате недовършен пост в този композитор. Да се ​​замени със селекцията от Simple Photo?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Имате недовършен пост в този композитор. Да се ​​замени със селекцията от Simple Photo?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "Изберете личния си профил, фирмени страници или и двете. Всяко избрано място за публикуване се брои за един свързан акаунт.",
+  "Company Page": "Фирмена страница",
+  "Company Page posts are public.": "Публикациите във фирмените страници са публични.",
+  "Personal profile": "Личен профил"
 }

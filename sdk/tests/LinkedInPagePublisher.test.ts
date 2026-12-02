@@ -183,6 +183,15 @@ it.each([401, 403])("gives reconnect guidance on HTTP %i without falling back to
   expect(http.post).toHaveBeenCalledTimes(1);
 });
 
+it("reports an uncertain outcome after submitting a post without an ID", async () => {
+  http.post.mockResolvedValue({ data: {}, headers: {} });
+  await expect(create().postContent({ text: "News" })).rejects.toMatchObject({
+    errorType: "API_ERROR",
+    details: { stage: "publish" },
+  });
+  expect(http.post).toHaveBeenCalledTimes(1);
+});
+
 it("rejects connections-only Page posts and reshares before any HTTP request", async () => {
   const options = { linkedin: { credentials, visibility: "CONNECTIONS" as const } };
   await expect(create().postContent({ text: "News" }, options)).rejects.toThrow("PUBLIC visibility");
@@ -219,7 +228,9 @@ it("loads organization credentials from the environment without requiring a memb
     process.env.LINKEDIN_ACCESS_TOKEN = "token";
     process.env.LINKEDIN_ORGANIZATION_ID = "123";
     delete process.env.LINKEDIN_MEMBER_ID;
-    expect(getCredentialsFromEnv().linkedin?.credentials).toEqual({ ...credentials, memberId: undefined });
+    expect(getCredentialsFromEnv().linkedin?.credentials).toEqual(credentials);
+    process.env.LINKEDIN_MEMBER_ID = "member";
+    expect(getCredentialsFromEnv().linkedin?.credentials).toEqual(credentials);
   } finally {
     process.env = previous;
   }

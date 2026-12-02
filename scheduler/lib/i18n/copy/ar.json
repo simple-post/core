@@ -1770,5 +1770,9 @@
   "This connection is unavailable for the signed-in account.": "هذا الاتصال غير متاح للحساب الذي تم تسجيل الدخول إليه.",
   "This gallery has no available media.": "لا يحتوي هذا المعرض على وسائط متاحة.",
   "Untitled section": "قسم بلا عنوان",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "لديك وظيفة غير مكتملة في هذا الملحن. هل تريد استبداله بالتحديد من Simple Photo؟"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "لديك وظيفة غير مكتملة في هذا الملحن. هل تريد استبداله بالتحديد من Simple Photo؟",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "اختر ملفك الشخصي أو صفحات الشركات أو كليهما. تُحتسب كل وجهة تحددها كحساب متصل واحد.",
+  "Company Page": "صفحة شركة",
+  "Company Page posts are public.": "منشورات صفحات الشركات عامة.",
+  "Personal profile": "الملف الشخصي"
 }

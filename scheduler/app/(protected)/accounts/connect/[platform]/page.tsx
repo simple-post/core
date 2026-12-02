@@ -17,6 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { getPlatformById, isSocialPlatformEnabled } from "@/lib/config";
 import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MessageKey } from "@/lib/i18n/translate";
 
 type PendingAccount = {
@@ -43,6 +44,7 @@ function pendingError(status: number, fallback: MessageKey): MessageKey {
 
 export default function ConnectAccountPickerPage() {
   const { t } = useUiTranslation();
+  const { copy } = useUiCopy();
   const router = useRouter();
   const params = useParams<{ platform: string }>();
   const searchParams = useSearchParams();
@@ -191,8 +193,9 @@ export default function ConnectAccountPickerPage() {
 
         {platformId === "linkedin" && (
           <p className="text-sm text-muted-foreground">
-            Choose your personal profile, company Pages, or both. Each selected destination counts as one connected
-            account.
+            {copy(
+              "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.",
+            )}
           </p>
         )}
         {error && (
@@ -250,7 +253,7 @@ export default function ConnectAccountPickerPage() {
                       </div>
                       {platformId === "linkedin" && (
                         <div className="text-xs text-muted-foreground">
-                          {account.accountType === "organization" ? "Company Page" : "Personal profile"}
+                          {account.accountType === "organization" ? copy("Company Page") : copy("Personal profile")}
                         </div>
                       )}
                       {account.username && (

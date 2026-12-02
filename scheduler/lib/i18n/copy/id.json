@@ -1580,5 +1580,9 @@
   "This connection is unavailable for the signed-in account.": "Koneksi ini tidak tersedia untuk akun yang masuk.",
   "This gallery has no available media.": "Galeri ini tidak memiliki media yang tersedia.",
   "Untitled section": "Bagian tanpa judul",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Anda memiliki postingan yang belum selesai di komposer ini. Ganti dengan pilihan dari Simple Photo?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Anda memiliki postingan yang belum selesai di komposer ini. Ganti dengan pilihan dari Simple Photo?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "Pilih profil pribadi, halaman perusahaan, atau keduanya. Setiap tujuan yang dipilih dihitung sebagai satu akun terhubung.",
+  "Company Page": "Halaman perusahaan",
+  "Company Page posts are public.": "Postingan halaman perusahaan bersifat publik.",
+  "Personal profile": "Profil pribadi"
 }

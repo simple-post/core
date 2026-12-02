@@ -1247,7 +1247,7 @@ export function AccountOptionsComponent({
                   </SelectContent>
                 </Select>
                 {account.platformAccountId?.startsWith("urn:li:organization:") && (
-                  <p className="text-xs text-muted-foreground mt-1">Company Page posts are public.</p>
+                  <p className="text-xs text-muted-foreground mt-1">{copy("Company Page posts are public.")}</p>
                 )}
               </div>
             )}

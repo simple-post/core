@@ -1580,5 +1580,9 @@
   "This connection is unavailable for the signed-in account.": "此連線對於已登入的帳戶不可用。",
   "This gallery has no available media.": "該畫廊沒有可用的媒體。",
   "Untitled section": "無標題部分",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "您在這位作曲家中有一篇未完成的文章。將其替換為簡單照片中的選擇？"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "您在這位作曲家中有一篇未完成的文章。將其替換為簡單照片中的選擇？",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "請選擇個人檔案、公司專頁或兩者。每個選取的發佈目的地各計為一個已連結帳號。",
+  "Company Page": "公司專頁",
+  "Company Page posts are public.": "公司專頁的貼文皆為公開貼文。",
+  "Personal profile": "個人檔案"
 }

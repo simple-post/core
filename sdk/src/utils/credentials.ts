@@ -131,8 +131,9 @@ export const getCredentialsFromEnv = (): PostOptions => {
     options.linkedin = {
       credentials: {
         accessToken: envVars.linkedin.accessToken!,
-        memberId: envVars.linkedin.memberId,
-        organizationId: envVars.linkedin.organizationId,
+        ...(envVars.linkedin.organizationId
+          ? { organizationId: envVars.linkedin.organizationId }
+          : { memberId: envVars.linkedin.memberId }),
       },
     };
   }

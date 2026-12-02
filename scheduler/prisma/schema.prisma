@@ -410,6 +410,7 @@ model NativePostImport {
   nextCheckAt DateTime?
   // While the worker drains a paginated sweep, remember when automatic scanning is due.
   resumeScheduleAt DateTime?
+  lastAutomaticAttemptAt DateTime?
   secretHash String?
   lastError String?
   cursor String?

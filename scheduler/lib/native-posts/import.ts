@@ -17,6 +17,7 @@ import type { Prisma } from "@prisma/client";
 export const MONTH = 30 * 24 * 60 * 60_000;
 const HOUR = 60 * 60_000;
 const LEASE_MS = 120_000;
+const POLICY_RECHECK_MS = 6 * HOUR;
 type ScanMode = "scheduled" | "manual";
 const idle = { imported: 0, hasMore: false };
 const GENERIC_ERROR = "Could not read post history. Check the connection and provider permissions.";
@@ -25,8 +26,8 @@ function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function automaticInterval(userId: string, platform: string) {
-  const { automaticHours, linkedinEnabled } = await getNativeScanPolicy(userId);
+async function automaticInterval(userId: string, platform: string, tx?: Prisma.TransactionClient) {
+  const { automaticHours, linkedinEnabled } = await getNativeScanPolicy(userId, tx);
   if (!automaticHours) throw new ForbiddenError("Native post tracking requires Advanced or Pro.");
   if (platform === "linkedin" && !linkedinEnabled) throw new ForbiddenError("LinkedIn post tracking is disabled.");
   return automaticHours * HOUR;
@@ -124,16 +125,24 @@ async function reserveXReads(tx: Prisma.TransactionClient, userId: string) {
   return { id, quantity };
 }
 
+type ScanClock = { userId: string; key: string; interval: number };
+async function checkScanClock(client: Pick<Prisma.TransactionClient, "nativeScanClock">, clock: ScanClock) {
+  const { userId, key, interval } = clock;
+  const previous = await client.nativeScanClock.findUnique({ where: { userId_key: { userId, key } } });
+  if (previous) {
+    const retryAt = new Date(previous.attemptedAt.getTime() + interval);
+    if (retryAt.getTime() > Date.now()) throw new ScanCooldown(retryAt);
+  }
+}
+
 async function admitPage(
   account: { id: string; userId: string; workspaceId: string | null; platform: string; platformAccountId: string },
   lease: string,
-  mode: ScanMode,
-  interval: number,
-  continuing: boolean,
+  clock: ScanClock | null,
 ) {
   const { id: accountId, userId, workspaceId, platform, platformAccountId } = account;
   const isX = platform === "x" || platform === "twitter";
-  return prisma.$transaction(async (tx) => {
+  const admission = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
     const now = new Date();
     const owned = await tx.nativePostImport.updateMany({
@@ -141,23 +150,43 @@ async function admitPage(
       data: { leaseUntil: new Date(now.getTime() + LEASE_MS) },
     });
     if (!owned.count) throw new ConflictError("Tracking changed during import.");
-    // Each X request consumes an attempt. Other platforms finish the pages in their original sweep.
-    if (!continuing || isX) {
-      const key = mode === "manual" ? "manual" : `scheduled:${isX ? "x" : platform}:${platformAccountId}`;
-      const where = { userId_key: { userId, key } };
-      const previous = await tx.nativeScanClock.findUnique({ where });
-      if (previous) {
-        const retryAt = new Date(previous.attemptedAt.getTime() + (mode === "manual" ? 24 * HOUR : interval));
-        if (retryAt > now) throw new ScanCooldown(retryAt);
+    const interval = await automaticInterval(userId, platform, tx);
+    if (clock) {
+      await checkScanClock(tx, { ...clock, interval: clock.key === "manual" ? 24 * HOUR : interval });
+      if (clock.key !== "manual") {
+        // The same identity can be connected in multiple workspaces. Rotate the shared slot without sharing posts or tokens.
+        const first = await tx.nativePostImport.findFirst({
+          where: {
+            account: { userId, platformAccountId, platform: isX ? { in: ["x", "twitter"] } : platform },
+            OR: [{ lastError: null }, { nextCheckAt: { lte: now } }],
+          },
+          orderBy: [
+            { lastAutomaticAttemptAt: { sort: "asc", nulls: "first" } },
+            { enabledAt: "asc" },
+            { accountId: "asc" },
+          ],
+          select: { accountId: true },
+        });
+        if (first && first.accountId !== accountId) {
+          await tx.nativePostImport.updateMany({
+            where: { accountId: first.accountId, nextCheckAt: { gt: now } },
+            data: { nextCheckAt: now },
+          });
+          return null;
+        }
+        await tx.nativePostImport.update({ where: { accountId }, data: { lastAutomaticAttemptAt: now } });
       }
+      const { key } = clock;
       await tx.nativeScanClock.upsert({
-        where,
+        where: { userId_key: { userId, key } },
         create: { userId, key, attemptedAt: now },
         update: { attemptedAt: now },
       });
     }
     return { admittedAt: now, reservation: isX ? await reserveXReads(tx, userId) : null };
   });
+  if (!admission) throw new ScanCooldown(new Date(Date.now() + LEASE_MS));
+  return admission;
 }
 
 // Read existing publish results once per page (including thread segments and additional placements).
@@ -247,7 +276,6 @@ export async function importNativePosts(
   mode: ScanMode = "scheduled",
 ) {
   const now = new Date(),
-    cutoff = new Date(now.getTime() - MONTH),
     lease = randomUUID();
   const manual = mode === "manual";
   const claimed = await prisma.nativePostImport.updateMany({
@@ -282,37 +310,39 @@ export async function importNativePosts(
     if (state.account.platform === "telegram") throw new BadRequestError("Telegram receives channel posts by webhook.");
     if (isPreviewOnlyTokenMetadata(decryptTokenMetadata(state.account.tokenMetadata)))
       throw new BadRequestError("Reconnect this preview account before tracking posts.");
-    const continuing = Boolean(state.cursor && state.startedAt && state.startedAt > cutoff);
+    const cursorExpiresAt = state.cursor && state.startedAt ? state.startedAt.getTime() + MONTH : 0;
     const isX = ["x", "twitter"].includes(state.account.platform);
-    if (manual && continuing && !isX) throw new ConflictError("The current history scan is still fetching pages.");
-    const { admittedAt, reservation } = await admitPage(state.account, lease, mode, interval, continuing);
-    // A user-requested sweep preserves the automatic due time, including through its continuation pages.
+    if (manual && cursorExpiresAt > Date.now())
+      throw new ConflictError("The current history scan is still fetching pages.");
+    const clock = {
+      userId,
+      key: manual ? "manual" : `scheduled:${isX ? "x" : state.account.platform}:${state.account.platformAccountId}`,
+      interval: manual ? 24 * HOUR : interval,
+    };
+    // Six-hour checks on Advanced usually only read the clock. Non-X pages finish the sweep already admitted.
+    if (isX || cursorExpiresAt <= Date.now()) await checkScanClock(prisma, clock);
+    const account = await withAccountLock(accountId, async () => {
+      const latest = await reloadAccountSecrets(decryptConnectedAccountSecrets(state.account));
+      const refreshed = await refreshConnectedAccountIfNeeded(latest, { reason: "background" });
+      if (refreshed.error) throw new BadRequestError(GENERIC_ERROR);
+      return refreshed.account;
+    });
+    // Refresh can wait behind a lengthy publish. Reserve paid reads and recheck the lease only when ready to send.
+    const continuing = cursorExpiresAt > Date.now();
+    const { admittedAt, reservation } = await admitPage(state.account, lease, isX || !continuing ? clock : null);
+    const cutoff = new Date(admittedAt.getTime() - MONTH);
     nextSweepAt = manual
       ? state.nextCheckAt
-      : (!isX && continuing && state.resumeScheduleAt) || new Date(admittedAt.getTime() + interval);
+      : (!isX && continuing && state.resumeScheduleAt) || new Date(admittedAt.getTime() + POLICY_RECHECK_MS);
     // X timelines can lag behind wall-clock time. Advance to the requested upper bound.
-    const startedAt = continuing ? state.startedAt! : new Date(now.getTime() - (isX ? 30_000 : 0));
+    const startedAt = continuing ? state.startedAt! : new Date(admittedAt.getTime() - (isX ? 30_000 : 0));
     const previousSince =
       continuing && state.since ? state.since.getTime() : (state.completedAt?.getTime() ?? 0) - (isX ? 0 : 10 * 60_000);
     // X may return a cursor several hours before its next permitted request. Keep every page inside the moving window.
     const since = new Date(Math.max(cutoff.getTime(), previousSince));
-    let requestStarted = false;
     let page;
     try {
-      const account = await withAccountLock(accountId, async () => {
-        const latest = await reloadAccountSecrets(decryptConnectedAccountSecrets(state.account));
-        const refreshed = await refreshConnectedAccountIfNeeded(latest, { reason: "background" });
-        if (refreshed.error) throw new BadRequestError(GENERIC_ERROR);
-        return refreshed.account;
-      });
-      // Token refresh can wait behind a publish. Recheck ownership and renew the lease immediately before provider I/O.
-      const owned = await prisma.nativePostImport.updateMany({
-        where: { accountId, lease, account: { userId, workspaceId } },
-        data: { leaseUntil: new Date(Date.now() + LEASE_MS) },
-      });
-      if (!owned.count) throw new ConflictError("Tracking changed during import.");
       const meta = account.tokenMetadata;
-      requestStarted = true;
       page = await listNativePosts(
         {
           platform: account.platform,
@@ -327,10 +357,9 @@ export async function importNativePosts(
         startedAt,
       );
     } catch (error) {
-      if (reservation && (!requestStarted || error instanceof NativePostRequestRejectedError))
+      if (reservation && error instanceof NativePostRequestRejectedError)
         await prisma.nativeReadReservation.deleteMany({ where: { id: reservation.id } });
       // A timeout may already have incurred a read charge. Retain the reservation.
-      if (error instanceof ConflictError) throw error;
       throw new BadRequestError(GENERIC_ERROR);
     }
     if (reservation)
@@ -384,7 +413,7 @@ export async function importNativePosts(
       data: {
         lease: null,
         leaseUntil: null,
-        ...(!manual && { nextCheckAt: retryAt }),
+        ...(!manual && { nextCheckAt: new Date(Math.min(retryAt.getTime(), Date.now() + POLICY_RECHECK_MS)) }),
         ...(!deferred &&
           (!manual || nextSweepAt !== null) &&
           !(error instanceof ConflictError) && {

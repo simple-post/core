@@ -5,7 +5,9 @@ import { PostsModel } from "@/lib/db";
 import { inspectPosts } from "@/lib/mcp/tools/posts";
 import { configureNativeTracking, importNativePosts, MONTH, runNativePostTracking } from "@/lib/native-posts/import";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
+import * as credentialHealth from "@/lib/oauth/credential-health";
 import { refreshPostAnalytics } from "@/lib/post-analytics/service";
+import * as accountLocks from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
@@ -172,6 +174,10 @@ it("accepts only new updates for the enabled Telegram channel, deduplicates retr
   expect(await prisma.post.count({ where: { userId } })).toBe(0);
   await Promise.all([send(secret!, -100_123, now), send(secret!, -100_123, now)]);
   expect(await prisma.post.count({ where: { userId } })).toBe(1);
+  await expect(importNativePosts(userId, null, acct.id, "manual")).rejects.toMatchObject({ statusCode: 400 });
+  await expect(prisma.nativePostImport.findUniqueOrThrow({ where: { accountId: acct.id } })).resolves.toMatchObject({
+    lastError: null,
+  });
   await setPlan("basic");
   await expect(send(secret!, -100_123, now, 124)).resolves.toMatchObject({ status: 204 });
   expect(await prisma.post.count({ where: { userId } })).toBe(1);
@@ -297,7 +303,8 @@ it("keeps automatic X attempts through errors, reconnect aliases, empty pages an
   const { nextCheckAt: automaticDue } = await prisma.nativePostImport.findUniqueOrThrow({
     where: { accountId: alias.id },
   });
-  expect(automaticDue!.getTime()).toBeGreaterThan(Date.now() + 23.9 * HOUR);
+  expect(automaticDue!.getTime()).toBeGreaterThan(Date.now() + 5.9 * HOUR);
+  expect(automaticDue!.getTime()).toBeLessThanOrEqual(Date.now() + 6 * HOUR);
   read.mockResolvedValue({ posts: [], fetched: 0, cursor: "older" });
   await importNativePosts(userId, null, alias.id, "manual");
   await expect(prisma.nativePostImport.findUniqueOrThrow({ where: { accountId: alias.id } })).resolves.toMatchObject({
@@ -317,6 +324,9 @@ it("keeps automatic X attempts through errors, reconnect aliases, empty pages an
   expect(read).toHaveBeenCalledTimes(3);
   const paginatingX = await prisma.nativePostImport.findUniqueOrThrow({ where: { accountId: alias.id } });
   expect(paginatingX.cursor).toBe("older");
+  await prisma.nativeScanClock.deleteMany({ where: { userId, key: "manual" } });
+  await expect(importNativePosts(userId, null, alias.id, "manual")).rejects.toMatchObject({ statusCode: 409 });
+  expect(await prisma.nativeScanClock.count({ where: { userId, key: "manual" } })).toBe(0);
   expect(paginatingX.nextCheckAt!.getTime()).toBeGreaterThan(Date.now() + 5.9 * HOUR);
   await prisma.nativePostImport.update({ where: { accountId: alias.id }, data: { nextCheckAt: new Date(0) } });
   await importNativePosts(userId, null, alias.id);
@@ -401,4 +411,158 @@ it("applies subscription and LinkedIn gates before dispatch or provider reads, i
   }
   expect(listNativePosts).not.toHaveBeenCalled();
   expect(await prisma.nativeScanClock.count({ where: { userId } })).toBe(0);
+});
+
+async function advanceStoredTime(hours: number) {
+  await prisma.$executeRaw`UPDATE native_scan_clock SET "attemptedAt" = "attemptedAt" - (${hours} * interval '1 hour') WHERE "userId"=${userId}`;
+  await prisma.$executeRaw`UPDATE native_post_import i SET "nextCheckAt" = i."nextCheckAt" - (${hours} * interval '1 hour'),
+    "lastAutomaticAttemptAt" = i."lastAutomaticAttemptAt" - (${hours} * interval '1 hour')
+    FROM connected_account a WHERE a.id = i."accountId" AND a."userId"=${userId}`;
+}
+
+it("adopts a plan upgrade on its next local six-hour check without toggling or refreshing credentials while cooling down", async () => {
+  const acct = await account("tracking-upgrade", "facebook");
+  await configureNativeTracking(userId, null, acct.id, true);
+  const read = jest.mocked(listNativePosts).mockResolvedValue({ posts: [], fetched: 0 });
+  const refresh = jest.spyOn(credentialHealth, "refreshConnectedAccountIfNeeded");
+  try {
+    await runNativePostTracking();
+    await advanceStoredTime(6.01);
+    await runNativePostTracking();
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await setPlan("pro");
+    await advanceStoredTime(6.01);
+    await runNativePostTracking();
+    expect(read).toHaveBeenCalledTimes(2);
+  } finally {
+    refresh.mockRestore();
+  }
+});
+
+it("rotates the shared automatic slot across matching X identities and keeps the returned posts in their originating workspace", async () => {
+  const team = await prisma.teamWorkspace.create({
+    data: { creatorId: userId, name: "Team", description: "", icon: "T" },
+  });
+  const personal = await account("tracking-x-personal", "x");
+  const shared = await account("tracking-x-team", "twitter", team.id);
+  await prisma.connectedAccount.update({
+    where: { id: shared.id },
+    data: { platformAccountId: personal.platformAccountId },
+  });
+  await configureNativeTracking(userId, null, personal.id, true);
+  await configureNativeTracking(userId, team.id, shared.id, true);
+  const read = jest
+    .mocked(listNativePosts)
+    .mockImplementation(async (source) => ({ posts: [native("post-" + source.accountId)], fetched: 1 }));
+  await runNativePostTracking();
+  expect(read).toHaveBeenCalledTimes(1);
+  await advanceStoredTime(24.01);
+  await runNativePostTracking();
+  expect(read).toHaveBeenCalledTimes(2);
+  for (const acct of [personal, shared]) {
+    const posts = await prisma.post.findMany({
+      where: { importedNativeAccountId: acct.id },
+      select: { importedNativeId: true },
+    });
+    expect(posts).toEqual([{ importedNativeId: "post-" + acct.id }]);
+  }
+});
+
+it("keeps X reads unreserved during token refresh and skips the provider when tracking is stopped", async () => {
+  const acct = await account("tracking-x-stopped", "x");
+  await configureNativeTracking(userId, null, acct.id, true);
+  const original = credentialHealth.refreshConnectedAccountIfNeeded;
+  const refresh = jest
+    .spyOn(credentialHealth, "refreshConnectedAccountIfNeeded")
+    .mockImplementationOnce(async (...args) => {
+      expect(await prisma.nativeReadReservation.count({ where: { userId } })).toBe(0);
+      expect(await prisma.nativeScanClock.count({ where: { userId } })).toBe(0);
+      await configureNativeTracking(userId, null, acct.id, false);
+      return original(...args);
+    });
+  try {
+    await expect(importNativePosts(userId, null, acct.id)).rejects.toMatchObject({ statusCode: 409 });
+    expect(listNativePosts).not.toHaveBeenCalled();
+    expect(await prisma.nativeReadReservation.count({ where: { userId } })).toBe(0);
+  } finally {
+    refresh.mockRestore();
+  }
+});
+
+it("rechecks the plan and rolling cutoff after waiting for credentials", async () => {
+  const acct = await account("tracking-x-downgrade", "x");
+  await configureNativeTracking(userId, null, acct.id, true);
+  const original = credentialHealth.refreshConnectedAccountIfNeeded;
+  const refresh = jest
+    .spyOn(credentialHealth, "refreshConnectedAccountIfNeeded")
+    .mockImplementationOnce(async (...args) => {
+      await setPlan("basic");
+      return original(...args);
+    });
+  const read = jest.mocked(listNativePosts).mockResolvedValue({ posts: [], fetched: 0 });
+  try {
+    await expect(importNativePosts(userId, null, acct.id, "manual")).rejects.toMatchObject({ statusCode: 403 });
+    expect(read).not.toHaveBeenCalled();
+    expect(await prisma.nativeReadReservation.count({ where: { userId } })).toBe(0);
+    expect(await prisma.nativeScanClock.count({ where: { userId } })).toBe(0);
+    await setPlan("advanced");
+    let readyAt = 0;
+    refresh.mockImplementationOnce(async (...args) => {
+      const result = await original(...args);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      readyAt = Date.now();
+      return result;
+    });
+    await importNativePosts(userId, null, acct.id, "manual");
+    expect(read.mock.calls[0][1].getTime()).toBeGreaterThanOrEqual(readyAt - MONTH);
+  } finally {
+    refresh.mockRestore();
+  }
+});
+
+it("only lets the worker holding the reclaimed lease pay for an X request", async () => {
+  const acct = await account("tracking-x-reclaimed", "x");
+  await configureNativeTracking(userId, null, acct.id, true);
+  let entered!: () => void, resume!: () => void, queued!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const release = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const reclaimed = new Promise<void>((resolve) => {
+    queued = resolve;
+  });
+  const originalRefresh = credentialHealth.refreshConnectedAccountIfNeeded;
+  const originalLock = accountLocks.withAccountLock;
+  const refresh = jest
+    .spyOn(credentialHealth, "refreshConnectedAccountIfNeeded")
+    .mockImplementationOnce(async (...args) => {
+      entered();
+      await release;
+      return originalRefresh(...args);
+    });
+  const lock = jest.spyOn(accountLocks, "withAccountLock").mockImplementation(originalLock);
+  try {
+    const read = jest.mocked(listNativePosts).mockResolvedValue({ posts: [native("reclaimed")], fetched: 1 });
+    const first = importNativePosts(userId, null, acct.id);
+    await waiting;
+    await prisma.nativePostImport.update({ where: { accountId: acct.id }, data: { leaseUntil: new Date(0) } });
+    lock.mockImplementationOnce((id, work) => {
+      queued();
+      return originalLock(id, work);
+    });
+    const second = importNativePosts(userId, null, acct.id);
+    await reclaimed;
+    resume();
+    await expect(first).rejects.toMatchObject({ statusCode: 409 });
+    await expect(second).resolves.toMatchObject({ imported: 1 });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await prisma.nativeReadReservation.count({ where: { userId } })).toBe(1);
+  } finally {
+    resume();
+    lock.mockRestore();
+    refresh.mockRestore();
+  }
 });

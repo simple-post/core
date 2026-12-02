@@ -573,7 +573,10 @@ export class XPublisher extends Publisher {
       const { data: createdTweet } = await this.client.v2.tweet(content.text || "", {
         media:
           mediaIds.length > 0
-            ? { media_ids: mediaIds as NonNullable<SendTweetV2Params["media"]>["media_ids"] }
+            ? {
+                media_ids: mediaIds as NonNullable<SendTweetV2Params["media"]>["media_ids"],
+                ...(options?.x?.taggedUserIds?.length && { tagged_user_ids: options.x.taggedUserIds }),
+              }
             : undefined,
         reply: replyToId ? { in_reply_to_tweet_id: replyToId } : undefined,
         ...(quoteTarget ? { quote_tweet_id: quoteTarget.postId } : {}),

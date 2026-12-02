@@ -54,6 +54,7 @@ model User {
   sessions                     Session[]
   accounts                     Account[] // For authentication
   connectedAccounts            ConnectedAccount[] // For social media posting
+  xMentionLookupBudget         XMentionLookupBudget?
   webhookEndpoints             WebhookEndpoint[]
   posts                        Post[]
   PendingOAuthConnection       PendingOAuthConnection[]
@@ -80,6 +81,15 @@ model User {
 
   @@unique([email])
   @@map("user")
+}
+
+model XMentionLookupBudget {
+  userId String   @id
+  month  DateTime @db.Date
+  units  Int
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("x_mention_lookup_budget")
 }
 
 // The automatic no-credit-card trial every user receives on first sign-in.

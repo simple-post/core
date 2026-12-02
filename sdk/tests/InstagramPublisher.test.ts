@@ -389,6 +389,40 @@ describe("InstagramPublisher", () => {
       });
     });
 
+    it("places people on the selected carousel image and sends collaborator invitations once on the parent", async () => {
+      mockAxiosInstance.post.mockResolvedValue({ data: { id: "item" } });
+      mockAxiosInstance.get.mockResolvedValue({
+        data: { status_code: "FINISHED", permalink: "https://www.instagram.com/p/ok/" },
+      });
+      await publisher.postContent(
+        {
+          media: [
+            { type: "image", url: "https://media.example/1.jpg" },
+            { type: "image", url: "https://media.example/2.jpg" },
+          ],
+        },
+        {
+          instagram: {
+            ...options.instagram!,
+            collaborators: ["alex"],
+            instagramTags: [{ username: "sam", mediaIndex: 1, x: 0.1, y: 0.7 }],
+          },
+        },
+      );
+      const bodies = mockAxiosInstance.post.mock.calls.map((call: unknown[]) => call[1]);
+      expect(bodies.map((body: Record<string, unknown>) => body.user_tags)).toEqual([
+        undefined,
+        [{ username: "sam", x: 0.1, y: 0.7 }],
+        undefined,
+        undefined,
+      ]);
+      expect(bodies.map((body: Record<string, unknown>) => body.collaborators)).toEqual([
+        undefined,
+        undefined,
+        ["alex"],
+        undefined,
+      ]);
+    });
     it("should post carousel with multiple images successfully", async () => {
       const content: Content = {
         text: "Carousel post",

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { credentialStatusDisplay } from "@/lib/i18n/validation-display";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
         ? await requireBrowserSession(req)
         : await requireReadAuth(req);
 
-    const { userId, workspaceId, canManage } = await workspaceConnections(session.user.id, requestedWorkspace);
+    const { userId, workspaceId, canManage, canEdit } = await workspaceConnections(session.user.id, requestedWorkspace);
 
     // Fetch user's connected social media accounts (for posting)
     const storedAccounts = await prisma.connectedAccount.findMany({
@@ -42,6 +43,7 @@ export async function GET(req: NextRequest) {
       return {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
+        ...getMentionLookupCapabilities(account, canEdit),
         previewOnly,
         credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale),
       };

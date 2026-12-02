@@ -50,7 +50,7 @@ it("escapes punctuation in Page commentary without losing text", async () => {
   await create().postContent({ text: "News (v2) | [beta] @team #launch" });
   expect(http.post).toHaveBeenCalledWith(
     expect.stringContaining("/posts"),
-    expect.objectContaining({ commentary: String.raw`News \(v2\) \| \[beta\] \@team \#launch` }),
+    expect.objectContaining({ commentary: String.raw`News \(v2\) \| \[beta\] \@team {hashtag|\#|launch}` }),
     expect.anything(),
   );
 });
@@ -234,6 +234,36 @@ it("loads organization credentials from the environment without requiring a memb
   } finally {
     process.env = previous;
   }
+});
+
+it("creates clickable Page mentions and escapes adjoining commentary exactly once", async () => {
+  http.post.mockResolvedValue(postResponse);
+  await create().postContent(
+    { text: "Thanks to A (EU) | #news" },
+    { linkedin: { credentials, linkedinMentions: [{ name: "A (EU)", urn: "urn:li:organization:42" }] } },
+  );
+  expect(http.post).toHaveBeenLastCalledWith(
+    expect.stringContaining("/posts"),
+    expect.objectContaining({
+      commentary: String.raw`Thanks to @[A \(EU\)](urn:li:organization:42) \| {hashtag|\#|news}`,
+    }),
+    expect.anything(),
+  );
+});
+
+it("preserves Unicode hashtags and literal hash signs separately from mention fallback text", async () => {
+  http.post.mockResolvedValue(postResponse);
+  await create().postContent(
+    { text: "Acme #1 on #東京_発 and ＃café | #" },
+    { linkedin: { credentials, linkedinMentions: [{ name: "Acme #1", urn: "urn:li:organization:42" }] } },
+  );
+  expect(http.post).toHaveBeenLastCalledWith(
+    expect.stringContaining("/posts"),
+    expect.objectContaining({
+      commentary: String.raw`@[Acme \#1](urn:li:organization:42) on {hashtag|\#|東京\_発} and {hashtag|＃|café} \| \#`,
+    }),
+    expect.anything(),
+  );
 });
 
 it("keeps the authorizing member's private analytics out of Page results", async () => {

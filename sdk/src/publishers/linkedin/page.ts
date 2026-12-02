@@ -5,9 +5,10 @@ import axios from "axios";
 
 import { PostError, PostErrorType } from "../../types";
 import { getContentType, resolveMediaPath, TempFileManager } from "../../utils";
+import { locateMentions } from "../../validation/attribution";
 
 import type { PostResult } from "../../types";
-import type { Content, Media } from "../../types/post";
+import type { Content, Media, PostOptions } from "../../types/post";
 import type { AxiosRequestConfig } from "axios";
 
 const API = "https://api.linkedin.com/rest";
@@ -17,6 +18,33 @@ const VERSION = "202606";
 // text so punctuation cannot become a malformed mention or truncate a post.
 export function escapeLinkedInText(text: string): string {
   return text.replaceAll(/[|{}@[\]()<>#\\*_~]/g, String.raw`\$&`);
+}
+
+// A little hashtag template keeps punctuation escaping inside the value separate from the hashtag sign.
+function formatLinkedInText(text: string): string {
+  let formatted = "";
+  let offset = 0;
+  for (const match of text.matchAll(/(?<![\p{L}\p{M}\p{N}_#＃])([#＃])([\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*)/gu)) {
+    formatted +=
+      escapeLinkedInText(text.slice(offset, match.index)) +
+      `{hashtag|${escapeLinkedInText(match[1])}|${escapeLinkedInText(match[2])}}`;
+    offset = match.index + match[0].length;
+  }
+  return formatted + escapeLinkedInText(text.slice(offset));
+}
+
+export function formatLinkedInCommentary(
+  text: string,
+  mentions?: NonNullable<PostOptions["linkedin"]>["linkedinMentions"],
+) {
+  let commentary = "";
+  let offset = 0;
+  for (const range of locateMentions(text, mentions)) {
+    commentary +=
+      formatLinkedInText(text.slice(offset, range.start)) + `@[${escapeLinkedInText(range.name)}](${range.urn})`;
+    offset = range.start + range.length;
+  }
+  return commentary + formatLinkedInText(text.slice(offset));
 }
 
 async function waitForMedia(kind: "images" | "videos", id: string, config: AxiosRequestConfig): Promise<void> {
@@ -128,7 +156,12 @@ async function uploadPageMedia(
   return video;
 }
 
-export async function publishLinkedInPage(accessToken: string, author: string, content: Content): Promise<PostResult> {
+export async function publishLinkedInPage(
+  accessToken: string,
+  author: string,
+  content: Content,
+  options?: PostOptions["linkedin"],
+): Promise<PostResult> {
   const config: AxiosRequestConfig = {
     timeout: 30_000,
     headers: {
@@ -160,7 +193,7 @@ export async function publishLinkedInPage(accessToken: string, author: string, c
       `${API}/posts`,
       {
         author,
-        commentary: escapeLinkedInText(content.text ?? ""),
+        commentary: formatLinkedInCommentary(content.text ?? "", options?.linkedinMentions),
         visibility: "PUBLIC",
         distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
         lifecycleState: "PUBLISHED",

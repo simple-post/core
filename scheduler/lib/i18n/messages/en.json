@@ -522,6 +522,8 @@
   "platformPostX": "Post tweets and threads",
   "platformPostYouTube": "Upload videos and Shorts",
   "platformPostInstagram": "Post photos and Reels",
+  "mentionLookupFailed": "Account lookup failed. Try again.",
+  "mentionProfessionalProfileMissing": "No professional profile found. You can still use this username.",
   "platformPostFacebook": "Publish posts and updates",
   "platformPostTikTok": "Share videos",
   "platformPostBluesky": "Share posts to Bluesky",

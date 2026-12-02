@@ -23,6 +23,8 @@ import { TIKTOK_PRIVACY_LABELS } from "@/lib/tiktok/creator-info";
 import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
+import { PeopleTags } from "./people-tags";
+
 interface AccountOptionsProps {
   workspaceId?: string;
   storeThumbnail?: (file: File) => Promise<string>;
@@ -1204,12 +1206,14 @@ export function AccountOptionsComponent({
               </div>
             )}
 
-            {/* Instagram - No additional options needed */}
-            {account.platform === "instagram" && (
-              <p className="text-xs text-muted-foreground">
-                {copy("No additional options required. Media and captions will be posted as configured above.")}{" "}
-              </p>
-            )}
+            <PeopleTags
+              account={account}
+              accounts={accounts}
+              workspaceId={workspaceId}
+              options={accountOptions}
+              media={media ?? []}
+              update={(key, value) => updateOption(account.id, key, value)}
+            />
 
             {/* Bluesky - No additional options needed */}
             {account.platform === "bluesky" && (

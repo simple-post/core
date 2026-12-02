@@ -1,7 +1,10 @@
-import { copyDisplayMessage } from "@simple-post/sdk/validation";
-import { describeDisplayMessage } from "@simple-post/sdk/validation";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
-import { getValidationRulesForPlatform, validateContentForPlatform } from "@simple-post/sdk/validation";
+import {
+  copyDisplayMessage,
+  describeDisplayMessage,
+  getValidationRulesForPlatform,
+  validateContentForPlatform,
+} from "@simple-post/sdk/validation";
 
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import { getPlatformById, isSocialPlatformEnabled } from "@/lib/config";
@@ -31,12 +34,14 @@ const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
     file.type === "image"
       ? {
           type: "image",
+          id: file.id,
           url: file.url,
           size: file.size,
           contentType: file.contentType,
         }
       : {
           type: "video",
+          id: file.id,
           url: file.url,
           size: file.size,
           contentType: file.contentType,
@@ -305,7 +310,10 @@ export function validatePostForResolvedAccounts(params: {
 
     for (const { field, content } of segments) {
       const validation = validateContentForPlatform(platform, content, {
-        [platform]: params.accountOptions?.[account.id],
+        [platform]:
+          platform === "x" && field !== "text"
+            ? { ...params.accountOptions?.[account.id], taggedUserIds: undefined }
+            : params.accountOptions?.[account.id],
       } as PostOptions);
       const withMeta = (issue: ValidationIssue) =>
         copyDisplayMessage(issue, {

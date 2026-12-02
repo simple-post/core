@@ -522,6 +522,8 @@
   "platformPostX": "트윗과 스레드 게시",
   "platformPostYouTube": "동영상 및 Shorts 업로드",
   "platformPostInstagram": "사진과 릴스 게시",
+  "mentionLookupFailed": "계정을 조회하지 못했습니다. 다시 시도하세요.",
+  "mentionProfessionalProfileMissing": "프로페셔널 프로필을 찾지 못했습니다. 이 사용자 이름은 그대로 사용할 수 있습니다.",
   "platformPostFacebook": "게시물과 업데이트 게시",
   "platformPostTikTok": "동영상 공유",
   "platformPostBluesky": "Bluesky에 게시물 공유",

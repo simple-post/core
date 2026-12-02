@@ -33,6 +33,7 @@ import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
 import { executePostUpdate } from "@/lib/posting/update-post";
+import { attributionPreview } from "@/lib/posts/attribution-preview";
 import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
@@ -172,7 +173,12 @@ export const previewPostOutputSchema = z.object({
   scheduledFor: z.string().nullable(),
   quotePostId: z.string().nullable(),
   mediaCount: z.number(),
-  accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
+  accounts: z.array(
+    mcpAccountIdentitySchema.extend({
+      placement: StoryPlacementSchema.optional(),
+      attribution: z.array(z.string()).optional(),
+    }),
+  ),
   validation: validatePostOutputSchema,
   summary: z.object({
     accountCount: z.number(),
@@ -785,14 +791,19 @@ export async function previewPost(
     scheduledFor: scheduledFor?.toISOString() ?? null,
     quotePostId: input.quotePostId ?? null,
     mediaCount,
-    accounts: validation.accounts.map((account) => ({
-      accountId: account.accountId,
-      platform: account.platform,
-      username: account.username,
-      displayName: account.displayName,
-      profilePicture: account.profilePicture,
-      placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
-    })),
+    accounts: validation.accounts.map((account) => {
+      const options = input.accountOptions?.[account.accountId];
+      const attribution = attributionPreview(options);
+      return {
+        accountId: account.accountId,
+        platform: account.platform,
+        username: account.username,
+        displayName: account.displayName,
+        profilePicture: account.profilePicture,
+        placement: StoryPlacementSchema.safeParse(options?.placement).data,
+        ...(attribution.length > 0 && { attribution }),
+      };
+    }),
     validation,
     summary: {
       accountCount: validation.summary.accountCount,

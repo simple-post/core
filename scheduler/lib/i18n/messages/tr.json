@@ -522,6 +522,8 @@
   "platformPostX": "Tweet ve diziler paylaşın",
   "platformPostYouTube": "Video ve Shorts yükleyin",
   "platformPostInstagram": "Fotoğraf ve Reels paylaşın",
+  "mentionLookupFailed": "Hesap araması başarısız oldu. Tekrar deneyin.",
+  "mentionProfessionalProfileMissing": "Profesyonel profil bulunamadı. Bu kullanıcı adını yine de kullanabilirsiniz.",
   "platformPostFacebook": "Gönderi ve güncelleme yayınlayın",
   "platformPostTikTok": "Video paylaşın",
   "platformPostBluesky": "Bluesky’da gönderi paylaşın",

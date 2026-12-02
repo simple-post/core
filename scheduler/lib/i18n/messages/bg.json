@@ -522,6 +522,8 @@
   "platformPostX": "Публикуване на туитове и нишки",
   "platformPostYouTube": "Качване на видеоклипове и Shorts",
   "platformPostInstagram": "Публикуване на снимки и Reels",
+  "mentionLookupFailed": "Търсенето на профила беше неуспешно. Опитайте отново.",
+  "mentionProfessionalProfileMissing": "Не е намерен професионален профил. Можете да използвате това потребителско име.",
   "platformPostFacebook": "Публикуване на постове и актуализации",
   "platformPostTikTok": "Споделяне на видеоклипове",
   "platformPostBluesky": "Споделяне на публикации в Bluesky",

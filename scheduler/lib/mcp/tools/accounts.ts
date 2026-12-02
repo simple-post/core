@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { normalizePlatformId } from "@/lib/config";
@@ -24,6 +25,10 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
+  canLookupXUsers: z.boolean().optional(),
+  canSearchMentionFollowers: z.boolean().optional(),
+  canSearchFacebookPages: z.boolean().optional(),
+  canLookupInstagramHandles: z.boolean().optional(),
   trialAllowance: z
     .object({
       limit: z.number(),
@@ -79,6 +84,7 @@ export const listAccountsOutputSchema = z.object({
 export async function listAccounts(
   userId: string,
   workspaceId: string | null = null,
+  canEdit = workspaceId === null,
 ): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [accounts, billing] = await Promise.all([
     prisma.connectedAccount.findMany({
@@ -94,6 +100,7 @@ export async function listAccounts(
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
+      ...getMentionLookupCapabilities(account, canEdit),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

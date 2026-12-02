@@ -139,6 +139,18 @@ describe("XPublisher", () => {
       });
     });
 
+    it("attaches numeric user IDs to media on the X create request", async () => {
+      mockV2Client.uploadMedia.mockResolvedValue("42");
+      mockV2Client.tweet.mockResolvedValue({ data: { id: "456" } });
+      await publisher.postContent(
+        { media: [{ type: "image", path: "/a.jpg" }] },
+        { x: { ...options.x!, taggedUserIds: ["123", "456"] } },
+      );
+      expect(mockV2Client.tweet).toHaveBeenCalledWith(
+        "",
+        expect.objectContaining({ media: { media_ids: ["42"], tagged_user_ids: ["123", "456"] } }),
+      );
+    });
     it("should post content with media successfully", async () => {
       const content: Content = {
         text: "Check out this image!",

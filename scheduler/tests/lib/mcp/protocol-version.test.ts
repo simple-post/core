@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { Feature } from "@prisma/client";
 
 import { POST } from "@/app/mcp/route";
+import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { authenticateMcpToken } from "@/lib/mcp/oauth";
@@ -16,6 +17,7 @@ import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 
 const TOOL_NAMES = [
   "list_accounts",
+  "lookup_mention_candidates",
   "get_tiktok_creator_info",
   "upload_media",
   "validate_post",
@@ -68,6 +70,7 @@ jest.mock("@/lib/social/activity", () => ({
   sendSocialReply: jest.fn(),
 }));
 jest.mock("@/lib/workspaces/commands", () => ({ applyWorkspaceCommand: jest.fn() }));
+jest.mock("@/lib/accounts/mention-candidates", () => ({ lookupMentionCandidates: jest.fn() }));
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/mcp/oauth", () => ({ isMcpToken: () => true, authenticateMcpToken: jest.fn() }));
 jest.mock("@/lib/mcp/review-logging", () => ({ shouldLogReviewMcpExchange: () => false }));
@@ -330,6 +333,44 @@ it("keeps personal analytics available and rejects a team ID for users outside t
   expect(team._meta).not.toHaveProperty("mcp/www_authenticate");
   expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
   expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
+});
+
+it("uses an authorized account and an explicit mode for remote profile lookups", async () => {
+  const personal = { accountId: "personal-account", query: "@ashley" };
+  const lookup = jest.mocked(lookupMentionCandidates);
+  const candidates = [{ id: "123", name: "Ashley Doe", username: "ashley" }];
+  lookup.mockResolvedValue({ candidates });
+
+  enableWorkspaceTools("posts:write");
+  expect(await callTool("lookup_mention_candidates", personal)).toMatchObject({ isError: true });
+  expect(lookup).not.toHaveBeenCalled();
+
+  enableWorkspaceTools("accounts:read");
+  expect(await callTool("lookup_mention_candidates", personal)).toMatchObject({
+    structuredContent: { candidates },
+    content: [{ type: "text", text: JSON.stringify({ candidates }) }],
+  });
+  expect(lookup).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      ...personal,
+      userId: actor.id,
+      workspaceId: null,
+      mode: "exact",
+      canEdit: true,
+    }),
+  );
+
+  const team = { workspaceId: "team-a", accountId: "team-page", query: "Ashley", mode: "search" };
+  jest.mocked(prisma.teamMember.findUnique).mockResolvedValueOnce(null);
+  expect(await callTool("lookup_mention_candidates", team)).toMatchObject({ isError: true });
+  expect(lookup).toHaveBeenCalledTimes(1);
+
+  jest.mocked(prisma.teamMember.findUnique).mockResolvedValueOnce({
+    role: "Viewer",
+    workspace: { creatorId: "owner" },
+  } as never);
+  await callTool("lookup_mention_candidates", team);
+  expect(lookup).toHaveBeenLastCalledWith(expect.objectContaining({ ...team, userId: "owner", canEdit: false }));
 });
 
 it("uses the account-read grant for both Personal and team analytics", async () => {

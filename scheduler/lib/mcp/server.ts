@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
 
+import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -43,6 +44,7 @@ import {
   refreshAnalyticsTool,
 } from "./tools/analytics";
 import { UPLOAD_MEDIA_DESCRIPTION, uploadMedia, uploadMediaOutputSchema, uploadMediaSchema } from "./tools/media";
+import { lookupMentionCandidatesOutputSchema, lookupMentionCandidatesSchema } from "./tools/mention-candidates";
 import { showPostPreview, showPostPreviewOutputSchema, showPostPreviewSchema } from "./tools/post-preview-ui";
 import {
   createPost,
@@ -772,6 +774,31 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
             },
           ],
         };
+      } catch (error) {
+        return errorResult(error, context);
+      }
+    },
+  );
+
+  registerMeasuredTool(
+    context,
+    server,
+    "lookup_mention_candidates",
+    {
+      title: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates.title,
+      description:
+        "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.",
+      inputSchema: lookupMentionCandidatesSchema,
+      outputSchema: lookupMentionCandidatesOutputSchema,
+      annotations: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates,
+      _meta: { securitySchemes: [{ type: "oauth2", scopes: ["accounts:read"] }] },
+    },
+    async ({ workspaceId, ...input }) => {
+      try {
+        requireScope(context, "accounts:read", workspaceId);
+        const scope = await resolveMcpWorkspace(context, workspaceId);
+        const result = await lookupMentionCandidates({ ...input, ...scope });
+        return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
       } catch (error) {
         return errorResult(error, context);
       }

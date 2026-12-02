@@ -522,6 +522,8 @@
   "platformPostX": "Posting tweet dan utas",
   "platformPostYouTube": "Upload video dan Shorts",
   "platformPostInstagram": "Posting foto dan Reels",
+  "mentionLookupFailed": "Pencarian akun gagal. Coba lagi.",
+  "mentionProfessionalProfileMissing": "Profil profesional tidak ditemukan. Anda tetap dapat menggunakan nama pengguna ini.",
   "platformPostFacebook": "Terbitkan postingan dan kabar terbaru",
   "platformPostTikTok": "Bagikan video",
   "platformPostBluesky": "Bagikan postingan di Bluesky",

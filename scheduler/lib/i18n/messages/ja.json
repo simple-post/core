@@ -522,6 +522,8 @@
   "platformPostX": "ツイートやスレッドを投稿",
   "platformPostYouTube": "動画やショート動画をアップロード",
   "platformPostInstagram": "写真やリールを投稿",
+  "mentionLookupFailed": "アカウントを検索できませんでした。もう一度お試しください。",
+  "mentionProfessionalProfileMissing": "プロアカウントが見つかりませんでした。このユーザー名はそのまま使用できます。",
   "platformPostFacebook": "投稿や近況を公開",
   "platformPostTikTok": "動画を共有",
   "platformPostBluesky": "Bluesky で投稿を共有",

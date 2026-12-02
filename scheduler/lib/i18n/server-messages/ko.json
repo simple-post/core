@@ -897,5 +897,13 @@
   "The Simple Photo key was revoked. Reconnect in settings.": "단순 사진 키가 취소되었습니다. 설정에서 다시 연결하세요.",
   "The other account already has a connection. Open its connection settings.": "다른 계정에는 이미 연결되어 있습니다. 연결 설정을 엽니다.",
   "The other app could not complete this request. Try again.": "다른 앱에서는 이 요청을 완료할 수 없습니다. 다시 시도해 보세요.",
-  "This connection request expired or is invalid. Start again.": "이 연결 요청은 만료되었거나 유효하지 않습니다. 다시 시작하세요."
+  "This connection request expired or is invalid. Start again.": "이 연결 요청은 만료되었거나 유효하지 않습니다. 다시 시작하세요.",
+  "Facebook feed mentions: use each target Page name once in the post text.": "Facebook 피드에서 언급할 각 페이지의 이름을 게시물 본문에 한 번씩 입력하세요.",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "연결된 게시 계정으로 태그하거나 언급할 대상을 찾습니다. exact 모드에서는 X 또는 Instagram 사용자 이름이나 LinkedIn 페이지 팔로워의 프로필 URL을 조회합니다. search 모드에서는 이름으로 Facebook 페이지, LinkedIn 페이지 팔로워 또는 X 사용자를 검색합니다. X 표준 요금은 결과에 포함된 사용자당 미화 0.01달러입니다. X 이름 검색은 명시적으로 요청한 경우에만 사용하며 결과는 최대 5개입니다. 일치하는 사람이 여러 명이면 누구인지 물어보세요. 선택한 X ID, Facebook 페이지 ID와 이름, LinkedIn URN과 정확한 표시 이름 또는 Instagram 사용자 이름을 초안에 저장하세요. LinkedIn 표시 이름이 누락된 경우 사용자에게 물어보세요. 공개 Instagram 계정은 검색 결과에 없어도 사용자 이름으로 태그할 수 있습니다. Facebook 개인 프로필 검색은 지원되지 않습니다.",
+  "Find people and Pages to tag": "태그할 사람 및 페이지 찾기",
+  "Instagram collaborator invitation usernames.": "공동 작업에 초대할 Instagram 사용자 이름입니다.",
+  "Provide exactly one LinkedIn memberId or organizationId": "LinkedIn의 memberId 또는 organizationId 중 하나만 입력하세요",
+  "Saved attachment identity for composer tags.": "작성 화면에서 태그에 사용하는 저장된 첨부 파일 ID입니다.",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "LinkedIn에서 언급할 때마다 게시물 본문에 정확한 표시 이름을 한 번씩 입력하세요.",
+  "X media tags: numeric X user IDs.": "X 미디어 태그에 사용하는 숫자 사용자 ID입니다."
 }

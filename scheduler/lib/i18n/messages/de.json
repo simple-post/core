@@ -522,6 +522,8 @@
   "platformPostX": "Tweets und Threads veröffentlichen",
   "platformPostYouTube": "Videos und Shorts hochladen",
   "platformPostInstagram": "Fotos und Reels posten",
+  "mentionLookupFailed": "Die Kontosuche ist fehlgeschlagen. Versuche es erneut.",
+  "mentionProfessionalProfileMissing": "Kein professionelles Profil gefunden. Du kannst diesen Benutzernamen trotzdem verwenden.",
   "platformPostFacebook": "Beiträge und Updates veröffentlichen",
   "platformPostTikTok": "Videos teilen",
   "platformPostBluesky": "Beiträge auf Bluesky teilen",

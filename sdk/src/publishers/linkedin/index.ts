@@ -3,7 +3,7 @@ import fs from "node:fs";
 import axios from "axios";
 
 import { fetchLinkedInAccountAnalytics, fetchLinkedInPostAnalytics } from "./analytics";
-import { escapeLinkedInText, publishLinkedInPage } from "./page";
+import { formatLinkedInCommentary, publishLinkedInPage } from "./page";
 import { LINKEDIN_MAX_IMAGES, LINKEDIN_MAX_VIDEOS, LINKEDIN_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
@@ -11,6 +11,7 @@ import { getContentType, resolveMediaPath, TempFileManager } from "../../utils";
 import { AnalyticsError } from "../../utils/analytics";
 import { httpStatus, withTransientRetry } from "../../utils/transient-retry";
 import { validateContentForPlatform } from "../../validation";
+import { locateMentions } from "../../validation/attribution";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
@@ -280,7 +281,7 @@ export class LinkedInPublisher extends Publisher {
     }
 
     if (this.isOrganization) {
-      return publishLinkedInPage(this.accessToken, this.author, content);
+      return publishLinkedInPage(this.accessToken, this.author, content, options?.linkedin);
     }
 
     const tempFileManager = new TempFileManager();
@@ -334,7 +335,20 @@ export class LinkedInPublisher extends Publisher {
         lifecycleState: "PUBLISHED",
         specificContent: {
           "com.linkedin.ugc.ShareContent": {
-            shareCommentary: { text: content.text ?? "" },
+            shareCommentary: {
+              text: content.text ?? "",
+              ...(options?.linkedin?.linkedinMentions?.length && {
+                attributes: locateMentions(content.text ?? "", options.linkedin.linkedinMentions).map(
+                  ({ start, length, urn }) => ({
+                    start,
+                    length,
+                    value: urn.startsWith("urn:li:organization:")
+                      ? { "com.linkedin.common.CompanyAttributedEntity": { company: urn } }
+                      : { "com.linkedin.common.MemberAttributedEntity": { member: urn } },
+                  }),
+                ),
+              }),
+            },
             shareMediaCategory,
             ...(shareMediaCategory === "NONE" ? {} : { media: mediaEntries }),
           },
@@ -382,7 +396,7 @@ export class LinkedInPublisher extends Publisher {
         "https://api.linkedin.com/rest/posts",
         {
           author: this.author,
-          commentary: this.isOrganization ? escapeLinkedInText(commentary) : commentary,
+          commentary: formatLinkedInCommentary(commentary, options?.linkedin?.linkedinMentions),
           visibility,
           distribution: {
             feedDistribution: "MAIN_FEED",

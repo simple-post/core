@@ -10,7 +10,9 @@ jest.mock("@/lib/middleware/auth", () => ({
   requireBrowserSession: jest.fn(async () => ({ user: { id: "viewer" } })),
 }));
 jest.mock("@/lib/native-posts/import", () => ({ importNativePosts: jest.fn() }));
-jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: jest.fn() }));
+jest.mock("@/lib/workspaces/connections", () => ({
+  workspaceConnections: jest.fn(async () => ({ userId: "owner", workspaceId: "team", canManage: true })),
+}));
 
 const route = "https://example.test/api/v1/accounts/acct/native-posts/scan?workspace=team";
 function scan(body?: string) {
@@ -19,7 +21,6 @@ function scan(body?: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(workspaceConnections).mockResolvedValue({ userId: "owner", workspaceId: "team", canManage: true });
 });
 
 it("uses the browser and the server-resolved workspace owner, and always requests a manual scan", async () => {

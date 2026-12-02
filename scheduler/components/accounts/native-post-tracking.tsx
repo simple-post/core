@@ -31,7 +31,10 @@ export function NativePostTracking({
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string>();
   const [scanStatus, setScanStatus] = useState<
-    "nativeTrackingScanFinished" | "nativeTrackingScanContinues" | "nativeTrackingNoNewPosts"
+    | "nativeTrackingScanFinished"
+    | "nativeTrackingScanContinues"
+    | "nativeTrackingScanNextScheduled"
+    | "nativeTrackingNoNewPosts"
   >();
   const [setup, setSetup] = useState<{ url: string; secret: string }>();
   const [posts, setPosts] = useState<Array<{ id: string; message: string; publishedAt: string; url?: string }>>();
@@ -83,13 +86,11 @@ export function NativePostTracking({
     try {
       const result = await request(action === "disable" ? "DELETE" : "POST", action === "scan");
       if (action === "scan") {
-        setScanStatus(
-          result.hasMore
-            ? "nativeTrackingScanContinues"
-            : result.imported
-              ? "nativeTrackingScanFinished"
-              : "nativeTrackingNoNewPosts",
-        );
+        if (result.hasMore) {
+          setScanStatus(isX ? "nativeTrackingScanNextScheduled" : "nativeTrackingScanContinues");
+        } else {
+          setScanStatus(result.imported ? "nativeTrackingScanFinished" : "nativeTrackingNoNewPosts");
+        }
         if (posts) await fetchPosts();
       } else {
         const key = workspaceId ? [...queryKeys.accounts, workspaceId] : queryKeys.accounts;

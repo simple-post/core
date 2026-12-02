@@ -104,6 +104,20 @@ it("refreshes open results and the shared manual cooldown across accounts after 
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
+it.each([
+  ["x", "More posts can be checked at the next scheduled scan."],
+  ["twitter", "More posts can be checked at the next scheduled scan."],
+  ["tiktok", "The scan will continue in the background."],
+])("reports when additional history for %s can be checked", async (platform, expected) => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ imported: 1, hasMore: true }) }) as Response);
+  renderAccounts(() => [account(platform)]);
+  expect(screen.getByText(/up to one automatic scan every 24 hours across all workspaces/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Scan now" }));
+  const status = await screen.findByRole("status");
+  expect(status.textContent).toBe(expected);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
 it("surfaces provider and overlap errors without reporting a completed scan", async () => {
   global.fetch = jest.fn(
     async () => ({ ok: false, json: async () => ({ error: "Another scan is running." }) }) as Response,

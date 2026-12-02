@@ -20,7 +20,12 @@ type Props = {
   media: MediaFile[];
 };
 
-export function PeopleTags({ account, accounts, workspaceId, options, update, media }: Props) {
+export function PeopleTags(props: Props) {
+  // A workspace or destination switch discards outstanding requests and local handle labels.
+  return <DestinationPeopleTags key={JSON.stringify([props.workspaceId, props.account.id])} {...props} />;
+}
+
+function DestinationPeopleTags({ account, accounts, workspaceId, options, update, media }: Props) {
   const { copy } = useUiCopy();
   const [xNames, setXNames] = useState<Record<string, string>>({});
   const [manualXId, setManualXId] = useState("");
@@ -204,7 +209,7 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
           ))}
           {media.length > 0 && xTags.length < 10 && (
             <>
-              {remoteAvailable && (
+              {remoteAvailable && account.canLookupXUsers !== false && (
                 <MentionLookup
                   {...destination}
                   platform="x"
@@ -242,7 +247,7 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
       {(instagram || facebook) &&
         (eligible.length > 0 || tags.length > 0) &&
         (!facebook || !story || tags.length > 0) && (
-          <MediaTagFields className="space-y-2">
+          <MediaTagFields className="space-y-2" open={facebook && tags.length > 0 ? true : undefined}>
             {facebook && (
               <summary className="cursor-pointer text-sm">{copy("Tag a Facebook photo by user ID")}</summary>
             )}

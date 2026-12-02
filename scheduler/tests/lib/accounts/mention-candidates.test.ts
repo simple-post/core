@@ -1,12 +1,13 @@
 import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import { reserveXMentionLookup } from "@/lib/accounts/x-mention-budget";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/accounts/x-mention-budget", () => ({ reserveXMentionLookup: jest.fn() }));
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
 jest.mock("@/lib/oauth/credential-health", () => ({
-  refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
+  refreshConnectedAccountIfNeeded: jest.fn(),
 }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({
   decryptConnectedAccountSecrets: (account: unknown) => account,
@@ -34,6 +35,7 @@ let request: jest.Mock;
 
 beforeEach(() => {
   jest.resetAllMocks();
+  (refreshConnectedAccountIfNeeded as jest.Mock).mockImplementation(async (account: unknown) => ({ account }));
   request = jest.fn();
   global.fetch = request;
   process.env = {
@@ -88,6 +90,18 @@ it("requires an active personal account for new live Facebook Page requests", as
     lookupMentionCandidates({ ...input, workspaceId: null, mode: "search", query: "SimplePost" }),
   ).rejects.toMatchObject({ statusCode: 402 });
   expect(request).not.toHaveBeenCalled();
+});
+
+it("rejects known insufficient X grants before refreshing or spending and permits historical unknown grants", async () => {
+  find
+    .mockResolvedValueOnce({ ...account, scope: "tweet.read tweet.write" })
+    .mockResolvedValueOnce({ ...account, scope: null });
+  await expect(lookupMentionCandidates(input)).rejects.toThrow("users.read");
+  expect(refreshConnectedAccountIfNeeded).not.toHaveBeenCalled();
+  expect(reserveXMentionLookup).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(Response.json({ data: { id: "42", username: "ashley", name: "Ashley" } }));
+  expect(await lookupMentionCandidates(input)).toMatchObject({ candidates: [{ id: "42" }] });
 });
 
 it("resolves exact X handles with one read and no name-search fallback", async () => {
@@ -201,4 +215,34 @@ it("uses an authorized Unified Login account to verify an exact Instagram profes
   await expect(lookupMentionCandidates(input)).rejects.toThrow("manually");
   await expect(lookupMentionCandidates(input)).rejects.toThrow("manually");
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("treats only the non-transient Meta user-not-found error as an undiscoverable Instagram target", async () => {
+  find.mockResolvedValue({
+    ...account,
+    platform: "instagram",
+    scope: "instagram_basic,instagram_manage_insights",
+    tokenMetadata: { instagramLogin: "unified" },
+  });
+  const failure = (code: number, error_subcode?: number, is_transient = false) =>
+    Response.json(
+      {
+        error: { code, error_subcode, is_transient, message: "raw provider details" },
+      },
+      { status: 400 },
+    );
+  request
+    .mockResolvedValueOnce(failure(110, 2_207_013))
+    .mockResolvedValueOnce(failure(110))
+    .mockResolvedValueOnce(failure(190, 2_207_013))
+    .mockResolvedValueOnce(failure(10))
+    .mockResolvedValueOnce(failure(110, 2_207_013, true));
+  expect(await lookupMentionCandidates(input)).toEqual({ candidates: [] });
+  for (let i = 0; i < 3; i++) {
+    await expect(lookupMentionCandidates(input)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/^Instagram could not verify/),
+    });
+  }
+  await expect(lookupMentionCandidates(input)).rejects.toMatchObject({ statusCode: 503 });
 });

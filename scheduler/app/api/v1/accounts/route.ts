@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
         ? await requireBrowserSession(req)
         : await requireReadAuth(req);
 
-    const { userId, workspaceId, canManage } = await workspaceConnections(session.user.id, requestedWorkspace);
+    const { userId, workspaceId, canManage, canEdit } = await workspaceConnections(session.user.id, requestedWorkspace);
 
     // Fetch user's connected social media accounts (for posting)
     const storedAccounts = await prisma.connectedAccount.findMany({
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
       return {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
-        ...getMentionLookupCapabilities(account),
+        ...getMentionLookupCapabilities(account, canEdit),
         previewOnly,
         credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale),
       };

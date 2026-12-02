@@ -25,6 +25,7 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
+  canLookupXUsers: z.boolean().optional(),
   canSearchMentionFollowers: z.boolean().optional(),
   canSearchFacebookPages: z.boolean().optional(),
   canLookupInstagramHandles: z.boolean().optional(),
@@ -83,6 +84,7 @@ export const listAccountsOutputSchema = z.object({
 export async function listAccounts(
   userId: string,
   workspaceId: string | null = null,
+  canEdit = true,
 ): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [accounts, billing] = await Promise.all([
     prisma.connectedAccount.findMany({
@@ -98,7 +100,7 @@ export async function listAccounts(
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
-      ...getMentionLookupCapabilities(account),
+      ...getMentionLookupCapabilities(account, canEdit),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

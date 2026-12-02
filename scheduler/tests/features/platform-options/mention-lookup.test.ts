@@ -25,13 +25,12 @@ function respond(candidates: { id: string; name: string; username?: string }[]) 
 
 function composer(platform: string, extra: Partial<ConnectedAccount> = {}, initial: Record<string, unknown> = {}) {
   const update = jest.fn();
-  const account = { id: "destination", platform, ...extra } as ConnectedAccount;
-  function Composer() {
+  function Composer({ workspaceId, accountId }: { workspaceId: string; accountId: string }) {
     const [options, setOptions] = useState(initial);
     return createElement(PeopleTags, {
-      account,
+      account: { id: accountId, platform, ...extra } as ConnectedAccount,
       accounts: [],
-      workspaceId: "team",
+      workspaceId,
       options,
       media: [{ id: "media", type: "image", size: 12, filename: "image.jpg", url: "https://example.com/image.jpg" }],
       update: (key, value) => {
@@ -40,12 +39,16 @@ function composer(platform: string, extra: Partial<ConnectedAccount> = {}, initi
       },
     });
   }
-  render(createElement(Composer));
-  return update;
+  const { rerender } = render(createElement(Composer, { workspaceId: "team", accountId: "destination" }));
+  return {
+    update,
+    switchDestination: (workspaceId: string, accountId: string) =>
+      rerender(createElement(Composer, { workspaceId, accountId })),
+  };
 }
 
 it("only bills X when requested, stores the resolved ID once, and requires a choice for name searches", async () => {
-  const update = composer("twitter");
+  const { update } = composer("twitter");
   const field = screen.getByLabelText("X handle or name");
   fireEvent.change(field, { target: { value: "@ash" } });
   expect(fetchMock).not.toHaveBeenCalled();
@@ -73,8 +76,11 @@ it("only bills X when requested, stores the resolved ID once, and requires a cho
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-it("ignores an earlier paid lookup if the user edits its handle before it finishes", async () => {
-  const update = composer("x");
+it.each([
+  ["team", "next"],
+  ["next-team", "destination"],
+])("locks paid requests and drops stale results when switching to %s/%s", async (workspaceId, accountId) => {
+  const { update, switchDestination } = composer("x");
   let finish!: (response: unknown) => void;
   fetchMock.mockImplementationOnce(
     () =>
@@ -85,7 +91,12 @@ it("ignores an earlier paid lookup if the user edits its handle before it finish
   const input = screen.getByLabelText("X handle or name");
   fireEvent.change(input, { target: { value: "@first" } });
   fireEvent.click(screen.getByRole("button", { name: "Add by handle" }));
-  fireEvent.change(input, { target: { value: "@different" } });
+  expect((input as HTMLInputElement).disabled).toBe(true);
+  expect((input as HTMLInputElement).maxLength).toBe(50);
+  switchDestination(workspaceId, accountId);
+  const next = screen.getByLabelText("X handle or name") as HTMLInputElement;
+  expect(next.value).toBe("");
+  expect(next.disabled).toBe(false);
   await act(async () =>
     finish({ ok: true, json: async () => ({ candidates: [{ id: "11", name: "First", username: "first" }] }) }),
   );
@@ -93,8 +104,14 @@ it("ignores an earlier paid lookup if the user edits its handle before it finish
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it("keeps manual X IDs available when account lookup is disabled", () => {
+  composer("x", { canLookupXUsers: false });
+  expect(screen.queryByLabelText("X handle or name")).toBeNull();
+  expect(screen.getByLabelText("Numeric X user ID")).toBeTruthy();
+});
+
 it("keeps an Instagram personal username when optional business discovery returns no profile", async () => {
-  const update = composer("instagram", { canLookupInstagramHandles: true }, { collaborators: [""] });
+  const { update } = composer("instagram", { canLookupInstagramHandles: true }, { collaborators: [""] });
   fireEvent.change(screen.getByLabelText("Instagram collaborator username"), { target: { value: "@personal" } });
   expect(update).toHaveBeenLastCalledWith("collaborators", ["personal"]);
   expect(fetchMock).not.toHaveBeenCalled();
@@ -105,7 +122,7 @@ it("keeps an Instagram personal username when optional business discovery return
 });
 
 it("keeps Instagram media tag input available on connections without lookup", () => {
-  const update = composer("instagram", {}, { instagramTags: [{ username: "", mediaIndex: 0, x: 0.5, y: 0.5 }] });
+  const { update } = composer("instagram", {}, { instagramTags: [{ username: "", mediaIndex: 0, x: 0.5, y: 0.5 }] });
   fireEvent.change(screen.getByLabelText("Public Instagram username"), { target: { value: "@person" } });
   expect(update).toHaveBeenLastCalledWith("instagramTags", [expect.objectContaining({ username: "person" })]);
   expect(screen.queryByRole("button", { name: "Check professional account" })).toBeNull();
@@ -113,7 +130,7 @@ it("keeps Instagram media tag input available on connections without lookup", ()
 });
 
 it("adds a LinkedIn profile URL result without guessing the person's display name", async () => {
-  const update = composer("linkedin", { canSearchMentionFollowers: true });
+  const { update } = composer("linkedin", { canSearchMentionFollowers: true });
   respond([{ id: "urn:li:person:123", name: "", username: "ash-j" }]);
   fireEvent.change(screen.getByLabelText("Follower name or LinkedIn profile URL"), {
     target: { value: "linkedin.com/in/ash-j" },
@@ -128,10 +145,15 @@ it("adds a LinkedIn profile URL result without guessing the person's display nam
 });
 
 it("keeps Facebook Page search separate from photo tags", async () => {
-  const update = composer("facebook", { canSearchFacebookPages: true });
+  const { update } = composer("facebook", { canSearchFacebookPages: true });
   respond([{ id: "77", name: "Example Page" }]);
   fireEvent.change(screen.getByLabelText("Facebook Page name"), { target: { value: "Example" } });
   fireEvent.click(screen.getByRole("button", { name: "Search Pages" }));
   fireEvent.click(await screen.findByRole("button", { name: /Example Page/ }));
   expect(update).toHaveBeenLastCalledWith("facebookMentions", [{ pageId: "77", name: "Example Page" }]);
+});
+
+it("expands the Facebook photo tag section when editing saved tags", () => {
+  composer("facebook", {}, { facebookTags: [{ mediaIndex: 0, userId: "42", x: 0.5, y: 0.5 }] });
+  expect(screen.getByLabelText("Facebook user ID").closest("details")?.open).toBe(true);
 });

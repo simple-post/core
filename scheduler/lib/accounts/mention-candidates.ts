@@ -1,8 +1,9 @@
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
-import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
+import { getMentionLookupCapabilities, hasXMentionLookupScope } from "@/lib/accounts/mention-lookup-capabilities";
 import { reserveXMentionLookup } from "@/lib/accounts/x-mention-budget";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
+import { readMetaError } from "@/lib/oauth/meta-error";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { ApiError, BadRequestError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
@@ -59,6 +60,12 @@ async function readProvider<T>(
   }
   if (response.status === 402 && platform === "X")
     throw new BadRequestError("X lookup requires available API credits.");
+  if (platform === "Instagram" && response.status === 400) {
+    const error = await readMetaError(response);
+    if (error?.transient) throw new ApiError("Instagram lookup is temporarily unavailable. Try again later.", 503);
+    // Business Discovery uses this pair for a missing or undiscoverable target username.
+    if (error?.code === 110 && error.subcode === 2_207_013) return undefined;
+  }
   if (!response.ok) {
     throw new BadRequestError(
       platform === "Instagram"
@@ -74,6 +81,8 @@ async function readProvider<T>(
 type UserRecord = { id?: string; name?: string; username?: string };
 
 async function xCandidates(account: ConnectedAccount, { userId, mode, query }: Lookup) {
+  if (!hasXMentionLookupScope(account.scope))
+    throw new BadRequestError("Reconnect this X account with users.read permission before looking up tag targets.");
   const username = query.replace(/^@/, "");
   const exact = mode === "exact";
   if (exact && !xUsername.test(username)) throw new BadRequestError("Enter an exact X handle of up to 15 characters.");

@@ -1,13 +1,10 @@
+import { getXMentionLookupMonthlyLimit } from "@/lib/accounts/mention-lookup-capabilities";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/utils/errors";
 
-const DEFAULT_MONTHLY_LIMIT = 100;
-
 export async function reserveXMentionLookup(userId: string, units: number): Promise<void> {
-  const configured = process.env.X_MENTION_LOOKUP_MONTHLY_LIMIT ?? String(DEFAULT_MONTHLY_LIMIT);
-  const limit = Number(configured);
-  if (!/^\d+$/.test(configured) || !Number.isSafeInteger(limit) || limit > 2_147_483_647)
-    throw new ApiError("X account lookup is unavailable. Check X_MENTION_LOOKUP_MONTHLY_LIMIT.", 503);
+  const limit = getXMentionLookupMonthlyLimit();
+  if (limit === null) throw new ApiError("X account lookup is unavailable. Check X_MENTION_LOOKUP_MONTHLY_LIMIT.", 503);
   if (units !== 1 && units !== 5) throw new RangeError("Invalid X user lookup reservation.");
 
   // Reserve the largest possible result before the paid request. An ambiguous timeout can still be billed by X.

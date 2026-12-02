@@ -103,9 +103,11 @@ export function MentionLookup({
   const { lookup, clear, results, error, loading } = useMentionLookup(destination);
   const x = platform === "x";
   const linkedin = platform === "linkedin";
-  const profileUrl = linkedin && /^(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\//i.test(query.trim());
+  const profileUrl =
+    linkedin &&
+    /^(?:https?:\/\/)?(?:www\.|[a-z]{2}\.)?linkedin\.com\/in\/[^/?#\s]+\/?(?:[?#][^\s]*)?$/i.test(query.trim());
   const exactHandle = /^@?\w{1,15}$/.test(query.trim());
-  const canSearch = query.trim().length >= (linkedin ? 3 : 2);
+  const canSearch = query.trim().length >= (linkedin ? 3 : 2) && (!linkedin || !query.includes("/") || profileUrl);
   // Use the current selection even if a different tag was edited while an exact lookup was in flight.
   const selection = useRef({ onSelect, selected });
   useEffect(() => {
@@ -131,7 +133,8 @@ export function MentionLookup({
             : copy("Facebook Page name")}
         <Input
           value={query}
-          maxLength={linkedin ? 250 : 100}
+          disabled={x && loading}
+          maxLength={x ? 50 : linkedin ? 250 : 100}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
             event.preventDefault();

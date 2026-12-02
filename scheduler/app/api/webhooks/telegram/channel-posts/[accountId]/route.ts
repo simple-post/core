@@ -11,8 +11,8 @@ import { prisma } from "@/lib/prisma";
 
 const message = z.object({
   message_id: z.number().int().positive(),
-  date: z.number().int().positive().max(4294967295),
-  edit_date: z.number().int().positive().max(4294967295).optional(),
+  date: z.number().int().positive().max(4_294_967_295),
+  edit_date: z.number().int().positive().max(4_294_967_295).optional(),
   chat: z.object({ id: z.number().int(), type: z.string(), username: z.string().optional() }),
   text: z.string().optional(),
   caption: z.string().optional(),

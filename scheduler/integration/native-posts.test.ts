@@ -184,3 +184,74 @@ it("releases refused X requests, settles after mid-flight disable, and only uses
   const personal = await inspectPosts(userId, { nativeHistory: true, status: "posted", page: 1, limit: 10 });
   expect(personal.posts.map((post) => post.id)).toEqual([row.postId]);
 });
+
+it("defers a second X account briefly while its sibling settles, preserving its continuation", async () => {
+  await account("tracking-x-active", "x");
+  await account("tracking-x-waiting", "x");
+  await configureNativeTracking(userId, null, "tracking-x-active", true);
+  await configureNativeTracking(userId, null, "tracking-x-waiting", true);
+  let entered!: () => void;
+  let resume!: () => void;
+  const reading = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const release = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const reader = jest.mocked(listNativePosts);
+  reader.mockImplementationOnce(async () => {
+    entered();
+    await release;
+    return { posts: [], fetched: 2 };
+  });
+  const first = importNativePosts(userId, null, "tracking-x-active");
+  await reading;
+  try {
+    expect(await importNativePosts(userId, null, "tracking-x-waiting")).toMatchObject({ hasMore: true });
+    const waiting = await prisma.nativePostImport.findUniqueOrThrow({ where: { accountId: "tracking-x-waiting" } });
+    expect(waiting.lastError).toBeNull();
+    expect(waiting.nextCheckAt!.getTime() - Date.now()).toBeLessThan(121_000);
+  } finally {
+    resume();
+    await first;
+  }
+  await prisma.nativePostImport.update({
+    where: { accountId: "tracking-x-waiting" },
+    data: { nextCheckAt: new Date(0) },
+  });
+  reader.mockResolvedValueOnce({ posts: [native("native-x")], fetched: 1 });
+  await expect(importNativePosts(userId, null, "tracking-x-waiting")).resolves.toMatchObject({ imported: 1 });
+  expect(reader.mock.calls.at(-1)?.[2]).toBe(98);
+});
+
+it("reconciles an imported TikTok video when analytics later resolves its publishing receipt", async () => {
+  const acct = await account("tracking-tt", "tiktok");
+  await prisma.connectedAccount.update({ where: { id: acct.id }, data: { scope: "video.list" } });
+  const canonical = await prisma.post.create({
+    data: {
+      userId,
+      message: "Video",
+      status: "published",
+      accounts: { connect: { id: acct.id } },
+      accountResults: { [acct.id]: { postId: "publish-receipt" } },
+    },
+  });
+  await configureNativeTracking(userId, null, acct.id, true);
+  jest.mocked(listNativePosts).mockResolvedValueOnce({ posts: [native("public-video")], fetched: 1 });
+  await importNativePosts(userId, null, acct.id);
+  const seed = await prisma.postAnalytics.create({
+    data: {
+      postId: canonical.id,
+      accountId: acct.id,
+      userId,
+      platform: "tiktok",
+      publishedAt: new Date(),
+      sourcePostId: "publish-receipt",
+      platformPostId: "publish-receipt",
+    },
+  });
+  expect(await prisma.post.count({ where: { importedNativeAccountId: acct.id } })).toBe(1);
+  await prisma.postAnalytics.update({ where: { id: seed.id }, data: { platformPostId: "public-video" } });
+  expect(await prisma.post.count({ where: { importedNativeAccountId: acct.id } })).toBe(0);
+  expect(await prisma.post.count({ where: { userId } })).toBe(1);
+});

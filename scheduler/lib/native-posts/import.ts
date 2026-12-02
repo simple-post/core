@@ -88,6 +88,8 @@ export async function configureNativeTracking(
   };
 }
 
+class NativeBudgetInFlight extends Error {}
+
 async function reserveReads(userId: string, workspaceId: string | null, accountId: string, lease: string) {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"native-x:" + userId}, 0))`;
@@ -99,7 +101,13 @@ async function reserveReads(userId: string, workspaceId: string | null, accountI
     await tx.$executeRaw`DELETE FROM "native_read_reservation" WHERE "userId"=${userId} AND "createdAt"<(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')-interval '30 days'`;
     const spent = await tx.nativeReadReservation.aggregate({ where: { userId }, _sum: { quantity: true } });
     const quantity = 100 - (spent._sum.quantity ?? 0);
-    if (quantity < 5) throw new BadRequestError("The rolling 30-day X history budget is exhausted.");
+    if (quantity < 5) {
+      const [inFlight] = await tx.$queryRaw<
+        { pending: boolean }[]
+      >`SELECT EXISTS(SELECT 1 FROM "native_read_reservation" WHERE "userId"=${userId} AND "createdAt">CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS pending`;
+      if (inFlight.pending) throw new NativeBudgetInFlight();
+      throw new BadRequestError("The rolling 30-day X history budget is exhausted.");
+    }
     // The short grace period protects a reservation even if the worker exits during the bounded HTTP call.
     const id = randomUUID();
     await tx.$executeRaw`INSERT INTO "native_read_reservation" ("id","userId","quantity","createdAt") VALUES (${id},${userId},${quantity},(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')+interval '2 minutes')`;
@@ -281,6 +289,14 @@ export async function importNativePosts(userId: string, workspaceId: string | nu
       { timeout: 30_000 },
     );
   } catch (error) {
+    if (error instanceof NativeBudgetInFlight) {
+      // Another connection is still reserving its maximum page. Retry after it settles.
+      await prisma.nativePostImport.updateMany({
+        where: { accountId, lease },
+        data: { lease: null, leaseUntil: null, lastError: null, nextCheckAt: new Date(Date.now() + 120_000) },
+      });
+      return { imported: 0, hasMore: true };
+    }
     const message = error instanceof BadRequestError || error instanceof ForbiddenError ? error.message : GENERIC_ERROR;
     await prisma.nativePostImport.updateMany({
       where: { accountId, lease },

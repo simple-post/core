@@ -108,7 +108,10 @@ export async function listNativePosts(
           "tweet.fields": "created_at,note_tweet,public_metrics",
         }),
       );
-      if (!data.meta || (data.errors && !data.data)) throw new Error("X did not return a timeline.");
+      if (!Array.isArray(data.data) && (data.errors || data.data != null || !data.meta))
+        throw new NativePostRequestRejectedError(200);
+      if (Array.isArray(data.data) && !data.meta && data.data.length === 0)
+        throw new NativePostRequestRejectedError(200);
       return page(
         data.data ?? [],
         (r) => {
@@ -135,19 +138,19 @@ export async function listNativePosts(
     case "instagram":
     case "facebook":
     case "threads": {
-      const facebook = platform === "facebook";
-      const threads = platform === "threads";
-      const graph = threads
-        ? "https://graph.threads.net/v1.0"
-        : facebook || account.credentials?.graphApi === "facebook"
+      const instagramGraph =
+        account.credentials?.graphApi === "facebook"
           ? "https://graph.facebook.com/v25.0"
           : "https://graph.instagram.com/v25.0";
-      const edge = facebook ? "published_posts" : threads ? "threads" : "media";
-      const fields = facebook
-        ? "id,message,created_time,permalink_url"
-        : threads
-          ? "id,text,timestamp,permalink"
-          : "id,caption,timestamp,permalink";
+      const { graph, edge, fields } = {
+        instagram: { graph: instagramGraph, edge: "media", fields: "id,caption,timestamp,permalink" },
+        facebook: {
+          graph: "https://graph.facebook.com/v25.0",
+          edge: "published_posts",
+          fields: "id,message,created_time,permalink_url",
+        },
+        threads: { graph: "https://graph.threads.net/v1.0", edge: "threads", fields: "id,text,timestamp,permalink" },
+      }[platform];
       const data = obj(
         await read(`${graph}/${id}/${edge}`, {
           fields,

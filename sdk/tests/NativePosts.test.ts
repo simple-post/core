@@ -67,7 +67,9 @@ it.each([
   jest.spyOn(axios, "get").mockResolvedValue({ data });
   const page = await listNativePosts({ ...account, platform }, since, 50, undefined, until);
   expect(page.posts).toEqual([expect.objectContaining({ id: "1", body: "body" })]);
-  expect(page.cursor).toBe(platform === "forem" ? undefined : platform === "linkedin" ? "50" : "next");
+  const nextTokens: Record<string, string | undefined> = { forem: undefined, linkedin: "50" };
+  const expectedCursor = platform in nextTokens ? nextTokens[platform] : "next";
+  expect(page.cursor).toBe(expectedCursor);
 });
 
 it("uses TikTok's public video cursor and maximum of twenty", async () => {
@@ -142,4 +144,11 @@ it("encodes LinkedIn organization URNs for the Rest.li author finder", async () 
   const read = jest.spyOn(axios, "get").mockResolvedValue({ data: { elements: [], paging: { links: [] } } });
   await listNativePosts({ ...account, platform: "linkedin", platformAccountId: "urn:li:organization:123" }, since, 50);
   expect(read.mock.calls[0][0]).toContain("author=urn%3Ali%3Aorganization%3A123");
+});
+
+it("reports a rejected 200 response when X returns no resources with an error", async () => {
+  jest.spyOn(axios, "get").mockResolvedValue({ data: { errors: [{ detail: "account unavailable" }] } });
+  await expect(listNativePosts({ ...account, platform: "x" }, since, 50, undefined, until)).rejects.toMatchObject({
+    status: 200,
+  });
 });

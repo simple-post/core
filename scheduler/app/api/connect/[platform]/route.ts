@@ -46,23 +46,24 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       true,
     );
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
-    const inboxScopes = enabledInboxScopes(platform);
-    if (inboxAccountId) {
-      await requireSocialInbox(session.user.id);
-      const account = await prisma.connectedAccount.findFirst({
-        where: { id: inboxAccountId, userId: session.user.id, workspaceId, platform },
-        select: { id: true },
-      });
-      if (!account || inboxScopes.length === 0)
-        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
-    }
+    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
+    if (inboxAccountId) await requireSocialInbox(session.user.id);
+    const targetId = inboxAccountId ?? (platform === "linkedin" ? requestedReconnectId : null);
+    const target = targetId
+      ? await prisma.connectedAccount.findFirst({
+          where: { id: targetId, userId: session.user.id, workspaceId, platform },
+          select: { platformAccountId: true },
+        })
+      : null;
+    const inboxScopes = enabledInboxScopes(platform, target?.platformAccountId);
+    if (inboxAccountId && (!target || inboxScopes.length === 0))
+      throw new BadRequestError("Inbox permissions are unavailable for this connection.");
 
     const analyticsScope = withAnalyticsScopes(platform, config.scope);
     const [analytics, inbox] = await Promise.all([
       analyticsScope !== config.scope && hasFeature(session.user.id, "POST_ANALYTICS"),
       Boolean(inboxAccountId) || (inboxScopes.length > 0 && hasFeature(session.user.id, "SOCIAL_INBOX")),
     ]);
-    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
     let reconnectAccountId: string | undefined;
     if (requestedReconnectId) {
       const authorized = Boolean(workspaceId || analytics || inbox);

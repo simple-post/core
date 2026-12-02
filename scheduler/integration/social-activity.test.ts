@@ -1,9 +1,17 @@
-import { likeSocialItem, listSocialPostComments, listSocialPostQuotes, replyToSocialComment } from "@simple-post/sdk";
+import {
+  getInstagramAccountMention,
+  listAccountMentions,
+  likeSocialItem,
+  listSocialPostComments,
+  listSocialPostQuotes,
+  replyToSocialComment,
+} from "@simple-post/sdk";
 
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import {
   getSocialInbox,
+  receiveInstagramMention,
   refreshSocialInbox,
   runBackgroundInboxRefresh,
   sendSocialLike,
@@ -12,6 +20,8 @@ import {
 
 jest.mock("@simple-post/sdk", () => ({
   ...jest.requireActual("@simple-post/sdk"),
+  getInstagramAccountMention: jest.fn(),
+  listAccountMentions: jest.fn(),
   likeSocialItem: jest.fn(),
   listSocialPostComments: jest.fn(),
   listSocialPostQuotes: jest.fn(),
@@ -665,4 +675,110 @@ it("checks X on a slower schedule with small pages and applies the background pa
     provider.mockRestore();
     env.restore();
   }
+});
+
+it("serializes paid mention reads across requests and resumes without an owned post or duplicate rows", async () => {
+  const prior = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "x";
+  try {
+    const mention = {
+      nativeId: "702",
+      nativePostId: "700",
+      kind: "mention" as const,
+      body: "@owner hi",
+      canReply: true,
+    };
+    jest.mocked(listAccountMentions).mockResolvedValue({ ok: true, data: { data: [mention] } });
+    const refresh = () => refreshSocialInbox(userId, { mentions: true, platform: "x", reset: true });
+    await Promise.all([refresh(), refresh()]);
+    await refresh();
+    expect(listAccountMentions).toHaveBeenCalledTimes(1);
+    const inbox = await getSocialInbox(userId, { kind: "mention" });
+    expect(inbox.items).toHaveLength(1);
+    expect(inbox.items[0].postId).toBeUndefined();
+    expect(inbox.items[0].sourcePreview).toBeUndefined();
+    await expect(sendSocialReply(userId, { ...input, itemId: inbox.items[0].id })).resolves.toMatchObject({
+      status: "sent",
+    });
+    await prisma.socialMentionSync.updateMany({ where: { accountId }, data: { nextAttemptAt: new Date(0) } });
+    await refresh();
+    expect(listAccountMentions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ accountId }),
+      expect.objectContaining({ sinceId: "702", limit: 10 }),
+    );
+    expect(await prisma.socialActivityItem.count({ where: { accountId, kind: "mention" } })).toBe(1);
+  } finally {
+    if (prior === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = prior;
+  }
+});
+
+it("queues signed Instagram notifications, retries failure, and hydrates a delivery exactly once", async () => {
+  const prior = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "instagram";
+  try {
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: { platform: "facebook", scope: "instagram_basic instagram_manage_comments pages_manage_metadata" },
+    });
+    await prisma.socialMentionSync.create({ data: { accountId, stream: "instagram", managedInstagramId: "80" } });
+    await Promise.all([receiveInstagramMention("80", "90"), receiveInstagramMention("80", "90")]);
+    expect(await prisma.instagramMentionDelivery.count({ where: { accountId } })).toBe(1);
+    expect(getInstagramAccountMention).not.toHaveBeenCalled();
+    jest.mocked(listAccountMentions).mockResolvedValue({ ok: true, data: { data: [], managedInstagramId: "80" } });
+    jest
+      .mocked(getInstagramAccountMention)
+      .mockResolvedValueOnce({ ok: false, error: { code: "rate_limited", message: "Try again" } })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { nativeId: "ig-mention:90", nativePostId: "90", kind: "mention", body: "@test", canReply: true },
+      });
+    await refreshSocialInbox(userId, { mentions: true, platform: "instagram" });
+    expect(await prisma.instagramMentionDelivery.findFirst({ where: { accountId } })).toMatchObject({
+      attempts: 1,
+      lastError: "rate_limited",
+    });
+    await prisma.instagramMentionDelivery.updateMany({ where: { accountId }, data: { nextAttemptAt: new Date(0) } });
+    await refreshSocialInbox(userId, { mentions: true, platform: "instagram" });
+    expect(await prisma.instagramMentionDelivery.count({ where: { accountId } })).toBe(0);
+    const hydrated = await getSocialInbox(userId, { platform: "instagram" });
+    expect(hydrated.items).toHaveLength(1);
+    await receiveInstagramMention("80", "90");
+    await refreshSocialInbox(userId, { mentions: true, platform: "instagram" });
+    expect(getInstagramAccountMention).toHaveBeenCalledTimes(2);
+  } finally {
+    if (prior === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = prior;
+  }
+});
+
+it("limits LinkedIn mention reads and actions to the connecting owner's web inbox", async () => {
+  await prisma.socialActivityItem.update({
+    where: { id: itemId },
+    data: { kind: "mention", platform: "linkedin", postId: null },
+  });
+  const web = await getSocialInbox(userId);
+  expect(web.items).toMatchObject([{ id: itemId, canReply: false }]);
+  const external = await getSocialInbox(userId, { hideLinkedInMentions: true });
+  expect(external.items).toHaveLength(0);
+  await expect(sendSocialReply(userId, { ...input, hideLinkedInMentions: true })).rejects.toThrow("not found");
+  await expect(sendSocialLike(userId, itemId, null, true)).rejects.toThrow("not found");
+});
+
+it("promotes a mention to an owned reply when the same native item is subsequently found in a conversation", async () => {
+  await prisma.socialActivityItem.update({ where: { id: itemId }, data: { kind: "mention", postId: null } });
+  jest.mocked(listSocialPostComments).mockResolvedValue({
+    ok: true,
+    data: {
+      data: [
+        { nativeId: "501", nativePostId: "500", body: "Hello", kind: "reply", author: { id: "99" }, canReply: true },
+      ],
+    },
+  });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await refreshSocialInbox(userId, { platform: "x", reset: true });
+  expect(await prisma.socialActivityItem.findUnique({ where: { id: itemId } })).toMatchObject({
+    kind: "reply",
+    postId,
+  });
 });

@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { requireSocialInbox } from "@/lib/features";
 import { requireAuth } from "@/lib/middleware/auth";
 import { getSocialInbox } from "@/lib/social/activity";
+import { canViewLinkedInMentions } from "@/lib/social/permissions";
 import { inboxQuerySchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -25,9 +26,16 @@ export async function GET(req: NextRequest) {
       needsReply: needsReply === "true" ? true : needsReply === "false" ? false : (needsReply ?? undefined),
       limit: query.has("limit") ? Number(query.get("limit")) : undefined,
     });
-    return NextResponse.json(await getSocialInbox(userId, { ...options, workspaceId }), {
-      headers: { "Cache-Control": "private, no-store" },
-    });
+    return NextResponse.json(
+      await getSocialInbox(userId, {
+        ...options,
+        workspaceId,
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
+      }),
+      {
+        headers: { "Cache-Control": "private, no-store" },
+      },
+    );
   } catch (error) {
     return handleApiError(error, req);
   }

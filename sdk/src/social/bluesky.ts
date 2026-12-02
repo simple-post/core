@@ -21,6 +21,8 @@ import { createDpopProof } from "../utils/dpop";
 
 import type { JsonRecord, JsonRequestInit, JsonRequestResult } from "./shared";
 import type {
+  MentionOptions,
+  MentionPage,
   SocialActivityAccount,
   SocialActivityCapability,
   SocialActivityPage,
@@ -199,6 +201,37 @@ export class BlueskyProvider implements SocialActivityProvider {
         cid && validCid(preservedRootCid)
           ? { rootUri: preservedRootUri, rootCid: preservedRootCid, parentUri: uri, parentCid: cid }
           : undefined,
+    };
+  }
+
+  async listAccountMentions(
+    account: SocialActivityAccount,
+    options: MentionOptions,
+  ): Promise<SocialActivityResult<MentionPage>> {
+    const cursor = safeCursor(options.cursor);
+    if (options.cursor && !cursor) return invalidRequest(this.platform, "the page cursor is invalid.");
+    const url = this.url(account, "xrpc/app.bsky.notification.listNotifications", {
+      reasons: "mention",
+      limit: String(pageLimit(options.limit)),
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!url) return invalidRequest(this.platform, "the PDS URL is invalid.");
+    const { result } = await this.request(account, url);
+    if (!result.ok) return result;
+    const rows = result.data.notifications;
+    if (!Array.isArray(rows)) return invalidResponse(this.platform);
+    return {
+      ok: true,
+      data: page(
+        rows.flatMap((value) => {
+          const row = record(value);
+          const uri = string(row.uri);
+          if (!uri || row.reason !== "mention") return [];
+          const item = this.activity(row, uri, uri, string(row.cid));
+          return item ? [{ ...item, kind: "mention" as const }] : [];
+        }),
+        string(result.data.cursor),
+      ),
     };
   }
 

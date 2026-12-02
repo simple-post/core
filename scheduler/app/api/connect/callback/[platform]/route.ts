@@ -151,12 +151,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (stateData.inboxAccountId || pilotScopes?.inbox) await requireSocialInbox(userId);
 
     let inboxIdentity: string | undefined;
-    const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];
+    let inboxScopes: readonly string[] = [];
     if (stateData.inboxAccountId) {
       const account = await prisma.connectedAccount.findFirst({
         where: { id: stateData.inboxAccountId, userId, platform, workspaceId: workspaceId ?? null },
         select: { platformAccountId: true },
       });
+      inboxScopes = enabledInboxScopes(platform, account?.platformAccountId);
       if (!account || inboxScopes.length === 0) return NextResponse.redirect(errorRedirect("invalid_state"));
       inboxIdentity = account.platformAccountId;
     }

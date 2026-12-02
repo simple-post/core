@@ -15,6 +15,8 @@ import {
 } from "./shared";
 
 import type {
+  MentionOptions,
+  MentionPage,
   SocialActivityAccount,
   SocialActivityCapability,
   SocialActivityPostTarget,
@@ -104,6 +106,56 @@ export class LinkedInProvider implements SocialActivityProvider {
     };
   }
 
+  async listAccountMentions(
+    account: SocialActivityAccount,
+    options: MentionOptions,
+  ): Promise<SocialActivityResult<MentionPage>> {
+    const org = account.platformAccountId;
+    if (!/^urn:li:organization:[0-9]+$/u.test(org))
+      return invalidRequest(this.platform, "a connected LinkedIn Page is required.");
+    const cursor = options.cursor ?? "0";
+    if (!/^\d{1,8}$/u.test(cursor)) return invalidRequest(this.platform, "the page cursor is invalid.");
+    const limit = pageLimit(options.limit);
+    const url = this.url("rest/organizationalEntityNotifications", {
+      q: "criteria",
+      organizationalEntity: org,
+      start: cursor,
+      count: String(limit),
+    });
+    // Rest.li uses literal parentheses for List expressions.
+    url.search += "&actions=List(SHARE_MENTION)";
+    const { result } = await requestJson(this.platform, url, { headers: this.headers(account.accessToken) });
+    if (!result.ok) return result;
+    if (!Array.isArray(result.data.elements)) return invalidResponse(this.platform);
+    const links = record(result.data.paging).links;
+    return {
+      ok: true,
+      data: page(
+        result.data.elements.flatMap((value) => {
+          const row = record(value);
+          const urn = string(row.generatedActivity);
+          if (row.action !== "SHARE_MENTION" || row.organizationalEntity !== org || !urn || !POST_URN.test(urn))
+            return [];
+          return [
+            {
+              kind: "mention" as const,
+              nativeId: urn,
+              nativePostId: urn,
+              body: "This Page was mentioned in a LinkedIn post.",
+              createdAt: epochIso(row.lastModifiedAt),
+              nativeUrl: "https://www.linkedin.com/feed/update/" + urn + "/",
+              canReply: true,
+              replyTarget: { pageMentionUrn: urn, pageActor: org },
+            },
+          ];
+        }),
+        Array.isArray(links) && links.some((link) => record(link).rel === "next")
+          ? String(Number(cursor) + limit)
+          : undefined,
+      ),
+    };
+  }
+
   async listPostComments(
     account: SocialActivityAccount,
     post: SocialActivityPostTarget,
@@ -169,10 +221,20 @@ export class LinkedInProvider implements SocialActivityProvider {
     const text = trimmedReply(this.platform, request.text, 1250);
     if (typeof text !== "string") return text;
     const target = record(request.target.replyTarget);
-    const targetUrn = string(target.targetUrn);
-    const objectUrn = string(target.objectUrn);
     const actor = actorUrn(request.account);
-    if (!targetUrn || !COMMENT_URN.test(targetUrn) || !objectUrn || !COMMENT_OBJECT_URN.test(objectUrn) || !actor)
+    const mention = string(target.pageMentionUrn);
+    const pageMention = Boolean(
+      mention && POST_URN.test(mention) && actor?.startsWith("urn:li:organization:") && target.pageActor === actor,
+    );
+    const targetUrn = pageMention ? mention : string(target.targetUrn);
+    const objectUrn = pageMention ? mention : string(target.objectUrn);
+    if (
+      !targetUrn ||
+      (!pageMention && !COMMENT_URN.test(targetUrn)) ||
+      !objectUrn ||
+      !COMMENT_OBJECT_URN.test(objectUrn) ||
+      !actor
+    )
       return invalidRequest(
         this.platform,
         "the LinkedIn comment context is unavailable. Refresh the conversation first.",
@@ -186,7 +248,7 @@ export class LinkedInProvider implements SocialActivityProvider {
         body: JSON.stringify({
           actor,
           object: objectUrn,
-          parentComment: targetUrn,
+          ...(pageMention ? {} : { parentComment: targetUrn }),
           message: { text },
         }),
       },

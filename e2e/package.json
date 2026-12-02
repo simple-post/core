@@ -6,10 +6,12 @@
   "scripts": {
     "check": "tsc --noEmit && prettier --check .",
     "test": "node --import tsx scripts/self-test.ts",
+    "extensions:smoke": "node scripts/extensions-smoke.mjs",
     "live": "node --import tsx scripts/live.ts",
     "plan": "node --import tsx scripts/plan.ts",
     "auth": "node --import tsx scripts/auth.ts",
     "fixtures": "node --import tsx scripts/fixtures.ts",
+    "upload-fixtures": "node --import tsx scripts/upload-fixtures.ts",
     "reliability": "node --import tsx scripts/reliability.ts",
     "mcp-auth": "node --import tsx scripts/mcp-auth.ts",
     "configure": "node --import tsx scripts/setup.ts",
@@ -17,14 +19,14 @@
     "report": "node --import tsx scripts/report.ts"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "^1.58.2",
     "@simple-post/sdk": "workspace:*",
     "@types/node": "^24.0.0",
     "prettier": "^3.4.2",
-    "sharp": "^0.34.4",
+    "sharp": "^0.35.6",
     "tsx": "^4.21.0",
     "typescript": "^5.8.3",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   }
 }

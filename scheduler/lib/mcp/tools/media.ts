@@ -1,13 +1,21 @@
 import { createReadStream } from "node:fs";
 import { open, unlink } from "node:fs/promises";
+import { finished } from "node:stream/promises";
 
 import { downloadToTempFile, generateFileKey, S3MediaUploader } from "@simple-post/sdk";
-import { ALLOWED_MEDIA_TYPES, normalizeContentType } from "@simple-post/sdk/media-types";
+import {
+  ALLOWED_MEDIA_TYPES,
+  detectMediaType,
+  MAX_INSPECTABLE_IMAGE_BYTES,
+  normalizeContentType,
+} from "@simple-post/sdk/media-types";
 import { z } from "zod";
 
+import { serverMessage, type AuthoredMessage } from "@/lib/i18n/server";
 import { mediaLogger, serializeError } from "@/lib/logger";
+import { McpToolError } from "@/lib/mcp/tool-errors";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
-import { BadRequestError } from "@/lib/utils/errors";
+import { ApiError } from "@/lib/utils/errors";
 
 const MAX_FILE_SIZE = API_UPLOAD_MAX_BYTES;
 const STORAGE_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
@@ -24,6 +32,9 @@ const MIME_EXTENSION: Record<string, string> = {
 
 const log = mediaLogger.child({ tool: "mcp.upload_media" });
 
+export const UPLOAD_MEDIA_DESCRIPTION =
+  "Import an image or video into SimplePost storage from either an external URL or a registered file parameter supplied by the current chat client. Pass exactly one of url or file. Never construct, copy, or reuse a file reference. A file call can fail either with MEDIA_FILE_REFERENCE_UNAVAILABLE from SimplePost or with UNREGISTERED_FILE_REFERENCE raised by the chat client itself; both mean the same thing. On either one, if the same media has a public URL, retry once with url and omit file; otherwise ask the user to reattach it and do not retry the same reference. Returns a public media URL and metadata for posting tools.";
+
 const fileParamSchema = z
   .object({
     download_url: z.string().url().describe("Temporary file download URL provided by the chat client."),
@@ -37,9 +48,16 @@ const fileParamSchema = z
   .passthrough();
 
 export const uploadMediaSchema = z.object({
-  file: fileParamSchema.describe(
-    "Required image or video file from the chat. Supported: JPEG, PNG, GIF, WebP, MP4, QuickTime, WebM. Audio-only files (including WAV and MP3) are not supported. Do not pass base64 file bytes.",
-  ),
+  file: fileParamSchema
+    .optional()
+    .describe(
+      "Registered image or video file parameter supplied directly by the current chat client. Pass it unchanged; never construct it from a file id, filename, path, or earlier message. Provide either file or url. Supported: JPEG, PNG, GIF, WebP, MP4, QuickTime, WebM. Do not pass base64 bytes.",
+    ),
+  url: z
+    .string()
+    .url()
+    .optional()
+    .describe("External media URL to import into SimplePost storage. Provide either url or file."),
   filename: z
     .string()
     .min(1)
@@ -92,11 +110,45 @@ function mimeLabel(mimeType: string): string {
   return MIME_LABEL[mimeType] ?? mimeType;
 }
 
-const FILE_TOO_LARGE_MESSAGE = `This file is too large — the maximum size is ${MAX_FILE_SIZE / (1024 * 1024)} MiB.`;
+const FILE_TOO_LARGE_MESSAGE = serverMessage("This file is too large — the maximum size is {{size, number}} MiB.", {
+  size: MAX_FILE_SIZE / (1024 * 1024),
+});
+const IMAGE_TOO_LARGE_MESSAGE = serverMessage(
+  "This image is larger than {{imageSize, number}} MiB, which is the most SimplePost can inspect and fit. Resize or re-export it before uploading. Videos may still be up to {{videoSize, number}} MiB.",
+  { imageSize: MAX_INSPECTABLE_IMAGE_BYTES / (1024 * 1024), videoSize: MAX_FILE_SIZE / (1024 * 1024) },
+);
 
-function corruptedFileError(mimeType: string): Error {
-  return new BadRequestError(
-    `This ${mimeLabel(mimeType)} appears to be corrupted or incomplete. Please re-upload it or try a different file.`,
+function mediaError(
+  code: string,
+  message: string | AuthoredMessage,
+  stage: ConstructorParameters<typeof McpToolError>[0]["stage"],
+  recovery: ConstructorParameters<typeof McpToolError>[0]["recovery"],
+  maxAutomaticRetries = 0,
+  statusCode = 400,
+  cause?: unknown,
+): McpToolError {
+  const error = new McpToolError({ code, message, stage, recovery, maxAutomaticRetries, statusCode });
+  if (cause !== undefined) error.cause = cause;
+  return error;
+}
+
+function tooLargeError(): McpToolError {
+  return mediaError("MEDIA_TOO_LARGE", FILE_TOO_LARGE_MESSAGE, "media_validation", "replace_media");
+}
+
+function imageTooLargeError(): McpToolError {
+  return mediaError("MEDIA_IMAGE_TOO_LARGE", IMAGE_TOO_LARGE_MESSAGE, "media_validation", "replace_media");
+}
+
+function corruptedFileError(mimeType: string): McpToolError {
+  return mediaError(
+    "MEDIA_CORRUPT",
+    serverMessage(
+      "This {{format}} appears to be corrupted or incomplete. Please re-upload it or try a different file.",
+      { format: serverMessage(mimeLabel(mimeType)) },
+    ),
+    "media_validation",
+    "replace_media",
   );
 }
 
@@ -129,43 +181,6 @@ function ensureFilenameExtension(filename: string, mimeType: string): string {
   return `${stem || "media"}.${desired}`;
 }
 
-function sniffImageMimeType(buffer: Buffer): string | undefined {
-  if (buffer.length >= 3 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255) {
-    return "image/jpeg";
-  }
-
-  if (
-    buffer.length >= 8 &&
-    buffer[0] === 137 &&
-    buffer[1] === 80 &&
-    buffer[2] === 78 &&
-    buffer[3] === 71 &&
-    buffer[4] === 13 &&
-    buffer[5] === 10 &&
-    buffer[6] === 26 &&
-    buffer[7] === 10
-  ) {
-    return "image/png";
-  }
-
-  if (
-    buffer.length >= 6 &&
-    (buffer.subarray(0, 6).toString("ascii") === "GIF87a" || buffer.subarray(0, 6).toString("ascii") === "GIF89a")
-  ) {
-    return "image/gif";
-  }
-
-  if (
-    buffer.length >= 12 &&
-    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
-    buffer.subarray(8, 12).toString("ascii") === "WEBP"
-  ) {
-    return "image/webp";
-  }
-
-  return undefined;
-}
-
 function hasJpegEndMarker(buffer: Buffer): boolean {
   for (let i = buffer.length - 2; i >= Math.max(0, buffer.length - 4096); i -= 1) {
     if (buffer[i] === 255 && buffer[i + 1] === 217) return true;
@@ -189,24 +204,27 @@ function hasPngEndChunk(buffer: Buffer): boolean {
   return false;
 }
 
-function hasMp4FileTypeBox(buffer: Buffer): boolean {
-  return buffer.length >= 12 && buffer.subarray(4, 8).toString("ascii") === "ftyp";
-}
-
-function hasWebmHeader(buffer: Buffer): boolean {
-  return buffer.length >= 4 && buffer[0] === 26 && buffer[1] === 69 && buffer[2] === 223 && buffer[3] === 163;
-}
-
 function assertCompleteMedia({ header, size, tail }: MediaSample, mimeType: string): void {
   if (size > MAX_FILE_SIZE) {
-    throw new BadRequestError(FILE_TOO_LARGE_MESSAGE);
+    throw tooLargeError();
   }
 
-  const sniffedImageType = sniffImageMimeType(header);
+  // An image above the inspection ceiling would upload here and then fail every
+  // later validation with no way for the user to recover, so refuse it now.
+  if (mimeType.startsWith("image/") && size > MAX_INSPECTABLE_IMAGE_BYTES) {
+    throw imageTooLargeError();
+  }
 
-  if (mimeType.startsWith("image/") && sniffedImageType !== mimeType) {
-    throw new BadRequestError(
-      `This file doesn't appear to be a valid ${mimeLabel(mimeType)}. Please re-upload it or try a different file.`,
+  // The stored type has to be the one the bytes declare. Validation re-detects
+  // from bytes; if the two ever disagree the object is permanently unpublishable.
+  if (detectMediaType(header) !== mimeType) {
+    throw mediaError(
+      "MEDIA_TYPE_MISMATCH",
+      serverMessage("This file doesn't appear to be a valid {{value1}}. Please re-upload it or try a different file.", {
+        value1: String(mimeLabel(mimeType)),
+      }),
+      "media_validation",
+      "replace_media",
     );
   }
 
@@ -225,26 +243,35 @@ function assertCompleteMedia({ header, size, tail }: MediaSample, mimeType: stri
       throw corruptedFileError(mimeType);
     }
   }
-  if ((mimeType === "video/mp4" || mimeType === "video/quicktime") && !hasMp4FileTypeBox(header)) {
-    throw new BadRequestError(
-      `This file doesn't appear to be a valid ${mimeLabel(mimeType)}. Please re-upload it or try a different file.`,
-    );
-  }
-  if (mimeType === "video/webm" && !hasWebmHeader(header)) {
-    throw new BadRequestError(
-      "This file doesn't appear to be a valid WebM video. Please re-upload it or try a different file.",
-    );
-  }
 }
 
 function resolveMimeType(sample: MediaSample, declaredMimeType: string | undefined, filename: string): string {
   const normalized = normalizeContentType(declaredMimeType ?? "", filename);
-  const sniffedImageType = sniffImageMimeType(sample.header);
-  const resolvedType = sniffedImageType ?? normalized;
+  // The bytes decide, for video as much as for images: a filename extension or
+  // a client-declared type is only a hint, and plenty of real media arrives at
+  // URLs with no extension at all. The declared type is the fallback for the
+  // rare container these signatures cannot name.
+  const resolvedType = detectMediaType(sample.header) ?? normalized;
 
   if (!resolvedType || !ALLOWED_MEDIA_TYPES.has(resolvedType)) {
-    throw new BadRequestError(
-      `This file type${declaredMimeType ? ` (${declaredMimeType})` : ""} isn't supported. Supported formats: ${[...ALLOWED_MEDIA_TYPES].map((type) => mimeLabel(type)).join(", ")}.`,
+    const textPrefix = sample.header.subarray(0, 256).toString("utf8").trimStart().toLowerCase();
+    const appearsToBeHtml = textPrefix.startsWith("<!doctype html") || textPrefix.startsWith("<html");
+    throw mediaError(
+      appearsToBeHtml ? "MEDIA_SOURCE_NOT_MEDIA" : "MEDIA_UNSUPPORTED_TYPE",
+      appearsToBeHtml
+        ? serverMessage(
+            "The media URL returned an HTML page instead of an image or video. Provide a direct, publicly downloadable media URL.",
+          )
+        : declaredMimeType
+          ? serverMessage("This file type ({{type}}) isn't supported. Supported formats: {{formats}}.", {
+              type: declaredMimeType,
+              formats: [...ALLOWED_MEDIA_TYPES].join(", "),
+            })
+          : serverMessage("This file type isn't supported. Supported formats: {{formats}}.", {
+              formats: [...ALLOWED_MEDIA_TYPES].join(", "),
+            }),
+      "media_validation",
+      "replace_media",
     );
   }
 
@@ -257,10 +284,15 @@ async function readMediaSample(tempPath: string): Promise<MediaSample> {
   try {
     const { size } = await file.stat();
     if (size === 0) {
-      throw new BadRequestError("The downloaded file is empty. Please re-attach the file and try again.");
+      throw mediaError(
+        "MEDIA_EMPTY",
+        serverMessage("The downloaded file is empty. Please re-attach the file and try again."),
+        "media_validation",
+        "reattach",
+      );
     }
     if (size > MAX_FILE_SIZE) {
-      throw new BadRequestError(FILE_TOO_LARGE_MESSAGE);
+      throw tooLargeError();
     }
 
     const header = Buffer.alloc(Math.min(size, 32));
@@ -273,27 +305,99 @@ async function readMediaSample(tempPath: string): Promise<MediaSample> {
   }
 }
 
-async function resolveUploadSource(input: UploadMediaInput): Promise<ResolvedUploadSource> {
-  const inputFileSize = input.file.size ?? 0;
+export async function resolveUploadSource(input: UploadMediaInput): Promise<ResolvedUploadSource> {
+  if (Boolean(input.file) === Boolean(input.url)) {
+    throw mediaError(
+      "MEDIA_SOURCE_REQUIRED",
+      serverMessage("Provide exactly one media source: file or url."),
+      "tool_input",
+      "stop",
+    );
+  }
+
+  const inputFileSize = input.file?.size ?? 0;
 
   if (inputFileSize > 0 && inputFileSize > MAX_FILE_SIZE) {
-    throw new BadRequestError(FILE_TOO_LARGE_MESSAGE);
+    throw tooLargeError();
   }
 
   // Use the SDK's bounded, DNS-pinned downloader so a crafted file parameter
   // cannot reach loopback, private networks, cloud metadata, or an unsafe
   // redirect target.
-  const tempPath = await downloadToTempFile(input.file.download_url);
+  const sourceUrl = input.file?.download_url ?? input.url!;
+  let tempPath: string;
+  try {
+    tempPath = await downloadToTempFile(sourceUrl);
+  } catch (error) {
+    const candidate = error as { code?: unknown; message?: unknown; response?: { status?: unknown } };
+    const status = typeof candidate.response?.status === "number" ? candidate.response.status : undefined;
+    const errorCode = typeof candidate.code === "string" ? candidate.code : "";
+    const errorMessage = typeof candidate.message === "string" ? candidate.message : "";
+    if (status === 413 || /exceeds the maximum download size/i.test(errorMessage)) throw tooLargeError();
+    if (input.file) {
+      throw mediaError(
+        "MEDIA_FILE_REFERENCE_UNAVAILABLE",
+        serverMessage(
+          "The attached file could not be downloaded. If the same media has a public URL, retry upload_media once with url and omit file. Otherwise ask the user to reattach the file in their current message; do not retry the same file reference.",
+        ),
+        "source_download",
+        "retry_with_url_or_reattach",
+        1,
+        400,
+        error,
+      );
+    }
+    if (status === 401 || status === 403) {
+      throw mediaError(
+        "MEDIA_SOURCE_AUTH_REQUIRED",
+        serverMessage("The media URL requires authentication. Provide a direct, publicly downloadable media URL."),
+        "source_download",
+        "replace_media",
+        0,
+        400,
+        error,
+      );
+    }
+    if (status === 404 || status === 410) {
+      throw mediaError(
+        "MEDIA_SOURCE_EXPIRED",
+        serverMessage("The media URL is missing or expired. Provide a fresh public URL or reattach the file."),
+        "source_download",
+        "replace_media",
+        0,
+        400,
+        error,
+      );
+    }
+    const transient =
+      status === 408 ||
+      status === 429 ||
+      (status !== undefined && status >= 500) ||
+      ["ECONNABORTED", "ECONNRESET", "ENOTFOUND", "ETIMEDOUT"].includes(errorCode);
+    throw mediaError(
+      "MEDIA_SOURCE_UNAVAILABLE",
+      transient
+        ? serverMessage(
+            "The media URL could not be downloaded because of a temporary network or origin failure. Retry once.",
+          )
+        : serverMessage("The media URL could not be downloaded. Provide a direct, publicly downloadable media URL."),
+      "source_download",
+      transient ? "retry_same" : "replace_media",
+      transient ? 1 : 0,
+      transient ? 503 : 400,
+      error,
+    );
+  }
   try {
     const sample = await readMediaSample(tempPath);
 
-    const declaredType = input.mimeType ?? input.file.mime_type ?? input.file.mimeType;
+    const declaredType = input.mimeType ?? input.file?.mime_type ?? input.file?.mimeType;
     const filename =
       input.filename ??
-      input.file.file_name ??
-      input.file.name ??
-      filenameFromUrl(input.file.download_url) ??
-      `${input.file.file_id}.${extensionForMimeType(declaredType ?? "application/octet-stream")}`;
+      input.file?.file_name ??
+      input.file?.name ??
+      filenameFromUrl(sourceUrl) ??
+      `${input.file?.file_id ?? "media"}.${extensionForMimeType(declaredType ?? "application/octet-stream")}`;
     const mimeType = resolveMimeType(sample, declaredType, filename);
 
     return {
@@ -310,7 +414,7 @@ async function resolveUploadSource(input: UploadMediaInput): Promise<ResolvedUpl
 
 export async function uploadMedia(userId: string, input: UploadMediaInput) {
   const startedAt = Date.now();
-  const sourceType = "file_param";
+  const sourceType = input.url ? "external_url" : "file_param";
   let source: ResolvedUploadSource | undefined;
 
   try {
@@ -333,15 +437,39 @@ export async function uploadMedia(userId: string, input: UploadMediaInput) {
 
     const key = generateFileKey(userId, source.filename);
     const uploadStartedAt = Date.now();
-    const uploadStream = createReadStream(source.tempPath);
+    // Construct the uploader first: if storage is unconfigured it throws here,
+    // and an already-open read stream would leak because the try/finally that
+    // destroys it has not started yet.
     const uploader = new S3MediaUploader();
+    const uploadStream = createReadStream(source.tempPath);
+    // Once the upload fails nothing consumes this stream, and the outer finally
+    // unlinks the file — possibly while its fs.open is still in flight. With no
+    // listener that late ENOENT becomes an unhandled error event and takes the
+    // process down. A genuine read error still reaches the uploader, which owns
+    // reporting it.
+    uploadStream.on("error", () => {});
     let url: string;
     try {
-      url = await uploader.uploadStream(uploadStream, key, source.mimeType, {
-        timeoutMs: STORAGE_UPLOAD_TIMEOUT_MS,
-      });
+      try {
+        url = await uploader.uploadStream(uploadStream, key, source.mimeType, {
+          timeoutMs: STORAGE_UPLOAD_TIMEOUT_MS,
+        });
+      } catch (error) {
+        throw mediaError(
+          "MEDIA_STORAGE_FAILED",
+          serverMessage(
+            "SimplePost could not store the validated media because of a temporary storage failure. Retry once.",
+          ),
+          "storage_upload",
+          "retry_same",
+          1,
+          503,
+          error,
+        );
+      }
     } finally {
       uploadStream.destroy();
+      await finished(uploadStream).catch(() => {});
     }
     log.info(
       {
@@ -364,13 +492,14 @@ export async function uploadMedia(userId: string, input: UploadMediaInput) {
       mimeType: source.mimeType,
     };
   } catch (error) {
-    log[error instanceof BadRequestError ? "warn" : "error"](
+    const isClientError = error instanceof ApiError && error.statusCode < 500;
+    log[isClientError ? "warn" : "error"](
       {
         sourceType,
         elapsedMs: Date.now() - startedAt,
         err: serializeError(error),
       },
-      error instanceof BadRequestError ? "MCP media upload rejected" : "Failed MCP media upload",
+      isClientError ? "MCP media upload rejected" : "Failed MCP media upload",
     );
     throw error;
   } finally {

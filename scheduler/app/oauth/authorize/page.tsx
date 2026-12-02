@@ -1,47 +1,50 @@
-"use client";
+import { headers } from "next/headers";
 
-import { AuthorizePage } from "@/components/authorize-page";
+import { auth } from "@/lib/auth/auth";
+import { hasFeature } from "@/lib/features";
+import { callbackProvider } from "@/lib/mcp/callback-provider";
+import { canUpgradeLegacyMcpClientScope, isMcpScopeSubset, validateMcpScope } from "@/lib/mcp/config";
+import { validateClient } from "@/lib/mcp/oauth";
+import { isPersonalMuseClient } from "@/lib/mcp/personal-muse";
 
-export default function OAuthAuthorizePage() {
+import { OAuthConsent } from "./oauth-consent";
+
+export default async function OAuthAuthorizePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const clientId = typeof params.client_id === "string" ? params.client_id : undefined;
+  const session = await auth.api.getSession({ headers: await headers() });
+  const teamWorkspacesEnabled = !!session?.user.id && (await hasFeature(session.user.id, "TEAM_WORKSPACES"));
+  const redirectUri = typeof params.redirect_uri === "string" ? params.redirect_uri : null;
+  const requestedScope = typeof params.scope === "string" ? params.scope : null;
+  const client = clientId && redirectUri ? await validateClient(clientId, redirectUri) : null;
+  const url = redirectUri ? URL.parse(redirectUri) : null;
+  const scope = validateMcpScope(requestedScope ?? client?.scope);
+  const review =
+    client &&
+    redirectUri &&
+    url &&
+    scope.ok &&
+    !Array.isArray(params.scope) &&
+    (isMcpScopeSubset(scope.scope, client.scope) || canUpgradeLegacyMcpClientScope(scope.scope, client.scope))
+      ? {
+          clientId: client.clientId,
+          name: client.name,
+          provider: callbackProvider(url),
+          redirectUri,
+          destination: url.origin === "null" ? url.protocol + "//" + url.host : url.origin,
+          requestedScope,
+          scopes: scope.scope.split(" "),
+        }
+      : null;
   return (
-    <AuthorizePage
-      config={{
-        title: "Connect SimplePost",
-        description:
-          "ChatGPT or another MCP client is requesting permission to view connected accounts, inspect post history, validate drafts, and create or manage drafts and scheduled posts through SimplePost.",
-        invalidMessage:
-          "This authorization link is invalid or has expired. Please try connecting again from your AI assistant.",
-        successMessage: "Authorization successful. You can close this tab and return to your app.",
-        loginCallbackPath: "/oauth/authorize",
-        validateParams: (params) =>
-          !!(
-            params.get("client_id") &&
-            params.get("redirect_uri") &&
-            params.get("state") &&
-            params.get("code_challenge")
-          ),
-        authorize: (params) =>
-          fetch("/api/oauth/authorize", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              client_id: params.get("client_id"),
-              redirect_uri: params.get("redirect_uri"),
-              state: params.get("state"),
-              code_challenge: params.get("code_challenge"),
-              code_challenge_method: params.get("code_challenge_method") || "S256",
-              scope: params.get("scope"),
-              resource: params.get("resource"),
-              nonce: params.get("nonce") || undefined,
-            }),
-          }),
-        buildCancelUrl: (params) => {
-          const redirect = new URL(params.get("redirect_uri")!);
-          redirect.searchParams.set("error", "access_denied");
-          redirect.searchParams.set("state", params.get("state")!);
-          return redirect.toString();
-        },
-      }}
+    <OAuthConsent
+      review={review}
+      allowReadOnly={isPersonalMuseClient(clientId)}
+      teamWorkspacesEnabled={teamWorkspacesEnabled}
     />
   );
 }

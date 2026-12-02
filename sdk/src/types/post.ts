@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ImageFitSchema } from "../image-fit";
+
 export type LogLevel = "none" | "error" | "warn" | "info";
 
 export const PlatformSchema = z.enum([
@@ -115,7 +117,16 @@ export const YouTubeOptionsSchema = z.object({
     .optional(),
 });
 
+export const StoryPlacementSchema = z
+  .enum(["post", "story", "both"])
+  .describe(
+    'Instagram and Facebook Page video placement. "post" uses the regular destination (Instagram Reel or Facebook Page video), "story" publishes only a Story, and "both" publishes to both.',
+  );
+
+export type StoryPlacement = z.infer<typeof StoryPlacementSchema>;
+
 export const FacebookOptionsSchema = z.object({
+  placement: StoryPlacementSchema.optional(),
   publishAt: z.string().optional(),
   credentials: z
     .object({
@@ -126,6 +137,7 @@ export const FacebookOptionsSchema = z.object({
 });
 
 export const InstagramOptionsSchema = z.object({
+  placement: StoryPlacementSchema.optional(),
   credentials: z
     .object({
       accessToken: z.string(),
@@ -272,6 +284,7 @@ export const PostOptionsSchema = z.object({
 });
 
 export const PostSchema = z.object({
+  imageFit: ImageFitSchema.optional(),
   content: ContentSchema,
   platforms: z.array(PlatformSchema),
   options: PostOptionsSchema.optional(),
@@ -354,6 +367,8 @@ export type InstagramOptionsWithCredentials = InstagramOptions & {
 };
 export type TikTokOptionsWithCredentials = TikTokOptions & {
   credentials: NonNullable<TikTokOptions["credentials"]>;
+  /** Runtime-only request gate, called before every video/photo initialization, including session restarts. */
+  beforeUploadInit?: () => Promise<void>;
 };
 export type BlueskyOptionsWithCredentials = BlueskyOptions & {
   credentials: NonNullable<BlueskyOptions["credentials"]>;

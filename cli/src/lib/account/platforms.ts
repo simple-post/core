@@ -66,15 +66,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
       developerPortalUrl: "https://console.cloud.google.com/apis/credentials",
       extraAuthorizationParams: {
         access_type: "offline",
-        prompt: "consent",
+        prompt: "consent select_account",
       },
       pkce: true,
       redirectUri: DEFAULT_OAUTH_REDIRECT_URI,
-      scopes: [
-        "https://www.googleapis.com/auth/youtube.upload",
-        "https://www.googleapis.com/auth/youtube.readonly",
-        "https://www.googleapis.com/auth/userinfo.profile",
-      ],
+      scopes: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
       tokenAuthMethod: "client_secret_post",
       tokenUrl: "https://oauth2.googleapis.com/token",
     },
@@ -174,7 +170,13 @@ const ACCOUNT_PLATFORM_CONFIGS = {
       developerPortalUrl: "https://www.linkedin.com/developers/apps",
       pkce: false,
       redirectUri: DEFAULT_OAUTH_REDIRECT_URI,
-      scopes: ["openid", "profile", "email", "w_member_social", "w_organization_social", "rw_organization_admin"],
+      scopes: [
+        "openid",
+        "profile",
+        "email",
+        "w_member_social",
+        ...(process.env.LINKEDIN_COMPANY_PAGES === "true" ? ["w_organization_social", "rw_organization_admin"] : []),
+      ],
       tokenAuthMethod: "client_secret_post",
       tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
     },
@@ -189,7 +191,8 @@ const ACCOUNT_PLATFORM_CONFIGS = {
       developerPortalUrl: "https://developers.pinterest.com/apps",
       pkce: false,
       redirectUri: DEFAULT_OAUTH_REDIRECT_URI,
-      scopes: ["pins:write", "boards:read", "user_accounts:read"],
+      // pins:read is required to read pin analytics.
+      scopes: ["pins:read", "pins:write", "boards:read", "user_accounts:read"],
       tokenAuthMethod: "basic",
       tokenUrl: "https://api.pinterest.com/v5/oauth/token",
     },
@@ -207,8 +210,37 @@ const ACCOUNT_PLATFORM_CONFIGS = {
   },
 } satisfies Record<AccountPlatform, AccountPlatformConfig>;
 
+/**
+ * Extra permissions for reading analytics with your own developer app. They
+ * are opt-in through SIMPLEPOST_ANALYTICS_SCOPES (a platform list or "all")
+ * because requesting a permission your app has not enabled makes the whole
+ * login fail. See docs/post-analytics/platform-permissions.md.
+ */
+export const ANALYTICS_SCOPES: Partial<Record<AccountPlatform, string[]>> = {
+  facebook: ["pages_read_engagement", "read_insights"],
+  instagram: ["instagram_manage_insights"],
+  threads: ["threads_manage_insights"],
+  tiktok: ["video.list", "user.info.stats"],
+  youtube: ["https://www.googleapis.com/auth/yt-analytics.readonly"],
+  linkedin: ["r_member_postAnalytics", "r_member_profileAnalytics"],
+};
+
+export function analyticsScopesEnabled(platform: AccountPlatform): boolean {
+  const raw = (process.env.SIMPLEPOST_ANALYTICS_SCOPES ?? "").trim().toLowerCase();
+  if (!raw) return false;
+  if (raw === "all" || raw === "true" || raw === "1") return true;
+  return raw.split(/[\s,]+/).includes(platform);
+}
+
 export function getAccountPlatformConfig(platform: AccountPlatform): AccountPlatformConfig {
-  return ACCOUNT_PLATFORM_CONFIGS[platform];
+  const config: AccountPlatformConfig = ACCOUNT_PLATFORM_CONFIGS[platform];
+  const app = config.oauthApp;
+  const extra = ANALYTICS_SCOPES[platform];
+  if (!app || !extra || !analyticsScopesEnabled(platform)) return config;
+  return {
+    ...config,
+    oauthApp: { ...app, scopes: [...app.scopes, ...extra.filter((scope) => !app.scopes.includes(scope))] },
+  };
 }
 
 export function getAccountPlatformOptions(): Array<{

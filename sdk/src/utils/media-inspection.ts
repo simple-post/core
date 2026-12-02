@@ -7,16 +7,27 @@ import sharp from "sharp";
 import { remoteRequestConfig, validateUrlForSSRF } from "./media";
 import { inspectVideo, type VideoInspection } from "./video-inspection";
 
-import { ALLOWED_MEDIA_TYPES, mediaHeaderMatchesContentType, normalizeContentType } from "../media-types";
+import {
+  ALLOWED_MEDIA_TYPES,
+  detectMediaType,
+  MAX_INSPECTABLE_IMAGE_BYTES,
+  normalizeContentType,
+} from "../media-types";
+import {
+  displayMessage,
+  canonicalDisplayMessage,
+  describeDisplayMessage,
+  type DisplayMessage,
+} from "../validation/display-message";
 
 import type { Readable } from "node:stream";
 
 // Bound network traffic and decoder work. Images are decoded; video prefixes
 // identify candidates, then a full local-file probe measures the real streams.
-const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const VIDEO_PREFIX_BYTES = 4096;
 
 export interface MediaInspection {
+  bytes?: Buffer;
   size: number;
   contentType: string;
   width?: number;
@@ -28,9 +39,10 @@ export interface MediaInspection {
 export class MediaInspectionError extends Error {
   constructor(
     readonly code: string,
-    message: string,
+    message: string | DisplayMessage,
   ) {
-    super(message);
+    super(canonicalDisplayMessage(message));
+    if (typeof message !== "string") describeDisplayMessage(this, message.source, message.values);
     this.name = "MediaInspectionError";
   }
 }
@@ -38,18 +50,17 @@ export class MediaInspectionError extends Error {
 const invalidMedia = () =>
   new MediaInspectionError(
     "media_invalid",
-    "This URL or file does not contain a supported image or video. Upload the file directly; links to sign-in, preview, or download-confirmation pages cannot be published.",
+    displayMessage(
+      "This URL or file does not contain a supported image or video. Upload the file directly; links to sign-in, preview, or download-confirmation pages cannot be published.",
+    ),
   );
 
-function detectContentType(bytes: Buffer): string | undefined {
-  // QuickTime and MP4 share ftyp; the major brand disambiguates them.
-  if (bytes.subarray(4, 8).toString() === "ftyp" && bytes.subarray(8, 12).toString() === "qt  ") {
-    return "video/quicktime";
-  }
-  return [...ALLOWED_MEDIA_TYPES].find((type) => mediaHeaderMatchesContentType(bytes, type));
-}
-
-async function inspectStream(stream: Readable, size?: number, reportedType?: string): Promise<MediaInspection> {
+async function inspectStream(
+  stream: Readable,
+  size?: number,
+  reportedType?: string,
+  includeBytes = false,
+): Promise<MediaInspection> {
   const chunks: Buffer[] = [];
   let length = 0;
   let contentType: string | undefined;
@@ -62,22 +73,24 @@ async function inspectStream(stream: Readable, size?: number, reportedType?: str
       length += chunk.length;
       chunks.push(chunk);
       if (!contentType && length >= 12) {
-        contentType = detectContentType(Buffer.concat(chunks, length));
+        contentType = detectMediaType(Buffer.concat(chunks, length));
         if (!contentType) throw invalidMedia();
         if (reportedType && reportedType !== "application/octet-stream" && reportedType !== contentType) {
           throw new MediaInspectionError(
             "media_type_mismatch",
-            "The media bytes do not match its Content-Type. Upload the original file directly.",
+            displayMessage("The media bytes do not match its Content-Type. Upload the original file directly."),
           );
         }
       }
       if (contentType?.startsWith("video/") && length >= VIDEO_PREFIX_BYTES && size !== undefined) {
         return { size, contentType };
       }
-      if (length > MAX_IMAGE_BYTES) {
+      if (length > MAX_INSPECTABLE_IMAGE_BYTES) {
         throw new MediaInspectionError(
           "media_inspection_limit",
-          "This media cannot be validated within the download limit. Use an image under 32 MB or a video URL that reports its file size.",
+          displayMessage(
+            "This media cannot be validated within the download limit. Use an image under 32 MB or a video URL that reports its file size.",
+          ),
         );
       }
     }
@@ -85,7 +98,9 @@ async function inspectStream(stream: Readable, size?: number, reportedType?: str
     if (size !== undefined && size !== length) {
       throw new MediaInspectionError(
         "media_incomplete",
-        "The media download was incomplete. Upload the original file directly or use a reliable public URL.",
+        displayMessage(
+          "The media download was incomplete. Upload the original file directly or use a reliable public URL.",
+        ),
       );
     }
     if (!contentType.startsWith("image/")) return { size: length, contentType };
@@ -96,6 +111,7 @@ async function inspectStream(stream: Readable, size?: number, reportedType?: str
       await decoder.stats();
       const rotated = metadata.orientation !== undefined && metadata.orientation >= 5;
       return {
+        ...(includeBytes ? { bytes } : {}),
         size: length,
         contentType,
         width: rotated ? metadata.height : metadata.width,
@@ -105,7 +121,9 @@ async function inspectStream(stream: Readable, size?: number, reportedType?: str
     } catch {
       throw new MediaInspectionError(
         "image_invalid",
-        "The image is corrupt, incomplete, or too large to decode. Export it again as JPEG or PNG and upload the file directly.",
+        displayMessage(
+          "The image is corrupt, incomplete, or too large to decode. Export it again as JPEG or PNG and upload the file directly.",
+        ),
       );
     }
   } finally {
@@ -114,7 +132,10 @@ async function inspectStream(stream: Readable, size?: number, reportedType?: str
 }
 
 /** Inspect without cookies/authentication, exactly as a publishing provider must. */
-export async function inspectRemoteMedia(url: string, options?: { maxRedirects?: number }): Promise<MediaInspection> {
+export async function inspectRemoteMedia(
+  url: string,
+  options?: { maxRedirects?: number; includeBytes?: boolean },
+): Promise<MediaInspection> {
   validateUrlForSSRF(url);
   try {
     const response = await axios.get<Readable>(url, {
@@ -130,6 +151,7 @@ export async function inspectRemoteMedia(url: string, options?: { maxRedirects?:
       response.data,
       Number.isSafeInteger(size) && size! >= 0 ? size : undefined,
       normalizeContentType(String(response.headers["content-type"] ?? ""), ""),
+      options?.includeBytes,
     );
     if (inspection.contentType.startsWith("video/")) {
       inspection.video = await inspectVideo({ url });
@@ -145,7 +167,9 @@ export async function inspectRemoteMedia(url: string, options?: { maxRedirects?:
     if (error instanceof MediaInspectionError) throw error;
     throw new MediaInspectionError(
       "media_unavailable",
-      "SimplePost couldn't fully inspect this media. Use a public URL, a valid image or video, and a remote video under the 500 MB inspection/download limit.",
+      displayMessage(
+        "SimplePost couldn't fully inspect this media. Use a public URL, a valid image or video, and a remote video under the 500 MB inspection/download limit.",
+      ),
     );
   }
 }
@@ -169,7 +193,9 @@ export async function inspectLocalMedia(filePath: string): Promise<MediaInspecti
     if (error instanceof MediaInspectionError) throw error;
     throw new MediaInspectionError(
       "media_unavailable",
-      "SimplePost couldn't fully inspect this media file. Check its path, permissions and encoding; install a supported ffprobe binary.",
+      displayMessage(
+        "SimplePost couldn't fully inspect this media file. Check its path, permissions and encoding; install a supported ffprobe binary.",
+      ),
     );
   }
 }

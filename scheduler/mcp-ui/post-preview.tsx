@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { PostPreview, type PostPreviewData, type PreviewPlatform } from "@simple-post/preview-react";
+import { type PostPreviewData, type PreviewPlatform } from "@simple-post/preview-react";
 import { createRoot } from "react-dom/client";
 
-import { PlatformIcon } from "../components/platform-icon";
+import { UiLocaleProvider } from "../lib/i18n/client";
 
+import { PreviewSwitcher } from "./preview-switcher";
 import { useMcpToolData } from "./use-mcp-tool-data";
 import "./post-preview.css";
 
@@ -13,6 +14,7 @@ type RenderedPreview = {
   platform: PreviewPlatform;
   platformLabel: string;
   accountLabel: string;
+  placement?: "post" | "story" | "both";
   data: Omit<PostPreviewData, "previewDate"> & { previewDate: string };
 };
 
@@ -32,119 +34,57 @@ type PostPreviewToolData = {
 };
 
 function PostPreviewApp() {
-  const { data, error, toolError } = useMcpToolData<PostPreviewToolData>("SimplePost Post Preview");
-  const [selectedPlatform, setSelectedPlatform] = useState<PreviewPlatform | null>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
+  const { data, error, toolError, locale, messages, t } =
+    useMcpToolData<PostPreviewToolData>("SimplePost Post Preview");
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const copy = (source: string) => messages[source] ?? source;
   const appBaseUrl = document.querySelector<HTMLMetaElement>('meta[name="simplepost-base-url"]')?.content;
   const logoUrl = appBaseUrl ? new URL("/simplepost-logo.png", appBaseUrl).toString() : null;
 
   useEffect(() => {
-    if (data && !data.previews.some((preview) => preview.platform === selectedPlatform)) {
-      setSelectedPlatform(data.previews[0]?.platform ?? null);
+    if (data && !data.previews.some((preview) => preview.accountId === selectedAccountId)) {
+      setSelectedAccountId(data.previews[0]?.accountId ?? null);
     }
-  }, [data, selectedPlatform]);
-
-  const active = data?.previews.find((preview) => preview.platform === selectedPlatform) ?? data?.previews[0];
-  const previewData = useMemo<PostPreviewData | null>(() => {
-    if (!active) return null;
-    return {
-      ...active.data,
-      previewDate: new Date(active.data.previewDate),
-    };
-  }, [active]);
-
-  function focusTab(offset: number) {
-    if (!data || !active || data.previews.length < 2) return;
-    const index = data.previews.findIndex((preview) => preview.platform === active.platform);
-    const next = data.previews[(index + offset + data.previews.length) % data.previews.length];
-    setSelectedPlatform(next.platform);
-    tabsRef.current?.querySelector<HTMLButtonElement>(`[data-platform="${next.platform}"]`)?.focus();
-  }
-
-  function handleTabsKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    switch (event.key) {
-      case "ArrowRight":
-      case "ArrowDown": {
-        event.preventDefault();
-        focusTab(1);
-
-        break;
-      }
-      case "ArrowLeft":
-      case "ArrowUp": {
-        event.preventDefault();
-        focusTab(-1);
-
-        break;
-      }
-      case "Home": {
-        event.preventDefault();
-        setSelectedPlatform(data?.previews[0]?.platform ?? null);
-
-        break;
-      }
-      case "End": {
-        event.preventDefault();
-        setSelectedPlatform(data?.previews.at(-1)?.platform ?? null);
-
-        break;
-      }
-      // No default
-    }
-  }
+  }, [data, selectedAccountId]);
 
   if (toolError || (error && !data)) {
     return <div className="preview-state error-card">{error?.message ?? toolError}</div>;
   }
   if (!data) {
-    return <div className="preview-state">Building platform previews…</div>;
+    return <div className="preview-state">{t("buildPreviews")}</div>;
   }
 
   return (
-    <main className="preview-app">
-      <header className="preview-brand">
-        {logoUrl ? <img src={logoUrl} alt="" /> : <span className="brand-fallback">SP</span>}
-        <strong>SimplePost</strong>
-        <span>Preview</span>
-      </header>
+    <UiLocaleProvider locale={locale} messages={messages}>
+      <main className="preview-app">
+        <header className="preview-brand">
+          {logoUrl ? <img src={logoUrl} alt="" /> : <span className="brand-fallback">SP</span>}
+          <strong>SimplePost</strong>
+          <span>{t("preview")}</span>
+        </header>
 
-      <section className="preview-content" aria-label="Post preview">
-        <div
-          ref={tabsRef}
-          className="platform-switcher"
-          role="tablist"
-          aria-label="Preview platform"
-          onKeyDown={handleTabsKeyDown}>
-          {data.previews.map((preview) => {
-            const selected = preview.platform === active?.platform;
-            return (
-              <button
-                key={preview.platform}
-                type="button"
-                role="tab"
-                id={`preview-tab-${preview.platform}`}
-                data-platform={preview.platform}
-                aria-selected={selected}
-                aria-controls="post-preview-panel"
-                aria-label={`Preview ${preview.platformLabel} for ${preview.accountLabel}`}
-                title={preview.platformLabel}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setSelectedPlatform(preview.platform)}>
-                <PlatformIcon platform={preview.platform} className="platform-logo" />
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          id="post-preview-panel"
-          className="preview-frame"
-          role="tabpanel"
-          aria-labelledby={active ? `preview-tab-${active.platform}` : undefined}>
-          {previewData ? <PostPreview key={active?.platform} data={previewData} /> : null}
-        </div>
-      </section>
-    </main>
+        <section className="preview-content" aria-label={t("postPreview")}>
+          <PreviewSwitcher
+            items={data.previews.map((preview) => ({
+              id: preview.accountId,
+              platform: preview.platform,
+              platformLabel: preview.platformLabel,
+              accountLabel:
+                preview.placement === "story"
+                  ? preview.accountLabel + " · " + copy("Story only")
+                  : preview.placement === "both"
+                    ? preview.accountLabel +
+                      " · " +
+                      (preview.platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story"))
+                    : preview.accountLabel,
+              data: { ...preview.data, threadLayout: "scroll", previewDate: new Date(preview.data.previewDate) },
+            }))}
+            selectedId={selectedAccountId}
+            onSelect={setSelectedAccountId}
+          />
+        </section>
+      </main>
+    </UiLocaleProvider>
   );
 }
 

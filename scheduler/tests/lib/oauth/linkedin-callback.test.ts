@@ -2,7 +2,7 @@ import { handleLinkedInCallback } from "@/lib/oauth/callbacks/linkedin";
 import { fetchLinkedInPages, fetchLinkedInMemberProfile } from "@/lib/oauth/linkedin-pages";
 import { prisma } from "@/lib/prisma";
 
-jest.mock("@/lib/logger", () => ({ authLogger: { warn: jest.fn() } }));
+jest.mock("@/lib/logger", () => ({ ...jest.requireActual("@/lib/logger"), authLogger: { warn: jest.fn() } }));
 jest.mock("@/lib/oauth/config", () => ({
   getPlatformOAuthConfig: () => ({
     scope: "openid profile email w_member_social w_organization_social rw_organization_admin",

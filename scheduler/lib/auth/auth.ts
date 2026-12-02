@@ -1,36 +1,60 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError, createAuthEndpoint } from "better-auth/api";
-import { setSessionCookie } from "better-auth/cookies";
-import { magicLink } from "better-auth/plugins";
-import * as z from "zod";
+import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import { emailOTP } from "better-auth/plugins";
 
+import { enrollOpenAiMeasurement, syncAdsPermission } from "../analytics/ads-permission";
+import { acquisitionContext } from "../analytics/first-touch";
 import { env } from "../env";
+import { signupExperiment } from "../experiments/signup";
+import { localeFromRequestHeaders } from "../i18n/locales";
+import { loadMessages } from "../i18n/resources";
+import { createServerCopy } from "../i18n/server";
+import { createLogger } from "../logger";
 import { prisma } from "../prisma";
 import { sendEmail } from "../resend";
+import { otpEmail, OTP_EXPIRY_SECONDS } from "../resend/otp-email";
 
-import { authenticateTestUser } from "./test-users";
+import { isMuseReviewPassword, isMuseReviewUserEmail, isTestUserEmail } from "./test-users";
 
-function openAITestUserLogin() {
+const measurementLog = createLogger("auth:ads-measurement");
+function reportMeasurementFailure() {
+  measurementLog.warn({ errorCode: "measurement_enrollment_failed" }, "Could not update ad measurement");
+}
+
+function museReviewPassword() {
+  const password = process.env.MUSE_REVIEW_LOGIN_PASSWORD;
+  return isMuseReviewPassword(password) ? password : undefined;
+}
+
+function testLoginPassword(email: string, type: string) {
+  if (type !== "sign-in") return undefined;
+  if (isMuseReviewUserEmail(email)) return museReviewPassword();
+  if (env.ENABLE_OPENAI_TEST_LOGIN && isTestUserEmail(email)) return "123456";
+  return undefined;
+}
+
+function demoLoginConfig() {
   return {
-    id: "openai-test-user-login",
+    id: "demo-login-config",
     endpoints: {
-      getOpenAITestUserLoginConfig: createAuthEndpoint(
-        "/sign-in/openai-test-user",
+      getDemoLoginConfig: createAuthEndpoint(
+        "/demo-login",
         {
           method: "GET",
           metadata: {
             openapi: {
-              description: "Return whether the test user password login is enabled.",
+              description: "Return whether the demo password login is enabled.",
               responses: {
                 200: {
-                  description: "Test user sign-in configuration.",
+                  description: "Demo sign-in configuration.",
                   content: {
                     "application/json": {
                       schema: {
                         type: "object",
                         properties: {
                           enabled: { type: "boolean" },
+                          museReviewEnabled: { type: "boolean" },
                         },
                         required: ["enabled"],
                       },
@@ -42,88 +66,13 @@ function openAITestUserLogin() {
           },
         },
         async (ctx) => {
-          return ctx.json({ enabled: env.ENABLE_OPENAI_TEST_LOGIN });
-        },
-      ),
-      signInOpenAITestUser: createAuthEndpoint(
-        "/sign-in/openai-test-user",
-        {
-          method: "POST",
-          requireHeaders: true,
-          body: z.object({
-            email: z.string().email(),
-            password: z.string(),
-          }),
-          metadata: {
-            openapi: {
-              description:
-                "Sign in a configured test user with its hard-coded password when the server-side feature flag is enabled.",
-              responses: {
-                200: {
-                  description: "Test user sign-in result.",
-                  content: {
-                    "application/json": {
-                      schema: {
-                        type: "object",
-                        properties: {
-                          authenticated: { type: "boolean" },
-                        },
-                        required: ["authenticated"],
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        async (ctx) => {
-          const email = ctx.body.email.trim().toLowerCase();
-          const testUser = authenticateTestUser(email, ctx.body.password);
-          if (!env.ENABLE_OPENAI_TEST_LOGIN || !testUser) {
-            return ctx.json({ authenticated: false });
-          }
-
-          let user = await ctx.context.internalAdapter.findUserByEmail(email).then((result) => result?.user);
-          if (!user) {
-            user = await ctx.context.internalAdapter.createUser({
-              email,
-              emailVerified: true,
-              name: testUser.name,
-            });
-          } else if (!user.emailVerified) {
-            user = await ctx.context.internalAdapter.updateUser(user.id, { emailVerified: true });
-          }
-
-          if (!user) {
-            throw APIError.from("INTERNAL_SERVER_ERROR", {
-              code: "failed_to_create_test_user",
-              message: "Failed to create test user",
-            });
-          }
-
-          const session = await ctx.context.internalAdapter.createSession(user.id);
-          if (!session) {
-            throw APIError.from("INTERNAL_SERVER_ERROR", {
-              code: "failed_to_create_session",
-              message: "Failed to create test user session",
-            });
-          }
-
-          await setSessionCookie(ctx, { session, user });
-          return ctx.json({ authenticated: true });
+          return ctx.json({
+            enabled: env.ENABLE_OPENAI_TEST_LOGIN,
+            museReviewEnabled: Boolean(museReviewPassword()),
+          });
         },
       ),
     },
-    rateLimit: [
-      {
-        pathMatcher(path: string) {
-          return path.startsWith("/sign-in/openai-test-user");
-        },
-        window: 60,
-        max: 60,
-      },
-    ],
   };
 }
 
@@ -131,8 +80,65 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),
+  user: {
+    additionalFields: {
+      uiLocale: { type: "string", required: false, input: false, returned: false },
+      analyticsExcluded: { type: "boolean", required: false, input: false, returned: false },
+      acquisition: { type: "json", required: false, input: false, returned: false },
+      experimentAttribution: { type: "json", required: false, input: false, returned: false },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (user, ctx) => {
+          await enrollOpenAiMeasurement(user.id, ctx?.headers?.get("cookie") || "").catch(reportMeasurementFailure);
+        },
+        before: async (user, ctx) => {
+          if (env.SELF_HOSTED) return { data: user };
+          // Written atomically with account creation. Never updated on later sign-ins.
+          const touch = acquisitionContext(ctx?.headers?.get("cookie") || "");
+          const previewOffer = (ctx?.headers?.get("cookie") || "")
+            .split(";")
+            .some((cookie) => cookie.trim() === "sp_preview_trial=30d_v1");
+          return {
+            data: {
+              ...user,
+              analyticsExcluded: isTestUserEmail(user.email) || Boolean(testLoginPassword(user.email, "sign-in")),
+              acquisition: {
+                ...touch,
+                ...(previewOffer ? { trialOffer: "preview_30d_v1" } : {}),
+              },
+              experimentAttribution: signupExperiment(ctx?.headers),
+            },
+          };
+        },
+      },
+    },
+    session: {
+      create: {
+        after: async (session, ctx) => {
+          await syncAdsPermission(session.userId, ctx?.headers?.get("cookie") || "").catch(reportMeasurementFailure);
+        },
+      },
+    },
+  },
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.NEXT_PUBLIC_APP_URL,
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      // Better Auth catches sendVerificationOTP errors as background-task failures.
+      // Carry the failure on this request's context so the form receives an error.
+      const delivery = ctx.context as typeof ctx.context & { otpDeliveryFailed?: boolean };
+      if (delivery.otpDeliveryFailed) {
+        const locale = localeFromRequestHeaders(ctx.headers ?? ctx.request?.headers);
+        const copy = createServerCopy(locale);
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          message: copy("Failed to send verification code. Please try again."),
+        });
+      }
+    }),
+  },
   emailAndPassword: {
     enabled: false,
   },
@@ -145,15 +151,25 @@ export const auth = betterAuth({
     },
   },
   plugins: [
-    openAITestUserLogin(),
-    magicLink({
-      sendMagicLink: async ({ email, url }) => {
-        const safeUrl = url
-          .replaceAll("&", "&amp;")
-          .replaceAll("<", "&lt;")
-          .replaceAll(">", "&gt;")
-          .replaceAll('"', "&quot;");
-        await sendEmail(email, "Sign in to SimplePost", `Click here to sign in: <a href="${safeUrl}">${safeUrl}</a>`);
+    demoLoginConfig(),
+    emailOTP({
+      otpLength: 6,
+      expiresIn: OTP_EXPIRY_SECONDS,
+      allowedAttempts: 5,
+      storeOTP: "hashed",
+      generateOTP({ email, type }) {
+        return testLoginPassword(email, type);
+      },
+      async sendVerificationOTP({ email, otp, type }, ctx) {
+        if (testLoginPassword(email, type)) return;
+        const locale = localeFromRequestHeaders(ctx?.headers ?? ctx?.request?.headers);
+        const message = otpEmail(otp, type, env.NEXT_PUBLIC_APP_URL, locale, await loadMessages(locale));
+        try {
+          await sendEmail(email, message.subject, message.html, message.text);
+        } catch (error) {
+          if (!ctx) throw error;
+          Object.assign(ctx.context, { otpDeliveryFailed: true });
+        }
       },
     }),
   ],

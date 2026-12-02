@@ -1,5 +1,7 @@
 # SimplePost CLI
 
+[Automatic image fitting: crop or blurred padding](../docs/image-fitting.md).
+
 Post to X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, and DEV/Forem from your terminal.
 
 ```bash
@@ -82,10 +84,28 @@ simplepost account add      Connect an account with your own developer app
 simplepost account remove   Remove a locally connected account
 simplepost post             Publish a post (interactive when run without flags)
 simplepost repost           Repost previously published content
+simplepost analytics        Summarize post performance for a period
+simplepost analytics posts  Rank posts by views, likes, engagements, …
+simplepost analytics post   Show analytics for one post
+simplepost analytics accounts  Show followers per account
 simplepost setup            Choose how local secrets are stored
 ```
 
 Run `simplepost <command> --help` for all flags.
+
+## Analytics
+
+With a connected SimplePost account, `simplepost analytics` summarizes a period
+(`--period 24h|7d|30d|90d|12m|ytd|all`, calendar periods such as `last_month`,
+or `--from`/`--to`) with changes vs the previous period, platforms, top posts,
+followers and the best time to post. `analytics posts` ranks posts by any metric
+and `analytics post <id>` shows one post. Add `--json` for scripting.
+
+Local accounts can read any platform post directly:
+`simplepost analytics post --account x:main --post-id <tweet id>`. Set
+`SIMPLEPOST_ANALYTICS_SCOPES=all` (or a platform list) before
+`simplepost account add` to request analytics permissions from your own
+developer apps; see the [permissions guide](https://github.com/simple-post/core/blob/main/docs/post-analytics/platform-permissions.md).
 
 ## Posting
 
@@ -157,5 +177,7 @@ simplepost post --app-account-id TIKTOK_ACCOUNT_ID \
 ```
 
 Additional fields: `--tiktok-description` (photo description override) and `--tiktok-photo-cover-index` (zero-based, default 0). The interactive flow and JSON inputs expose the same behavior. Local-account SDK uploads need S3-compatible storage whose public domain/prefix is verified with TikTok. Public image URLs must also be verified, HTTPS and without redirects.
+
+For local TikTok accounts, set `SIMPLE_POST_TIKTOK_CLIENT_SECRET` to your TikTok developer app's secret so the CLI can refresh the access token before posting. If TikTok requires reauthorization, run `simplepost account add tiktok --alias <alias>` and sign in to the same TikTok account.
 
 For local video publishing, install FFmpeg (`ffprobe` on PATH), or set an absolute `FFPROBE_PATH`. Video inspection failures block publishing before upload. See the [validation coverage and runtime requirements](https://github.com/simple-post/core/blob/main/sdk/VALIDATION.md).

@@ -6,6 +6,36 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ## [Unreleased]
 
+### Added
+
+- Make custom app in `integrations/make`, in the Make Apps Editor local-development format. It adds instant triggers for published and failed posts, post search, get, create, validate and delete modules, media upload, an account list and selector, and a universal **Make an API call** module. See the [publishing guide](integrations/make/PUBLISHING.md).
+- Post analytics across platforms: views, reach, likes, comments, shares, quotes, saves, clicks, profile visits, follows and watch time mapped onto one model (`getPostAnalytics`, `getAccountAnalytics`, `@simple-post/sdk/analytics`). Unreported metrics stay absent, never zero. See `docs/post-analytics/`.
+- Scheduler Analytics dashboard (periods, previous-period comparison, platform drill-down, top posts, best time to post, follower growth, sortable post table) and a Performance panel on every published post, backed by cached analytics with age-based refresh and snapshots.
+- Analytics HTTP endpoints (`/api/v1/posts/{id}/analytics`, `/api/v1/analytics/{summary,posts,accounts,refresh}`), MCP tools (`get_analytics_summary`, `list_post_analytics`, `get_post_analytics`, `get_account_analytics`), CLI `simplepost analytics` commands and self-hosted server analytics endpoints.
+- Bluesky clickable links, hashtags and resolvable mentions, with UTF-8 facet ranges on posts and thread replies. Unresolved mentions remain plain text.
+- Bluesky external link cards for text posts without explicit media or quotes. Metadata and optional thumbnails use bounded public-only requests; failures fall back to the original clickable link.
+- An [`n8n-nodes-simplepost` community node](https://github.com/simple-post/n8n-nodes-simplepost): create, get, list, and delete posts, list accounts, upload binary media, and trigger workflows on `post.published` and `post.failed` webhooks, with a provenance-enabled npm release workflow.
+
+### Changed
+
+- TikTok video uploads automatically retry transient failures before the final chunk is sent, with at most two restarts. Final-chunk uncertainty still requires reconciliation. Recovery logs include the failed chunk and HTTP status without credentials or signed URLs.
+
+### Release notes
+
+- Post analytics add a database migration (`20261121120000_post_analytics`). Analytics OAuth scopes are opt-in per platform (`OAUTH_ANALYTICS_SCOPES` / `SIMPLEPOST_ANALYTICS_SCOPES`) until the platforms approve them; existing users must reconnect to grant them. See `docs/post-analytics/platform-permissions.md`.
+- These additions are pending an SDK minor release and deployment of hosted consumers. Marketing and public documentation must retain the current rich-text limitation until the hosted publishing path is verified. No package release or deployment is triggered by this change.
+
+## [1.4.0] - 2026-09-24
+
+### Added
+
+- Opt-in image fitting for incompatible image formats, dimensions, aspect ratios, and file sizes. Crop or add blurred padding before publishing; the SDK also exposes helpers for preparing and reviewing fitted images.
+- CLI `--fit-images crop|blur` for local and hosted posts, with an interactive choice when image validation finds a fixable issue.
+
+### Upgrade notes
+
+- Upgrade both packages to 1.4.0. CLI 1.4.0 requires SDK `^1.4.0`. Image fitting is opt-in; see [image fitting](docs/image-fitting.md) for behavior and processing limits. Hosted fitting is separately gated by the Scheduler feature flag.
+
 ## [1.3.3] - 2026-09-09
 
 ### Fixed

@@ -1,7 +1,7 @@
 {
   "name": "simplepost",
-  "version": "0.1.0",
-  "description": "Agent skill for using SimplePost through MCP, CLI, HTTP API, Scheduler app, or TypeScript SDK.",
+  "version": "0.2.0",
+  "description": "SimplePost is a social media scheduling and publishing tool. Save drafts, preview posts for each platform, and organize your publishing calendar across connected social accounts.",
   "author": {
     "name": "SimplePost",
     "url": "https://simplepost.social"
@@ -9,22 +9,33 @@
   "homepage": "https://github.com/simple-post/core/tree/main/docs",
   "repository": "https://github.com/simple-post/core",
   "license": "MIT",
-  "keywords": ["simplepost", "social-media", "posting", "mcp", "cli", "sdk"],
+  "keywords": [
+    "simplepost",
+    "social-media",
+    "posting",
+    "mcp",
+    "cli",
+    "sdk"
+  ],
   "skills": "./skills/",
   "interface": {
     "displayName": "SimplePost",
-    "shortDescription": "Use SimplePost from agents and apps.",
-    "longDescription": "Guides Codex and ChatGPT-style agents through choosing and using the right SimplePost interface: MCP for Scheduler-connected accounts, CLI for terminal automation, HTTP API for service integrations, Scheduler app for account and scheduling workflows, and TypeScript SDK for in-process integrations.",
+    "shortDescription": "Schedule and publish posts",
+    "longDescription": "SimplePost is a social media scheduling and publishing tool. Save drafts, preview posts for each platform, and organize your publishing calendar across connected social accounts.\n\nSchedule and publish to X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Supported workflows include Instagram photo carousels, TikTok and YouTube videos, X, Threads and Bluesky threads, LinkedIn updates, Facebook Page posts, Pinterest Pins with a supplied board ID, and Telegram channel announcements. Platform account and media requirements vary.\n\nUse the calendar to review upcoming posts, choose posting times, and reschedule future posts. Use the post editor to prepare shared content or different versions for each account and preview how they will look. Editor working copies autosave, and proposed writing changes stay separate until applied. Saving a draft does not publish it.\n\nConnect your social accounts in the SimplePost web app and authorize the plugin with the same login. SimplePost does not generate images, provide engagement analytics, read social inboxes or comments, or edit posts already published on social platforms.",
     "developerName": "SimplePost",
-    "category": "Productivity",
-    "capabilities": ["Interactive", "Read", "Write"],
+    "category": "Business & Operations",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
     "websiteURL": "https://simplepost.social",
     "defaultPrompt": [
-      "Use SimplePost to publish this post.",
-      "Set up SimplePost MCP for this agent.",
-      "Add SimplePost posting to this app."
+      "Preview these photos as an Instagram carousel.",
+      "Save this announcement as a draft with different versions for LinkedIn and X.",
+      "Show my scheduled TikTok and YouTube posts for next week."
     ],
-    "brandColor": "#111827",
+    "brandColor": "#C6F432",
     "screenshots": []
   }
 }

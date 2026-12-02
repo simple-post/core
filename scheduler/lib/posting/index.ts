@@ -13,6 +13,7 @@ import {
 } from "@simple-post/sdk";
 import { generatePostUrl, mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { env } from "@/lib/env";
 import { postingLogger, serializeError, redact } from "@/lib/logger";
 import {
   acquireConnectedAccountCredentialLock,
@@ -21,21 +22,26 @@ import {
 import { POST_CREDENTIAL_MIN_VALIDITY_MS, refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { withAccountPublishSpan, withPostingBatch } from "@/lib/observability/telemetry";
 import { getPlatformAccountHandle } from "@/lib/posting/account-identity";
-import { recordRevokedInstagramSession } from "@/lib/posting/credential-rejection";
+import { recordRevokedMetaSession } from "@/lib/posting/credential-rejection";
 import { publishFingerprint, runDurablePublish } from "@/lib/posting/durable-publish";
+import { pauseTikTokUploads, resumeTikTokUploads, pausedTikTokResults } from "@/lib/posting/tiktok-pause";
+import { reserveTikTokUploadInit } from "@/lib/posting/tiktok-rate-limit";
+import { tikTokCapCode } from "@/lib/posting/tiktok-recovery";
 import { prisma } from "@/lib/prisma";
 import {
   decryptConnectedAccountSecrets,
   encryptConnectedAccountSecrets,
 } from "@/lib/security/connected-account-secrets";
 import { sanitizeForJson } from "@/lib/utils/errors";
-import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
+import type { AccountOptionsMap, AccountOverridesMap, AccountResultsMap, ConnectedAccount, MediaFile } from "@/types";
 
 import { reloadAccountSecrets, withAccountLock } from "./account-lock";
 import { buildPostOptions } from "./credentials";
 
 import type {
+  PlacementResult,
   Post,
+  PostOptionsWithCredentials,
   Media,
   QuoteTarget,
   RepostTarget,
@@ -55,6 +61,7 @@ export interface PostingResult {
   message?: string;
   details?: unknown;
   threadResults?: ThreadSegmentResult[];
+  placementResults?: PlacementResult[];
   platformData?: Record<string, unknown>;
   extraData?: {
     refreshedCredentials?: {
@@ -113,7 +120,7 @@ function mergeReplyOverlay(
   };
 }
 
-async function persistRefreshedCredentials(
+export async function persistRefreshedCredentials(
   account: ConnectedAccount,
   refreshedCredentials: NonNullable<NonNullable<PostingResult["extraData"]>["refreshedCredentials"]>,
   log: Logger,
@@ -184,12 +191,20 @@ async function postSingleSegment(
   replyOverlay: ReturnType<typeof buildReplyOverlay>,
   log: Logger,
   quoteTarget?: AccountQuoteTarget,
+  tiktokRetryApproved = false,
 ): Promise<PostingResult> {
   const startTime = Date.now();
   try {
     const platform = mapPlatformName(account.platform);
+    if (platform === "tiktok") {
+      const paused = await pausedTikTokResults([account.id], tiktokRetryApproved);
+      if (paused.length > 0) return paused[0];
+    }
     const baseOptions = buildPostOptions(account, accountOptions);
-    const options = mergeReplyOverlay(baseOptions, replyOverlay);
+    const options = mergeReplyOverlay(baseOptions, replyOverlay) as PostOptionsWithCredentials;
+    if (platform === "tiktok" && options.tiktok) {
+      options.tiktok.beforeUploadInit = () => reserveTikTokUploadInit(account.id, tiktokRetryApproved);
+    }
     const postData: Post = {
       content: {
         text: message,
@@ -227,17 +242,20 @@ async function postSingleSegment(
     }
 
     if (result?.error === PostErrorType.NO_ERROR && result?.id) {
+      if (platform === "tiktok") await resumeTikTokUploads(account.id, new Date(startTime));
       // Prefer the canonical URL returned by the publisher (Instagram and
       // Threads provide a permalink that we can't construct from the id
       // alone). Fall back to building the URL from the post id otherwise.
       const postUrl =
         result.url ??
-        generatePostUrl(platform, result.id, {
-          username: account.username ?? undefined,
-          platformAccountId: account.platformAccountId ?? undefined,
-          mediaType: preparedMedia[0]?.type,
-          publishMode: options?.tiktok?.publishMode,
-        });
+        ((platform === "facebook" || platform === "instagram") && options[platform]?.placement === "story"
+          ? undefined
+          : generatePostUrl(platform, result.id, {
+              username: account.username ?? undefined,
+              platformAccountId: account.platformAccountId ?? undefined,
+              mediaType: preparedMedia[0]?.type,
+              publishMode: options?.tiktok?.publishMode,
+            }));
       const durationMs = Date.now() - startTime;
       log.info(
         {
@@ -261,8 +279,23 @@ async function postSingleSegment(
       };
     }
 
-    const errorMsg = result?.error || "Unknown error occurred";
-    await recordRevokedInstagramSession(account, result?.details).catch((error: unknown) => {
+    const detail = result?.details as
+      | { localRateLimit?: boolean; localAccountPause?: boolean; code?: unknown; phase?: string }
+      | undefined;
+    const cap =
+      platform === "tiktok" &&
+      result?.error === PostErrorType.PUBLISH_REJECTED &&
+      ["init", "creator_info"].includes(detail?.phase ?? "")
+        ? tikTokCapCode(detail?.code)
+        : undefined;
+    if (cap) await pauseTikTokUploads(account.id, cap);
+    const localRateLimit = result?.error === PostErrorType.RATE_LIMIT_ERROR && detail?.localRateLimit === true;
+    const errorMsg = detail?.localAccountPause
+      ? "TIKTOK_ACCOUNT_PAUSED"
+      : localRateLimit || cap === "rate_limit_exceeded"
+        ? "LOCAL_RATE_LIMIT"
+        : result?.error || "Unknown error occurred";
+    await recordRevokedMetaSession(account, result?.details).catch((error: unknown) => {
       log.warn({ err: serializeError(error) }, "Could not record revoked account session");
     });
     const errorMessage = result?.message || errorMsg;
@@ -304,6 +337,8 @@ interface AccountSegment {
   mediaFiles: MediaFile[];
 }
 
+const QA_PUBLISH_FAILURE_MESSAGE = "SimplePost QA failure test.";
+
 async function postSegmentsToAccount(
   segments: AccountSegment[],
   account: ConnectedAccount,
@@ -311,7 +346,20 @@ async function postSegmentsToAccount(
   accountOptions?: AccountOptionsMap,
   quoteTarget?: AccountQuoteTarget,
   postId: string = randomUUID(),
+  tiktokRetryApproved = false,
+  previousPlacements?: PlacementResult[],
 ): Promise<PostingResult> {
+  if (account.id === env.QA_PUBLISH_FAILURE_ACCOUNT_ID && segments[0]?.message === QA_PUBLISH_FAILURE_MESSAGE) {
+    // Return a terminal result so the caller persists the failure and sends the normal webhook.
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: "QA_PUBLISH_FAILURE",
+      message: "Intentional test publish failure.",
+    };
+  }
+
   const log = postingLogger.child({
     fn: "postSegmentsToAccount",
     accountId: account.id,
@@ -324,6 +372,28 @@ async function postSegmentsToAccount(
   const platform = mapPlatformName(account.platform);
   const threadAware = isThreadCapable(platform);
   const effectiveSegments = threadAware ? segments : segments.slice(0, 1);
+  const settings = accountOptions?.[account.id];
+  const placement = settings?.placement;
+  if ((placement === "story" || placement === "both") && quoteTarget) {
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: "INVALID_CONTENT",
+      message: "Stories cannot quote existing posts.",
+    };
+  }
+  const placements: PlacementResult["placement"][] =
+    placement === "both" ? ["post", "story"] : placement === "story" ? ["story"] : [];
+  // Meta accounts do not support threads. Slot 0 is the regular post; slot 1 is always the Story.
+  const jobs =
+    placements.length > 0
+      ? placements.map((placement) => ({
+          segment: effectiveSegments[0],
+          index: placement === "story" ? 1 : 0,
+          placement,
+        }))
+      : effectiveSegments.map((segment, index) => ({ segment, index, placement: undefined }));
 
   if (!threadAware && segments.length > 1) {
     log.warn({ requestedSegments: segments.length }, "Platform does not support threads — only root will be posted");
@@ -331,6 +401,8 @@ async function postSegmentsToAccount(
 
   const chain: ThreadChainState = {};
   const segmentResults: ThreadSegmentResult[] = [];
+  const placementResults: PlacementResult[] = [];
+  let firstPlacementFailure: PostingResult | undefined;
   let rootResult: PostingResult | undefined;
 
   // Hold the account lock for the whole thread so segments of concurrent
@@ -357,7 +429,14 @@ async function postSegmentsToAccount(
     }
     freshAccount = refreshResult.account;
 
-    for (const [i, segment] of effectiveSegments.entries()) {
+    for (const [jobIndex, { segment, index: i, placement }] of jobs.entries()) {
+      const completed = previousPlacements?.find((result) => result.success && result.placement === placement);
+      if (completed) {
+        placementResults.push(completed);
+        if (jobIndex === 0) rootResult = { accountId: account.id, platform: account.platform, ...completed };
+        continue;
+      }
+      const options = placement ? { ...accountOptions, [account.id]: { ...settings, placement } } : accountOptions;
       const media: Media[] = mapMediaFilesToSdk(segment.mediaFiles);
       // The resolver is shared across every account and segment of this
       // postToAccounts call: downloads/uploads are cached by source, so the
@@ -377,7 +456,7 @@ async function postSegmentsToAccount(
             segments: effectiveSegments
               .slice(0, i + 1)
               .map((entry) => ({ message: entry.message, media: mapMediaFilesToSdk(entry.mediaFiles) })),
-            options: accountOptions?.[account.id],
+            options: options?.[account.id],
             quoteTarget,
           }),
         },
@@ -386,10 +465,11 @@ async function postSegmentsToAccount(
             segment.message,
             preparedMedia,
             freshAccount,
-            accountOptions,
+            options,
             overlay,
             segmentLog,
             i === 0 ? quoteTarget : undefined,
+            tiktokRetryApproved,
           );
         },
         async () => {
@@ -422,8 +502,14 @@ async function postSegmentsToAccount(
         details: segmentResult.details,
       });
 
-      if (i === 0) rootResult = segmentResult;
-      if (!segmentResult.success) break;
+      if (jobIndex === 0) rootResult = segmentResult;
+      if (placement) {
+        if (!segmentResult.success) firstPlacementFailure ??= segmentResult;
+        const { success, postId, postUrl, error, message } = segmentResult;
+        placementResults.push({ placement, success, postId, postUrl, error, message });
+      } else if (!segmentResult.success) {
+        break;
+      }
 
       // Give the platform time to index the post before we reply to it.
       // Threads in particular needs ~2 seconds before a reply_to_id lookup succeeds.
@@ -444,7 +530,34 @@ async function postSegmentsToAccount(
   });
 
   if (credentialFailure) {
-    return credentialFailure;
+    if (placements.length === 0) return credentialFailure;
+    rootResult = credentialFailure;
+  }
+
+  if (placements.length > 0) {
+    const base = rootResult ?? { accountId: account.id, platform: account.platform, success: false };
+    const outcomes = placements.map(
+      (placement) =>
+        placementResults.find((entry) => entry.placement === placement) ??
+        previousPlacements?.find((entry) => entry.placement === placement && entry.success) ?? {
+          placement,
+          success: false,
+          error: base.error ?? "OTHER",
+          message: base.message,
+        },
+    );
+    const primary = outcomes[0];
+    const failure = outcomes.find((entry) => !entry.success);
+    return {
+      ...base,
+      success: !failure,
+      postId: primary.postId,
+      postUrl: primary.postUrl,
+      error: failure?.error,
+      message: failure?.message,
+      details: firstPlacementFailure?.details ?? base.details,
+      placementResults: outcomes,
+    };
   }
 
   // Fill in skipped segments so the UI can show the correct X/Y total
@@ -530,6 +643,8 @@ async function postToAccountsInternal(
   quoteTargets?: AccountQuoteTarget[],
   onResult?: PostingResultCallback,
   observability?: PostingObservabilityContext,
+  tiktokRetryApproved = false,
+  previousResults?: AccountResultsMap | null,
 ): Promise<PostingResult[]> {
   const startTime = Date.now();
   const log = postingLogger.child({
@@ -614,6 +729,8 @@ async function postToAccountsInternal(
                 accountOptions,
                 quoteTargetByAccountId.get(account.id),
                 observability?.postId,
+                tiktokRetryApproved,
+                previousResults?.[account.id]?.placementResults,
               ),
           );
 
@@ -767,6 +884,9 @@ async function repostSingleTarget(
     }
 
     const errorMsg = result?.error || "Unknown error occurred";
+    await recordRevokedMetaSession(freshAccount, result?.details).catch((error: unknown) => {
+      log.warn({ err: serializeError(error) }, "Could not record revoked account session");
+    });
     return {
       accountId: account.id,
       platform: account.platform,

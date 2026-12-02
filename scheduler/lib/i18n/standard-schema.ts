@@ -1,0 +1,50 @@
+import { z } from "zod";
+
+import { schemaDisplay, schemaErrorMap } from "./schema-display";
+
+import type { SourceCopy } from "./source-copy";
+import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
+
+function displayToolSchema(json: Record<string, unknown>, copy: SourceCopy) {
+  // Zod can emit a named root schema as a reference. Tool clients still expect
+  // a top-level object shape, with definitions available for nested references.
+  const { $ref, $defs, ...outer } = json;
+  const prefix = "#/$defs/";
+  if (typeof $ref === "string" && $ref.startsWith(prefix) && $defs && typeof $defs === "object") {
+    const key = $ref.slice(prefix.length).replaceAll("~1", "/").replaceAll("~0", "~");
+    const definition = Object.hasOwn($defs, key) ? ($defs as Record<string, unknown>)[key] : undefined;
+    if (definition && typeof definition === "object") {
+      return schemaDisplay({ ...definition, ...outer, $defs }, copy);
+    }
+  }
+  return schemaDisplay(json, copy);
+}
+
+/** Preserve the original validators and transforms; translate only their human presentation. */
+export function localizeStandardSchema(schema: StandardSchemaWithJSON, copy: SourceCopy): StandardSchemaWithJSON {
+  const standard = schema["~standard"];
+  return {
+    "~standard": {
+      ...standard,
+      jsonSchema: {
+        input: (options) => displayToolSchema(standard.jsonSchema.input(options), copy),
+        output: (options) => displayToolSchema(standard.jsonSchema.output(options), copy),
+      },
+      validate: async (value, options) => {
+        // Installed Zod exposes per-parse error maps; do not mutate its global configuration.
+        if (schema instanceof z.ZodType) {
+          const result = await schema.safeParseAsync(value, { error: schemaErrorMap(copy) });
+          return result.success
+            ? { value: result.data }
+            : {
+                issues: result.error.issues.map((issue) => ({ ...issue, message: copy(issue.message) })),
+              };
+        }
+        const result = await standard.validate(value, options);
+        return result.issues
+          ? { issues: result.issues.map((issue) => ({ ...issue, message: copy(issue.message) })) }
+          : result;
+      },
+    },
+  };
+}

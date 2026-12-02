@@ -1,17 +1,20 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 
 import axios from "axios";
 
+import { fetchBlueskyAccountAnalytics, fetchBlueskyPostAnalytics } from "./analytics";
+import { prepareBlueskyCard } from "./link-card";
+import { blueskyFacets, firstBlueskyLink } from "./richtext";
 import { BLUESKY_MAX_IMAGES, BLUESKY_MAX_IMAGE_SIZE_BYTES, BLUESKY_VALIDATION_RULES } from "./validation";
 import { uploadBlueskyVideo } from "./video";
 
 import { PostError, PostErrorType } from "../../types";
-import { derToRaw, getContentType, resolveMediaPath, TempFileManager } from "../../utils";
+import { createDpopProof, getContentType, resolveMediaPath, TempFileManager } from "../../utils";
 import { readinessFailure } from "../../utils/account-readiness";
 import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
+import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
 import type { PostResult, RepostResult } from "../../types";
 import type {
   PostOptions,
@@ -23,8 +26,6 @@ import type {
 } from "../../types/post";
 import type { ValidationIssue, PlatformValidationRules, ValidationResult } from "../../types/validation";
 import type { AxiosInstance } from "axios";
-
-type JsonWebKey = Record<string, unknown>;
 
 interface UploadBlobResponse {
   blob: {
@@ -163,51 +164,18 @@ export class BlueskyPublisher extends Publisher {
     });
   }
 
-  private base64UrlEncode(input: string | Buffer): string {
-    return Buffer.from(input).toString("base64url");
-  }
-
   private buildDpopProof(method: string, path: string, nonce?: string): string | null {
     if (!this.dpopPrivateJwk || !this.dpopPublicJwk) {
       return null;
     }
-
-    const privateKey = crypto.createPrivateKey({ format: "jwk", key: this.dpopPrivateJwk as JsonWebKey });
-    const url = new URL(path, this.baseUrl).toString();
-
-    const header = {
-      typ: "dpop+jwt",
-      alg: "ES256",
-      jwk: this.dpopPublicJwk,
-    };
-    const iat = Math.floor(Date.now() / 1000);
-    const payload: Record<string, unknown> = {
-      htu: url,
-      htm: method.toUpperCase(),
-      jti: crypto.randomUUID(),
-      iat,
-      exp: iat + 120, // DPoP proof validity window (RFC 9449)
-    };
-
-    // Add access token hash for resource server requests
-    const ath = crypto.createHash("sha256").update(this.accessToken).digest("base64url");
-    payload.ath = ath;
-
-    if (nonce) {
-      payload.nonce = nonce;
-    }
-
-    const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
-    const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
-    const signingInput = `${encodedHeader}.${encodedPayload}`;
-
-    // Sign with ECDSA SHA-256 (ES256)
-    const derSignature = crypto.sign("sha256", Buffer.from(signingInput), privateKey);
-
-    // Convert DER signature to raw R||S format required by JWS
-    const rawSignature = derToRaw(derSignature);
-
-    return `${signingInput}.${this.base64UrlEncode(rawSignature)}`;
+    return createDpopProof({
+      method,
+      url: new URL(path, this.baseUrl).toString(),
+      privateJwk: this.dpopPrivateJwk,
+      publicJwk: this.dpopPublicJwk,
+      accessToken: this.accessToken,
+      nonce,
+    });
   }
 
   private buildAuthHeaders(method: string, path: string, nonce?: string): Record<string, string> {
@@ -253,25 +221,13 @@ export class BlueskyPublisher extends Publisher {
 
   private buildTokenEndpointDpopProof(tokenUrl: string, nonce?: string): string | null {
     if (!this.dpopPrivateJwk || !this.dpopPublicJwk) return null;
-
-    const privateKey = crypto.createPrivateKey({ format: "jwk", key: this.dpopPrivateJwk as JsonWebKey });
-    const iat = Math.floor(Date.now() / 1000);
-    const payload: Record<string, unknown> = {
-      htu: tokenUrl,
-      htm: "POST",
-      jti: crypto.randomUUID(),
-      iat,
-      exp: iat + 120,
-    };
-    if (nonce) payload.nonce = nonce;
-
-    const header = { typ: "dpop+jwt", alg: "ES256", jwk: this.dpopPublicJwk };
-    const encodedHeader = this.base64UrlEncode(JSON.stringify(header));
-    const encodedPayload = this.base64UrlEncode(JSON.stringify(payload));
-    const signingInput = `${encodedHeader}.${encodedPayload}`;
-    const derSignature = crypto.sign("sha256", Buffer.from(signingInput), privateKey);
-    const rawSignature = derToRaw(derSignature);
-    return `${signingInput}.${this.base64UrlEncode(rawSignature)}`;
+    return createDpopProof({
+      method: "POST",
+      url: tokenUrl,
+      privateJwk: this.dpopPrivateJwk,
+      publicJwk: this.dpopPublicJwk,
+      nonce,
+    });
   }
 
   private async refreshAccessToken(): Promise<void> {
@@ -587,12 +543,16 @@ export class BlueskyPublisher extends Publisher {
         },
       );
     }
+    return this.uploadBlob(fileBuffer, getContentType(resolvedPath));
+  }
+
+  private async uploadBlob(fileBuffer: Buffer, contentType: string): Promise<UploadBlobResponse["blob"]> {
     const path = "/xrpc/com.atproto.repo.uploadBlob";
 
     const makeRequest = async (nonce?: string) => {
       return this.client.post<UploadBlobResponse>(path, fileBuffer, {
         headers: {
-          "Content-Type": getContentType(resolvedPath),
+          "Content-Type": contentType,
           ...this.buildAuthHeaders("POST", path, nonce),
         },
       });
@@ -723,7 +683,7 @@ export class BlueskyPublisher extends Publisher {
             record: { uri: quoteTarget.uri!, cid: quoteTarget.cid! },
           }
         : undefined;
-      const embed =
+      let embed: Record<string, unknown> | undefined =
         quoteEmbed && mediaEmbed
           ? {
               $type: "app.bsky.embed.recordWithMedia",
@@ -732,10 +692,31 @@ export class BlueskyPublisher extends Publisher {
             }
           : (quoteEmbed ?? mediaEmbed);
 
+      const facets = await blueskyFacets(content.text ?? "");
+      const link = firstBlueskyLink(facets);
+      if (!embed && link) {
+        const card = await prepareBlueskyCard(link);
+        if (card) {
+          let thumb: UploadBlobResponse["blob"] | undefined;
+          if (card.thumbnail) {
+            try {
+              thumb = await this.uploadBlob(card.thumbnail, "image/jpeg");
+            } catch {
+              /* Keep the card without an image. */
+            }
+          }
+          embed = {
+            $type: "app.bsky.embed.external",
+            external: { uri: card.uri, title: card.title, description: card.description, ...(thumb ? { thumb } : {}) },
+          };
+        }
+      }
+
       const record = {
         $type: "app.bsky.feed.post",
         text: content.text ?? "",
         createdAt: new Date().toISOString(),
+        ...(facets.length > 0 ? { facets } : {}),
         ...(embed ? { embed } : {}),
         ...(replyTo ? { reply: { root: replyTo.root, parent: replyTo.parent } } : {}),
       };
@@ -895,5 +876,15 @@ export class BlueskyPublisher extends Publisher {
         err.response?.data,
       );
     }
+  }
+
+  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
+    return fetchBlueskyPostAnalytics(targets);
+  }
+
+  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+    const actor = this.did || this.identifier;
+    if (!actor) throw new PostError(PostErrorType.CREDENTIALS_ERROR, "Bluesky account identifier is missing.");
+    return fetchBlueskyAccountAnalytics(actor);
   }
 }

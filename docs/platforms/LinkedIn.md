@@ -67,7 +67,7 @@ The Scheduler can connect your personal profile and company Pages from the same 
 
 Only Pages for which LinkedIn confirms permission to create organic posts appear in the picker. If none appear, check the signed-in member's Page role (normally super admin or content admin) and the app's Community Management access. A failure to load Pages leaves the personal profile selectable and shows a warning.
 
-The developer app needs Community Management API access with `w_organization_social` and `rw_organization_admin`, in addition to `openid profile email w_member_social`. The client ID, secret, and Scheduler callback URL remain the same. LinkedIn decides whether refresh tokens are issued; otherwise the user must reconnect when access expires. Existing tokens do not gain scopes automatically.
+Set `LINKEDIN_COMPANY_PAGES=true` on the Scheduler or in the local CLI environment after approval. The developer app needs Community Management API access with `w_organization_social` and `rw_organization_admin`, in addition to `openid profile email w_member_social`. The client ID, secret, and Scheduler callback URL remain the same. LinkedIn decides whether refresh tokens are issued; otherwise the user must reconnect when access expires. Existing tokens do not gain scopes automatically.
 
 In the interactive CLI, run `simplepost account add linkedin` and choose a profile or Page. Run this command again with a separate alias to connect another destination. Non-interactive login continues to select the personal profile.
 

@@ -21,18 +21,24 @@ export type MediaKey =
   | "webp"
   | "video"
   | "silentVideo"
+  | "fitPortrait"
+  | "fitNoise"
   | "narrowImage"
   | "largeImage"
   | "squareVideo"
   | "shortVideo"
   | "slowVideo"
-  | "disguisedVideo";
+  | "disguisedVideo"
+  | "uploadImage"
+  | "uploadVideo";
 export interface Scenario {
   id: string;
   platform: Platform;
   media: MediaKey[];
   message?: string;
   options: Options;
+  imageFit?: "crop" | "blur";
+  imageFitReview?: "validate_post" | "preview_post";
   tags: string[];
   interfaces: Interface[];
   mode?: "schedule" | "draft" | "draft-edit" | "cancel";
@@ -71,10 +77,12 @@ export interface PostingResult {
   postUrl?: string;
   message?: string;
   error?: string;
+  details?: unknown;
   threadResults?: PostingResult[];
 }
 export interface Receipt {
   simplePostId?: string;
+  reviewedMediaUrls?: string[];
   results: PostingResult[];
   savedOptions?: Options;
   status?: string;
@@ -95,5 +103,7 @@ export interface JournalEntry {
   error?: string;
   historicalErrors?: string[];
   evidence?: string[];
+  timings?: import("./timing.js").StageTimings;
+  pendingMutation?: "schedule";
   cleanup: "not-created" | "review-external-post" | "pending-schedule" | "discarded";
 }

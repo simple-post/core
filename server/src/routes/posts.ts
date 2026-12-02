@@ -36,6 +36,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
     const mediaFiles: MediaFile[] = validated.media || [];
 
     const validation = await validatePostForAccounts({
+      imageFit: validated.imageFit,
       message: validated.message,
       media: mediaFiles,
       accountIds,
@@ -81,6 +82,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       postId: r.postId,
       postUrl: r.postUrl,
       details: r.details ? (sanitizeForJson(r.details) as Record<string, unknown>) : undefined,
+      placementResults: r.placementResults,
       threadResults: r.threadResults?.map((s) => ({
         index: s.index,
         success: s.success,

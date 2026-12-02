@@ -1,36 +1,111 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { handoffSource } from "@/lib/accounts/assistant-handoff";
+import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
+import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
+import { getUserFeatures, hasFeature, requireSocialInbox } from "@/lib/features";
+import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
 import { getPlatformOAuthConfig, createOAuthState, generatePkce, setPkceCookie } from "@/lib/oauth";
+import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
+import { prisma } from "@/lib/prisma";
+import { enabledInboxScopes } from "@/lib/social/permissions";
 import { handleApiError, BadRequestError } from "@/lib/utils/errors";
+import { workspaceConnections } from "@/lib/workspaces/connections";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
+  let source: "assistant_handoff" | undefined;
+  let measurementUserId: string | null = null;
+  let measurementPlatform = "unknown";
   try {
     const { platform } = await params;
+    measurementPlatform = platform;
     const session = await requireAuth(request, { action: "connect_social_account", platform });
+    measurementUserId = session.user.id;
+    source = handoffSource(request.nextUrl.searchParams.get("handoffToken"), session.user.id, platform);
+    await recordFunnelEvent(measurementUserId, "social_connection_started", { properties: { platform, source } });
 
     if (!isSocialPlatformEnabled(platform)) {
-      throw new BadRequestError("Social platform is not enabled in this environment");
+      throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
 
     const config = getPlatformOAuthConfig(platform);
     if (!config || !config.clientId) {
-      throw new BadRequestError("Platform not supported or not configured");
+      throw new BadRequestError(serverMessage("Platform not supported or not configured"));
     }
 
     const baseURL = env.NEXT_PUBLIC_APP_URL;
     const redirectUri = `${baseURL}/api/connect/callback/${platform}`;
 
-    const state = createOAuthState(session.user.id, platform);
+    const { workspaceId } = await workspaceConnections(
+      session.user.id,
+      request.nextUrl.searchParams.get("workspace"),
+      true,
+    );
+    const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
+    const inboxScopes = enabledInboxScopes(platform);
+    if (inboxAccountId) {
+      await requireSocialInbox(session.user.id);
+      const account = await prisma.connectedAccount.findFirst({
+        where: { id: inboxAccountId, userId: session.user.id, workspaceId, platform },
+        select: { id: true },
+      });
+      if (!account || inboxScopes.length === 0)
+        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
+    }
+
+    const analyticsScope = withAnalyticsScopes(platform, config.scope);
+    const [analytics, inbox] = await Promise.all([
+      analyticsScope !== config.scope && hasFeature(session.user.id, "POST_ANALYTICS"),
+      Boolean(inboxAccountId) || (inboxScopes.length > 0 && hasFeature(session.user.id, "SOCIAL_INBOX")),
+    ]);
+    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
+    let reconnectAccountId: string | undefined;
+    if (requestedReconnectId) {
+      const authorized = Boolean(workspaceId || analytics || inbox);
+      const features = authorized ? [] : await getUserFeatures(session.user.id);
+      if (authorized || features.some((feature) => PILOT_CONNECTION_FEATURES.includes(feature))) {
+        reconnectAccountId = requestedReconnectId;
+      }
+    }
+    if (
+      reconnectAccountId &&
+      !(await prisma.connectedAccount.findFirst({
+        where: {
+          id: reconnectAccountId,
+          userId: session.user.id,
+          workspaceId,
+          platform: platform === "x" ? { in: ["x", "twitter"] } : platform,
+        },
+        select: { id: true },
+      }))
+    )
+      throw new BadRequestError("The connection to reconnect is unavailable.");
+    const scopeWithAnalytics = analytics ? analyticsScope : config.scope;
+    const scope = inbox
+      ? [...new Set([...scopeWithAnalytics.split(/[\s,]+/u), ...inboxScopes])].join(
+          config.scope.includes(",") ? "," : " ",
+        )
+      : scopeWithAnalytics;
+    const state = createOAuthState(
+      session.user.id,
+      platform,
+      source,
+      inboxAccountId ?? undefined,
+      analytics || inbox ? { scope, analytics, inbox } : undefined,
+      { workspaceId: workspaceId ?? undefined, reconnectAccountId },
+    );
 
     // Build authorization URL
     const authUrl = new URL(config.authUrl);
-    authUrl.searchParams.set("client_id", config.clientId);
+    const pilotConnection = Boolean(workspaceId || analytics || inbox || reconnectAccountId);
+    if (platform !== "tiktok" || !pilotConnection) authUrl.searchParams.set("client_id", config.clientId);
     authUrl.searchParams.set("redirect_uri", redirectUri);
-    authUrl.searchParams.set("scope", config.scope);
+    authUrl.searchParams.set("scope", scope);
+    if ((analytics || inbox) && platform === "facebook") authUrl.searchParams.set("auth_type", "rerequest");
     authUrl.searchParams.set("state", state);
     authUrl.searchParams.set("response_type", config.responseType);
 
@@ -47,11 +122,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     switch (platform) {
       case "tiktok": {
         authUrl.searchParams.set("client_key", config.clientId);
+        if (reconnectAccountId) authUrl.searchParams.set("disable_auto_auth", "1");
         break;
       }
       case "youtube": {
         authUrl.searchParams.set("access_type", "offline");
-        authUrl.searchParams.set("prompt", "consent");
+        authUrl.searchParams.set("prompt", "consent select_account");
         break;
       }
       case "instagram": {
@@ -68,6 +144,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
     return response;
   } catch (error) {
-    return handleApiError(error);
+    if (measurementUserId)
+      await recordFunnelEvent(measurementUserId, "social_connection_failed", {
+        properties: { platform: measurementPlatform, source, reason: measurementFailure(error) },
+      });
+    return handleApiError(error, request);
   }
 }

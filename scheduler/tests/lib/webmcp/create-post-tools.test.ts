@@ -38,6 +38,7 @@ describe("Create Post WebMCP tools", () => {
     expect(tool("create_post").inputSchema.required).toEqual(
       expect.arrayContaining(["postingMode", "userConfirmed", "idempotencyKey"]),
     );
+    expect(tool("create_post").inputSchema.properties).toHaveProperty("imageFit");
     expect(tool("create_post").annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: true,
@@ -119,6 +120,7 @@ describe("Create Post WebMCP tools", () => {
       thread: [{ message: "Follow up" }],
       accountOverrides: { "account-x": { message: "X version", media: [] } },
       accountOptions: { "account-x": { replyToId: "123" } },
+      imageFit: "blur",
     });
     expect(result).toEqual(saved);
     const body = JSON.parse(fetchMock.mock.calls[1][1].body);
@@ -127,6 +129,7 @@ describe("Create Post WebMCP tools", () => {
       postingMode: "draft",
       accountOverrides: { "account-x": { message: "X version", media: [] } },
       accountOptions: { "account-x": { replyToId: "123" } },
+      imageFit: "blur",
       thread: [{ message: "Follow up" }],
       media: [{ id: expect.any(String), filename: "image.png", size: 123 }],
     });
@@ -208,4 +211,30 @@ describe("Create Post WebMCP tools", () => {
     controller.abort();
     expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
+});
+
+it("keeps localized WebMCP instances isolated and sends untouched post text with the selected locale", async () => {
+  const fetchMock = jest
+    .fn()
+    .mockImplementation(async (url: string) =>
+      Response.json(url === "/api/v1/accounts" ? { accounts: connected } : saved),
+    );
+  const localized = createPostTools({
+    fetch: fetchMock,
+    onCreated: jest.fn(),
+    locale: "ar",
+    copy: (text) => `localized:${text}`,
+  });
+  const original = createPostTools({ fetch: fetchMock, onCreated: jest.fn() });
+  expect(localized.map((tool) => tool.name)).toEqual(original.map((tool) => tool.name));
+  expect(localized.map((tool) => tool.annotations)).toEqual(original.map((tool) => tool.annotations));
+  expect(localized[2].title).toBe(`localized:${original[2].title}`);
+  const message = "User text العربية 日本語 <b>unchanged</b>";
+  await localized[2].execute({ ...input, message });
+  const call = fetchMock.mock.calls.find(([url]) => url === "/api/v1/posts");
+  expect(call).toBeDefined();
+  expect(JSON.parse(call![1].body).message).toBe(message);
+  expect(call![1].headers["Accept-Language"]).toBe("ar");
+  await expect(localized[2].execute({ ...input, accountIds: [] })).rejects.toThrow("localized:");
+  await expect(original[2].execute({ ...input, accountIds: [] })).rejects.not.toThrow("localized:");
 });

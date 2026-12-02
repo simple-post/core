@@ -1,14 +1,17 @@
 import axios from "axios";
 
+import { fetchForemAccountAnalytics, fetchForemPostAnalytics } from "./analytics";
 import { foremSafeLookup, normalizeForemInstanceUrl, validateForemRedirect } from "./security";
 import { FOREM_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
 import { readinessFailure } from "../../utils/account-readiness";
 import { validateContentForPlatform } from "../../validation";
+import { describeDisplayMessage } from "../../validation/display-message";
 import { getForemArticle } from "../../validation/final-options";
 import { Publisher } from "../base";
 
+import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
 import type { PostResult } from "../../types";
 import type { PostOptions, Content, PostOptionsWithCredentials } from "../../types/post";
 import type { ValidationIssue, PlatformValidationRules, ValidationResult } from "../../types/validation";
@@ -49,23 +52,33 @@ export class ForemPublisher extends Publisher {
           (article) => article.title === title && Date.parse(article.created_at) > Date.now() - 5 * 60_000,
         )
       )
-        issues.push({
-          platform: "forem",
-          severity: "warning",
-          code: "recent_duplicate_title",
-          field: "title",
-          message:
+        issues.push(
+          describeDisplayMessage(
+            {
+              platform: "forem",
+              severity: "warning",
+              code: "recent_duplicate_title",
+              field: "title",
+              message:
+                "You recently created an article with this title. Forem may reject a duplicate; check the existing article before publishing.",
+            },
             "You recently created an article with this title. Forem may reject a duplicate; check the existing article before publishing.",
-        });
+          ),
+        );
       if (options?.forem?.organizationId || options?.forem?.series)
-        issues.push({
-          platform: "forem",
-          severity: "warning",
-          code: "article_destination_unverified",
-          field: "account",
-          message:
+        issues.push(
+          describeDisplayMessage(
+            {
+              platform: "forem",
+              severity: "warning",
+              code: "article_destination_unverified",
+              field: "account",
+              message:
+                "Organization membership and series eligibility are not fully exposed by this Forem check. Confirm access in your Forem dashboard.",
+            },
             "Organization membership and series eligibility are not fully exposed by this Forem check. Confirm access in your Forem dashboard.",
-        });
+          ),
+        );
       return issues;
     } catch (error) {
       return [readinessFailure("forem", error)];
@@ -126,5 +139,13 @@ export class ForemPublisher extends Publisher {
         err.response?.data,
       );
     }
+  }
+
+  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
+    return fetchForemPostAnalytics(this.credentials, targets);
+  }
+
+  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+    return fetchForemAccountAnalytics(this.credentials);
   }
 }

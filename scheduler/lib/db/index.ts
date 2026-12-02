@@ -1,10 +1,13 @@
 import { Prisma } from "@prisma/client";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { hasFeature } from "@/lib/features";
+import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import {
+  type PostAnalyticsBadge,
   type AccountOptionsMap,
   type AccountOverridesMap,
   type AccountResultsMap,
@@ -33,6 +36,45 @@ export interface PaginatedResult<T> {
   };
 }
 
+const POST_ANALYTICS_BADGE_SELECT = {
+  views: true,
+  likes: true,
+  comments: true,
+  shares: true,
+  engagements: true,
+  status: true,
+  fetchedAt: true,
+} as const;
+
+/** Compact cross-account totals shown next to published posts in lists. */
+function summarizeAnalyticsBadge(
+  rows: Array<{
+    views: number | null;
+    likes: number | null;
+    comments: number | null;
+    shares: number | null;
+    engagements: number | null;
+    status: string;
+    fetchedAt: Date | null;
+  }>,
+): PostAnalyticsBadge | null {
+  if (rows.length === 0) return null;
+  const sum = (key: "views" | "likes" | "comments" | "shares" | "engagements") => {
+    const values = rows.map((row) => row[key]).filter((value): value is number => typeof value === "number");
+    return values.length > 0 ? values.reduce((total, value) => total + value, 0) : null;
+  };
+  const fetched = rows.map((row) => row.fetchedAt?.getTime() ?? 0).filter(Boolean);
+  return {
+    views: sum("views"),
+    likes: sum("likes"),
+    comments: sum("comments"),
+    shares: sum("shares"),
+    engagements: sum("engagements"),
+    updatedAt: fetched.length > 0 ? new Date(Math.max(...fetched)).toISOString() : null,
+    hasData: rows.some((row) => row.fetchedAt !== null && row.status !== "unsupported"),
+  };
+}
+
 export class PostsModel {
   private userId: string;
 
@@ -40,11 +82,12 @@ export class PostsModel {
     this.userId = userId;
   }
 
-  async getScheduledPosts(options: PaginationOptions = {}): Promise<PaginatedResult<SocialPost>> {
+  async getScheduledPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
     const where = {
       userId: this.userId,
+      workspaceReviewId: null,
       status: "scheduled",
     };
 
@@ -80,10 +123,11 @@ export class PostsModel {
   // Non-draft posts scheduled inside [start, end), used by the dashboard
   // calendar. Not paginated: the range is capped by the API route and a
   // month of posts is small.
-  async getPostsBetween(start: Date, end: Date): Promise<SocialPost[]> {
+  async getPostsBetween(start: Date, end: Date): Promise<PostSnapshot[]> {
     const posts = await prisma.post.findMany({
       where: {
         userId: this.userId,
+        workspaceReviewId: null,
         status: { not: "draft" },
         scheduledFor: {
           gte: start,
@@ -102,12 +146,13 @@ export class PostsModel {
     return posts.map((post) => this.mapPostToSocialPost(post));
   }
 
-  async getDraftPosts(options: PaginationOptions = {}): Promise<PaginatedResult<SocialPost>> {
+  async getDraftPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
 
     const where = {
       userId: this.userId,
+      workspaceReviewId: null,
       status: "draft",
     };
 
@@ -142,16 +187,18 @@ export class PostsModel {
     };
   }
 
-  async getPastPosts(options: PaginationOptions = {}): Promise<PaginatedResult<SocialPost>> {
+  async getPastPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     return this.getPublishedPosts(options);
   }
 
-  async getPublishedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<SocialPost>> {
+  async getPublishedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
 
+    const analyticsEnabled = await hasFeature(this.userId, "POST_ANALYTICS");
     const where = {
       userId: this.userId,
+      workspaceReviewId: null,
       status: "published",
     };
 
@@ -161,6 +208,7 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
+          analytics: analyticsEnabled && { select: POST_ANALYTICS_BADGE_SELECT },
         },
         orderBy: [
           {
@@ -179,7 +227,10 @@ export class PostsModel {
     const totalPages = Math.ceil(total / limit);
 
     return {
-      data: posts.map((post) => this.mapPostToSocialPost(post)),
+      data: posts.map((post) => ({
+        ...this.mapPostToSocialPost(post),
+        ...(analyticsEnabled ? { analytics: summarizeAnalyticsBadge(post.analytics) } : {}),
+      })),
       pagination: {
         page,
         limit,
@@ -191,12 +242,13 @@ export class PostsModel {
     };
   }
 
-  async getFailedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<SocialPost>> {
+  async getFailedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
 
     const where = {
       userId: this.userId,
+      workspaceReviewId: null,
       status: "failed",
     };
 
@@ -230,16 +282,17 @@ export class PostsModel {
   }
 
   async createPost(
-    postData: Omit<SocialPost, "id" | "createdAt">,
+    postData: Omit<SocialPost, "id" | "createdAt"> & { workspaceId?: string; workspaceReviewId?: string },
     userId: string,
     client: PostWriteClient = prisma,
-  ): Promise<SocialPost> {
+  ): Promise<PostSnapshot> {
     if (client === prisma) return prisma.$transaction((tx) => this.createPost(postData, userId, tx));
     await lockUserForQuota(client, userId);
     await assertStorageAvailable(client, userId, postData);
     const post = await client.post.create({
       data: {
         userId,
+        workspaceReviewId: postData.workspaceReviewId,
         message: postData.message,
         scheduledFor: postData.scheduledFor,
         status: postData.status,
@@ -254,7 +307,7 @@ export class PostsModel {
         thread: postData.thread ? (postData.thread as unknown as object) : undefined,
         quotePostId: postData.quotePostId ?? undefined,
         accounts: {
-          connect: postData.accountIds.map((id) => ({ id })),
+          connect: postData.accountIds.map((id) => ({ id, userId, workspaceId: postData.workspaceId ?? null })),
         },
         media: {
           create: postData.media.map((m) => ({
@@ -278,10 +331,10 @@ export class PostsModel {
 
   async updatePost(
     id: string,
-    updates: Partial<SocialPost>,
+    updates: Partial<SocialPost> & { tiktokRetryApproved?: boolean },
     expected?: Pick<PostSnapshot, "status" | "updatedAt">,
     client: PostWriteClient = prisma,
-  ): Promise<SocialPost> {
+  ): Promise<PostSnapshot> {
     if (client === prisma) return prisma.$transaction((tx) => this.updatePost(id, updates, expected, tx));
     await lockUserForQuota(client, this.userId);
     await assertStorageAvailable(client, this.userId, updates);
@@ -293,7 +346,7 @@ export class PostsModel {
       )
     ) {
       const previous = await client.post.findFirst({ where: { id, userId: this.userId }, include: { media: true } });
-      await queueStorageDeletion(client, this.userId, previous);
+      await queueStorageDeletion(client, previous?.storageOwnerId ?? this.userId, previous);
     }
     const updateData: {
       message?: string;
@@ -318,9 +371,18 @@ export class PostsModel {
       quotePostId?: string | null;
       accounts?: { set: Array<{ id: string }> };
       media?: { deleteMany: Record<string, never>; create: Array<Record<string, unknown>> };
-    } = {};
+      tiktokPaused: boolean;
+      tiktokRetryApproved: boolean;
+    } = {
+      // Re-evaluate edited posts at dispatch; an old pause must not strand a
+      // post whose accounts or content changed. Timing-only recovery can set
+      // approval explicitly below.
+      tiktokPaused: false,
+      tiktokRetryApproved: false,
+    };
 
     if (updates.message !== undefined) updateData.message = updates.message;
+    if (updates.tiktokRetryApproved !== undefined) updateData.tiktokRetryApproved = updates.tiktokRetryApproved;
     if (updates.scheduledFor !== undefined) updateData.scheduledFor = updates.scheduledFor;
     if (updates.status !== undefined) updateData.status = updates.status;
     if (updates.errorMessage !== undefined) updateData.errorMessage = updates.errorMessage || null;
@@ -364,9 +426,25 @@ export class PostsModel {
       };
     }
 
+    // Delivery workers can record outcomes. All edits to a released workspace
+    // payload, including unversioned internal calls, require a new team review.
+    const editsReviewedContent =
+      expected !== undefined ||
+      [
+        updates.message,
+        updates.scheduledFor,
+        updates.media,
+        updates.accountIds,
+        updates.accountOptions,
+        updates.accountOverrides,
+        updates.thread,
+        updates.quotePostId,
+        updates.repostEnabled,
+        updates.repostDelayHours,
+      ].some((value) => value !== undefined);
     const post = await client.post
       .update({
-        where: { id, userId: this.userId, ...expected },
+        where: { id, userId: this.userId, ...expected, ...(editsReviewedContent ? { workspaceReviewId: null } : {}) },
         data: updateData as Parameters<typeof prisma.post.update>[0]["data"],
         include: {
           media: true,
@@ -375,7 +453,9 @@ export class PostsModel {
       })
       .catch((error: unknown) => {
         if (expected && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-          throw new ConflictError("This post changed or started publishing. Reload it before trying again.");
+          throw new ConflictError(
+            serverMessage("This post changed or started publishing. Reload it before trying again."),
+          );
         }
         throw error;
       });
@@ -388,6 +468,7 @@ export class PostsModel {
       where: {
         id,
         userId: this.userId,
+        workspaceReviewId: null,
       },
       include: {
         media: true,
@@ -407,6 +488,23 @@ export class PostsModel {
     await lockUserForQuota(client, this.userId);
     const previous = await client.post.findFirst({ where: { id, userId: this.userId }, include: { media: true } });
     await queueStorageDeletion(client, this.userId, previous);
+    if (previous?.workspaceReviewId) {
+      const review = await client.teamReview.findUniqueOrThrow({
+        where: { id: previous.workspaceReviewId },
+        select: { postId: true },
+      });
+      const user = await client.user.findUniqueOrThrow({ where: { id: this.userId }, select: { name: true } });
+      await client.teamEvent.create({
+        data: {
+          postId: review.postId,
+          reviewId: previous.workspaceReviewId,
+          actorId: this.userId,
+          actorName: user.name,
+          kind: "delivery removed",
+          body: id,
+        },
+      });
+    }
     await client.post
       .delete({
         where: {
@@ -419,13 +517,14 @@ export class PostsModel {
       })
       .catch((error: unknown) => {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-          throw new ConflictError("This post changed or is publishing. Reload it before trying again.");
+          throw new ConflictError(serverMessage("This post changed or is publishing. Reload it before trying again."));
         }
         throw error;
       });
   }
 
   private mapPostToSocialPost(post: {
+    workspaceReviewId?: string | null;
     id: string;
     message: string;
     scheduledFor: Date | null;
@@ -460,8 +559,14 @@ export class PostsModel {
       durationSec: number | null;
     }>;
   }): PostSnapshot {
+    let errorDetails = (post.errorDetails as Record<string, unknown> | null) ?? undefined;
+    if (errorDetails && typeof errorDetails === "object" && !Array.isArray(errorDetails)) {
+      errorDetails = { ...errorDetails };
+      delete errorDetails.stack;
+    }
     return {
       id: post.id,
+      ...(post.workspaceReviewId ? { workspaceReviewId: post.workspaceReviewId } : {}),
       message: post.message,
       accountIds: post.accounts.map((a) => a.id),
       media: post.media.map((m) => ({
@@ -476,7 +581,7 @@ export class PostsModel {
       scheduledFor: post.scheduledFor ? new Date(post.scheduledFor) : null,
       status: post.status as SocialPost["status"],
       errorMessage: post.errorMessage ?? undefined,
-      errorDetails: (post.errorDetails as Record<string, unknown> | null) ?? undefined,
+      errorDetails,
       createdAt: new Date(post.createdAt),
       updatedAt: new Date(post.updatedAt),
       publishedAt: post.publishedAt ? new Date(post.publishedAt) : undefined,

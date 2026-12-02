@@ -47,7 +47,7 @@ The following custom metrics are exported:
 
 Pino logs continue to be written as JSON to stdout and are also sent through the OpenTelemetry Logs SDK. Logs emitted inside a span include `trace_id`, `span_id`, and `trace_flags`, enabling direct trace/log correlation in SigNoz. Existing application redaction remains active before log export.
 
-Publishing logs include the opaque user/post/account IDs, the user's name and email for scheduled work, the normalized `@handle` for every platform that supplied a username, source (`api`, `mcp`, or `scheduler`), content length, and a whitespace-normalized content preview capped at 280 characters. Providers without a real handle retain a readable account-name and ID fallback. Error/fatal Telegram notifications promote the handle and those fields plus the active trace ID into a readable incident summary. Credentials and provider options remain redacted. A handled per-segment failure is logged at `warn`; the final per-platform outcome is the single `error` event, avoiding duplicate alerts for one failure.
+Publishing logs include the opaque user/post/account IDs, the user's name and email for scheduled work, the normalized `@handle` for every platform that supplied a username, source (`api`, `mcp`, or `scheduler`), content length, and a whitespace-normalized content preview capped at 280 characters. Providers without a real handle retain a readable account-name and ID fallback. Error/fatal reports use the [shared error-reporting contract](../docs/error-reporting.md): readable Telegram/SigNoz summaries include destination identifiers and trace ID, with sanitized complete stacks in SigNoz attributes and no content previews in the alert. Credentials and provider options remain redacted. A handled per-segment failure is logged at `warn`; the final per-platform outcome is the single `error` event, avoiding duplicate alerts for one failure.
 
 If your Collector already tails Docker stdout, set `OTEL_LOGS_EXPORTER=none` to prevent duplicate ingestion. Trace IDs remain in stdout logs while tracing is active.
 
@@ -99,6 +99,20 @@ Recommended first alerts:
 
 ## Error classification
 
+TikTok's terminal `FAILED` status is recorded as `PUBLISH_REJECTED`, with its
+failure code and publish ID retained for diagnosis. Confirmed `photo_pull_failed`,
+`video_pull_failed`, and `internal` processing failures use the existing scheduled
+retry flow at one-minute intervals, with up to three automatic retries on the
+original post. API, MCP, and scheduled publishing share this policy and preserve
+successful destinations. Uncertain transport outcomes still require reconciliation.
+
+Instagram `PREPARATION_ERROR` results with a terminal media-container processing
+status (`ERROR` or `EXPIRED`) also retry on the original post at one-minute intervals,
+up to three times. The Instagram retry count persists independently of TikTok's
+budget. These failures occur before publication; generic preparation errors,
+credential failures and uncertain publish outcomes are not automatically replayed.
+Successful destinations and thread progress are preserved during retries.
+
 Trace export sanitizes span names, attributes, events, links and resources before
 OTLP/HTTP delivery. URL queries/fragments, Telegram bot-token paths, credential
 fields and SQL statements are redacted; timing, status and trace correlation are
@@ -110,8 +124,11 @@ Expected API 4xx responses retain actionable validation reasons and are logged a
 warnings in the browser. Accounts-page error recovery includes an explicit page
 reload; reports capture browser translation state to investigate DOM mutations.
 
-Publishing failures and credential upkeep are separate signals. A dispatch span
-is marked failed when a post or repost fails. Credential refresh counts remain
+Publishing failures, billing blocks, and credential upkeep are separate signals.
+A dispatch span is marked failed only when a post or repost encounters a real
+publishing failure. Expected billing stops are counted with the `blocked` outcome
+and `simplepost.blocked_posts` / `simplepost.blocked_reposts` span attributes,
+without marking the dispatch span as an error. Credential refresh counts remain
 available as `simplepost.credential_refresh.failed`, `.refreshed`, and `.skipped`
 span attributes and through `simplepost.credentials.refresh`. Alert on that metric
 separately. Expired accounts without refresh tokens are blocked from background

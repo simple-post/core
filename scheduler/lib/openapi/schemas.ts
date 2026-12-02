@@ -1,5 +1,6 @@
 import {
   AccountOptionsMapSchema,
+  PlacementResultSchema,
   AccountOverridesMapSchema,
   MediaFileSchema,
   PlatformSchema,
@@ -111,12 +112,36 @@ export const PostSchema = z
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     quotePostId: z.string().nullable().optional(),
+    analytics: z
+      .object({
+        views: z.number().nullable(),
+        likes: z.number().nullable(),
+        comments: z.number().nullable(),
+        shares: z.number().nullable(),
+        engagements: z.number().nullable(),
+        updatedAt: z.iso.datetime().nullable(),
+        hasData: z.boolean(),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Cached metric totals across accounts (published post lists only). Use /api/v1/posts/{id}/analytics for details.",
+      ),
   })
   .meta({ id: "Post" });
+
+export const ScheduleWarningSchema = z
+  .object({
+    code: z.literal("TRIAL_EXPIRES_BEFORE_PUBLISH"),
+    message: z.string(),
+    trialExpiresAt: z.iso.datetime(),
+  })
+  .meta({ id: "ScheduleWarning" });
 
 export const PostEnvelopeSchema = z
   .object({
     post: PostSchema,
+    warnings: z.array(ScheduleWarningSchema).optional(),
   })
   .meta({ id: "PostEnvelope" });
 
@@ -151,6 +176,7 @@ export const PostingResultSchema = z
     details: JsonValueSchema.optional(),
     platformData: z.record(z.string(), JsonValueSchema).optional(),
     threadResults: z.array(ThreadSegmentResultSchema).optional(),
+    placementResults: z.array(PlacementResultSchema).optional(),
   })
   .meta({ id: "PostingResult" });
 
@@ -167,6 +193,7 @@ export const CreatePostResponseSchema = z
     post: PostSchema,
     postingResults: z.array(PostingResultSchema).optional(),
     summary: PostingSummarySchema.optional(),
+    warnings: z.array(ScheduleWarningSchema).optional(),
   })
   .meta({ id: "CreatePostResponse" });
 
@@ -207,6 +234,7 @@ export const ConnectedAccountSchema = z
         label: z.string(),
         lastRefreshAttemptAt: z.iso.datetime().nullable(),
         lastRefreshError: z.string().nullable(),
+        affectedQueuedPosts: z.number().int().nonnegative().optional(),
         message: z.string(),
         refreshTokenExpiresAt: z.iso.datetime().nullable(),
         severity: z.enum(["ok", "warning", "error"]),
@@ -393,6 +421,17 @@ export const PlatformValidationResponseSchema = z
 
 export const ValidationResponseSchema = z
   .object({
+    fittedContent: z
+      .object({
+        media: z.array(MediaFileSchema),
+        accountOverrides: AccountOverridesMapSchema.optional(),
+        accountOptions: AccountOptionsMapSchema.optional(),
+        thread: ThreadSchema.optional(),
+      })
+      .optional()
+      .describe(
+        "Present when imageFit is requested. Use these reviewed media URLs and overrides when creating the post.",
+      ),
     platforms: z.array(PlatformSchema),
     results: z.array(PlatformValidationResponseSchema),
     summary: z.object({
@@ -471,6 +510,7 @@ export const RedirectUrlResponseSchema = z
 
 export const TelegramConnectRequestSchema = z
   .object({
+    handoffToken: z.string().optional(),
     botToken: z.string(),
     chatId: z.string(),
     channelName: z.string().optional(),
@@ -489,7 +529,7 @@ export const TelegramConnectResponseSchema = z
   })
   .meta({ id: "TelegramConnectResponse" });
 export const ForemConnectRequestSchema = z
-  .object({ instanceUrl: z.url(), apiKey: z.string() })
+  .object({ instanceUrl: z.url(), apiKey: z.string(), handoffToken: z.string().optional() })
   .meta({ id: "ForemConnectRequest" });
 export const ForemConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "ForemConnectResponse" });
 
@@ -658,6 +698,7 @@ export const DispatchScheduledPostsResponseSchema = z
     processedPosts: z.number().int().nonnegative(),
     publishedPosts: z.number().int().nonnegative(),
     failedPosts: z.number().int().nonnegative(),
+    blockedPosts: z.number().int().nonnegative(),
     skippedPosts: z.number().int().nonnegative(),
     staleRecoveredPosts: z.number().int().nonnegative(),
     credentialRefresh: z.object({
@@ -669,6 +710,7 @@ export const DispatchScheduledPostsResponseSchema = z
     processedReposts: z.number().int().nonnegative(),
     completedReposts: z.number().int().nonnegative(),
     failedReposts: z.number().int().nonnegative(),
+    blockedReposts: z.number().int().nonnegative(),
     skippedReposts: z.number().int().nonnegative(),
     staleRecoveredReposts: z.number().int().nonnegative(),
     platformSummary: z.array(
@@ -687,7 +729,7 @@ export const DispatchScheduledPostsResponseSchema = z
       z.object({
         postId: z.string(),
         success: z.boolean(),
-        status: z.enum(["published", "failed", "scheduled"]),
+        status: z.enum(["published", "failed", "scheduled", "blocked"]),
         errorMessage: z.string().optional(),
       }),
     ),
@@ -695,7 +737,7 @@ export const DispatchScheduledPostsResponseSchema = z
       z.object({
         postId: z.string(),
         success: z.boolean(),
-        status: z.enum(["published", "failed", "scheduled"]),
+        status: z.enum(["published", "failed", "scheduled", "blocked"]),
         errorMessage: z.string().optional(),
       }),
     ),

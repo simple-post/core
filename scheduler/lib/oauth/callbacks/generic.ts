@@ -55,14 +55,6 @@ interface PinterestProfile {
   profile_image?: { url?: string } | string;
 }
 
-interface YouTubeProfile {
-  id?: string;
-  sub?: string;
-  name?: string;
-  email?: string;
-  picture?: string;
-}
-
 interface DefaultProfile {
   id?: string;
   sub?: string;
@@ -75,7 +67,6 @@ type PlatformProfile =
   | ThreadsProfile
   | LinkedInProfile
   | PinterestProfile
-  | YouTubeProfile
   | DefaultProfile;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -224,14 +215,6 @@ export async function extractProfileData(
       profilePicture = (typeof img === "object" ? img?.url : img) || null;
       break;
     }
-    case "youtube": {
-      const p = profile as YouTubeProfile;
-      platformAccountId = p.id || p.sub || "";
-      displayName = p.name || null;
-      email = p.email || null;
-      profilePicture = p.picture || null;
-      break;
-    }
     default: {
       const p = profile as DefaultProfile;
       platformAccountId = p.id || p.sub || "";
@@ -271,10 +254,15 @@ export async function handleGenericCallback(ctx: CallbackContext): Promise<NextR
     ctx.tokenData,
   );
 
+  if (ctx.inboxIdentity && ctx.inboxIdentity !== platformAccountId) {
+    return NextResponse.redirect(`${ctx.baseURL}/inbox?connection=account`);
+  }
   const expiresAt = ctx.expiresIn ? new Date(Date.now() + ctx.expiresIn * 1000) : null;
 
   await upsertConnectedAccount({
     userId: ctx.userId,
+    ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),
+    ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),
     platform: ctx.platform,
     platformAccountId,
     accessToken: ctx.accessToken,

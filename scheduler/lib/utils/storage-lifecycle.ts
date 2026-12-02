@@ -1,6 +1,7 @@
 import { deleteFromStorage, getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { serverMessage } from "@/lib/i18n/server";
 import { mediaLogger, serializeError } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
@@ -35,7 +36,9 @@ export async function assertStorageAvailable(
     where: { key: { in: keys }, state: { in: ["deleting", "deleted"] } },
   });
   if (unavailable)
-    throw new ConflictError("Some media has expired or been deleted. Upload it again before saving this post.");
+    throw new ConflictError(
+      serverMessage("Some media has expired or been deleted. Upload it again before saving this post."),
+    );
 }
 
 export async function queueStorageDeletion(
@@ -54,6 +57,8 @@ export async function queueStorageDeletion(
 
 export async function collectUnusedStorage(): Promise<void> {
   const deadline = Date.now() + 30_000;
+  // Expired scratch copies no longer retain uploads or occupy editor storage.
+  await prisma.postEditorSession.deleteMany({ where: { expiresAt: { lte: new Date() } } });
   const candidates = await prisma.storageDeletion.findMany({
     where: { state: { in: ["queued", "deleting"] }, dueAt: { lte: new Date() } },
     orderBy: { dueAt: "asc" },
@@ -67,10 +72,14 @@ export async function collectUnusedStorage(): Promise<void> {
         const current = await tx.storageDeletion.findUnique({ where: { key: candidate.key } });
         if (!current || current.state === "deleted") return false;
         const posts = await tx.post.findMany({
-          where: { userId: candidate.userId },
+          where: { OR: [{ userId: candidate.userId }, { storageOwnerId: candidate.userId }] },
           select: { media: true, thread: true, accountOptions: true, accountOverrides: true },
         });
-        if (collectStorageKeys(candidate.userId, posts).has(candidate.key)) {
+        const editors = await tx.postEditorSession.findMany({
+          where: { userId: candidate.userId, expiresAt: { gt: new Date() } },
+          select: { payload: true, proposal: true },
+        });
+        if (collectStorageKeys(candidate.userId, [posts, editors]).has(candidate.key)) {
           await tx.storageDeletion.update({
             where: { key: candidate.key },
             data: { dueAt: new Date(Date.now() + RETENTION_MS) },

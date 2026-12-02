@@ -1,40 +1,49 @@
 "use client";
 
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
-import { format } from "date-fns";
-import { AlertCircle, Info, Plus, X } from "lucide-react";
+import { Feature } from "@prisma/client";
+import { canFitImageIssue } from "@simple-post/sdk/image-fit";
+import { AlertCircle, Info } from "lucide-react";
 import { toast } from "sonner";
 
 import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
 import { HelpLink } from "@/components/help-link";
-import { PublishingHelp } from "@/components/publishing-help";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Textarea } from "@/components/ui/textarea";
-import { AccountOptionsComponent } from "@/features/platform-options/account-options";
+import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
+import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
-import { getAccountDisplayName, getPlatformById } from "@/lib/config";
+import { getAccountDisplayName } from "@/lib/config";
+import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
-import { getMainFieldCharCounterState } from "@/lib/message-length-ui";
+import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import {
   failPendingPostingResults,
+  postingOutcomeUncertain,
   mergePostingProgressResult,
   mergePostingProgressResults,
 } from "@/lib/posting/progress-client";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
+import { longestThreadLength } from "@/lib/posting/thread-length";
+import { isScheduledTimeError } from "@/lib/utils/api-response-error";
+import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ValidationResultByPlatform } from "@/lib/validation/post-validation";
-import { getLocalScheduledDateTimeError, parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
+import {
+  getDraftScheduledFor,
+  getLocalScheduledDateTimeError,
+  parseLocalScheduledDateTime,
+} from "@/lib/validations/scheduled-time";
 import type {
   AccountOptionsMap,
   AccountOverridesMap,
@@ -45,13 +54,17 @@ import type {
 } from "@/types";
 
 import { AccountSelector } from "./account-selector";
+import { ComposerColumns } from "./composer-columns";
 import { CreatePostForm } from "./create-post-form";
-import { getClipboardImageFiles, MediaUpload, type MediaUploadHandle } from "./media-upload";
+import { type ExistingPostMode, normalizeDelayHours } from "./edit-post-draft";
+import { ImageFitReview } from "./image-fit-review";
+import { PostContentEditor } from "./post-content-editor";
+import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
-
-import type { ValidationIssue } from "@simple-post/sdk";
+import { TikTokSettings } from "./tiktok-settings";
+import { ValidationIssueList } from "./validation-issue-list";
 
 interface PostFormProps {
   mode: "create" | "duplicate" | "edit" | "retry";
@@ -72,71 +85,63 @@ export function PostForm({ mode, existingPost }: PostFormProps) {
   return <EditPostForm existingPost={existingPost} mode={mode} />;
 }
 
-function normalizeDelayHours(value: number | undefined) {
-  if (!Number.isFinite(value)) return 12;
-  return Math.min(720, Math.max(1, Math.round(value ?? 12)));
-}
-
-function getFailedRetryAccountIds(post: SocialPost): string[] {
-  const originalAccountIds = new Set(post.accountIds);
-  const failedFromAccountResults = Object.values(post.accountResults ?? {})
-    .filter((result) => !result.success && originalAccountIds.has(result.accountId))
-    .map((result) => result.accountId);
-
-  if (failedFromAccountResults.length > 0) {
-    return [...new Set(failedFromAccountResults)];
-  }
-
-  const failedPlatforms = Array.isArray(post.errorDetails?.failedPlatforms)
-    ? (post.errorDetails.failedPlatforms as Array<{ accountId?: unknown; platform?: unknown }>)
-    : [];
-  const failedAccountIds = failedPlatforms
-    .map((failure) => (typeof failure.accountId === "string" ? failure.accountId : null))
-    .filter((accountId): accountId is string => accountId !== null && originalAccountIds.has(accountId));
-
-  if (failedAccountIds.length > 0) {
-    return [...new Set(failedAccountIds)];
-  }
-
-  return post.accountIds;
-}
-
-function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: "duplicate" | "edit" | "retry" }) {
+/**
+ * Edits, retries, or duplicates an existing post. Its content lives in the
+ * route layout's PostDraftProvider, so the per-account customize page shares
+ * it and navigating there and back keeps every change.
+ */
+function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: ExistingPostMode }) {
+  const { copy } = useUiCopy();
   const isRetry = mode === "retry";
   const isDuplicate = mode === "duplicate";
   const isCreating = isDuplicate;
   const router = useRouter();
-  const [message, setMessage] = useState(existingPost.message || "");
-  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>(
-    isRetry ? getFailedRetryAccountIds(existingPost) : existingPost.accountIds || [],
-  );
-  const [postingMode, setPostingMode] = useState<PostingMode>(
-    isCreating || isRetry ? "now" : existingPost.status === "draft" ? "draft" : "schedule",
-  );
-  const [scheduledDate, setScheduledDate] = useState(
-    !isCreating && existingPost.scheduledFor ? format(existingPost.scheduledFor, "yyyy-MM-dd") : "",
-  );
-  const [scheduledTime, setScheduledTime] = useState(
-    !isCreating && existingPost.scheduledFor ? format(existingPost.scheduledFor, "HH:mm") : "",
-  );
-  const [media, setMedia] = useState<MediaFile[]>(existingPost.media || []);
-  const [thread, setThread] = useState<ThreadSegment[]>(existingPost.thread || []);
-  const [accountOptions, setAccountOptions] = useState<AccountOptionsMap>(existingPost.accountOptions || {});
-  const [accountOverrides] = useState<AccountOverridesMap>(existingPost.accountOverrides || {});
-  const [quotePostId, setQuotePostId] = useState<string | null>(existingPost.quotePostId ?? null);
+  const {
+    message,
+    media,
+    selectedAccountIds,
+    postingMode,
+    scheduledDate,
+    scheduledTime,
+    accountOptions,
+    accountOverrides,
+    thread,
+    quotePostId,
+    setMessage,
+    setMedia,
+    setSelectedAccountIds,
+    setPostingMode,
+    setScheduledDate,
+    setScheduledTime,
+    setAccountOptions,
+    setAccountOverrideMedia,
+    setAccountOverrideThread,
+    setThread,
+    setQuotePostId,
+    addThreadSegment,
+    removeThreadSegment,
+    updateThreadSegmentMessage,
+    updateThreadSegmentMedia,
+    saveRecoveryDraft,
+    clearRecoveryDraft,
+    resetDraft,
+  } = usePostDraft();
   const [showPostLinksModal, setShowPostLinksModal] = useState(false);
+  const [outcomeUncertain, setOutcomeUncertain] = useState(false);
+  const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
+  const [postingRequestError, setPostingRequestError] = useState<string>();
   const [postingSucceeded, setPostingSucceeded] = useState(false);
   const [serverValidation, setServerValidation] = useState<ValidationResponse | null>(null);
+  const [showImageFit, setShowImageFit] = useState(false);
   const [validationLoading, setValidationLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [accountOptionsBlocked, setAccountOptionsBlocked] = useState(false);
   const [tiktokConsent, setTikTokConsent] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
-  const mediaUploadRef = useRef<MediaUploadHandle | null>(null);
-  const threadMediaUploadRefs = useRef<Array<MediaUploadHandle | null>>([]);
 
   const submitPostMutation = useSubmitPost();
+  const { hasFeature } = useFeatures();
+  const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
@@ -144,13 +149,30 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     () => accounts.filter((account) => selectedAccountIds.includes(account.id)),
     [accounts, selectedAccountIds],
   );
-  const selectedAccountIdSet = useMemo(() => new Set(selectedAccountIds), [selectedAccountIds]);
   const enabledOverrides = useMemo<AccountOverridesMap>(
     () =>
-      Object.fromEntries(
-        Object.entries(accountOverrides).filter(([accountId]) => selectedAccountIdSet.has(accountId)),
-      ) as AccountOverridesMap,
-    [accountOverrides, selectedAccountIdSet],
+      selectedAccountIds.reduce((acc, accountId) => {
+        const override = accountOverrides[accountId];
+        if (override?.enabled) {
+          acc[accountId] = {
+            message: override.message,
+            media: override.media,
+            ...(override.thread ? { thread: override.thread } : {}),
+          };
+        }
+        return acc;
+      }, {} as AccountOverridesMap),
+    [accountOverrides, selectedAccountIds],
+  );
+  const shouldPreflightImages = useMemo(
+    () =>
+      hasImageContent({
+        media,
+        accountOptions,
+        accountOverrides: enabledOverrides,
+        thread,
+      }),
+    [accountOptions, enabledOverrides, media, thread],
   );
   const selectedTikTokAccounts = useMemo(
     () => selectedAccounts.filter((account) => account.platform.toLowerCase() === "tiktok"),
@@ -158,10 +180,6 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
-  const hasTikTokBrandedContent = selectedTikTokAccounts.some((account) => {
-    const accountOption = accountOptions[account.id] as Record<string, unknown> | undefined;
-    return accountOption?.discloseBrandedContent === true;
-  });
 
   useEffect(() => {
     if (!tiktokConsentRequired) {
@@ -196,7 +214,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const validation = serverValidation ?? localValidation;
 
   const runBackendValidation = useCallback(
-    async (signal?: AbortSignal): Promise<ValidationResponse | null> => {
+    async (signal?: AbortSignal, mediaPreflight = false): Promise<ValidationResponse | null> => {
       if (selectedAccountIds.length === 0) {
         setServerValidation(null);
         setValidationError(null);
@@ -205,7 +223,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       setValidationLoading(true);
       try {
-        const response = await fetch("/api/v1/validation", {
+        const response = await fetch(`/api/v1/validation${mediaPreflight ? "?mediaPreflight=1" : ""}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -221,7 +239,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || "Validation failed");
+          throw new Error(data.error || copy("Validation failed"));
         }
 
         const data = (await response.json()) as ValidationResponse;
@@ -232,50 +250,51 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         if (signal?.aborted) {
           return null;
         }
-        setValidationError(error instanceof Error ? error.message : "Validation failed");
+        setValidationError(error instanceof Error ? error.message : copy("Validation failed"));
         setServerValidation(null);
         return null;
       } finally {
         setValidationLoading(false);
       }
     },
-    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread],
+    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread, copy],
   );
 
-  const maxTextLength = useMemo(() => {
-    if (!validation) return undefined;
+  useEffect(() => {
+    if (
+      (postingMode === "draft" && !imageFittingEnabled) ||
+      !shouldPreflightImages ||
+      selectedAccountIds.length === 0 ||
+      selectedAccounts.length !== selectedAccountIds.length
+    ) {
+      setValidationLoading(false);
+      return;
+    }
 
-    const hasMedia = media.length > 0;
-    const hasVideo = media.some((item) => item.type === "video");
-    const hasImage = media.some((item) => item.type === "image");
+    const controller = new AbortController();
+    setValidationLoading(true);
+    const timeout = window.setTimeout(() => void runBackendValidation(controller.signal, true), 500);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [
+    imageFittingEnabled,
+    postingMode,
+    runBackendValidation,
+    selectedAccountIds.length,
+    selectedAccounts.length,
+    shouldPreflightImages,
+  ]);
 
-    const limits = validation.results
-      .map((result) => {
-        const textRules = result.rules.text;
-        if (!textRules) return undefined;
-
-        if (hasMedia) {
-          if (textRules.maxCaptionLengthByMediaType) {
-            const candidates: number[] = [];
-            if (hasVideo && textRules.maxCaptionLengthByMediaType.video) {
-              candidates.push(textRules.maxCaptionLengthByMediaType.video);
-            }
-            if (hasImage && textRules.maxCaptionLengthByMediaType.image) {
-              candidates.push(textRules.maxCaptionLengthByMediaType.image);
-            }
-            if (candidates.length > 0) {
-              return Math.min(...candidates);
-            }
-          }
-          return textRules.maxCaptionLength ?? textRules.maxLength;
-        }
-
-        return textRules.maxLength ?? textRules.maxCaptionLength;
-      })
-      .filter((limit): limit is number => typeof limit === "number");
-
-    return limits.length > 0 ? Math.min(...limits) : undefined;
-  }, [validation, media]);
+  const maxTextLength = useMemo(
+    () =>
+      getMaxTextLength(
+        (validation?.results ?? []).filter((result) => result.usesCommonContent),
+        media,
+      ),
+    [validation, media],
+  );
 
   const charCounter = useMemo(
     () =>
@@ -283,32 +302,25 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         message,
         maxTextLength,
         validationResults: validation?.results ?? [],
-        requireXCommonContent: false,
+        requireXCommonContent: true,
       }),
     [maxTextLength, message, validation?.results],
   );
 
-  const formattedIssue = (issue: ValidationIssue) => {
-    const platform = getPlatformById(issue.platform)?.name || issue.platform.toUpperCase();
-    return `${platform}: ${issue.message}`;
-  };
-
-  const handleMessagePaste = useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const imageFiles = getClipboardImageFiles(event.clipboardData);
-    if (imageFiles.length > 0) {
-      void mediaUploadRef.current?.processFiles(imageFiles);
-    }
-  }, []);
-
-  const handleThreadSegmentPaste = useCallback((index: number, event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const imageFiles = getClipboardImageFiles(event.clipboardData);
-    if (imageFiles.length > 0) {
-      void threadMediaUploadRefs.current[index]?.processFiles(imageFiles);
-    }
-  }, []);
+  const canOfferImageFitting =
+    imageFittingEnabled &&
+    [...(validation?.summary.errors ?? []), ...(validation?.summary.warnings ?? [])].some((issue) =>
+      canFitImageIssue(issue),
+    );
+  const draftImageFittingRequired =
+    postingMode === "draft" &&
+    imageFittingEnabled &&
+    (validation?.summary.errors ?? []).some((issue) => canFitImageIssue(issue));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmittedPostId(undefined);
+    setOutcomeUncertain(false);
 
     // Validate based on posting mode
     if (selectedAccountIds.length === 0) {
@@ -322,13 +334,14 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     if (postingMode === "schedule") {
       const nextScheduleError = getLocalScheduledDateTimeError(scheduledDate, scheduledTime);
       if (nextScheduleError) {
-        setScheduleError(nextScheduleError);
-        toast.error(nextScheduleError);
+        setScheduleError(scheduledTimeMessage(nextScheduleError, copy));
+        toast.error(scheduledTimeMessage(nextScheduleError, copy));
         return;
       }
     }
 
     if (postingMode === "now") {
+      setPostingRequestError(undefined);
       setPostingResults(
         selectedAccounts.map((account) => ({
           accountId: account.id,
@@ -341,9 +354,14 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     }
 
     try {
-      if (postingMode !== "draft") {
-        const latestValidation = await runBackendValidation();
-        if (!latestValidation?.summary.isValid) {
+      if (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) {
+        const latestValidation = await runBackendValidation(undefined, postingMode === "draft");
+        const blockedByValidation =
+          !latestValidation ||
+          (postingMode === "draft"
+            ? latestValidation.summary.errors.some((issue) => canFitImageIssue(issue))
+            : !latestValidation.summary.isValid);
+        if (blockedByValidation) {
           if (postingMode === "now") {
             setShowPostLinksModal(false);
             setPostingResults([]);
@@ -378,7 +396,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       if (postingMode === "schedule") {
         const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);
         if (!scheduledFor) {
-          setScheduleError("Choose a valid date and time before scheduling this post.");
+          setScheduleError(copy("Choose a valid date and time before scheduling this post."));
           return;
         }
         body.scheduledFor = scheduledFor.toISOString();
@@ -428,7 +446,16 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       });
 
       // If posting now and we have posting results, show the modal
-      if (postingMode === "now" && data.postingResults && Array.isArray(data.postingResults)) {
+      setSubmittedPostId(data.post?.id);
+      if (data.post?.id) {
+        clearRecoveryDraft();
+        if (isDuplicate) resetDraft();
+      }
+
+      if (postingMode === "now" && data.post?.status === "scheduled") {
+        toast.info(copy("Your post is saved. Another attempt is scheduled automatically."));
+        router.push("/?tab=scheduled");
+      } else if (postingMode === "now" && data.postingResults && Array.isArray(data.postingResults)) {
         const completedResults = data.postingResults;
         setPostingResults((current) => mergePostingProgressResults(current, completedResults));
 
@@ -443,20 +470,34 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         router.push(postingMode === "draft" ? "/?tab=drafts" : "/?tab=scheduled");
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : `Failed to ${isRetry ? "retry" : mode} post.`;
-      if (postingMode === "schedule" && errorMessage.toLowerCase().includes("scheduled")) {
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : isRetry
+            ? copy("Failed to retry post.")
+            : mode === "edit"
+              ? copy("Failed to edit post.")
+              : copy("Failed to duplicate post.");
+      if (postingMode === "schedule" && isScheduledTimeError(error)) {
         setScheduleError(errorMessage);
       }
+      const requestRejected = postingMode === "now" && !postingOutcomeUncertain(error);
       if (postingMode === "now") {
+        setOutcomeUncertain(!requestRejected);
         setPostingSucceeded(false);
-        setPostingResults((current) => failPendingPostingResults(current, errorMessage));
+        if (requestRejected) {
+          setPostingRequestError(errorMessage);
+          setPostingResults((current) => current.filter((result) => result.success !== undefined));
+        } else {
+          setPostingResults((current) => failPendingPostingResults(current, errorMessage, true));
+        }
       }
       logClientError(error, `Failed to ${isRetry ? "retry" : mode} post`, {
         postId: existingPost.id,
         postingMode,
         accountCount: selectedAccountIds.length,
       });
-      toast.error(errorMessage);
+      if (!requestRejected) toast.error(errorMessage);
     }
   };
 
@@ -465,25 +506,29 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   // an already scheduled post was charged when it was created.
   const trialAllowance = useTrialPostAllowance({
     platforms: selectedAccounts.map((account) => account.platform),
-    threadSegments: thread.length + 1,
+    threadSegments: longestThreadLength(selectedAccountIds, thread, enabledOverrides),
     isDraft: postingMode === "draft" || (!isCreating && existingPost.status !== "draft"),
   });
+
+  const scheduledForPreview = useMemo(
+    () => getDraftScheduledFor(postingMode, scheduledDate, scheduledTime),
+    [postingMode, scheduledDate, scheduledTime],
+  );
 
   const isFormValid =
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
     selectedAccounts.length === selectedAccountIds.length &&
-    (postingMode === "draft" || (validation?.summary.isValid ?? false)) &&
+    (postingMode === "draft" ? !draftImageFittingRequired : (validation?.summary.isValid ?? false)) &&
+    (postingMode !== "draft" || !imageFittingEnabled || !shouldPreflightImages || !validationLoading) &&
     (postingMode === "draft" || !validationLoading) &&
-    (postingMode === "draft" || !accountOptionsBlocked) &&
     (!tiktokConsentRequired || tiktokConsent) &&
     !trialAllowance.blocked &&
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <ComposerColumns>
       <form onSubmit={handleSubmit} className="space-y-6">
-        <PublishingHelp platforms={selectedAccounts.map((account) => account.platform)} />
         {quotePostId ? (
           <QuotePostCard
             sourcePost={quotePost}
@@ -497,116 +542,58 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         <AccountSelector
           selectedAccountIds={selectedAccountIds}
           onSelectionChange={setSelectedAccountIds}
-          title="Post to"
+          title={copy("Post to")}
           showAdvancedButton
-          getAdvancedHref={(accountId) => `/schedule/advanced/${accountId}`}
+          getAdvancedHref={(accountId) =>
+            `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}/advanced/${accountId}`
+          }
           layout="row"
         />
 
-        <AccountOptionsComponent
-          selectedAccountIds={selectedAccountIds}
-          options={accountOptions}
-          onOptionsChange={setAccountOptions}
-          media={media}
-          onBlockingChange={setAccountOptionsBlocked}
-        />
-
         <div className="space-y-4">
-          <div>
-            <Label htmlFor="message" className="text-sm font-medium">
-              Message
-            </Label>
-            <Textarea
-              id="message"
-              placeholder="What's on your mind?"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              onPaste={handleMessagePaste}
-              className="min-h-32 resize-none mt-2"
-              maxLength={maxTextLength}
-            />
-            <div className="mt-1">
-              <MediaUpload ref={mediaUploadRef} media={media} onMediaChange={setMedia} compact />
-            </div>
-            <div className="mt-2 flex flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-xs">
-              {maxTextLength ? (
-                <>
-                  <span className={charCounter.countClassName}>
-                    {charCounter.numerator.toLocaleString()}/{charCounter.denominator.toLocaleString()}
-                  </span>
-                  {charCounter.showLongPostOnXHint ? <span className="text-muted-foreground">Long X post</span> : null}
-                </>
-              ) : (
-                <span className="text-muted-foreground">{message.length.toLocaleString()}</span>
-              )}
-            </div>
-          </div>
-
-          {/* Thread segments */}
-          {thread.length > 0 && (
-            <div className="space-y-0">
-              {thread.map((segment, index) => (
-                <div key={index} className="flex gap-3">
-                  <div className="flex flex-col items-center pt-1">
-                    <div className="w-px bg-border flex-1" />
-                  </div>
-                  <div className="flex-1 space-y-2 pb-4 pt-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono uppercase tracking-[0.08em] text-muted-foreground">
-                        Post {index + 2}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => setThread((prev) => prev.filter((_, i) => i !== index))}>
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    <Textarea
-                      placeholder="Continue your thread…"
-                      value={segment.message}
-                      onChange={(e) => {
-                        const msg = e.target.value;
-                        setThread((prev) => prev.map((s, i) => (i === index ? { ...s, message: msg } : s)));
-                      }}
-                      onPaste={(event) => handleThreadSegmentPaste(index, event)}
-                      className="min-h-20 resize-none text-sm"
-                    />
-                    <MediaUpload
-                      ref={(node) => {
-                        threadMediaUploadRefs.current[index] = node;
-                      }}
-                      media={segment.media ?? []}
-                      onMediaChange={(m) =>
-                        setThread((prev) => prev.map((s, i) => (i === index ? { ...s, media: m } : s)))
-                      }
-                      compact
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-2 text-muted-foreground"
-            disabled={trialAllowance.threadAtLimit}
-            onClick={() => setThread((prev) => [...prev, { message: "" }])}>
-            <Plus className="h-3.5 w-3.5" />
-            {trialAllowance.threadAtLimit ? `Thread limit (${trialAllowance.maxThreadSegments})` : "Add to thread"}
-          </Button>
+          <PostContentEditor
+            id="message"
+            message={message}
+            onMessageChange={setMessage}
+            media={media}
+            onMediaChange={setMedia}
+            maxTextLength={maxTextLength}
+            charCounter={charCounter}
+            thread={{
+              segments: thread,
+              onAdd: addThreadSegment,
+              onRemove: removeThreadSegment,
+              onMessageChange: updateThreadSegmentMessage,
+              onMediaChange: updateThreadSegmentMedia,
+              maxThreadSegments: trialAllowance.maxThreadSegments,
+            }}
+          />
 
           {/* Validation Feedback */}
           {/* Validation loading is shown in the submit button to avoid layout shift */}
+          {imageFittingEnabled && showImageFit && (
+            <ImageFitReview
+              content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
+              accountIds={selectedAccountIds}
+              message={message}
+              onClose={() => setShowImageFit(false)}
+              onApply={(fitted) => {
+                setMedia(fitted.media);
+                if (fitted.accountOptions) setAccountOptions(fitted.accountOptions);
+                for (const [id, override] of Object.entries(fitted.accountOverrides ?? {})) {
+                  if (override.media) setAccountOverrideMedia(id, override.media);
+                  if (override.thread) setAccountOverrideThread(id, override.thread);
+                }
+                if (fitted.thread) setThread(fitted.thread);
+                setShowImageFit(false);
+                setServerValidation(null);
+              }}
+            />
+          )}
           {validationError && (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertTitle>Validation failed</AlertTitle>
+              <AlertTitle>{copy("Validation failed")}</AlertTitle>
               <AlertDescription>
                 <p>{validationError}</p>
               </AlertDescription>
@@ -615,48 +602,63 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           {validation?.summary.errors.length ? (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertTitle>Errors</AlertTitle>
+              <AlertTitle>{copy("Before you can post")}</AlertTitle>
               <AlertDescription>
-                {validation.summary.errors.map((issue, index) => (
-                  <p key={`${issue.code}-${index}`}>{formattedIssue(issue)}</p>
-                ))}
+                {canOfferImageFitting && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
+                    {copy("Fit images…")}{" "}
+                  </Button>
+                )}
+                <ValidationIssueList issues={validation.summary.errors} accounts={validation.accounts} />
               </AlertDescription>
             </Alert>
           ) : null}
           {validation?.summary.warnings.length ? (
             <Alert>
               <Info />
-              <AlertTitle>Warnings</AlertTitle>
+              <AlertTitle>{copy("Tips")}</AlertTitle>
               <AlertDescription>
-                {validation.summary.warnings.map((issue, index) => (
-                  <p key={`${issue.code}-${index}`}>{formattedIssue(issue)}</p>
-                ))}
+                {canOfferImageFitting && validation.summary.errors.length === 0 && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
+                    {copy("Fit images…")}{" "}
+                  </Button>
+                )}
+                <ValidationIssueList issues={validation.summary.warnings} accounts={validation.accounts} />
               </AlertDescription>
             </Alert>
           ) : null}
         </div>
 
+        <VideoPlacement
+          accounts={selectedAccounts}
+          media={media}
+          overrides={enabledOverrides}
+          options={accountOptions}
+          onChange={setAccountOptions}
+          disabled={isRetry}
+        />
+
         <div className="space-y-4">
           <div>
-            <Label className="text-sm font-medium">When to Post</Label>
+            <Label className="text-sm font-medium">{copy("When to Post")}</Label>
           </div>
           <RadioGroup value={postingMode} onValueChange={(value) => setPostingMode(value as PostingMode)}>
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="now" id="post-now" />
               <Label htmlFor="post-now" className="font-normal cursor-pointer">
-                Post Now
+                {copy("Post Now")}{" "}
               </Label>
             </div>
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="schedule" id="post-schedule" />
               <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
-                Schedule for Later
+                {copy("Schedule for Later")}{" "}
               </Label>
             </div>
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="draft" id="post-draft" />
               <Label htmlFor="post-draft" className="font-normal cursor-pointer">
-                Save as Draft
+                {copy("Save as Draft")}{" "}
               </Label>
             </div>
           </RadioGroup>
@@ -664,7 +666,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
         {postingMode === "schedule" && (
           <div className="space-y-2">
-            <HelpLink path="/scheduling#timezones">Scheduling and timezone help</HelpLink>
+            <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
             <SchedulePicker
               scheduledDate={scheduledDate}
               scheduledTime={scheduledTime}
@@ -680,56 +682,19 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           </div>
         )}
 
-        {tiktokConsentRequired && (
-          <div className="rounded-lg border border-border bg-card p-3 text-sm space-y-2">
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="tiktok-consent-edit"
-                checked={tiktokConsent}
-                onCheckedChange={(checked) => setTikTokConsent(checked === true)}
-                className="mt-0.5"
-              />
-              <Label htmlFor="tiktok-consent-edit" className="text-sm font-normal leading-relaxed cursor-pointer">
-                {hasTikTokBrandedContent ? (
-                  <>
-                    By posting, you agree to TikTok&apos;s{" "}
-                    <a
-                      href="https://www.tiktok.com/legal/page/global/bc-policy/en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2">
-                      Branded Content Policy
-                    </a>{" "}
-                    and{" "}
-                    <a
-                      href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2">
-                      Music Usage Confirmation
-                    </a>
-                    .
-                  </>
-                ) : (
-                  <>
-                    By posting, you agree to TikTok&apos;s{" "}
-                    <a
-                      href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2">
-                      Music Usage Confirmation
-                    </a>
-                    .
-                  </>
-                )}
-              </Label>
-            </div>
-            <p className="pl-6 text-xs text-muted-foreground">
-              TikTok may take a few minutes to process your content before it is visible on your profile.
-            </p>
-          </div>
-        )}
+        {hasSelectedTikTok ? (
+          <TikTokSettings
+            accounts={selectedTikTokAccounts}
+            accountOptions={accountOptions}
+            onAccountOptionsChange={setAccountOptions}
+            consent={
+              tiktokConsentRequired
+                ? { id: "tiktok-consent-edit", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
+                : undefined
+            }
+            shouldApplyInteractionDefaults={(accountId) => isDuplicate || !existingPost.accountIds.includes(accountId)}
+          />
+        ) : null}
 
         <TrialLimitNotice allowance={trialAllowance} />
 
@@ -742,30 +707,30 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               router.push(`/posts/${existingPost.id}`);
             }}
             className="flex-1">
-            Cancel
+            {copy("Cancel")}{" "}
           </Button>
           <Button type="submit" disabled={!isFormValid || submitPostMutation.isPending} className="flex-1">
             {submitPostMutation.isPending
               ? postingMode === "now"
-                ? "Posting..."
+                ? copy("Posting...")
                 : postingMode === "draft"
-                  ? "Saving..."
+                  ? copy("Saving...")
                   : isRetry
-                    ? "Scheduling..."
+                    ? copy("Scheduling...")
                     : mode === "edit"
-                      ? "Updating..."
-                      : "Scheduling..."
+                      ? copy("Updating...")
+                      : copy("Scheduling...")
               : postingMode === "draft"
-                ? "Save Draft"
+                ? copy("Save Draft")
                 : validationLoading
-                  ? "Validating..."
+                  ? copy("Validating...")
                   : postingMode === "now"
-                    ? "Post Now"
+                    ? copy("Post Now")
                     : isRetry
-                      ? "Schedule Post"
+                      ? copy("Schedule Post")
                       : mode === "edit"
-                        ? "Update Post"
-                        : "Schedule Post"}
+                        ? copy("Update Post")
+                        : copy("Schedule Post")}
           </Button>
         </div>
       </form>
@@ -778,22 +743,28 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountOptions={accountOptions}
           accountOverrides={accountOverrides}
           thread={thread}
+          previewDate={scheduledForPreview}
         />
       </div>
 
       <PostLinksModal
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
+        requestError={postingRequestError}
+        outcomeUncertain={outcomeUncertain}
         onOpenChange={(open) => {
           setShowPostLinksModal(open);
           // Navigate when modal is closed
           if (!open && postingSucceeded) {
             router.push("/?tab=past");
-          }
-          // If posting failed, stay on the page to let user retry
+          } else if (!open && isDuplicate && submittedPostId) router.push(`/posts/${submittedPostId}`);
+          // Existing post edits keep their current content for a deliberate retry.
         }}
+        postId={submittedPostId ?? (isDuplicate ? undefined : existingPost.id)}
+        onEditFailed={isDuplicate && submittedPostId ? undefined : setSelectedAccountIds}
+        onRecover={(returnTo, accountIds) => (submittedPostId ? true : saveRecoveryDraft(returnTo, accountIds))}
         results={postingResults}
       />
-    </div>
+    </ComposerColumns>
   );
 }

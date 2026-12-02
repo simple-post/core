@@ -4,11 +4,17 @@ import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { assertActiveSubscription, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { serverMessage } from "@/lib/i18n/server";
 import { createLogger, serializeError } from "@/lib/logger";
+import { dispatchBillingNotifications } from "@/lib/notifications/billing-notifications";
+import { dispatchDisconnectNotifications } from "@/lib/notifications/disconnect-notifications";
 import { refreshExpiringConnectedAccounts } from "@/lib/oauth/credential-health";
 import { recordSchedulerQueueLag, withScheduledDispatch } from "@/lib/observability/telemetry";
 import { postToAccounts, getPostingSummary, repostToAccounts } from "@/lib/posting";
 import { getSucceededAccountIds, mergeAccountResults } from "@/lib/posting/account-results";
+import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
+import { pausedTikTokResults } from "@/lib/posting/tiktok-pause";
 import { prisma } from "@/lib/prisma";
 import { buildQuoteTargets, hasSuccessfulQuoteSourceResult } from "@/lib/quote/targets";
 import { summarizeRepostOutcome } from "@/lib/repost/results";
@@ -25,6 +31,8 @@ import type { ThreadSegment } from "@simple-post/sdk";
 const log = createLogger("scheduled-dispatcher");
 
 const MAX_POSTS_PER_RUN = 100;
+
+const ACCOUNTS_NO_LONGER_EXIST = "One or more accounts for this scheduled post no longer exist.";
 
 // A post stuck in "pending" longer than this is considered abandoned (the
 // process that claimed it crashed or was killed mid-publish) and is failed
@@ -69,12 +77,13 @@ interface DispatchPlatformSummary {
 interface DispatchPostResult {
   postId: string;
   success: boolean;
-  status: "published" | "failed" | "scheduled";
+  status: "published" | "failed" | "scheduled" | "blocked";
   errorMessage?: string;
 }
 
 interface DuePost {
   id: string;
+  tiktokRetryApproved?: boolean;
   updatedAt: Date;
   userId: string;
   message: string;
@@ -82,11 +91,16 @@ interface DuePost {
   accountOverrides: unknown;
   thread: ThreadSegment[] | null;
   accountResults: unknown;
+  errorDetails?: unknown;
+  threadResults?: unknown;
   repostEnabled: boolean;
   repostDelayHours: number;
   quotePostId: string | null;
   scheduledFor: Date;
   quotePost: { status: string } | null;
+  // Team deliveries are linked to their workspace only through the approved
+  // review; Personal posts have no review and validate in the Personal scope.
+  workspaceReview?: { post: { workspaceId: string } } | null;
   user?: { email: string; name: string };
   media: MediaFile[];
   accounts: Array<{
@@ -149,11 +163,13 @@ export interface DispatchDuePostsResult {
   processedPosts: number;
   publishedPosts: number;
   failedPosts: number;
+  blockedPosts: number;
   skippedPosts: number;
   staleRecoveredPosts: number;
   processedReposts: number;
   completedReposts: number;
   failedReposts: number;
+  blockedReposts: number;
   skippedReposts: number;
   staleRecoveredReposts: number;
   credentialRefresh: {
@@ -336,6 +352,19 @@ async function claimReposts(posts: DueRepostPost[]): Promise<DueRepostPost[]> {
   return claimed;
 }
 
+/**
+ * Disconnecting an account removes its link from scheduled posts. Team releases
+ * persist every selected destination as an accountOverrides key (one key for
+ * legacy split deliveries, all keys for aggregated ones), so compare against
+ * those IDs. A destination that already published no longer needs its link.
+ */
+function hasMissingTeamDestination(post: DuePost, succeededAccountIds: Set<string>): boolean {
+  const overrides = post.accountOverrides;
+  if (!post.workspaceReview || !overrides || typeof overrides !== "object" || Array.isArray(overrides)) return false;
+  const linkedIds = new Set(post.accounts.map((account) => account.id));
+  return Object.keys(overrides).some((id) => !linkedIds.has(id) && !succeededAccountIds.has(id));
+}
+
 function getRateLimit(platform: string): PlatformRateLimit {
   return PLATFORM_RATE_LIMITS[platform.toLowerCase()] ?? DEFAULT_RATE_LIMIT;
 }
@@ -351,10 +380,40 @@ async function getSentCountForPlatform(platform: string, intervalMinutes: number
 async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> {
   const previousResults = (post.accountResults as AccountResultsMap | null) ?? undefined;
   const succeededAccountIds = getSucceededAccountIds(previousResults);
+  const missingAccount = hasMissingTeamDestination(post, succeededAccountIds);
 
   // A retried post (rescheduled after a partial failure) only publishes to
   // the accounts that have no recorded success — never double-post.
-  const accountIds = post.accounts.map((account) => account.id).filter((id) => !succeededAccountIds.has(id));
+  const pendingAccountIds = post.accounts.map((account) => account.id).filter((id) => !succeededAccountIds.has(id));
+  const pausedResults = await pausedTikTokResults(
+    post.accounts.filter((a) => a.platform === "tiktok" && pendingAccountIds.includes(a.id)).map((a) => a.id),
+    post.tiktokRetryApproved,
+  );
+  const pausedIds = new Set(pausedResults.map((result) => result.accountId));
+  const accountIds = pendingAccountIds.filter((id) => !pausedIds.has(id));
+
+  if (accountIds.length === 0 && pausedResults.length > 0 && !missingAccount) {
+    const minuteOnly = pausedResults.every((result) => result.error === "LOCAL_RATE_LIMIT");
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        status: "scheduled",
+        tiktokPaused: !minuteOnly,
+        ...(minuteOnly ? { scheduledFor: new Date(Date.now() + 60_000) } : {}),
+        errorMessage: pausedResults[0].message,
+        errorDetails: sanitizeForJson({
+          ...(post.errorDetails as Record<string, unknown> | null),
+          failedPlatforms: pausedResults,
+        }) as Prisma.InputJsonValue,
+      },
+    });
+    return {
+      postId: post.id,
+      success: false,
+      status: minuteOnly ? "scheduled" : "blocked",
+      errorMessage: pausedResults[0].message,
+    };
+  }
 
   if (succeededAccountIds.size > 0) {
     log.info(
@@ -363,7 +422,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     );
   }
 
-  if (accountIds.length === 0) {
+  if (accountIds.length === 0 && !missingAccount) {
     const publishedAt = new Date();
     const repostState = buildPublishedRepostState({
       enabled: post.repostEnabled,
@@ -396,7 +455,12 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     return { postId: post.id, success: true, status: "published" };
   }
 
+  let preflightValidationFailed = false;
   try {
+    // Fail before any platform attempt rather than publishing a partial delivery.
+    if (missingAccount) throw new Error(ACCOUNTS_NO_LONGER_EXIST);
+    if (post.tiktokRetryApproved)
+      await prisma.post.update({ where: { id: post.id }, data: { tiktokRetryApproved: false } });
     await assertActiveSubscription(post.userId, {
       action: "publish_scheduled_post",
       postId: post.id,
@@ -408,6 +472,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     // posts scheduled before trusted size measurement was introduced.
     const validation = await validatePostForAccounts({
       userId: post.userId,
+      workspaceId: post.workspaceReview?.post.workspaceId,
       message: post.message,
       media: post.media,
       accountIds,
@@ -416,12 +481,15 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       thread: post.thread ?? undefined,
     });
     if (validation.accounts.length !== accountIds.length) {
-      throw new Error("One or more accounts for this scheduled post no longer exist.");
+      throw new Error(ACCOUNTS_NO_LONGER_EXIST);
     }
     if (!validation.summary.isValid) {
+      preflightValidationFailed = true;
       throw new ValidationError(
         validation,
-        `Scheduled post failed validation: ${validation.summary.errors.map((issue) => issue.message).join("; ")}`,
+        serverMessage("Scheduled post failed validation: {{value1}}", {
+          value1: String(validation.summary.errors.map((issue) => issue.message).join("; ")),
+        }),
       );
     }
 
@@ -467,17 +535,39 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         ...(post.user?.email ? { userEmail: post.user.email } : {}),
         ...(post.user?.name ? { userName: post.user.name } : {}),
       },
+      post.tiktokRetryApproved,
+      previousResults,
     );
 
+    // postToAccounts skips accounts that vanished after preflight. For a team
+    // delivery, record them as unsent so the delivery cannot look complete.
+    if (post.workspaceReview) {
+      const returnedIds = new Set(postingResults.map((result) => result.accountId));
+      for (const account of post.accounts) {
+        if (!accountIds.includes(account.id) || returnedIds.has(account.id)) continue;
+        postingResults.push({
+          accountId: account.id,
+          platform: account.platform,
+          success: false,
+          error: "ACCOUNT_NOT_FOUND",
+          message: ACCOUNTS_NO_LONGER_EXIST,
+        });
+      }
+    }
+
+    postingResults.push(...pausedResults);
     const summary = getPostingSummary(postingResults);
     const accountResults = mergeAccountResults(previousResults, postingResults);
     const sanitizedAccountResults = sanitizeForJson(accountResults) as Prisma.InputJsonValue;
 
     // Build accountId → ThreadSegmentResult[] map for accounts that posted as a thread.
-    const threadResultsByAccount = postingResults.reduce<Record<string, unknown>>((acc, result) => {
-      if (result.threadResults) acc[result.accountId] = result.threadResults;
-      return acc;
-    }, {});
+    const threadResultsByAccount = postingResults.reduce<Record<string, unknown>>(
+      (acc, result) => {
+        if (result.threadResults) acc[result.accountId] = result.threadResults;
+        return acc;
+      },
+      { ...(post.threadResults as Record<string, unknown> | null) },
+    );
     const hasThreadResults = Object.keys(threadResultsByAccount).length > 0;
 
     if (summary.overallSuccess) {
@@ -523,12 +613,50 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     }
 
     const failedResults = postingResults.filter((result) => !result.success);
+    if (
+      failedResults.length > 0 &&
+      failedResults.every((result) => ["LOCAL_RATE_LIMIT", "TIKTOK_ACCOUNT_PAUSED"].includes(result.error ?? "")) &&
+      failedResults.some((result) => result.error === "TIKTOK_ACCOUNT_PAUSED")
+    ) {
+      await prisma.post.update({
+        where: { id: post.id },
+        data: {
+          status: "scheduled",
+          tiktokPaused: true,
+          accountResults: sanitizedAccountResults,
+          threadResults: sanitizeForJson(threadResultsByAccount) as Prisma.InputJsonValue,
+          errorMessage: "TikTok uploads are paused. Schedule another attempt later.",
+          errorDetails: sanitizeForJson({
+            ...(post.errorDetails as Record<string, unknown> | null),
+            failedPlatforms: failedResults,
+          }) as Prisma.InputJsonValue,
+        },
+      });
+      return { postId: post.id, success: false, status: "blocked" };
+    }
+    if (
+      await deferPostRetry(
+        post.id,
+        postingResults,
+        accountResults,
+        threadResultsByAccount,
+        post.tiktokRetryApproved ?? false,
+        post.errorDetails,
+      )
+    )
+      return { postId: post.id, success: false, status: "scheduled" };
     if (failedResults.length > 0 && failedResults.every((result) => result.error === "LOCAL_RATE_LIMIT")) {
       await prisma.post.update({
         where: { id: post.id },
         data: {
           status: "scheduled",
           scheduledFor: new Date(Date.now() + 60_000),
+          tiktokRetryApproved: post.tiktokRetryApproved ?? false,
+          errorMessage: "Queued — waiting for publishing capacity. Another attempt is scheduled in one minute.",
+          errorDetails: sanitizeForJson({
+            ...(post.errorDetails as Record<string, unknown> | null),
+            failedPlatforms: failedResults,
+          }) as Prisma.InputJsonValue,
           accountResults: sanitizedAccountResults,
           threadResults: sanitizeForJson(threadResultsByAccount) as Prisma.InputJsonValue,
         },
@@ -542,6 +670,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         : `Failed on ${failedResults.length} platform(s)`;
 
     const errorDetails = sanitizeForJson({
+      ...(post.errorDetails as Record<string, unknown> | null),
       failedPlatforms: failedResults.map((result) => ({
         accountId: result.accountId,
         platform: result.platform,
@@ -583,13 +712,55 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Unknown error while publishing scheduled post";
+    const failureContext = {
+      postId: post.id,
+      userId: post.userId,
+      userEmail: post.user?.email,
+      userName: post.user?.name,
+      accountIds: post.accounts.map((account) => account.id),
+      platforms: [...new Set(post.accounts.map((account) => account.platform))],
+      scheduledFor: post.scheduledFor.toISOString(),
+    };
 
     if (error instanceof PaymentRequiredError) {
-      log.warn({ ...apiErrorLogPayload(error), postId: post.id }, "Scheduled post billing gate denied");
-    } else if (error instanceof ValidationError) {
-      log.warn({ ...apiErrorLogPayload(error), postId: post.id }, "Scheduled post failed validation");
+      log.info({ ...apiErrorLogPayload(error), ...failureContext }, "Scheduled post blocked by billing gate");
+
+      await prisma.post.update({
+        where: { id: post.id },
+        data: {
+          // Keep the post in the existing recoverable Failed view, but classify
+          // the dispatch outcome separately: an expected billing stop is not a
+          // publishing or scheduler error.
+          status: "failed",
+          errorMessage,
+          errorDetails: sanitizeForJson({
+            code: "BILLING_ACCESS_REQUIRED",
+            reason: "billing_access_required",
+          }) as Prisma.InputJsonValue,
+          repostDueAt: null,
+          repostStatus: "not_applicable",
+        },
+      });
+
+      await dispatchPostWebhooks(post.userId, "post.failed", {
+        id: post.id,
+        status: "failed",
+        message: post.message,
+        errorMessage,
+      });
+
+      return {
+        postId: post.id,
+        success: false,
+        status: "blocked",
+        errorMessage,
+      };
+    }
+
+    if (error instanceof ValidationError) {
+      log.error({ ...apiErrorLogPayload(error), ...failureContext }, "Scheduled post failed validation");
     } else {
-      log.error({ err: serializeError(error), postId: post.id }, "Scheduled post failed before completion");
+      log.error({ err: serializeError(error), ...failureContext }, "Scheduled post failed before completion");
     }
 
     await prisma.post.update({
@@ -598,6 +769,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         status: "failed",
         errorMessage,
         errorDetails: sanitizeForJson({
+          ...(preflightValidationFailed && { code: SCHEDULED_PREFLIGHT_VALIDATION_FAILED }),
           error: error instanceof Error ? error.message : String(error),
           stack: error instanceof Error ? error.stack : undefined,
         }) as Prisma.InputJsonValue,
@@ -701,10 +873,24 @@ async function dispatchAutoRepost(post: DueRepostPost): Promise<DispatchPostResu
     const errorMessage = error instanceof Error ? error.message : "Unknown error while reposting";
 
     if (error instanceof PaymentRequiredError) {
-      log.warn({ ...apiErrorLogPayload(error), postId: post.id }, "Scheduled repost billing gate denied");
-    } else {
-      log.error({ err: serializeError(error), postId: post.id }, "Scheduled repost failed before completion");
+      log.info({ ...apiErrorLogPayload(error), postId: post.id }, "Scheduled repost blocked by billing gate");
+
+      await prisma.post.update({
+        where: { id: post.id },
+        data: {
+          repostStatus: "failed",
+          repostErrorMessage: errorMessage,
+          repostErrorDetails: sanitizeForJson({
+            code: "BILLING_ACCESS_REQUIRED",
+            reason: "billing_access_required",
+          }) as Prisma.InputJsonValue,
+        },
+      });
+
+      return { postId: post.id, success: false, status: "blocked", errorMessage };
     }
+
+    log.error({ err: serializeError(error), postId: post.id }, "Scheduled repost failed before completion");
 
     await prisma.post.update({
       where: { id: post.id },
@@ -729,6 +915,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
   );
   // Rate history is only needed for the sliding window. Keep a day for diagnostics.
   await prisma.publishAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 86_400_000) } } });
+  await prisma.tikTokUploadInitAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 86_400_000) } } });
   const now = new Date();
 
   // Runs concurrently with the dispatch below so a slow provider can't delay
@@ -745,6 +932,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     prisma.post.findMany({
       where: {
         status: "scheduled",
+        tiktokPaused: false,
         scheduledFor: {
           lte: now,
         },
@@ -754,6 +942,11 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
         quotePost: {
           select: {
             status: true,
+          },
+        },
+        workspaceReview: {
+          select: {
+            post: { select: { workspaceId: true } },
           },
         },
         user: {
@@ -873,6 +1066,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       processedPosts: 0,
       publishedPosts: 0,
       failedPosts: 0,
+      blockedPosts: 0,
       skippedPosts: 0,
       staleRecoveredPosts,
       credentialRefresh: {
@@ -884,6 +1078,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       processedReposts: 0,
       completedReposts: 0,
       failedReposts: 0,
+      blockedReposts: 0,
       skippedReposts: 0,
       staleRecoveredReposts,
       platformSummary: [],
@@ -1045,8 +1240,10 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
 
   const publishedPosts = postResults.filter((result) => result.status === "published").length;
   const failedPosts = postResults.filter((result) => result.status === "failed").length;
+  const blockedPosts = postResults.filter((result) => result.status === "blocked").length;
   const completedReposts = repostResults.filter((result) => result.success).length;
   const failedReposts = repostResults.filter((result) => result.status === "failed").length;
+  const blockedReposts = repostResults.filter((result) => result.status === "blocked").length;
 
   const actualAttempts = await prisma.publishAttempt.groupBy({
     by: ["platform"],
@@ -1095,8 +1292,10 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       staleRecoveredReposts,
       publishedPosts,
       failedPosts,
+      blockedPosts,
       completedReposts,
       failedReposts,
+      blockedReposts,
       platformSummary,
     },
     "Scheduled posts dispatch completed",
@@ -1108,6 +1307,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     processedPosts: claimedPosts.length,
     publishedPosts,
     failedPosts,
+    blockedPosts,
     skippedPosts: duePosts.length - claimedPosts.length,
     staleRecoveredPosts,
     credentialRefresh: {
@@ -1119,6 +1319,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     processedReposts: claimedReposts.length,
     completedReposts,
     failedReposts,
+    blockedReposts,
     skippedReposts: dueReposts.length - claimedReposts.length,
     staleRecoveredReposts,
     platformSummary,
@@ -1128,5 +1329,10 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
 }
 
 export async function dispatchDueScheduledPosts(): Promise<DispatchDuePostsResult> {
-  return withScheduledDispatch(dispatchDueScheduledPostsInternal);
+  try {
+    return await withScheduledDispatch(dispatchDueScheduledPostsInternal);
+  } finally {
+    // Send after publishing/refresh checks so this run's disconnects are included.
+    await Promise.all([dispatchDisconnectNotifications(), dispatchBillingNotifications()]);
+  }
 }

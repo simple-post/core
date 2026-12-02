@@ -3,12 +3,17 @@ import { Readable } from "node:stream";
 import axios from "axios";
 import sharp from "sharp";
 
+import { hasFeature } from "@/lib/features";
 import { validatePost } from "@/lib/mcp/tools/validation";
+import { ingestPostMedia } from "@/lib/media-ingestion";
 import { prisma } from "@/lib/prisma";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 
+jest.mock("@/lib/features", () => ({ hasFeature: jest.fn().mockResolvedValue(false) }));
 jest.mock("axios");
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findMany: jest.fn() } } }));
+// These cover what validation reports; importing has its own tests.
+jest.mock("@/lib/media-ingestion", () => ({ ingestPostMedia: jest.fn(async (_userId, input) => input) }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({ decryptTokenMetadata: () => ({}) }));
 jest.mock("@/lib/config", () => ({
   getPlatformById: (id: string) => ({ id, name: id }),
@@ -61,6 +66,28 @@ it("rejects a real PNG for Instagram in the shared HTTP/app create-update valida
     }),
   );
 });
+
+it("reports both format and aspect-ratio errors for a tall Instagram PNG", async () => {
+  const png = await sharp({ create: { width: 488, height: 1000, channels: 3, background: "red" } })
+    .png()
+    .toBuffer();
+  serve(png, "image/png");
+  const result = await validatePostForAccounts({
+    userId: "user",
+    message: "hello",
+    accountIds: ["instagram"],
+    media: [media],
+  });
+
+  expect(result.summary.isValid).toBe(false);
+  expect(result.results[0].errors).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ code: "image_format_unsupported" }),
+      expect.objectContaining({ code: "media_aspect_ratio_unsupported", actual: 0.488 }),
+    ]),
+  );
+});
+
 it("accepts actual JPEG bytes through the shared HTTP/app validation boundary", async () => {
   const jpeg = await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" } })
     .jpeg()
@@ -106,5 +133,33 @@ it("blocks a 540×1080 JPEG through MCP before publishing", async () => {
     expect.objectContaining({
       message: expect.stringContaining("540×1080"),
     }),
+  );
+});
+
+it.each([false, true])("only offers fitting to granted users (grant=%s)", async (enabled) => {
+  jest.mocked(hasFeature).mockResolvedValueOnce(enabled);
+  const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" } })
+    .png()
+    .toBuffer();
+  serve(png, "image/png");
+  const result = await validatePost("user", { message: "hello", accountIds: ["instagram"], media: [media] });
+  expect(result.isValid).toBe(false);
+  if (enabled) expect(result.imageFitHelp).toContain("crop");
+  else expect(result.imageFitHelp).toBeUndefined();
+});
+
+it("still reports per-account errors when media cannot be imported", async () => {
+  jest.mocked(ingestPostMedia).mockRejectedValueOnce(new Error("storage unavailable"));
+  const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" } })
+    .png()
+    .toBuffer();
+  serve(png, "image/png");
+
+  const result = await validatePost("user", { message: "hello", accountIds: ["instagram"], media: [media] });
+
+  // A failed import must not replace the whole report with one thrown error.
+  expect(result.isValid).toBe(false);
+  expect(result.accounts[0].errors).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining("Instagram") }),
   );
 });

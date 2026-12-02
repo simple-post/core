@@ -10,13 +10,45 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum Feature {
+  IMAGE_FITTING
+  PLUGIN_EXTENSIONS
+  POST_ANALYTICS
+  SOCIAL_INBOX
+  TEAM_WORKSPACES
+}
+
+model UserFeature {
+  userId    String
+  feature   Feature
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, feature])
+  @@map("user_feature")
+}
+
 model User {
+  partnerConnections PartnerConnection[]
+  personalWorkspaceName String @default("Personal Workspace")
+  personalWorkspaceColor String @default("none")
+  personalWorkspaceLogo String?
+  ownedWorkspaces TeamWorkspace[]
+  teamMemberships TeamMember[]
+  features                     UserFeature[]
   id                           String                      @id
   name                         String
   email                        String
   emailVerified                Boolean                     @default(false)
   image                        String?
+  uiLocale                     String? // Interface/email preference; independent of post content and timezone.
   stripeCustomerId             String?                     @unique
+  isAdmin                      Boolean                     @default(false)
+  analyticsExcluded            Boolean                     @default(false)
+  funnelEvents                 FunnelEvent[]
+  acquisition                  String?
+  experimentAttribution        String?
+  firstPayment                 FirstPayment?
   createdAt                    DateTime                    @default(now())
   updatedAt                    DateTime                    @default(now()) @updatedAt
   sessions                     Session[]
@@ -32,9 +64,19 @@ model User {
   subscription                 UserSubscription?
   complimentaryAccess          ComplimentaryAccess?
   freeTrial                    FreeTrial?
+  billingNotifications         BillingNotification[]
   redeemedComplimentaryInvites ComplimentaryAccessInvite[] @relation("RedeemedComplimentaryInvites")
   repostSettings               UserRepostSettings?
+  threadsScheduleMarkers        ThreadsScheduleMarker[]
   postingSlots                 PostingSlot[]
+  publishingPreferences        UserPublishingPreferences?
+  editorSessions               PostEditorSession[]
+  postAnalytics                PostAnalytics[]
+  accountAnalyticsSnapshots    AccountAnalyticsSnapshot[]
+  activationMilestone          ActivationMilestone?
+  openAiAdsMeasurement         OpenAiAdsMeasurement?
+  socialActivityItems          SocialActivityItem[]
+  socialActivityReplies        SocialActivityReply[]
 
   @@unique([email])
   @@map("user")
@@ -110,6 +152,8 @@ model UserSubscription {
   stripePriceId        String?
   stripeProductId      String?
   planKey              String?
+  // Support-managed monthly allowance; null retains the subscribed plan's limit.
+  postsPerMonthOverride Int?
   status               String    @default("incomplete")
   currentPeriodStart   DateTime?
   currentPeriodEnd     DateTime?
@@ -171,6 +215,25 @@ model PostingSlot {
   @@map("posting_slot")
 }
 
+// Calendar reminders for schedules verified in the native Threads composer.
+model ThreadsScheduleMarker {
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  handle         String
+  message        String
+  scheduledFor   DateTime
+  threadsUrl     String
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, scheduledFor])
+  @@index([workspaceId, scheduledFor])
+  @@map("threads_schedule_marker")
+}
+
 model Session {
   id        String   @id
   expiresAt DateTime
@@ -221,6 +284,8 @@ model Verification {
 // Separate model for connected social media accounts (for posting)
 // This is different from the Account model which is used for authentication
 model ConnectedAccount {
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   id     String @id @default(cuid())
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -253,12 +318,69 @@ model ConnectedAccount {
   updatedAt DateTime @updatedAt
 
   // Relations
-  posts Post[]
+  posts                   Post[]
+  disconnectNotifications AccountDisconnectNotification[]
+  postAnalytics           PostAnalytics[]
+  analyticsSnapshots      AccountAnalyticsSnapshot[]
+  socialActivityItems SocialActivityItem[]
+  socialActivitySync SocialActivitySync?
+  socialActivityReplies SocialActivityReply[]
 
-  @@unique([userId, platform, platformAccountId])
+  // Partial unique indexes enforce one native identity per personal or team workspace.
+  @@index([workspaceId])
   @@index([userId])
   @@index([credentialRefreshBlockedAt, credentialRefreshRetryAt, expiresAt], map: "connected_account_refresh_sweep_idx")
   @@map("connected_account")
+}
+
+// One durable email per confirmed disconnect episode. Credentials are never stored here.
+model AccountDisconnectNotification {
+  id                String           @id @default(cuid())
+  accountId         String
+  account           ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  disconnectedAt    DateTime
+  status            String           @default("pending") // pending, sent, cancelled, failed
+  attempts          Int              @default(0)
+  nextAttemptAt     DateTime         @default(now())
+  leaseToken        String?
+  leaseUntil        DateTime?
+  firstAttemptAt    DateTime?
+  message           Json? // Frozen recipient/from/subject/html/text for idempotent retries.
+  sentAt            DateTime?
+  providerMessageId String?
+  lastError         String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([accountId, disconnectedAt])
+  @@index([status, nextAttemptAt])
+  @@map("account_disconnect_notification")
+}
+
+// Durable service email queue. The rendered message is frozen for Resend retries.
+model BillingNotification {
+  key               String   @id
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind              String
+  occurredAt        DateTime
+  effectiveAt       DateTime
+  consentRecipient  String?  // For an explicitly requested one-time setup reminder.
+  consentWithdrawnAt DateTime?
+  status            String   @default("pending")
+  nextAttemptAt     DateTime @default(now())
+  attempts          Int      @default(0)
+  firstAttemptAt    DateTime?
+  leaseUntil        DateTime?
+  leaseToken        String?
+  message           Json?
+  providerMessageId String?
+  sentAt            DateTime?
+  lastError         String?
+
+  @@index([status, nextAttemptAt])
+  @@index([userId])
+  @@map("billing_notification")
 }
 
 // Pending OAuth connections (used for Facebook/Instagram account pickers)
@@ -278,12 +400,18 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  // Transferred workspace deliveries retain their original media namespace.
+  storageOwnerId String?
+  workspaceReviewId String?
+  workspaceReview TeamReview? @relation(fields: [workspaceReviewId], references: [id], onDelete: NoAction)
   id           String    @id @default(cuid())
   userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   message      String
   scheduledFor DateTime?
   status       String    @default("scheduled") // "draft", "scheduled", "pending", "published", "failed"
+  tiktokPaused Boolean @default(false)
+  tiktokRetryApproved Boolean @default(false)
   errorMessage String? // Human-readable error message when status is "failed"
   errorDetails Json? // Detailed error info (stack trace, API response, etc.)
   publishedAt  DateTime?
@@ -329,13 +457,17 @@ model Post {
   idempotencyKey String?
 
   // Relations
-  accounts ConnectedAccount[]
-  media    MediaFile[]
+  accounts  ConnectedAccount[]
+  media     MediaFile[]
+  analytics PostAnalytics[]
+  socialActivityItems SocialActivityItem[]
 
   @@unique([userId, idempotencyKey])
   @@index([userId, status])
   @@index([userId, scheduledFor])
   @@index([quotePostId])
+  @@index([workspaceReviewId])
+  @@index([storageOwnerId])
   @@index([repostStatus, repostDueAt])
   @@map("post")
 }
@@ -397,6 +529,7 @@ model CliAuthorizationCode {
 
 // API keys for direct Scheduler API access
 model ApiKey {
+  partnerConnection PartnerConnection?
   id         String    @id @default(cuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -429,6 +562,96 @@ model MediaFile {
   @@map("media_file")
 }
 
+// Cached, authenticated social activity. Native IDs are obtained only from
+// SimplePost's own publish records or provider responses, never from a browser
+// request. This makes reply targets independently owner-verifiable.
+model SocialActivityItem {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId        String
+  account          ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  postId           String
+  post             Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  platform         String
+  kind             String   // "comment" | "reply" | "quote"
+  nativeId         String
+  nativePostId     String
+  nativeUrl        String?
+  sourceUrl        String?
+  body             String
+  author           Json?
+  providerData     Json?
+  createdAtNative  DateTime?
+  canReply         Boolean  @default(false)
+  canLike          Boolean  @default(false)
+  isOwnActivity    Boolean  @default(false)
+  liked            Boolean  @default(false)
+  likeStatus       String?
+  likeAttemptAt    DateTime?
+  likeError        String?
+  eventAt          DateTime
+  firstSeenAt      DateTime @default(now())
+  lastSeenAt       DateTime @default(now())
+  replies          SocialActivityReply[]
+
+  @@unique([accountId, nativeId])
+  @@index([userId, eventAt, id])
+  @@index([userId, platform, eventAt, id])
+  @@index([postId, createdAtNative])
+  @@map("social_activity_item")
+}
+
+// One cursor per connected account keeps the inbox resumable. A
+// manual refresh advances a bounded number of owned post targets at a time.
+model SocialActivitySync {
+  id                   String   @id @default(cuid())
+  accountId            String   @unique
+  account              ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // A stable list of owned target identifiers prevents newer posts from
+  // shifting older targets out of a resumable traversal.
+  targetSnapshot        Json?
+  targetIndex           Int      @default(0)
+  providerCursor       String?
+  phase                String   @default("comments")
+  lastSyncedAt         DateTime?
+  lastAttemptAt        DateTime?
+  retryAt              DateTime?
+  leaseToken           String?
+  leaseUntil           DateTime?
+  coverage             String?
+  lastError            String?
+  lastErrorCode        String?
+  updatedAt            DateTime @updatedAt
+
+  @@map("social_activity_sync")
+}
+
+// Reply intent is inserted before provider I/O. A client retry with the same
+// key can never create a second outbound reply after a successful response.
+model SocialActivityReply {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  activityItemId String
+  activityItem   SocialActivityItem @relation(fields: [activityItemId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  body           String
+  status         String   @default("pending") // pending | sent | failed | uncertain
+  nativeReplyId  String?
+  nativeReplyUrl String?
+  errorCode      String?
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, idempotencyKey])
+  @@index([activityItemId, createdAt])
+  @@map("social_activity_reply")
+}
+
 // MCP OAuth clients (registered via Dynamic Client Registration)
 model McpOAuthClient {
   id           String   @id @default(cuid())
@@ -458,6 +681,7 @@ model McpAuthorizationCode {
   codeChallenge       String // PKCE S256
   codeChallengeMethod String         @default("S256")
   scope               String?
+  enforceRestScopes   Boolean        @default(false)
   expiresAt           DateTime
   createdAt           DateTime       @default(now())
 
@@ -467,18 +691,19 @@ model McpAuthorizationCode {
 
 // MCP access tokens issued via OAuth
 model McpAccessToken {
-  id         String         @id @default(cuid())
-  tokenHash  String         @unique
-  clientId   String
-  client     McpOAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
-  userId     String
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  scope      String?
-  resource   String?
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  lastUsedAt DateTime?
-  createdAt  DateTime       @default(now())
+  id                String         @id @default(cuid())
+  tokenHash         String         @unique
+  clientId          String
+  client            McpOAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId            String
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope             String?
+  resource          String?
+  enforceRestScopes Boolean        @default(false)
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  lastUsedAt        DateTime?
+  createdAt         DateTime       @default(now())
 
   @@index([userId])
   @@index([expiresAt])
@@ -497,6 +722,28 @@ model PublishAttempt {
   @@index([createdAt])
   @@index([postId, createdAt])
   @@map("publish_attempt")
+}
+
+// Count actual TikTok initialization requests, including SDK session restarts.
+// Separate from publish attempts: one publish can initialize several sessions.
+model TikTokUploadInitAttempt {
+  id        String   @id @default(cuid())
+  accountId String
+  createdAt DateTime @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([createdAt])
+  @@map("tiktok_upload_init_attempt")
+}
+
+// Daily/inbox caps require a user-approved probe; short request caps resume automatically.
+model TikTokUploadPause {
+  accountId String @id
+  code String
+  resumeAt DateTime?
+  updatedAt DateTime @updatedAt
+
+  @@map("tiktok_upload_pause")
 }
 
 // Intent is committed before external I/O. A started/unknown operation must
@@ -523,4 +770,390 @@ model StorageDeletion {
   updatedAt DateTime @updatedAt
   @@index([state, dueAt])
   @@map("storage_deletion")
+}
+
+// The earliest positive live subscription invoice for an account created with
+// acquisition tracking. Renewals and duplicate webhooks do not add conversions.
+model FirstPayment {
+  userId               String   @id
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeInvoiceId      String   @unique
+  stripeSubscriptionId String
+  paidAt               DateTime
+  amountPaid           Int
+  currency             String
+  planKey              String?
+  createdAt            DateTime @default(now())
+
+  @@index([paidAt])
+  @@map("first_payment")
+}
+
+// First-time activation milestones for accounts created with acquisition tracking.
+// Written only by database triggers (see migration 20260927120000_activation_milestones)
+// so web, MCP, CLI, API and dispatcher paths are all covered. `reportedKinds` lists
+// milestones already relayed to browser analytics; historical backfill is pre-reported.
+model ActivationMilestone {
+  userId                String    @id
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  signupCompletedAt     DateTime?
+  aiConnectedAt         DateTime?
+  aiClient              String?
+  socialConnectedAt     DateTime?
+  socialPlatform        String?
+  firstPostCreatedAt    DateTime?
+  firstPostScheduledAt  DateTime?
+  firstPostPublishedAt  DateTime?
+  subscriptionStartedAt DateTime?
+  firstToolCalledAt     DateTime?
+  firstToolSucceededAt  DateTime?
+  firstPostAttemptedAt  DateTime?
+  secondPublishingDayAt DateTime?
+  reportedKinds         String[]  @default([])
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now())
+
+  @@index([signupCompletedAt])
+  @@map("activation_milestone")
+}
+
+// Publishing defaults are shared by MCP entrypoints and authenticated web settings.
+model UserPublishingPreferences {
+  userId            String   @id
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeZone          String?
+  calendarView      String   @default("week")
+  defaultAccountIds String[] @default([])
+  updatedAt         DateTime @updatedAt
+
+  @@map("user_publishing_preferences")
+}
+
+// Scratch work is deliberately separate from the publishing queue.
+model PostEditorSession {
+  id                String   @id
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId            String?
+  baseUpdatedAt     DateTime?
+  payload           Json
+  revision          Int      @default(0)
+  proposal          Json?
+  committing        Boolean  @default(false)
+  commitRevision    Int?
+  commitMode        String?
+  commitResult      Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  expiresAt         DateTime
+
+  @@index([userId, expiresAt])
+  @@map("post_editor_session")
+}
+
+// One actual browser exposure, deduplicated using a hash of its signed assignment.
+model ExperimentExposure {
+  id           String   @id
+  experimentId String
+  variant      String
+  assignedAt   DateTime
+  exposedAt    DateTime @default(now())
+
+  @@index([experimentId, exposedAt])
+  @@map("experiment_exposure")
+}
+
+// Server-owned enrollment and delivery state. Automatic measurement is distinct
+// from historical customer consent; it never fabricates a consent timestamp.
+// Saved opt-outs remain authoritative in either mode.
+model OpenAiAdsMeasurement {
+  userId              String    @id
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enrollmentMode      String    @default("consent")
+  permissionGrantedAt DateTime? @db.Timestamptz(3)
+  permissionRevokedAt DateTime? @db.Timestamptz(3)
+  clickReference      String?
+  clickCapturedAt     DateTime? @db.Timestamptz(3)
+  reportedKinds       String[]  @default([])
+  skippedKinds        String[]  @default([])
+  nextAttemptAt       DateTime  @default(now()) @db.Timestamptz(3)
+  leaseToken          String?
+  leaseExpiresAt      DateTime? @db.Timestamptz(3)
+  attempts            Int       @default(0)
+  lastError           String?
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([nextAttemptAt])
+  @@map("openai_ads_measurement")
+}
+
+// Internal measurement ledger. No post content, credentials, URLs or email values.
+// Each observation belongs to an account and is removed with it.
+model FunnelEvent {
+  id         String   @id
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind       String
+  channel    String
+  occurredAt DateTime @default(now())
+  properties Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([userId, kind, occurredAt])
+  @@index([kind, occurredAt])
+  @@index([occurredAt])
+  @@map("funnel_event")
+}
+
+// Cached analytics for one published post on one connected account. Metric
+// columns hold the comparable values from @simple-post/sdk/analytics; NULL
+// means the platform does not report that metric (not zero). Rows are created
+// lazily when analytics are first requested and refreshed on a schedule that
+// slows down as the post ages (see lib/post-analytics/freshness.ts).
+model PostAnalytics {
+  id                      String                  @id @default(cuid())
+  userId                  String
+  user                    User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId                  String
+  post                    Post                    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  accountId               String
+  account                 ConnectedAccount        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  platform                String
+  // Post id from the publish result; platformPostId can later be resolved to another id.
+  sourcePostId            String
+  platformPostId          String
+  publishedAt             DateTime
+  // "pending" until the first read, then an AnalyticsStatus from the SDK.
+  status                  String                  @default("pending")
+  message                 String?
+  views                   Int?
+  reach                   Int?
+  likes                   Int?
+  comments                Int?
+  shares                  Int?
+  quotes                  Int?
+  saves                   Int?
+  clicks                  Int?
+  profileVisits           Int?
+  follows                 Int?
+  watchTimeSeconds        Float?
+  averageWatchTimeSeconds Float?
+  // Derived: likes + comments + shares + quotes + saves (NULL when none reported).
+  engagements             Int?
+  platformMetrics         Json?
+  fetchedAt               DateTime?
+  nextRefreshAt           DateTime                @default(now())
+  failureCount            Int                     @default(0)
+  leaseToken              String?
+  leaseUntil              DateTime?
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+  snapshots               PostAnalyticsSnapshot[]
+
+  @@unique([postId, accountId])
+  @@index([userId, publishedAt])
+  @@index([userId, platform, publishedAt])
+  @@index([nextRefreshAt])
+  @@index([accountId])
+  @@map("post_analytics")
+}
+
+// Point-in-time copies of PostAnalytics metrics (at most hourly while a post is
+// young, daily afterwards). Differences between snapshots give the activity
+// within a period ("engagement gained in the last 24 hours").
+model PostAnalyticsSnapshot {
+  id                      String        @id @default(cuid())
+  analyticsId             String
+  analytics               PostAnalytics @relation(fields: [analyticsId], references: [id], onDelete: Cascade)
+  userId                  String
+  capturedAt              DateTime      @default(now())
+  views                   Int?
+  reach                   Int?
+  likes                   Int?
+  comments                Int?
+  shares                  Int?
+  quotes                  Int?
+  saves                   Int?
+  clicks                  Int?
+  profileVisits           Int?
+  follows                 Int?
+  watchTimeSeconds        Float?
+  averageWatchTimeSeconds Float?
+  engagements             Int?
+
+  @@index([analyticsId, capturedAt])
+  @@index([userId, capturedAt])
+  @@map("post_analytics_snapshot")
+}
+
+// One row per connected account per UTC day with account-level analytics
+// (followers, following, total posts, …). Updated in place during the day so
+// follower growth can be charted over time.
+model AccountAnalyticsSnapshot {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId       String
+  account         ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  platform        String
+  day             DateTime         @db.Date
+  status          String
+  message         String?
+  followers       Int?
+  following       Int?
+  posts           Int?
+  totalViews      Int?
+  totalLikes      Int?
+  platformMetrics Json?
+  capturedAt      DateTime         @default(now())
+
+  @@unique([accountId, day])
+  @@index([userId, day])
+  @@map("account_analytics_snapshot")
+}
+
+model TeamWorkspace {
+  threadsScheduleMarkers ThreadsScheduleMarker[]
+  logo String?
+  color String @default("indigo")
+  connectedAccounts ConnectedAccount[]
+  id String @id @default(cuid())
+  creatorId String
+  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  name String
+  icon String
+  description String
+  members TeamMember[]
+  invites TeamInvite[]
+  posts TeamPost[]
+  files TeamFile[]
+  states TeamState[]
+  @@index([creatorId])
+}
+
+model TeamMember {
+  workspaceId String
+  workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role String
+  approver Boolean
+  @@id([workspaceId,userId])
+  @@index([userId])
+}
+
+model TeamInvite {
+  id String @id @default(cuid())
+  workspaceId String
+  workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email String
+  role String
+  approver Boolean
+  expiresAt DateTime
+  emailSentAt DateTime?
+  @@unique([workspaceId,email])
+  @@index([email])
+}
+
+model TeamState {
+  id String @id @default(cuid())
+  workspaceId String
+  workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  kind String
+  name String
+  position Int
+  posts TeamPost[]
+  @@unique([workspaceId,id])
+  @@unique([workspaceId,name])
+}
+
+model TeamPost {
+  id String @id @default(cuid())
+  workspaceId String
+  workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  stateId String
+  state TeamState @relation(fields: [workspaceId,stateId], references: [workspaceId,id], onDelete: NoAction)
+  title String
+  ownerId String?
+  dueAt DateTime?
+  plannedAt DateTime
+  variants Json
+  quotePostId String?
+  repost Json?
+  revision Int @default(1)
+  currentReviewId String?
+  deliveredAt DateTime?
+  reviews TeamReview[]
+  events TeamEvent[]
+  @@index([workspaceId,plannedAt])
+}
+
+model TeamReview {
+  id String @id @default(cuid())
+  postId String
+  post TeamPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  snapshot Json
+  requestedBy String
+  requestedAt DateTime @default(now())
+  outcome String?
+  decidedBy String?
+  decidedAt DateTime?
+  deliveries Post[]
+  @@index([postId,requestedAt])
+}
+
+model TeamEvent {
+  id String @id @default(cuid())
+  postId String
+  post TeamPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  actorId String
+  actorName String
+  kind String
+  body String
+  reviewId String?
+  createdAt DateTime @default(now())
+  @@index([postId,createdAt])
+}
+
+// Private originals are immutable and live as long as their workspace and review history.
+model TeamFile {
+  id String @id @default(cuid())
+  workspaceId String
+  workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  filename String
+  mime String
+  bytes Bytes
+  size Int?
+  chunks TeamFileChunk[]
+  @@index([workspaceId])
+}
+
+
+model TeamFileChunk {
+  fileId String
+  file TeamFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  number Int
+  bytes Bytes
+
+  @@id([fileId, number])
+}
+
+model PartnerConnection {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner String
+  peerUserId String
+  peerEmail String
+  phase String
+  expiresAt DateTime
+  stagedKey String?
+  remoteKey String?
+  issuedKeyId String? @unique
+  issuedKey ApiKey? @relation(fields: [issuedKeyId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, partner])
+  @@map("partner_connection")
 }

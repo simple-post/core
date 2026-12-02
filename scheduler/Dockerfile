@@ -1,14 +1,13 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=22.14.0
 ARG UBUNTU_VERSION=24.04
-ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs22-debian12:nonroot
+ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:077050cf9333a4f9e51239fa2d51edb4cb1d31047eb23bfc428a2b33218ddb98
 ARG RUNTIME_FLAVOR=distroless
 
-FROM node:${NODE_VERSION}-bookworm-slim AS base
+FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN corepack enable
+RUN npm install --global corepack@0.36.0 && corepack enable
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates openssl \
   && rm -rf /var/lib/apt/lists/*
@@ -18,9 +17,9 @@ RUN apt-get update \
 FROM base AS media-runtime
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg \
-  && mkdir -p /ffprobe-root \
+  && mkdir -p /ffprobe-root/usr/lib \
   && cp -L --parents /usr/bin/ffprobe /ffprobe-root \
-  && ldd /usr/bin/ffprobe | awk '{for (i=1; i<=NF; i++) if ($i ~ /^\//) print $i}' | xargs -r cp -L --parents -t /ffprobe-root \
+  && ldd /usr/bin/ffprobe | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | xargs -r cp -L -t /ffprobe-root/usr/lib/ \
   && mkdir -p /ffprobe-root/usr/share/doc \
   && cp -a /usr/share/doc/ffmpeg /ffprobe-root/usr/share/doc/ \
   && rm -rf /var/lib/apt/lists/*
@@ -45,9 +44,12 @@ RUN yarn install --immutable
 FROM deps AS builder
 ENV NODE_ENV=production
 RUN yarn workspace @simple-post/sdk build
-RUN yarn workspace @simple-post/scheduler build --webpack
+# Next imports the OAuth page during compilation. Generate a build-only secret.
+RUN BETTER_AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")" \
+    NODE_OPTIONS=--max-old-space-size=4096 yarn workspace @simple-post/scheduler build --webpack
 
 FROM ${DISTROLESS_IMAGE} AS runtime-distroless
+ENV PATH="/nodejs/bin:${PATH}"
 COPY --from=media-runtime /ffprobe-root/ /
 WORKDIR /app
 ENV NODE_ENV=production
@@ -65,6 +67,9 @@ COPY --from=builder --chown=nonroot:nonroot /app/scheduler/public ./scheduler/pu
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/.next ./scheduler/.next
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/docker-entrypoint.mjs ./scheduler/docker-entrypoint.mjs
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/prisma ./scheduler/prisma
+COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/prune-experiments.mjs ./scheduler/scripts/prune-experiments.mjs
+COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/verify-openai-ads.mjs ./scheduler/scripts/verify-openai-ads.mjs
+COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/relay-openai-ads.mjs ./scheduler/scripts/relay-openai-ads.mjs
 USER nonroot:nonroot
 WORKDIR /app/scheduler
 EXPOSE 3000
@@ -81,6 +86,7 @@ RUN apt-get update \
     > /etc/apt/sources.list.d/nodesource.list \
   && apt-get update \
   && apt-get install -y --no-install-recommends nodejs \
+  && node -e "const [M,m,p]=process.versions.node.split('.').map(Number); if(M!==22 || m<23 || (m===23 && p<4)) process.exit(1)" \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN groupadd --system --gid 1001 nodejs \
@@ -100,6 +106,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/scheduler/public ./scheduler/publ
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/.next ./scheduler/.next
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/docker-entrypoint.mjs ./scheduler/docker-entrypoint.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/prisma ./scheduler/prisma
+COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/prune-experiments.mjs ./scheduler/scripts/prune-experiments.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/verify-openai-ads.mjs ./scheduler/scripts/verify-openai-ads.mjs
+COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/relay-openai-ads.mjs ./scheduler/scripts/relay-openai-ads.mjs
 USER nextjs
 WORKDIR /app/scheduler
 EXPOSE 3000
@@ -107,3 +116,5 @@ ENTRYPOINT ["/usr/bin/tini", "--", "node"]
 CMD ["docker-entrypoint.mjs"]
 
 FROM runtime-${RUNTIME_FLAVOR:-distroless} AS runtime
+# The entrypoint finishes migrations before starting Next. Wait for it to serve traffic.
+HEALTHCHECK --interval=10s --timeout=4s --start-period=5s --retries=12 CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/favicon.ico', { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(2500) }).then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]

@@ -1,10 +1,14 @@
 import crypto from "node:crypto";
 
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
 
+import { relayOpenAiMilestones } from "@/lib/analytics/openai-ads";
 import { env } from "@/lib/env";
 import { createLogger, serializeError } from "@/lib/logger";
+import { maintainConnections } from "@/lib/partner/connection";
+import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
+import { runBackgroundInboxRefresh } from "@/lib/social/activity";
 
 const log = createLogger("api:internal:scheduled-dispatch");
 
@@ -34,6 +38,47 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await dispatchDueScheduledPosts();
+    // Measurement runs after publishing and cannot turn a successful dispatch into a failure.
+    try {
+      const measurement = await relayOpenAiMilestones();
+      if (measurement.failed)
+        log.warn({ errorCode: measurement.error }, "OpenAI measurement delivery did not accept all events");
+    } catch {
+      log.warn(
+        { errorCode: "measurement_database_failure" },
+        "OpenAI measurement relay failed; publishing results are preserved",
+      );
+    }
+    // Analytics upkeep runs last and can never turn a successful dispatch into a failure.
+    try {
+      const analytics = await runBackgroundAnalyticsRefresh();
+      if (!analytics.skipped && (analytics.posts.refreshed > 0 || analytics.accounts > 0))
+        log.info({ analytics }, "Refreshed post analytics");
+    } catch (error) {
+      log.warn({ err: serializeError(error) }, "Background analytics refresh failed; publishing results are preserved");
+    }
+    after(async () => {
+      try {
+        await maintainConnections();
+      } catch {
+        log.warn("Partner connection synchronization will retry");
+      }
+      try {
+        const inbox = await runBackgroundInboxRefresh();
+        if (inbox?.accounts.length) {
+          log.info(
+            {
+              checked: inbox.accounts.length,
+              readsSucceeded: inbox.accounts.reduce((total, account) => total + account.processed, 0),
+              failed: inbox.accounts.filter((account) => account.error).length,
+            },
+            "Refreshed social inbox",
+          );
+        }
+      } catch (error) {
+        log.warn({ err: serializeError(error) }, "Background social inbox refresh failed");
+      }
+    });
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     log.error({ err: serializeError(error) }, "Scheduled dispatch failed");

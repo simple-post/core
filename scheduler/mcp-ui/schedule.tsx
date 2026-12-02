@@ -1,228 +1,60 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import { createRoot } from "react-dom/client";
 
+import { Button } from "../components/ui/button";
+import { UiLocaleProvider } from "../lib/i18n/client";
+
+import { Calendar } from "./extensions/calendar";
+import { attachSelection, callTool } from "./extensions/host";
+import { ScheduleAccounts, ScheduleWorkspacePicker, TeamCalendar } from "./extensions/team-calendar";
 import { useMcpToolData } from "./use-mcp-tool-data";
 
-import type { App } from "@modelcontextprotocol/ext-apps";
+import type { showScheduleOutputSchema } from "../lib/mcp/tools/schedule";
+import type { z } from "zod";
 
-import "./schedule.css";
+import "./extensions/design-system.css";
+import "./extensions/workspace.css";
 
-type ScheduleView = "day" | "week" | "month";
-type ScheduleStatus = "open" | "scheduled" | "pending" | "published" | "failed" | "past_due";
+export type ScheduleData = z.infer<typeof showScheduleOutputSchema>;
+export type ScheduleView = ScheduleData["view"];
+export type ScheduleEntry = ScheduleData["days"][number]["entries"][number];
 
-type ScheduleEntry = {
-  id: string;
-  kind: "slot" | "post";
-  at: string;
-  localTime: string;
-  isPast: boolean;
-  postId: string | null;
-  message: string | null;
-  status: ScheduleStatus;
-  platforms: string[];
-  errorMessage: string | null;
-};
-
-type ScheduleDay = {
-  date: string;
-  weekday: string;
-  weekdayShort: string;
-  dayNumber: number;
-  inPeriod: boolean;
-  isToday: boolean;
-  entries: ScheduleEntry[];
-};
-
-type ScheduleData = {
-  kind: "schedule";
-  view: ScheduleView;
-  anchorDate: string;
-  previousAnchorDate: string;
-  nextAnchorDate: string;
-  todayAnchorDate: string;
-  timeZone: string;
-  periodLabel: string;
-  rangeStart: string;
-  rangeEnd: string;
-  days: ScheduleDay[];
-  summary: {
-    openSlotCount: number;
-    scheduledCount: number;
-    publishedCount: number;
-    failedCount: number;
-    pastCount: number;
-  };
-};
-
-const VIEW_OPTIONS: Array<{ value: ScheduleView; label: string }> = [
-  { value: "day", label: "Day" },
-  { value: "week", label: "Week" },
-  { value: "month", label: "Month" },
-];
+function isScheduleData(data: unknown): data is ScheduleData {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    "kind" in data &&
+    data.kind === "schedule" &&
+    "days" in data &&
+    Array.isArray(data.days)
+  );
+}
 
 function textFromError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function loadSchedule(
-  app: App,
-  input: { view: ScheduleView; date: string; timeZone: string },
-): Promise<ScheduleData> {
-  const result = await app.callServerTool({
-    name: "get_schedule",
-    arguments: input,
-  });
-  if (result.isError || !result.structuredContent) {
-    const text = result.content.find((item) => item.type === "text");
-    throw new Error(text?.type === "text" ? text.text : "Couldn't load the schedule.");
-  }
-  return result.structuredContent as ScheduleData;
-}
-
-function Summary({ data }: { data: ScheduleData }) {
-  const items = [
-    { label: "open", value: data.summary.openSlotCount, tone: "open" },
-    { label: "scheduled", value: data.summary.scheduledCount, tone: "scheduled" },
-    { label: "published", value: data.summary.publishedCount, tone: "published" },
-    { label: "failed", value: data.summary.failedCount, tone: "failed" },
-  ];
-  return (
-    <div className="summary" aria-label="Schedule summary">
-      {items.map((item) => (
-        <span className="summary-item" key={item.label}>
-          <span className={`summary-dot ${item.tone}`} />
-          <strong>{item.value}</strong> {item.label}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function Entry({ entry, compact = false }: { entry: ScheduleEntry; compact?: boolean }) {
-  const statusLabel =
-    entry.status === "open"
-      ? entry.isPast
-        ? "Unused slot"
-        : "Open slot"
-      : entry.status === "past_due"
-        ? "Past due"
-        : entry.status === "pending"
-          ? "Publishing"
-          : entry.status.charAt(0).toUpperCase() + entry.status.slice(1);
-  return (
-    <article
-      className={`entry status-${entry.status} ${entry.isPast ? "is-past" : ""} ${compact ? "compact" : ""}`}
-      title={entry.message ?? statusLabel}>
-      <div className="entry-topline">
-        <time>{entry.localTime}</time>
-        <span className="entry-status">{statusLabel}</span>
-      </div>
-      {entry.message ? <p>{entry.message}</p> : null}
-      {!compact && entry.platforms.length > 0 ? (
-        <div className="platforms" aria-label="Platforms">
-          {entry.platforms.map((platform) => (
-            <span key={platform}>{platform}</span>
-          ))}
-        </div>
-      ) : null}
-      {!compact && entry.errorMessage ? <div className="entry-error">{entry.errorMessage}</div> : null}
-    </article>
-  );
-}
-
-function DayAgenda({ day }: { day: ScheduleDay }) {
-  return (
-    <section className="day-agenda">
-      <header className="day-agenda-header">
-        <span className={day.isToday ? "date-tile today" : "date-tile"}>
-          <small>{day.weekdayShort}</small>
-          <strong>{day.dayNumber}</strong>
-        </span>
-        <div>
-          <h3>{day.isToday ? "Today" : day.weekday}</h3>
-          <p>{day.date}</p>
-        </div>
-      </header>
-      <div className="agenda-list">
-        {day.entries.length > 0 ? (
-          day.entries.map((entry) => <Entry key={entry.id} entry={entry} />)
-        ) : (
-          <div className="empty-day">Nothing planned</div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function WeekView({ days }: { days: ScheduleDay[] }) {
-  return (
-    <div className="week-grid">
-      {days.map((day) => (
-        <section className={day.isToday ? "week-day today" : "week-day"} key={day.date}>
-          <header>
-            <span>{day.weekdayShort}</span>
-            <strong>{day.dayNumber}</strong>
-          </header>
-          <div className="week-entries">
-            {day.entries.length > 0 ? (
-              day.entries.map((entry) => <Entry key={entry.id} entry={entry} compact />)
-            ) : (
-              <span className="no-activity">No activity</span>
-            )}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function MonthView({ days }: { days: ScheduleDay[] }) {
-  const weekdays = days.slice(0, 7).map((day) => day.weekdayShort);
-  return (
-    <div className="month-shell">
-      <div className="month-weekdays">
-        {weekdays.map((weekday) => (
-          <span key={weekday}>{weekday}</span>
-        ))}
-      </div>
-      <div className="month-grid">
-        {days.map((day) => (
-          <section
-            className={`${day.inPeriod ? "month-day" : "month-day outside"} ${day.isToday ? "today" : ""}`}
-            key={day.date}>
-            <header>
-              <strong>{day.dayNumber}</strong>
-            </header>
-            <div className="month-entries">
-              {day.entries.slice(0, 3).map((entry) => (
-                <Entry key={entry.id} entry={entry} compact />
-              ))}
-              {day.entries.length > 3 ? <span className="more">+{day.entries.length - 3} more</span> : null}
-            </div>
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ScheduleApp() {
-  const { app, data, setData, isConnected, error, toolError, setToolError } =
-    useMcpToolData<ScheduleData>("SimplePost Schedule");
+  const { app, data, setData, isConnected, error, toolError, setToolError, t, locale, messages } =
+    useMcpToolData<ScheduleData>("SimplePost Schedule", isScheduleData);
   const [loading, setLoading] = useState(false);
 
-  const activeDay = useMemo(() => {
-    if (!data) return null;
-    return data.days.find((day) => day.date === data.anchorDate) ?? data.days.find((day) => day.inPeriod) ?? null;
-  }, [data]);
-
-  async function navigate(view: ScheduleView, date: string) {
+  async function navigate(input: Record<string, unknown> = {}, workspaceId = data?.workspace?.id ?? undefined) {
     if (!app || !data) return;
     setLoading(true);
     setToolError(null);
     try {
-      setData(await loadSchedule(app, { view, date, timeZone: data.timeZone }));
+      const next = await callTool<ScheduleData>(app, "get_schedule", {
+        view: data.view,
+        date: data.anchorDate,
+        timeZone: data.timeZone,
+        ...input,
+        ...(workspaceId && { workspaceId }),
+      });
+      setData((current) => (current?.workspace?.id === data.workspace?.id ? next : current));
+      if (next.workspace?.id !== data.workspace?.id)
+        void attachSelection(app, next.workspace?.id ? { workspaceId: next.workspace.id } : null).catch(() => {});
     } catch (nextError) {
       setToolError(textFromError(nextError));
     } finally {
@@ -230,83 +62,61 @@ function ScheduleApp() {
     }
   }
 
-  if (error || toolError) {
+  if (error || (toolError && !data)) {
     return <div className="state-card error-card">{error?.message ?? toolError}</div>;
   }
   if (!isConnected || !data) {
-    return <div className="state-card">Loading your schedule…</div>;
+    return <div className="state-card">{t("loadingSchedule")}</div>;
   }
 
+  const selectWorkspace = (id?: string) => void navigate({}, id ?? "");
+
   return (
-    <main className={loading ? "schedule-app is-loading" : "schedule-app"}>
-      <header className="toolbar">
-        <div className="brand-lockup">
-          <span className="brand-mark" />
+    <UiLocaleProvider locale={locale} messages={messages}>
+      <main className="sp-workspace" aria-busy={loading}>
+        <header className="sp-header">
           <div>
-            <span className="eyebrow">SimplePost schedule</span>
-            <h1>{data.periodLabel}</h1>
+            <span className="sp-mark">SP</span>
+            <strong>SimplePost</strong>
+            <ScheduleWorkspacePicker data={data} busy={loading} onChange={selectWorkspace} />
           </div>
-        </div>
-        <div className="toolbar-actions">
-          <button
-            className="icon-button"
-            type="button"
-            aria-label={`Previous ${data.view}`}
-            onClick={() => navigate(data.view, data.previousAnchorDate)}>
-            ←
-          </button>
-          <button
-            className="icon-button"
-            type="button"
-            aria-label={`Next ${data.view}`}
-            onClick={() => navigate(data.view, data.nextAnchorDate)}>
-            →
-          </button>
-          <button className="today-button" type="button" onClick={() => navigate(data.view, data.todayAnchorDate)}>
-            Today
-          </button>
-          {app ? (
-            <button
-              className="expand-button"
-              type="button"
-              onClick={() => app.requestDisplayMode({ mode: "fullscreen" })}>
-              Expand
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-      <div className="view-row">
-        <Summary data={data} />
-        <div className="view-switcher" role="tablist" aria-label="Schedule view">
-          {VIEW_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              role="tab"
-              aria-selected={data.view === option.value}
-              onClick={() => navigate(option.value, data.anchorDate)}>
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <section className="calendar-frame" aria-busy={loading}>
-        {data.view === "month" ? (
-          <MonthView days={data.days} />
-        ) : data.view === "week" ? (
-          <WeekView days={data.days} />
-        ) : activeDay ? (
-          <DayAgenda day={activeDay} />
+          <Button variant="outline" size="sm" onClick={() => void app?.requestDisplayMode({ mode: "fullscreen" })}>
+            {t("expand")}
+          </Button>
+        </header>
+        {toolError ? (
+          <p role="alert" className="sp-notice">
+            {toolError}
+          </p>
         ) : null}
-      </section>
-
-      <footer>
-        <span>{data.timeZone}</span>
-        {data.summary.pastCount > 0 ? <span>{data.summary.pastCount} past items shown</span> : null}
-      </footer>
-    </main>
+        {data.workspace?.id && app ? (
+          <TeamCalendar
+            key={data.workspace.id}
+            workspaceId={data.workspace.id}
+            app={app}
+            data={data}
+            busy={loading}
+            onNavigate={(input) => void navigate(input)}
+            onRefresh={() => navigate()}
+          />
+        ) : (
+          <>
+            {app && (data.canReadAccounts ?? data.workspacePermissions?.canReadAccounts) ? (
+              <ScheduleAccounts app={app} busy={loading} />
+            ) : null}
+            <Calendar
+              data={data}
+              onOpenLink={app ? (url) => void app.openLink({ url }) : undefined}
+              busy={loading}
+              onNavigate={(input) => void navigate(input)}
+            />
+          </>
+        )}
+        {data.summary.pastCount > 0 ? (
+          <p className="text-xs text-muted-foreground mt-3">{t("pastItems", { count: data.summary.pastCount })}</p>
+        ) : null}
+      </main>
+    </UiLocaleProvider>
   );
 }
 

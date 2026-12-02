@@ -1,0 +1,724 @@
+// Local host bridge: exercises production widget bundles without database or social writes.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, mkdir } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { chromium, expect } from "@playwright/test";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scheduler");
+const manifest = await readFile(path.join(root, "lib/mcp/ui/widget-assets.ts"), "utf8");
+const assets = runInNewContext(`(${manifest.split("= ")[1].split(" as const")[0]})`);
+const account = (platform) => ({
+  accountId: platform,
+  platform,
+  displayName: `Test ${platform}`,
+  username: "simplepost",
+  profilePicture: null,
+  credentialStatus:
+    platform === "x"
+      ? {
+          severity: "error",
+          label: "Reconnect",
+          message: "Reconnect this account before posting.",
+          action: "reconnect",
+        }
+      : { severity: "ok", label: "Connected", message: "Connected", action: "none" },
+});
+const workspace = {
+  kind: "workspace",
+  preferences: {
+    timeZone: "Europe/Berlin",
+    timeZoneConfirmed: true,
+    calendarView: "day",
+    defaultAccountIds: ["x", "linkedin"],
+  },
+  accounts: [
+    "x",
+    "linkedin",
+    "bluesky",
+    "instagram",
+    "facebook",
+    "threads",
+    "youtube",
+    "tiktok",
+    "pinterest",
+    "telegram",
+    "forem",
+  ].map(account),
+  accountsUrl: "https://app.simplepost.social/accounts?onboarding=connect",
+  canWrite: true,
+  canValidate: true,
+  imageFittingEnabled: false,
+  posts: { status: "drafts", posts: [], pagination: null },
+  recovery: [],
+  schedule: {
+    kind: "schedule",
+    view: "day",
+    anchorDate: "2026-09-29",
+    previousAnchorDate: "2026-09-28",
+    nextAnchorDate: "2026-09-30",
+    todayAnchorDate: "2026-09-29",
+    timeZone: "Europe/Berlin",
+    periodLabel: "Tuesday, 29 September",
+    rangeStart: "2026-09-28T22:00:00Z",
+    rangeEnd: "2026-09-29T22:00:00Z",
+    days: [
+      {
+        date: "2026-09-29",
+        weekday: "Tuesday",
+        weekdayShort: "Tue",
+        dayNumber: 29,
+        inPeriod: true,
+        isToday: true,
+        entries: [
+          {
+            id: "slot",
+            kind: "slot",
+            at: "2026-09-29T14:30:00Z",
+            localTime: "16:30",
+            isPast: false,
+            postId: null,
+            message: null,
+            status: "open",
+            platforms: [],
+            errorMessage: null,
+          },
+        ],
+      },
+    ],
+    summary: { openSlotCount: 1, scheduledCount: 0, publishedCount: 0, failedCount: 0, pastCount: 0 },
+  },
+};
+const previewVideoPath = "/preview-video.webm";
+const previewVideo = {
+  id: "preview-video",
+  type: "video",
+  filename: "preview-video.webm",
+  size: 0,
+};
+const fixture = `
+const launch = ${JSON.stringify(workspace)};
+if (location.search.includes('week') || location.search.includes('month')) {
+ const slot=launch.schedule.days[0].entries[0];
+ launch.schedule.view='week'; launch.schedule.periodLabel='Sep 28 – Oct 4, 2026';
+ launch.schedule.days=Array.from({length:7},(_,i)=>{const date=new Date(Date.UTC(2026,8,28+i)); return {date:date.toISOString().slice(0,10),weekday:date.toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'}),weekdayShort:date.toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'}),dayNumber:date.getUTCDate(),inPeriod:true,isToday:i===1,entries:i===1?[slot]:i===3?[{...slot,id:'post',kind:'post',postId:'example',message:'A little behind the scenes from today’s launch.',platforms:['x','linkedin'],status:'scheduled',localTime:'10:00'}]:[]};});
+ launch.schedule.summary.scheduledCount=1;
+ if(location.search.includes('month')) {
+   launch.schedule.view='month'; launch.schedule.periodLabel='September 2026';
+   launch.schedule.days=Array.from({length:35},(_,i)=>{const date=new Date(Date.UTC(2026,7,31+i));return {date:date.toISOString().slice(0,10),weekday:date.toLocaleDateString('en-US',{weekday:'long',timeZone:'UTC'}),weekdayShort:date.toLocaleDateString('en-US',{weekday:'short',timeZone:'UTC'}),dayNumber:date.getUTCDate(),inPeriod:date.getUTCMonth()===8,isToday:i===29,entries:i===29?Array.from({length:5},(_,j)=>({...slot,id:"slot-"+j})):[]};});
+ }
+ launch.posts.posts=[{id:'example',message:'A little behind the scenes from today’s launch.',status:'draft',accounts:[{accountId:'x',platform:'x'},{accountId:'linkedin',platform:'linkedin'}],scheduledFor:null}];
+
+}
+if (location.search.includes('guess-zone')) { launch.preferences.timeZoneConfirmed=false; launch.preferences.timeZone='UTC'; }
+if (location.search.includes('localized-times')) {
+ for (const day of launch.schedule.days) for (const entry of day.entries) {
+   entry.localTime=new Intl.DateTimeFormat('en-US',{timeZone:launch.schedule.timeZone,hour:'numeric',minute:'2-digit'}).format(new Date(entry.at));
+ }
+}
+const query=new URLSearchParams(location.search);
+const teamChoice={id:'launch-team',name:'Launch Studio',color:'#60a5fa'};
+const teamAccount={accountId:'team-linkedin',platform:'linkedin',username:'launchstudio',displayName:'Launch Studio LinkedIn'};
+const teamTikTok={accountId:'team-tiktok',platform:'tiktok',username:'launchstudio',displayName:'Launch Studio TikTok'};
+const teamLinkedInSecond={accountId:'team-linkedin-second',platform:'linkedin',username:'launchnews',displayName:'Launch News'};
+const teamYouTube={accountId:'team-youtube',platform:'youtube',username:'launchstudio',displayName:'Launch Studio YouTube'};
+const teamAccounts=[teamAccount,teamTikTok,teamLinkedInSecond,teamYouTube];
+const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
+if(query.has('team-calendar')){
+ launch.schedule.workspaceChoices=[{id:null,name:'Personal Workspace',color:'none'},teamChoice];
+ launch.schedule.workspace=launch.schedule.workspaceChoices[0];
+ launch.schedule.canReadAccounts=true;
+}
+function teamCalendar(args){
+ const date=args.date||launch.schedule.anchorDate;
+ const items=team.posts.filter(p=>p.plannedAt.slice(0,10)===date);
+ const {canReadAccounts,...calendar}=launch.schedule;
+ return {...calendar,timeZone:args.timeZone,view:args.view,anchorDate:date,previousAnchorDate:'2099-09-28',nextAnchorDate:'2099-09-30',todayAnchorDate:'2099-09-29',periodLabel:'Launch Studio calendar',workspace:teamChoice,workspacePermissions:{canReadAccounts:true,canEdit:true,canApprove:true,canSchedule:true},
+   summary:{openSlotCount:0,plannedCount:items.filter(p=>!p.deliveredAt).length,scheduledCount:items.filter(p=>p.deliveredAt).length,publishedCount:0,failedCount:0,pastCount:0},
+   days:[{date,weekday:'Tuesday',weekdayShort:'Tue',dayNumber:Number(date.slice(-2)),inPeriod:true,isToday:true,entries:items.map(p=>({id:'post:'+p.id,kind:'post',at:p.plannedAt,localTime:'5:00 PM',isPast:false,postId:p.id,message:p.title,status:p.deliveredAt?'scheduled':'draft',platforms:['linkedin'],errorMessage:null,workflowState:team.states.find(item=>item.id===p.stateId).name}))}]};
+}
+
+if (query.has('onboarding')) {
+ const destinations=launch.accounts;
+ launch.accounts=[];
+ launch.hasPost=query.has('existing-post');
+ launch.onboarding={dismissalId:query.has('skip')?'skip-demo':query.has('existing-post')?'existing-post-demo':'onboarding-demo',trialDays:7};
+ window.finishConnecting=()=>{ launch.accounts=destinations; };
+ window.finishOnboarding=()=>{ launch.hasPost=true; };
+}
+if (location.search.includes('readonly')) { launch.canWrite=false; launch.canValidate=false; }
+window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
+let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null}};
+window.propose=(patch)=>{ session={...session,proposal:{patch,explanation:'Shorter proposed text',revision:session.revision}}; document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:session}},'*'); };
+window.openPersonalEditor=()=>{
+ session={...session,postId:'personal-entry',status:'draft',content:{...session.content,message:'Personal editor draft'}};
+ document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:{...launch,kind:'editor_launch',requestedPostId:'personal-entry'}}},'*');
+};
+window.removeSelection=()=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{'openai/modelContext':null}},'*');
+const videoMedia=[{...${JSON.stringify(previewVideo)},url:location.origin+'${previewVideoPath}'}];
+if (query.has('editor-video')) session.content.media=videoMedia;
+if(query.has('review')) {
+ launch.kind='post_preview'; launch.previews=['x','linkedin'].map(platform=>({accountId:platform,platform,platformLabel:platform==='x'?'X':'LinkedIn',accountLabel:'Test '+platform,data:{platform,account:{id:platform,platform,displayName:'Test '+platform,username:'simplepost',profilePicture:null},message:'Scheduled review content',media:videoMedia,thread:[],options:{},previewDate:'2026-09-29T14:30:00Z'}}));
+}
+window.addEventListener('message', async event => {
+ const req=event.data; if(req.jsonrpc!=='2.0') return;
+ const send=(result)=>event.source.postMessage({jsonrpc:'2.0',id:req.id,result},'*');
+ if(req.method==='ui/initialize') send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
+ else if(req.method==='ui/notifications/initialized') {
+   if(location.search.includes('launch-error')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{isError:true,content:[{type:'text',text:'The workspace could not be opened. Reconnect SimplePost and try again.'}]}},'*');
+   else if(location.search.includes('missing-result')) { /* Sidebar host did not deliver the opening result. */ }
+   else if(location.search.includes('late-globals')) setTimeout(()=>{
+     event.source.openai={toolOutput:launch};
+     event.source.dispatchEvent(new event.source.CustomEvent('openai:set_globals',{detail:{globals:{toolOutput:launch}}}));
+   },100);
+   else event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:location.search.includes('legacy-schedule')?launch.schedule:launch}},'*');
+ }
+ else if(req.method==='tools/call') {
+   const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
+   if(name==='start_post_editor_session'||name==='read_post_editor_session') result=session;
+   else if(name==='update_post_editor_session') { if(args.expectedRevision!==session.revision) throw Error('stale'); session={...session,content:args.content,revision:session.revision+1,proposal:null}; result=session; }
+   else if(name==='update_simplepost_settings') { launch.preferences={...launch.preferences,...args.set,timeZoneConfirmed:true}; result=launch.preferences; }
+   else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
+   else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
+   else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
+   else if(name==='list_accounts') result={accounts:launch.accounts};
+   else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
+     const command=args.command;
+     let item=team.posts.find(p=>p.id===command.postId);
+     if(command.action==='createPost'){
+       item={...command,id:'launch-post',stateId:'draft',revision:1,reviews:[]};
+       team.posts.push(item);
+     }else if(command.action==='submit'){
+       item.stateId='review';item.currentReviewId='launch-review';item.reviews=[{id:'launch-review',snapshot:{variants:item.variants},outcome:null}];
+     }else if(command.action==='decide'){
+       item.stateId='approved';item.reviews[0].outcome=command.outcome;
+     }else if(command.action==='release'){
+       item.deliveredAt='2099-09-29T16:00:00Z';
+     }else throw Error('Unexpected workspace command '+command.action);
+     result={id:item.id,postId:item.id};
+   }
+   else if(name==='get_schedule') { if(args.view) launch.schedule.view=args.view;if(args.date)launch.schedule.anchorDate=args.date;result=launch.schedule;}
+   else if(name==='get_simplepost_workspace') { if(args.timeZone) launch.schedule.timeZone=args.timeZone; if(args.view) launch.schedule.view=args.view; if(args.date) launch.schedule.anchorDate=args.date; result={...launch,recovery:[{id:session.sessionId,postId:session.postId,message:session.content.message,updatedAt:new Date().toISOString(),revision:session.revision,committing:false}]}; }
+   else if(name==='commit_post_editor_session') { session={...session,postId:'saved',status:args.mode==='draft'?'draft':'scheduled',revision:session.revision+1}; result={editor:session,outcome:{post:{id:'saved'}}}; }
+   else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
+   else throw Error('Unexpected tool '+name);
+   if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
+   else {
+     send({content:[],structuredContent:result});
+     if(location.search.includes('legacy-schedule') && name==='get_workspace_connections')
+       event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:result}},'*');
+   }
+ } else if(req.method==='ui/update-model-context'){ window.contexts.push(req.params); send({}); }
+ else if(req.method==='ui/message'){window.messages.push(req.params);send({});}
+ else if(req.method==='ui/open-link'){window.links.push(req.params);send({});}
+ else if(req.id!==undefined) send({});
+});
+`;
+const server = createServer(async (req, res) => {
+  try {
+    if (req.url === previewVideoPath) {
+      res.setHeader("content-type", "video/webm");
+      res.end(await readFile(path.resolve(root, "../sdk/tests/fixtures/slow.webm")));
+    } else if (req.url.startsWith("/mcp-widgets/")) {
+      const filename = path.basename(req.url.split("?")[0]);
+      res.setHeader(
+        "content-type",
+        filename.endsWith(".woff2") ? "font/woff2" : filename.endsWith(".css") ? "text/css" : "text/javascript",
+      );
+      res.end(await readFile(path.join(root, "public/mcp-widgets", filename)));
+    } else if (req.url.startsWith("/widget")) {
+      const name = req.url.includes("legacy-schedule")
+        ? "schedule"
+        : req.url.includes("review")
+          ? "post-preview"
+          : req.url.includes("editor")
+            ? "post-editor"
+            : "workspace";
+      const mount =
+        name === "schedule"
+          ? "mountScheduleWidget"
+          : name === "workspace"
+            ? "mountWorkspaceWidget"
+            : name === "post-preview"
+              ? "mountPostPreviewWidget"
+              : "mountPostEditorWidget";
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      res.end(
+        `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${req.url.includes("invalid-initial") ? "window.openai={toolOutput:{}};" : ""}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
+      );
+    } else {
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      res.end(
+        `<style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style><script>${fixture}</script><iframe src="/widget${new URL(req.url, "http://localhost").search}"></iframe>`,
+      );
+    }
+  } catch (error) {
+    res.statusCode = 500;
+    res.end(String(error));
+  }
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+let browser;
+try {
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: "America/Los_Angeles" });
+  const errors = [];
+  const requestedLocales = new Set();
+  page.on("request", (request) => {
+    const locale = new URL(request.url()).pathname.match(/\/mcp-widgets\/locale-(.+)-[A-Z0-9]{8}\.js$/)?.[1];
+    if (locale) requestedLocales.add(locale);
+  });
+  page.on("pageerror", (error) => {
+    errors.push(error.message);
+    console.error("Widget error:", error.message);
+  });
+  await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
+  await page.goto(`${base}/?week`);
+  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await page
+    .frameLocator("iframe")
+    .locator("body")
+    .evaluate(() => document.fonts.ready);
+  assert.equal(
+    await page
+      .frameLocator("iframe")
+      .locator("body")
+      .evaluate(() =>
+        ["Inter", "JetBrains Mono"].every((name) =>
+          [...document.fonts].some((font) => font.family.replaceAll('"', "") === name && font.status === "loaded"),
+        ),
+      ),
+    true,
+    "both Scheduler fonts must load",
+  );
+  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Sep 28 – Oct 4, 2026" })).toBeVisible();
+  await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/calendar-desktop.png") });
+  await page.frameLocator("iframe").getByRole("button", { name: "Accounts", exact: true }).click();
+  await expect(
+    page.frameLocator("iframe").getByRole("heading", { name: "Connected accounts", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.frameLocator("iframe").getByText("Reconnect this account before posting.", { exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/accounts-desktop.png") });
+  await page.frameLocator("iframe").getByRole("button", { name: "Manage Test x", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe("https://app.simplepost.social/accounts");
+  await page.setViewportSize({ width: 400, height: 900 });
+  assert.equal(
+    await page
+      .frameLocator("iframe")
+      .locator("body")
+      .evaluate((el) => el.scrollWidth > window.innerWidth + 1),
+    false,
+    "accounts must fit narrow panels",
+  );
+  await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/accounts-sidebar.png") });
+  await page.frameLocator("iframe").getByRole("button", { name: "Posts", exact: true }).click();
+  await page.setViewportSize({ width: 400, height: 900 });
+  assert.equal(
+    await page
+      .frameLocator("iframe")
+      .locator("body")
+      .evaluate((el) => el.scrollWidth > window.innerWidth + 1),
+    false,
+    "sidebar calendar must not overflow",
+  );
+  await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/calendar-sidebar.png") });
+  await page.goto(`${base}/?month`);
+  await expect(page.frameLocator("iframe").getByRole("radio", { name: "Month view", exact: true })).toHaveAttribute(
+    "data-state",
+    "on",
+  );
+  assert.equal(
+    await page
+      .frameLocator("iframe")
+      .locator("body")
+      .evaluate((el) => el.scrollWidth > window.innerWidth + 1),
+    false,
+    "narrow month must not overflow",
+  );
+  await page.frameLocator("iframe").getByRole("button", { name: "Open Tuesday, September 29 in day view" }).click();
+  await expect(page.frameLocator("iframe").getByRole("radio", { name: "Day view", exact: true })).toHaveAttribute(
+    "data-state",
+    "on",
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${base}/?month`);
+  await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/calendar-month.png") });
+  // The server's localTime is a display label, including AM/PM. Exercise all
+  // calendar surfaces with a browser timezone different from the workspace.
+  for (const query of ["localized-times", "week&localized-times", "month&localized-times"]) {
+    await page.goto(`${base}/?${query}`);
+    const slot = page
+      .frameLocator("iframe")
+      .getByRole("button", { name: /4:30 PM/ })
+      .first();
+    await expect(slot).toBeVisible();
+    if (query !== "localized-times")
+      await expect(slot).toHaveAttribute("title", "Schedule a post for Tuesday, September 29 at 4:30 PM");
+  }
+  await page.goto(`${base}/?legacy-schedule&week&localized-times`);
+  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Sep 28 – Oct 4, 2026" })).toBeVisible();
+  await expect(
+    page.frameLocator("iframe").getByText("4:30 PM", { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await page.goto(`${base}/?localized-times`);
+  await page
+    .frameLocator("iframe")
+    .getByRole("button", { name: /4:30 PM/ })
+    .click();
+  await page.frameLocator("iframe").getByRole("button", { name: "Draft for this slot" }).click();
+  await page.frameLocator("iframe").getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect(page.frameLocator("iframe").getByLabel("Publishing time · Europe/Berlin")).toHaveValue(
+    "2026-09-29T16:30",
+  );
+  await page.goto(base);
+  const ui = page.frameLocator("iframe");
+  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  assert.equal(await page.evaluate(() => window.calls.length), 0, "launch must not trigger a redundant initial read");
+  await page.goto(`${base}/?launch-error`);
+  await expect(ui.getByRole("alert")).toContainText("Reconnect SimplePost and try again.");
+  assert.equal(await page.evaluate(() => window.calls.length), 0, "launch errors must not automatically retry");
+  await ui.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.map((call) => call.name)),
+    ["get_simplepost_workspace"],
+    "Retry reads the workspace without creating a post",
+  );
+  await page.goto(`${base}/?late-globals&invalid-initial`);
+  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  assert.equal(await page.evaluate(() => window.calls.length), 0, "late initial data must not cause a duplicate read");
+  await page.goto(`${base}/?missing-result`);
+  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible({ timeout: 10_000 });
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.map((call) => call.name)),
+    ["get_simplepost_workspace"],
+    "missing sidebar data falls back to one read-only workspace request",
+  );
+  await page.goto(`${base}/?missing-result-error`);
+  await expect(ui.getByRole("alert")).toContainText("The workspace request failed.", { timeout: 10_000 });
+  assert.equal(await page.evaluate(() => window.calls.length), 1, "a failed recovery must not retry itself");
+  await ui.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  assert.equal(await page.evaluate(() => window.calls.length), 2, "a user retry can recover after the failed read");
+  await page.goto(base);
+  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  await ui.getByRole("button", { name: /16:30/ }).click();
+  await expect(ui.getByText("Selected slot: 16:30 · Europe/Berlin")).toBeVisible();
+  await ui.getByRole("button", { name: "Ask ChatGPT", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => JSON.stringify(window.messages))).toMatch(/selected slot/);
+  await page.evaluate(() => window.removeSelection());
+  await expect(ui.getByText("Selected slot: 16:30 · Europe/Berlin")).toHaveCount(0);
+  await ui.getByRole("button", { name: /16:30/ }).click();
+  await ui.getByRole("button", { name: "Draft for this slot" }).click();
+  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect(ui.getByLabel("Publishing time · Europe/Berlin")).toHaveValue("2026-09-29T16:30");
+  await ui.getByRole("button", { name: "Keep editing" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.stringify(window.contexts))).toMatch(/editorSessionId/);
+  await expect(ui.getByLabel("Post text", { exact: true })).toHaveCount(0);
+  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+  await ui.getByLabel("Post text", { exact: true }).fill("Launch day. Working on the details.");
+  await expect(ui.locator("simple-post-preview")).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => window.calls.filter((c) => c.name === "update_post_editor_session").length))
+    .toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => JSON.stringify(window.contexts))).toMatch(/editorSessionId/);
+  // Preview component renders in Shadow DOM, so Playwright sees live text.
+  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("Launch day. Working on the details.");
+  await ui.getByRole("button", { name: "linkedin · Test linkedin", exact: true }).first().click();
+  await ui.getByLabel("Post text", { exact: true }).fill("LinkedIn version");
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
+  const setWidgetLocale = (locale) =>
+    page.evaluate(
+      (locale) =>
+        document.querySelector("iframe").contentWindow.postMessage(
+          {
+            jsonrpc: "2.0",
+            method: "ui/notifications/host-context-changed",
+            params: { locale },
+          },
+          "*",
+        ),
+      locale,
+    );
+  await setWidgetLocale("ja-JP");
+  await expect(ui.getByLabel("投稿本文", { exact: true })).toHaveValue("LinkedIn version");
+  await ui.getByText("LinkedIn の公開オプション", { exact: true }).click();
+  const audience = ui.locator(".sp-options").getByRole("combobox");
+  await expect(audience).toHaveAccessibleName(/公開範囲/);
+  await audience.selectOption({ label: "つながり" });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.filter((c) => c.name === "update_post_editor_session").at(-1)?.args.content.accountOptions
+            .linkedin?.visibility,
+      ),
+    )
+    .toBe("CONNECTIONS");
+  await setWidgetLocale("en-US");
+  await expect(ui.getByLabel("Post text", { exact: true })).toHaveValue("LinkedIn version");
+  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("Launch day. Working on the details.");
+  await ui.getByRole("button", { name: "Hide manual editor", exact: true }).click();
+  await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
+  await ui.locator("body").evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: path.resolve(root, "../e2e/test-results/extensions-smoke/editor-two-platforms.png"),
+    fullPage: true,
+  });
+  // Removing and restoring a destination must keep its custom copy.
+  const linkedinPicker = ui.getByTestId("account-toggle-linkedin-linkedin");
+  await linkedinPicker.click();
+  await expect(linkedinPicker).toHaveAttribute("aria-pressed", "false");
+  await expect(ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true })).toHaveCount(0);
+  await linkedinPicker.click();
+  await expect(linkedinPicker).toHaveAttribute("aria-pressed", "true");
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
+  await linkedinPicker.click();
+  await ui.getByTestId("account-toggle-x-x").click();
+  await expect(ui.getByRole("region", { name: "Post to", exact: true })).toContainText("0 selected");
+  await ui.getByTestId("account-toggle-x-x").click();
+  await linkedinPicker.click();
+  await expect(ui.getByRole("region", { name: "Post to", exact: true })).toContainText("2 selected");
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
+  for (const platform of [
+    "bluesky",
+    "instagram",
+    "facebook",
+    "threads",
+    "youtube",
+    "tiktok",
+    "pinterest",
+    "telegram",
+    "forem",
+  ])
+    await ui.getByTestId(`account-toggle-${platform}-${platform}`).click();
+  await expect(ui.getByRole("tab")).toHaveCount(11);
+  for (const tab of await ui.getByRole("tab").all()) {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(ui.locator("simple-post-preview")).toHaveCount(1);
+  }
+  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).press("ArrowRight");
+  await expect(ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true })).toBeFocused();
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).press("Home");
+  await expect(ui.getByRole("tab", { name: "Preview X for Test x", exact: true })).toBeFocused();
+  await expect(ui.getByText("Working copy saved · draft not saved yet", { exact: true })).toBeVisible();
+  await page.evaluate(() => window.propose({ message: "Suggested shared text" }));
+  await expect(ui.getByRole("heading", { name: "Proposed writing changes" })).toBeVisible();
+  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("Launch day. Working on the details.");
+  await ui.getByRole("button", { name: "Apply to working copy" }).click();
+  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("Suggested shared text");
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
+  await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(ui.getByText("Draft saved. Nothing will be published.")).toBeVisible();
+  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
+  assert.equal(
+    await page.evaluate(() => window.calls.filter((c) => c.name === "commit_post_editor_session").length),
+    1,
+    "review must not schedule",
+  );
+  await expect(ui.getByRole("button", { name: "Confirm schedule" })).toBeVisible();
+  await ui.getByLabel("Publishing time · Europe/Berlin").fill("2026-09-29T17:00");
+  await expect(ui.getByRole("button", { name: "Confirm schedule" })).toBeVisible();
+  await ui.getByLabel("Publishing time · Europe/Berlin").fill("2026-09-29T16:30");
+  await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
+  await page.screenshot({
+    path: path.resolve(root, "../e2e/test-results/extensions-smoke/editor.png"),
+    fullPage: true,
+  });
+  await ui.getByRole("button", { name: "Keep editing" }).click();
+  await page.setViewportSize({ width: 400, height: 900 });
+  await ui.locator("body").evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/draft-sidebar.png") });
+  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
+  assert.equal(
+    await ui.locator("body").evaluate((el) => el.scrollWidth > window.innerWidth + 1),
+    false,
+    "narrow editor must not overflow",
+  );
+  await ui.getByRole("button", { name: "Back to workspace" }).click();
+  await ui.getByText("Recover a working copy", { exact: true }).click();
+  await ui.getByRole("button", { name: /Suggested shared text ·/ }).click();
+  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toHaveValue("Suggested shared text");
+  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect(ui.getByLabel("Publishing time · Europe/Berlin")).toHaveValue("2026-09-29T16:30");
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
+  await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
+  await page.goto(`${base}/?guess-zone`);
+  await expect
+    .poll(() => page.evaluate(() => window.calls.filter((c) => c.name === "update_simplepost_settings").length))
+    .toBe(1);
+  assert.equal(
+    await page.evaluate(() => window.calls.find((c) => c.name === "update_simplepost_settings").args.set.timeZone),
+    await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
+  );
+  await expect(ui.getByText(/Confirm your timezone/)).toHaveCount(0);
+  await page.goto(`${base}/?readonly`);
+  await expect(ui.getByRole("button", { name: "New draft", exact: true })).toBeDisabled();
+  await page.goto(`${base}/?onboarding`);
+  const onboarding = ui.getByRole("dialog", { name: "Welcome to SimplePost" });
+  await expect(onboarding.getByText("Your 7-day free trial has started.", { exact: true })).toBeVisible();
+  await expect(onboarding.getByRole("listitem").nth(1).getByRole("img", { name: "Complete" })).toBeVisible();
+  await onboarding.getByRole("button", { name: "Connect an account", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toBe("https://app.simplepost.social/accounts?onboarding=connect&source=workspace");
+  await page.evaluate(() => window.finishConnecting());
+  const focusWidget = () => ui.locator("body").evaluate(() => window.dispatchEvent(new Event("focus")));
+  await focusWidget();
+  await expect(onboarding.getByRole("listitem").first().getByRole("img", { name: "Complete" })).toBeVisible();
+  await expect(onboarding.getByRole("button", { name: "Copy prompt", exact: true })).toBeVisible();
+  await onboarding.getByRole("button", { name: "Write manually", exact: true }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(onboarding).toBeVisible();
+  await page.evaluate(() => window.finishOnboarding());
+  await focusWidget();
+  await expect(onboarding).toHaveCount(0);
+  await page.goto(`${base}/?onboarding&existing-post`);
+  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(onboarding).toHaveCount(0);
+  await page.goto(`${base}/?onboarding&skip`);
+  await onboarding.getByRole("button", { name: "Skip setup", exact: true }).click();
+  await page.reload();
+  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(onboarding).toHaveCount(0);
+  await page.goto(`${base}/?editor`);
+  await expect(ui.getByRole("heading", { name: "Choose a draft to edit" })).toBeVisible();
+  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Accounts", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Connected accounts" })).toBeVisible();
+  const playPreviewVideo = async () => {
+    const video = ui.locator("simple-post-preview video[controls]");
+    await expect(video).toBeVisible();
+    await expect.poll(() => video.evaluate((element) => element.readyState)).toBeGreaterThanOrEqual(2);
+    await video.click();
+    await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.2);
+  };
+  // Closing an editor opened through the dedicated entrypoint also returns to the workspace.
+  await page.goto(`${base}/?editor&editor-video`);
+  await ui.getByRole("button", { name: "New draft", exact: true }).click();
+  await playPreviewVideo();
+  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await page.goto(`${base}/?review`);
+  await expect(ui.getByRole("tab")).toHaveCount(2);
+  await expect(ui.locator("simple-post-preview")).toContainText("Scheduled review content");
+  await playPreviewVideo();
+  await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
+  await expect(ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(ui.locator("simple-post-preview")).toHaveCount(1);
+  await expect(ui.locator("simple-post-preview")).toContainText("Scheduled review content");
+  await page.goto(`${base}/?legacy-schedule&week`);
+  await expect(ui.getByRole("heading", { name: "Sep 28 – Oct 4, 2026" })).toBeVisible();
+  await ui.getByRole("button", { name: "Next week", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.calls.filter((c) => c.name === "get_schedule").length)).toBe(1);
+  await ui.getByRole("radio", { name: "Month view", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.calls.at(-1)?.args.view)).toBe("month");
+  await expect(ui.getByRole("button", { name: "Expand", exact: true })).toBeVisible();
+  for (const mode of ["", "&legacy-schedule"]) {
+    if (mode) await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(`${base}/?team-calendar${mode}`);
+    const picker = ui.getByRole("combobox", { name: "Workspace", exact: true });
+    await expect(picker).toHaveValue("");
+    await picker.selectOption("launch-team");
+    await expect(picker).toHaveValue("launch-team");
+    await ui.getByRole("button", { name: "Connected accounts", exact: true }).click();
+    await expect(ui.getByText("Launch Studio LinkedIn", { exact: true })).toBeVisible();
+
+    await ui.getByRole("button", { name: "New draft", exact: true }).click();
+    await ui.getByLabel("Title", { exact: true }).fill("Workspace launch");
+    await ui.getByLabel("Schedule · Europe/Berlin", { exact: true }).fill("2099-09-29T17:00");
+    await ui.getByLabel("Message", { exact: true }).fill("The launch is ready.");
+    await ui.getByRole("checkbox", { name: "LinkedIn · Launch Studio LinkedIn", exact: true }).check();
+    await ui.getByRole("checkbox", { name: "LinkedIn · Launch News", exact: true }).check();
+    await ui.getByRole("checkbox", { name: "TikTok · Launch Studio TikTok", exact: true }).check();
+    await ui.locator('select[name="audience:team-tiktok"]').selectOption("SELF_ONLY");
+    await ui.getByRole("checkbox", { name: "YouTube · Launch Studio YouTube", exact: true }).check();
+    await ui.locator('input[name="title:team-youtube"]').fill("Launch day");
+    await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+    const post = ui.getByRole("region", { name: "Workspace launch", exact: true });
+    await post.getByRole("button", { name: "Submit for review", exact: true }).click();
+    await post.getByRole("button", { name: "Approve", exact: true }).click();
+    await post.getByRole("button", { name: "Schedule", exact: true }).click();
+    await expect(ui.getByText("Post scheduled.", { exact: true })).toBeVisible();
+    const actions = await page.evaluate(() => window.calls.filter((call) => call.name === "update_workspace_post"));
+    assert.deepEqual(
+      actions.map(({ args }) => [args.workspaceId, args.command.action]),
+      [
+        ["launch-team", "createPost"],
+        ["launch-team", "submit"],
+        ["launch-team", "decide"],
+        ["launch-team", "release"],
+      ],
+    );
+    assert.deepEqual(
+      Object.fromEntries(actions[0].args.command.variants.map(({ accountId, options }) => [accountId, options])),
+      {
+        "team-linkedin": { visibility: "PUBLIC" },
+        "team-linkedin-second": { visibility: "PUBLIC" },
+        "team-tiktok": { privacyLevel: "SELF_ONLY" },
+        "team-youtube": { title: "Launch day" },
+      },
+    );
+
+    await picker.selectOption("");
+    await expect(picker).toHaveValue("");
+    await expect(ui.getByText("Workspace launch", { exact: true })).toHaveCount(0);
+    if (!mode) {
+      await picker.selectOption("launch-team");
+      await expect(picker).toHaveValue("launch-team");
+      await page.evaluate(() => window.openPersonalEditor());
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.calls.find((call) => call.name === "start_post_editor_session")?.args.postId),
+        )
+        .toBe("personal-entry");
+      await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+      await expect(ui.locator("#sp-manual-editor textarea").first()).toHaveValue("Personal editor draft");
+      await expect(picker).toHaveCount(0);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${base}/?legacy-schedule&week&locale=ar-EG`);
+  await expect(ui.locator("html")).toHaveAttribute("lang", "ar");
+  await expect(ui.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(ui.getByRole("button", { name: "اليوم", exact: true })).toBeVisible();
+  await expect(ui.getByText("Europe/Berlin", { exact: true })).toBeVisible();
+  await expect(
+    ui.getByText("A little behind the scenes from today’s launch.", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
+  await setWidgetLocale("ja-JP");
+  await expect(ui.locator("html")).toHaveAttribute("lang", "ja");
+  await expect(ui.locator("html")).toHaveAttribute("dir", "ltr");
+  await expect(ui.getByRole("button", { name: "今日", exact: true })).toBeVisible();
+  await expect(ui.getByText("Europe/Berlin", { exact: true })).toBeVisible();
+  assert.deepEqual([...requestedLocales].sort(), ["ar", "ja"]);
+  assert.deepEqual(errors, []);
+  console.log(
+    "PASS extensions browser smoke: workspace switching, workspace accounts, team draft through scheduled delivery, AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
+  );
+} finally {
+  await browser?.close();
+  await new Promise((resolve) => server.close(resolve));
+}

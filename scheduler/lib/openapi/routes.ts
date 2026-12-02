@@ -4,6 +4,7 @@ import cliTokenRoutes from "@/app/api/cli/token/openapi";
 import connectPlatformRoutes from "@/app/api/connect/[platform]/openapi";
 import connectCallbackRoutes from "@/app/api/connect/callback/[platform]/openapi";
 import connectForemRoutes from "@/app/api/connect/forem/openapi";
+import connectHandoffRoutes from "@/app/api/connect/handoff/openapi";
 import connectPendingRoutes from "@/app/api/connect/pending/[id]/openapi";
 import connectTelegramRoutes from "@/app/api/connect/telegram/openapi";
 import internalDispatchRoutes from "@/app/api/internal/scheduled-posts/dispatch/openapi";
@@ -20,16 +21,28 @@ import accountTikTokCreatorInfoRoutes from "@/app/api/v1/accounts/[id]/tiktok/cr
 import youtubeLibraryRoutes from "@/app/api/v1/accounts/[id]/youtube/library/openapi";
 import youtubeVideoRoutes from "@/app/api/v1/accounts/[id]/youtube/videos/[videoId]/openapi";
 import accountsRoutes from "@/app/api/v1/accounts/openapi";
+import analyticsAccountsRoutes from "@/app/api/v1/analytics/accounts/openapi";
+import analyticsPostsRoutes from "@/app/api/v1/analytics/posts/openapi";
+import analyticsRefreshRoutes from "@/app/api/v1/analytics/refresh/openapi";
+import analyticsSummaryRoutes from "@/app/api/v1/analytics/summary/openapi";
 import apiKeyRoute from "@/app/api/v1/api-keys/[id]/openapi";
 import apiKeyRotateRoutes from "@/app/api/v1/api-keys/[id]/rotate/openapi";
 import apiKeyRoutes from "@/app/api/v1/api-keys/openapi";
+import featureRoutes from "@/app/api/v1/features/openapi";
+import pabblyPostRoutes from "@/app/api/v1/integrations/pabbly/posts/openapi";
 import postingSlotsRoutes from "@/app/api/v1/posting-slots/openapi";
+import postAnalyticsRoutes from "@/app/api/v1/posts/[id]/analytics/openapi";
 import postRoutes from "@/app/api/v1/posts/[id]/openapi";
 import reconcilePostRoutes from "@/app/api/v1/posts/[id]/reconcile/openapi";
 import repostPostRoutes from "@/app/api/v1/posts/[id]/repost/openapi";
+import retryPostRoutes from "@/app/api/v1/posts/[id]/retry/openapi";
 import postsCalendarRoutes from "@/app/api/v1/posts/calendar/openapi";
 import postsRoutes from "@/app/api/v1/posts/openapi";
 import repostSettingsRoutes from "@/app/api/v1/repost-settings/openapi";
+import socialQueryRoutes from "@/app/api/v1/social/inbox/openapi";
+import socialRefreshRoutes from "@/app/api/v1/social/inbox/refresh/openapi";
+import socialLikeRoutes from "@/app/api/v1/social/items/[id]/like/openapi";
+import socialReplyRoutes from "@/app/api/v1/social/items/[id]/reply/openapi";
 import uploadRoutes from "@/app/api/v1/upload/openapi";
 import uploadPresignRoutes from "@/app/api/v1/upload/presign/openapi";
 import validationRoutes from "@/app/api/v1/validation/openapi";
@@ -40,6 +53,7 @@ import mcpRoutes from "@/app/mcp/openapi";
 import type { OpenApiRoute } from "./helpers";
 
 export const schedulerOpenApiRoutes: OpenApiRoute[] = [
+  featureRoutes,
   openApiRoutes,
   authRoutes,
   cliAuthorizeRoutes,
@@ -48,6 +62,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectCallbackRoutes,
   connectPendingRoutes,
   connectForemRoutes,
+  connectHandoffRoutes,
   connectTelegramRoutes,
   internalDispatchRoutes,
   oauthAuthorizeRoutes,
@@ -66,12 +81,23 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   apiKeyRoute,
   apiKeyRotateRoutes,
   postsRoutes,
+  pabblyPostRoutes,
   postRoutes,
   postsCalendarRoutes,
   repostPostRoutes,
   reconcilePostRoutes,
+  retryPostRoutes,
+  postAnalyticsRoutes,
+  analyticsSummaryRoutes,
+  analyticsPostsRoutes,
+  analyticsAccountsRoutes,
+  analyticsRefreshRoutes,
   repostSettingsRoutes,
   postingSlotsRoutes,
+  socialQueryRoutes,
+  socialRefreshRoutes,
+  socialReplyRoutes,
+  socialLikeRoutes,
   uploadRoutes,
   uploadPresignRoutes,
   validationRoutes,

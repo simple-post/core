@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { authLogger } from "@/lib/logger";
-import { extractProfileData } from "@/lib/oauth/callbacks/generic";
+import { extractProfileData, handleGenericCallback } from "@/lib/oauth/callbacks/generic";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { fetchLinkedInPages, fetchLinkedInMemberProfile } from "@/lib/oauth/linkedin-pages";
 import type { CallbackContext } from "@/lib/oauth/types";
@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
 export async function handleLinkedInCallback(ctx: CallbackContext): Promise<NextResponse> {
+  if (!getPlatformOAuthConfig("linkedin")!.scope.includes("w_organization_social")) return handleGenericCallback(ctx);
   const profile = await fetchLinkedInMemberProfile(ctx.accessToken);
   if (!profile.sub) throw new Error("LinkedIn did not return a member ID. Please reconnect.");
   const member = await extractProfileData("linkedin", profile, ctx.tokenData);
@@ -51,12 +52,21 @@ export async function handleLinkedInCallback(ctx: CallbackContext): Promise<Next
     warning = error instanceof Error ? error.message : "Unable to load LinkedIn Pages. Please reconnect.";
   }
 
-  await prisma.pendingOAuthConnection.deleteMany({ where: { userId: ctx.userId, platform: "linkedin" } });
+  await prisma.pendingOAuthConnection.deleteMany({
+    where: { userId: ctx.userId, platform: "linkedin", expiresAt: { lt: new Date() } },
+  });
   const pending = await prisma.pendingOAuthConnection.create({
     data: {
       userId: ctx.userId,
       platform: "linkedin",
-      data: { accounts, scope, ...(warning ? { warning } : {}) },
+      data: {
+        accounts: ctx.inboxIdentity ? accounts.filter((account) => account.id === ctx.inboxIdentity) : accounts,
+        scope,
+        ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),
+        ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),
+        ...(ctx.source && { source: ctx.source }),
+        ...(warning && { warning }),
+      },
       expiresAt: new Date(Date.now() + 30 * 60 * 1000),
     },
   });

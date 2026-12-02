@@ -4,6 +4,8 @@ import { PostsModel } from "@/lib/db";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
 
+jest.mock("@/lib/features", () => ({ hasFeature: async () => true }));
+
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: jest.fn(),
@@ -59,9 +61,11 @@ it("includes overdue scheduled posts in the queue and pagination count", async (
   expect(result.data.map((post) => post.id)).toEqual(["p1"]);
   expect(result.pagination.total).toBe(1);
   expect(postMock.findMany).toHaveBeenCalledWith(
-    expect.objectContaining({ where: { userId: "u1", status: "scheduled" } }),
+    expect.objectContaining({ where: { userId: "u1", workspaceReviewId: null, status: "scheduled" } }),
   );
-  expect(postMock.count).toHaveBeenCalledWith({ where: { userId: "u1", status: "scheduled" } });
+  expect(postMock.count).toHaveBeenCalledWith({
+    where: { userId: "u1", workspaceReviewId: null, status: "scheduled" },
+  });
 });
 
 it.each([
@@ -73,6 +77,11 @@ it.each([
   {
     method: "getPastPosts" as const,
     status: "published",
+    include: {
+      media: true,
+      accounts: true,
+      analytics: { select: expect.objectContaining({ views: true, likes: true }) },
+    },
     orderBy: [
       { publishedAt: { sort: "desc", nulls: "last" } },
       { scheduledFor: { sort: "desc", nulls: "last" } },
@@ -85,20 +94,20 @@ it.each([
     status: "failed",
     orderBy: [{ scheduledFor: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
   },
-])("$method orders by the post timestamp before pagination", async ({ method, status, orderBy }) => {
+])("$method orders by the post timestamp before pagination", async ({ method, status, orderBy, include }) => {
   postMock.findMany.mockResolvedValue([]);
   postMock.count.mockResolvedValue(60);
 
   const result = await new PostsModel("u1")[method]({ page: 2, limit: 25 });
 
   expect(postMock.findMany).toHaveBeenCalledWith({
-    where: { userId: "u1", status },
-    include: { media: true, accounts: true },
+    where: { userId: "u1", workspaceReviewId: null, status },
+    include: include ?? { media: true, accounts: true },
     orderBy,
     skip: 25,
     take: 25,
   });
-  expect(postMock.count).toHaveBeenCalledWith({ where: { userId: "u1", status } });
+  expect(postMock.count).toHaveBeenCalledWith({ where: { userId: "u1", workspaceReviewId: null, status } });
   expect(result.pagination).toEqual({
     page: 2,
     limit: 25,
@@ -135,6 +144,12 @@ it.each(["pending", "scheduled"])("rejects an edit when a %s row changed during 
   expect(current.message).toBe("original");
 });
 
+it("preserves the missing-post error for an unversioned personal edit", async () => {
+  const error = missingRow();
+  postMock.update.mockRejectedValue(error);
+  await expect(new PostsModel("u1").updatePost("missing", { message: "edit" })).rejects.toBe(error);
+});
+
 it("updates an unchanged snapshot with its ownership and version conditions", async () => {
   const original = row();
   postMock.update.mockResolvedValue({ ...original, message: "replacement" } as never);
@@ -146,7 +161,7 @@ it("updates an unchanged snapshot with its ownership and version conditions", as
   expect(result.message).toBe("replacement");
   expect(postMock.update).toHaveBeenCalledWith(
     expect.objectContaining({
-      where: { id: "p1", userId: "u1", status: "scheduled", updatedAt: snapshotTime },
+      where: { id: "p1", userId: "u1", status: "scheduled", updatedAt: snapshotTime, workspaceReviewId: null },
     }),
   );
 });

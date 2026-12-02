@@ -1,85 +1,30 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { assertCanCreatePost, lockUserForQuota, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
-import { getChargedTrialAccounts } from "@/lib/billing/trial";
 import { PostsModel } from "@/lib/db";
-import { requireAuth } from "@/lib/middleware/auth";
-import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
-import { postToAccounts, getPostingSummary } from "@/lib/posting";
+import { serverMessage } from "@/lib/i18n/server";
+import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
 import type { PostingResultCallback } from "@/lib/posting";
-import { mergeAccountResults } from "@/lib/posting/account-results";
-import {
-  createPostingProgressStream,
-  sanitizePostingResult,
-  wantsPostingProgress,
-} from "@/lib/posting/progress-stream";
-import { prisma } from "@/lib/prisma";
-import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
-import { buildQuoteTargets } from "@/lib/quote/targets";
-import { buildPublishedRepostState, normalizeRepostSettings } from "@/lib/repost/settings";
-import { handleApiError, NotFoundError, BadRequestError, ValidationError, sanitizeForJson } from "@/lib/utils/errors";
-import {
-  deleteAccountOptionFiles,
-  deleteMediaFiles,
-  deleteStorageUrls,
-  getRemovedAccountOptionThumbnailUrls,
-} from "@/lib/utils/media-cleanup";
-import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import { updatePostSchema } from "@/lib/validations/posts";
-import {
-  SCHEDULED_TIME_PAST_MESSAGE,
-  getScheduledForValueError,
-  parseScheduledForValue,
-} from "@/lib/validations/scheduled-time";
-import { dispatchPostWebhooks } from "@/lib/webhooks";
-import type { AccountResultsMap, MediaFile, PostingMode, ThreadSegmentResult } from "@/types";
-
-function resolveScheduledFor(
-  postingMode: PostingMode,
-  scheduledForValue?: string,
-  currentScheduledFor?: Date | null,
-): Date | null {
-  if (postingMode === "draft") {
-    return null;
-  }
-
-  if (postingMode === "now") {
-    return new Date();
-  }
-
-  if (!scheduledForValue) {
-    if (currentScheduledFor) {
-      if (currentScheduledFor <= new Date()) {
-        throw new BadRequestError(SCHEDULED_TIME_PAST_MESSAGE);
-      }
-      return currentScheduledFor;
-    }
-    throw new BadRequestError("Choose a date and time before scheduling this post.");
-  }
-
-  const scheduledForError = getScheduledForValueError(scheduledForValue);
-  if (scheduledForError) {
-    throw new BadRequestError(scheduledForError);
-  }
-
-  return parseScheduledForValue(scheduledForValue)!;
-}
+import { createPostingProgressStream, wantsPostingProgress } from "@/lib/posting/progress-stream";
+import { executePostUpdate } from "@/lib/posting/update-post";
+import { assertNoUnresolvedQuotes } from "@/lib/quote/source";
+import { handleApiError, NotFoundError } from "@/lib/utils/errors";
+import { deleteAccountOptionFiles, deleteMediaFiles } from "@/lib/utils/media-cleanup";
 
 // GET /api/v1/posts/[id] - Get a single post by ID
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const session = await requireAuth(req);
+    const session = await requireReadAuth(req);
     const repository = new PostsModel(session.user.id);
 
     const post = await repository.getPostById(id);
     if (!post) {
-      throw new NotFoundError("Post not found");
+      throw new NotFoundError(serverMessage("Post not found"));
     }
 
     return NextResponse.json({ post });
   } catch (error) {
-    return handleApiError(error);
+    return handleApiError(error, req);
   }
 }
 
@@ -91,292 +36,9 @@ async function updatePost(
   try {
     const { id } = await params;
     const session = await requireAuth(req);
-    const repository = new PostsModel(session.user.id);
-
-    // Get the current post
-    const currentPost = await repository.getPostById(id);
-    if (!currentPost) {
-      throw new NotFoundError("Post not found");
-    }
-    if (currentPost.status !== "scheduled" && currentPost.status !== "draft" && currentPost.status !== "failed") {
-      throw new BadRequestError("Only scheduled posts, drafts and failed posts can be edited");
-    }
-
-    // Parse and validate body
-    const body = await req.json();
-    const validated = updatePostSchema.parse(body);
-    const isRetry = currentPost.status === "failed";
-    if (isRetry) {
-      if (validated.accountIds.some((accountId) => !currentPost.accountIds.includes(accountId)))
-        throw new BadRequestError("A retry cannot add accounts. Duplicate the post to target new accounts.");
-      const checkpoints = await prisma.publishCheckpoint.count({ where: { postId: id } });
-      const safelyUnattempted = currentPost.accountIds.every((accountId) =>
-        ["CREDENTIALS_ERROR", "ACCOUNT_NOT_FOUND", "LOCAL_RATE_LIMIT"].includes(
-          currentPost.accountResults?.[accountId]?.error ?? "",
-        ),
-      );
-      if (!checkpoints && !safelyUnattempted)
-        throw new BadRequestError(
-          "This post has no durable publishing record. Check its platform results, then explicitly duplicate only the content that still needs publishing.",
-        );
-    }
-    const currentPostingMode: PostingMode = currentPost.status === "draft" ? "draft" : "schedule";
-    const postingMode = validated.postingMode ?? (validated.scheduledFor ? "schedule" : currentPostingMode);
-    const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor, currentPost.scheduledFor);
-    const quotePostId = validated.quotePostId === undefined ? currentPost.quotePostId : validated.quotePostId;
-    const quoteSource = await validateQuoteSource({
-      userId: session.user.id,
-      quotePostId: quotePostId ?? undefined,
-      postingMode,
-      scheduledFor,
-      currentPostId: id,
-    });
-
-    // Media is already uploaded to R2, just use the provided array
-    const finalMedia: MediaFile[] = validated.media || [];
-
-    const validation = await validatePostForAccounts({
-      userId: session.user.id,
-      message: validated.message,
-      media: finalMedia,
-      accountIds: validated.accountIds,
-      accountOptions: validated.accountOptions,
-      accountOverrides: validated.accountOverrides,
-      thread: validated.thread,
-    });
-
-    if (validation.accounts.length !== validated.accountIds.length) {
-      throw new BadRequestError("One or more accounts were not found");
-    }
-
-    if (postingMode !== "draft" && !validation.summary.isValid) {
-      throw new ValidationError(validation);
-    }
-
-    if (postingMode !== "draft" && scheduledFor) {
-      const credentialIssues = await getCredentialIssuesForPublishTime({
-        accountIds: validated.accountIds,
-        publishAt: scheduledFor,
-        userId: session.user.id,
-      });
-      if (credentialIssues.length > 0) {
-        throw new BadRequestError(credentialIssues.map((issue) => issue.message).join(" "));
-      }
-    }
-
-    // A draft consumed no allowance when it was created, so leaving draft state
-    // is where it gets charged. An already scheduled post has paid for the
-    // accounts it currently targets, so only newly added ones cost anything.
-    const previousAccounts = ["scheduled", "failed"].includes(currentPost.status)
-      ? await prisma.connectedAccount.findMany({
-          where: { userId: session.user.id, id: { in: currentPost.accountIds } },
-          select: { id: true, platform: true },
-        })
-      : [];
-    const replacingSocialAccounts = getChargedTrialAccounts({ ...currentPost, accounts: previousAccounts });
-
-    const repostSettings = validated.repost
-      ? normalizeRepostSettings(validated.repost)
-      : normalizeRepostSettings({
-          enabled: currentPost.repostEnabled,
-          delayHours: currentPost.repostDelayHours,
-        });
-
-    // Capture removed media before update for R2 cleanup. Include media from
-    // every thread segment in the comparison, otherwise removing a segment
-    // would orphan its media in R2.
-    const newMediaUrls = new Set([
-      ...finalMedia.map((m) => m.url),
-      ...(validated.thread ?? []).flatMap((s) => (s.media ?? []).map((m) => m.url)),
-    ]);
-    const newMediaThumbnailUrls = new Set([
-      ...finalMedia.map((m) => m.thumbnailUrl).filter((url): url is string => typeof url === "string"),
-      ...(validated.thread ?? []).flatMap((s) =>
-        (s.media ?? []).map((m) => m.thumbnailUrl).filter((url): url is string => typeof url === "string"),
-      ),
-    ]);
-    const oldThreadMedia = (currentPost.thread ?? []).flatMap((s) => s.media ?? []);
-    const removedMedia = [...currentPost.media, ...oldThreadMedia].filter((m) => !newMediaUrls.has(m.url));
-    const removedAccountOptionThumbnailUrls = getRemovedAccountOptionThumbnailUrls(
-      currentPost.accountOptions,
-      validated.accountOptions,
-    ).filter((url) => !newMediaUrls.has(url) && !newMediaThumbnailUrls.has(url));
-
-    // Update the post
-    const post = await prisma.$transaction(async (tx) => {
-      await lockUserForQuota(tx, session.user.id);
-      await assertCanCreatePost(session.user.id, tx, {
-        action: `update_${postingMode}_post`,
-        postId: id,
-        socialAccounts: toBillingSocialAccounts(validation.accounts),
-        replacingSocialAccounts,
-        threadSegments: (validated.thread?.length ?? 0) + 1,
-        isDraft: postingMode === "draft",
-        isExistingPostUpdate: currentPost.status !== "draft",
-      });
-      return repository.updatePost(
-        id,
-        {
-          message: validated.message,
-          accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
-          scheduledFor,
-          status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
-          errorMessage: null,
-          errorDetails: null,
-          publishedAt: null,
-          threadResults: isRetry ? currentPost.threadResults : null,
-          accountResults: isRetry ? currentPost.accountResults : null,
-          accountOptions: validated.accountOptions,
-          accountOverrides: validated.accountOverrides,
-          repostEnabled: repostSettings.enabled,
-          repostDelayHours: repostSettings.delayHours,
-          repostDueAt: null,
-          repostStatus: "not_applicable",
-          repostedAt: null,
-          repostResults: null,
-          repostErrorMessage: null,
-          repostErrorDetails: null,
-          media: finalMedia,
-          thread: validated.thread,
-          quotePostId,
-        },
-        { status: currentPost.status, updatedAt: currentPost.updatedAt },
-        tx,
-      );
-    });
-
-    // Clean up removed media from R2 (best-effort, don't fail the request)
-    if (removedMedia.length > 0) {
-      await deleteMediaFiles(session.user.id, removedMedia);
-    }
-    if (removedAccountOptionThumbnailUrls.length > 0) {
-      await deleteStorageUrls(session.user.id, removedAccountOptionThumbnailUrls, "removed-account-option-thumbnail");
-    }
-
-    if (postingMode !== "now") {
-      return NextResponse.json({ post });
-    }
-
-    try {
-      const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
-      const results = await postToAccounts(
-        session.user.id,
-        validated.message,
-        finalMedia,
-        validated.accountIds,
-        validated.accountOptions,
-        validated.accountOverrides,
-        validated.thread,
-        quoteTargets,
-        onPostingResult,
-        { postId: post.id, source: "api" },
-      );
-      const summary = getPostingSummary(results);
-
-      const threadResultsByAccount: Record<string, ThreadSegmentResult[]> = isRetry
-        ? { ...currentPost.threadResults }
-        : {};
-      for (const result of results) {
-        if (result.threadResults) threadResultsByAccount[result.accountId] = result.threadResults;
-      }
-      const hasThreadResults = Object.keys(threadResultsByAccount).length > 0;
-      const accountResults = sanitizeForJson(
-        mergeAccountResults(isRetry ? (currentPost.accountResults ?? undefined) : undefined, results),
-      ) as AccountResultsMap;
-
-      if (
-        summary.overallSuccess &&
-        currentPost.accountIds.every((accountId) => accountResults[accountId]?.success || !isRetry)
-      ) {
-        const publishedAt = new Date();
-        const repostState = buildPublishedRepostState({
-          enabled: repostSettings.enabled,
-          delayHours: repostSettings.delayHours,
-          accountResults,
-          publishedAt,
-        });
-        await repository.updatePost(post.id, {
-          status: "published",
-          publishedAt,
-          threadResults: hasThreadResults ? threadResultsByAccount : undefined,
-          accountResults,
-          repostDueAt: repostState.repostDueAt,
-          repostStatus: repostState.repostStatus,
-          repostResults: null,
-          repostErrorMessage: null,
-          repostErrorDetails: null,
-        });
-        await dispatchPostWebhooks(session.user.id, "post.published", {
-          id: post.id,
-          status: "published",
-          message: validated.message,
-          publishedAt: publishedAt.toISOString(),
-          accountResults,
-        });
-      } else {
-        const failedResults = results.filter((result) => !result.success);
-        const errorMessage =
-          failedResults.length === 1
-            ? failedResults[0].message || failedResults[0].error || "Unknown error"
-            : failedResults.length > 0
-              ? `Failed on ${failedResults.length} platform(s)`
-              : "Some accounts still need publishing";
-        const errorDetails = sanitizeForJson({
-          failedPlatforms: failedResults.map((result) => ({
-            accountId: result.accountId,
-            platform: result.platform,
-            error: result.error,
-            message: result.message,
-            details: result.details,
-            threadResults: result.threadResults,
-          })),
-        }) as Record<string, unknown>;
-
-        await repository.updatePost(post.id, {
-          status: "failed",
-          errorMessage,
-          errorDetails,
-          threadResults: hasThreadResults ? threadResultsByAccount : undefined,
-          accountResults,
-          repostDueAt: null,
-          repostStatus: "not_applicable",
-        });
-        await dispatchPostWebhooks(session.user.id, "post.failed", {
-          id: post.id,
-          status: "failed",
-          message: validated.message,
-          errorMessage,
-          accountResults,
-        });
-      }
-
-      const updatedPost = await repository.getPostById(post.id);
-      const sanitizedResults = results.map((result) => sanitizePostingResult(result));
-
-      return NextResponse.json({
-        post: updatedPost,
-        postingResults: sanitizedResults,
-        summary,
-      });
-    } catch (postingError) {
-      const errorMessage = postingError instanceof Error ? postingError.message : "Unknown error during posting";
-      const errorDetails = {
-        error: postingError instanceof Error ? postingError.message : String(postingError),
-        stack: postingError instanceof Error ? postingError.stack : undefined,
-      };
-
-      await repository.updatePost(post.id, {
-        status: "failed",
-        errorMessage,
-        errorDetails,
-        repostDueAt: null,
-        repostStatus: "not_applicable",
-      });
-
-      throw new BadRequestError("Failed to post to platforms");
-    }
+    return NextResponse.json(await executePostUpdate(session.user.id, id, await req.json(), onPostingResult));
   } catch (error) {
-    return handleApiError(error);
+    return handleApiError(error, req);
   }
 }
 
@@ -399,7 +61,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     // Get the post to delete its media from R2
     const post = await repository.getPostById(id);
     if (!post) {
-      throw new NotFoundError("Post not found");
+      throw new NotFoundError(serverMessage("Post not found"));
     }
 
     await assertNoUnresolvedQuotes(session.user.id, id);
@@ -418,6 +80,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    return handleApiError(error);
+    return handleApiError(error, req);
   }
 }

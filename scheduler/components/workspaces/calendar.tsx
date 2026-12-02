@@ -1,0 +1,104 @@
+import { useScheduleCalendarState } from "@/components/schedule-calendar-context";
+import { ScheduleCalendarView, type DayEntry } from "@/components/visual/schedule-calendar";
+import { addDays, addMonths, dayKey, getCalendarRange, getPeriodLabel } from "@/lib/calendar-range";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { cn } from "@/lib/utils";
+
+import { deliveryStatus, type Workspace } from "./types";
+
+export function PlannerCalendar({
+  workspace,
+  open,
+  create,
+}: {
+  workspace: Workspace;
+  open: (id: string) => void;
+  create?: (day: Date) => void;
+}) {
+  const { copy, locale } = useUiCopy();
+  const { view, setView, anchorDate: anchor, setAnchorDate: setAnchor } = useScheduleCalendarState();
+  const now = new Date();
+  const range = getCalendarRange(view, anchor);
+  const entries = new Map<string, DayEntry[]>();
+  for (const post of workspace.posts) {
+    const time = new Date(post.plannedAt);
+    if (time < range.fetchStart || time >= range.fetchEnd) continue;
+    const status = deliveryStatus(post);
+    if (status === "canceled") continue;
+    const state = workspace.states.find((s) => s.id === post.stateId);
+    const key = dayKey(time);
+    const day = entries.get(key) ?? [];
+    day.push({
+      key: post.id,
+      time,
+      isSlot: false,
+      posts: [
+        {
+          id: post.id,
+          message: post.title,
+          status,
+          platforms: post.variants.map((v) => v.platform),
+          details: state && (
+            <span className="block truncate text-[10px] text-muted-foreground">
+              {state.kind === "approved" ? copy("Approved") : state.name}
+            </span>
+          ),
+        },
+      ],
+    });
+    entries.set(key, day);
+  }
+  for (const marker of workspace.threadsScheduleMarkers ?? []) {
+    const time = new Date(marker.scheduledFor);
+    if (time < range.fetchStart || time >= range.fetchEnd) continue;
+    const key = dayKey(time);
+    const day = entries.get(key) ?? [];
+    day.push({
+      key: marker.id,
+      time,
+      isSlot: false,
+      posts: [
+        {
+          id: marker.id,
+          message: marker.message,
+          status: "external",
+          threadsSchedule: { handle: marker.handle, url: marker.threadsUrl },
+        },
+      ],
+    });
+    entries.set(key, day);
+  }
+  for (const day of entries.values()) day.sort((a, b) => a.time.getTime() - b.time.getTime());
+  return (
+    <section aria-label={copy("Editorial calendar")}>
+      <ScheduleCalendarView
+        view={view}
+        periodLabel={getPeriodLabel(view, range, locale)}
+        range={range}
+        anchorDate={anchor}
+        now={now}
+        entriesByDay={entries}
+        setView={setView}
+        setAnchorDate={setAnchor}
+        move={(direction) =>
+          setAnchor(
+            view === "month" ? addMonths(anchor, direction) : addDays(anchor, direction * (view === "week" ? 7 : 1)),
+          )
+        }
+        onToday={() => setAnchor(new Date())}
+        allowCreate={!!create}
+        renderAction={({ target, className, ...props }) => (
+          <button
+            {...props}
+            type="button"
+            className={cn(className, target.kind === "post" && "w-full text-start")}
+            onClick={() => {
+              if (target.kind === "post") open(target.id);
+              else if (target.kind === "create") create?.(target.day ?? anchor);
+            }}
+          />
+        )}
+      />
+    </section>
+  );
+}

@@ -2,9 +2,11 @@ import { getPublisher } from "./publishers";
 import { PostError, PostErrorType } from "./types";
 import { readinessFailure } from "./utils/account-readiness";
 import { getCredentialsFromEnv, mergeOptions } from "./utils/credentials";
+import { fitPostImages } from "./utils/image-fitting";
 import { MediaResolver } from "./utils/media-resolver";
 import { validatePostMedia, type MediaInspectionCache } from "./utils/post-media-validation";
 
+import type { AccountAnalyticsResponse, AnalyticsTarget, PostAnalyticsResponse } from "./analytics";
 import type { PostResult, QuoteResult, RepostResult } from "./types";
 import type { PostOptions, Content, Platform, Post, Quote, Repost } from "./types/post";
 import type { ValidationIssue } from "./types/validation";
@@ -68,6 +70,7 @@ export async function prepareMedia(post: Post): Promise<PreparedPost> {
 
     // Build resolved post
     const resolvedPost: Post = {
+      ...post,
       content: resolvedContent,
       platforms: post.platforms,
       options: post.options,
@@ -87,6 +90,31 @@ export async function prepareMedia(post: Post): Promise<PreparedPost> {
 }
 
 export async function post(post: Post): Promise<Map<Platform, PostResult>> {
+  if (post.imageFit) {
+    let fitted: PreparedPost;
+    try {
+      fitted = await fitPostImages(post, post.imageFit);
+    } catch (error) {
+      return new Map(
+        post.platforms.map((platform) => [
+          platform,
+          {
+            error: PostErrorType.PREPARATION_ERROR,
+            message: error instanceof Error ? error.message : "Could not fit images.",
+          },
+        ]),
+      );
+    }
+    try {
+      return await publishFittedPost(fitted.post);
+    } finally {
+      await fitted.cleanup();
+    }
+  }
+  return publishFittedPost(post);
+}
+
+async function publishFittedPost(post: Post): Promise<Map<Platform, PostResult>> {
   const results = new Map<Platform, PostResult>();
   const envCredentials = getCredentialsFromEnv();
   const mergedOptions = mergeOptions(envCredentials, post.options);
@@ -163,6 +191,75 @@ export async function quote(quoteRequest: Quote): Promise<Map<Platform, QuoteRes
   return results;
 }
 
+export interface PostAnalyticsRequest {
+  platform: Platform;
+  /** Posts to read, identified by the ids returned when they were published. */
+  targets: AnalyticsTarget[];
+  /** Credentials for the account that published the posts (merged over environment credentials). */
+  options?: PostOptions;
+}
+
+export interface AccountAnalyticsRequest {
+  platform: Platform;
+  options?: PostOptions;
+}
+
+function analyticsCredentialFailureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Could not create the platform client.";
+}
+
+/**
+ * Reads unified analytics (views, likes, comments, shares, …) for published
+ * posts. Never throws: every target gets a result whose `status` says whether
+ * metrics were read. Platforms that refresh tokens themselves return
+ * `refreshedCredentials`, which callers should persist.
+ *
+ * @example
+ * ```typescript
+ * const { results } = await getPostAnalytics({
+ *   platform: "x",
+ *   targets: [{ postId: "1790000000000000000" }],
+ *   options: { x: { credentials: { accessToken } } },
+ * });
+ * console.log(results[0].metrics.views, results[0].metrics.likes);
+ * ```
+ */
+export async function getPostAnalytics(request: PostAnalyticsRequest): Promise<PostAnalyticsResponse> {
+  const options = mergeOptions(getCredentialsFromEnv(), request.options);
+  try {
+    return await getPublisher(request.platform, options).getPostAnalytics(request.targets, options);
+  } catch (error) {
+    const fetchedAt = new Date().toISOString();
+    return {
+      platform: request.platform,
+      results: request.targets.map((target) => ({
+        platform: request.platform,
+        postId: target.postId,
+        status: "credentials_error" as const,
+        metrics: {},
+        message: analyticsCredentialFailureMessage(error),
+        fetchedAt,
+      })),
+    };
+  }
+}
+
+/** Reads account-level analytics such as follower counts. Never throws. */
+export async function getAccountAnalytics(request: AccountAnalyticsRequest): Promise<AccountAnalyticsResponse> {
+  const options = mergeOptions(getCredentialsFromEnv(), request.options);
+  try {
+    return await getPublisher(request.platform, options).getAccountAnalytics(options);
+  } catch (error) {
+    return {
+      platform: request.platform,
+      status: "credentials_error",
+      metrics: {},
+      message: analyticsCredentialFailureMessage(error),
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+}
+
 // Export publisher classes - use static methods for validation
 export { XPublisher } from "./publishers/x";
 export { BlueskyPublisher } from "./publishers/bluesky";
@@ -190,11 +287,13 @@ export type {
   Image,
   Video,
   PostOptions,
+  PostOptionsWithCredentials,
   CommonOptions,
   XOptions,
   TelegramOptions,
   YouTubeOptions,
   FacebookOptions,
+  StoryPlacement,
   InstagramOptions,
   TikTokOptions,
   TikTokPrivacyLevel,
@@ -209,6 +308,11 @@ export type {
 } from "./types/post";
 
 export type { PostResult, QuoteResult, RepostResult } from "./types";
+
+// Unified analytics model (also available as the browser-safe subpath export
+// @simple-post/sdk/analytics).
+export * from "./analytics";
+export { AnalyticsError } from "./utils/analytics";
 export { PostError, PostErrorType } from "./types";
 export type { PlatformValidationRules, ValidationIssue, ValidationResult } from "./types/validation";
 
@@ -218,6 +322,7 @@ export {
   MediaFileSchema,
   AccountOptionsValueSchema,
   AccountOptionsMapSchema,
+  PlacementResultSchema,
   AccountIdsSchema,
   AccountContentOverrideSchema,
   AccountOverridesMapSchema,
@@ -244,6 +349,7 @@ export type {
   PostingSummary,
   ThreadSegment,
   ThreadSegmentResult,
+  PlacementResult,
   ThreadCapablePlatform,
   RepostSettings,
   RepostPostInput,
@@ -256,7 +362,13 @@ export type {
 // @simple-post/sdk/platform-names and @simple-post/sdk/media-types).
 export { mapPlatformName, generatePostUrl, QUOTE_CAPABLE_PLATFORMS, isQuoteCapablePlatform } from "./platform-names";
 export type { PostUrlContext, QuoteCapablePlatform } from "./platform-names";
-export { ALLOWED_MEDIA_TYPES, EXTENSION_TO_TYPE, normalizeContentType } from "./media-types";
+export {
+  ALLOWED_MEDIA_TYPES,
+  detectMediaType,
+  EXTENSION_TO_TYPE,
+  MAX_INSPECTABLE_IMAGE_BYTES,
+  normalizeContentType,
+} from "./media-types";
 export { MediaResolver } from "./utils/media-resolver";
 export { downloadToTempFile, getRemoteMediaSize } from "./utils/media";
 export { hydrateRemoteMediaSizesForAccounts } from "./utils/remote-media-validation";
@@ -269,6 +381,7 @@ export { YOUTUBE_MAX_THUMBNAIL_SIZE_BYTES } from "./publishers/youtube/validatio
 
 // Export utility functions
 export { derToRaw } from "./utils/crypto";
+export { createDpopProof } from "./utils/dpop";
 export {
   S3MediaUploader,
   uploadFromBuffer,
@@ -300,6 +413,7 @@ export {
   TelegramOptionsSchema,
   YouTubeOptionsSchema,
   FacebookOptionsSchema,
+  StoryPlacementSchema,
   InstagramOptionsSchema,
   TikTokOptionsSchema,
   TikTokPrivacyLevelSchema,
@@ -318,6 +432,9 @@ export {
   fetchLinkedInOrganization,
   fetchLinkedInMemberProfile,
 } from "./publishers/linkedin/accounts";
+export { getMetaCredentialRejection, isMetaCredentialPlatform } from "./utils/meta-credential-rejection";
+export type { MetaCredentialPlatform } from "./utils/meta-credential-rejection";
+export type { CredentialRejection } from "./types/validation";
 
 /** Check current account capabilities without uploading media or creating a post. */
 export async function validatePostReadiness(
@@ -332,3 +449,28 @@ export async function validatePostReadiness(
     return [readinessFailure(platform, error)];
   }
 }
+
+export { ImageFitSchema, canFitImageIssue, IMAGE_FIT_HELP } from "./image-fit";
+export type { ImageFit } from "./image-fit";
+export { fitImage, fitPostImages, fitRemoteImagesForAccounts, ImageFitError } from "./utils/image-fitting";
+export type { ImageFitContent } from "./utils/image-fitting";
+
+export {
+  describeDisplayMessage,
+  displayMessage,
+  getDisplayMessage,
+  copyDisplayMessage,
+  canonicalDisplayMessage,
+  withDisplayMessage,
+} from "./validation/display-message";
+export type { DisplayMessage, DisplayValues } from "./validation/display-message";
+
+export {
+  getSocialActivityCapabilities,
+  getSocialActivityProvider,
+  listSocialPostComments,
+  listSocialPostQuotes,
+  likeSocialItem,
+  replyToSocialComment,
+} from "./social";
+export type * from "./types/social";

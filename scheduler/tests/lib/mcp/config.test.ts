@@ -1,4 +1,11 @@
-import { canUpgradeLegacyMcpClientScope, isAllowedMcpRedirectUri, validateMcpScope } from "@/lib/mcp/config";
+import {
+  applyMcpAccessMode,
+  canUpgradeLegacyMcpClientScope,
+  DEFAULT_MCP_SCOPE,
+  hasMcpScope,
+  isAllowedMcpRedirectUri,
+  validateMcpScope,
+} from "@/lib/mcp/config";
 
 const originalNodeEnv = process.env.NODE_ENV;
 
@@ -24,10 +31,17 @@ describe("isAllowedMcpRedirectUri", () => {
     expect(isAllowedMcpRedirectUri("https://example.com/oauth/callback")).toBe(true);
   });
 
+  it("allows Cursor's exact native MCP callback", () => {
+    expect(isAllowedMcpRedirectUri("cursor://anysphere.cursor-mcp/oauth/callback")).toBe(true);
+  });
+
   it.each([
     "http://example.com/callback",
     "http://localhost.example.com/callback",
     "ftp://localhost/callback",
+    "cursor://evil.example/oauth/callback",
+    "cursor://anysphere.cursor-mcp/oauth/callback?next=https://evil.example",
+    "cursor://anysphere.cursor-mcp/oauth/callback#code",
     "not a url",
   ])("rejects non-HTTPS, non-loopback redirects: %s", (uri) => {
     expect(isAllowedMcpRedirectUri(uri)).toBe(false);
@@ -61,4 +75,16 @@ describe("OIDC scopes", () => {
   it("does not allow arbitrary registered-scope expansion", () => {
     expect(canUpgradeLegacyMcpClientScope("openid email posts:write", "accounts:read")).toBe(false);
   });
+});
+
+it("ignores retired scopes in cached requests without converting them into new permissions", () => {
+  expect(validateMcpScope()).toEqual({ ok: true, scope: DEFAULT_MCP_SCOPE });
+  expect(validateMcpScope("posts:read workspaces:read workspaces:write")).toEqual({
+    ok: true,
+    scope: "posts:read",
+  });
+  expect(validateMcpScope("workspaces:read")).toEqual({ ok: false, unsupported: ["workspaces:read"] });
+  expect(validateMcpScope("posts:read workspaces:read unknown")).toEqual({ ok: false, unsupported: ["unknown"] });
+  expect(hasMcpScope("workspaces:write", "posts:write")).toBe(false);
+  expect(applyMcpAccessMode("posts:read posts:write", "read_only")).toBe("posts:read");
 });

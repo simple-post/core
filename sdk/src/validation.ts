@@ -9,7 +9,9 @@ import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/t
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
 import { X_VALIDATION_RULES, validateXContent } from "./publishers/x/validation";
 import { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";
+import { describeDisplayMessage, getDisplayMessage } from "./validation/display-message";
 import { validateFinalOptions } from "./validation/final-options";
+import { validateStoryPlacement } from "./validation/story-placement";
 
 import type { Content, Platform, PostOptions } from "./types/post";
 import type { PlatformValidationRules, ValidationResult } from "./types/validation";
@@ -42,6 +44,10 @@ export function validateContentForPlatform(
   content: Content,
   options?: PostOptions,
 ): ValidationResult {
+  const placement = (options?.[platform] as { placement?: unknown } | undefined)?.placement;
+  const story = validateStoryPlacement(platform, content, placement, options?.facebook?.publishAt);
+  if (placement === "story" && (platform === "instagram" || platform === "facebook")) return story;
+
   let result: ValidationResult;
   switch (platform) {
     case "tiktok": {
@@ -71,16 +77,28 @@ export function validateContentForPlatform(
   result.errors.push(
     ...result.warnings
       .filter((issue) => destructive.has(issue.code))
-      .map((issue) => ({
-        ...issue,
-        severity: "error" as const,
-        message: `${issue.message.split(". Only")[0].split(". The title")[0]}. Remove extra attachments before publishing.`,
-      })),
+      .map((issue) => {
+        const result = {
+          ...issue,
+          severity: "error" as const,
+          message: `${issue.message.split(". Only")[0].split(". The title")[0]}. Remove extra attachments before publishing.`,
+        };
+        const descriptor = getDisplayMessage(issue);
+        return descriptor
+          ? describeDisplayMessage(
+              result,
+              `${descriptor.source.split(". Only")[0].split(". The title")[0]}. Remove extra attachments before publishing.`,
+              descriptor.values,
+            )
+          : result;
+      }),
   );
   result.warnings = result.warnings.filter((issue) => !destructive.has(issue.code));
   const extra = validateFinalOptions(platform, content, options);
   if (platform === "telegram")
     result.errors = result.errors.filter((issue) => !["text_too_long", "caption_too_long"].includes(issue.code));
+  result.errors.push(...story.errors);
+  result.warnings.push(...story.warnings);
   result.errors.push(...extra.filter((issue) => issue.severity === "error"));
   result.warnings.push(...extra.filter((issue) => issue.severity === "warning"));
   result.isValid = result.errors.length === 0;
@@ -98,3 +116,13 @@ export { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/t
 export { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
 export { X_VALIDATION_RULES, validateXContent, getXTextLength } from "./publishers/x/validation";
 export { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";
+
+export {
+  describeDisplayMessage,
+  displayMessage,
+  getDisplayMessage,
+  copyDisplayMessage,
+  canonicalDisplayMessage,
+  withDisplayMessage,
+} from "./validation/display-message";
+export type { DisplayMessage, DisplayValues } from "./validation/display-message";

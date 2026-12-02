@@ -1,5 +1,7 @@
 # @simple-post/sdk
 
+[Automatic image fitting: crop or blurred padding](../docs/image-fitting.md).
+
 Post to all social platforms with one TypeScript library: X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, and DEV/Forem.
 
 ```bash
@@ -28,6 +30,33 @@ console.log(result);
 ```
 
 `post()` returns a `Map` with a result per platform, including the post ID or a typed error when posting failed.
+
+### Instagram and Facebook video Stories
+
+With one video attachment, set `options.instagram.placement` or
+`options.facebook.placement` to `"post"` (Instagram Reel or Facebook Page video),
+`"story"`, or `"both"`. The default is `"post"`. A Story uses the video
+without the post caption. Instagram Story publishing requires an eligible
+account. Facebook Page Stories require a Page token with Story publishing
+permissions.
+
+For the Scheduler and self-hosted HTTP APIs, and for the MCP
+`validate_post`, `preview_post`, and `create_post` tools, put the same option
+under the connected account ID:
+
+```json
+{
+  "accountIds": ["instagram-account-id", "facebook-page-id"],
+  "accountOptions": {
+    "instagram-account-id": { "placement": "both" },
+    "facebook-page-id": { "placement": "story" }
+  }
+}
+```
+
+The SDK and HTTP/MCP responses include `placementResults` for individual
+publish outcomes. In the Scheduler, edit and retry the original failed post
+to reuse a completed placement. Use SimplePost scheduling for Facebook Stories.
 
 To add commentary while quoting an existing post, use `quote()`. X, Bluesky,
 Threads, and LinkedIn receive native quotes; other platforms publish the new
@@ -64,7 +93,24 @@ Credentials are provided per platform via environment variables or explicitly th
 - Native reposts via `repost()` on platforms that support them
 - Native quotes with automatic ordinary-post fallback on unsupported platforms
 - Typed results and errors — no exceptions for expected posting failures
-- Subpath exports for lightweight use: `@simple-post/sdk/validation`, `@simple-post/sdk/media-types`, `@simple-post/sdk/platform-names`
+- Post and account analytics (`getPostAnalytics`, `getAccountAnalytics`) mapped onto one model: views, reach, likes, comments, shares, quotes, saves, clicks, profile visits, follows and watch time
+- Subpath exports for lightweight use: `@simple-post/sdk/validation`, `@simple-post/sdk/media-types`, `@simple-post/sdk/platform-names`, `@simple-post/sdk/analytics`
+
+## Analytics
+
+```ts
+import { getPostAnalytics, getAccountAnalytics } from "@simple-post/sdk";
+
+const { results } = await getPostAnalytics({
+  platform: "x",
+  targets: [{ postId: "1790000000000000000" }],
+  options: { x: { credentials: { accessToken: process.env.X_ACCESS_TOKEN! } } },
+});
+// results[0].status === "ok" → results[0].metrics.views, .likes, .comments, …
+const account = await getAccountAnalytics({ platform: "x", options: { x: { credentials: { accessToken } } } });
+```
+
+Every target gets a `status` (`ok`, `not_found`, `missing_permission`, `rate_limited`, …); metrics a platform does not report are absent rather than `0`, and native metrics are kept in `platformMetrics`. `PLATFORM_ANALYTICS_CAPABILITIES` lists what each platform supports. Several platforms need extra OAuth permissions — see the [permissions guide](https://github.com/simple-post/core/blob/main/docs/post-analytics/platform-permissions.md).
 
 ## Not managing raw credentials?
 
@@ -83,6 +129,12 @@ MIT
 ## TikTok photos and music
 
 TikTok supports 1–35 photos, optional recommended music (`autoAddMusic`), and upload-to-inbox mode (`publishMode: "draft"`) for manual music selection and publishing. The SDK supports these options; hosted interfaces add their own permissions, upload limits, and consent flows. See [TikTok requirements and examples](https://docs.simplepost.social/tiktok).
+
+## TikTok video upload recovery
+
+Video uploads automatically restart from byte zero after transient failures before the final chunk is sent, or after TikTok explicitly discards the upload session (HTTP 403/404). Recovery allows at most two restarts, after 1 and 3 seconds, and applies to both Direct Post and inbox uploads. Each new initialization still passes through `beforeUploadInit` when configured. Other non-final HTTP errors stop without automatic retries.
+
+Direct Post starts publishing when the final chunk arrives; there is no separate publish request afterward. Timeouts and server errors on the final chunk (including single-chunk uploads) remain uncertain and require reconciliation before resubmission. Initialization and status-query failures do not trigger this upload recovery.
 
 ## Bluesky video
 

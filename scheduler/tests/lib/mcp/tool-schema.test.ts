@@ -1,8 +1,14 @@
-import { normalizeObjectSchema } from "@modelcontextprotocol/sdk/server/zod-compat.js";
-import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
+import { z } from "zod";
 
+import { MCP_ERROR_INSTRUCTIONS } from "@/lib/mcp/tool-errors";
 import { listAccountsOutputSchema, listAccountsSchema } from "@/lib/mcp/tools/accounts";
-import { uploadMediaSchema } from "@/lib/mcp/tools/media";
+import {
+  getAccountAnalyticsSchema,
+  getAnalyticsSummarySchema,
+  getPostAnalyticsSchema,
+  listPostAnalyticsSchema,
+} from "@/lib/mcp/tools/analytics";
+import { UPLOAD_MEDIA_DESCRIPTION, uploadMediaSchema } from "@/lib/mcp/tools/media";
 import { toMediaFiles } from "@/lib/mcp/tools/media-schema";
 import { showPostPreviewOutputSchema, showPostPreviewSchema } from "@/lib/mcp/tools/post-preview-ui";
 import {
@@ -17,11 +23,10 @@ import { showScheduleOutputSchema, showScheduleSchema } from "@/lib/mcp/tools/sc
 import { getTikTokCreatorInfoSchema } from "@/lib/mcp/tools/tiktok";
 import { validatePostOutputSchema, validatePostSchema } from "@/lib/mcp/tools/validation";
 
-import type { AnySchema, ZodRawShapeCompat } from "@modelcontextprotocol/sdk/server/zod-compat.js";
-
 type JsonSchemaObject = {
   additionalProperties?: JsonSchemaObject | boolean;
   default?: unknown;
+  description?: string;
   anyOf?: JsonSchemaObject[];
   enum?: string[];
   items?: JsonSchemaObject;
@@ -41,6 +46,10 @@ const TOOL_INPUT_SCHEMAS = {
   create_post: createPostSchema,
   inspect_posts: inspectPostsSchema,
   get_schedule: showScheduleSchema,
+  get_analytics_summary: getAnalyticsSummarySchema,
+  list_post_analytics: listPostAnalyticsSchema,
+  get_post_analytics: getPostAnalyticsSchema,
+  get_account_analytics: getAccountAnalyticsSchema,
   show_schedule: showScheduleSchema,
   update_scheduled_post: updateScheduledPostSchema,
   discard_scheduled_post: discardScheduledPostSchema,
@@ -62,14 +71,8 @@ const ROOT_MEDIA_INPUT_SCHEMAS = {
   update_scheduled_post: updateScheduledPostSchema,
 };
 
-function toInputJsonSchema(schema: { shape: unknown }): JsonSchemaObject {
-  const objectSchema = normalizeObjectSchema(schema.shape as AnySchema | ZodRawShapeCompat | undefined);
-  if (!objectSchema) return { type: "object", properties: {} };
-
-  return toJsonSchemaCompat(objectSchema, {
-    strictUnions: true,
-    pipeStrategy: "input",
-  }) as JsonSchemaObject;
+function toInputJsonSchema(schema: z.ZodType): JsonSchemaObject {
+  return z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as JsonSchemaObject;
 }
 
 function findArraySchema(schema: JsonSchemaObject): JsonSchemaObject {
@@ -134,6 +137,25 @@ function assertTextOnlyThreadSegments(schema: JsonSchemaObject): void {
 }
 
 describe("MCP tool JSON schemas", () => {
+  it("tells the model how to follow structured retry guidance", () => {
+    expect(MCP_ERROR_INSTRUCTIONS).toContain("SIMPLEPOST_ERROR");
+    expect(MCP_ERROR_INSTRUCTIONS).toContain("retry_same");
+    expect(MCP_ERROR_INSTRUCTIONS).toContain("maxAutomaticRetries");
+    expect(MCP_ERROR_INSTRUCTIONS).toContain("supportId");
+  });
+
+  it("routes URLs normally and only accepts registered current-chat file parameters", () => {
+    const schema = toInputJsonSchema(uploadMediaSchema);
+    expect(schema.required ?? []).not.toContain("file");
+    expect(schema.required ?? []).not.toContain("url");
+    expect(schema.properties?.file.description).toContain("current chat client");
+    expect(schema.properties?.file.description).toContain("never construct");
+    expect(UPLOAD_MEDIA_DESCRIPTION).toContain("exactly one of url or file");
+    expect(UPLOAD_MEDIA_DESCRIPTION).toContain("Never construct, copy, or reuse a file reference");
+    expect(UPLOAD_MEDIA_DESCRIPTION).toContain("retry once with url and omit file");
+    expect(UPLOAD_MEDIA_DESCRIPTION).toContain("do not retry the same reference");
+  });
+
   it("preserves Bluesky video metadata through every posting tool schema", () => {
     for (const schema of [createPostSchema, previewPostSchema, validatePostSchema, updateScheduledPostSchema]) {
       const input = schema.parse({

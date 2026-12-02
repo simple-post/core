@@ -1,14 +1,25 @@
+import {
+  fitRemoteImagesForAccounts,
+  ImageFitError,
+  type ImageFit,
+  type ThreadSegment,
+  type ValidationIssue,
+} from "@simple-post/sdk";
 import { hydrateRemoteMediaSizesForAccounts } from "@simple-post/sdk";
+import { getDisplayMessage } from "@simple-post/sdk/validation";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { requireImageFitting } from "@/lib/features";
+import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
+import { BadRequestError } from "@/lib/utils/errors";
+import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validateAccountReadiness } from "@/lib/validation/account-readiness";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
 
 import type { ValidationResultByPlatform } from "./post-validation";
-import type { ThreadSegment, ValidationIssue } from "@simple-post/sdk";
 
 function addMediaInspectionFailures(
   validation: ValidationResultByPlatform,
@@ -32,7 +43,10 @@ function addMediaInspectionFailures(
 }
 
 export async function validatePostForAccounts(params: {
+  checkAccountReadiness?: boolean;
+  imageFit?: ImageFit;
   userId: string;
+  workspaceId?: string;
   message: string;
   media: MediaFile[];
   accountIds: string[];
@@ -40,9 +54,11 @@ export async function validatePostForAccounts(params: {
   accountOverrides?: AccountOverridesMap;
   thread?: ThreadSegment[];
 }): Promise<ValidationResultByPlatform> {
+  if (params.imageFit) await requireImageFitting(params.userId);
   const accounts = await prisma.connectedAccount.findMany({
     where: {
       userId: params.userId,
+      workspaceId: params.workspaceId ?? null,
       id: { in: params.accountIds },
     },
   });
@@ -58,6 +74,21 @@ export async function validatePostForAccounts(params: {
       previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata),
     };
   });
+
+  if (params.imageFit) {
+    if (resolvedAccounts.length !== new Set(params.accountIds).size)
+      throw new BadRequestError(serverMessage("One or more accounts were not found"));
+    try {
+      await fitRemoteImagesForAccounts(params, resolvedAccounts, params.imageFit, params.userId, async (url) => {
+        await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
+      });
+    } catch (error) {
+      // The SDK writes these for the person who asked to fit. Keep the guidance
+      // instead of letting it fall through as an unexpected 500.
+      if (error instanceof ImageFitError) throw new BadRequestError(getDisplayMessage(error) ?? error.message);
+      throw error;
+    }
+  }
 
   // Never trust caller-provided byte counts for URL-backed media. This shared
   // boundary is used by the HTTP API, MCP tools, and scheduled posts. Updating
@@ -82,6 +113,6 @@ export async function validatePostForAccounts(params: {
   });
 
   addMediaInspectionFailures(validation, inspectionFailures);
-  await validateAccountReadiness(validation, params);
+  if (params.checkAccountReadiness !== false) await validateAccountReadiness(validation, params);
   return validation;
 }

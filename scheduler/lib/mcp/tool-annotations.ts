@@ -1,4 +1,4 @@
-import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import type { ToolAnnotations } from "@modelcontextprotocol/server";
 
 export const MCP_TOOL_HINT_KEYS = ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const;
 
@@ -28,21 +28,28 @@ export const MCP_TOOL_ANNOTATIONS = {
   },
   validate_post: {
     title: "Validate a SimplePost draft",
-    readOnlyHint: true,
+    readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
   },
   preview_post: {
     title: "Preview a SimplePost draft",
-    readOnlyHint: true,
+    readOnlyHint: false,
     destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
   },
   show_post_preview: {
     title: "Show a SimplePost preview",
     readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  record_threads_schedule: {
+    title: "Record a Threads calendar placeholder",
+    readOnlyHint: false,
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
@@ -67,6 +74,41 @@ export const MCP_TOOL_ANNOTATIONS = {
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
+  },
+  refresh_analytics: {
+    title: "Refresh analytics",
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
+    idempotentHint: false,
+  },
+  get_analytics_summary: {
+    title: "Get a SimplePost analytics summary",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  list_post_analytics: {
+    title: "Rank SimplePost posts by performance",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  get_post_analytics: {
+    title: "Get analytics for SimplePost posts",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
+  get_account_analytics: {
+    title: "Get SimplePost account analytics",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
   },
   show_schedule: {
     title: "Show the SimplePost schedule",

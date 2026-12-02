@@ -7,6 +7,43 @@ SimplePost is open source and ownership first: get the code, run it yourself, mo
 Using ChatGPT? [Open the SimplePost plugin](https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795),
 select **+** to install it, then start a new chat.
 
+## Agent Skill
+
+Install the portable SimplePost skill in Codex, Claude Code, Cursor, and other Agent Skills-compatible clients:
+
+```bash
+npx skills add simple-post/core --skill simplepost
+```
+
+The skill teaches an agent how to publish, schedule, draft, preview, inspect, and manage posts through SimplePost without inventing account IDs, duplicating uncertain writes, or hiding partial platform failures. It also routes application integrations to the CLI, HTTP API, Scheduler app, or TypeScript SDK. The canonical source lives in [`skills/simplepost`](skills/simplepost).
+
+The same skill is bundled in the repository's Codex plugin:
+
+```bash
+codex plugin marketplace add simple-post/core
+codex plugin add simplepost@simplepost-core
+```
+
+The repository root is also a portable Agent Plugin for Cursor and other compatible clients. See [Cursor installation and marketplace verification](docs/CURSOR.md).
+
+Kiro can install the same package as a Power. See [Kiro activation testing and submission guidance](docs/KIRO.md).
+
+Grok Build can install this repository directly and use the same canonical skill. See [Grok Build verification and marketplace guidance](docs/GROK.md).
+
+The repository root is also installable as a Gemini CLI extension:
+
+```bash
+gemini extensions install https://github.com/simple-post/core
+```
+
+See [the Gemini CLI extension guide](docs/GEMINI_CLI_EXTENSION.md) for OAuth verification and gallery publication.
+
+The ClawHub bundle is packaged from [`integrations/openclaw`](integrations/openclaw) while keeping this repository's skill canonical. See [OpenClaw verification and publishing](docs/OPENCLAW.md).
+
+Hermes Agent can install the canonical skill directly from this repository and discover its ClawHub release through the Skills Hub. See [Hermes installation and discovery](docs/HERMES.md).
+
+Meta Muse Code can use the same skill and hosted OAuth MCP server. See [Muse agent, model examples, and connector submission preparation](docs/MUSE.md).
+
 ## What You Can Build With It
 
 | Interface       | Best for                                                     | Docs                                                                           |
@@ -16,8 +53,9 @@ select **+** to install it, then start a new chat.
 | Scheduler app   | Human writing, previewing, posting, and scheduling           | [docs/scheduler-app](https://docs.simplepost.social/scheduler)                 |
 | CLI             | Terminal workflows, scripts, CI jobs, local coding agents    | [docs/cli](https://docs.simplepost.social/cli)                                 |
 | MCP server      | ChatGPT, Claude, Cursor, and other MCP-compatible AI clients | [docs/mcp-server](https://docs.simplepost.social/mcp)                          |
+| n8n node        | Visual automations that publish, schedule, or save drafts    | [simple-post/n8n-nodes-simplepost](https://github.com/simple-post/n8n-nodes-simplepost) |
 
-All five paths build on `@simple-post/sdk`, with different payloads, authentication, and workflow capabilities. Hosted users share connected accounts across the web app, MCP, CLI, and API. Direct SDK/local CLI use your own credentials. [Compare interfaces](https://docs.simplepost.social/) and [published versus hosted behavior](https://docs.simplepost.social/release-policy#published-packages-and-hosted-features).
+All five paths build on `@simple-post/sdk`, with different payloads, authentication, and workflow capabilities. The n8n node calls the hosted or self-hosted Scheduler API with an API key. Hosted users share connected accounts across the web app, MCP, CLI, and API. Direct SDK/local CLI use your own credentials. [Compare interfaces](https://docs.simplepost.social/) and [published versus hosted behavior](https://docs.simplepost.social/release-policy#published-packages-and-hosted-features).
 
 ## Quick SDK Example
 
@@ -76,18 +114,21 @@ The main use cases are:
 
 ## Repository Layout
 
-| Path                       | Purpose                                                            |
-| -------------------------- | ------------------------------------------------------------------ |
-| [`sdk/`](sdk/)             | Core TypeScript SDK and platform publishers                        |
-| [`server/`](server/)       | HTTP API server around the SDK                                     |
-| [`scheduler/`](scheduler/) | Web scheduler app, account connections, API routes, and MCP server |
-| [`cli/`](cli/)             | Command line posting tool                                          |
-| [`examples/`](examples/)   | SDK examples by platform                                           |
-| [`docs/`](docs/)           | Repository setup and release documentation                         |
+| Path                             | Purpose                                                            |
+| -------------------------------- | ------------------------------------------------------------------ |
+| [`sdk/`](sdk/)                   | Core TypeScript SDK and platform publishers                        |
+| [`server/`](server/)             | HTTP API server around the SDK                                     |
+| [`scheduler/`](scheduler/)       | Web scheduler app, account connections, API routes, and MCP server |
+| [`cli/`](cli/)                   | Command line posting tool                                          |
+| [`integrations/`](integrations/) | Automation and agent-platform integrations, including the n8n node |
+| [`examples/`](examples/)         | SDK examples by platform                                           |
+| [`docs/`](docs/)                 | Repository setup and release documentation                         |
 
 ## Getting Started
 
 For hosted use, follow [Get started](https://docs.simplepost.social/getting-started). For development and self-hosting, start with [the repository documentation index](docs/README.md).
+
+Find the self-hosted MCP server in the [Glama directory](https://glama.ai/mcp/servers/simple-post/core).
 
 Release and compatibility references:
 

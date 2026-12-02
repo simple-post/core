@@ -5,50 +5,68 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { Feature } from "@prisma/client";
+import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { format } from "date-fns";
-import { AlertTriangle, Info, Plus, Repeat2, Trash2, X } from "lucide-react";
+import { AlertTriangle, Info, Repeat2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
+import {
+  TrialExpiryScheduleWarningNotice,
+  TrialLimitNotice,
+  useTrialPostAllowance,
+} from "@/components/billing/trial-post-allowance";
 import { HelpLink } from "@/components/help-link";
-import { PublishingHelp } from "@/components/publishing-help";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { UiCopy } from "@/components/ui-copy";
+import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
+import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
 import { useRepostSettings } from "@/hooks/use-repost-settings";
-import { getAccountDisplayName, getPlatformById } from "@/lib/config";
+import { getAccountDisplayName } from "@/lib/config";
+import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
-import { getMainFieldCharCounterState } from "@/lib/message-length-ui";
+import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import {
   failPendingPostingResults,
+  postingOutcomeUncertain,
   mergePostingProgressResult,
   mergePostingProgressResults,
 } from "@/lib/posting/progress-client";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
+import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
+import { isScheduledTimeError, isTrialSubmissionError } from "@/lib/utils/api-response-error";
+import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ValidationResultByPlatform } from "@/lib/validation/post-validation";
-import { getLocalScheduledDateTimeError, parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
+import {
+  getDraftScheduledFor,
+  getLocalScheduledDateTimeError,
+  parseLocalScheduledDateTime,
+} from "@/lib/validations/scheduled-time";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 import { AccountSelector } from "./account-selector";
-import { getClipboardImageFiles, MediaUpload, type MediaUploadHandle } from "./media-upload";
+import { ComposerColumns } from "./composer-columns";
+import { ImageFitReview } from "./image-fit-review";
+import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
-
-import type { ValidationIssue } from "@simple-post/sdk";
+import { TikTokSettings } from "./tiktok-settings";
+import { ValidationIssueList } from "./validation-issue-list";
 
 type ValidationResponse = ValidationResultByPlatform;
 
@@ -60,9 +78,12 @@ function normalizeDelayHours(value: number) {
 }
 
 export function CreatePostForm() {
+  const { copy } = useUiCopy();
   const router = useRouter();
   const searchParams = useSearchParams();
   const submitPostMutation = useSubmitPost();
+  const { hasFeature } = useFeatures();
+  const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: defaultRepostSettings } = useRepostSettings();
 
@@ -83,6 +104,9 @@ export function CreatePostForm() {
     storageError,
     setMessage,
     setMedia,
+    setAccountOptions,
+    setAccountOverrideMedia,
+    setAccountOverrideThread,
     setSelectedAccountIds,
     setRepostSettings,
     setQuotePostId,
@@ -94,17 +118,20 @@ export function CreatePostForm() {
     updateThreadSegmentMessage,
     updateThreadSegmentMedia,
     resetDraft,
+    saveRecoveryDraft,
+    clearRecoveryDraft,
   } = usePostDraft();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
-  const mediaUploadRef = useRef<MediaUploadHandle | null>(null);
-  const threadMediaUploadRefs = useRef<Array<MediaUploadHandle | null>>([]);
   const defaultRepostAppliedRef = useRef(false);
   const quoteAccountsAppliedRef = useRef<string | null>(null);
   const [showPostLinksModal, setShowPostLinksModal] = useState(false);
+  const [outcomeUncertain, setOutcomeUncertain] = useState(false);
+  const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
   const [postingSucceeded, setPostingSucceeded] = useState(false);
   const [serverValidation, setServerValidation] = useState<ValidationResponse | null>(null);
+  const [showImageFit, setShowImageFit] = useState(false);
   const [validationLoading, setValidationLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [tiktokConsent, setTikTokConsent] = useState(false);
@@ -124,11 +151,22 @@ export function CreatePostForm() {
         acc[accountId] = {
           message: override.message,
           media: override.media,
+          ...(override.thread ? { thread: override.thread } : {}),
         };
       }
       return acc;
     }, {} as AccountOverridesMap);
   }, [accountOverrides, selectedAccountIds]);
+  const shouldPreflightImages = useMemo(
+    () =>
+      hasImageContent({
+        media,
+        accountOptions,
+        accountOverrides: enabledOverrides,
+        thread,
+      }),
+    [accountOptions, enabledOverrides, media, thread],
+  );
 
   const selectedAccounts = useMemo(
     () => accounts.filter((account) => selectedAccountIds.includes(account.id)),
@@ -152,10 +190,6 @@ export function CreatePostForm() {
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
-  const hasTikTokBrandedContent = selectedTikTokAccounts.some((account) => {
-    const accountOption = accountOptions[account.id] as Record<string, unknown> | undefined;
-    return accountOption?.discloseBrandedContent === true;
-  });
 
   useEffect(() => {
     if (!tiktokConsentRequired) {
@@ -258,7 +292,7 @@ export function CreatePostForm() {
   const validation = serverValidation ?? localValidation;
 
   const runBackendValidation = useCallback(
-    async (signal?: AbortSignal): Promise<ValidationResponse | null> => {
+    async (signal?: AbortSignal, mediaPreflight = false): Promise<ValidationResponse | null> => {
       if (selectedAccountIds.length === 0) {
         setServerValidation(null);
         setValidationError(null);
@@ -267,7 +301,7 @@ export function CreatePostForm() {
 
       setValidationLoading(true);
       try {
-        const response = await fetch("/api/v1/validation", {
+        const response = await fetch(`/api/v1/validation${mediaPreflight ? "?mediaPreflight=1" : ""}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -283,7 +317,7 @@ export function CreatePostForm() {
 
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || "Validation failed");
+          throw new Error(data.error || copy("Validation failed"));
         }
 
         const data = (await response.json()) as ValidationResponse;
@@ -294,55 +328,54 @@ export function CreatePostForm() {
         if (signal?.aborted) {
           return null;
         }
-        setValidationError(error instanceof Error ? error.message : "Validation failed");
+        setValidationError(error instanceof Error ? error.message : copy("Validation failed"));
         setServerValidation(null);
         return null;
       } finally {
         setValidationLoading(false);
       }
     },
-    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread],
+    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread, copy],
   );
 
-  const maxTextLength = useMemo(() => {
-    if (!validation) return undefined;
-
-    const commonResults = validation.results.filter((result) => result.usesCommonContent);
-    if (commonResults.length === 0) {
-      return undefined;
+  // Local validation cannot decode remote image bytes, so it cannot know the
+  // real format or dimensions. Debounce the authoritative server preflight as
+  // the post changes, before the user can schedule an invalid image.
+  useEffect(() => {
+    if (
+      (postingMode === "draft" && !imageFittingEnabled) ||
+      !shouldPreflightImages ||
+      selectedAccountIds.length === 0 ||
+      selectedAccounts.length !== selectedAccountIds.length
+    ) {
+      setValidationLoading(false);
+      return;
     }
 
-    const hasMedia = media.length > 0;
-    const hasVideo = media.some((item) => item.type === "video");
-    const hasImage = media.some((item) => item.type === "image");
+    const controller = new AbortController();
+    setValidationLoading(true);
+    const timeout = window.setTimeout(() => void runBackendValidation(controller.signal, true), 500);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [
+    imageFittingEnabled,
+    postingMode,
+    runBackendValidation,
+    selectedAccountIds.length,
+    selectedAccounts.length,
+    shouldPreflightImages,
+  ]);
 
-    const limits = commonResults
-      .map((result) => {
-        const textRules = result.rules.text;
-        if (!textRules) return undefined;
-
-        if (hasMedia) {
-          if (textRules.maxCaptionLengthByMediaType) {
-            const candidates: number[] = [];
-            if (hasVideo && textRules.maxCaptionLengthByMediaType.video) {
-              candidates.push(textRules.maxCaptionLengthByMediaType.video);
-            }
-            if (hasImage && textRules.maxCaptionLengthByMediaType.image) {
-              candidates.push(textRules.maxCaptionLengthByMediaType.image);
-            }
-            if (candidates.length > 0) {
-              return Math.min(...candidates);
-            }
-          }
-          return textRules.maxCaptionLength ?? textRules.maxLength;
-        }
-
-        return textRules.maxLength ?? textRules.maxCaptionLength;
-      })
-      .filter((limit): limit is number => typeof limit === "number");
-
-    return limits.length > 0 ? Math.min(...limits) : undefined;
-  }, [validation, media]);
+  const maxTextLength = useMemo(
+    () =>
+      getMaxTextLength(
+        (validation?.results ?? []).filter((result) => result.usesCommonContent),
+        media,
+      ),
+    [validation, media],
+  );
 
   const charCounter = useMemo(
     () =>
@@ -361,43 +394,29 @@ export function CreatePostForm() {
       media.length > 0 ||
       thread.some((segment) => segment.message.trim().length > 0 || (segment.media?.length ?? 0) > 0) ||
       Object.values(enabledOverrides).some(
-        (override) => (override.message ?? "").trim().length > 0 || (override.media?.length ?? 0) > 0,
+        (override) =>
+          (override.message ?? "").trim().length > 0 ||
+          (override.media?.length ?? 0) > 0 ||
+          (override.thread ?? []).some((segment) => segment.message.trim().length > 0),
       ),
     [enabledOverrides, media.length, message, thread],
   );
   const shouldShowValidationFeedback =
-    postingMode !== "draft" && (submitAttempted || contentTouched || hasComposedContent);
-  const visibleValidationErrors = shouldShowValidationFeedback ? (validation?.summary.errors ?? []) : [];
-  const visibleValidationWarnings = shouldShowValidationFeedback ? (validation?.summary.warnings ?? []) : [];
-
-  const formattedIssue = (issue: ValidationIssue) => {
-    const platform = getPlatformById(issue.platform)?.name || issue.platform.toUpperCase();
-    const accountId =
-      issue.meta && typeof issue.meta === "object" ? (issue.meta as { accountId?: string }).accountId : "";
-    const account = validation?.accounts.find((acc) => acc.id === accountId);
-
-    if (account) {
-      return `${getAccountDisplayName(account)} (${platform}): ${issue.message}`;
-    }
-
-    return `${platform}: ${issue.message}`;
-  };
-
-  const handleMessagePaste = useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const imageFiles = getClipboardImageFiles(event.clipboardData);
-    if (imageFiles.length > 0) {
-      setContentTouched(true);
-      void mediaUploadRef.current?.processFiles(imageFiles);
-    }
-  }, []);
-
-  const handleThreadSegmentPaste = useCallback((index: number, event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const imageFiles = getClipboardImageFiles(event.clipboardData);
-    if (imageFiles.length > 0) {
-      setContentTouched(true);
-      void threadMediaUploadRefs.current[index]?.processFiles(imageFiles);
-    }
-  }, []);
+    (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) &&
+    (submitAttempted || contentTouched || hasComposedContent);
+  const visibleValidationErrors = shouldShowValidationFeedback
+    ? (validation?.summary.errors ?? []).filter((issue) => postingMode !== "draft" || canFitImageIssue(issue))
+    : [];
+  const visibleValidationWarnings = shouldShowValidationFeedback
+    ? (validation?.summary.warnings ?? []).filter((issue) => postingMode !== "draft" || canFitImageIssue(issue))
+    : [];
+  const canOfferImageFitting =
+    imageFittingEnabled &&
+    [...visibleValidationErrors, ...visibleValidationWarnings].some((issue) => canFitImageIssue(issue));
+  const draftImageFittingRequired =
+    postingMode === "draft" &&
+    imageFittingEnabled &&
+    (validation?.summary.errors ?? []).some((issue) => canFitImageIssue(issue));
 
   const handleMessageChange = useCallback(
     (value: string) => {
@@ -460,6 +479,8 @@ export function CreatePostForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmittedPostId(undefined);
+    setOutcomeUncertain(false);
     setSubmitAttempted(true);
 
     if (selectedAccountIds.length === 0) {
@@ -473,8 +494,8 @@ export function CreatePostForm() {
     if (postingMode === "schedule") {
       const nextScheduleError = getLocalScheduledDateTimeError(scheduledDate, scheduledTime);
       if (nextScheduleError) {
-        setScheduleError(nextScheduleError);
-        toast.error(nextScheduleError);
+        setScheduleError(scheduledTimeMessage(nextScheduleError, copy));
+        toast.error(scheduledTimeMessage(nextScheduleError, copy));
         return;
       }
     }
@@ -492,9 +513,14 @@ export function CreatePostForm() {
     }
 
     try {
-      if (postingMode !== "draft") {
-        const latestValidation = await runBackendValidation();
-        if (!latestValidation?.summary.isValid) {
+      if (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) {
+        const latestValidation = await runBackendValidation(undefined, postingMode === "draft");
+        const blockedByValidation =
+          !latestValidation ||
+          (postingMode === "draft"
+            ? latestValidation.summary.errors.some((issue) => canFitImageIssue(issue))
+            : !latestValidation.summary.isValid);
+        if (blockedByValidation) {
           if (postingMode === "now") {
             setShowPostLinksModal(false);
             setPostingResults([]);
@@ -532,7 +558,7 @@ export function CreatePostForm() {
       if (postingMode === "schedule") {
         const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);
         if (!scheduledFor) {
-          setScheduleError("Choose a valid date and time before scheduling this post.");
+          setScheduleError(copy("Choose a valid date and time before scheduling this post."));
           return;
         }
         body.scheduledFor = scheduledFor.toISOString();
@@ -573,13 +599,20 @@ export function CreatePostForm() {
             : undefined,
       });
 
-      if (postingMode === "now" && data.postingResults && Array.isArray(data.postingResults)) {
+      setSubmittedPostId(data.post?.id);
+      if (data.post?.id) clearRecoveryDraft();
+
+      if (postingMode === "now" && data.post?.status === "scheduled") {
+        toast.info(copy("Your post is saved. Another attempt is scheduled automatically."));
+        resetDraftToDefaults();
+        router.push("/?tab=scheduled");
+      } else if (postingMode === "now" && data.postingResults && Array.isArray(data.postingResults)) {
         const completedResults = data.postingResults;
         setPostingResults((current) => mergePostingProgressResults(current, completedResults));
 
         const allSucceeded = completedResults.every((result) => result.success);
         setPostingSucceeded(allSucceeded);
-        if (allSucceeded) {
+        if (allSucceeded || data.post?.id) {
           resetDraftToDefaults();
         }
 
@@ -588,23 +621,27 @@ export function CreatePostForm() {
         resetDraftToDefaults();
         router.push("/?tab=drafts");
       } else {
+        for (const warning of data.warnings ?? []) toast.warning(warning.message);
         resetDraftToDefaults();
         router.push("/?tab=scheduled");
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Failed to create post. Please try again.";
-      if (postingMode === "schedule" && errorMessage.toLowerCase().includes("scheduled")) {
+      const errorMessage = error instanceof Error ? error.message : copy("Failed to create post. Please try again.");
+      if (postingMode === "schedule" && isScheduledTimeError(error)) {
         setScheduleError(errorMessage);
       }
       // The client-side projection can be stale (another tab, or an agent
       // posting over MCP). Keep the server's verdict on screen rather than only
       // in a toast that disappears.
-      if (errorMessage.toLowerCase().includes("free trial")) {
+      if (isTrialSubmissionError(error)) {
         setTrialSubmissionError(errorMessage);
       }
       if (postingMode === "now") {
+        setOutcomeUncertain(postingOutcomeUncertain(error));
         setPostingSucceeded(false);
-        setPostingResults((current) => failPendingPostingResults(current, errorMessage));
+        setPostingResults((current) =>
+          failPendingPostingResults(current, errorMessage, postingOutcomeUncertain(error)),
+        );
       }
       logClientError(error, "Failed to create post", { postingMode, accountCount: selectedAccountIds.length });
       toast.error(errorMessage);
@@ -613,24 +650,28 @@ export function CreatePostForm() {
 
   const trialAllowance = useTrialPostAllowance({
     platforms: selectedAccounts.map((account) => account.platform),
-    threadSegments: thread.length + 1,
+    threadSegments: longestThreadLength(selectedAccountIds, thread, enabledOverrides),
     isDraft: postingMode === "draft",
   });
+  const scheduledForPreview = useMemo(
+    () => getDraftScheduledFor(postingMode, scheduledDate, scheduledTime),
+    [postingMode, scheduledDate, scheduledTime],
+  );
 
   const isFormValid =
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
     selectedAccounts.length === selectedAccountIds.length &&
-    (postingMode === "draft" || (validation?.summary.isValid ?? false)) &&
+    (postingMode === "draft" ? !draftImageFittingRequired : (validation?.summary.isValid ?? false)) &&
+    (postingMode !== "draft" || !imageFittingEnabled || !shouldPreflightImages || !validationLoading) &&
     (postingMode === "draft" || !validationLoading) &&
     (!tiktokConsentRequired || tiktokConsent) &&
     !trialAllowance.blocked &&
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <ComposerColumns>
       <form onSubmit={handleSubmit} className="space-y-6">
-        <PublishingHelp platforms={selectedAccounts.map((account) => account.platform)} />
         <div className="flex justify-end">
           <Button
             type="button"
@@ -642,10 +683,9 @@ export function CreatePostForm() {
               setContentTouched(false);
               setSubmitAttempted(false);
               resetDraftToDefaults();
-              toast.success("Draft cleared");
+              toast.success(copy("Draft cleared"));
             }}>
-            <Trash2 className="h-3.5 w-3.5" />
-            Clear all
+            <UiCopy source="<part1></part1>Clear all" components={{ part1: <Trash2 className="h-3.5 w-3.5" /> }} />
           </Button>
         </div>
 
@@ -662,115 +702,62 @@ export function CreatePostForm() {
         <AccountSelector
           selectedAccountIds={selectedAccountIds}
           onSelectionChange={setSelectedAccountIds}
-          title="Post to"
+          title={copy("Post to")}
           showAdvancedButton
           getAdvancedHref={(accountId) => `/schedule/advanced/${accountId}`}
           layout="row"
         />
 
         <div className="space-y-4">
-          <div>
-            <Label htmlFor="message" className="text-sm font-medium">
-              Message
-            </Label>
-            <Textarea
-              id="message"
-              placeholder="What's on your mind?"
-              value={message}
-              onChange={(e) => handleMessageChange(e.target.value)}
-              onPaste={handleMessagePaste}
-              className="min-h-32 resize-none mt-2"
-              maxLength={maxTextLength}
-            />
-            <div className="mt-1">
-              <MediaUpload ref={mediaUploadRef} media={media} onMediaChange={handleMediaChange} compact />
-            </div>
-            {maxTextLength ? (
-              <div className="mt-2 flex flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-xs">
-                <span className={charCounter.countClassName}>
-                  {charCounter.numerator.toLocaleString()}/{charCounter.denominator.toLocaleString()}
-                </span>
-                {charCounter.showLongPostOnXHint ? <span className="text-muted-foreground">Long X post</span> : null}
-              </div>
-            ) : null}
-          </div>
-
-          {/* Thread segments */}
-          {thread.length > 0 && (
-            <div className="space-y-0">
-              {thread.map((segment, index) => (
-                <div key={index} className="flex gap-3">
-                  <div className="flex flex-col items-center pt-1">
-                    <div className="w-px bg-border flex-1" />
-                  </div>
-                  <div className="flex-1 space-y-2 pb-4 pt-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono uppercase tracking-[0.08em] text-muted-foreground">
-                        Post {index + 2}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={() => handleRemoveThreadSegment(index)}>
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    <Textarea
-                      placeholder="Continue your thread…"
-                      value={segment.message}
-                      onChange={(e) => handleThreadSegmentMessageChange(index, e.target.value)}
-                      onPaste={(event) => handleThreadSegmentPaste(index, event)}
-                      className="min-h-20 resize-none text-sm"
-                    />
-                    <MediaUpload
-                      ref={(node) => {
-                        threadMediaUploadRefs.current[index] = node;
-                      }}
-                      media={segment.media ?? []}
-                      onMediaChange={(m) => handleThreadSegmentMediaChange(index, m)}
-                      compact
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-2 text-muted-foreground"
-            disabled={trialAllowance.threadAtLimit}
-            onClick={handleAddThreadSegment}>
-            <Plus className="h-3.5 w-3.5" />
-            {trialAllowance.threadAtLimit ? `Thread limit (${trialAllowance.maxThreadSegments})` : "Add to thread"}
-          </Button>
+          <PostContentEditor
+            id="message"
+            message={message}
+            onMessageChange={handleMessageChange}
+            media={media}
+            onMediaChange={handleMediaChange}
+            maxTextLength={maxTextLength}
+            charCounter={charCounter}
+            onPasteMedia={() => setContentTouched(true)}
+            thread={{
+              segments: thread,
+              onAdd: handleAddThreadSegment,
+              onRemove: handleRemoveThreadSegment,
+              onMessageChange: handleThreadSegmentMessageChange,
+              onMediaChange: handleThreadSegmentMediaChange,
+              maxThreadSegments: trialAllowance.maxThreadSegments,
+            }}
+          />
         </div>
+
+        <VideoPlacement
+          accounts={selectedAccounts}
+          media={media}
+          overrides={enabledOverrides}
+          options={accountOptions}
+          onChange={setAccountOptions}
+        />
 
         <div className="space-y-4">
           <div>
-            <Label className="text-sm font-medium">When to Post</Label>
+            <Label className="text-sm font-medium">{copy("When to Post")}</Label>
           </div>
           <RadioGroup value={postingMode} onValueChange={(value) => setPostingMode(value as PostingMode)}>
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="now" id="post-now" />
               <Label htmlFor="post-now" className="font-normal cursor-pointer">
-                Post Now
+                {copy("Post Now")}{" "}
               </Label>
             </div>
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="schedule" id="post-schedule" />
               <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
-                Schedule for Later
+                {copy("Schedule for Later")}{" "}
               </Label>
             </div>
             <div className="flex items-center space-x-2">
               <RadioGroupItem value="draft" id="post-draft" />
               <Label htmlFor="post-draft" className="font-normal cursor-pointer">
-                Save as Draft
+                {copy("Save as Draft")}{" "}
               </Label>
             </div>
           </RadioGroup>
@@ -778,13 +765,14 @@ export function CreatePostForm() {
 
         {postingMode === "schedule" && (
           <div className="space-y-2">
-            <HelpLink path="/scheduling#timezones">Scheduling and timezone help</HelpLink>
+            <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
             <SchedulePicker
               scheduledDate={scheduledDate}
               scheduledTime={scheduledTime}
               onScheduledDateChange={setScheduledDate}
               onScheduledTimeChange={setScheduledTime}
             />
+            <TrialExpiryScheduleWarningNotice scheduledFor={scheduledForPreview} />
             {scheduleError ? (
               <p role="alert" className="text-sm text-destructive">
                 {scheduleError}
@@ -798,34 +786,39 @@ export function CreatePostForm() {
             <div className="flex items-center gap-2">
               <Repeat2 className="h-4 w-4 shrink-0 text-primary" />
               <Label htmlFor="auto-repost-create" className="text-sm font-medium">
-                Auto-repost
+                {copy("Auto-repost")}{" "}
               </Label>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label="About auto-repost"
+                    aria-label={copy("About auto-repost")}
                     className="text-muted-foreground transition-colors hover:text-foreground">
                     <Info className="h-3.5 w-3.5" />
                   </button>
                 </TooltipTrigger>
-                <TooltipContent>Default from settings</TooltipContent>
+                <TooltipContent>{copy("Default from settings")}</TooltipContent>
               </Tooltip>
             </div>
 
             <div className="flex items-center justify-center gap-1.5">
               {repostSettings.enabled ? (
                 <>
-                  <span className="text-xs text-muted-foreground">after</span>
-                  <NumberInput
-                    id="auto-repost-delay-hours"
-                    min={1}
-                    max={720}
-                    value={repostSettings.delayHours}
-                    onChange={(value) => setRepostSettings({ ...repostSettings, delayHours: value })}
-                    className="h-7 w-14 px-2"
+                  <UiCopy
+                    source="Delay in hours: <part1></part1>"
+                    components={{
+                      part1: (
+                        <NumberInput
+                          id="auto-repost-delay-hours"
+                          min={1}
+                          max={720}
+                          value={repostSettings.delayHours}
+                          onChange={(value) => setRepostSettings({ ...repostSettings, delayHours: value })}
+                          className="h-7 w-14 px-2"
+                        />
+                      ),
+                    }}
                   />
-                  <span className="text-xs text-muted-foreground">h</span>
                 </>
               ) : null}
             </div>
@@ -840,56 +833,18 @@ export function CreatePostForm() {
           </div>
         ) : null}
 
-        {tiktokConsentRequired && (
-          <div className="rounded-lg border border-border bg-card p-3 text-sm space-y-2">
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="tiktok-consent-create"
-                checked={tiktokConsent}
-                onCheckedChange={(checked) => setTikTokConsent(checked === true)}
-                className="mt-0.5"
-              />
-              <Label htmlFor="tiktok-consent-create" className="text-sm font-normal leading-relaxed cursor-pointer">
-                {hasTikTokBrandedContent ? (
-                  <>
-                    By posting, you agree to TikTok&apos;s{" "}
-                    <a
-                      href="https://www.tiktok.com/legal/page/global/bc-policy/en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2">
-                      Branded Content Policy
-                    </a>{" "}
-                    and{" "}
-                    <a
-                      href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2">
-                      Music Usage Confirmation
-                    </a>
-                    .
-                  </>
-                ) : (
-                  <>
-                    By posting, you agree to TikTok&apos;s{" "}
-                    <a
-                      href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline underline-offset-2">
-                      Music Usage Confirmation
-                    </a>
-                    .
-                  </>
-                )}
-              </Label>
-            </div>
-            <p className="pl-6 text-xs text-muted-foreground">
-              TikTok may take a few minutes to process your content before it is visible on your profile.
-            </p>
-          </div>
-        )}
+        {hasSelectedTikTok ? (
+          <TikTokSettings
+            accounts={selectedTikTokAccounts}
+            accountOptions={accountOptions}
+            onAccountOptionsChange={setAccountOptions}
+            consent={
+              tiktokConsentRequired
+                ? { id: "tiktok-consent-create", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
+                : undefined
+            }
+          />
+        ) : null}
 
         <div className="flex gap-4 pt-4">
           <Button
@@ -899,22 +854,22 @@ export function CreatePostForm() {
               router.push("/");
             }}
             className="flex-1">
-            Cancel
+            {copy("Cancel")}{" "}
           </Button>
           <Button type="submit" disabled={!isFormValid || submitPostMutation.isPending} className="flex-1">
             {submitPostMutation.isPending
               ? postingMode === "now"
-                ? "Posting..."
+                ? copy("Posting...")
                 : postingMode === "draft"
-                  ? "Saving..."
-                  : "Scheduling..."
+                  ? copy("Saving...")
+                  : copy("Scheduling...")
               : postingMode === "draft"
-                ? "Save Draft"
+                ? copy("Save Draft")
                 : validationLoading
-                  ? "Validating..."
+                  ? copy("Validating...")
                   : postingMode === "now"
-                    ? "Post Now"
-                    : "Schedule Post"}
+                    ? copy("Post Now")
+                    : copy("Schedule Post")}
           </Button>
         </div>
       </form>
@@ -926,7 +881,7 @@ export function CreatePostForm() {
             <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm">
               <div className="flex items-center gap-1.5 text-destructive">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <p className="font-medium">Draft is not being saved</p>
+                <p className="font-medium">{copy("Draft is not being saved")}</p>
               </div>
               <p className="mt-1 text-muted-foreground">{storageError}</p>
             </div>
@@ -934,7 +889,7 @@ export function CreatePostForm() {
 
           {selectedAccountIds.length === 0 && (
             <div className="p-3 rounded-lg border border-border bg-card text-sm text-muted-foreground">
-              Select at least one account to publish your content.
+              {copy("Select at least one account to publish your content.")}{" "}
             </div>
           )}
 
@@ -944,7 +899,7 @@ export function CreatePostForm() {
             <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm">
               <div className="flex items-center gap-1.5 text-destructive">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <p className="font-medium">Free trial limit</p>
+                <p className="font-medium">{copy("Free trial limit")}</p>
               </div>
               <p className="mt-1 text-muted-foreground">{trialSubmissionError}</p>
             </div>
@@ -954,23 +909,46 @@ export function CreatePostForm() {
             <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm">
               <div className="flex items-center gap-1.5 text-destructive">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <p className="font-medium">Something went wrong</p>
+                <p className="font-medium">{copy("Something went wrong")}</p>
               </div>
               <p className="mt-1 text-muted-foreground">{validationError}</p>
             </div>
+          )}
+
+          {imageFittingEnabled && showImageFit && (
+            <ImageFitReview
+              content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
+              accountIds={selectedAccountIds}
+              message={message}
+              onClose={() => setShowImageFit(false)}
+              onApply={(fitted) => {
+                setMedia(fitted.media);
+                if (fitted.accountOptions) setAccountOptions(fitted.accountOptions);
+                for (const [id, override] of Object.entries(fitted.accountOverrides ?? {})) {
+                  if (override.media) setAccountOverrideMedia(id, override.media);
+                  if (override.thread) setAccountOverrideThread(id, override.thread);
+                }
+                for (const [index, segment] of (fitted.thread ?? []).entries())
+                  updateThreadSegmentMedia(index, segment.media ?? []);
+                setShowImageFit(false);
+                setServerValidation(null);
+                setContentTouched(true);
+              }}
+            />
           )}
 
           {visibleValidationErrors.length > 0 ? (
             <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm space-y-1">
               <div className="flex items-center gap-1.5 text-destructive">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                <p className="font-medium">Before you can post</p>
+                <p className="font-medium">{copy("Before you can post")}</p>
               </div>
-              {visibleValidationErrors.map((issue, index) => (
-                <p key={`${issue.code}-${index}`} className="text-muted-foreground">
-                  {formattedIssue(issue)}
-                </p>
-              ))}
+              {canOfferImageFitting && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
+                  {copy("Fit images…")}{" "}
+                </Button>
+              )}
+              <ValidationIssueList issues={visibleValidationErrors} accounts={validation?.accounts} className="pt-1" />
             </div>
           ) : null}
 
@@ -978,13 +956,18 @@ export function CreatePostForm() {
             <div className="p-3 rounded-lg border border-border bg-card text-sm space-y-1">
               <div className="flex items-center gap-1.5 text-foreground">
                 <Info className="h-3.5 w-3.5" />
-                <p className="font-medium">Tips</p>
+                <p className="font-medium">{copy("Tips")}</p>
               </div>
-              {visibleValidationWarnings.map((issue, index) => (
-                <p key={`${issue.code}-${index}`} className="text-muted-foreground">
-                  {formattedIssue(issue)}
-                </p>
-              ))}
+              {canOfferImageFitting && visibleValidationErrors.length === 0 && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
+                  {copy("Fit images…")}{" "}
+                </Button>
+              )}
+              <ValidationIssueList
+                issues={visibleValidationWarnings}
+                accounts={validation?.accounts}
+                className="pt-1"
+              />
             </div>
           ) : null}
         </div>
@@ -996,20 +979,24 @@ export function CreatePostForm() {
           accountOptions={accountOptions}
           accountOverrides={accountOverrides}
           thread={thread}
+          previewDate={scheduledForPreview}
         />
       </div>
 
       <PostLinksModal
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
+        outcomeUncertain={outcomeUncertain}
         onOpenChange={(open) => {
           setShowPostLinksModal(open);
-          if (!open && postingSucceeded) {
-            router.push("/?tab=past");
-          }
+          if (!open && postingSucceeded) router.push("/?tab=past");
+          else if (!open && submittedPostId) router.push(`/posts/${submittedPostId}`);
         }}
+        postId={submittedPostId}
+        onEditFailed={submittedPostId ? undefined : setSelectedAccountIds}
+        onRecover={(returnTo, accountIds) => (submittedPostId ? true : saveRecoveryDraft(returnTo, accountIds))}
         results={postingResults}
       />
-    </div>
+    </ComposerColumns>
   );
 }

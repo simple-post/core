@@ -1,12 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { handleApiError, BadRequestError, NotFoundError, GoneError } from "@/lib/utils/errors";
+import { workspaceConnections } from "@/lib/workspaces/connections";
 
 import type { Prisma } from "@prisma/client";
 
@@ -24,9 +27,12 @@ type PendingAccount = {
 };
 
 type PendingData = {
+  source?: "assistant_handoff";
   accounts: PendingAccount[];
   scope?: string | null;
   warning?: string;
+  workspaceId?: string;
+  reconnectAccountId?: string;
 };
 
 function sanitizeAccounts(accounts: PendingAccount[]) {
@@ -52,35 +58,50 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     if (!pending) {
-      throw new NotFoundError("Pending connection not found");
+      throw new NotFoundError(serverMessage("Pending connection not found"));
     }
 
     if (!isSocialPlatformEnabled(pending.platform)) {
-      throw new BadRequestError("Social platform is not enabled in this environment");
+      throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
 
     if (pending.expiresAt && pending.expiresAt.getTime() < Date.now()) {
       await prisma.pendingOAuthConnection.delete({ where: { id: pending.id } });
-      throw new GoneError("Pending connection expired");
+      throw new GoneError(serverMessage("Pending connection expired"));
     }
 
     const data = pending.data as PendingData;
     if (!data || !Array.isArray(data.accounts)) {
-      throw new BadRequestError("Invalid pending connection data");
+      throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
+    await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
+    const reconnect = data.reconnectAccountId
+      ? await prisma.connectedAccount.findFirst({
+          where: { id: data.reconnectAccountId, userId: session.user.id, workspaceId: data.workspaceId ?? null },
+          select: { platformAccountId: true },
+        })
+      : null;
+    const accounts = data.reconnectAccountId
+      ? data.accounts.filter((account) => account.id === reconnect?.platformAccountId)
+      : data.accounts;
+    if (data.reconnectAccountId && accounts.length === 0)
+      throw new GoneError(serverMessage("Pending connection expired"));
     return NextResponse.json({
       id: pending.id,
       platform: pending.platform,
-      accounts: sanitizeAccounts(data.accounts),
+      accounts: sanitizeAccounts(accounts),
       warning: data.warning,
     });
   } catch (error) {
-    return handleApiError(error);
+    return handleApiError(error, _req);
   }
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  let measurementUserId: string | null = null;
+  let measurementPlatform = "unknown";
+  let source: "assistant_handoff" | undefined;
   try {
     const { id } = await params;
     const session = await requireAuth(req, { action: "connect_pending_social_accounts" });
@@ -88,7 +109,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const selectedAccountIds = Array.isArray(body.selectedAccountIds) ? body.selectedAccountIds : [];
 
     if (selectedAccountIds.length === 0) {
-      throw new BadRequestError("Select at least one account");
+      throw new BadRequestError(serverMessage("Select at least one account"));
     }
 
     const pending = await prisma.pendingOAuthConnection.findFirst({
@@ -99,23 +120,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     if (!pending) {
-      throw new NotFoundError("Pending connection not found");
+      throw new NotFoundError(serverMessage("Pending connection not found"));
     }
 
     if (!isSocialPlatformEnabled(pending.platform)) {
-      throw new BadRequestError("Social platform is not enabled in this environment");
+      throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
 
     if (pending.expiresAt && pending.expiresAt.getTime() < Date.now()) {
       await prisma.pendingOAuthConnection.delete({ where: { id: pending.id } });
-      throw new GoneError("Pending connection expired");
+      throw new GoneError(serverMessage("Pending connection expired"));
     }
 
     const data = pending.data as PendingData;
+    measurementUserId = session.user.id;
+    measurementPlatform = pending.platform;
+    source = data?.source;
     if (!data || !Array.isArray(data.accounts)) {
-      throw new BadRequestError("Invalid pending connection data");
+      throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
+    await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
+    if (data.reconnectAccountId && selectedAccountIds.length !== 1)
+      throw new BadRequestError("Select the account to reconnect.");
     const selectedAccounts = data.accounts.filter((account) => selectedAccountIds.includes(account.id));
     if (
       selectedAccounts.length === 0 ||
@@ -123,7 +150,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         (id: unknown) => typeof id !== "string" || !data.accounts.some((account) => account.id === id),
       )
     ) {
-      throw new BadRequestError("Selected accounts not found");
+      throw new BadRequestError(serverMessage("Selected accounts not found"));
     }
 
     const scope = data.scope || null;
@@ -145,6 +172,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await upsertConnectedAccount(
           {
             userId: session.user.id,
+            workspaceId: data.workspaceId,
+            reconnectAccountId: data.reconnectAccountId,
             platform: pending.platform,
             platformAccountId: account.id,
             accessToken: credentials.accessToken,
@@ -165,8 +194,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await tx.pendingOAuthConnection.delete({ where: { id: pending.id } });
     }, CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS);
 
-    return NextResponse.json({ success: true, count: selectedAccounts.length });
+    await recordFunnelEvent(session.user.id, "social_connection_completed", {
+      key: `pending:${pending.id}`,
+      properties: { platform: pending.platform, source: data.source },
+    });
+    return NextResponse.json({
+      success: true,
+      count: selectedAccounts.length,
+      source: data.source,
+      workspaceId: data.workspaceId,
+    });
   } catch (error) {
-    return handleApiError(error);
+    if (measurementUserId)
+      await recordFunnelEvent(measurementUserId, "social_connection_failed", {
+        properties: { platform: measurementPlatform, source, reason: measurementFailure(error) },
+      });
+    return handleApiError(error, req);
   }
 }

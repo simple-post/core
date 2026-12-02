@@ -2,13 +2,27 @@ import { env } from "@/lib/env";
 
 export const OIDC_SCOPES = ["openid", "email"] as const;
 export const MCP_SCOPES = ["accounts:read", "posts:read", "posts:validate", "posts:write"] as const;
-export const MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
-export const DEFAULT_MCP_SCOPE = MCP_AUTHORIZATION_SCOPES.join(" ");
+export const DEFAULT_MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
+export const DEFAULT_MCP_SCOPE = DEFAULT_MCP_AUTHORIZATION_SCOPES.join(" ");
 
 export type McpScope = (typeof MCP_SCOPES)[number];
-export type McpAuthorizationScope = (typeof MCP_AUTHORIZATION_SCOPES)[number];
+export type McpAuthorizationScope = (typeof DEFAULT_MCP_AUTHORIZATION_SCOPES)[number];
+export type McpAccessMode = "read_only" | "read_write";
+
+/** Consent can narrow the requested grant, never add permissions to it. */
+export function applyMcpAccessMode(scope: string, mode: McpAccessMode): string | null {
+  if (!scope.trim()) return null;
+  // MCP validation/preview can import media even without imageFit, so they are
+  // mixed read/write tools and are excluded from a genuinely read-only grant.
+  const scopes = parseMcpAuthorizationScopes(scope).filter(
+    (item) => mode !== "read_only" || (item !== "posts:write" && item !== "posts:validate"),
+  );
+  // An empty persisted scope is interpreted as a legacy full grant. Never emit one.
+  return scopes.length > 0 ? scopes.join(" ") : null;
+}
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const CURSOR_MCP_REDIRECT_URI = "cursor://anysphere.cursor-mcp/oauth/callback";
 
 export function getAppBaseUrl(): string {
   return env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
@@ -42,7 +56,7 @@ export function parseMcpScopes(scope?: string | null): McpScope[] {
 }
 
 export function parseMcpAuthorizationScopes(scope?: string | null): McpAuthorizationScope[] {
-  if (!scope?.trim()) return [...MCP_AUTHORIZATION_SCOPES];
+  if (!scope?.trim()) return [...DEFAULT_MCP_AUTHORIZATION_SCOPES];
 
   const requested = scope
     .split(/\s+/)
@@ -50,7 +64,7 @@ export function parseMcpAuthorizationScopes(scope?: string | null): McpAuthoriza
     .filter(Boolean);
 
   return requested.filter((item): item is McpAuthorizationScope =>
-    MCP_AUTHORIZATION_SCOPES.includes(item as McpAuthorizationScope),
+    DEFAULT_MCP_AUTHORIZATION_SCOPES.includes(item as McpAuthorizationScope),
   );
 }
 
@@ -63,13 +77,20 @@ export function validateMcpScope(
     .split(/\s+/)
     .map((item) => item.trim())
     .filter(Boolean);
-  const unsupported = requested.filter((item) => !MCP_AUTHORIZATION_SCOPES.includes(item as McpAuthorizationScope));
+  // Older clients can replay a cached authorization request. Drop the retired
+  // scopes without treating such a request as consent to any additional access.
+  const supportedRequest = requested.filter((item) => !isRetiredMcpScope(item));
+  const unsupported = supportedRequest.filter(
+    (item) => !DEFAULT_MCP_AUTHORIZATION_SCOPES.includes(item as McpAuthorizationScope),
+  );
+
+  if (supportedRequest.length === 0) return { ok: false, unsupported: requested };
 
   if (unsupported.length > 0) {
     return { ok: false, unsupported };
   }
 
-  return { ok: true, scope: [...new Set(requested)].join(" ") };
+  return { ok: true, scope: [...new Set(supportedRequest)].join(" ") };
 }
 
 export function hasMcpScope(grantedScope: string | null | undefined, requiredScope: McpScope): boolean {
@@ -103,6 +124,10 @@ export function canUpgradeLegacyMcpClientScope(requestedScope: string, registere
   );
 }
 
+export function isRetiredMcpScope(scope: string): boolean {
+  return scope === "workspaces:read" || scope === "workspaces:write";
+}
+
 export function resolveMcpResource(resource?: string | null): string {
   const expectedResource = getMcpResourceUrl();
   if (!resource?.trim()) return expectedResource;
@@ -112,6 +137,11 @@ export function resolveMcpResource(resource?: string | null): string {
 }
 
 export function isAllowedMcpRedirectUri(uri: string): boolean {
+  // Cursor is migrating desktop MCP OAuth from this native callback to an
+  // HTTP loopback callback. Keep the exact legacy URI available during the
+  // rollout without allowing arbitrary custom schemes.
+  if (uri === CURSOR_MCP_REDIRECT_URI) return true;
+
   let parsed: URL;
   try {
     parsed = new URL(uri);

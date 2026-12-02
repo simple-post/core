@@ -6,7 +6,8 @@ import sharp from "sharp";
 
 import { TikTokPublisher } from "../src/publishers/tiktok";
 import { getTikTokPostText, validateTikTokContent } from "../src/publishers/tiktok/validation";
-import { PostErrorType } from "../src/types";
+import { PostError, PostErrorType } from "../src/types";
+import { downloadToTempFile } from "../src/utils/media";
 import { MediaResolver } from "../src/utils/media-resolver";
 import { S3MediaUploader } from "../src/utils/s3";
 
@@ -14,9 +15,14 @@ import type { Content, TikTokOptions, PostOptionsWithCredentials } from "../src/
 
 jest.mock("axios");
 jest.mock("fs");
-jest.mock("../src/utils/s3", () => ({ S3MediaUploader: jest.fn() }));
+jest.mock("../src/utils/media", () => ({
+  ...jest.requireActual("../src/utils/media"),
+  downloadToTempFile: jest.fn(),
+}));
+jest.mock("../src/utils/s3", () => ({ getKeyFromUrl: jest.fn(), S3MediaUploader: jest.fn() }));
 const api = { post: jest.fn() };
 const uploadFile = jest.fn();
+const uploadStream = jest.fn();
 const deleteFile = jest.fn();
 const credentials = { accessToken: "test-token" };
 const options = (extra: TikTokOptions = {}): PostOptionsWithCredentials => ({
@@ -30,7 +36,11 @@ const photos = (count = 7): Content => ({
   })),
 });
 const publisher = () => new TikTokPublisher(options());
-function mockPublish(draft = false, status = draft ? "SEND_TO_USER_INBOX" : "PUBLISH_COMPLETE") {
+function mockPublish(
+  draft = false,
+  status = draft ? "SEND_TO_USER_INBOX" : "PUBLISH_COMPLETE",
+  reason = "photo_pull_failed",
+) {
   if (!draft)
     api.post.mockResolvedValueOnce({
       data: { data: { creator_username: "creator", privacy_level_options: ["SELF_ONLY"] }, error: { code: "ok" } },
@@ -41,7 +51,7 @@ function mockPublish(draft = false, status = draft ? "SEND_TO_USER_INBOX" : "PUB
       data: {
         status,
         publicaly_available_post_id: status === "PUBLISH_COMPLETE" ? ["123"] : undefined,
-        fail_reason: "photo_pull_failed",
+        fail_reason: reason,
       },
     },
   });
@@ -60,8 +70,10 @@ beforeEach(() => {
     data: Readable.from([jpeg]),
   }));
   (fs.statSync as jest.Mock).mockReturnValue({ size: 1024 });
+  jest.mocked(downloadToTempFile).mockImplementation(async (url) => `/tmp/${new URL(url).pathname.split("/").pop()}`);
   uploadFile.mockImplementation(async (_path, key) => `https://media.example.com/${key}`);
-  (S3MediaUploader as jest.Mock).mockImplementation(() => ({ uploadFile, deleteFile }));
+  uploadStream.mockImplementation(async () => `https://media.example.com/staged-${uploadStream.mock.calls.length}.jpg`);
+  (S3MediaUploader as jest.Mock).mockImplementation(() => ({ uploadFile, uploadStream, deleteFile }));
 });
 it("preserves Arabic text, emoji and hashtags in the photo title and description", async () => {
   mockPublish();
@@ -101,7 +113,7 @@ it.each([1, 4, 7, 35])("publishes %i photos in order with recommended music and 
     source_info: {
       source: "PULL_FROM_URL",
       photo_cover_index: count - 1,
-      photo_images: content.media!.map((item) => item.url),
+      photo_images: content.media!.map((_, i) => `https://media.example.com/staged-${i + 1}.jpg`),
     },
   });
   expect(result).toMatchObject({
@@ -135,7 +147,7 @@ it("uploads photos to the inbox without publishing or querying direct-post setti
       source_info: {
         source: "PULL_FROM_URL",
         photo_cover_index: 0,
-        photo_images: photos().media!.map((item) => item.url),
+        photo_images: photos().media!.map((_, i) => `https://media.example.com/staged-${i + 1}.jpg`),
       },
     },
   ]);
@@ -165,18 +177,23 @@ it("retains staged media after an ambiguous init timeout", async () => {
   api.post.mockRejectedValue(new Error("timeout"));
   await expect(
     publisher().postContent({ media: [{ type: "image", path: "/tmp/photo.jpg" }] }, options({ publishMode: "draft" })),
-  ).rejects.toThrow("timeout");
+  ).rejects.toMatchObject({ errorType: PostErrorType.API_ERROR, message: expect.stringContaining("did not confirm") });
   expect(uploadFile).toHaveBeenCalledTimes(1);
   expect(deleteFile).not.toHaveBeenCalled();
 });
-it("reports TikTok processing failures as failures", async () => {
-  mockPublish(true, "FAILED");
-  const result = await publisher().post(photos(), options({ publishMode: "draft" }));
-  expect(result).toMatchObject({
-    error: PostErrorType.API_ERROR,
-    message: expect.stringContaining("photo_pull_failed"),
-  });
-});
+it.each(["photo_pull_failed", "video_pull_failed", "internal", "picture_size_check_failed", "spam_risk"])(
+  "reports terminal %s processing failures as confirmed rejections",
+  async (code) => {
+    mockPublish(true, "FAILED", code);
+    const result = await publisher().post(photos(), options({ publishMode: "draft" }));
+    expect(result).toMatchObject({
+      error: PostErrorType.PUBLISH_REJECTED,
+      message: expect.stringContaining(code),
+      details: { phase: "status", status: "FAILED", code, publishId: "p_pub_url~123" },
+    });
+    expect(deleteFile).toHaveBeenCalledTimes(7);
+  },
+);
 it("rejects API errors returned with HTTP 200", async () => {
   api.post.mockResolvedValue({ data: { error: { code: "url_ownership_unverified", message: "Unverified domain" } } });
   await expect(publisher().postContent(photos(), options({ publishMode: "draft" }))).rejects.toThrow(
@@ -229,11 +246,72 @@ it("validates count, mixed media, text, cover and music options", () => {
   expect(validateTikTokContent({ ...valid, text: "x".repeat(4001) }, { description: "Override" }).isValid).toBe(true);
 });
 
-it("leaves TikTok photos intact during shared preparation so the publisher owns staging", async () => {
+it("materializes TikTok photos once so the publisher stages the exact downloaded bytes", async () => {
   const media = [...photos().media!, { type: "image" as const, path: "/tmp/photo.jpg" }];
   const resolver = new MediaResolver();
-  expect(await resolver.resolve(media, ["tiktok"])).toEqual(media);
+  expect(await resolver.resolve(media, ["tiktok"])).toEqual([
+    ...photos().media!.map((item, index) => ({ ...item, path: `/tmp/${index}.jpg` })),
+    { type: "image", path: "/tmp/photo.jpg" },
+  ]);
   await resolver.cleanup();
   expect(uploadFile).not.toHaveBeenCalled();
   expect(deleteFile).not.toHaveBeenCalled();
+});
+
+it("stages external photo bytes before submitting and retains them on timeout", async () => {
+  api.post.mockRejectedValue(new Error("timeout"));
+  const content = { media: [{ type: "image" as const, url: "https://images.pexels.com/photo.jpeg" }] };
+  await expect(publisher().postContent(content, options({ publishMode: "draft" }))).rejects.toMatchObject({
+    errorType: PostErrorType.API_ERROR,
+    message: expect.stringContaining("did not confirm"),
+  });
+  expect(uploadStream).toHaveBeenCalledTimes(1);
+  const chunks: Buffer[] = [];
+  for await (const chunk of uploadStream.mock.calls[0][0]) chunks.push(chunk);
+  expect(Buffer.concat(chunks)).toEqual(jpeg);
+  expect(api.post.mock.calls[0][1].source_info.photo_images).toEqual(["https://media.example.com/staged-1.jpg"]);
+  expect(deleteFile).not.toHaveBeenCalled();
+});
+it("classifies HTTP 403 URL ownership rejection as safely failed and cleans staged photos", async () => {
+  api.post.mockRejectedValue({ response: { status: 403, data: { error: { code: "url_ownership_unverified" } } } });
+  await expect(publisher().postContent(photos(1), options({ publishMode: "draft" }))).rejects.toMatchObject({
+    errorType: PostErrorType.PUBLISH_REJECTED,
+  });
+  expect(deleteFile).toHaveBeenCalledTimes(1);
+});
+
+it.each(["http", "envelope"])("explains the pending-share limit from a photo %s rejection", async (kind) => {
+  const body = { error: { code: "spam_risk_too_many_pending_share", log_id: "safe_log_id" } };
+  if (kind === "http") api.post.mockRejectedValue({ response: { status: 400, data: body } });
+  else api.post.mockResolvedValue({ data: body });
+  await expect(publisher().postContent(photos(1), options({ publishMode: "draft" }))).rejects.toMatchObject({
+    errorType: PostErrorType.PUBLISH_REJECTED,
+    message: expect.stringContaining("pending-upload limit"),
+    details: { code: "spam_risk_too_many_pending_share", logId: "safe_log_id" },
+  });
+  expect(deleteFile).toHaveBeenCalledTimes(1);
+});
+
+it("gates photo initialization and cleans staged photos when the local account budget is full", async () => {
+  const beforeUploadInit = jest
+    .fn()
+    .mockRejectedValue(
+      new PostError(PostErrorType.RATE_LIMIT_ERROR, "Account request budget is full", { localRateLimit: true }),
+    );
+  const opts: PostOptionsWithCredentials = {
+    tiktok: { ...options({ publishMode: "draft" }).tiktok!, beforeUploadInit },
+  };
+  await expect(new TikTokPublisher(opts).postContent(photos(1), opts)).rejects.toMatchObject({
+    errorType: PostErrorType.RATE_LIMIT_ERROR,
+  });
+  expect(beforeUploadInit).toHaveBeenCalledTimes(1);
+  expect(api.post).not.toHaveBeenCalled();
+  expect(deleteFile).toHaveBeenCalledTimes(1);
+});
+it("does not submit if storage staging fails", async () => {
+  uploadStream.mockRejectedValue(new Error("storage unavailable"));
+  await expect(publisher().postContent(photos(1), options({ publishMode: "draft" }))).rejects.toMatchObject({
+    errorType: PostErrorType.PREPARATION_ERROR,
+  });
+  expect(api.post).not.toHaveBeenCalled();
 });

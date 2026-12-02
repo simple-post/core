@@ -4,16 +4,18 @@ Use MCP when an AI assistant should publish, schedule, draft, validate, inspect,
 
 ## Setup
 
-The Scheduler app exposes MCP at:
+Hosted SimplePost exposes MCP at:
 
 ```text
-https://YOUR-SCHEDULER-DOMAIN/mcp
+https://app.simplepost.social/mcp
 ```
+
+Self-hosted Scheduler deployments use `https://YOUR-SCHEDULER-DOMAIN/mcp`.
 
 Claude Code:
 
 ```bash
-claude mcp add --transport http simplepost https://YOUR-SCHEDULER-DOMAIN/mcp
+claude mcp add --transport http simplepost https://app.simplepost.social/mcp
 ```
 
 Cursor-style MCP config:
@@ -23,20 +25,20 @@ Cursor-style MCP config:
   "mcpServers": {
     "simplepost": {
       "type": "http",
-      "url": "https://YOUR-SCHEDULER-DOMAIN/mcp"
+      "url": "https://app.simplepost.social/mcp"
     }
   }
 }
 ```
 
-Clients with OAuth support should open the Scheduler authorization flow. If the client cannot complete remote MCP OAuth, use the CLI or HTTP API instead.
+Clients with OAuth support should open the Scheduler authorization flow. Never ask the user to paste an access token into chat or read credentials from their machine. If the client cannot complete remote MCP OAuth, report the connection problem; do not bypass it with a credential from another interface.
 
 ## Tool Workflow
 
-1. Call `list_accounts` first. Use returned `accountId` values; never invent them.
+1. Call `list_accounts` first. Use returned `accountId` values; never invent them. Check `trialAllowance` before a write; allowance is shared by accounts on the same platform, while drafts do not consume it.
 2. If media is needed and the user provided a public URL, pass it directly in `media`.
 3. If the client exposes an attached/generated file as a tool file parameter, call `upload_media` and use the returned URL.
-4. If the post details are explicit, call `create_post` directly with `postingMode: "now"`, `"schedule"`, or `"draft"`.
+4. Call `create_post` with `postingMode: "now"`, `"schedule"`, or `"draft"` only when the user has explicitly authorized that action and the exact accounts, content, media, timing, and audience are established. Otherwise show the proposed action and ask for approval. A draft or preview request never authorizes publishing. Always send a new unique `idempotencyKey` for a new intended post, and reuse it for retries of that same post.
 5. Use `preview_post` for a text and structured-data preflight. Use `show_post_preview` when the user asks to see the rendered post; it provides MCP Apps UI plus a text fallback.
 6. Use `validate_post` only when the user asks to validate, check, test, or troubleshoot a draft without creating anything.
 7. Use `inspect_posts` to list or inspect drafts, scheduled posts, posted posts, or failed posts.
@@ -44,13 +46,17 @@ Clients with OAuth support should open the Scheduler authorization flow. If the 
 9. Use `discard_scheduled_post` only for drafts or future scheduled posts. It cannot undo already published social posts.
 10. After creating or updating a draft or scheduled post, call `show_post_preview` with the returned post ID.
 11. Use `get_schedule` for a text or structured-data schedule and `show_schedule` for MCP Apps calendar UI. Use `inspect_posts` for post searches or exact post lookup.
+12. When quoting an earlier post, find the exact record with `inspect_posts` and pass its `id` as `quotePostId`. If the source is scheduled, schedule the quote after it.
+13. For performance questions, use `get_analytics_summary` (a period such as `last_24h`, `last_7d`, `this_month`, `last_year`, or `from`/`to`, with comparison to the previous period, platform breakdown, top posts, best posting times and follower growth), `list_post_analytics` (rank posts by any metric), `get_post_analytics` (exact post IDs), and `get_account_analytics` (followers and analytics availability). Pass the user's `timeZone`.
+
+Do not call tools for actions SimplePost cannot perform. For adding a social account, use `list_accounts` or the workspace to return its `connectionLinks` URL unchanged, then refresh accounts when the user returns from browser authorization. Disconnection and reauthorization of existing accounts happen in the web app. Already-published social posts must be edited or deleted on the destination platform.
 
 ## Naming contract
 
 - `list_*`: enumerate collections.
 - `get_*`: retrieve text and structured data without UI.
-- `validate_*`: check without writing.
-- `preview_*`: compute a non-writing preflight without UI.
+- `validate_*`: check without saving or publishing a post; supplied media can still be imported into managed storage.
+- `preview_*`: compute a preflight without saving or publishing a post or showing UI; supplied media can still be imported into managed storage.
 - `show_*`: render MCP Apps UI with a text fallback.
 - `create_*`, `update_*`, `discard_*`, `upload_*`: mutate stored or external state.
 
@@ -69,7 +75,20 @@ For scheduled posts, pass a future ISO 8601 datetime with timezone:
 
 Never pass date-only strings or naive local times. Resolve "tomorrow at 9" using the user's timezone before calling the tool.
 
+## Threads Paid Partnership label
+
+Use this workflow when the user requires Threads' native Paid Partnership label. SimplePost drafts and previews still work. Publish or schedule the labeled Threads target through Threads itself. Keep ordinary SimplePost publishing for other requested targets and report their outcomes separately.
+
+1. Reuse the user's exact caption, links, media, target profile, and requested time and timezone. If the user refers to a SimplePost draft or schedule, retrieve that record with `inspect_posts` and use its Threads-specific overrides. Preview or draft requests end with a preview or draft.
+2. Use the client's browser controls to open [Threads](https://www.threads.com/) in the user's signed-in session. Verify the active handle matches the requested profile. If browser control, sign-in, or the correct profile is unavailable, explain which step needs the user and point them to the [Threads app instructions](https://help.instagram.com/2467529163409127/).
+3. In the Threads composer, add the exact text and attachments. Open **Options → Mark as paid partnership** and verify the control is on. Preserve any requested brand mention. If this profile lacks the label, Threads requires a brand the user did not provide, or the requested scheduling option is unavailable with the label enabled, stop before submission and explain the blocker. A caption disclosure or Instagram cross-post does not apply the native Threads label.
+4. For scheduled posts, verify the account, date, time, and timezone in Threads before submitting. Use SimplePost's `create_post` in draft mode only if a SimplePost copy is needed. Before submitting in Threads, check for an existing matching schedule when moving an existing post or resuming an uncertain attempt. If the same delivery is still queued in SimplePost, resolve it before creating a Threads schedule and preserve other platform targets.
+5. For a Personal schedule, choose a stable key for the calendar entry before submitting. Submit once and read back the matching scheduled entry from Threads, or the live post for immediate publication. Report the confirmed outcome, profile, and scheduled time and timezone or live permalink. Distinguish a label observed in the composer from a label visible on the scheduled or live post. After a timeout or ambiguous result, check Threads before retrying. If the outcome remains uncertain, report it and stop.
+6. After confirming a scheduled entry, pass the explicitly selected team workspaceId or omit it for Personal. To record the entry, call `record_threads_schedule` with its exact caption, profile handle, scheduled time (including offset), and one stable idempotency key. Supply the verified post permalink if Threads exposes one. Otherwise omit it so the placeholder links to the profile. If recording fails, retry only the marker with the same key. Report both outcomes. Never record a placeholder for a draft, an immediate publication or an unconfirmed schedule.
+
 ## Media
+
+Uploads and imported media use public URLs that are internet-accessible to anyone with the URL; a saved draft does not make its media private. Explain this and obtain approval before exposing private, sensitive, or embargoed assets. `upload_media`, and validation or preview with media, can store files even when no post is saved or published. For a read-only smoke test, use text only and do not upload or supply media URLs.
 
 MCP media items are:
 
@@ -78,6 +97,29 @@ MCP media items are:
 ```
 
 Videos may include `thumbnailUrl`. Some platforms require media: Instagram needs at least one image or video, and YouTube needs a video.
+
+SimplePost imports a public media URL into managed storage before saving or publishing. If `validate_post` or `preview_post` returns `fittedMedia`, pass those returned items to `create_post` so the checked bytes are reused instead of importing the source twice. Preserve `filename`, `size`, `durationSec`, and `thumbnailUrl` returned by `upload_media`.
+
+Use `upload_media.file` only for a structured file parameter registered by the current chat client. Never construct one from a filename, displayed path, file ID, base64 data, or an earlier message. If the reference is unavailable and the media has a public URL, retry once with `upload_media.url`; otherwise ask the user to reattach the file or provide a public URL.
+
+## Per-account content
+
+One post can carry different content per account through `accountOverrides`, keyed by connected account ID. Each override may set `message`, `media`, and `thread`; omitted fields fall back to the shared value, and `thread: []` means no follow-ups for that account. It works on `validate_post`, `preview_post`, `show_post_preview`, `create_post`, and `update_scheduled_post`.
+
+A long post on X and LinkedIn with a thread on Bluesky and Threads is one `create_post` call, not two:
+
+```json
+{
+  "message": "<long post for X and LinkedIn>",
+  "accountIds": ["X_ID", "LINKEDIN_ID", "BLUESKY_ID", "THREADS_ID"],
+  "accountOverrides": {
+    "BLUESKY_ID": { "message": "<part 1>", "thread": [{ "message": "<part 2>" }] },
+    "THREADS_ID": { "message": "<part 1>", "thread": [{ "message": "<part 2>" }] }
+  }
+}
+```
+
+On `update_scheduled_post`, a supplied `accountOverrides` replaces the whole map, and `null` clears it. `inspect_posts` returns each post's `accountOverrides`, so read them before editing.
 
 ## Result Handling
 
@@ -88,11 +130,22 @@ For immediate publishing, inspect:
 - `postingResults[].message` and `error`
 - `postingResults[].threadResults` for threads
 
-Always show the exact content that was previewed, created, scheduled, drafted, edited, or discarded.
+For every created or updated post, also inspect:
+
+- `validation.isValid`, errors, and warnings
+- `post.repostEnabled`, `post.repostDueAt`, and `post.repostStatus`
+
+Always show the exact content that was previewed, created, scheduled, drafted, edited, or discarded, including each account's custom content.
+
+Drafts are saved even when `validation.isValid` is false. Report that the draft was saved and separately list what must be fixed before publishing. Do not present a saved invalid draft as ready to publish.
+
+An immediate publish can take minutes. If a call times out or its result is uncertain, retry only with the same idempotency key and unchanged content. Never retry with a new key, because that can create a duplicate post.
+
+`inspect_posts` includes cached engagement totals for posted posts. For fresh and detailed numbers use the analytics tools. Each result reports a `status` per account (`ok`, `pending`, `missing_permission`, `unsupported`, …); a missing metric means the platform does not report it, never zero. When `reconnectRecommended` is true or a notice asks for it, tell the user to reconnect that account in the SimplePost web app to unlock more analytics. `mode: "activity"` reports what all posts gained during the period and is approximate.
 
 ## TikTok privacy
 
-TikTok posts through MCP default to public (`PUBLIC_TO_EVERYONE`) when privacy is omitted. The default is applied server-side only to TikTok targets and is preserved when saving drafts, scheduling, and publishing. A generic posting request does not need a privacy question or a creator-info preflight.
+TikTok posts through MCP default to public (`PUBLIC_TO_EVERYONE`) when privacy is omitted. The default is applied server-side only to TikTok targets and is preserved when saving drafts, scheduling, and publishing. Before publishing or scheduling, surface the selected audience. If the user has not chosen an audience and public visibility is not already clear from their request, explain that the default is public and ask them to choose. Do not change or broaden the audience without permission.
 
 Override the audience through `accountOptions`, keyed by the connected account ID:
 

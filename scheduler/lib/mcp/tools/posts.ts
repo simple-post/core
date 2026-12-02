@@ -1,49 +1,82 @@
-import { Prisma } from "@prisma/client";
-import { AccountIdsSchema, AccountOptionsMapSchema } from "@simple-post/sdk";
+import { Feature, Prisma } from "@prisma/client";
+import {
+  ImageFitSchema,
+  canFitImageIssue,
+  IMAGE_FIT_HELP,
+  AccountIdsSchema,
+  AccountOptionsMapSchema,
+  PlacementResultSchema,
+  StoryPlacementSchema,
+} from "@simple-post/sdk";
 import { z } from "zod";
 
-import { assertCanCreatePost, lockUserForQuota, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
+import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
+import {
+  assertCanCreatePost,
+  getBillingStatus,
+  lockUserForQuota,
+  toBillingSocialAccounts,
+} from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { hasFeature } from "@/lib/features";
+import type { AuthoredMessage } from "@/lib/i18n/server";
+import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
+import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
+import { McpToolError } from "@/lib/mcp/tool-errors";
+import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
-import { toAccountResultsMap } from "@/lib/posting/account-results";
+import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
+import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
+import { longestThreadLength } from "@/lib/posting/thread-length";
+import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
+import { executePostUpdate } from "@/lib/posting/update-post";
 import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
-import { sanitizeForJson } from "@/lib/utils/errors";
+import { ConflictError, sanitizeForJson } from "@/lib/utils/errors";
 import { deleteMediaFiles } from "@/lib/utils/media-cleanup";
+import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
-import type { AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
+import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
 import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
 import {
+  assertOverridesTargetAccounts,
+  MCP_ACCOUNT_OVERRIDES_DESCRIPTION,
+  mcpAccountOverridesSchema,
   mcpMediaArraySchema,
   mcpMediaItemSchema,
   mcpThreadArraySchema,
   mcpThreadSchema,
   mcpThreadSegmentSchema,
+  toAccountOverrides,
   toMediaFiles,
   toThreadSegments,
 } from "./media-schema";
-import { validatePost, validatePostOutputSchema } from "./validation";
+import { toMcpValidationResult, validatePost, validatePostOutputSchema, validateResolvedPost } from "./validation";
 
 export const createPostSchema = z.object({
+  imageFit: ImageFitSchema.optional(),
   message: z.string().describe("The post text content"),
   accountIds: AccountIdsSchema.describe(
     "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
   ),
   accountOptions: AccountOptionsMapSchema.optional().describe(
-    'Platform settings keyed by account ID, not platform name. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
+    'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
   ),
   media: mcpMediaArraySchema
     .optional()
     .describe(
-      "Optional images/videos to attach. Each item must have a public URL, either one the user provided or one returned by upload_media. Some platforms, such as Instagram, require media; YouTube requires a video.",
+      "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.",
     ),
   thread: mcpThreadSchema,
+  accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
   postingMode: z
     .enum(["now", "schedule", "draft"])
     .default("now")
@@ -76,6 +109,18 @@ export const createPostSchema = z.object({
 
 export const previewPostSchema = createPostSchema;
 
+const recoverySchema = z.object({
+  code: z.string(),
+  title: z.string(),
+  message: z.string(),
+  state: z.string(),
+  automaticRetry: z.boolean(),
+  canScheduleRetry: z.boolean(),
+  actions: z.array(z.string()),
+  tool: z.string(),
+  instructions: z.string(),
+});
+
 const mcpPostSchema = z.object({
   id: z.string(),
   message: z.string(),
@@ -83,6 +128,7 @@ const mcpPostSchema = z.object({
   accountOptions: AccountOptionsMapSchema,
   scheduledFor: z.string().nullable(),
   status: z.string(),
+  recovery: recoverySchema.optional(),
   publishedAt: z.string().nullable(),
   repostEnabled: z.boolean(),
   repostDelayHours: z.number(),
@@ -109,6 +155,14 @@ const postingResultSchema = z.object({
   postUrl: z.string().optional(),
   postId: z.string().optional(),
   threadResults: z.array(threadSegmentResultSchema).optional(),
+  placementResults: z.array(PlacementResultSchema).optional(),
+  recovery: recoverySchema.optional(),
+});
+
+const scheduleWarningSchema = z.object({
+  code: z.literal("TRIAL_EXPIRES_BEFORE_PUBLISH"),
+  message: z.string(),
+  trialExpiresAt: z.string(),
 });
 
 export const previewPostOutputSchema = z.object({
@@ -118,7 +172,7 @@ export const previewPostOutputSchema = z.object({
   scheduledFor: z.string().nullable(),
   quotePostId: z.string().nullable(),
   mediaCount: z.number(),
-  accounts: z.array(mcpAccountIdentitySchema),
+  accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
   validation: validatePostOutputSchema,
   summary: z.object({
     accountCount: z.number(),
@@ -130,12 +184,19 @@ export const previewPostOutputSchema = z.object({
 });
 
 export const createPostOutputSchema = z.object({
+  imageFitHelp: z.string().optional(),
+  validation: validatePostOutputSchema
+    .optional()
+    .describe(
+      "Platform validation for the content that was saved. A draft is saved even when this reports errors, so check isValid before telling the user the post is ready to go out. Absent only when idempotencyKey replayed an earlier post.",
+    ),
   kind: z.literal("post"),
   message: z.string(),
   postingMode: z.enum(["now", "schedule", "draft"]),
   mediaCount: z.number(),
   post: mcpPostSchema,
   postingResults: z.array(postingResultSchema),
+  warnings: z.array(scheduleWarningSchema).optional(),
   summary: z.object({
     accountCount: z.number(),
     mediaCount: z.number(),
@@ -174,9 +235,16 @@ export const inspectPostsSchema = z.object({
 });
 
 export const updateScheduledPostSchema = z.object({
+  expectedUpdatedAt: z.iso
+    .datetime()
+    .optional()
+    .describe("Version returned by inspect_posts; reject stale edits when provided."),
+  imageFit: ImageFitSchema.optional(),
   postId: z
     .string()
-    .describe("ID of the draft or future scheduled SimplePost post to edit. Use inspect_posts to find it."),
+    .describe(
+      "ID of a draft, upcoming scheduled post, or recoverable TikTok failure. Use inspect_posts. For a failed TikTok post, change only scheduledFor and postingMode='schedule'; keep content and destinations intact.",
+    ),
   postingMode: z
     .enum(["draft", "schedule"])
     .optional()
@@ -186,7 +254,7 @@ export const updateScheduledPostSchema = z.object({
     "Replacement connected account IDs. Use list_accounts to get valid IDs. Omit to keep current targets.",
   ),
   accountOptions: AccountOptionsMapSchema.optional().describe(
-    "Replacement platform settings keyed by account ID, including TikTok privacyLevel, publishMode (public or draft for TikTok inbox upload), autoAddMusic (photo Direct Post only), title, description, and photoCoverIndex. Use get_tiktok_creator_info for allowed privacy choices. Omit to keep current settings; when supplied, this replaces the entire map.",
+    "Replacement platform settings keyed by account ID. Instagram and Facebook video placement accepts post, story, or both. Also includes TikTok privacyLevel, publishMode (public or draft for TikTok inbox upload), autoAddMusic (photo Direct Post only), title, description, and photoCoverIndex. Use get_tiktok_creator_info for allowed privacy choices. Omit to keep current settings; when supplied, this replaces the entire map.",
   ),
   media: mcpMediaArraySchema
     .nullable()
@@ -198,7 +266,13 @@ export const updateScheduledPostSchema = z.object({
     .nullable()
     .optional()
     .describe(
-      'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
+      'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Any media already attached to a segment is kept at the same position, so editing text never drops images. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
+    ),
+  accountOverrides: mcpAccountOverridesSchema
+    .nullable()
+    .optional()
+    .describe(
+      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
     ),
   scheduledFor: z
     .string()
@@ -218,6 +292,7 @@ export const updateScheduledPostSchema = z.object({
 });
 
 export const discardScheduledPostSchema = z.object({
+  expectedUpdatedAt: z.iso.datetime().optional(),
   postId: z
     .string()
     .describe("ID of the draft or future scheduled SimplePost post to discard. Use inspect_posts to find it."),
@@ -233,6 +308,12 @@ const storedThreadSegmentSchema = mcpThreadSegmentSchema.extend({
   media: z.array(storedMediaSchema).optional(),
 });
 
+const storedAccountOverrideSchema = z.object({
+  message: z.string().optional(),
+  media: z.array(storedMediaSchema).optional(),
+  thread: z.array(storedThreadSegmentSchema).optional(),
+});
+
 const managedPostStatusSchema = z.enum(["draft", "scheduled", "pending", "posted", "failed"]);
 
 const managedPostSchema = z.object({
@@ -243,11 +324,17 @@ const managedPostSchema = z.object({
   accounts: z.array(mcpAccountSchema),
   media: z.array(storedMediaSchema),
   thread: z.array(storedThreadSegmentSchema),
+  accountOverrides: z
+    .record(z.string(), storedAccountOverrideSchema)
+    .describe("Per-account content that replaces the shared message, media, or thread for that account."),
   scheduledFor: z.string().nullable(),
   createdAt: z.string(),
+  updatedAt: z.string(),
   publishedAt: z.string().nullable(),
   status: managedPostStatusSchema,
   errorMessage: z.string().nullable(),
+  placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
+  recovery: recoverySchema.optional(),
   repostEnabled: z.boolean(),
   repostDelayHours: z.number(),
   repostDueAt: z.string().nullable(),
@@ -257,6 +344,21 @@ const managedPostSchema = z.object({
   quotePostId: z.string().nullable(),
   mediaCount: z.number(),
   threadSegmentCount: z.number(),
+  analytics: z
+    .object({
+      views: z.number().nullable(),
+      likes: z.number().nullable(),
+      comments: z.number().nullable(),
+      shares: z.number().nullable(),
+      engagements: z.number().nullable(),
+      updatedAt: z.string().nullable(),
+      hasData: z.boolean(),
+    })
+    .nullable()
+    .optional()
+    .describe(
+      "Cached totals across accounts for posted posts (may be stale). Use get_post_analytics for fresh, per-platform numbers.",
+    ),
 });
 
 const paginationSchema = z
@@ -282,18 +384,27 @@ export const inspectPostsOutputSchema = z.object({
     postedCount: z.number(),
     failedCount: z.number(),
   }),
+  connectAccountsUrl: z
+    .string()
+    .optional()
+    .describe(
+      "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.",
+    ),
 });
 
 export const updateScheduledPostOutputSchema = z.object({
   kind: z.literal("scheduled_post_update"),
   post: managedPostSchema,
-  validation: validatePostOutputSchema,
+  validation: validatePostOutputSchema.optional(),
+  retryKind: z.literal("story").optional(),
+  warnings: z.array(scheduleWarningSchema).optional(),
   summary: z.object({
     updated: z.boolean(),
     messageChanged: z.boolean(),
     accountsChanged: z.boolean(),
     mediaChanged: z.boolean(),
     threadChanged: z.boolean(),
+    accountOverridesChanged: z.boolean(),
     statusChanged: z.boolean(),
     scheduledForChanged: z.boolean(),
     quoteChanged: z.boolean(),
@@ -356,6 +467,7 @@ function mapPost(post: {
   accountOptions?: SocialPost["accountOptions"];
   scheduledFor: Date | null;
   status: string;
+  errorDetails?: SocialPost["errorDetails"];
   publishedAt?: Date | null;
   repostEnabled?: boolean;
   repostDelayHours?: number;
@@ -370,6 +482,7 @@ function mapPost(post: {
     accountOptions: post.accountOptions ?? {},
     scheduledFor: post.scheduledFor?.toISOString() ?? null,
     status: post.status,
+    recovery: getTikTokPostRecovery({ status: post.status as SocialPost["status"], errorDetails: post.errorDetails }),
     publishedAt: post.publishedAt?.toISOString() ?? null,
     repostEnabled: post.repostEnabled ?? false,
     repostDelayHours: post.repostDelayHours ?? 12,
@@ -405,14 +518,38 @@ function mapStoredThread(thread: ThreadSegment[] | undefined): z.infer<typeof st
   }));
 }
 
+function mapStoredAccountOverrides(
+  overrides: AccountOverridesMap | undefined,
+): Record<string, z.infer<typeof storedAccountOverrideSchema>> {
+  return Object.fromEntries(
+    Object.entries(overrides ?? {}).map(([accountId, override]) => [
+      accountId,
+      {
+        ...(override.message === undefined ? {} : { message: override.message }),
+        ...(override.media === undefined ? {} : { media: override.media.map((media) => mapStoredMedia(media)) }),
+        ...(override.thread === undefined ? {} : { thread: mapStoredThread(override.thread) }),
+      },
+    ]),
+  );
+}
+
 async function getAccountMap(userId: string) {
   const result = await listAccounts(userId);
   return new Map(result.accounts.map((account) => [account.accountId, account]));
 }
 
-function mapManagedPost(post: SocialPost, accountMap: Awaited<ReturnType<typeof getAccountMap>>): ManagedPost {
+function mapManagedPost(
+  post: SocialPost & { updatedAt: Date },
+  accountMap: Awaited<ReturnType<typeof getAccountMap>>,
+): ManagedPost {
   const thread = mapStoredThread(post.thread);
+  const placementResults = Object.fromEntries(
+    Object.values(post.accountResults ?? {}).flatMap((result) =>
+      result.placementResults ? [[result.accountId, result.placementResults]] : [],
+    ),
+  );
   return {
+    ...(Object.keys(placementResults).length > 0 && { placementResults }),
     id: post.id,
     message: post.message,
     accountIds: post.accountIds,
@@ -420,11 +557,14 @@ function mapManagedPost(post: SocialPost, accountMap: Awaited<ReturnType<typeof 
     accounts: post.accountIds.map((accountId) => accountMap.get(accountId)).filter((account) => account !== undefined),
     media: post.media.map((media) => mapStoredMedia(media)),
     thread,
+    accountOverrides: mapStoredAccountOverrides(post.accountOverrides),
     scheduledFor: post.scheduledFor?.toISOString() ?? null,
     createdAt: post.createdAt.toISOString(),
+    updatedAt: post.updatedAt.toISOString(),
     publishedAt: post.publishedAt?.toISOString() ?? null,
     status: mapManagedStatus(post.status),
     errorMessage: post.errorMessage ?? null,
+    recovery: getTikTokPostRecovery(post),
     repostEnabled: post.repostEnabled ?? false,
     repostDelayHours: post.repostDelayHours ?? 12,
     repostDueAt: post.repostDueAt?.toISOString() ?? null,
@@ -434,6 +574,7 @@ function mapManagedPost(post: SocialPost, accountMap: Awaited<ReturnType<typeof 
     quotePostId: post.quotePostId ?? null,
     mediaCount: post.media.length,
     threadSegmentCount: thread.length,
+    ...(post.analytics === undefined ? {} : { analytics: post.analytics }),
   };
 }
 
@@ -495,8 +636,54 @@ function resolveUpdatedScheduledFor(value: string | undefined, currentValue: Dat
   return scheduledFor;
 }
 
-function collectMediaForCleanup(post: Pick<SocialPost, "media" | "thread">): MediaFile[] {
-  return [...post.media, ...(post.thread ?? []).flatMap((segment) => segment.media ?? [])];
+/**
+ * A validation failure the caller can act on. When fitting would fix it the
+ * diagnostic has to say so: a client that follows `recovery` rather than the
+ * prose would otherwise read the default `stop` and never offer to fit.
+ */
+function validationFailureError(
+  message: AuthoredMessage,
+  canOfferImageFitting: boolean,
+  logContext: { accountIds: string[]; platforms: string[] },
+): McpToolError {
+  return new McpToolError({
+    code: canOfferImageFitting ? "POST_IMAGE_FIT_AVAILABLE" : "POST_VALIDATION_FAILED",
+    message: canOfferImageFitting
+      ? serverMessage("{{message}} {{help}}", { message, help: serverMessage(IMAGE_FIT_HELP) })
+      : message,
+    stage: canOfferImageFitting ? "media_validation" : "tool_execution",
+    recovery: canOfferImageFitting ? "retry_with_image_fit" : "stop",
+    maxAutomaticRetries: canOfferImageFitting ? 1 : 0,
+    statusCode: 400,
+    logContext,
+  });
+}
+
+/**
+ * MCP thread segments are text-only, so a replacement would otherwise delete
+ * images a thread already carries. Media stays with its position: a segment the
+ * caller still sends keeps whatever was attached at that index.
+ */
+function mergeThreadMedia(replacement: ThreadSegment[], current: ThreadSegment[] | undefined): ThreadSegment[] {
+  return replacement.map((segment, index) => {
+    const media = current?.[index]?.media;
+    return media && media.length > 0 ? { ...segment, media } : segment;
+  });
+}
+
+function collectThreadMedia(thread: ThreadSegment[] | undefined): MediaFile[] {
+  return (thread ?? []).flatMap((segment) => segment.media ?? []);
+}
+
+function collectOverrideMedia(overrides: AccountOverridesMap | undefined): MediaFile[] {
+  return Object.values(overrides ?? {}).flatMap((override) => [
+    ...(override.media ?? []),
+    ...collectThreadMedia(override.thread),
+  ]);
+}
+
+function collectMediaForCleanup(post: Pick<SocialPost, "media" | "thread" | "accountOverrides">): MediaFile[] {
+  return [...post.media, ...collectThreadMedia(post.thread), ...collectOverrideMedia(post.accountOverrides)];
 }
 
 async function assertCredentialsReadyForPublish(params: {
@@ -515,16 +702,47 @@ async function assertCredentialsReadyForPublish(params: {
     userId: params.userId,
   });
   if (issues.length > 0) {
-    throw new Error(issues.map((issue) => issue.message).join(" "));
+    const message = joinedValidationMessages(issues, " ");
+    throw authoredError(new Error(canonicalMessage(message)), message);
   }
 }
 
-function getRemovedMedia(oldPost: SocialPost, newMedia: MediaFile[], newThread: ThreadSegment[] | undefined) {
-  const keptUrls = new Set([
-    ...newMedia.map((media) => media.url),
-    ...(newThread ?? []).flatMap((segment) => (segment.media ?? []).map((media) => media.url)),
-  ]);
-  return collectMediaForCleanup(oldPost).filter((media) => !keptUrls.has(media.url));
+/**
+ * Media the update leaves unreferenced, so it can be released from storage.
+ *
+ * `original` must be captured before ingestion or image fitting run: both
+ * rewrite media URLs, and depending on whether they happen to copy rather than
+ * mutate would make a replaced original undetectable.
+ */
+function getRemovedMedia(
+  original: MediaFile[],
+  newMedia: MediaFile[],
+  newThread: ThreadSegment[] | undefined,
+  newOverrides: AccountOverridesMap | undefined,
+) {
+  const keptUrls = new Set(
+    [...newMedia, ...collectThreadMedia(newThread), ...collectOverrideMedia(newOverrides)].map((media) => media.url),
+  );
+  return original.filter((media) => !keptUrls.has(media.url));
+}
+
+/**
+ * Applies `mergeThreadMedia` per account, so replacing the override map with
+ * text-only MCP threads keeps images already attached to an account's thread.
+ */
+function mergeOverrideThreadMedia(
+  replacement: AccountOverridesMap | undefined,
+  current: AccountOverridesMap | undefined,
+): AccountOverridesMap | undefined {
+  if (!replacement) return undefined;
+  return Object.fromEntries(
+    Object.entries(replacement).map(([accountId, override]) => [
+      accountId,
+      override.thread === undefined
+        ? override
+        : { ...override, thread: mergeThreadMedia(override.thread, current?.[accountId]?.thread) },
+    ]),
+  );
 }
 
 export async function previewPost(
@@ -536,6 +754,7 @@ export async function previewPost(
   const scheduledFor = postingMode === "schedule" ? resolveScheduledFor(input) : null;
   const mediaCount = input.media?.length ?? 0;
   const threadSegmentCount = input.thread?.length ?? 0;
+  assertOverridesTargetAccounts(toAccountOverrides(input.accountOverrides), input.accountIds);
   await validateQuoteSource({
     userId,
     quotePostId: input.quotePostId,
@@ -543,11 +762,13 @@ export async function previewPost(
     scheduledFor,
   });
   const validation = await validatePost(userId, {
+    imageFit: input.imageFit,
     message: input.message,
     accountIds: input.accountIds,
     accountOptions: input.accountOptions,
     media: input.media,
     thread: input.thread,
+    accountOverrides: input.accountOverrides,
   });
 
   if (validation.accounts.length !== input.accountIds.length) {
@@ -570,6 +791,7 @@ export async function previewPost(
       username: account.username,
       displayName: account.displayName,
       profilePicture: account.profilePicture,
+      placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
     })),
     validation,
     summary: {
@@ -587,6 +809,8 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
   const accountMap = await getAccountMap(userId);
   const page = input.page ?? 1;
   const limit = input.limit ?? 10;
+  const guidance: { connectAccountsUrl?: string } =
+    accountMap.size === 0 ? { connectAccountsUrl: getConnectAccountsUrl() } : {};
 
   if (input.postId) {
     const post = await repository.getPostById(input.postId);
@@ -601,6 +825,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
       posts,
       pagination: null,
       summary: countStatuses(posts),
+      ...guidance,
     };
   }
 
@@ -615,6 +840,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
       posts,
       pagination: result.pagination,
       summary: countStatuses(posts),
+      ...guidance,
     };
   }
 
@@ -634,6 +860,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
     posts,
     pagination: null,
     summary: countStatuses(posts),
+    ...guidance,
   };
 }
 
@@ -643,7 +870,9 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     input.accountIds !== undefined ||
     input.media !== undefined ||
     input.thread !== undefined ||
+    input.accountOverrides !== undefined ||
     input.accountOptions !== undefined ||
+    input.imageFit !== undefined ||
     input.postingMode !== undefined ||
     input.scheduledFor !== undefined ||
     input.quotePostId !== undefined;
@@ -659,24 +888,162 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   if (!currentPost) {
     throw new Error(POST_NOT_FOUND_MESSAGE);
   }
+  if (getTikTokPostRecovery(currentPost)) {
+    const contentFields = [
+      "message",
+      "accountIds",
+      "media",
+      "thread",
+      "accountOverrides",
+      "accountOptions",
+      "imageFit",
+      "quotePostId",
+    ] as const;
+    if (
+      input.scheduledFor &&
+      input.postingMode !== "draft" &&
+      contentFields.every((field) => input[field] === undefined)
+    ) {
+      const updated = await scheduleTikTokRetry(userId, input.postId, input.scheduledFor, input.expectedUpdatedAt);
+      return {
+        kind: "scheduled_post_update" as const,
+        post: mapManagedPost(updated, await getAccountMap(userId)),
+        summary: {
+          updated: true,
+          messageChanged: false,
+          accountsChanged: false,
+          mediaChanged: false,
+          threadChanged: false,
+          accountOverridesChanged: false,
+          statusChanged: currentPost.status !== "scheduled",
+          scheduledForChanged: true,
+          quoteChanged: false,
+        },
+      };
+    }
+    if (currentPost.status === "failed")
+      throw new Error(
+        "To recover this TikTok failure, provide only scheduledFor, postingMode='schedule', postId and expectedUpdatedAt. The existing content and successful destinations will be preserved.",
+      );
+  }
+  const failedPlacements = Object.values(currentPost.accountResults ?? {})
+    .flatMap((result) => result.placementResults ?? [])
+    .filter((placement) => !placement.success);
+  if (currentPost.status === "failed" && failedPlacements.length > 0) {
+    const hasContentChanges = Object.keys(input).some(
+      (key) => !["postId", "postingMode", "scheduledFor", "expectedUpdatedAt"].includes(key),
+    );
+    const retryAccountIds = currentPost.accountIds.filter((id) => !currentPost.accountResults?.[id]?.success);
+    const canRetry =
+      retryAccountIds.every((id) =>
+        currentPost.accountResults?.[id]?.placementResults?.some((result) => !result.success),
+      ) &&
+      failedPlacements.every((placement) =>
+        [
+          "PREPARATION_ERROR",
+          "INVALID_CONTENT",
+          "PUBLISH_REJECTED",
+          "LOCAL_RATE_LIMIT",
+          "CREDENTIALS_ERROR",
+          "RATE_LIMIT_ERROR",
+        ].includes(placement.error ?? ""),
+      );
+    if (!canRetry || !input.scheduledFor || input.postingMode === "draft" || hasContentChanges) {
+      throw new Error(
+        "To retry confirmed Meta placement failures, use the original postId and provide scheduledFor, postingMode='schedule', and expectedUpdatedAt only. If any outcome is uncertain or you need to change the video, review the original post in SimplePost.",
+      );
+    }
+    const updated = await executePostUpdate(userId, input.postId, {
+      expectedUpdatedAt: input.expectedUpdatedAt ?? currentPost.updatedAt.toISOString(),
+      message: currentPost.message,
+      accountIds: retryAccountIds,
+      accountOptions: currentPost.accountOptions,
+      accountOverrides: currentPost.accountOverrides,
+      media: currentPost.media,
+      thread: currentPost.thread,
+      postingMode: "schedule",
+      scheduledFor: new Date(input.scheduledFor).toISOString(),
+    });
+    if (!updated.post) throw new Error(POST_NOT_FOUND_MESSAGE);
+    return {
+      kind: "scheduled_post_update" as const,
+      retryKind: "story" as const,
+      post: mapManagedPost(updated.post, await getAccountMap(userId)),
+      warnings: updated.warnings,
+      summary: {
+        updated: true,
+        messageChanged: false,
+        accountsChanged: false,
+        mediaChanged: false,
+        threadChanged: false,
+        accountOverridesChanged: false,
+        statusChanged: true,
+        scheduledForChanged: true,
+        quoteChanged: false,
+      },
+    };
+  }
   assertEditableManagedPost(currentPost);
+  if (input.expectedUpdatedAt && input.expectedUpdatedAt !== currentPost.updatedAt.toISOString()) {
+    throw new ConflictError(serverMessage("This post changed. Reload it before saving."));
+  }
 
   const message = input.message ?? currentPost.message;
   const accountIds = [...new Set(input.accountIds ?? currentPost.accountIds)];
-  const media = input.media === undefined ? currentPost.media : input.media === null ? [] : toMediaFiles(input.media);
-  const accountOptions = await resolveMcpAccountOptions(
+  if (
+    input.accountOptions &&
+    Object.values(currentPost.accountResults ?? {}).some((result) => result.placementResults?.length) &&
+    videoPlacementsChanged(
+      accountIds.filter((id) => currentPost.accountIds.includes(id)),
+      currentPost.accountOptions,
+      input.accountOptions,
+    )
+  ) {
+    throw new Error("Retries use the original video placements.");
+  }
+  // Snapshot before anything can rewrite a URL, so replaced originals stay
+  // identifiable for cleanup. Copied, because a rewrite in place would
+  // otherwise change the very values being compared against.
+  const originalMedia = collectMediaForCleanup(currentPost).map((item) => ({ ...item }));
+  let media = input.media === undefined ? currentPost.media : input.media === null ? [] : toMediaFiles(input.media);
+  let accountOptions = await resolveMcpAccountOptions(
     userId,
     accountIds,
     input.accountOptions ?? currentPost.accountOptions,
     media,
   );
-  const thread =
-    input.thread === undefined ? currentPost.thread : input.thread === null ? [] : toThreadSegments(input.thread);
+  let thread =
+    input.thread === undefined
+      ? currentPost.thread
+      : input.thread === null
+        ? []
+        : mergeThreadMedia(toThreadSegments(input.thread), currentPost.thread);
+  let accountOverrides =
+    input.accountOverrides === undefined
+      ? currentPost.accountOverrides
+      : input.accountOverrides === null
+        ? {}
+        : (mergeOverrideThreadMedia(toAccountOverrides(input.accountOverrides), currentPost.accountOverrides) ?? {});
+  assertOverridesTargetAccounts(input.accountOverrides ? accountOverrides : undefined, accountIds);
+  const ingested = await ingestPostMedia(
+    userId,
+    { media, thread, accountOptions, accountOverrides },
+    {
+      onUploaded: async (url) => {
+        await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
+      },
+    },
+  );
+  media = ingested.media ?? [];
+  thread = ingested.thread;
+  accountOptions = ingested.accountOptions;
+  accountOverrides = ingested.accountOverrides;
   const threadForValidation = thread && thread.length > 0 ? thread : undefined;
   const currentPostingMode = currentPost.status === "draft" ? "draft" : "schedule";
   const targetPostingMode = input.postingMode ?? (input.scheduledFor === undefined ? currentPostingMode : "schedule");
   const scheduledFor =
     targetPostingMode === "schedule" ? resolveUpdatedScheduledFor(input.scheduledFor, currentPost.scheduledFor) : null;
+  const scheduleWarnings = targetPostingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
   const quotePostId = input.quotePostId === undefined ? currentPost.quotePostId : input.quotePostId;
   await validateQuoteSource({
     userId,
@@ -686,10 +1053,16 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     currentPostId: input.postId,
   });
 
-  const validation = await validatePost(userId, {
+  // Validate the resolved SDK values rather than the MCP wire shapes: fitting
+  // rewrites `media`, `thread` and `accountOptions` in place, and the wire
+  // schemas cannot carry thread segment media or `contentType`.
+  const validation = await validateResolvedPost(userId, {
+    checkAccountReadiness: targetPostingMode !== "draft",
+    imageFit: input.imageFit,
     message,
     accountIds,
     accountOptions,
+    accountOverrides,
     media,
     thread: threadForValidation,
   });
@@ -701,11 +1074,17 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     );
   }
 
+  // Drafts save unconditionally here too; the returned `validation` is what
+  // tells the user the draft is not publishable yet.
   if (targetPostingMode === "schedule" && !validation.isValid) {
-    const errorMessages = validation.accounts
-      .flatMap((account) => account.errors.map((error) => error.message))
-      .join("; ");
-    throw new Error(`Couldn't save these changes because the scheduled post would be invalid: ${errorMessages}`);
+    const errorMessages = joinedValidationMessages(validation.accounts.flatMap((account) => account.errors));
+    throw validationFailureError(
+      serverMessage("Couldn't save these changes because the scheduled post would be invalid: {{errors}}", {
+        errors: errorMessages,
+      }),
+      validation.imageFitHelp !== undefined,
+      { accountIds, platforms: validation.platforms },
+    );
   }
 
   // Scheduling a draft is the point where it starts costing trial allowance,
@@ -713,7 +1092,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   const replacingSocialAccounts =
     currentPost.status === "scheduled"
       ? await prisma.connectedAccount.findMany({
-          where: { userId, id: { in: currentPost.accountIds } },
+          where: { userId, workspaceId: null, id: { in: currentPost.accountIds } },
           select: { platform: true },
         })
       : [];
@@ -725,12 +1104,21 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     userId,
   });
 
-  const updates: Partial<SocialPost> = {};
+  const updates: Partial<SocialPost> & { tiktokRetryApproved?: boolean } = {
+    tiktokRetryApproved:
+      targetPostingMode === "schedule" &&
+      input.scheduledFor !== undefined &&
+      Boolean(getTikTokPostRecovery(currentPost)),
+  };
   if (input.message !== undefined) updates.message = message;
   if (input.accountIds !== undefined) updates.accountIds = accountIds;
   if (accountOptions !== undefined) updates.accountOptions = accountOptions;
-  if (input.media !== undefined) updates.media = media;
-  if (input.thread !== undefined) updates.thread = thread ?? [];
+  if (accountOverrides !== undefined) updates.accountOverrides = accountOverrides;
+  // Persist the exact owned URLs and measured metadata that were validated,
+  // even when this edit only changes timing. This also upgrades legacy drafts
+  // that still reference external media before they can be scheduled.
+  updates.media = media;
+  updates.thread = thread ?? [];
   if (targetPostingMode !== currentPostingMode)
     updates.status = targetPostingMode === "schedule" ? "scheduled" : "draft";
   if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode) updates.scheduledFor = scheduledFor;
@@ -747,7 +1135,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
         accountLabel: account.username ?? account.displayName ?? account.accountId,
       })),
       replacingSocialAccounts,
-      threadSegments: (threadForValidation?.length ?? 0) + 1,
+      threadSegments: longestThreadLength(accountIds, threadForValidation, accountOverrides),
       isDraft: targetPostingMode === "draft",
       isExistingPostUpdate: currentPost.status !== "draft",
     });
@@ -762,8 +1150,14 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     );
   });
 
-  if (input.media !== undefined || input.thread !== undefined) {
-    const removedMedia = getRemovedMedia(currentPost, media, threadForValidation);
+  // Fitting replaces originals with derivatives, so it orphans objects too.
+  if (
+    input.media !== undefined ||
+    input.thread !== undefined ||
+    input.accountOverrides !== undefined ||
+    input.imageFit
+  ) {
+    const removedMedia = getRemovedMedia(originalMedia, media, thread ?? undefined, accountOverrides);
     if (removedMedia.length > 0) {
       await deleteMediaFiles(userId, removedMedia);
     }
@@ -774,12 +1168,14 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     kind: "scheduled_post_update" as const,
     post: mapManagedPost(updatedPost, accountMap),
     validation,
+    warnings: scheduleWarnings,
     summary: {
       updated: true,
       messageChanged: input.message !== undefined,
       accountsChanged: input.accountIds !== undefined,
-      mediaChanged: input.media !== undefined,
-      threadChanged: input.thread !== undefined,
+      mediaChanged: input.media !== undefined || input.imageFit !== undefined,
+      threadChanged: input.thread !== undefined || (input.imageFit !== undefined && (thread?.length ?? 0) > 0),
+      accountOverridesChanged: input.accountOverrides !== undefined,
       statusChanged: targetPostingMode !== currentPostingMode,
       scheduledForChanged: input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode,
       quoteChanged: input.quotePostId !== undefined,
@@ -800,6 +1196,9 @@ export async function discardScheduledPost(userId: string, input: z.infer<typeof
   const mappedPost = mapManagedPost(post, accountMap);
   const media = collectMediaForCleanup(post);
 
+  if (input.expectedUpdatedAt && input.expectedUpdatedAt !== post.updatedAt.toISOString()) {
+    throw new ConflictError(serverMessage("This post changed. Reload it before discarding."));
+  }
   await repository.deletePost(input.postId, post.updatedAt);
   if (media.length > 0) {
     await deleteMediaFiles(userId, media);
@@ -817,15 +1216,20 @@ export async function discardScheduledPost(userId: string, input: z.infer<typeof
 
 type PostToAccountsResults = Awaited<ReturnType<typeof postToAccounts>>;
 
-function mapPostingResultsForMcp(results: PostToAccountsResults): z.infer<typeof postingResultSchema>[] {
+function mapPostingResultsForMcp(
+  results: PostToAccountsResults,
+  retryScheduled: boolean,
+): z.infer<typeof postingResultSchema>[] {
   return results.map((r) => ({
     accountId: r.accountId,
     platform: r.platform,
     success: r.success,
     error: r.error,
     message: r.message,
+    recovery: recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
     postId: r.postId,
+    placementResults: r.placementResults,
     threadResults: r.threadResults?.map((s) => ({
       index: s.index,
       success: s.success,
@@ -837,7 +1241,17 @@ function mapPostingResultsForMcp(results: PostToAccountsResults): z.infer<typeof
   }));
 }
 
-function buildReplayResponse(post: SocialPost, input: z.infer<typeof createPostSchema>) {
+async function getScheduleWarnings(userId: string, scheduledFor: Date | string | null | undefined) {
+  if (!scheduledFor) return [];
+  const warning = getTrialExpiryScheduleWarning(await getBillingStatus(userId), scheduledFor);
+  return warning ? [warning] : [];
+}
+
+function buildReplayResponse(
+  post: SocialPost,
+  input: z.infer<typeof createPostSchema>,
+  warnings: z.infer<typeof scheduleWarningSchema>[],
+) {
   const accountResults = Object.values(post.accountResults ?? {});
   const successCount = accountResults.filter((result) => result.success).length;
   const failureCount = accountResults.filter((result) => !result.success).length;
@@ -856,7 +1270,9 @@ function buildReplayResponse(post: SocialPost, input: z.infer<typeof createPostS
       message: result.message,
       postUrl: result.postUrl,
       postId: result.postId,
+      placementResults: result.placementResults,
     })),
+    warnings,
     summary: {
       accountCount: post.accountIds.length,
       mediaCount: post.media.length,
@@ -871,7 +1287,10 @@ function buildReplayResponse(post: SocialPost, input: z.infer<typeof createPostS
   };
 }
 
-export async function createPost(userId: string, input: z.infer<typeof createPostSchema>) {
+export async function createPost(
+  userId: string,
+  input: z.infer<typeof createPostSchema>,
+): Promise<z.infer<typeof createPostOutputSchema>> {
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const repository = new PostsModel(userId);
 
@@ -885,7 +1304,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
     if (existing) {
       const existingPost = await repository.getPostById(existing.id);
       if (existingPost) {
-        return buildReplayResponse(existingPost, input);
+        return buildReplayResponse(existingPost, input, await getScheduleWarnings(userId, existingPost.scheduledFor));
       }
     }
   }
@@ -897,10 +1316,13 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
 
   const scheduledFor = resolveScheduledFor(input);
   const postingMode = input.postingMode ?? "now";
-  const mediaFiles = toMediaFiles(input.media);
+  const scheduleWarnings = postingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
+  let mediaFiles = toMediaFiles(input.media);
   const threadSegments = toThreadSegments(input.thread);
-  const threadForPersistence = threadSegments.length > 0 ? threadSegments : undefined;
+  let threadForPersistence = threadSegments.length > 0 ? threadSegments : undefined;
   const threadSegmentCount = threadSegments.length;
+  let accountOverrides = toAccountOverrides(input.accountOverrides);
+  assertOverridesTargetAccounts(accountOverrides, input.accountIds);
   const repostSettings = await resolvePostRepostSettings(userId, undefined);
   const quoteSource = await validateQuoteSource({
     userId,
@@ -909,13 +1331,35 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
     scheduledFor,
   });
 
+  const ingested = await ingestPostMedia(
+    userId,
+    {
+      media: mediaFiles,
+      thread: threadForPersistence,
+      accountOptions: input.accountOptions,
+      accountOverrides,
+    },
+    {
+      onUploaded: async (url) => {
+        await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
+      },
+    },
+  );
+  mediaFiles = ingested.media ?? [];
+  threadForPersistence = ingested.thread;
+  accountOverrides = ingested.accountOverrides;
+  input = { ...input, accountOptions: ingested.accountOptions };
+
   // Validate content
   const validation = await validatePostForAccounts({
+    checkAccountReadiness: postingMode !== "draft",
+    imageFit: input.imageFit,
     userId,
     message: input.message,
     media: mediaFiles,
     accountIds: input.accountIds,
     accountOptions: input.accountOptions,
+    accountOverrides,
     thread: threadForPersistence,
   });
 
@@ -926,12 +1370,40 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
     );
   }
 
+  const fittableImageIssues = [...validation.summary.errors, ...(validation.summary.warnings ?? [])].filter((issue) =>
+    canFitImageIssue(issue),
+  );
+  const canOfferImageFitting = fittableImageIssues.length > 0 && (await hasFeature(userId, Feature.IMAGE_FITTING));
+
+  // A draft is a save point for work in progress, so platform content rules
+  // never block one: the caller gets the whole validation back instead and
+  // reports what must be fixed before the post can go out. Structural failures
+  // — unknown account, media that could not be imported, quota — still throw.
   if (postingMode !== "draft" && !validation.summary.isValid) {
-    const errorMessages = validation.summary.errors.map((e) => e.message).join("; ");
-    throw new Error(
-      `The post can't be ${postingMode === "schedule" ? "scheduled" : "published"} because it failed validation: ${errorMessages}`,
+    const errorMessages = joinedValidationMessages(validation.summary.errors);
+    throw validationFailureError(
+      postingMode === "schedule"
+        ? serverMessage("The post can't be scheduled because it failed validation: {{errors}}", {
+            errors: errorMessages,
+          })
+        : serverMessage("The post can't be published because it failed validation: {{errors}}", {
+            errors: errorMessages,
+          }),
+      canOfferImageFitting,
+      { accountIds: input.accountIds, platforms: validation.platforms },
     );
   }
+
+  const mcpValidation = await toMcpValidationResult(
+    userId,
+    {
+      imageFit: input.imageFit,
+      message: input.message,
+      accountOptions: input.accountOptions,
+      media: mediaFiles,
+    },
+    validation,
+  );
 
   await assertCredentialsReadyForPublish({
     accountIds: input.accountIds,
@@ -959,7 +1431,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
       await assertCanCreatePost(userId, tx, {
         action: `mcp_create_${postingMode}_post`,
         socialAccounts: toBillingSocialAccounts(validation.accounts),
-        threadSegments: threadSegments.length + 1,
+        threadSegments: longestThreadLength(input.accountIds, threadForPersistence, accountOverrides),
         isDraft: postingMode === "draft",
       });
       const createdPost = await repository.createPost(
@@ -967,6 +1439,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
           message: input.message,
           accountIds: input.accountIds,
           accountOptions: input.accountOptions,
+          accountOverrides,
           media: mediaFiles,
           scheduledFor,
           status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
@@ -986,7 +1459,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
 
     if ("replayedPostId" in creation) {
       const existingPost = await repository.getPostById(creation.replayedPostId!);
-      if (existingPost) return buildReplayResponse(existingPost, input);
+      if (existingPost) return buildReplayResponse(existingPost, input, scheduleWarnings);
       throw new Error("The idempotent post could not be loaded after creation");
     }
 
@@ -1005,7 +1478,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
       });
       const existingPost = existing ? await repository.getPostById(existing.id) : null;
       if (existingPost) {
-        return buildReplayResponse(existingPost, input);
+        return buildReplayResponse(existingPost, input, scheduleWarnings);
       }
     }
     throw createError;
@@ -1021,7 +1494,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
         mediaFiles,
         input.accountIds,
         input.accountOptions,
-        undefined,
+        accountOverrides,
         threadForPersistence,
         quoteTargets,
         undefined,
@@ -1036,7 +1509,10 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
       const hasThreadResults = Object.keys(threadResultsByAccount).length > 0;
       const accountResults = sanitizeForJson(toAccountResultsMap(results)) as AccountResultsMap;
 
-      if (summary.overallSuccess) {
+      const deferred = await deferPostRetry(post.id, results, accountResults, threadResultsByAccount);
+      if (deferred) {
+        // The original record is queued; no failure webhook is emitted.
+      } else if (summary.overallSuccess) {
         const publishedAt = new Date();
         const repostState = buildPublishedRepostState({
           enabled: repostSettings.enabled,
@@ -1075,6 +1551,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
             error: r.error,
             message: r.message,
             threadResults: r.threadResults,
+            details: r.details,
           })),
         }) as Record<string, unknown>;
 
@@ -1097,7 +1574,7 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
       }
 
       const updatedPost = await repository.getPostById(post.id);
-      const sanitizedResults = mapPostingResultsForMcp(results);
+      const sanitizedResults = mapPostingResultsForMcp(results, deferred);
 
       return {
         kind: "post" as const,
@@ -1105,14 +1582,16 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
         postingMode,
         mediaCount: mediaFiles.length,
         post: mapPost(updatedPost ?? post),
+        validation: mcpValidation,
         postingResults: sanitizedResults,
+        warnings: [],
         summary: {
           accountCount: input.accountIds.length,
           mediaCount: mediaFiles.length,
           threadSegmentCount,
           successCount: summary.successCount,
           failureCount: summary.failureCount,
-          scheduledCount: 0,
+          scheduledCount: deferred ? 1 : 0,
           draftCount: 0,
           overallSuccess: summary.overallSuccess,
         },
@@ -1135,7 +1614,14 @@ export async function createPost(userId: string, input: z.infer<typeof createPos
     postingMode,
     mediaCount: mediaFiles.length,
     post: mapPost(post),
+    validation: mcpValidation,
+    imageFitHelp: canOfferImageFitting
+      ? fittableImageIssues.map((issue) => `${issue.platform}: ${validationMessage(issue)}`).join(" ") +
+        " " +
+        serverT(IMAGE_FIT_HELP)
+      : undefined,
     postingResults: [],
+    warnings: scheduleWarnings,
     summary: {
       accountCount: input.accountIds.length,
       mediaCount: mediaFiles.length,

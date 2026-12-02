@@ -8,6 +8,7 @@ import { handleGenericCallback } from "./generic";
 import { handleInstagramCallback } from "./instagram";
 import { handleLinkedInCallback } from "./linkedin";
 import { handleThreadsCallback } from "./threads";
+import { handleYouTubeCallback } from "./youtube";
 
 const platformHandlers: Record<string, (ctx: CallbackContext) => Promise<NextResponse>> = {
   bluesky: handleBlueskyCallback,
@@ -15,6 +16,7 @@ const platformHandlers: Record<string, (ctx: CallbackContext) => Promise<NextRes
   facebook: handleFacebookCallback,
   linkedin: handleLinkedInCallback,
   threads: handleThreadsCallback,
+  youtube: handleYouTubeCallback,
 };
 
 export async function handlePlatformCallback(ctx: CallbackContext): Promise<NextResponse> {

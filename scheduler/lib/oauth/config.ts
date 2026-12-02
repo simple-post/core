@@ -33,7 +33,7 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     tokenUrl: "https://graph.facebook.com/v25.0/oauth/access_token",
     clientId: process.env.FACEBOOK_CLIENT_ID || "",
     clientSecret: process.env.FACEBOOK_CLIENT_SECRET || "",
-    scope: "public_profile,pages_show_list,pages_manage_posts,business_management",
+    scope: "public_profile,pages_show_list,pages_manage_posts,pages_read_engagement,business_management",
     responseType: "code",
     userInfoUrl: "https://graph.facebook.com/me?fields=id,name,email,picture",
     requiresPkce: false,
@@ -69,10 +69,8 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     tokenUrl: "https://oauth2.googleapis.com/token",
     clientId: process.env.GOOGLE_CLIENT_ID || "",
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-    scope:
-      "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.profile",
+    scope: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
     responseType: "code",
-    userInfoUrl: "https://www.googleapis.com/oauth2/v2/userinfo",
     requiresPkce: false,
     requiresBasicAuth: false,
     requiresDpop: false,
@@ -106,7 +104,10 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
     clientId: process.env.LINKEDIN_CLIENT_ID || "",
     clientSecret: process.env.LINKEDIN_CLIENT_SECRET || "",
-    scope: "openid profile email w_member_social w_organization_social rw_organization_admin",
+    scope:
+      process.env.LINKEDIN_COMPANY_PAGES === "true"
+        ? "openid profile email w_member_social w_organization_social rw_organization_admin"
+        : "openid profile email w_member_social",
     responseType: "code",
     userInfoUrl: "https://api.linkedin.com/v2/userinfo",
     requiresPkce: false,

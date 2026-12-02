@@ -46,6 +46,7 @@ try {
       "@simple-post/sdk/platform-names": path.join(core, "sdk/src/platform-names.ts"),
       "@simple-post/sdk/validation": path.join(core, "sdk/src/validation.ts"),
       "@simple-post/sdk/media-types": path.join(core, "sdk/src/media-types.ts"),
+      "@simple-post/sdk/analytics": path.join(core, "sdk/src/analytics.ts"),
     },
     define: {
       "process.env.NEXT_PUBLIC_APP_URL": JSON.stringify("https://app.simplepost.social"),
@@ -54,7 +55,7 @@ try {
   });
   const { scheduler, server, facts } = require(compiled);
   const mcpSource = await readFile(path.join(core, "scheduler/lib/mcp/server.ts"), "utf8");
-  facts.mcpTools = [...mcpSource.matchAll(/registerAppTool\(\s*server,\s*"([a-z_]+)"/g)].map((match) => match[1]);
+  facts.mcpTools = [...mcpSource.matchAll(/registerMeasuredTool\(\s*context,\s*server,\s*"([a-z_]+)"/g)].map((match) => match[1]);
   if (facts.mcpTools.length === 0)
     throw new Error("No MCP tools found; update the exporter for the current registration API.");
   const files = Object.keys(result.metafile.inputs)

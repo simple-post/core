@@ -2,156 +2,136 @@
 @import "tw-animate-css";
 @source "../features";
 
-@custom-variant dark (&:is(.dark *));
+@import "../components/visual/theme.css";
 
-:root {
-  --background: #0a0a0a;
-  --foreground: #f5f5f5;
-  --card: #111111;
-  --card-foreground: #f5f5f5;
-  --popover: #111111;
-  --popover-foreground: #f5f5f5;
-  --primary: #c6f432;
-  --primary-foreground: #0a0a0a;
-  --secondary: #161616;
-  --secondary-foreground: #f5f5f5;
-  --muted: #161616;
-  --muted-foreground: #858585;
-  --accent: #c6f432;
-  --accent-foreground: #0a0a0a;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: #232323;
-  --input: #1c1c1c;
-  --ring: #c6f432;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --radius: 0.75rem;
-  --sidebar: #111111;
-  --sidebar-foreground: #f5f5f5;
-  --sidebar-primary: #c6f432;
-  --sidebar-primary-foreground: #0a0a0a;
-  --sidebar-accent: #161616;
-  --sidebar-accent-foreground: #f5f5f5;
-  --sidebar-border: #232323;
-  --sidebar-ring: #c6f432;
+/* Use region-appropriate glyph shapes when the Latin brand fonts lack them. */
+:lang(ja) {
+  --ui-local-font: "Hiragino Sans", "Yu Gothic", "Noto Sans CJK JP";
+}
+:lang(ko) {
+  --ui-local-font: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR";
+}
+:lang(zh-Hans) {
+  --ui-local-font: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";
+}
+:lang(zh-Hant) {
+  --ui-local-font: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC";
+}
+:lang(ar) {
+  --ui-local-font: "Noto Sans Arabic", "Geeza Pro", "Segoe UI";
+}
+:lang(hi) {
+  --ui-local-font: "Noto Sans Devanagari", "Kohinoor Devanagari", "Mangal";
 }
 
-@theme inline {
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-jetbrains-mono);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
+html:is(:lang(ja), :lang(ko), :lang(zh-Hans), :lang(zh-Hant), :lang(ar), :lang(hi)) {
+  --font-body: var(--ui-local-font), system-ui, sans-serif;
+  --font-sans: var(--ui-local-font), system-ui, sans-serif;
+  --font-display: var(--ui-local-font), system-ui, sans-serif;
 }
 
-@layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground antialiased;
+/* Reserve the shared footer without pushing full-height pages below the fold. */
+.app-content > .min-h-screen {
+  min-height: calc(100svh - 3.5rem);
+}
+
+.locale-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: max-content;
+  max-width: 100%;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  color: inherit;
+}
+
+.locale-control > svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex-shrink: 0;
+}
+
+.locale-control > select {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.25;
+  box-shadow: none;
+  width: 4rem;
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding: 0.125rem 0.75rem 0.125rem 0.125rem;
+  border: 0;
+  border-radius: 0.25rem;
+  appearance: none;
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23767676' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E")
+    right 0.125rem center / 0.5rem 0.5rem no-repeat;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.locale-control > select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.locale-control option {
+  background: Canvas;
+  color: CanvasText;
+}
+
+@supports (field-sizing: content) {
+  .locale-control select {
+    field-sizing: content;
+    width: auto;
   }
 }
 
-@layer utilities {
-  /* Section kicker: tiny mono caps with accent square bullet */
-  .section-kicker {
-    @apply flex items-center gap-2 mb-3;
-  }
-  .section-kicker-dot {
-    @apply w-1.5 h-1.5 bg-primary rounded-[1px] flex-shrink-0;
-  }
-  .section-kicker-label {
-    @apply font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground;
-  }
-
-  /* Primary button glow on hover */
-  .btn-glow:hover {
-    box-shadow:
-      0 0 24px rgba(198, 244, 50, 0.22),
-      0 0 6px rgba(198, 244, 50, 0.12);
-  }
-
-  /* Card accent border on hover */
-  .card-accent-hover {
-    @apply transition-all duration-200;
-  }
-  .card-accent-hover:hover {
-    border-color: rgba(198, 244, 50, 0.35);
-    box-shadow: 0 4px 24px rgba(198, 244, 50, 0.06);
-  }
-
-  /* Faint 80px grid overlay */
-  .bg-grid {
-    background-image:
-      linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-    background-size: 80px 80px;
-  }
-
-  /* Radial accent glow (hero / CTA ambient light) */
-  .radial-glow {
-    background: radial-gradient(ellipse 60% 40% at 50% 0%, rgba(198, 244, 50, 0.12) 0%, transparent 70%);
-  }
-
-  /* Scroll-reveal animation */
-  @keyframes reveal-up {
-    from {
-      opacity: 0;
-      transform: translateY(1rem);
+/* Keep the native select semantics; enhance the menu where supported. */
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    .locale-control select,
+    .locale-control select::picker(select) {
+      appearance: base-select;
     }
-    to {
-      opacity: 1;
-      transform: translateY(0);
+    .locale-control select::picker-icon {
+      display: none;
+    }
+    .locale-control select::picker(select) {
+      min-width: 5.5rem;
+      max-height: min(28rem, 60svh);
+      overflow-y: auto;
+      padding: 0.25rem;
+      border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas);
+      border-radius: 0.5rem;
+      background: Canvas;
+      color: CanvasText;
+      font: inherit;
+      box-shadow: 0 4px 16px #0002;
+    }
+    .locale-control select option {
+      min-height: 1.75rem;
+      padding: 0.25rem 0.5rem;
+      border-radius: 0.25rem;
+      white-space: nowrap;
+    }
+    .locale-control select option:hover,
+    .locale-control select option:focus-visible {
+      background: Highlight;
+      color: HighlightText;
     }
   }
-  .animate-reveal {
-    animation: reveal-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  .animate-reveal-delay-1 {
-    animation-delay: 0.1s;
-  }
-  .animate-reveal-delay-2 {
-    animation-delay: 0.2s;
-  }
-  .animate-reveal-delay-3 {
-    animation-delay: 0.3s;
+}
+
+@media (forced-colors: active) {
+  .locale-control select {
+    appearance: auto;
+    background-image: none;
+    width: auto;
+    padding: 0.125rem;
   }
 }

@@ -4,12 +4,16 @@ import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSession } from "@/lib/auth/auth-client";
+import type { SourceCopy } from "@/lib/i18n/source-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AccountOptionsMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 export interface DraftAccountOverride {
   enabled: boolean;
   message: string;
   media: MediaFile[];
+  /** Absent means this account uses the common thread; [] means it publishes no follow-ups. */
+  thread?: ThreadSegment[];
 }
 
 export type DraftAccountOverridesMap = Record<string, DraftAccountOverride>;
@@ -19,7 +23,7 @@ export interface DraftRepostSettings {
   delayHours: number;
 }
 
-interface PostDraftState {
+export interface PostDraftState {
   message: string;
   media: MediaFile[];
   selectedAccountIds: string[];
@@ -33,6 +37,10 @@ interface PostDraftState {
   quotePostId: string | null;
 }
 
+type ImportedDraft = Pick<
+  PostDraftState,
+  "message" | "media" | "selectedAccountIds" | "postingMode" | "scheduledDate" | "scheduledTime"
+>;
 interface PostDraftContextValue extends PostDraftState {
   hasDraftContent: boolean;
   /** True once the draft has been loaded from localStorage; writes before that are dropped. */
@@ -51,6 +59,7 @@ interface PostDraftContextValue extends PostDraftState {
   setAccountOverrideEnabled: (accountId: string, enabled: boolean) => void;
   setAccountOverrideMessage: (accountId: string, message: string) => void;
   setAccountOverrideMedia: (accountId: string, media: MediaFile[]) => void;
+  setAccountOverrideThread: (accountId: string, thread: ThreadSegment[] | undefined) => void;
   setThread: (value: ThreadSegment[]) => void;
   setQuotePostId: (value: string | null) => void;
   addThreadSegment: () => void;
@@ -58,6 +67,9 @@ interface PostDraftContextValue extends PostDraftState {
   updateThreadSegmentMessage: (index: number, message: string) => void;
   updateThreadSegmentMedia: (index: number, media: MediaFile[]) => void;
   resetDraft: () => void;
+  importDraft: (fields: ImportedDraft) => void;
+  saveRecoveryDraft: (returnTo: string, accountIds: string[]) => boolean;
+  clearRecoveryDraft: () => void;
 }
 
 const DEFAULT_DRAFT: PostDraftState = {
@@ -168,6 +180,7 @@ function normalizeAccountOverrides(value: unknown): DraftAccountOverridesMap {
       enabled: override.enabled === true,
       message: typeof override.message === "string" ? override.message : "",
       media: normalizeMedia(override.media),
+      ...(Array.isArray(override.thread) ? { thread: normalizeThread(override.thread) } : {}),
     };
     return acc;
   }, {});
@@ -245,26 +258,60 @@ function getStorageErrorMessage(error: unknown) {
   return "Draft could not be saved in this browser.";
 }
 
-export function PostDraftProvider({ children }: { children: React.ReactNode }) {
+function storageErrorCopy(message: string | null, copy: SourceCopy): string | null {
+  switch (message) {
+    case "Draft could not be saved because browser storage is full.": {
+      return copy("Draft could not be saved because browser storage is full.");
+    }
+    case "Draft could not be saved in this browser.": {
+      return copy("Draft could not be saved in this browser.");
+    }
+    case "Draft could not be loaded from this browser.": {
+      return copy("Draft could not be loaded from this browser.");
+    }
+    case "Draft could not be restored from this browser.": {
+      return copy("Draft could not be restored from this browser.");
+    }
+    default: {
+      return message;
+    }
+  }
+}
+
+/**
+ * Holds the composer's draft across the composer and its per-account pages.
+ *
+ * Without `initialDraft` this is the new-post draft, persisted per user in
+ * localStorage. With it, the draft is an in-memory copy of an existing post
+ * being edited or duplicated, so it never touches the new-post draft.
+ */
+export function PostDraftProvider({
+  children,
+  initialDraft,
+}: {
+  children: React.ReactNode;
+  initialDraft?: PostDraftState;
+}) {
+  const { copy } = useUiCopy();
   const { data: session } = useSession();
-  const storageKey = session?.user?.id ? `${DRAFT_STORAGE_KEY_PREFIX}:${session.user.id}` : null;
+  const storageKey = !initialDraft && session?.user?.id ? `${DRAFT_STORAGE_KEY_PREFIX}:${session.user.id}` : null;
+  const [initial] = useState(() => initialDraft ?? DEFAULT_DRAFT);
   const hydratedStorageKeyRef = useRef<string | null>(null);
-  const draftRef = useRef<PostDraftState>(DEFAULT_DRAFT);
-  const [isHydrated, setIsHydrated] = useState(false);
+  const draftRef = useRef<PostDraftState>(initial);
+  const [isHydrated, setIsHydrated] = useState(initialDraft !== undefined);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const [message, setMessageState] = useState(DEFAULT_DRAFT.message);
-  const [media, setMediaState] = useState<MediaFile[]>(DEFAULT_DRAFT.media);
-  const [selectedAccountIds, setSelectedAccountIdsState] = useState<string[]>(DEFAULT_DRAFT.selectedAccountIds);
-  const [postingMode, setPostingModeState] = useState<PostDraftState["postingMode"]>(DEFAULT_DRAFT.postingMode);
-  const [scheduledDate, setScheduledDateState] = useState(DEFAULT_DRAFT.scheduledDate);
-  const [scheduledTime, setScheduledTimeState] = useState(DEFAULT_DRAFT.scheduledTime);
-  const [accountOptions, setAccountOptionsState] = useState<AccountOptionsMap>(DEFAULT_DRAFT.accountOptions);
-  const [accountOverrides, setAccountOverridesState] = useState<DraftAccountOverridesMap>(
-    DEFAULT_DRAFT.accountOverrides,
-  );
-  const [repostSettings, setRepostSettingsState] = useState<DraftRepostSettings>(DEFAULT_DRAFT.repostSettings);
-  const [thread, setThreadState] = useState<ThreadSegment[]>(DEFAULT_DRAFT.thread);
-  const [quotePostId, setQuotePostIdState] = useState<string | null>(DEFAULT_DRAFT.quotePostId);
+  const recoveryStorageKey = session?.user?.id ? `simplepost:recovery-draft:v1:${session.user.id}` : null;
+  const [message, setMessageState] = useState(initial.message);
+  const [media, setMediaState] = useState<MediaFile[]>(initial.media);
+  const [selectedAccountIds, setSelectedAccountIdsState] = useState<string[]>(initial.selectedAccountIds);
+  const [postingMode, setPostingModeState] = useState<PostDraftState["postingMode"]>(initial.postingMode);
+  const [scheduledDate, setScheduledDateState] = useState(initial.scheduledDate);
+  const [scheduledTime, setScheduledTimeState] = useState(initial.scheduledTime);
+  const [accountOptions, setAccountOptionsState] = useState<AccountOptionsMap>(initial.accountOptions);
+  const [accountOverrides, setAccountOverridesState] = useState<DraftAccountOverridesMap>(initial.accountOverrides);
+  const [repostSettings, setRepostSettingsState] = useState<DraftRepostSettings>(initial.repostSettings);
+  const [thread, setThreadState] = useState<ThreadSegment[]>(initial.thread);
+  const [quotePostId, setQuotePostIdState] = useState<string | null>(initial.quotePostId);
 
   const setDraftState = useCallback((draft: PostDraftState) => {
     draftRef.current = draft;
@@ -365,6 +412,36 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
 
   const hasDraftContent = useMemo(() => hasPersistableDraft(draft), [draft]);
 
+  const clearRecoveryDraft = useCallback(() => {
+    if (!recoveryStorageKey) return;
+    try {
+      window.sessionStorage.removeItem(recoveryStorageKey);
+    } catch {
+      /* Saved server data remains authoritative. */
+    }
+  }, [recoveryStorageKey]);
+
+  const saveRecoveryDraft = useCallback(
+    (returnTo: string, accountIds: string[]) => {
+      if (!recoveryStorageKey) return false;
+      try {
+        window.sessionStorage.setItem(
+          recoveryStorageKey,
+          JSON.stringify({
+            path: returnTo,
+            savedAt: Date.now(),
+            draft: { ...draftRef.current, selectedAccountIds: accountIds },
+          }),
+        );
+        return true;
+      } catch (error) {
+        setStorageError(getStorageErrorMessage(error));
+        return false;
+      }
+    },
+    [recoveryStorageKey],
+  );
+
   useEffect(() => {
     if (!storageKey) {
       return;
@@ -399,6 +476,46 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
       setIsHydrated(true);
     }
   }, [setDraftState, storageKey]);
+
+  // One tab-scoped snapshot survives full-page provider authorization. Consume
+  // it only on the intended editor, after the normal draft has hydrated.
+  useEffect(() => {
+    if (!recoveryStorageKey || !isHydrated) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("resumeDraft") !== "1") return;
+    const clearMarker = () => {
+      params.delete("resumeDraft");
+      const search = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`,
+      );
+    };
+    try {
+      const value = window.sessionStorage.getItem(recoveryStorageKey);
+      if (!value) {
+        clearMarker();
+        return;
+      }
+      const recovery = JSON.parse(value);
+      if (!Number.isFinite(recovery.savedAt) || Date.now() - recovery.savedAt > 3_600_000) {
+        window.sessionStorage.removeItem(recoveryStorageKey);
+        clearMarker();
+        return;
+      }
+      if (recovery.path !== window.location.pathname) return;
+      const recoveredDraft = normalizeStoredDraft(recovery.draft);
+      if (recoveredDraft) {
+        setDraftState(recoveredDraft);
+        persistDraft(recoveredDraft);
+      }
+      window.sessionStorage.removeItem(recoveryStorageKey);
+      clearMarker();
+    } catch {
+      setStorageError("Draft could not be restored from this browser.");
+    }
+  }, [isHydrated, persistDraft, recoveryStorageKey, setDraftState]);
 
   const updateAccountOverride = useCallback(
     (accountId: string, updates: Partial<DraftAccountOverride>) => {
@@ -435,6 +552,13 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
   const setAccountOverrideMedia = useCallback(
     (accountId: string, overrideMedia: MediaFile[]) => {
       updateAccountOverride(accountId, { media: overrideMedia });
+    },
+    [updateAccountOverride],
+  );
+
+  const setAccountOverrideThread = useCallback(
+    (accountId: string, overrideThread: ThreadSegment[] | undefined) => {
+      updateAccountOverride(accountId, { thread: overrideThread });
     },
     [updateAccountOverride],
   );
@@ -481,11 +605,19 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
     setDraftState(DEFAULT_DRAFT);
   }, [setDraftState, storageKey]);
 
+  const importDraft = useCallback(
+    (fields: ImportedDraft) => {
+      const next = { ...DEFAULT_DRAFT, ...fields };
+      setDraftState(next);
+      persistDraft(next);
+    },
+    [setDraftState, persistDraft],
+  );
   const value = useMemo<PostDraftContextValue>(
     () => ({
       hasDraftContent,
       isHydrated,
-      storageError,
+      storageError: storageErrorCopy(storageError, copy),
       message,
       media,
       selectedAccountIds,
@@ -512,13 +644,18 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
       setAccountOverrideEnabled,
       setAccountOverrideMessage,
       setAccountOverrideMedia,
+      setAccountOverrideThread,
       addThreadSegment,
       removeThreadSegment,
       updateThreadSegmentMessage,
       updateThreadSegmentMedia,
+      importDraft,
       resetDraft,
+      saveRecoveryDraft,
+      clearRecoveryDraft,
     }),
     [
+      copy,
       accountOptions,
       accountOverrides,
       hasDraftContent,
@@ -548,7 +685,11 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
       setAccountOverrideEnabled,
       setAccountOverrideMedia,
       setAccountOverrideMessage,
+      setAccountOverrideThread,
+      importDraft,
       resetDraft,
+      saveRecoveryDraft,
+      clearRecoveryDraft,
       addThreadSegment,
       removeThreadSegment,
       updateThreadSegmentMessage,
@@ -557,6 +698,11 @@ export function PostDraftProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <PostDraftContext.Provider value={value}>{children}</PostDraftContext.Provider>;
+}
+
+/** The draft when rendered inside a provider, or null while an edited post is still loading. */
+export function useOptionalPostDraft() {
+  return useContext(PostDraftContext);
 }
 
 export function usePostDraft() {

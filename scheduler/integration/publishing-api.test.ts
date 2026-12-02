@@ -1,18 +1,25 @@
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 
 import { post as sdkPost, PostErrorType } from "@simple-post/sdk";
 
+import { POST as createPabblyPost } from "@/app/api/v1/integrations/pabbly/posts/route";
 import { GET as getProgress, POST as reconcile } from "@/app/api/v1/posts/[id]/reconcile/route";
 import { PATCH as retry } from "@/app/api/v1/posts/[id]/route";
+import { POST as create } from "@/app/api/v1/posts/route";
 import { PostsModel } from "@/lib/db";
 import { requireAuth } from "@/lib/middleware/auth";
 import { postToAccounts } from "@/lib/posting";
+import * as posting from "@/lib/posting";
 import { runDurablePublish } from "@/lib/posting/durable-publish";
+import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
 import { prisma } from "@/lib/prisma";
 import { sanitizeForJson } from "@/lib/utils/errors";
+import { dispatchPostWebhooks } from "@/lib/webhooks";
 
 import type { Prisma } from "@prisma/client";
 
+// These tests call route handlers directly, outside Next.js's request context.
+jest.mock("next/server", () => ({ ...jest.requireActual("next/server"), after: jest.fn() }));
 jest.mock("@simple-post/sdk", () => ({ ...jest.requireActual("@simple-post/sdk"), post: jest.fn() }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn() }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({
@@ -26,6 +33,7 @@ jest.mock("@/lib/oauth/credential-health", () => ({
 jest.mock("@/lib/webhooks", () => ({ dispatchPostWebhooks: jest.fn() }));
 
 const userId = "api-review-user";
+const pabblyPostsUrl = "http://localhost/api/v1/integrations/pabbly/posts";
 const context = (id: string) => ({ params: Promise.resolve({ id }) });
 function request(id: string, method: string, body?: unknown) {
   return new NextRequest(`http://localhost/api/v1/posts/${id}${method === "PATCH" ? "" : "/reconcile"}`, {
@@ -57,6 +65,94 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+it.each([
+  ["draft", "draft"],
+  ["schedule", "scheduled"],
+] as const)("creates and replays a form-encoded %s post", async (postingMode, status) => {
+  const message = 'Approved "spring" text\nNew arrivals + 10% off & shipping 🚀';
+  const fields = new URLSearchParams({
+    message,
+    postingMode,
+    accountId: "account",
+    idempotencyKey: `pabbly:content:${postingMode}:rec123`,
+  });
+  if (postingMode === "schedule") fields.set("scheduledFor", new Date(Date.now() + 600_000).toISOString());
+  const createFromForm = () => createPabblyPost(new NextRequest(pabblyPostsUrl, { method: "POST", body: fields }));
+
+  const first = await createFromForm();
+  expect(first.status).toBe(201);
+  const { post } = await first.json();
+  expect(post).toMatchObject({ message, status, accountIds: ["account"] });
+
+  const replay = await createFromForm();
+  expect(replay.status).toBe(200);
+  expect(await replay.json()).toMatchObject({ post: { id: post.id }, replayed: true });
+  expect(await prisma.post.count({ where: { userId } })).toBe(1);
+  expect(sdkPost).not.toHaveBeenCalled();
+});
+
+it("keeps JSON and Pabbly form requests on their own routes", async () => {
+  const json = { accountIds: ["account"], message: "Existing JSON draft", postingMode: "draft" };
+  const jsonRequest = (url: string) =>
+    new NextRequest(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(json),
+    });
+  const form = new URLSearchParams({
+    accountId: "account",
+    message: "Form draft",
+    postingMode: "draft",
+    idempotencyKey: "pabbly:legacy-route:1",
+  });
+
+  const legacyUrl = "http://localhost/api/v1/posts";
+  const legacyForm = await create(new NextRequest(legacyUrl, { method: "POST", body: form }));
+  expect(legacyForm.ok).toBe(false);
+
+  const pabblyJson = await createPabblyPost(jsonRequest(pabblyPostsUrl));
+  expect(pabblyJson.status).toBe(415);
+
+  const existingJson = await create(jsonRequest(legacyUrl));
+  expect(existingJson.status).toBe(201);
+  expect(await existingJson.json()).toMatchObject({ post: { status: "draft", message: json.message } });
+  expect(await prisma.post.count({ where: { userId } })).toBe(1);
+});
+
+it.each([
+  [PostErrorType.NO_ERROR, "published", "post.published"],
+  [PostErrorType.INVALID_CONTENT, "failed", "post.failed"],
+  [PostErrorType.API_ERROR, "failed", null],
+] as const)("dispatches the expected webhook after an immediate %s outcome", async (error, status, event) => {
+  jest
+    .mocked(sdkPost)
+    .mockResolvedValue(
+      new Map([
+        ["x", { error, ...(error === PostErrorType.NO_ERROR ? { id: "posted" } : { message: "Provider error" }) }],
+      ]),
+    );
+  const response = await create(
+    new NextRequest("http://localhost/api/v1/posts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "Root", accountIds: ["account"], postingMode: "now" }),
+    }),
+  );
+  expect(response.status).toBe(201);
+  const saved = await prisma.post.findFirstOrThrow({ where: { userId } });
+  expect(saved.status).toBe(status);
+  expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+  if (!event) {
+    expect(after).not.toHaveBeenCalled();
+    return;
+  }
+  expect(after).toHaveBeenCalledTimes(1);
+  const [notify] = jest.mocked(after).mock.calls[0];
+  if (typeof notify !== "function") throw new Error("Expected an after-response callback");
+  await notify();
+  expect(dispatchPostWebhooks).toHaveBeenCalledWith(userId, event, expect.objectContaining({ id: saved.id, status }));
+});
+
 async function failedPost() {
   return new PostsModel(userId).createPost(
     {
@@ -70,6 +166,20 @@ async function failedPost() {
     userId,
   );
 }
+
+it.each([
+  [{ error: "Provider error", stack: "internal" }, { error: "Provider error" }],
+  [["legacy detail"], ["legacy detail"]],
+  ["legacy detail", "legacy detail"],
+] satisfies [Prisma.InputJsonValue, unknown][])(
+  "preserves stored error details shape for %j",
+  async (stored, expected) => {
+    const post = await failedPost();
+    await prisma.post.update({ where: { id: post.id }, data: { errorDetails: stored } });
+    const read = await new PostsModel(userId).getPostById(post.id);
+    expect(read?.errorDetails).toEqual(expected);
+  },
+);
 
 it("PATCH retries the saved thread ID and publishes only the missing reply", async () => {
   const post = await failedPost();
@@ -155,6 +265,75 @@ it.each(["extra-account", "legacy-unknown"])("PATCH rejects %s retries before pl
   expect(sdkPost).not.toHaveBeenCalled();
 });
 
+const scheduledValidationError =
+  "Scheduled post failed validation: Instagram invalidated this connection. Reconnect the account before publishing.";
+const legacyValidationDetails = {
+  error: scheduledValidationError,
+  stack: `ValidationError: ${scheduledValidationError}\n    at publishScheduledPost`,
+};
+const markedValidationDetails = { error: scheduledValidationError, code: SCHEDULED_PREFLIGHT_VALIDATION_FAILED };
+
+it.each([
+  ["new", markedValidationDetails],
+  ["legacy", legacyValidationDetails],
+] as const)("PATCH retries a %s scheduled validation failure on the original post", async (_kind, errorDetails) => {
+  const post = await failedPost();
+  await prisma.post.update({
+    where: { id: post.id },
+    data: { errorMessage: scheduledValidationError, errorDetails },
+  });
+  jest
+    .mocked(sdkPost)
+    .mockResolvedValueOnce(new Map([["x", { id: "root", error: PostErrorType.NO_ERROR }]]))
+    .mockResolvedValueOnce(new Map([["x", { id: "reply", error: PostErrorType.NO_ERROR }]]));
+
+  const response = await retry(
+    request(post.id, "PATCH", {
+      message: "Root",
+      media: [],
+      accountIds: ["account"],
+      thread: [{ message: "Reply" }],
+      postingMode: "now",
+    }),
+    context(post.id),
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ post: { id: post.id, status: "published" } });
+  expect(await prisma.post.count({ where: { userId } })).toBe(1);
+  expect(sdkPost).toHaveBeenCalledTimes(2);
+});
+
+it.each(["earlier publish attempt", "unverified legacy error"])(
+  "PATCH keeps the duplicate guard after a scheduled validation failure with an %s",
+  async (kind) => {
+    const post = await failedPost();
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        errorMessage: scheduledValidationError,
+        errorDetails:
+          kind === "earlier publish attempt" ? markedValidationDetails : { error: scheduledValidationError },
+      },
+    });
+    if (kind === "earlier publish attempt") {
+      await prisma.publishAttempt.create({ data: { postId: post.id, platform: "x", accountId: "account" } });
+    }
+
+    const response = await retry(
+      request(post.id, "PATCH", {
+        message: "Root",
+        media: [],
+        accountIds: ["account"],
+        postingMode: "now",
+      }),
+      context(post.id),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("no durable publishing record");
+    expect(sdkPost).not.toHaveBeenCalled();
+  },
+);
+
 it("HTTP reconciliation enforces owner, explicit confirmation, and current version without publishing", async () => {
   const post = await failedPost();
   await runDurablePublish(
@@ -197,3 +376,43 @@ it("HTTP reconciliation enforces owner, explicit confirmation, and current versi
   expect(sdkPost).not.toHaveBeenCalled();
   expect(await prisma.publishAttempt.count()).toBe(1);
 });
+
+it.each(["create", "edit"])(
+  "%s reports a server failure after platform acceptance as an uncertain 5xx outcome",
+  async (mode) => {
+    jest.mocked(sdkPost).mockResolvedValue(new Map([["x", { id: "accepted", error: PostErrorType.NO_ERROR }]]));
+    const summary = jest.spyOn(posting, "getPostingSummary").mockImplementationOnce(() => {
+      throw new Error("Finalization interrupted after publishing");
+    });
+    try {
+      const body = { message: "Root", media: [], accountIds: ["account"], postingMode: "now" };
+      const post =
+        mode === "edit"
+          ? await new PostsModel(userId).createPost(
+              { message: "Root", media: [], accountIds: ["account"], status: "draft", scheduledFor: new Date() },
+              userId,
+            )
+          : null;
+      const response = post
+        ? await retry(request(post.id, "PATCH", body), context(post.id))
+        : await create(
+            new NextRequest("http://localhost/api/v1/posts", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(body),
+            }),
+          );
+      expect(response.status).toBe(500);
+      expect(await response.text()).toContain("Check Posts before retrying");
+      expect(sdkPost).toHaveBeenCalledTimes(1);
+      const saved = await prisma.post.findFirstOrThrow({ where: { userId } });
+      expect(saved.status).toBe("failed");
+      if (mode === "create") expect(saved.errorDetails).toBeNull();
+      expect(after).not.toHaveBeenCalled();
+      expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+      expect(await prisma.publishCheckpoint.count({ where: { postId: saved.id } })).toBe(1);
+    } finally {
+      summary.mockRestore();
+    }
+  },
+);

@@ -1,83 +1,174 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { queryKeys } from "@/lib/query-client";
 import type { ConnectedAccount } from "@/types";
 
 export function NativePostTracking({
   account,
   workspaceId,
-  readOnly,
+  canManage,
 }: {
   account: ConnectedAccount;
   workspaceId: string | null;
-  readOnly: boolean;
+  canManage: boolean;
 }) {
   const { t, locale } = useUiTranslation();
   const { copy } = useUiCopy();
-  const [enabled, setEnabled] = useState(Boolean(account.nativeTrackingEnabled));
+  const queryClient = useQueryClient();
+  const enabled = Boolean(account.nativeTrackingEnabled);
+  const policy = account.nativeTrackingPolicy;
+  const linkedinDisabled = account.platform === "linkedin" && !policy?.linkedinEnabled;
+  const automaticHours = policy?.automaticHours;
+  const eligible = automaticHours != null && !linkedinDisabled;
+  const telegram = account.platform === "telegram";
+  const isX = account.platform === "x" || account.platform === "twitter";
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(account.nativeTrackingError);
+  const [actionError, setActionError] = useState<string>();
+  const [scanStatus, setScanStatus] = useState<
+    "nativeTrackingScanFinished" | "nativeTrackingScanContinues" | "nativeTrackingNoNewPosts"
+  >();
   const [setup, setSetup] = useState<{ url: string; secret: string }>();
   const [posts, setPosts] = useState<Array<{ id: string; message: string; publishedAt: string; url?: string }>>();
   const [next, setNext] = useState<string | null>();
+  const [now, setNow] = useState(Date.now);
+  const manualAvailableAt = policy?.manualAvailableAt ? Date.parse(policy.manualAvailableAt) : 0;
+  const cooldown = manualAvailableAt > now;
+  const error = actionError ?? account.nativeTrackingError;
+
+  useEffect(() => {
+    if (!manualAvailableAt) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, manualAvailableAt - Date.now()) + 1);
+    return () => window.clearTimeout(timer);
+  }, [manualAvailableAt]);
+
+  async function request(method: string, scan = false, before?: string) {
+    const path = `/api/v1/accounts/${encodeURIComponent(account.id)}/native-posts${scan ? "/scan" : ""}`;
+    const url = new URL(path, window.location.origin);
+    if (workspaceId) url.searchParams.set("workspace", workspaceId);
+    if (before) url.searchParams.set("before", before);
+    const response = await fetch(url, { method });
+    const result = await response.json();
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : copy("Error"));
+    return result;
+  }
+
+  async function fetchPosts(before?: string) {
+    const result = await request("GET", false, before);
+    setPosts((current) => (before ? [...(current ?? []), ...result.posts] : result.posts));
+    setNext(result.next);
+  }
+
   async function load(before?: string) {
     setBusy(true);
-    setError(undefined);
+    setActionError(undefined);
     try {
-      const url = new URL(`/api/v1/accounts/${encodeURIComponent(account.id)}/native-posts`, window.location.origin);
-      if (workspaceId) url.searchParams.set("workspace", workspaceId);
-      if (before) url.searchParams.set("before", before);
-      const response = await fetch(url);
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || copy("Error"));
-      setPosts((current) => (before ? [...(current ?? []), ...result.posts] : result.posts));
-      setNext(result.next);
+      await fetchPosts(before);
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : copy("Error"));
+      setActionError(error_ instanceof Error ? error_.message : copy("Error"));
     } finally {
       setBusy(false);
     }
   }
-  const telegram = account.platform === "telegram";
-  async function toggle() {
+
+  async function changeTracking(action: "enable" | "disable" | "scan") {
     setBusy(true);
-    setError(undefined);
+    setActionError(undefined);
+    setScanStatus(undefined);
     try {
-      const path = `/api/v1/accounts/${encodeURIComponent(account.id)}/native-posts`;
-      const response = await fetch(workspaceId ? `${path}?workspace=${encodeURIComponent(workspaceId)}` : path, {
-        method: enabled ? "DELETE" : "POST",
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : copy("Error"));
-      setEnabled(result.enabled);
-      setSetup(
-        result.webhookPath && result.secret
-          ? { url: new URL(result.webhookPath, window.location.origin).href, secret: result.secret }
-          : undefined,
-      );
+      const result = await request(action === "disable" ? "DELETE" : "POST", action === "scan");
+      if (action === "scan") {
+        setScanStatus(
+          result.hasMore
+            ? "nativeTrackingScanContinues"
+            : result.imported
+              ? "nativeTrackingScanFinished"
+              : "nativeTrackingNoNewPosts",
+        );
+        if (posts) await fetchPosts();
+      } else {
+        const key = workspaceId ? [...queryKeys.accounts, workspaceId] : queryKeys.accounts;
+        queryClient.setQueryData<ConnectedAccount[]>(key, (accounts) =>
+          accounts?.map((row) =>
+            row.id === account.id
+              ? { ...row, nativeTrackingEnabled: result.enabled, nativeTrackingError: undefined }
+              : row,
+          ),
+        );
+        setSetup(
+          result.webhookPath && result.secret
+            ? { url: new URL(result.webhookPath, window.location.origin).href, secret: result.secret }
+            : undefined,
+        );
+      }
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : copy("Error"));
+      setActionError(error_ instanceof Error ? error_.message : copy("Error"));
     } finally {
+      // A provider error can still consume the owner's shared on-demand scan.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
       setBusy(false);
     }
   }
+
   return (
     <div className="mt-2 space-y-1">
-      {!readOnly && (
+      {canManage && (
         <>
-          <p className="text-xs text-muted-foreground">
-            {telegram
-              ? t("nativeTrackingTelegram")
-              : account.platform === "x" || account.platform === "twitter"
-                ? t("nativeTrackingXCost")
-                : t("nativeTrackingImport")}
-          </p>
-          <Button size="sm" variant="outline" type="button" disabled={busy} onClick={toggle}>
-            {t(enabled ? "nativeTrackingStop" : "nativeTrackingStart")}
-          </Button>
+          {policy && (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                linkedinDisabled
+                  ? "nativeTrackingLinkedInDisabled"
+                  : automaticHours == null
+                    ? "nativeTrackingPlanRequired"
+                    : telegram
+                      ? "nativeTrackingTelegram"
+                      : "nativeTrackingImport",
+              )}
+            </p>
+          )}
+          {eligible && !telegram && (
+            <p className="text-xs text-muted-foreground">
+              {t("nativeTrackingCadence", { hours: automaticHours })} {isX && t("nativeTrackingXCost")}
+            </p>
+          )}
+          {(eligible || enabled) && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              disabled={busy}
+              onClick={() => changeTracking(enabled ? "disable" : "enable")}>
+              {t(enabled ? "nativeTrackingStop" : "nativeTrackingStart")}
+            </Button>
+          )}
+          {eligible && enabled && !telegram && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                disabled={busy || cooldown}
+                onClick={() => changeTracking("scan")}>
+                {t("nativeTrackingScanNow")}
+              </Button>
+              {cooldown && (
+                <p className="text-xs text-muted-foreground">
+                  {t("nativeTrackingNextManual", { time: new Date(manualAvailableAt).toLocaleString(locale) })}
+                </p>
+              )}
+              {scanStatus && (
+                <p role="status" className="text-xs">
+                  {t(scanStatus)}
+                </p>
+              )}
+            </>
+          )}
         </>
       )}
       <Button
@@ -118,7 +209,7 @@ export function NativePostTracking({
           {error}
         </p>
       )}
-      {setup && (
+      {enabled && setup && (
         <div className="space-y-1 text-xs">
           <p>{t("nativeTrackingRelay")}</p>
           <code className="block break-all">{setup.url}</code>

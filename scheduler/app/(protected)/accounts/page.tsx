@@ -526,7 +526,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                   details={
                     <>
                       {!account.previewOnly && (
-                        <NativePostTracking account={account} workspaceId={workspaceId} readOnly={readOnly} />
+                        <NativePostTracking account={account} workspaceId={workspaceId} canManage={canManage} />
                       )}
                       {account.email && <p className="text-xs text-muted-foreground mt-1 truncate">{account.email}</p>}
                       {credentialBadge && account.credentialStatus && (

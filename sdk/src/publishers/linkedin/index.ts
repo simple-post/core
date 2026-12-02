@@ -396,10 +396,7 @@ export class LinkedInPublisher extends Publisher {
         "https://api.linkedin.com/rest/posts",
         {
           author: this.author,
-          commentary:
-            this.isOrganization || options?.linkedin?.linkedinMentions?.length
-              ? formatLinkedInCommentary(commentary, options?.linkedin?.linkedinMentions)
-              : commentary,
+          commentary: formatLinkedInCommentary(commentary, options?.linkedin?.linkedinMentions),
           visibility,
           distribution: {
             feedDistribution: "MAIN_FEED",

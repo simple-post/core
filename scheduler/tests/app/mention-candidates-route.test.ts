@@ -3,6 +3,9 @@ import { NextRequest } from "next/server";
 import { GET } from "@/app/api/v1/accounts/[id]/mention-candidates/route";
 import { prisma } from "@/lib/prisma";
 
+jest.mock("@/lib/oauth/credential-health", () => ({
+  refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
+}));
 jest.mock("@/lib/middleware/auth", () => ({ requireBrowserSession: async () => ({ user: { id: "user" } }) }));
 jest.mock("@/lib/workspaces/connections", () => ({
   workspaceConnections: async (_: string, workspaceId: string | null) => ({ userId: "owner", workspaceId }),

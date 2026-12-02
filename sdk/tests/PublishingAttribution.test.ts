@@ -1,5 +1,6 @@
 import { AccountOptionsMapSchema } from "../src/types/api";
 import { buildReplyOverlay } from "../src/utils/thread";
+import { validateContentForPlatform } from "../src/validation";
 import { attributionError, locateMentions } from "../src/validation/attribution";
 
 import type { Content, PostOptions } from "../src/types/post";
@@ -39,5 +40,20 @@ it("keeps X media tags on the root and blocks invitations on stories before feed
   );
   expect(
     attributionError("instagram", photo, { instagram: { placement: "story", instagramTags: [tag] } }),
+  ).toBeUndefined();
+});
+
+it("returns attribution errors through feed validation and accepts video tags without coordinates", () => {
+  const validation = validateContentForPlatform("linkedin", photo, {
+    linkedin: { linkedinMentions: [{ name: "Acme ", urn: "urn:li:organization:1" }] },
+  });
+  expect(validation.isValid).toBe(false);
+  expect(validation.errors.map((issue) => issue.code)).toContain("invalid_attribution");
+  expect(
+    attributionError(
+      "instagram",
+      { media: [{ type: "video", path: "clip.mp4" }] },
+      { instagram: { instagramTags: [{ username: "sam", mediaIndex: 0 }] } },
+    ),
   ).toBeUndefined();
 });

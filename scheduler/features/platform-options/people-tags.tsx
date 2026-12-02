@@ -22,10 +22,12 @@ function FollowerSearch({
   accountId,
   workspaceId,
   onSelect,
+  selected,
 }: {
   accountId: string;
   workspaceId?: string;
   onSelect: (candidate: Candidate) => void;
+  selected: Set<string>;
 }) {
   const { copy } = useUiCopy();
   const [query, setQuery] = useState("");
@@ -73,6 +75,7 @@ function FollowerSearch({
         <Button
           type="button"
           key={candidate.urn}
+          disabled={selected.has(candidate.urn)}
           variant="ghost"
           onClick={() => {
             onSelect(candidate);
@@ -160,6 +163,8 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
   const mentionKey = linkedin ? "linkedinMentions" : "facebookMentions";
   const idKey = linkedin ? "urn" : "pageId";
   const mentions = rows(mentionKey);
+  const selectedIds = new Set(mentions.map((mention) => String(mention[idKey])));
+  const nativeId = (id: string) => (linkedin && !id.startsWith("urn:li:") ? `urn:li:person:${id}` : id);
   const mediaKey = instagram ? "instagramTags" : "facebookTags";
   const tags = rows(mediaKey);
   const eligible = media
@@ -211,14 +216,14 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
                     ...mentions,
                     {
                       name: other.displayName,
-                      [idKey]: linkedin && !id.startsWith("urn:li:") ? `urn:li:person:${id}` : id,
+                      [idKey]: nativeId(id),
                     },
                   ]);
                 }}
                 disabled={mentions.length >= 30}>
                 <option value="">{copy("Choose an account")}</option>
                 {choice.map((other) => (
-                  <option key={other.id} value={other.id}>
+                  <option key={other.id} value={other.id} disabled={selectedIds.has(nativeId(other.platformAccountId))}>
                     {other.displayName}
                   </option>
                 ))}
@@ -229,6 +234,7 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
             <FollowerSearch
               accountId={account.id}
               workspaceId={workspaceId}
+              selected={selectedIds}
               onSelect={(candidate) => save(mentionKey, [...mentions, candidate])}
             />
           )}

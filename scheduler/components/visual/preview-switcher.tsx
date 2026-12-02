@@ -1,13 +1,12 @@
 "use client";
 
-import { attributionPreview } from "@/lib/posts/attribution-preview";
-import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-
 import { useId, useRef } from "react";
 
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
 
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { attributionPreview } from "@/lib/posts/attribution-preview";
 
 import { PlatformIcon } from "../platform-icon";
 

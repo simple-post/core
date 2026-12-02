@@ -791,15 +791,19 @@ export async function previewPost(
     scheduledFor: scheduledFor?.toISOString() ?? null,
     quotePostId: input.quotePostId ?? null,
     mediaCount,
-    accounts: validation.accounts.map((account) => ({
-      accountId: account.accountId,
-      platform: account.platform,
-      username: account.username,
-      displayName: account.displayName,
-      profilePicture: account.profilePicture,
-      placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
-      attribution: attributionPreview(input.accountOptions?.[account.accountId]),
-    })),
+    accounts: validation.accounts.map((account) => {
+      const options = input.accountOptions?.[account.accountId];
+      const attribution = attributionPreview(options);
+      return {
+        accountId: account.accountId,
+        platform: account.platform,
+        username: account.username,
+        displayName: account.displayName,
+        profilePicture: account.profilePicture,
+        placement: StoryPlacementSchema.safeParse(options?.placement).data,
+        ...(attribution.length > 0 && { attribution }),
+      };
+    }),
     validation,
     summary: {
       accountCount: validation.summary.accountCount,

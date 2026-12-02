@@ -73,3 +73,16 @@ describe("scheduler post preview content", () => {
     expect(preview?.thread?.[0]?.media?.map((item) => item.id)).toEqual(["override-reply-1", "override-reply-2"]);
   });
 });
+
+it("shows only the active account's attribution in a visual preview", () => {
+  const markup = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      message: "Hello",
+      media: [image("root")],
+      selectedAccounts: [account],
+      accountOptions: { "account-1": { taggedUserIds: ["789"] }, another: { collaborators: ["otherperson"] } },
+    }),
+  );
+  expect(markup).toContain("Media tag · 789");
+  expect(markup).not.toContain("otherperson");
+});

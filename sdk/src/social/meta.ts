@@ -140,17 +140,25 @@ export class MetaProvider implements SocialActivityProvider {
     )
       return invalidRequest(this.platform, "the Instagram mention target is invalid.");
     const field = commentId ? "mentioned_comment" : "mentioned_media";
-    const lookup = commentId
-      ? "mentioned_comment.comment_id(" + commentId + "){id,text,timestamp,username,media{permalink}}"
-      : "mentioned_media.media_id(" + mediaId + "){id,caption,permalink,username,timestamp}";
+    const mentionField = commentId
+      ? "mentioned_comment.comment_id(" + commentId + ")"
+      : "mentioned_media.media_id(" + mediaId + ")";
     // Resolve through the authenticated Page on every delivery, including after a Page changes IG ownership.
-    const { result } = await requestJson(
-      this.platform,
-      this.url(account.platformAccountId, {
-        fields: "instagram_business_account{id," + lookup + "}",
-      }),
-      { headers: bearer(account.accessToken) },
+    const read = (fields: string) =>
+      requestJson(
+        this.platform,
+        this.url(account.platformAccountId, {
+          fields: "instagram_business_account{id," + mentionField + "{" + fields + "}}",
+        }),
+        { headers: bearer(account.accessToken) },
+      );
+    let { result } = await read(
+      commentId ? "id,text,timestamp,username,media{permalink}" : "id,caption,permalink,username,timestamp",
     );
+    // Restricted mention objects may expose only the identifier and comment text or caption.
+    if (!result.ok && result.error.code === "invalid_request") {
+      ({ result } = await read(commentId ? "id,text" : "id,caption"));
+    }
     if (!result.ok) return result;
     const owner = record(result.data.instagram_business_account);
     const row = record(owner[field]);
@@ -197,14 +205,14 @@ export class MetaProvider implements SocialActivityProvider {
     }
     const path = managedInstagramId
       ? managedInstagramId + "/tags"
-      : (this.kind === "threads"
+      : this.kind === "threads"
         ? "me/mentions"
-        : account.platformAccountId + "/tagged");
+        : account.platformAccountId + "/tagged";
     const fields = managedInstagramId
       ? "id,caption,username,timestamp,permalink"
-      : (this.kind === "threads"
+      : this.kind === "threads"
         ? "id,text,username,timestamp,permalink"
-        : "id,message,from,created_time,permalink_url");
+        : "id,message,from,created_time,permalink_url";
     const { result } = await requestJson(
       this.platform,
       this.url(path, { fields, limit: String(pageLimit(options.limit)), ...(cursor ? { after: cursor } : {}) }),

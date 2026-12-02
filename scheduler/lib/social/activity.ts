@@ -21,7 +21,14 @@ import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
-import { enabledInboxScopes, enabledMentionStreams, hasInboxScopes, telegramMentionsEnabled } from "./permissions";
+import {
+  enabledCommentScopes,
+  mentionReadScopes,
+  enabledInboxScopes,
+  enabledMentionStreams,
+  hasInboxScopes,
+  telegramMentionsEnabled,
+} from "./permissions";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
 
@@ -423,7 +430,7 @@ async function saveItems(
       lastSeenAt: new Date(),
       ...(liked ? { liked: true, likeStatus: "sent", likeError: null } : {}),
     };
-    await tx.socialActivityItem.upsert({
+    const saved = await tx.socialActivityItem.upsert({
       where: { accountId_nativeId: { accountId: account.id, nativeId: item.nativeId } },
       create: {
         ...data,
@@ -438,14 +445,21 @@ async function saveItems(
         createdAtNative: date(item.createdAt),
         eventAt: date(item.createdAt) ?? new Date(),
       },
-      update: {
-        ...data,
-        postId: target.postId,
-        nativePostId: target.nativePostId,
-        sourceUrl: safeNativeUrl(target.nativeUrl),
-        ...(kind === "quote" ? { kind } : {}),
-      },
+      update: { ...data, ...(kind === "quote" ? { kind } : {}) },
+      select: { id: true, postId: true },
     });
+    if (!saved.postId) {
+      // Promote a previously external mention once, keeping the first verified owned source.
+      await tx.socialActivityItem.updateMany({
+        where: { id: saved.id, postId: null },
+        data: {
+          postId: target.postId,
+          nativePostId: target.nativePostId,
+          sourceUrl: safeNativeUrl(target.nativeUrl),
+          kind,
+        },
+      });
+    }
   }
   if (ownNativeIds.length > 0) {
     await tx.socialActivityItem.updateMany({
@@ -721,6 +735,12 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         hasMore:
           account.socialActivitySync?.lastErrorCode !== "no_tracked_posts" &&
           hasMoreInboxWork(account.socialActivitySync),
+        needsMentionPermission:
+          enabledMentionStreams(account.platform, account.platformAccountId).some(
+            (stream) => !hasInboxScopes(account.scope, mentionReadScopes(stream)),
+          ) ||
+          (enabledMentionStreams(account.platform, account.platformAccountId).includes("linkedin") &&
+            !hasInboxScopes(account.scope, ["w_organization_social_feed"])),
         needsLikePermission:
           mapPlatformName(account.platform) === "x" &&
           enabledInboxScopes("x").includes("like.read") &&
@@ -732,7 +752,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
           (account.socialActivitySync?.lastErrorCode === "authentication" ||
             !hasInboxScopes(
               account.scope,
-              enabledInboxScopes(mapPlatformName(account.platform), account.platformAccountId).filter(
+              enabledCommentScopes(mapPlatformName(account.platform), account.platformAccountId).filter(
                 (scope) => scope !== "like.read",
               ),
             ))
@@ -806,6 +826,7 @@ function backgroundXIntervalMinutes() {
 export async function runBackgroundInboxRefresh() {
   if (process.env.SOCIAL_INBOX_BACKGROUND_REFRESH?.toLowerCase() === "false") return;
   const now = new Date();
+  await processInstagramMentionDeliveries();
   const xIntervalMinutes = backgroundXIntervalMinutes();
   const xIntervalMs = xIntervalMinutes * 60_000;
   const platforms = PlatformSchema.options.filter((platform) => platform !== "x" && supportsInbox(platform));
@@ -886,7 +907,11 @@ export async function refreshSocialInbox(
     },
     select: syncAccountSelect,
   });
-  if (options.mentions) return refreshMentionAccounts(connected, platforms, options.automatic);
+  if (options.mentions) {
+    if (platforms.length === 0 || platforms.includes("instagram"))
+      await processInstagramMentionDeliveries(connected.map((account) => account.id));
+    return refreshMentionAccounts(connected, platforms, options.automatic);
+  }
   const accounts = connected
     .filter((account) => supportsInbox(account.platform))
     .filter(
@@ -1007,43 +1032,92 @@ export async function receiveTelegramMention(accountId: string, update: unknown)
   );
 }
 
+const eligibleMentionOwner = () => ({
+  user: usersWithFeature(Feature.SOCIAL_INBOX),
+  OR: [{ workspaceId: null }, { user: usersWithFeature(Feature.TEAM_WORKSPACES) }],
+});
+
 export async function receiveInstagramMention(igId: string, mediaId: string, commentId?: string) {
   if (!enabledMentionStreams("facebook", "").includes("instagram")) return;
-  const eligible = {
-    user: usersWithFeature(Feature.SOCIAL_INBOX),
-    OR: [{ workspaceId: null }, { user: usersWithFeature(Feature.TEAM_WORKSPACES) }],
-  };
   const connections = await prisma.socialMentionSync.findMany({
-    where: { stream: "instagram", managedInstagramId: igId, account: { platform: "facebook", ...eligible } },
+    where: {
+      stream: "instagram",
+      managedInstagramId: igId,
+      account: { platform: "facebook", ...eligibleMentionOwner() },
+    },
+    select: { accountId: true },
+  });
+  if (connections.length > 0)
+    await prisma.instagramMentionDelivery.createMany({
+      data: connections.map(({ accountId }) => ({ accountId, instagramId: igId, mediaId, commentId: commentId ?? "" })),
+      skipDuplicates: true,
+    });
+}
+
+async function processInstagramMentionDeliveries(accountIds?: string[]) {
+  if (!enabledMentionStreams("facebook", "").includes("instagram")) return;
+  const now = new Date();
+  const accountFilter = accountIds ? { accountId: { in: accountIds } } : {};
+  // Keep failed deliveries observable for two days; no third-party content is stored in this queue.
+  await prisma.instagramMentionDelivery.deleteMany({
+    where: { ...accountFilter, receivedAt: { lt: new Date(now.getTime() - 2 * 86_400_000) } },
+  });
+  const pending = await prisma.instagramMentionDelivery.findMany({
+    where: { ...accountFilter, account: eligibleMentionOwner(), nextAttemptAt: { lte: now }, attempts: { lt: 8 } },
+    orderBy: [{ nextAttemptAt: "asc" }, { id: "asc" }],
+    take: 8,
     include: { account: { select: syncAccountSelect } },
   });
-  for (const { account } of connections) {
-    const nativeId = "ig-mention:" + (commentId ?? mediaId);
-    if (
-      await prisma.socialActivityItem.findUnique({
-        where: { accountId_nativeId: { accountId: account.id, nativeId } },
-        select: { id: true },
-      })
-    )
-      continue;
-    const credentials = await refreshedAccount(account.userId, account.id, account.workspaceId);
-    const result = await getInstagramAccountMention(socialAccount(credentials), igId, mediaId, commentId);
-    if (!result.ok) {
-      if (["not_found", "invalid_request", "permission_required", "authentication"].includes(result.error.code))
-        continue;
-      throw new Error("Instagram mention lookup is temporarily unavailable.");
-    }
-    const item = result.data;
-    if (!item) continue;
-    await prisma.$transaction(async (tx) => {
-      if (
-        await tx.connectedAccount.findFirst({
-          where: { id: account.id, userId: account.userId, workspaceId: account.workspaceId, ...eligible },
-          select: { id: true },
-        })
-      )
-        await insertMentions(tx, account, "instagram", [item]);
+  const deadline = Date.now() + SYNC_BUDGET_MS;
+  for (const delivery of pending) {
+    if (Date.now() >= deadline) break;
+    const { id, account, instagramId, mediaId, commentId } = delivery;
+    const attempts = delivery.attempts + 1;
+    const claim = await prisma.instagramMentionDelivery.updateMany({
+      where: { id, attempts: delivery.attempts, nextAttemptAt: { lte: now }, account: eligibleMentionOwner() },
+      data: { attempts, nextAttemptAt: new Date(Date.now() + 120_000 * 2 ** Math.min(attempts - 1, 6)) },
     });
+    if (!claim.count) continue;
+    try {
+      const existing = await prisma.socialActivityItem.findUnique({
+        where: { accountId_nativeId: { accountId: account.id, nativeId: "ig-mention:" + (commentId || mediaId) } },
+        select: { id: true },
+      });
+      if (existing) {
+        await prisma.instagramMentionDelivery.deleteMany({ where: { id, attempts } });
+        continue;
+      }
+      const credentials = await refreshedAccount(account.userId, account.id, account.workspaceId);
+      const result = await getInstagramAccountMention(
+        socialAccount(credentials),
+        instagramId,
+        mediaId,
+        commentId || undefined,
+      );
+      if (!result.ok && result.error.code !== "not_found") {
+        await prisma.instagramMentionDelivery.updateMany({
+          where: { id, attempts },
+          data: { lastError: result.error.code },
+        });
+        continue;
+      }
+      await prisma.$transaction(async (tx) => {
+        const acknowledged = await tx.instagramMentionDelivery.deleteMany({
+          where: {
+            id,
+            attempts,
+            account: { userId: account.userId, workspaceId: account.workspaceId, ...eligibleMentionOwner() },
+          },
+        });
+        if (acknowledged.count && result.ok && result.data)
+          await insertMentions(tx, account, "instagram", [result.data]);
+      });
+    } catch {
+      await prisma.instagramMentionDelivery.updateMany({
+        where: { id, attempts },
+        data: { lastError: "connection_unavailable" },
+      });
+    }
   }
 }
 
@@ -1056,6 +1130,17 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
     for (const stream of enabledMentionStreams(account.platform, account.platformAccountId)) {
       if (platforms.length > 0 && !platforms.includes(stream)) continue;
       if (automatic && (stream === "x" || stream === "linkedin")) continue;
+      if (!hasInboxScopes(account.scope, mentionReadScopes(stream))) {
+        if (!automatic)
+          statuses.push({
+            accountId: account.id,
+            platform: stream,
+            processed: 0,
+            hasMore: false,
+            error: "Reconnect the account to grant mention permissions.",
+          });
+        continue;
+      }
       if (reads >= MAX_REQUESTS || Date.now() >= deadline) {
         more = true;
         break;
@@ -1098,7 +1183,9 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
           await prisma.socialMentionSync.updateMany({
             where: { ...key, ...scope, claim },
             data: {
-              ...(state.cursor && result.error.code === "invalid_request" ? { cursor: null, pendingHead: null } : {}),
+              ...(state.cursor && result.error.code === "invalid_request"
+                ? { cursor: null, pendingHead: null, drainPages: 0 }
+                : {}),
               ...(retry && retry.getTime() > now.getTime() + cooldown ? { nextAttemptAt: retry } : {}),
             },
           });
@@ -1107,13 +1194,17 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
         const items = result.data.data;
         const previous = items.findIndex((item) => item.nativeId === state.head);
         // Initial sync bootstraps the newest page. Later refreshes drain the interval to the previous head.
-        const cursor = state.head && previous === -1 ? safeProviderCursor(result.data.nextCursor) : undefined;
+        const cursor =
+          state.head && previous === -1 && (stream === "x" || state.drainPages < 4)
+            ? safeProviderCursor(result.data.nextCursor)
+            : undefined;
         const head = state.pendingHead ?? items[0]?.nativeId ?? state.head;
         await prisma.$transaction(async (tx) => {
           const locked = await tx.socialMentionSync.updateMany({
             where: { ...key, ...scope, claim },
             data: {
               cursor: cursor ?? null,
+              drainPages: cursor ? state.drainPages + 1 : 0,
               pendingHead: cursor ? head : null,
               head: cursor ? state.head : head,
               claim: null,
@@ -1374,11 +1465,12 @@ async function refreshInboxAccounts(
   };
 }
 
-async function ownedItem(userId: string, itemId: string, workspaceId: string | null) {
+async function ownedItem(userId: string, itemId: string, workspaceId: string | null, hideLinkedInMentions = false) {
   const item = await prisma.socialActivityItem.findFirst({
     where: {
       id: itemId,
       userId,
+      ...(hideLinkedInMentions ? { NOT: { platform: "linkedin", kind: "mention" } } : {}),
       isOwnActivity: false,
       account: { userId, workspaceId },
       OR: [{ postId: null }, { post: { userId } }],
@@ -1449,9 +1541,7 @@ export async function sendSocialReply(
   if (!body || body.length > 5000) throw new BadRequestError("Replies must be between 1 and 5,000 characters.");
   if (!/^[a-zA-Z0-9_-]{12,160}$/u.test(input.idempotencyKey)) throw new BadRequestError("Invalid reply key");
   const workspaceId = input.workspaceId ?? null;
-  const item = await ownedItem(userId, input.itemId, workspaceId);
-  if (input.hideLinkedInMentions && item.platform === "linkedin" && item.kind === "mention")
-    throw new NotFoundError("Social inbox item not found");
+  const item = await ownedItem(userId, input.itemId, workspaceId, input.hideLinkedInMentions);
   const key = { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } };
   let reply = await prisma.socialActivityReply.findUnique({ where: key });
   if (reply && (reply.activityItemId !== item.id || reply.body !== body))
@@ -1544,9 +1634,14 @@ export async function sendSocialReply(
   return replyReceipt(result);
 }
 
-export async function sendSocialLike(userId: string, itemId: string, workspaceId: string | null = null) {
+export async function sendSocialLike(
+  userId: string,
+  itemId: string,
+  workspaceId: string | null = null,
+  hideLinkedInMentions = false,
+) {
   await requireSocialInbox(userId);
-  const item = await ownedItem(userId, itemId, workspaceId);
+  const item = await ownedItem(userId, itemId, workspaceId, hideLinkedInMentions);
   if (item.liked) return { liked: true, status: "sent" };
   if (!item.canLike) throw new BadRequestError("Likes are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { requireAuth } from "@/lib/middleware/auth";
 import { sendSocialReply } from "@/lib/social/activity";
+import { canViewLinkedInMentions } from "@/lib/social/permissions";
 import { inboxItemIdSchema, inboxReplySchema } from "@/lib/social/schemas";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         itemId,
         ...body,
         workspaceId,
-        hideLinkedInMentions: req.headers.has("authorization") || session.user.id !== userId,
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId),
       }),
     );
   } catch (error) {

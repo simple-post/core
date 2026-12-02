@@ -509,7 +509,11 @@ export function SocialInbox({
         {accounts
           .filter(
             (account) =>
-              account.error || account.permissionUrl || account.needsLikePermission || account.noTrackedPosts,
+              account.error ||
+              account.permissionUrl ||
+              account.needsMentionPermission ||
+              account.needsLikePermission ||
+              account.noTrackedPosts,
           )
           .map((account) => (
             <div
@@ -522,17 +526,20 @@ export function SocialInbox({
                 {account.error ??
                   (account.permissionUrl
                     ? copy("Reconnect to enable inbox activity.")
-                    : account.needsLikePermission
-                      ? copy("Reconnect to sync likes from X.")
-                      : copy("No posts with a saved platform ID for comment and reply tracking."))}
+                    : account.needsMentionPermission
+                      ? copy("Account mentions")
+                      : account.needsLikePermission
+                        ? copy("Reconnect to sync likes from X.")
+                        : copy("No posts with a saved platform ID for comment and reply tracking."))}
               </span>
-              {(account.permissionUrl || account.needsLikePermission) && canManage && (
-                <Button asChild variant="outline" size="sm">
-                  <Link href={reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)}>
-                    {copy("Reconnect")}
-                  </Link>
-                </Button>
-              )}
+              {(account.permissionUrl || account.needsMentionPermission || account.needsLikePermission) &&
+                canManage && (
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)}>
+                      {copy("Reconnect")}
+                    </Link>
+                  </Button>
+                )}
             </div>
           ))}
       </div>
@@ -549,6 +556,9 @@ export function SocialInbox({
             value={activityKind}
             onChange={(event) => setActivityKind(event.target.value)}>
             <option value="">{copy("All activity")}</option>
+            <option value="comment">{copy("Comment")}</option>
+            <option value="reply">{copy("Reply")}</option>
+            <option value="quote">{copy("Quote post")}</option>
             <option value="mention">{copy("Account mentions")}</option>
             <option value="tag">{copy("Account tags")}</option>
           </select>

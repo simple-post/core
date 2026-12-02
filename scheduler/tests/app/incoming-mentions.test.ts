@@ -52,9 +52,9 @@ it("validates the callback challenge and authenticates the unchanged Meta payloa
   const headers = {
     "x-hub-signature-256": "sha256=" + createHmac("sha256", "test-app-secret").update(body).digest("hex"),
   };
-  expect((await POST(new Request(base, { method: "POST", headers, body: body + " " }))).status).toBe(403);
+  await expect(POST(new Request(base, { method: "POST", headers, body: body + " " }))).resolves.toMatchObject({ status: 403 });
   expect(receiveInstagramMention).not.toHaveBeenCalled();
-  expect((await POST(new Request(base, { method: "POST", headers, body }))).status).toBe(200);
+  await expect(POST(new Request(base, { method: "POST", headers, body }))).resolves.toMatchObject({ status: 200 });
   expect(receiveInstagramMention).toHaveBeenCalledTimes(1);
   expect(receiveInstagramMention).toHaveBeenCalledWith("123", "500", "501");
 });
@@ -66,8 +66,8 @@ it("rejects a Telegram relay token when reused for another connection", async ()
       .digest("hex"),
   };
   const request = () => new Request(base, { method: "POST", headers, body: "{}" });
-  expect((await telegram(request(), { params: Promise.resolve({ accountId: "second" }) })).status).toBe(403);
+  await expect(telegram(request(), { params: Promise.resolve({ accountId: "second" }) })).resolves.toMatchObject({ status: 403 });
   expect(receiveTelegramMention).not.toHaveBeenCalled();
-  expect((await telegram(request(), { params: Promise.resolve({ accountId: "first" }) })).status).toBe(200);
+  await expect(telegram(request(), { params: Promise.resolve({ accountId: "first" }) })).resolves.toMatchObject({ status: 200 });
   expect(receiveTelegramMention).toHaveBeenCalledWith("first", {});
 });

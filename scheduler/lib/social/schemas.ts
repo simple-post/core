@@ -51,6 +51,7 @@ export const inboxAccountSchema = z.object({
   canSync: z.boolean(),
   mentionStreams: z.array(z.string()).optional(),
   hasMore: z.boolean(),
+  needsMentionPermission: z.boolean().optional(),
   needsLikePermission: z.boolean().optional(),
   noTrackedPosts: z.boolean().optional(),
   lastCheckedAt: z.string().optional(),

@@ -32,11 +32,27 @@ export function enabledMentionStreams(platform: string, nativeId: string): strin
   return streams.filter((stream) => configured.has(stream));
 }
 
-export function enabledInboxScopes(platform: string, nativeId = ""): readonly string[] {
+export function canViewLinkedInMentions(
+  session: { user: { id: string }; session: { token: string } },
+  ownerId: string,
+): boolean {
+  const credential = session.session?.token;
+  return Boolean(credential && !["mcp", "cli", "api_key"].includes(credential) && session.user.id === ownerId);
+}
+
+export function enabledCommentScopes(platform: string, nativeId = ""): readonly string[] {
   const configured = process.env.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
   const page = platform === "linkedin" && nativeId.startsWith("urn:li:organization:");
-  const scopes = !page && platforms.has(platform) ? (permissions[platform] ?? []) : [];
+  return !page && platforms.has(platform) ? (permissions[platform] ?? []) : [];
+}
+
+export function mentionReadScopes(stream: string): readonly string[] {
+  return (mentionScopes[stream] ?? []).filter((scope) => scope !== "w_organization_social_feed");
+}
+
+export function enabledInboxScopes(platform: string, nativeId = ""): readonly string[] {
+  const scopes = enabledCommentScopes(platform, nativeId);
   // Instagram tagging is a Facebook Login feature, authorized with a Page token.
   return [
     ...new Set([

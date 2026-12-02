@@ -76,7 +76,7 @@ export function registerInboxTools(
           accounts: inbox.accounts.map((account) => ({
             ...account,
             permissionUrl:
-              canManage && (account.permissionUrl || account.needsLikePermission)
+              canManage && (account.permissionUrl || account.needsLikePermission || account.needsMentionPermission)
                 ? mcpReconnectUrl(account.id, "/inbox", workspaceId)
                 : undefined,
           })),
@@ -136,7 +136,7 @@ export function registerInboxTools(
       _meta: security("posts:write"),
     },
     wrap<z.infer<typeof likeSchema>>("posts:write", ({ userId, workspaceId }, { itemId }) =>
-      sendSocialLike(userId, itemId, workspaceId),
+      sendSocialLike(userId, itemId, workspaceId, true),
     ),
   );
 }

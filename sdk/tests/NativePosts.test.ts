@@ -137,3 +137,9 @@ it("imports original Bluesky posts, skipping reposts and retaining reply identif
   expect(page.posts).toHaveLength(1);
   expect(page.posts[0].platformData).toEqual({ uri: item.uri, cid: item.cid });
 });
+
+it("encodes LinkedIn organization URNs for the Rest.li author finder", async () => {
+  const read = jest.spyOn(axios, "get").mockResolvedValue({ data: { elements: [], paging: { links: [] } } });
+  await listNativePosts({ ...account, platform: "linkedin", platformAccountId: "urn:li:organization:123" }, since, 50);
+  expect(read.mock.calls[0][0]).toContain("author=urn%3Ali%3Aorganization%3A123");
+});

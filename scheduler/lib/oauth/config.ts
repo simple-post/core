@@ -127,8 +127,15 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
 
 export function getPlatformOAuthConfig(platform: string): PlatformOAuthConfig | undefined {
   const config = OAUTH_CONFIGS[platform];
-  const extra = platform === "linkedin" ? "r_member_social" : platform === "tiktok" ? "video.list" : null;
-  if (!config || !extra || !process.env.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u).includes(extra))
-    return config;
-  return { ...config, scope: [config.scope, extra].join(config.scope.includes(",") ? "," : " ") };
+  const approved = new Set(process.env.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u));
+  const available =
+    platform === "linkedin"
+      ? ["r_member_social", "r_organization_social"]
+      : platform === "tiktok"
+        ? ["video.list"]
+        : [];
+  const extra = available.filter((scope) => approved.has(scope));
+  if (!config || !extra.length) return config;
+  const separator = config.scope.includes(",") ? "," : " ";
+  return { ...config, scope: [...new Set([...config.scope.split(/[\s,]+/u), ...extra])].join(separator) };
 }

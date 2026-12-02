@@ -5,6 +5,7 @@ import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { listThreadsScheduleMarkers, recordThreadsSchedule } from "@/lib/threads-schedule-markers";
+import { readWorkspace } from "@/lib/workspaces/access";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireReadAuth: jest.fn() }));
 
@@ -81,4 +82,28 @@ it("shows the recorded schedule at the same instant in the dashboard and MCP cal
       threadsSchedule: { handle: "creator", url: marker.threadsUrl },
     }),
   ]);
+});
+
+it("shows workspace markers only in the owning workspace and keeps deliveries separate", async () => {
+  const workspace = await prisma.teamWorkspace.create({
+    data: {
+      name: "Calendar test",
+      icon: "calendar",
+      description: "",
+      creatorId: owner,
+      members: { create: { userId: owner, role: "Admin", approver: true } },
+    },
+  });
+  try {
+    const marker = await recordThreadsSchedule(owner, input, workspace.id);
+    await expect(listThreadsScheduleMarkers(owner, instant, after)).resolves.toEqual([]);
+    const actor = { id: owner, name: owner, email: owner + "@example.com", emailVerified: true };
+    const dashboard = await readWorkspace(actor, workspace.id);
+    expect(dashboard.threadsScheduleMarkers).toEqual([expect.objectContaining({ id: marker.id, handle: "creator" })]);
+    expect(dashboard.posts).toHaveLength(0);
+    await expect(readWorkspace({ ...actor, id: other }, workspace.id)).rejects.toThrow();
+    await expect(recordThreadsSchedule(owner, input)).rejects.toThrow("different Threads calendar entry");
+  } finally {
+    await prisma.teamWorkspace.delete({ where: { id: workspace.id } });
+  }
 });

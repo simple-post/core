@@ -2,6 +2,7 @@ import { hasMcpScope } from "@/lib/mcp/config";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { prisma } from "@/lib/prisma";
+import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { NotFoundError } from "@/lib/utils/errors";
 
 export async function scheduleWorkspaceChoices(context: McpToolAuthContext) {
@@ -33,6 +34,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       color: true,
       creatorId: true,
       members: { where: { userId: context.userId }, select: { role: true, approver: true } },
+      threadsScheduleMarkers: { where: { scheduledFor: { gte: from, lt: to } }, select: calendarMarkerSelect },
       posts: {
         where: { plannedAt: { gte: from, lt: to } },
         orderBy: [{ plannedAt: "asc" }, { id: "asc" }],
@@ -60,6 +62,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
   const canEdit = canWrite && (member.role === "Admin" || member.role === "Editor");
   return {
     workspace: { id: workspace.id, name: workspace.name, color: workspace.color },
+    markers: workspace.threadsScheduleMarkers,
     permissions: {
       canReadAccounts: hasMcpScope(context.scope, "posts:read"),
       canEdit,

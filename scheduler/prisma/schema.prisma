@@ -217,6 +217,8 @@ model PostingSlot {
 
 // Calendar reminders for schedules verified in the native Threads composer.
 model ThreadsScheduleMarker {
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   id             String   @id @default(cuid())
   userId         String
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -228,6 +230,7 @@ model ThreadsScheduleMarker {
 
   @@unique([userId, idempotencyKey])
   @@index([userId, scheduledFor])
+  @@index([workspaceId, scheduledFor])
   @@map("threads_schedule_marker")
 }
 
@@ -1011,6 +1014,7 @@ model AccountAnalyticsSnapshot {
 }
 
 model TeamWorkspace {
+  threadsScheduleMarkers ThreadsScheduleMarker[]
   logo String?
   color String @default("indigo")
   connectedAccounts ConnectedAccount[]

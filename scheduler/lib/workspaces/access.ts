@@ -1,6 +1,7 @@
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
+import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 
 import { workspaceFields, type Actor } from "./contracts";
@@ -111,6 +112,7 @@ export async function readWorkspace(
         include: {
           members: { include: { user: { select: { name: true, email: true } } }, orderBy: { user: { name: "asc" } } },
           states: { orderBy: [{ position: "asc" }, { id: "asc" }] },
+          threadsScheduleMarkers: { select: calendarMarkerSelect },
           posts: {
             where: postFilter,
             orderBy: [{ plannedAt: "asc" }, { id: "asc" }],

@@ -10,6 +10,7 @@ export default class InboxRefreshCommand extends Command {
 
   public static override flags = {
     platform: Flags.string({ options: getAccountPlatformValues(), description: "Refresh only this platform." }),
+    mentions: Flags.boolean({ description: "Fetch account mentions and media tags." }),
     reset: Flags.boolean({ description: "Start again from the newest posts." }),
   };
 
@@ -18,6 +19,7 @@ export default class InboxRefreshCommand extends Command {
     const result = await inboxApi<InboxRefresh>(this.config.configDir, "inbox/refresh", "POST", {
       platform: flags.platform,
       reset: flags.reset,
+      mentions: flags.mentions || undefined,
     });
     if (!this.jsonEnabled()) {
       for (const account of result.accounts) {

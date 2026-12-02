@@ -21,7 +21,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         throw new BadRequestError("Expected a reply JSON object.");
       }),
     );
-    return NextResponse.json(await sendSocialReply(userId, { itemId, ...body, workspaceId }));
+    return NextResponse.json(
+      await sendSocialReply(userId, {
+        itemId,
+        ...body,
+        workspaceId,
+        hideLinkedInMentions: req.headers.has("authorization") || session.user.id !== userId,
+      }),
+    );
   } catch (error) {
     return handleApiError(error, req);
   }

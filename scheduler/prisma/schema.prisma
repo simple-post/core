@@ -324,6 +324,7 @@ model ConnectedAccount {
   analyticsSnapshots      AccountAnalyticsSnapshot[]
   socialActivityItems SocialActivityItem[]
   socialActivitySync SocialActivitySync?
+  socialMentionSyncs SocialMentionSync[]
   socialActivityReplies SocialActivityReply[]
 
   // Partial unique indexes enforce one native identity per personal or team workspace.
@@ -571,10 +572,10 @@ model SocialActivityItem {
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   accountId        String
   account          ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  postId           String
-  post             Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  postId           String?
+  post             Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
   platform         String
-  kind             String   // "comment" | "reply" | "quote"
+  kind             String   // "comment" | "reply" | "quote" | "mention" | "tag"
   nativeId         String
   nativePostId     String
   nativeUrl        String?
@@ -604,6 +605,21 @@ model SocialActivityItem {
 
 // One cursor per connected account keeps the inbox resumable. A
 // manual refresh advances a bounded number of owned post targets at a time.
+model SocialMentionSync {
+  accountId String
+  account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  stream String
+  head String?
+  pendingHead String?
+  cursor String?
+  nextAttemptAt DateTime?
+  claim String?
+  managedInstagramId String?
+  @@id([accountId, stream])
+  @@index([managedInstagramId])
+  @@map("social_mention_sync")
+}
+
 model SocialActivitySync {
   id                   String   @id @default(cuid())
   accountId            String   @unique

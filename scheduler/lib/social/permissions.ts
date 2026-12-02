@@ -7,10 +7,43 @@ const permissions: Readonly<Record<string, readonly string[]>> = {
   youtube: ["https://www.googleapis.com/auth/youtube.force-ssl"],
 };
 
-export function enabledInboxScopes(platform: string): readonly string[] {
+const mentionScopes: Record<string, readonly string[]> = {
+  threads: ["threads_manage_mentions"],
+  linkedin: ["rw_organization_admin", "w_organization_social_feed"],
+  facebook: ["pages_read_user_content"],
+  instagram: ["instagram_basic", "instagram_manage_comments", "pages_manage_metadata"],
+};
+
+export function telegramMentionsEnabled(): boolean {
+  return Boolean(
+    process.env.TELEGRAM_MENTION_WEBHOOK_SECRET &&
+    process.env.SOCIAL_MENTION_PLATFORMS?.toLowerCase()
+      .split(/[\s,]+/u)
+      .includes("telegram"),
+  );
+}
+
+export function enabledMentionStreams(platform: string, nativeId: string): string[] {
+  const configured = new Set((process.env.SOCIAL_MENTION_PLATFORMS ?? "bluesky").toLowerCase().split(/[\s,]+/u));
+  const key = platform.toLowerCase() === "twitter" ? "x" : platform.toLowerCase();
+  if (key === "linkedin" && !/^urn:li:organization:\d+$/u.test(nativeId)) return [];
+  const streams =
+    key === "facebook" ? ["facebook", "instagram"] : ["x", "linkedin", "threads", "bluesky"].includes(key) ? [key] : [];
+  return streams.filter((stream) => configured.has(stream));
+}
+
+export function enabledInboxScopes(platform: string, nativeId = ""): readonly string[] {
   const configured = process.env.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
-  return platforms.has(platform) ? (permissions[platform] ?? []) : [];
+  const page = platform === "linkedin" && nativeId.startsWith("urn:li:organization:");
+  const scopes = !page && platforms.has(platform) ? (permissions[platform] ?? []) : [];
+  // Instagram tagging is a Facebook Login feature, authorized with a Page token.
+  return [
+    ...new Set([
+      ...scopes,
+      ...enabledMentionStreams(platform, nativeId).flatMap((stream) => mentionScopes[stream] ?? []),
+    ]),
+  ];
 }
 
 export function hasInboxScopes(scope: string | undefined | null, required: readonly string[]): boolean {

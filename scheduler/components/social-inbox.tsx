@@ -69,7 +69,16 @@ function InboxRow({
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const [showSentReply, setShowSentReply] = useState(false);
   const author = item.author?.name || item.author?.username || copy("Unknown author");
-  const kind = item.kind === "quote" ? copy("Quote post") : item.kind === "reply" ? copy("Reply") : copy("Comment");
+  const kind =
+    item.kind === "mention"
+      ? copy("Mention")
+      : item.kind === "tag"
+        ? copy("Tag")
+        : item.kind === "quote"
+          ? copy("Quote post")
+          : item.kind === "reply"
+            ? copy("Reply")
+            : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
   const isLiked = item.liked || liking;
   const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
@@ -252,17 +261,19 @@ function InboxRow({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <Button
-            ref={previewTrigger}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-9 text-muted-foreground"
-            aria-label={copy("Preview original post")}
-            title={copy("Preview original post")}
-            onClick={() => setPreviewOpen(true)}>
-            <Eye aria-hidden />
-          </Button>
+          {item.postId && (
+            <Button
+              ref={previewTrigger}
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9 text-muted-foreground"
+              aria-label={copy("Preview original post")}
+              title={copy("Preview original post")}
+              onClick={() => setPreviewOpen(true)}>
+              <Eye aria-hidden />
+            </Button>
+          )}
           {hasNativeItemLink && (
             <Button asChild variant="ghost" size="icon" className="size-9 text-muted-foreground">
               <a
@@ -328,18 +339,20 @@ export function SocialInbox({
   const { copy, locale } = useUiCopy();
   const { data: session } = useSession();
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  const [activityKind, setActivityKind] = useState("");
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
   const queryClient = useQueryClient();
   const queryKey = ["social-inbox", session?.user.id, workspaceId];
   const feed = useInfiniteQuery({
-    queryKey: [...queryKey, selectedPlatforms, needsReply],
+    queryKey: [...queryKey, selectedPlatforms, needsReply, activityKind],
     initialPageParam: "",
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams();
       if (workspaceId) query.set("workspace", workspaceId);
       for (const platform of selectedPlatforms) query.append("platform", platform);
+      if (activityKind) query.set("kind", activityKind);
       if (needsReply) query.set("needsReply", "true");
       if (pageParam) query.set("cursor", pageParam);
       return inboxRequest<InboxPage>(`${base}/inbox?${query}`);
@@ -355,7 +368,9 @@ export function SocialInbox({
   for (const account of accounts) {
     accountCounts.set(account.platform, (accountCounts.get(account.platform) ?? 0) + 1);
   }
-  const platforms = [...accountCounts.keys()].sort((a, b) => platformLabel(a).localeCompare(platformLabel(b)));
+  const platforms = [
+    ...new Set([...accountCounts.keys(), ...accounts.flatMap((account) => account.mentionStreams ?? [])]),
+  ].sort((a, b) => platformLabel(a).localeCompare(platformLabel(b)));
   const lastSync = accounts
     .flatMap((account) => account.lastSyncedAt ?? [])
     .sort()
@@ -399,20 +414,30 @@ export function SocialInbox({
         workspaceHref(`${base}/inbox/refresh`, workspaceId),
         jsonPost({ automatic: true }),
       );
+      if (
+        accounts.some((account) => account.mentionStreams?.some((stream) => stream !== "x" && stream !== "linkedin"))
+      ) {
+        await inboxRequest(
+          workspaceHref(base + "/inbox/refresh", workspaceId),
+          jsonPost({ automatic: true, mentions: true }),
+        );
+      }
       // A server-side sync may have updated the cache since our last read.
       await refresh();
       return true;
     },
   });
 
-  async function sync(reset: boolean) {
+  async function sync(reset: boolean, mentions = false) {
     setSyncing(true);
     setSyncError(undefined);
     try {
-      await inboxRequest(
+      const result = await inboxRequest<{ accounts: { error?: string }[] }>(
         workspaceHref(`${base}/inbox/refresh`, workspaceId),
-        jsonPost({ reset, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) }),
+        jsonPost({ reset, mentions, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) }),
       );
+      const failure = result.accounts?.find((account) => account.error);
+      if (failure?.error) setSyncError(failure.error);
       await refresh();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : copy("Could not refresh the inbox."));
@@ -455,6 +480,11 @@ export function SocialInbox({
                   })
                 : null}
           </span>
+          {canManage && accounts.some((account) => account.mentionStreams?.length) && (
+            <Button type="button" variant="outline" size="sm" onClick={() => sync(false, true)} disabled={syncing}>
+              {copy("Refresh mentions")}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -494,9 +524,7 @@ export function SocialInbox({
                     ? copy("Reconnect to enable inbox activity.")
                     : account.needsLikePermission
                       ? copy("Reconnect to sync likes from X.")
-                      : copy(
-                          "No posts with a saved platform ID. Activity starts with posts published through SimplePost.",
-                        ))}
+                      : copy("No posts with a saved platform ID for comment and reply tracking."))}
               </span>
               {(account.permissionUrl || account.needsLikePermission) && canManage && (
                 <Button asChild variant="outline" size="sm">
@@ -515,6 +543,15 @@ export function SocialInbox({
             selected={selectedPlatforms}
             onChange={(update) => setSelectedPlatforms((current) => update(current).sort())}
           />
+          <select
+            className="rounded-md border bg-background px-2 py-1 text-sm"
+            aria-label={copy("Activity type")}
+            value={activityKind}
+            onChange={(event) => setActivityKind(event.target.value)}>
+            <option value="">{copy("All activity")}</option>
+            <option value="mention">{copy("Mentions")}</option>
+            <option value="tag">{copy("Tags")}</option>
+          </select>
           <Button
             size="sm"
             type="button"

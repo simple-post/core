@@ -1,4 +1,10 @@
-import { likeSocialItem, listSocialPostComments, listSocialPostQuotes, replyToSocialComment } from "@simple-post/sdk";
+import {
+  listAccountMentions,
+  likeSocialItem,
+  listSocialPostComments,
+  listSocialPostQuotes,
+  replyToSocialComment,
+} from "@simple-post/sdk";
 
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
@@ -12,6 +18,7 @@ import {
 
 jest.mock("@simple-post/sdk", () => ({
   ...jest.requireActual("@simple-post/sdk"),
+  listAccountMentions: jest.fn(),
   likeSocialItem: jest.fn(),
   listSocialPostComments: jest.fn(),
   listSocialPostQuotes: jest.fn(),
@@ -656,5 +663,41 @@ it("checks X on a slower schedule with small pages and applies the background pa
   } finally {
     provider.mockRestore();
     env.restore();
+  }
+});
+
+it("serializes paid mention reads across requests and resumes without an owned post or duplicate rows", async () => {
+  const prior = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "x";
+  try {
+    const mention = {
+      nativeId: "702",
+      nativePostId: "700",
+      kind: "mention" as const,
+      body: "@owner hi",
+      canReply: true,
+    };
+    jest.mocked(listAccountMentions).mockResolvedValue({ ok: true, data: { data: [mention] } });
+    const refresh = () => refreshSocialInbox(userId, { mentions: true, platform: "x", reset: true });
+    await Promise.all([refresh(), refresh()]);
+    await refresh();
+    expect(listAccountMentions).toHaveBeenCalledTimes(1);
+    const inbox = await getSocialInbox(userId, { kind: "mention" });
+    expect(inbox.items).toHaveLength(1);
+    expect(inbox.items[0].postId).toBeUndefined();
+    expect(inbox.items[0].sourcePreview).toBeUndefined();
+    await expect(sendSocialReply(userId, { ...input, itemId: inbox.items[0].id })).resolves.toMatchObject({
+      status: "sent",
+    });
+    await prisma.socialMentionSync.updateMany({ where: { accountId }, data: { nextAttemptAt: new Date(0) } });
+    await refresh();
+    expect(listAccountMentions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ accountId }),
+      expect.objectContaining({ sinceId: "702", limit: 10 }),
+    );
+    expect(await prisma.socialActivityItem.count({ where: { accountId, kind: "mention" } })).toBe(1);
+  } finally {
+    if (prior === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = prior;
   }
 });

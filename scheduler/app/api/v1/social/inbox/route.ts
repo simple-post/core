@@ -25,9 +25,16 @@ export async function GET(req: NextRequest) {
       needsReply: needsReply === "true" ? true : needsReply === "false" ? false : (needsReply ?? undefined),
       limit: query.has("limit") ? Number(query.get("limit")) : undefined,
     });
-    return NextResponse.json(await getSocialInbox(userId, { ...options, workspaceId }), {
-      headers: { "Cache-Control": "private, no-store" },
-    });
+    return NextResponse.json(
+      await getSocialInbox(userId, {
+        ...options,
+        workspaceId,
+        hideLinkedInMentions: req.headers.has("authorization") || session.user.id !== userId,
+      }),
+      {
+        headers: { "Cache-Control": "private, no-store" },
+      },
+    );
   } catch (error) {
     return handleApiError(error, req);
   }

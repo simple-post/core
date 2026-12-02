@@ -17,7 +17,7 @@ export const inboxPlatformSchema = z.enum([
 export const inboxQuerySchema = z.object({
   platform: inboxPlatformSchema.optional(),
   platforms: z.array(inboxPlatformSchema).max(11).optional(),
-  kind: z.enum(["comment", "reply", "quote"]).optional(),
+  kind: z.enum(["comment", "reply", "quote", "mention", "tag"]).optional(),
   accountId: z.string().min(1).max(100).optional(),
   needsReply: z.boolean().optional(),
   cursor: z.string().min(1).max(500).optional(),
@@ -29,6 +29,10 @@ export const inboxRefreshSchema = z.object({
   platforms: z.array(inboxPlatformSchema).max(11).optional(),
   reset: z.boolean().optional(),
   automatic: z.boolean().optional(),
+  mentions: z
+    .boolean()
+    .optional()
+    .describe("Refresh account mentions and media tags, including activity on external posts."),
 });
 
 export const inboxItemIdSchema = z.string().min(1).max(100);
@@ -45,6 +49,7 @@ export const inboxAccountSchema = z.object({
   platform: z.string(),
   name: z.string(),
   canSync: z.boolean(),
+  mentionStreams: z.array(z.string()).optional(),
   hasMore: z.boolean(),
   needsLikePermission: z.boolean().optional(),
   noTrackedPosts: z.boolean().optional(),
@@ -58,12 +63,12 @@ export const inboxAccountSchema = z.object({
 
 export const inboxItemSchema = z.object({
   id: z.string(),
-  kind: z.enum(["comment", "reply", "quote"]),
+  kind: z.enum(["comment", "reply", "quote", "mention", "tag"]),
   platform: z.string(),
   accountId: z.string(),
   accountName: z.string(),
   accountUsername: z.string().optional(),
-  postId: z.string(),
+  postId: z.string().optional(),
   sourceBody: z.string(),
   sourcePreview: z
     .object({

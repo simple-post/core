@@ -64,7 +64,7 @@ export interface SocialComment {
   likeCount?: number;
   replyCount?: number;
   parentNativeId?: string;
-  kind?: "comment" | "reply" | "quote";
+  kind?: "comment" | "reply" | "quote" | "mention" | "tag";
   canReply: boolean;
   canLike?: boolean;
   liked?: boolean;
@@ -90,7 +90,23 @@ export interface SocialReply {
   createdAt: string;
 }
 
+export interface MentionOptions {
+  cursor?: string;
+  sinceId?: string;
+  limit?: number;
+  /** A Facebook Page can also read tags on its linked professional Instagram account. */
+  instagramTags?: boolean;
+}
+
+export interface MentionPage extends SocialActivityPage<SocialComment> {
+  managedInstagramId?: string;
+}
+
 export interface SocialActivityProvider {
+  listAccountMentions?(
+    account: SocialActivityAccount,
+    options: MentionOptions,
+  ): Promise<SocialActivityResult<MentionPage>>;
   readonly platform: string;
   getCapabilities(): ReadonlySet<SocialActivityCapability>;
   listPostComments?(

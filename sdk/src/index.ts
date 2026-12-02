@@ -463,6 +463,8 @@ export type { DisplayMessage, DisplayValues } from "./validation/display-message
 export {
   getSocialActivityCapabilities,
   getSocialActivityProvider,
+  getInstagramAccountMention,
+  listAccountMentions,
   listSocialPostComments,
   listSocialPostQuotes,
   likeSocialItem,

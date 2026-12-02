@@ -16,6 +16,8 @@ import {
 
 import type { JsonRecord } from "./shared";
 import type {
+  MentionOptions,
+  MentionPage,
   SocialActivityAccount,
   SocialActivityCapability,
   SocialActivityPostTarget,
@@ -110,6 +112,40 @@ export class XProvider implements SocialActivityProvider {
     return conversationId && this.validId(conversationId)
       ? { ok: true as const, data: conversationId }
       : invalidResponse<string>(this.platform);
+  }
+
+  async listAccountMentions(
+    account: SocialActivityAccount,
+    options: MentionOptions,
+  ): Promise<SocialActivityResult<MentionPage>> {
+    if (!this.validId(account.platformAccountId) || (options.sinceId && !this.validId(options.sinceId)))
+      return invalidRequest(this.platform, "the account or checkpoint ID is invalid.");
+    const cursor = safeCursor(options.cursor);
+    if (options.cursor && !cursor) return invalidRequest(this.platform, "the page cursor is invalid.");
+    const { result } = await requestJson(
+      this.platform,
+      this.url(`users/${account.platformAccountId}/mentions`, {
+        max_results: String(Math.max(5, Math.min(10, pageLimit(options.limit)))),
+        "tweet.fields": "author_id,created_at,conversation_id,referenced_tweets",
+        ...(cursor ? { pagination_token: cursor } : {}),
+        ...(options.sinceId ? { since_id: options.sinceId } : {}),
+      }),
+      { headers: bearer(account.accessToken) },
+    );
+    if (!result.ok) return result;
+    const rows = result.data.data;
+    const meta = record(result.data.meta);
+    if (!Array.isArray(rows) && meta.result_count !== 0) return invalidResponse(this.platform);
+    return {
+      ok: true,
+      data: page(
+        (Array.isArray(rows) ? rows : []).flatMap((row) => {
+          const item = this.tweet(row, string(record(row).conversation_id) ?? String(record(row).id), "", new Map());
+          return item ? [{ ...item, kind: "mention" as const }] : [];
+        }),
+        string(meta.next_token),
+      ),
+    };
   }
 
   async listPostComments(

@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ScheduleCalendar } from "@/components/schedule-calendar";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
+import { PlannerCalendar } from "@/components/workspaces/calendar";
+import type { Workspace } from "@/components/workspaces/types";
 import { usePostingSlots } from "@/hooks/use-posting-slots";
 import { useCalendarPosts } from "@/hooks/use-posts";
 import type { SocialPost } from "@/types";
@@ -69,4 +71,28 @@ it("opens a Threads placeholder in place with a link to the native schedule", ()
   expect(html).toContain("Threads manages this schedule for @creator");
   expect(html.split(`href="${url}"`)).toHaveLength(3);
   expect(html).not.toContain("/posts/marker");
+});
+
+it("renders an external Threads entry in the selected workspace week without an editorial post", () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 11, 9, 8));
+  const workspace = {
+    posts: [],
+    threadsScheduleMarkers: [
+      {
+        id: "marker",
+        message: "Partner announcement",
+        scheduledFor: new Date(2026, 11, 9, 14, 48).toISOString(),
+        handle: "creator",
+        threadsUrl: "https://www.threads.com/@creator",
+      },
+    ],
+  } as unknown as Workspace;
+  const html = renderToStaticMarkup(
+    createElement(ScheduleCalendarProvider, {
+      children: createElement(PlannerCalendar, { workspace, open: jest.fn() }),
+    }),
+  );
+  expect(html).toContain("Scheduled in Threads");
+  expect(html).toContain("Partner announcement");
+  expect(html).toContain('href="https://www.threads.com/@creator"');
 });

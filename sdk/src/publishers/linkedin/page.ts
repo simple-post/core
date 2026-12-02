@@ -20,6 +20,19 @@ export function escapeLinkedInText(text: string): string {
   return text.replaceAll(/[|{}@[\]()<>#\\*_~]/g, String.raw`\$&`);
 }
 
+// A little hashtag template keeps punctuation escaping inside the value separate from the hashtag sign.
+function formatLinkedInText(text: string): string {
+  let formatted = "";
+  let offset = 0;
+  for (const match of text.matchAll(/(?<![\p{L}\p{M}\p{N}_#＃])([#＃])([\p{L}\p{N}_][\p{L}\p{M}\p{N}_]*)/gu)) {
+    formatted +=
+      escapeLinkedInText(text.slice(offset, match.index)) +
+      `{hashtag|${escapeLinkedInText(match[1])}|${escapeLinkedInText(match[2])}}`;
+    offset = match.index + match[0].length;
+  }
+  return formatted + escapeLinkedInText(text.slice(offset));
+}
+
 export function formatLinkedInCommentary(
   text: string,
   mentions?: NonNullable<PostOptions["linkedin"]>["linkedinMentions"],
@@ -28,10 +41,10 @@ export function formatLinkedInCommentary(
   let offset = 0;
   for (const range of locateMentions(text, mentions)) {
     commentary +=
-      escapeLinkedInText(text.slice(offset, range.start)) + `@[${escapeLinkedInText(range.name)}](${range.urn})`;
+      formatLinkedInText(text.slice(offset, range.start)) + `@[${escapeLinkedInText(range.name)}](${range.urn})`;
     offset = range.start + range.length;
   }
-  return commentary + escapeLinkedInText(text.slice(offset));
+  return commentary + formatLinkedInText(text.slice(offset));
 }
 
 async function waitForMedia(kind: "images" | "videos", id: string, config: AxiosRequestConfig): Promise<void> {

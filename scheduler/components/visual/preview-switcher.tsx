@@ -2,7 +2,6 @@
 
 import { attributionPreview } from "@/lib/posts/attribution-preview";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-("use client");
 
 import { useId, useRef } from "react";
 

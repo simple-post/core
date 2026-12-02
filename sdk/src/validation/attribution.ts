@@ -55,6 +55,22 @@ export function attributionError(platform: Platform, content: Content, options?:
     return "A tagged attachment has changed. Select the intended attachment again.";
   if (settings.instagramTags?.some((tag) => !media[tag.mediaIndex]))
     return "Select an existing Instagram attachment for each tag.";
+  const storyOnly = "placement" in raw && raw.placement === "story";
+  if (
+    settings.instagramTags?.some(
+      (tag) =>
+        (tag.x === undefined) !== (tag.y === undefined) ||
+        (!storyOnly && media[tag.mediaIndex]?.type === "image" && tag.x === undefined),
+    )
+  )
+    return "Provide both tag coordinates for Instagram images or omit both for videos and Stories.";
+  if (
+    settings.collaborators &&
+    new Set(settings.collaborators.map((username) => username.toLowerCase())).size !== settings.collaborators.length
+  )
+    return "Choose each Instagram collaborator only once.";
+  if (settings.taggedUserIds && new Set(settings.taggedUserIds).size !== settings.taggedUserIds.length)
+    return "Choose each tagged X account only once.";
   if (settings.facebookTags?.some((tag) => media[tag.mediaIndex]?.type !== "image"))
     return "Select an existing Facebook photo for each person tag.";
   if (settings.facebookMentions?.length && media.some((item) => item.type === "video"))

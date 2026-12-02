@@ -73,6 +73,11 @@ export const XCredentialsSchema = z
 
 const nativeUserId = z.string().regex(/^[0-9]{1,20}$/u);
 const instagramUsername = z.string().regex(/^[A-Za-z0-9._]{1,30}$/u);
+const displayName = z
+  .string()
+  .min(1)
+  .max(160)
+  .refine((name) => name.trim() === name, "Use a display name without leading or trailing spaces.");
 const photoPosition = z.object({
   mediaIndex: z.number().int().min(0),
   mediaId: z.string().min(1).optional().describe("Saved attachment identity for composer tags."),
@@ -83,11 +88,11 @@ export const AttributionFields = {
   taggedUserIds: z.array(nativeUserId).max(10).optional().describe("X media tags: numeric X user IDs."),
   collaborators: z.array(instagramUsername).max(3).optional().describe("Instagram collaborator invitation usernames."),
   instagramTags: z
-    .array(photoPosition.extend({ username: instagramUsername }))
+    .array(photoPosition.partial({ x: true, y: true }).extend({ username: instagramUsername }))
     .max(20)
     .optional(),
   facebookMentions: z
-    .array(z.object({ name: z.string().min(1).max(160), pageId: nativeUserId }))
+    .array(z.object({ name: displayName, pageId: nativeUserId }))
     .max(30)
     .optional()
     .describe("Facebook feed mentions: use each target Page name once in the post text."),
@@ -98,7 +103,7 @@ export const AttributionFields = {
   linkedinMentions: z
     .array(
       z.object({
-        name: z.string().trim().min(1).max(160),
+        name: displayName,
         urn: z.string().regex(/^urn:li:(?:person:[A-Za-z0-9_-]+|organization:[0-9]+)$/u),
       }),
     )

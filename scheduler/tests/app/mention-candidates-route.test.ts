@@ -31,11 +31,13 @@ it("requires the selected workspace account, Page identity and granted permissio
   find
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ platformAccountId: "urn:li:organization:1", scope: "w_organization_social" });
-  expect((await GET(request("q=alex"), params)).status).toBe(404);
+  const missing = await GET(request("q=alex"), params);
+  expect(missing.status).toBe(404);
   expect(find).toHaveBeenCalledWith({
     where: { id: "account", userId: "owner", workspaceId: null, platform: "linkedin" },
   });
-  expect((await GET(request("q=alex&workspace=team"), params)).status).toBe(400);
+  const denied = await GET(request("q=alex&workspace=team"), params);
+  expect(denied.status).toBe(400);
   expect(find).toHaveBeenCalledWith({
     where: { id: "account", userId: "owner", workspaceId: "team", platform: "linkedin" },
   });

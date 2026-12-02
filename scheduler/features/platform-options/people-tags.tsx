@@ -291,7 +291,7 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
                           type="number"
                           min={0}
                           max={100}
-                          value={Math.round(Number(tag[axis]) * 100)}
+                          value={tag[axis] === undefined ? "" : Math.round(Number(tag[axis]) * 100)}
                           onChange={(e) => change(mediaKey, index, { [axis]: Number(e.target.value) / 100 })}
                         />
                       </label>

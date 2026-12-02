@@ -36,10 +36,19 @@
   },
   "resolutions": {
     "postcss": "^8.5.16",
-    "@simple-post/preview@npm:0.4.0-video.0": "file:./vendor/simple-post-preview-0.4.0-video.0.tgz"
+    "@simple-post/preview@npm:0.4.0-video.0": "file:./vendor/simple-post-preview-0.4.0-video.0.tgz",
+    "body-parser@npm:1.20.3": "1.20.9",
+    "effect@npm:3.16.12": "3.22.5",
+    "ip-address@npm:10.1.0": "10.7.7",
+    "path-to-regexp@npm:0.1.12": "0.1.13",
+    "qs@npm:6.13.0": "6.17.1",
+    "ws@npm:8.21.0": "8.23.1",
+    "tar@npm:^7.4.3": "8.0.4",
+    "ip-address@npm:^9.0.5": "10.7.7",
+    "deepmerge-ts@npm:7.1.5": "8.0.2"
   },
   "engines": {
-    "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27"
+    "node": ">=22.23.5 <23 || >=24.23.0 <25 || >=26.14.0 <27"
   },
   "packageManager": "yarn@4.9.2",
   "devDependencies": {

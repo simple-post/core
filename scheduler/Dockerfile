@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=22.23.4
+ARG NODE_VERSION=22.23.5
 ARG UBUNTU_VERSION=24.04
 ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs22-debian12:nonroot
 ARG RUNTIME_FLAVOR=distroless

@@ -10,6 +10,7 @@ import { createLogger, serializeError } from "@/lib/logger";
 import { mcpText, mcpUiTranslation } from "@/lib/mcp/locale";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
+import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { registerPartnerTools } from "@/lib/partner/mcp";
 import { prisma } from "@/lib/prisma";
 import { recordThreadsSchedule, recordThreadsScheduleSchema } from "@/lib/threads-schedule-markers";
@@ -987,14 +988,15 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         title: "Record a Threads calendar placeholder",
         description:
           "Add a calendar placeholder after verifying the Paid Partnership schedule in Threads. Threads handles delivery.",
-        inputSchema: recordThreadsScheduleSchema,
+        inputSchema: recordThreadsScheduleSchema.extend({ workspaceId: mcpWorkspaceId }),
         annotations: MCP_TOOL_ANNOTATIONS.record_threads_schedule,
         _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
       },
       async (input) => {
         try {
           requireScope(context, "posts:write");
-          const marker = await recordThreadsSchedule(context.userId, input);
+          const scope = await resolveMcpWorkspace(context, input.workspaceId, true);
+          const marker = await recordThreadsSchedule(context.userId, input, scope.workspaceId);
           return {
             structuredContent: marker,
             content: [

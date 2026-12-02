@@ -335,7 +335,7 @@ export async function getSchedule(
     input.workspaceId ? loadTeamCalendar(context, input.workspaceId, rangeStart, rangeEnd) : undefined,
   ]);
   const { slots, posts, connected, markers } = team
-    ? { slots: [], posts: team.posts, connected: true, markers: [] }
+    ? { slots: [], posts: team.posts, connected: true, markers: team.markers }
     : await loadPersonalCalendar(userId, rangeStart, rangeEnd);
   const occupiedMinutes = new Set(
     posts.flatMap((post) => (post.scheduledFor ? [localMinuteKey(post.scheduledFor, input.timeZone)] : [])),

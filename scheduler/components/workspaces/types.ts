@@ -52,6 +52,7 @@ export type Workspace = {
   member: { userId: string; role: string; approver: boolean };
   states: { id: string; name: string; kind: string; position: number }[];
   members: Member[];
+  threadsScheduleMarkers?: { id: string; message: string; scheduledFor: string; handle: string; threadsUrl: string }[];
   posts: Item[];
   files: FileInfo[];
   accounts: {

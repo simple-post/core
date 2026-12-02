@@ -48,6 +48,26 @@ export function PlannerCalendar({
     });
     entries.set(key, day);
   }
+  for (const marker of workspace.threadsScheduleMarkers ?? []) {
+    const time = new Date(marker.scheduledFor);
+    if (time < range.fetchStart || time >= range.fetchEnd) continue;
+    const key = dayKey(time);
+    const day = entries.get(key) ?? [];
+    day.push({
+      key: marker.id,
+      time,
+      isSlot: false,
+      posts: [
+        {
+          id: marker.id,
+          message: marker.message,
+          status: "external",
+          threadsSchedule: { handle: marker.handle, url: marker.threadsUrl },
+        },
+      ],
+    });
+    entries.set(key, day);
+  }
   for (const day of entries.values()) day.sort((a, b) => a.time.getTime() - b.time.getTime());
   return (
     <section aria-label={copy("Editorial calendar")}>

@@ -4,6 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { BadRequestError, ConflictError } from "@/lib/utils/errors";
 
 const handlePattern = /^[a-z0-9._]{1,30}$/i;
+export const calendarMarkerSelect = {
+  id: true,
+  message: true,
+  scheduledFor: true,
+  handle: true,
+  threadsUrl: true,
+} as const;
 export const recordThreadsScheduleSchema = z.strictObject({
   handle: z.string().regex(handlePattern).describe("Verified Threads profile handle without @."),
   message: z.string().max(10_000).describe("Exact caption or an empty string for a media-only post."),
@@ -19,7 +26,11 @@ export const recordThreadsScheduleSchema = z.strictObject({
     .describe("One unique key for this confirmed schedule. Reuse it on retries."),
 });
 
-export async function recordThreadsSchedule(userId: string, input: z.infer<typeof recordThreadsScheduleSchema>) {
+export async function recordThreadsSchedule(
+  userId: string,
+  input: z.infer<typeof recordThreadsScheduleSchema>,
+  workspaceId: string | null = null,
+) {
   const handle = input.handle.toLowerCase();
   let threadsUrl = `https://www.threads.com/@${handle}`;
   if (input.postUrl) {
@@ -41,10 +52,11 @@ export async function recordThreadsSchedule(userId: string, input: z.infer<typeo
   const { message, idempotencyKey } = input;
   const marker = await prisma.threadsScheduleMarker.upsert({
     where: { userId_idempotencyKey: { userId, idempotencyKey } },
-    create: { userId, idempotencyKey, handle, message, scheduledFor, threadsUrl },
+    create: { userId, workspaceId, idempotencyKey, handle, message, scheduledFor, threadsUrl },
     update: { idempotencyKey },
   });
   if (
+    marker.workspaceId !== workspaceId ||
     marker.handle !== handle ||
     marker.scheduledFor.getTime() !== scheduledFor.getTime() ||
     marker.message !== message ||
@@ -57,8 +69,8 @@ export async function recordThreadsSchedule(userId: string, input: z.infer<typeo
 
 export function listThreadsScheduleMarkers(userId: string, from: Date, to: Date) {
   return prisma.threadsScheduleMarker.findMany({
-    where: { userId, scheduledFor: { gte: from, lt: to } },
-    select: { id: true, scheduledFor: true, handle: true, message: true, threadsUrl: true },
+    where: { userId, workspaceId: null, scheduledFor: { gte: from, lt: to } },
+    select: calendarMarkerSelect,
     orderBy: [{ scheduledFor: "asc" }, { id: "asc" }],
   });
 }

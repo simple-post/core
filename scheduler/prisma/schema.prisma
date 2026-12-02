@@ -30,6 +30,7 @@ model UserFeature {
 
 model User {
   nativeReadReservations NativeReadReservation[]
+  nativeScanClocks NativeScanClock[]
   partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
   personalWorkspaceColor String @default("none")
@@ -407,6 +408,8 @@ model NativePostImport {
   account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
   enabledAt DateTime?
   nextCheckAt DateTime?
+  // While the worker drains a paginated sweep, remember when automatic scanning is due.
+  resumeScheduleAt DateTime?
   secretHash String?
   lastError String?
   cursor String?
@@ -417,6 +420,16 @@ model NativePostImport {
   leaseUntil DateTime?
   @@index([nextCheckAt])
   @@map("native_post_import")
+}
+
+model NativeScanClock {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  key String
+  attemptedAt DateTime
+
+  @@id([userId, key])
+  @@map("native_scan_clock")
 }
 
 model NativeReadReservation {

@@ -4,21 +4,32 @@ import { listNativePosts, NativePostRequestRejectedError, type NativePost } from
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { linkedinNativeHistoryEnabled } from "@/lib/native-posts/linkedin";
+import { getNativeScanPolicy } from "@/lib/native-posts/policy";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
-import { canRefreshAnalytics } from "@/lib/post-analytics/access";
 import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import { ApiError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 
 import type { Prisma } from "@prisma/client";
 
 export const MONTH = 30 * 24 * 60 * 60_000;
-const SIX_HOURS = 6 * 60 * 60_000;
+const HOUR = 60 * 60_000;
+const LEASE_MS = 120_000;
+type ScanMode = "scheduled" | "manual";
+const idle = { imported: 0, hasMore: false };
 const GENERIC_ERROR = "Could not read post history. Check the connection and provider permissions.";
 
 function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
+}
+
+async function automaticInterval(userId: string, platform: string) {
+  const { automaticHours, linkedinEnabled } = await getNativeScanPolicy(userId);
+  if (!automaticHours) throw new ForbiddenError("Native post tracking requires Advanced or Pro.");
+  if (platform === "linkedin" && !linkedinEnabled) throw new ForbiddenError("LinkedIn post tracking is disabled.");
+  return automaticHours * HOUR;
 }
 
 export async function configureNativeTracking(
@@ -33,7 +44,7 @@ export async function configureNativeTracking(
     await prisma.nativePostImport.deleteMany({ where: { accountId, account: { userId, workspaceId } } });
     return { enabled: false };
   }
-  if (!(await canRefreshAnalytics(userId))) throw new ForbiddenError("Post tracking requires an active plan or trial.");
+  await automaticInterval(userId, account.platform);
   if (isPreviewOnlyTokenMetadata(decryptTokenMetadata(account.tokenMetadata)))
     throw new BadRequestError("Reconnect this preview account before tracking posts.");
   const telegram = account.platform === "telegram";
@@ -90,28 +101,62 @@ export async function configureNativeTracking(
 
 class NativeBudgetInFlight extends Error {}
 
-async function reserveReads(userId: string, workspaceId: string | null, accountId: string, lease: string) {
+class ScanCooldown extends ApiError {
+  constructor(public readonly retryAt: Date) {
+    super(`Another scan is available at ${retryAt.toISOString()}.`, 429, "RATE_LIMITED");
+  }
+}
+
+async function reserveXReads(tx: Prisma.TransactionClient, userId: string) {
+  await tx.$executeRaw`DELETE FROM "native_read_reservation" WHERE "userId"=${userId} AND "createdAt"<(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')-interval '30 days'`;
+  const spent = await tx.nativeReadReservation.aggregate({ where: { userId }, _sum: { quantity: true } });
+  const quantity = 100 - (spent._sum.quantity ?? 0);
+  if (quantity < 5) {
+    const [inFlight] = await tx.$queryRaw<
+      { pending: boolean }[]
+    >`SELECT EXISTS(SELECT 1 FROM "native_read_reservation" WHERE "userId"=${userId} AND "createdAt">CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS pending`;
+    if (inFlight.pending) throw new NativeBudgetInFlight();
+    throw new ApiError("The rolling 30-day X history budget is exhausted.", 429, "RATE_LIMITED");
+  }
+  // The short grace period protects a reservation even if the worker exits during the bounded HTTP call.
+  const id = randomUUID();
+  await tx.$executeRaw`INSERT INTO "native_read_reservation" ("id","userId","quantity","createdAt") VALUES (${id},${userId},${quantity},(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')+interval '2 minutes')`;
+  return { id, quantity };
+}
+
+async function admitPage(
+  account: { id: string; userId: string; workspaceId: string | null; platform: string; platformAccountId: string },
+  lease: string,
+  mode: ScanMode,
+  interval: number,
+  continuing: boolean,
+) {
+  const { id: accountId, userId, workspaceId, platform, platformAccountId } = account;
+  const isX = platform === "x" || platform === "twitter";
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"native-x:" + userId}, 0))`;
+    await lockUserForQuota(tx, userId);
+    const now = new Date();
     const owned = await tx.nativePostImport.updateMany({
       where: { accountId, lease, account: { userId, workspaceId } },
-      data: { leaseUntil: new Date(Date.now() + 120_000) },
+      data: { leaseUntil: new Date(now.getTime() + LEASE_MS) },
     });
     if (!owned.count) throw new ConflictError("Tracking changed during import.");
-    await tx.$executeRaw`DELETE FROM "native_read_reservation" WHERE "userId"=${userId} AND "createdAt"<(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')-interval '30 days'`;
-    const spent = await tx.nativeReadReservation.aggregate({ where: { userId }, _sum: { quantity: true } });
-    const quantity = 100 - (spent._sum.quantity ?? 0);
-    if (quantity < 5) {
-      const [inFlight] = await tx.$queryRaw<
-        { pending: boolean }[]
-      >`SELECT EXISTS(SELECT 1 FROM "native_read_reservation" WHERE "userId"=${userId} AND "createdAt">CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AS pending`;
-      if (inFlight.pending) throw new NativeBudgetInFlight();
-      throw new BadRequestError("The rolling 30-day X history budget is exhausted.");
+    // Each X request consumes an attempt. Other platforms finish the pages in their original sweep.
+    if (!continuing || isX) {
+      const key = mode === "manual" ? "manual" : `scheduled:${isX ? "x" : platform}:${platformAccountId}`;
+      const where = { userId_key: { userId, key } };
+      const previous = await tx.nativeScanClock.findUnique({ where });
+      if (previous) {
+        const retryAt = new Date(previous.attemptedAt.getTime() + (mode === "manual" ? 24 * HOUR : interval));
+        if (retryAt > now) throw new ScanCooldown(retryAt);
+      }
+      await tx.nativeScanClock.upsert({
+        where,
+        create: { userId, key, attemptedAt: now },
+        update: { attemptedAt: now },
+      });
     }
-    // The short grace period protects a reservation even if the worker exits during the bounded HTTP call.
-    const id = randomUUID();
-    await tx.$executeRaw`INSERT INTO "native_read_reservation" ("id","userId","quantity","createdAt") VALUES (${id},${userId},${quantity},(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')+interval '2 minutes')`;
-    return { id, quantity };
+    return { admittedAt: now, reservation: isX ? await reserveXReads(tx, userId) : null };
   });
 }
 
@@ -195,45 +240,79 @@ export async function saveNativePosts(
   return inserted.length;
 }
 
-export async function importNativePosts(userId: string, workspaceId: string | null, accountId: string) {
+export async function importNativePosts(
+  userId: string,
+  workspaceId: string | null,
+  accountId: string,
+  mode: ScanMode = "scheduled",
+) {
   const now = new Date(),
     cutoff = new Date(now.getTime() - MONTH),
     lease = randomUUID();
+  const manual = mode === "manual";
   const claimed = await prisma.nativePostImport.updateMany({
     where: {
       accountId,
       account: { userId, workspaceId },
-      nextCheckAt: { lte: now },
+      ...(manual ? {} : { nextCheckAt: { lte: now } }),
       OR: [{ lease: null }, { leaseUntil: { lt: now } }],
     },
-    data: { lease, leaseUntil: new Date(now.getTime() + 120_000) },
+    data: { lease, leaseUntil: new Date(now.getTime() + LEASE_MS) },
   });
-  if (!claimed.count) return { imported: 0, hasMore: false };
+  if (!claimed.count) {
+    if (!manual) return idle;
+    const account = await prisma.connectedAccount.findFirst({
+      where: { id: accountId, userId, workspaceId },
+      select: { nativePostImport: { select: { accountId: true } } },
+    });
+    if (!account) throw new NotFoundError("Connected account not found");
+    throw new ConflictError(
+      account.nativePostImport ? "A history scan is already running." : "Enable post tracking first.",
+    );
+  }
+  let interval = 24 * HOUR;
+  let nextSweepAt: Date | null = null;
   try {
-    const state = await prisma.nativePostImport.findUniqueOrThrow({ where: { accountId }, include: { account: true } });
-    if (!(await canRefreshAnalytics(userId)))
-      throw new ForbiddenError("Post tracking requires an active plan or trial.");
+    const state = await prisma.nativePostImport.findFirst({
+      where: { accountId, lease, account: { userId, workspaceId } },
+      include: { account: true },
+    });
+    if (!state) throw new ConflictError("Tracking changed during import.");
+    interval = await automaticInterval(userId, state.account.platform);
+    if (state.account.platform === "telegram") throw new BadRequestError("Telegram receives channel posts by webhook.");
     if (isPreviewOnlyTokenMetadata(decryptTokenMetadata(state.account.tokenMetadata)))
       throw new BadRequestError("Reconnect this preview account before tracking posts.");
     const continuing = Boolean(state.cursor && state.startedAt && state.startedAt > cutoff);
     const isX = ["x", "twitter"].includes(state.account.platform);
+    if (manual && continuing && !isX) throw new ConflictError("The current history scan is still fetching pages.");
+    const { admittedAt, reservation } = await admitPage(state.account, lease, mode, interval, continuing);
+    // A user-requested sweep preserves the automatic due time, including through its continuation pages.
+    nextSweepAt = manual
+      ? state.nextCheckAt
+      : (!isX && continuing && state.resumeScheduleAt) || new Date(admittedAt.getTime() + interval);
     // X timelines can lag behind wall-clock time. Advance to the requested upper bound.
     const startedAt = continuing ? state.startedAt! : new Date(now.getTime() - (isX ? 30_000 : 0));
     const since =
       continuing && state.since
         ? state.since
         : new Date(Math.max(cutoff.getTime(), (state.completedAt?.getTime() ?? 0) - (isX ? 0 : 10 * 60_000)));
-    const account = await withAccountLock(accountId, async () => {
-      const latest = await reloadAccountSecrets(decryptConnectedAccountSecrets(state.account));
-      const refreshed = await refreshConnectedAccountIfNeeded(latest, { reason: "background" });
-      if (refreshed.error) throw new BadRequestError(GENERIC_ERROR);
-      return refreshed.account;
-    });
-
-    const reservation = isX ? await reserveReads(userId, workspaceId, accountId, lease) : null;
-    const meta = account.tokenMetadata;
+    let requestStarted = false;
     let page;
     try {
+      const account = await withAccountLock(accountId, async () => {
+        const latest = await reloadAccountSecrets(decryptConnectedAccountSecrets(state.account));
+        const refreshed = await refreshConnectedAccountIfNeeded(latest, { reason: "background" });
+        if (refreshed.error) throw new BadRequestError(GENERIC_ERROR);
+        return refreshed.account;
+      });
+      // Token refresh can wait behind a publish. Recheck ownership and renew the lease immediately before provider I/O.
+      const owned = await prisma.nativePostImport.updateMany({
+        where: { accountId, lease, account: { userId, workspaceId } },
+        data: { leaseUntil: new Date(Date.now() + LEASE_MS) },
+      });
+      if (!owned.count) throw new ConflictError("Tracking changed during import.");
+      const meta = account.tokenMetadata;
+      requestStarted = true;
       page = await listNativePosts(
         {
           platform: account.platform,
@@ -248,16 +327,17 @@ export async function importNativePosts(userId: string, workspaceId: string | nu
         startedAt,
       );
     } catch (error) {
-      if (reservation && error instanceof NativePostRequestRejectedError)
+      if (reservation && (!requestStarted || error instanceof NativePostRequestRejectedError))
         await prisma.nativeReadReservation.deleteMany({ where: { id: reservation.id } });
       // A timeout may already have incurred a read charge. Retain the reservation.
+      if (error instanceof ConflictError) throw error;
       throw new BadRequestError(GENERIC_ERROR);
     }
     if (reservation)
       await prisma.$executeRaw`UPDATE "native_read_reservation" SET "quantity"=${Math.min(reservation.quantity, page.fetched)},"createdAt"=(CURRENT_TIMESTAMP AT TIME ZONE 'UTC') WHERE "id"=${reservation.id}`;
-    // When the X cap is reached, the next cycle should start with the newest posts.
     if (page.cursor && page.cursor === state.cursor) throw new BadRequestError(GENERIC_ERROR);
-    const cursor = isX && reservation && page.fetched >= reservation.quantity ? null : (page.cursor ?? null);
+    const cursor = reservation && page.fetched >= reservation.quantity ? null : (page.cursor ?? null);
+    const resumePages = Boolean(cursor && !isX);
     return await prisma.$transaction(
       async (tx) => {
         await lockUserForQuota(tx, userId);
@@ -271,7 +351,8 @@ export async function importNativePosts(userId: string, workspaceId: string | nu
             lastError: null,
             lease: null,
             leaseUntil: null,
-            nextCheckAt: new Date(now.getTime() + (cursor ? 0 : SIX_HOURS)),
+            resumeScheduleAt: resumePages ? nextSweepAt : null,
+            nextCheckAt: resumePages ? now : nextSweepAt,
           },
         });
         if (!owned.count) throw new ConflictError("Tracking changed during import.");
@@ -280,7 +361,7 @@ export async function importNativePosts(userId: string, workspaceId: string | nu
             tx,
             userId,
             accountId,
-            account.platform,
+            state.account.platform,
             page.posts.filter((post) => Date.parse(post.publishedAt) >= cutoff.getTime()),
           ),
           hasMore: Boolean(cursor),
@@ -289,25 +370,32 @@ export async function importNativePosts(userId: string, workspaceId: string | nu
       { timeout: 30_000 },
     );
   } catch (error) {
-    if (error instanceof NativeBudgetInFlight) {
-      // Another connection is still reserving its maximum page. Retry after it settles.
-      await prisma.nativePostImport.updateMany({
-        where: { accountId, lease },
-        data: { lease: null, leaseUntil: null, lastError: null, nextCheckAt: new Date(Date.now() + 120_000) },
-      });
-      return { imported: 0, hasMore: true };
-    }
-    const message = error instanceof BadRequestError || error instanceof ForbiddenError ? error.message : GENERIC_ERROR;
+    const inFlight = error instanceof NativeBudgetInFlight;
+    const deferred = error instanceof ScanCooldown || inFlight;
+    const message = error instanceof ApiError ? error.message : GENERIC_ERROR;
+    const retryAt =
+      error instanceof ScanCooldown
+        ? error.retryAt
+        : inFlight
+          ? new Date(Date.now() + LEASE_MS)
+          : (nextSweepAt ?? new Date(Date.now() + interval));
     await prisma.nativePostImport.updateMany({
       where: { accountId, lease },
       data: {
         lease: null,
         leaseUntil: null,
-        cursor: null,
-        lastError: message,
-        nextCheckAt: new Date(Date.now() + SIX_HOURS),
+        ...(!manual && { nextCheckAt: retryAt }),
+        ...(!deferred &&
+          (!manual || nextSweepAt !== null) &&
+          !(error instanceof ConflictError) && {
+            lastError: message,
+            ...(!manual && { cursor: null, resumeScheduleAt: null }),
+          }),
       },
     });
+    if (manual && inFlight)
+      throw new ConflictError("Another X connection is using the history read budget. Retry shortly.");
+    if (!manual && (deferred || error instanceof ForbiddenError)) return { imported: 0, hasMore: inFlight };
     throw error;
   }
 }
@@ -316,7 +404,11 @@ export async function runNativePostTracking() {
   const now = new Date();
   const due = await prisma.nativePostImport.findMany({
     take: 4,
-    where: { nextCheckAt: { lte: now }, OR: [{ lease: null }, { leaseUntil: { lt: now } }] },
+    where: {
+      nextCheckAt: { lte: now },
+      account: { platform: { notIn: linkedinNativeHistoryEnabled() ? ["telegram"] : ["telegram", "linkedin"] } },
+      OR: [{ lease: null }, { leaseUntil: { lt: now } }],
+    },
     orderBy: [{ nextCheckAt: "asc" }, { accountId: "asc" }],
     select: { account: { select: { id: true, userId: true, workspaceId: true } } },
   });

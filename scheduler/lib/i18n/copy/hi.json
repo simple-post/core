@@ -1618,5 +1618,9 @@
   "This connection is unavailable for the signed-in account.": "यह कनेक्शन साइन-इन खाते के लिए उपलब्ध नहीं है.",
   "This gallery has no available media.": "इस गैलरी में कोई मीडिया उपलब्ध नहीं है.",
   "Untitled section": "शीर्षक रहित अनुभाग",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "इस कंपोजर में आपकी एक अधूरी पोस्ट है. इसे सिंपल फोटो के चयन से बदलें?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "इस कंपोजर में आपकी एक अधूरी पोस्ट है. इसे सिंपल फोटो के चयन से बदलें?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "अपनी निजी प्रोफ़ाइल, कंपनी पेज या दोनों चुनें। हर चुने हुए गंतव्य को एक जुड़ा हुआ खाता माना जाता है।",
+  "Company Page": "कंपनी पेज",
+  "Company Page posts are public.": "कंपनी पेज की पोस्ट सार्वजनिक होती हैं।",
+  "Personal profile": "निजी प्रोफ़ाइल"
 }

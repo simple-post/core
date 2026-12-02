@@ -62,3 +62,22 @@ it("reports permission failures without reflecting provider secrets", async () =
   fetchMock.mockResolvedValueOnce(response({ token: "secret" }, 403));
   await expect(fetchLinkedInPages("token", "member")).rejects.toThrow("Reconnect and grant Page access");
 });
+
+it("keeps an authorized Page when another Page lookup fails", async () => {
+  fetchMock
+    .mockResolvedValueOnce(response({ elements: [acl("1"), acl("2")] }))
+    .mockResolvedValueOnce(response({}, 404))
+    .mockResolvedValueOnce(response(approved))
+    .mockResolvedValueOnce(response({ localizedName: "Company" }));
+  await expect(fetchLinkedInPages("token", "member")).resolves.toMatchObject([{ id: "urn:li:organization:2" }]);
+});
+
+it("uses the public organization profile when the publishing role cannot read administrator fields", async () => {
+  fetchMock
+    .mockResolvedValueOnce(response({ elements: [acl("2")] }))
+    .mockResolvedValueOnce(response(approved))
+    .mockResolvedValueOnce(response({}, 403))
+    .mockResolvedValueOnce(response({ results: { "2": { localizedName: "Editorial" } } }));
+  await expect(fetchLinkedInPages("token", "member")).resolves.toMatchObject([{ name: "Editorial" }]);
+  expect(fetchMock.mock.calls[3][0]).toContain("organizationsLookup?ids=List(2)");
+});

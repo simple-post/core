@@ -36,20 +36,24 @@ export async function handleLinkedInCallback(ctx: CallbackContext): Promise<Next
     },
   ];
   let warning: string | undefined;
-  try {
-    if (!scope.split(/[ ,]+/).includes("w_organization_social")) {
-      throw new Error("LinkedIn Page posting permission was not granted. Reconnect and grant Page access.");
+  if (!scope.split(/[ ,]+/).includes("w_organization_social")) {
+    warning = "LinkedIn Page posting permission was not granted. Reconnect and grant Page access.";
+  } else {
+    try {
+      const pages = await fetchLinkedInPages(ctx.accessToken, profile.sub);
+      accounts.push(
+        ...pages.map((page) => ({ ...page, email: null, accountType: "organization", expiresAt, ...credentials })),
+      );
+      if (pages.length === 0)
+        warning =
+          "No company Pages available for publishing. Check that your LinkedIn account has permission to create Page posts, then reconnect.";
+    } catch (error) {
+      authLogger.warn(
+        { userId: ctx.userId, error: error instanceof Error ? error.name : "Unknown" },
+        "LinkedIn Page discovery failed",
+      );
+      warning = "Unable to load LinkedIn Pages. Check your Page permissions and reconnect.";
     }
-    const pages = await fetchLinkedInPages(ctx.accessToken, profile.sub);
-    accounts.push(
-      ...pages.map((page) => ({ ...page, email: null, accountType: "organization", expiresAt, ...credentials })),
-    );
-    if (pages.length === 0)
-      warning =
-        "No company Pages available for publishing. Check that your LinkedIn account has permission to create Page posts, then reconnect.";
-  } catch (error) {
-    authLogger.warn({ userId: ctx.userId }, "LinkedIn Page discovery failed");
-    warning = error instanceof Error ? error.message : "Unable to load LinkedIn Pages. Please reconnect.";
   }
 
   await prisma.pendingOAuthConnection.deleteMany({

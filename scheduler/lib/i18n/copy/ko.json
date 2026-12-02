@@ -1580,5 +1580,9 @@
   "This connection is unavailable for the signed-in account.": "로그인한 계정에서는 이 연결을 사용할 수 없습니다.",
   "This gallery has no available media.": "이 갤러리에는 사용 가능한 미디어가 없습니다.",
   "Untitled section": "제목 없는 섹션",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "이 작성기에는 완료되지 않은 게시물이 있습니다. Simple Photo에서 선택한 항목으로 바꾸시겠습니까?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "이 작성기에는 완료되지 않은 게시물이 있습니다. Simple Photo에서 선택한 항목으로 바꾸시겠습니까?",
+  "Choose your personal profile, company Pages, or both. Each selected destination counts as one connected account.": "개인 프로필이나 회사 페이지 또는 둘 다 선택하세요. 선택한 게시 대상은 각각 연결된 계정 하나로 계산됩니다.",
+  "Company Page": "회사 페이지",
+  "Company Page posts are public.": "회사 페이지의 게시물은 공개됩니다.",
+  "Personal profile": "개인 프로필"
 }

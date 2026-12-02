@@ -159,6 +159,7 @@ export async function publishLinkedInPage(
     },
   };
   const temporary = new TempFileManager();
+  let submitted = false;
   try {
     const uploaded: Array<{ id: string; altText?: string; title?: string }> = [];
     for (const media of content.media ?? []) {
@@ -174,6 +175,7 @@ export async function publishLinkedInPage(
     let postContent: Record<string, unknown> | undefined;
     if (uploaded.length > 1) postContent = { multiImage: { images: uploaded } };
     else if (uploaded.length === 1) postContent = { media: uploaded[0] };
+    submitted = true;
     const response = await axios.post(
       `${API}/posts`,
       {
@@ -191,13 +193,26 @@ export async function publishLinkedInPage(
     if (!id) throw new Error("LinkedIn did not return a post ID. Check the Page before retrying.");
     return { id, error: PostErrorType.NO_ERROR };
   } catch (error) {
-    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-    let message = error instanceof Error ? error.message : "Unknown error";
+    if (error instanceof PostError) throw error;
+    const providerError = axios.isAxiosError(error);
+    const status = providerError ? error.response?.status : undefined;
+    const details = { stage: submitted ? "publish" : "prepare", ...(status && { httpStatus: status }) };
     if (status === 401 || status === 403) {
-      message =
-        "LinkedIn Page access expired or publishing permission was removed. Reconnect with a Page admin account.";
+      throw new PostError(
+        PostErrorType.CREDENTIALS_ERROR,
+        "LinkedIn Page access expired or publishing permission was removed. Reconnect with a Page admin account.",
+        details,
+      );
     }
-    throw new PostError(PostErrorType.API_ERROR, `Failed to publish to LinkedIn Page: ${message}`);
+    if (submitted) {
+      throw new PostError(
+        PostErrorType.API_ERROR,
+        "LinkedIn did not confirm the post. Check the Page before retrying.",
+        details,
+      );
+    }
+    const message = !providerError && error instanceof Error ? error.message : "LinkedIn media upload failed.";
+    throw new PostError(PostErrorType.PREPARATION_ERROR, message, details);
   } finally {
     await temporary.cleanup();
   }

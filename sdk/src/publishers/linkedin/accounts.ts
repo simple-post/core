@@ -36,10 +36,21 @@ export function fetchLinkedInMemberProfile(accessToken: string) {
 export async function fetchLinkedInOrganization(organizationUrn: string, accessToken: string) {
   const id = organizationUrn.match(/^urn:li:organization:(\d+)$/)?.[1];
   if (!id) throw new Error("Invalid LinkedIn organization ID");
-  const organization = await linkedInGet<Organization>(
-    `rest/organizations/${id}?projection=(localizedName,name,vanityName,logoV2(original~:playableStreams))`,
-    accessToken,
-  );
+  let organization: Organization;
+  try {
+    organization = await linkedInGet<Organization>(
+      `rest/organizations/${id}?projection=(localizedName,name,vanityName,logoV2(original~:playableStreams))`,
+      accessToken,
+    );
+  } catch {
+    // org metadata can require stronger administrative rights than publishing.
+    const lookup = await linkedInGet<{ results?: Record<string, Organization> }>(
+      `rest/organizationsLookup?ids=List(${id})`,
+      accessToken,
+    );
+    if (!lookup.results?.[id]) throw new Error("Unable to load LinkedIn Page details.");
+    organization = lookup.results[id];
+  }
   const identifiers = organization.logoV2?.["original~"]?.elements?.flatMap((item) => item.identifiers ?? []);
   return {
     id: organizationUrn,
@@ -73,14 +84,21 @@ export async function fetchLinkedInPages(accessToken: string, memberId: string) 
   }
 
   const pages: Awaited<ReturnType<typeof fetchLinkedInOrganization>>[] = [];
+  let lookupFailed = false;
   for (const organization of organizations) {
-    const permission = await linkedInGet<{ status?: Record<string, unknown> }>(
-      `rest/organizationAuthorizations/(impersonator:${encodeURIComponent(`urn:li:person:${memberId}`)},organization:${encodeURIComponent(organization)},action:(organizationContentAuthorizationAction:(actionType:ORGANIC_SHARE_CREATE)))`,
-      accessToken,
-    );
-    if (permission.status && "com.linkedin.organization.Approved" in permission.status) {
-      pages.push(await fetchLinkedInOrganization(organization, accessToken));
+    try {
+      const permission = await linkedInGet<{ status?: Record<string, unknown> }>(
+        `rest/organizationAuthorizations/(impersonator:${encodeURIComponent(`urn:li:person:${memberId}`)},organization:${encodeURIComponent(organization)},action:(organizationContentAuthorizationAction:(actionType:ORGANIC_SHARE_CREATE)))`,
+        accessToken,
+      );
+      if (permission.status && "com.linkedin.organization.Approved" in permission.status) {
+        pages.push(await fetchLinkedInOrganization(organization, accessToken));
+      }
+    } catch {
+      // A stale ACL or unavailable organization must not hide other publishable Pages.
+      lookupFailed = true;
     }
   }
+  if (lookupFailed && pages.length === 0) throw new Error("Unable to load LinkedIn Pages. Please reconnect.");
   return pages;
 }

@@ -7,6 +7,7 @@ import type { AuthProviderContext } from "./provider.js";
 export async function chooseLinkedInAccount(
   accessToken: string,
   prompt: AuthProviderContext["prompt"],
+  includePages: boolean,
 ): Promise<OAuthLoginCompletion> {
   const profile = await fetchLinkedInMemberProfile(accessToken);
   if (!profile.sub) throw new Error("LinkedIn user lookup did not return a member id.");
@@ -17,7 +18,7 @@ export async function chooseLinkedInAccount(
   };
   // Preserve the existing non-interactive login behavior. Interactive users can
   // connect additional Pages under separate aliases by running login again.
-  if (!prompt.interactive) return member;
+  if (!prompt.interactive || !includePages) return member;
   let pages: Awaited<ReturnType<typeof fetchLinkedInPages>>;
   try {
     pages = await fetchLinkedInPages(accessToken, profile.sub);
@@ -53,8 +54,9 @@ export class LinkedInAuthProvider extends OAuthAccountProvider {
     super(
       "linkedin",
       {
-        async completeLogin({ tokenSet, context }) {
-          return chooseLinkedInAccount(tokenSet.accessToken, context.prompt);
+        async completeLogin({ appConfig, tokenSet, context }) {
+          const scopes = tokenSet.scope?.split(/[ ,]+/) ?? appConfig.scopes;
+          return chooseLinkedInAccount(tokenSet.accessToken, context.prompt, scopes.includes("w_organization_social"));
         },
       },
       dependencies,

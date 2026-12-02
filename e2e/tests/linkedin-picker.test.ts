@@ -80,7 +80,7 @@ async function mount(page: Page, data: Record<string, unknown> = { accounts }) {
 
 test("chooses just a Page without also connecting its admin profile", async ({ page }) => {
   const errors = await mount(page);
-  await expect(page.getByRole("button", { name: "Connect 0 account(s)" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Connect selected accounts (0)" })).toBeDisabled();
   await expect(page.getByText("Personal profile", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /Acme Company Page/ }).click();
   let selected: unknown;
@@ -88,7 +88,7 @@ test("chooses just a Page without also connecting its admin profile", async ({ p
     selected = route.request().postDataJSON();
     return route.fulfill({ json: { success: true, count: 1 } });
   });
-  await page.getByRole("button", { name: "Connect 1 account(s)" }).click();
+  await page.getByRole("button", { name: "Connect selected accounts (1)" }).click();
   await expect(page).toHaveURL(/\/accounts\?success=true&platform=linkedin&count=1$/);
   expect(selected).toEqual({ selectedAccountIds: ["urn:li:organization:123"] });
   expect(errors).toEqual([]);
@@ -100,11 +100,11 @@ test("allows reducing the selection and retrying after a quota error", async ({ 
   await page.route("**/api/connect/pending/pending", (route) =>
     route.fulfill({ status: 403, json: { error: "Account limit reached" } }),
   );
-  await page.getByRole("button", { name: "Connect 3 account(s)" }).click();
-  await expect(page.getByText("Account limit reached")).toBeVisible();
-  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Connect selected accounts (3)" }).click();
+  await expect(page.getByText("Could not connect the selected accounts. Try again.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear selection", exact: true }).click();
   await page.getByRole("button", { name: /Second Company Company Page/ }).click();
-  await expect(page.getByRole("button", { name: "Connect 1 account(s)" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Connect selected accounts (1)" })).toBeEnabled();
 });
 
 test("keeps profile selection available alongside a Page-access warning", async ({ page }) => {
@@ -114,5 +114,5 @@ test("keeps profile selection available alongside a Page-access warning", async 
   });
   await expect(page.getByText(/No company Pages available/)).toBeVisible();
   await page.getByRole("button", { name: /Test Member Personal profile/ }).click();
-  await expect(page.getByRole("button", { name: "Connect 1 account(s)" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Connect selected accounts (1)" })).toBeEnabled();
 });

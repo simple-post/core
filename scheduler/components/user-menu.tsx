@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import Link from "next/link";
 
-import { CircleHelp, Cpu, CreditCard, KeyRound, Settings2 } from "lucide-react";
+import { CircleHelp, Mail, Cpu, CreditCard, KeyRound, Settings2 } from "lucide-react";
 
 import { useSelfHosted } from "@/components/billing/subscription-gate";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -105,6 +105,13 @@ export function UserMenu() {
           <a href={docsUrl("/getting-started")} target="_blank" rel="noopener noreferrer">
             <CircleHelp className="size-4" />
             {t("help")}
+            <span className="sr-only"> {t("opensNewTab")}</span>
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href="https://simplepost.social/contact/" target="_blank" rel="noopener noreferrer">
+            <Mail className="size-4" />
+            {t("contact")}
             <span className="sr-only"> {t("opensNewTab")}</span>
           </a>
         </DropdownMenuItem>

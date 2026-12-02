@@ -884,5 +884,19 @@
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.. Remove extra attachments before publishing.": "X unterstützt pro Beitrag bis zu {{limit}} Fotos und Videos zusammen. Entferne zusätzliche Anhänge vor dem Veröffentlichen.. Entferne zusätzliche Anhänge vor dem Veröffentlichen.",
   "Your workspace permissions do not allow this action": "Deine Workspace-Berechtigungen erlauben diese Aktion nicht",
   "auto (default): refresh stale numbers from the platforms first (time-bounded). none: cached numbers only, fastest. force: re-read everything not read in the last two minutes — only when the user explicitly asks for the very latest numbers.": "auto (Standard): Veraltete Zahlen zuerst von den Plattformen aktualisieren (zeitlich begrenzt). none: nur zwischengespeicherte Zahlen, am schnellsten. force: alles neu lesen, was in den letzten zwei Minuten nicht gelesen wurde – nur, wenn der Nutzer ausdrücklich die allerneuesten Zahlen verlangt.",
-  "desc = best first; asc = weakest first.": "desc = beste zuerst; asc = schwächste zuerst."
+  "desc = best first; asc = weakest first.": "desc = beste zuerst; asc = schwächste zuerst.",
+  "A connection is already in progress or needs to be disconnected.": "Eine Verbindung wird bereits hergestellt oder muss getrennt werden.",
+  "Choose a gallery.": "Wählen Sie eine Galerie.",
+  "Connection unavailable.": "Verbindung nicht verfügbar.",
+  "Connection unavailable. Check your API access and try again.": "Verbindung nicht verfügbar. Überprüfen Sie Ihren API-Zugriff und versuchen Sie es erneut.",
+  "Could not read the selected library media.": "Das ausgewählte Bibliotheksmedium konnte nicht gelesen werden.",
+  "Invalid partner key.": "Ungültiger Partnerschlüssel.",
+  "Library request failed.": "Die Bibliotheksanfrage ist fehlgeschlagen.",
+  "Open connection settings to connect the accounts.": "Öffnen Sie die Verbindungseinstellungen, um die Konten zu verbinden.",
+  "Open your existing connection first.": "Öffnen Sie zunächst Ihre bestehende Verbindung.",
+  "Return to the browser where you started this connection.": "Kehren Sie zu dem Browser zurück, in dem Sie diese Verbindung hergestellt haben.",
+  "The Simple Photo key was revoked. Reconnect in settings.": "Der Simple Photo-Schlüssel wurde widerrufen. Stellen Sie die Verbindung in den Einstellungen wieder her.",
+  "The other account already has a connection. Open its connection settings.": "Das andere Konto hat bereits eine Verbindung. Öffnen Sie die Verbindungseinstellungen.",
+  "The other app could not complete this request. Try again.": "Die andere App konnte diese Anfrage nicht abschließen. Versuchen Sie es erneut.",
+  "This connection request expired or is invalid. Start again.": "Diese Verbindungsanfrage ist abgelaufen oder ungültig. Beginnen Sie erneut."
 }

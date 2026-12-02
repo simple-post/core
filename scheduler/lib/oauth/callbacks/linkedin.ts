@@ -36,9 +36,7 @@ export async function handleLinkedInCallback(ctx: CallbackContext): Promise<Next
     },
   ];
   let warning: string | undefined;
-  if (!scope.split(/[ ,]+/).includes("w_organization_social")) {
-    warning = "LinkedIn Page posting permission was not granted. Reconnect and grant Page access.";
-  } else {
+  if (scope.split(/[ ,]+/).includes("w_organization_social")) {
     try {
       const pages = await fetchLinkedInPages(ctx.accessToken, profile.sub);
       accounts.push(
@@ -54,6 +52,8 @@ export async function handleLinkedInCallback(ctx: CallbackContext): Promise<Next
       );
       warning = "Unable to load LinkedIn Pages. Check your Page permissions and reconnect.";
     }
+  } else {
+    warning = "LinkedIn Page posting permission was not granted. Reconnect and grant Page access.";
   }
 
   await prisma.pendingOAuthConnection.deleteMany({

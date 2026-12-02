@@ -2,8 +2,8 @@ import fs from "node:fs";
 
 import axios from "axios";
 
-import { escapeLinkedInText, publishLinkedInPage } from "./page";
 import { fetchLinkedInAccountAnalytics, fetchLinkedInPostAnalytics } from "./analytics";
+import { escapeLinkedInText, publishLinkedInPage } from "./page";
 import { LINKEDIN_MAX_IMAGES, LINKEDIN_MAX_VIDEOS, LINKEDIN_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";

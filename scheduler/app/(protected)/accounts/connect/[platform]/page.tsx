@@ -195,6 +195,12 @@ export default function ConnectAccountPickerPage() {
             account.
           </p>
         )}
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{t(error)}</AlertDescription>
+          </Alert>
+        )}
         {pending.warning && (
           <Alert>
             <AlertCircle className="h-4 w-4" />

@@ -741,6 +741,8 @@ function hasMoreInboxWork(
 }
 
 function supportsInbox(platform: string) {
+  // LinkedIn comment reads require a feed permission that our app is awaiting.
+  if (mapPlatformName(platform) === "linkedin") return false;
   const capabilities = getSocialActivityCapabilities(platform);
   return capabilities.has("comments") || capabilities.has("quotes");
 }

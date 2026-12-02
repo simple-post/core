@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import {
   getConnectedAccountCredentialStatus,
   getCredentialIssuesForPublishTime,
@@ -545,6 +547,34 @@ describe("refreshExpiringConnectedAccounts", () => {
     expect(result).toMatchObject({ checked: 1, failed: 0, refreshed: 0, skipped: 1 });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(prismaMock.connectedAccount.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("retains the accepted Bluesky token nonce when success omits a replacement", async () => {
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const { x, y, d } = privateKey.export({ format: "jwk" });
+    if (!x || !y || !d) throw new Error("Expected P-256 key coordinates");
+    const publicJwk = { kty: "EC", crv: "P-256", x, y };
+    const connection = account({
+      platform: "bluesky",
+      refreshToken: "refresh",
+      tokenMetadata: {
+        clientId: "test-client",
+        tokenUrl: "https://bsky.social/oauth/token",
+        dpopPrivateJwk: { ...publicJwk, d },
+        dpopPublicJwk: publicJwk,
+      },
+    });
+    prismaMock.connectedAccount.findUnique.mockResolvedValueOnce(encryptConnectedAccountSecrets(connection));
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ error: "use_dpop_nonce" }, { status: 400, headers: { "DPoP-Nonce": "accepted" } }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 }),
+    );
+    const result = await refreshConnectedAccountIfNeeded(connection, { force: true });
+    expect(result.error).toBeUndefined();
+    expect(result.account.tokenMetadata).toMatchObject({ tokenDpopNonce: "accepted" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("does not rotate a Bluesky refresh token thirty minutes before access-token expiry", async () => {

@@ -2344,7 +2344,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@modelcontextprotocol/sdk@npm:^1.32.2":
+"@modelcontextprotocol/sdk@npm:1.32.2":
   version: 1.32.2
   resolution: "@modelcontextprotocol/sdk@npm:1.32.2"
   dependencies:
@@ -2377,7 +2377,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@modelcontextprotocol/server@npm:^2.4.0":
+"@modelcontextprotocol/server@npm:2.4.0":
   version: 2.4.0
   resolution: "@modelcontextprotocol/server@npm:2.4.0"
   dependencies:
@@ -5902,7 +5902,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@simple-post/e2e@workspace:e2e"
   dependencies:
-    "@modelcontextprotocol/sdk": "npm:^1.32.2"
+    "@modelcontextprotocol/sdk": "npm:1.32.2"
     "@playwright/test": "npm:^1.58.2"
     "@simple-post/sdk": "workspace:*"
     "@types/node": "npm:^24.0.0"
@@ -5956,7 +5956,7 @@ __metadata:
     "@modelcontextprotocol/client": "npm:^2.4.0"
     "@modelcontextprotocol/core": "npm:^2.4.0"
     "@modelcontextprotocol/ext-apps": "npm:^2.0.0"
-    "@modelcontextprotocol/server": "npm:^2.4.0"
+    "@modelcontextprotocol/server": "npm:2.4.0"
     "@opentelemetry/api": "npm:^1.9.0"
     "@opentelemetry/api-logs": "npm:^0.220.0"
     "@opentelemetry/core": "npm:2.9.0"

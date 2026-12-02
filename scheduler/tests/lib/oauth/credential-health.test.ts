@@ -550,15 +550,18 @@ describe("refreshExpiringConnectedAccounts", () => {
   });
 
   it("retains the accepted Bluesky token nonce when success omits a replacement", async () => {
-    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const { x, y, d } = privateKey.export({ format: "jwk" });
+    if (!x || !y || !d) throw new Error("Expected P-256 key coordinates");
+    const publicJwk = { kty: "EC", crv: "P-256", x, y };
     const connection = account({
       platform: "bluesky",
       refreshToken: "refresh",
       tokenMetadata: {
         clientId: "test-client",
         tokenUrl: "https://bsky.social/oauth/token",
-        dpopPrivateJwk: privateKey.export({ format: "jwk" }),
-        dpopPublicJwk: publicKey.export({ format: "jwk" }),
+        dpopPrivateJwk: { ...publicJwk, d },
+        dpopPublicJwk: publicJwk,
       },
     });
     prismaMock.connectedAccount.findUnique.mockResolvedValueOnce(encryptConnectedAccountSecrets(connection));

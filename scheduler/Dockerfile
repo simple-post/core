@@ -17,9 +17,9 @@ RUN apt-get update \
 FROM base AS media-runtime
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg \
-  && mkdir -p /ffprobe-root \
+  && mkdir -p /ffprobe-root/usr/lib \
   && cp -L --parents /usr/bin/ffprobe /ffprobe-root \
-  && ldd /usr/bin/ffprobe | awk '{for (i=1; i<=NF; i++) if ($i ~ /^\//) print $i}' | xargs -r cp -L --parents -t /ffprobe-root \
+  && ldd /usr/bin/ffprobe | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | xargs -r cp -L -t /ffprobe-root/usr/lib/ \
   && mkdir -p /ffprobe-root/usr/share/doc \
   && cp -a /usr/share/doc/ffmpeg /ffprobe-root/usr/share/doc/ \
   && rm -rf /var/lib/apt/lists/*

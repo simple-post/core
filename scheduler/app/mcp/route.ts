@@ -8,6 +8,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
   type AuthInfo,
 } from "@modelcontextprotocol/server";
+import { limitedBody } from "@/lib/experiments/body";
 import { Feature } from "@prisma/client";
 
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
@@ -44,6 +45,7 @@ import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 const log = createLogger("api:mcp");
+const maxRequestBodySize = 2 * 1024 * 1024;
 const MODERN_PROTOCOL_VERSION = "2026-07-28";
 const ADVERTISED_PROTOCOL_VERSIONS = [MODERN_PROTOCOL_VERSION, ...SUPPORTED_PROTOCOL_VERSIONS].filter(
   (version, index, versions) => versions.indexOf(version) === index,
@@ -184,6 +186,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
       version: "1.0.0",
     },
     {
+      maxToolInputElements: 10_000,
       instructions:
         copy(SERVER_INSTRUCTIONS) +
         "\n\n" +
@@ -224,6 +227,7 @@ const mcpHandler = createMcpHandler(
   },
   {
     legacy: "reject",
+    maxRequestBodySize,
     onerror: (error) => log.error({ err: serializeError(error) }, "MCP handler error"),
   },
 );
@@ -244,6 +248,7 @@ async function handleLegacyMcpRequest(req: Request, authContext: McpToolAuthCont
   const server = await createMcpServer(authContext, authContext.uiLocale ?? localeFromRequestHeaders(req.headers));
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
+    maxRequestBodySize,
     enableJsonResponse: true,
   });
   await server.connect(transport);
@@ -365,12 +370,14 @@ async function handlePost(req: NextRequest) {
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
   addErrorContext({ requestId });
-  // Clone before the MCP transport consumes the body. The server boundary only
-  // contains JSON-RPC tool payloads, not the complete ChatGPT conversation.
-  const reviewRequestBody = shouldLogReviewMcpExchange(authContext) ? req.clone().text() : undefined;
+  // Bound the bytes before protocol detection and optional review logging.
+  const body = await limitedBody(req, maxRequestBodySize);
+  if (body === null) return new Response("MCP request exceeds 2 MiB", { status: 413 });
+  const request = new Request(req.url, { method: req.method, headers: req.headers, signal: req.signal, body });
+  const reviewRequestBody = shouldLogReviewMcpExchange(authContext) ? Promise.resolve(body) : undefined;
 
   try {
-    const response = await handleMcpRequest(req, authContext);
+    const response = await handleMcpRequest(request, authContext);
     scheduleReviewExchange(authContext, reviewRequestBody, response, requestId, startedAt);
     return response;
   } catch (error) {

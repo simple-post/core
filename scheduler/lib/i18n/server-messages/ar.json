@@ -903,5 +903,19 @@
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.. Remove extra attachments before publishing.": "يدعم X ما يصل إلى {{limit}} من الصور ومقاطع الفيديو معًا في كل منشور. أزل المرفقات الزائدة قبل النشر.. أزل المرفقات الزائدة قبل النشر.",
   "Your workspace permissions do not allow this action": "صلاحيات مساحة العمل لديك لا تسمح بهذا الإجراء",
   "auto (default): refresh stale numbers from the platforms first (time-bounded). none: cached numbers only, fastest. force: re-read everything not read in the last two minutes — only when the user explicitly asks for the very latest numbers.": "auto (الافتراضي): حدّث الأرقام القديمة من المنصات أولًا (ضمن حد زمني). none: الأرقام المخزنة مؤقتًا فقط، وهو الأسرع. force: أعد قراءة كل ما لم تتم قراءته خلال آخر دقيقتين — فقط عندما يطلب المستخدم صراحةً أحدث الأرقام.",
-  "desc = best first; asc = weakest first.": "desc = الأفضل أولًا؛ asc = الأضعف أولًا."
+  "desc = best first; asc = weakest first.": "desc = الأفضل أولًا؛ asc = الأضعف أولًا.",
+  "A connection is already in progress or needs to be disconnected.": "الاتصال قيد التقدم بالفعل أو يجب قطعه.",
+  "Choose a gallery.": "اختر معرضًا.",
+  "Connection unavailable.": "الاتصال غير متاح.",
+  "Connection unavailable. Check your API access and try again.": "الاتصال غير متاح. تحقق من وصولك إلى واجهة برمجة التطبيقات وحاول مرة أخرى.",
+  "Could not read the selected library media.": "لا يمكن قراءة وسائط المكتبة المحددة.",
+  "Invalid partner key.": "مفتاح الشريك غير صالح.",
+  "Library request failed.": "فشل طلب المكتبة.",
+  "Open connection settings to connect the accounts.": "افتح إعدادات الاتصال لربط الحسابات.",
+  "Open your existing connection first.": "افتح اتصالك الحالي أولاً.",
+  "Return to the browser where you started this connection.": "ارجع إلى المتصفح الذي بدأت فيه هذا الاتصال.",
+  "The Simple Photo key was revoked. Reconnect in settings.": "تم إبطال مفتاح الصورة البسيطة. أعد الاتصال في الإعدادات.",
+  "The other account already has a connection. Open its connection settings.": "الحساب الآخر لديه اتصال بالفعل. افتح إعدادات الاتصال الخاصة به.",
+  "The other app could not complete this request. Try again.": "لم يتمكن التطبيق الآخر من إكمال هذا الطلب. حاول ثانية.",
+  "This connection request expired or is invalid. Start again.": "انتهت صلاحية طلب الاتصال هذا أو أنه غير صالح. ابدأ مرة أخرى."
 }

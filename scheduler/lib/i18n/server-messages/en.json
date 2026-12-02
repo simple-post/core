@@ -888,5 +888,19 @@
   "Your current plan includes {{count, number}} posts per month_one": "Your current plan includes {{count, number}} post per month",
   "Your current plan includes {{count, number}} posts per month_other": "Your current plan includes {{count, number}} posts per month",
   "Your {{plan}} plan includes {{count, number}} social accounts_one": "Your {{plan}} plan includes {{count, number}} social account",
-  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts"
+  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts",
+  "A connection is already in progress or needs to be disconnected.": "A connection is already in progress or needs to be disconnected.",
+  "Choose a gallery.": "Choose a gallery.",
+  "Connection unavailable.": "Connection unavailable.",
+  "Connection unavailable. Check your API access and try again.": "Connection unavailable. Check your API access and try again.",
+  "Could not read the selected library media.": "Could not read the selected library media.",
+  "Invalid partner key.": "Invalid partner key.",
+  "Library request failed.": "Library request failed.",
+  "Open connection settings to connect the accounts.": "Open connection settings to connect the accounts.",
+  "Open your existing connection first.": "Open your existing connection first.",
+  "Return to the browser where you started this connection.": "Return to the browser where you started this connection.",
+  "The Simple Photo key was revoked. Reconnect in settings.": "The Simple Photo key was revoked. Reconnect in settings.",
+  "The other account already has a connection. Open its connection settings.": "The other account already has a connection. Open its connection settings.",
+  "The other app could not complete this request. Try again.": "The other app could not complete this request. Try again.",
+  "This connection request expired or is invalid. Start again.": "This connection request expired or is invalid. Start again."
 }

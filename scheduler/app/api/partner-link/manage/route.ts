@@ -1,3 +1,5 @@
+import { localeFromRequestHeaders } from "@/lib/i18n/locales";
+import { createServerCopy } from "@/lib/i18n/server";
 import { confirm, currentConnection, disconnect, finish } from "@/lib/partner/connection";
 import { ownOrigin, checkKeyAccess } from "@/lib/partner/local";
 import { approve, invite, LinkError, peerOrigin, pilot } from "@/lib/partner/protocol";
@@ -38,8 +40,11 @@ export async function POST(request: Request) {
     } else return new Response(null, { status: 400 });
     return jump(origin);
   } catch (error) {
+    const copy = createServerCopy(localeFromRequestHeaders(request.headers));
     const message =
-      error instanceof LinkError ? error.message : "Connection unavailable. Check your API access and try again.";
+      error instanceof LinkError
+        ? copy(error.message)
+        : copy("Connection unavailable. Check your API access and try again.");
     return jump(origin, { error: message });
   }
 }

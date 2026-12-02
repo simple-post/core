@@ -887,5 +887,19 @@
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.": "X, gönderi başına en fazla {{limit}} fotoğraf ve video (toplam) destekler. Yayınlamadan önce fazla ekleri kaldırın.",
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.. Remove extra attachments before publishing.": "X, gönderi başına en fazla {{limit}} fotoğraf ve video (toplam) destekler. Yayınlamadan önce fazla ekleri kaldırın.. Yayınlamadan önce fazla ekleri kaldırın.",
   "auto (default): refresh stale numbers from the platforms first (time-bounded). none: cached numbers only, fastest. force: re-read everything not read in the last two minutes — only when the user explicitly asks for the very latest numbers.": "auto (varsayılan): önce eski verileri platformlardan yeniler (süre sınırlı). none: yalnızca önbellekteki veriler, en hızlısı. force: son iki dakikada okunmayan her şeyi yeniden okur — yalnızca kullanıcı en güncel verileri açıkça istediğinde kullanın.",
-  "desc = best first; asc = weakest first.": "desc = en iyiden başla; asc = en zayıftan başla."
+  "desc = best first; asc = weakest first.": "desc = en iyiden başla; asc = en zayıftan başla.",
+  "A connection is already in progress or needs to be disconnected.": "Bir bağlantı zaten devam ediyor veya bağlantının kesilmesi gerekiyor.",
+  "Choose a gallery.": "Bir galeri seçin.",
+  "Connection unavailable.": "Bağlantı kullanılamıyor.",
+  "Connection unavailable. Check your API access and try again.": "Bağlantı kullanılamıyor. API erişiminizi kontrol edip tekrar deneyin.",
+  "Could not read the selected library media.": "Seçilen kitaplık ortamı okunamadı.",
+  "Invalid partner key.": "Geçersiz iş ortağı anahtarı.",
+  "Library request failed.": "Kitaplık isteği başarısız oldu.",
+  "Open connection settings to connect the accounts.": "Hesapları bağlamak için bağlantı ayarlarını açın.",
+  "Open your existing connection first.": "Önce mevcut bağlantınızı açın.",
+  "Return to the browser where you started this connection.": "Bu bağlantıyı başlattığınız tarayıcıya dönün.",
+  "The Simple Photo key was revoked. Reconnect in settings.": "Basit Fotoğraf anahtarı iptal edildi. Ayarlardan yeniden bağlanın.",
+  "The other account already has a connection. Open its connection settings.": "Diğer hesabın zaten bir bağlantısı var. Bağlantı ayarlarını açın.",
+  "The other app could not complete this request. Try again.": "Diğer uygulama bu isteği tamamlayamadı. Tekrar deneyin.",
+  "This connection request expired or is invalid. Start again.": "Bu bağlantı isteğinin süresi doldu veya geçersiz. Tekrar başla."
 }

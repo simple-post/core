@@ -887,5 +887,19 @@
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.. Remove extra attachments before publishing.": "X поддържа до {{limit}} снимки и видеа общо в една публикация. Премахнете излишните прикачени файлове, преди да публикувате.. Премахнете излишните прикачени файлове, преди да публикувате.",
   "Your workspace permissions do not allow this action": "Разрешенията ви в работното пространство не позволяват това действие",
   "auto (default): refresh stale numbers from the platforms first (time-bounded). none: cached numbers only, fastest. force: re-read everything not read in the last two minutes — only when the user explicitly asks for the very latest numbers.": "auto (по подразбиране): първо опреснява остарелите данни от платформите (с ограничено време). none: само кеширани данни, най-бързо. force: чете наново всичко, непрочетено през последните две минути — само когато потребителят изрично поиска най-новите данни.",
-  "desc = best first; asc = weakest first.": "desc = първо най-добрите; asc = първо най-слабите."
+  "desc = best first; asc = weakest first.": "desc = първо най-добрите; asc = първо най-слабите.",
+  "A connection is already in progress or needs to be disconnected.": "Връзката вече е в ход или трябва да бъде прекъсната.",
+  "Choose a gallery.": "Изберете галерия.",
+  "Connection unavailable.": "Няма връзка.",
+  "Connection unavailable. Check your API access and try again.": "Няма връзка. Проверете достъпа си до API и опитайте отново.",
+  "Could not read the selected library media.": "Не може да се прочете избраният библиотечен носител.",
+  "Invalid partner key.": "Невалиден партньорски ключ.",
+  "Library request failed.": "Неуспешна заявка за библиотека.",
+  "Open connection settings to connect the accounts.": "Отворете настройките за връзка, за да свържете акаунтите.",
+  "Open your existing connection first.": "Първо отворете съществуващата си връзка.",
+  "Return to the browser where you started this connection.": "Върнете се в браузъра, където сте започнали тази връзка.",
+  "The Simple Photo key was revoked. Reconnect in settings.": "Ключът Simple Photo беше отменен. Свържете се отново в настройките.",
+  "The other account already has a connection. Open its connection settings.": "Другият акаунт вече има връзка. Отворете настройките за връзка.",
+  "The other app could not complete this request. Try again.": "Другото приложение не можа да изпълни тази заявка. Опитайте отново.",
+  "This connection request expired or is invalid. Start again.": "Тази заявка за връзка е изтекла или е невалидна. Започнете отново."
 }

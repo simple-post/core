@@ -1196,13 +1196,17 @@ export async function sendSocialReply(
   if (reply && (reply.activityItemId !== item.id || reply.body !== body))
     throw new ConflictError("This reply key belongs to a different reply.");
   if (reply && reply.status !== "failed") return replyReceipt(reply);
-  if (
-    await prisma.socialActivityReply.findFirst({
-      where: { activityItemId: item.id, status: "sent" },
-      select: { id: true },
-    })
-  )
+  const sent = await prisma.socialActivityReply.findFirst({
+    where: { activityItemId: item.id, status: "sent" },
+  });
+  if (sent) {
+    // A concurrent retry can finish delivery between the key lookup and this read.
+    if (sent.userId === userId && sent.idempotencyKey === input.idempotencyKey) {
+      if (sent.body !== body) throw new ConflictError("This reply key belongs to a different reply.");
+      return replyReceipt(sent);
+    }
     throw new ConflictError("This inbox item already has a reply.");
+  }
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);
   await requireSocialInbox(userId);

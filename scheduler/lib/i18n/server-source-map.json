@@ -1612,5 +1612,19 @@
   "YouTube title is {{actual}} characters; the limit is {{limit}}. Shorten the final title.": [
     "../sdk/src/publishers/youtube/validation.ts:127"
   ],
-  "Zero-based photo cover index; defaults to 0.": ["../sdk/src/types/post.ts:162"]
+  "Zero-based photo cover index; defaults to 0.": ["../sdk/src/types/post.ts:162"],
+  "A connection is already in progress or needs to be disconnected.": ["lib/partner/connection.ts:5"],
+  "Choose a gallery.": ["lib/partner/library.ts:44"],
+  "Connection unavailable.": ["lib/partner/connection.ts:10", "lib/partner/protocol.ts:46"],
+  "Connection unavailable. Check your API access and try again.": ["app/api/partner-link/manage/route.ts:49"],
+  "Could not read the selected library media.": ["lib/partner/library.ts:16"],
+  "Invalid partner key.": ["lib/partner/connection.ts:132"],
+  "Library request failed.": ["app/api/partner-link/library/route.ts:39"],
+  "Open connection settings to connect the accounts.": ["lib/partner/connection.ts:24"],
+  "Open your existing connection first.": ["app/api/partner-link/manage/route.ts:29"],
+  "Return to the browser where you started this connection.": ["lib/partner/connection.ts:115"],
+  "The Simple Photo key was revoked. Reconnect in settings.": ["lib/partner/library.ts:16"],
+  "The other account already has a connection. Open its connection settings.": ["lib/partner/protocol.ts:130"],
+  "The other app could not complete this request. Try again.": ["lib/partner/protocol.ts:130"],
+  "This connection request expired or is invalid. Start again.": ["lib/partner/protocol.ts:92"]
 }

@@ -887,5 +887,19 @@
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.": "X प्रति पोस्ट अधिकतम {{limit}} फ़ोटो और वीडियो (कुल मिलाकर) सपोर्ट करता है। प्रकाशित करने से पहले अतिरिक्त अटैचमेंट हटाएँ।",
   "X supports up to {{limit}} photos and videos combined per post. Remove extra attachments before publishing.. Remove extra attachments before publishing.": "X प्रति पोस्ट अधिकतम {{limit}} फ़ोटो और वीडियो (कुल मिलाकर) सपोर्ट करता है। प्रकाशित करने से पहले अतिरिक्त अटैचमेंट हटाएँ।. प्रकाशित करने से पहले अतिरिक्त अटैचमेंट हटाएँ।",
   "auto (default): refresh stale numbers from the platforms first (time-bounded). none: cached numbers only, fastest. force: re-read everything not read in the last two minutes — only when the user explicitly asks for the very latest numbers.": "auto (डिफ़ॉल्ट): पहले प्लैटफ़ॉर्म से पुराने आँकड़े रिफ़्रेश करता है (समय-सीमित)। none: केवल कैश किए गए आँकड़े, सबसे तेज़। force: पिछले दो मिनट में न पढ़ी गई हर चीज़ फिर से पढ़ता है — केवल तब जब उपयोगकर्ता स्पष्ट रूप से बिल्कुल नवीनतम आँकड़े माँगे।",
-  "desc = best first; asc = weakest first.": "desc = सबसे अच्छी पहले; asc = सबसे कमज़ोर पहले।"
+  "desc = best first; asc = weakest first.": "desc = सबसे अच्छी पहले; asc = सबसे कमज़ोर पहले।",
+  "A connection is already in progress or needs to be disconnected.": "एक कनेक्शन पहले से ही प्रगति पर है या उसे काटने की आवश्यकता है।",
+  "Choose a gallery.": "एक गैलरी चुनें.",
+  "Connection unavailable.": "कनेक्शन अनुपलब्ध.",
+  "Connection unavailable. Check your API access and try again.": "कनेक्शन अनुपलब्ध. अपनी एपीआई पहुंच जांचें और पुनः प्रयास करें।",
+  "Could not read the selected library media.": "चयनित लाइब्रेरी मीडिया नहीं पढ़ सका.",
+  "Invalid partner key.": "अमान्य भागीदार कुंजी.",
+  "Library request failed.": "लाइब्रेरी अनुरोध विफल रहा.",
+  "Open connection settings to connect the accounts.": "खातों को कनेक्ट करने के लिए कनेक्शन सेटिंग्स खोलें।",
+  "Open your existing connection first.": "पहले अपना मौजूदा कनेक्शन खोलें.",
+  "Return to the browser where you started this connection.": "उस ब्राउज़र पर वापस लौटें जहां आपने यह कनेक्शन शुरू किया था।",
+  "The Simple Photo key was revoked. Reconnect in settings.": "सिंपल फोटो कुंजी निरस्त कर दी गई। सेटिंग्स में पुनः कनेक्ट करें.",
+  "The other account already has a connection. Open its connection settings.": "दूसरे खाते में पहले से ही एक कनेक्शन है. इसकी कनेक्शन सेटिंग खोलें.",
+  "The other app could not complete this request. Try again.": "दूसरा ऐप इस अनुरोध को पूरा नहीं कर सका. पुनः प्रयास करें।",
+  "This connection request expired or is invalid. Start again.": "यह कनेक्शन अनुरोध समाप्त हो गया है या अमान्य है. फिर से शुरू करें।"
 }

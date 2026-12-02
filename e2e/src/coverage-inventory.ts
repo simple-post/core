@@ -5,6 +5,18 @@ import { platforms } from "./types.js";
 // Gaps stay visible in plans/reports. A newly added SDK option must receive either a scenario
 // or an explicit classification; schema growth must not silently shrink acceptance coverage.
 const gaps: Record<string, string> = {
+  "x.taggedUserIds":
+    "SDK tests verify the X create-post payload. Live verification needs a taggable test user and readback of the tagged media.",
+  "instagram.instagramTags":
+    "SDK tests verify per-attachment tags. Live verification needs a public test account and a media tag readback.",
+  "instagram.collaborators":
+    "SDK tests verify the invitation is sent once. Live verification needs a collaborator test account that can accept the invitation.",
+  "facebook.facebookMentions":
+    "SDK tests verify the feed message contains the target Page ID. Live verification needs a second Page and message_tags readback.",
+  "facebook.facebookTags":
+    "SDK tests verify photo IDs and coordinates in the upload. Live verification needs an eligible test user ID and photo tag readback.",
+  "linkedin.linkedinMentions":
+    "SDK tests verify member attributes and Page commentary. Live verification needs an eligible member or organization URN and a rendered mention check.",
   "instagram.placement":
     "Mocked publishing tests cover Reel and Story placement and retrying only the failed Story. Live verification needs an eligible Instagram Business account and a Story verifier.",
   "facebook.placement":

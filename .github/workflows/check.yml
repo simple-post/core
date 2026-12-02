@@ -200,10 +200,10 @@ jobs:
         HOMEPAGE_EXPERIMENT_SECRET: local-review-experiment-secret-at-least-32
         ENABLE_OPENAI_TEST_LOGIN: 'true'
       run: |
-        node --import ../e2e/node_modules/tsx/dist/loader.mjs integration/email-otp.ts
-        node --import ../e2e/node_modules/tsx/dist/loader.mjs integration/auth-attribution.ts
-        node --import ../e2e/node_modules/tsx/dist/loader.mjs integration/ads-auth.ts
-        node --import ../e2e/node_modules/tsx/dist/loader.mjs integration/experiments.ts
+        node --import tsx integration/email-otp.ts
+        node --import tsx integration/auth-attribution.ts
+        node --import tsx integration/ads-auth.ts
+        node --import tsx integration/experiments.ts
     services:
       postgres:
         image: postgres:17

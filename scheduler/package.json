@@ -154,6 +154,7 @@
     "prisma": "^6.16.3",
     "tailwindcss": "^4.1.9",
     "ts-jest": "^29.4.0",
+    "tsx": "^4.21.0",
     "tw-animate-css": "1.3.8",
     "typescript": "^5",
     "typescript-eslint": "^8.33.1"

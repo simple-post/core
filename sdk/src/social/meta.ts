@@ -203,16 +203,15 @@ export class MetaProvider implements SocialActivityProvider {
       if (!managedInstagramId) return { ok: true, data: page([]) };
       if (!this.validId(managedInstagramId)) return invalidResponse(this.platform);
     }
-    const path = managedInstagramId
-      ? managedInstagramId + "/tags"
-      : this.kind === "threads"
-        ? "me/mentions"
-        : account.platformAccountId + "/tagged";
-    const fields = managedInstagramId
-      ? "id,caption,username,timestamp,permalink"
-      : this.kind === "threads"
-        ? "id,text,username,timestamp,permalink"
-        : "id,message,from,created_time,permalink_url";
+    let path = account.platformAccountId + "/tagged";
+    let fields = "id,message,from,created_time,permalink_url";
+    if (managedInstagramId) {
+      path = managedInstagramId + "/tags";
+      fields = "id,caption,username,timestamp,permalink";
+    } else if (this.kind === "threads") {
+      path = "me/mentions";
+      fields = "id,text,username,timestamp,permalink";
+    }
     const { result } = await requestJson(
       this.platform,
       this.url(path, { fields, limit: String(pageLimit(options.limit)), ...(cursor ? { after: cursor } : {}) }),

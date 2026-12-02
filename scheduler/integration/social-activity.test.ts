@@ -759,16 +759,14 @@ it("limits LinkedIn mention reads and actions to the connecting owner's web inbo
 
 it("promotes a mention to an owned reply when the same native item is subsequently found in a conversation", async () => {
   await prisma.socialActivityItem.update({ where: { id: itemId }, data: { kind: "mention", postId: null } });
-  jest
-    .mocked(listSocialPostComments)
-    .mockResolvedValue({
-      ok: true,
-      data: {
-        data: [
-          { nativeId: "501", nativePostId: "500", body: "Hello", kind: "reply", author: { id: "99" }, canReply: true },
-        ],
-      },
-    });
+  jest.mocked(listSocialPostComments).mockResolvedValue({
+    ok: true,
+    data: {
+      data: [
+        { nativeId: "501", nativePostId: "500", body: "Hello", kind: "reply", author: { id: "99" }, canReply: true },
+      ],
+    },
+  });
   jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
   await refreshSocialInbox(userId, { platform: "x", reset: true });
   expect(await prisma.socialActivityItem.findUnique({ where: { id: itemId } })).toMatchObject({

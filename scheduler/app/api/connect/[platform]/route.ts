@@ -47,6 +47,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
     const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
+    if (inboxAccountId) await requireSocialInbox(session.user.id);
     const targetId = inboxAccountId ?? (platform === "linkedin" ? requestedReconnectId : null);
     const target = targetId
       ? await prisma.connectedAccount.findFirst({
@@ -55,11 +56,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         })
       : null;
     const inboxScopes = enabledInboxScopes(platform, target?.platformAccountId);
-    if (inboxAccountId) {
-      await requireSocialInbox(session.user.id);
-      if (!target || inboxScopes.length === 0)
-        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
-    }
+    if (inboxAccountId && (!target || inboxScopes.length === 0))
+      throw new BadRequestError("Inbox permissions are unavailable for this connection.");
 
     const analyticsScope = withAnalyticsScopes(platform, config.scope);
     const [analytics, inbox] = await Promise.all([

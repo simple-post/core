@@ -179,7 +179,7 @@ describe("YouTube inbox consent alongside analytics", () => {
     expect(requireSocialInbox).toHaveBeenCalledWith("user-1");
     expect(prisma.connectedAccount.findFirst).toHaveBeenCalledWith({
       where: { id: "account-1", userId: "user-1", platform: "youtube", workspaceId: null },
-      select: { id: true },
+      select: { platformAccountId: true },
     });
   });
 

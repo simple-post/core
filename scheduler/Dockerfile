@@ -44,7 +44,9 @@ RUN yarn install --immutable
 FROM deps AS builder
 ENV NODE_ENV=production
 RUN yarn workspace @simple-post/sdk build
-RUN NODE_OPTIONS=--max-old-space-size=4096 yarn workspace @simple-post/scheduler build --webpack
+# Next imports the OAuth page during compilation. Generate a build-only secret.
+RUN BETTER_AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")" \
+    NODE_OPTIONS=--max-old-space-size=4096 yarn workspace @simple-post/scheduler build --webpack
 
 FROM ${DISTROLESS_IMAGE} AS runtime-distroless
 ENV PATH="/nodejs/bin:${PATH}"

@@ -106,7 +106,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ acc
   )
     return new NextResponse(null, { status: 204 });
   const { userId, workspaceId } = state.account;
-  if ((await getNativeScanPolicy(userId)).automaticHours !== null) {
+  const { automaticHours } = await getNativeScanPolicy(userId);
+  if (automaticHours !== null) {
     await prisma.$transaction(async (tx) => {
       await lockUserForQuota(tx, userId);
       const active = await tx.nativePostImport.findFirst({

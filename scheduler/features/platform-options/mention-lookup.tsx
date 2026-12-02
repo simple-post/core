@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 type Destination = { accountId: string; workspaceId?: string };
@@ -11,7 +12,7 @@ type MentionCandidate = { id: string; name: string; username?: string };
 type Mode = "exact" | "search";
 
 function useMentionLookup({ accountId, workspaceId }: Destination) {
-  const { copy } = useUiCopy();
+  const { t } = useUiTranslation();
   const [results, setResults] = useState<MentionCandidate[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -44,14 +45,14 @@ function useMentionLookup({ accountId, workspaceId }: Destination) {
       const data = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) {
-        setError(typeof data.error === "string" ? data.error : copy("Account lookup failed. Try again."));
+        setError(typeof data.error === "string" ? data.error : t("mentionLookupFailed"));
         return;
       }
       const matches: MentionCandidate[] = data.candidates;
       setResults(matches);
       return matches;
     } catch {
-      if (!controller.signal.aborted) setError(copy("Account lookup failed. Try again."));
+      if (!controller.signal.aborted) setError(t("mentionLookupFailed"));
     } finally {
       if (!controller.signal.aborted) {
         request.current = null;
@@ -64,6 +65,7 @@ function useMentionLookup({ accountId, workspaceId }: Destination) {
 
 export function VerifyInstagramUsername({ username, ...destination }: Destination & { username: string }) {
   const { copy } = useUiCopy();
+  const { t } = useUiTranslation();
   const { lookup, results, error, loading } = useMentionLookup(destination);
   return (
     <div>
@@ -81,9 +83,7 @@ export function VerifyInstagramUsername({ username, ...destination }: Destinatio
           {results[0].name} @{results[0].username ?? username}
         </p>
       )}
-      {results?.length === 0 && (
-        <p role="status">{copy("No professional profile found. You can still use this username.")}</p>
-      )}
+      {results?.length === 0 && <p role="status">{t("mentionProfessionalProfileMissing")}</p>}
     </div>
   );
 }

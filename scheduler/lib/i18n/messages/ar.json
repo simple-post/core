@@ -522,6 +522,8 @@
   "platformPostX": "انشر تغريدات وسلاسل تغريدات",
   "platformPostYouTube": "حمّل الفيديوهات وفيديوهات Shorts",
   "platformPostInstagram": "انشر صورًا ومقاطع ريلز",
+  "mentionLookupFailed": "تعذّر البحث عن الحساب. حاول مجددًا.",
+  "mentionProfessionalProfileMissing": "لم يُعثر على ملف شخصي احترافي. لا يزال بإمكانك استخدام اسم المستخدم هذا.",
   "platformPostFacebook": "انشر منشورات وتحديثات",
   "platformPostTikTok": "شارك مقاطع الفيديو",
   "platformPostBluesky": "شارك منشورات على Bluesky",

@@ -522,6 +522,8 @@
   "platformPostX": "Publique tuítes e threads",
   "platformPostYouTube": "Envie vídeos e Shorts",
   "platformPostInstagram": "Publique fotos e reels",
+  "mentionLookupFailed": "Não foi possível buscar a conta. Tente novamente.",
+  "mentionProfessionalProfileMissing": "Nenhum perfil profissional encontrado. Você ainda pode usar esse nome de usuário.",
   "platformPostFacebook": "Publique posts e atualizações",
   "platformPostTikTok": "Compartilhe vídeos",
   "platformPostBluesky": "Compartilhe publicações no Bluesky",

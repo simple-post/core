@@ -522,6 +522,8 @@
   "platformPostX": "ट्वीट और थ्रेड पोस्ट करें",
   "platformPostYouTube": "वीडियो और Shorts अपलोड करें",
   "platformPostInstagram": "फ़ोटो और रील पोस्ट करें",
+  "mentionLookupFailed": "खाता नहीं खोजा जा सका। फिर से कोशिश करें।",
+  "mentionProfessionalProfileMissing": "कोई प्रोफ़ेशनल प्रोफ़ाइल नहीं मिली। आप फिर भी इस यूज़रनेम का इस्तेमाल कर सकते हैं।",
   "platformPostFacebook": "पोस्ट और अपडेट प्रकाशित करें",
   "platformPostTikTok": "वीडियो शेयर करें",
   "platformPostBluesky": "Bluesky पर पोस्ट शेयर करें",

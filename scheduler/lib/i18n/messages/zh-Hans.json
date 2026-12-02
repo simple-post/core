@@ -522,6 +522,8 @@
   "platformPostX": "发布推文和串文",
   "platformPostYouTube": "上传视频和 Shorts",
   "platformPostInstagram": "发布照片和 Reels",
+  "mentionLookupFailed": "账号查询失败，请重试。",
+  "mentionProfessionalProfileMissing": "未找到专业账号，你仍可以使用此用户名。",
   "platformPostFacebook": "发布帖子和动态",
   "platformPostTikTok": "分享视频",
   "platformPostBluesky": "在 Bluesky 上分享帖子",

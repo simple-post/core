@@ -897,5 +897,13 @@
   "The Simple Photo key was revoked. Reconnect in settings.": "简单照片密钥已被撤销。在设置中重新连接。",
   "The other account already has a connection. Open its connection settings.": "另一个帐户已经有连接。打开其连接设置。",
   "The other app could not complete this request. Try again.": "其他应用程序无法完成此请求。再试一次。",
-  "This connection request expired or is invalid. Start again.": "此连接请求已过期或无效。重新开始。"
+  "This connection request expired or is invalid. Start again.": "此连接请求已过期或无效。重新开始。",
+  "Facebook feed mentions: use each target Page name once in the post text.": "Facebook 动态提及：在帖子正文中写入每个目标公共主页的名称一次。",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "使用已关联的发布账号查找要标记或提及的对象。exact 模式通过 X 或 Instagram 用户名或 LinkedIn 主页关注者的个人资料网址查找。search 模式按名称搜索 Facebook 公共主页、LinkedIn 主页关注者或 X 用户。X 的标准费率为每个返回的用户 0.01 美元。仅在用户明确要求时才在 X 上按名称搜索，每次最多返回五条结果。如果有多个可能的对象，请询问用户具体指谁。将选中的 X 用户 ID、Facebook 主页 ID 和名称、LinkedIn URN 和准确的显示名称或 Instagram 用户名保存到草稿中。如果缺少 LinkedIn 显示名称，请询问用户。即使没有查到结果，也可以用公开的 Instagram 用户名进行标记。无法搜索 Facebook 个人资料。",
+  "Find people and Pages to tag": "查找要标记的用户和公共主页",
+  "Instagram collaborator invitation usernames.": "要邀请合作的 Instagram 用户名。",
+  "Provide exactly one LinkedIn memberId or organizationId": "只提供 LinkedIn 的 memberId 或 organizationId 其中之一",
+  "Saved attachment identity for composer tags.": "用于编辑器标记的已保存附件 ID。",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "每次在 LinkedIn 上提及时，请在帖子正文中写入准确的显示名称一次。",
+  "X media tags: numeric X user IDs.": "在 X 媒体上标记用户所需的数字用户 ID。"
 }

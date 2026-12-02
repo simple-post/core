@@ -4,11 +4,13 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { ConnectedAccount, MediaFile } from "@/types";
 
+import { MentionLookup, VerifyInstagramUsername } from "./mention-lookup";
+
 type Row = Record<string, string | number | undefined>;
-type Candidate = { name: string; urn: string };
 type Props = {
   account: ConnectedAccount;
   accounts: ConnectedAccount[];
@@ -18,79 +20,10 @@ type Props = {
   media: MediaFile[];
 };
 
-function FollowerSearch({
-  accountId,
-  workspaceId,
-  onSelect,
-  selected,
-}: {
-  accountId: string;
-  workspaceId?: string;
-  onSelect: (candidate: Candidate) => void;
-  selected: Set<string>;
-}) {
-  const { copy } = useUiCopy();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Candidate[] | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  async function search() {
-    setResults(null);
-    setError("");
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ q: query.trim() });
-      if (workspaceId) params.set("workspace", workspaceId);
-      const response = await fetch(`/api/v1/accounts/${encodeURIComponent(accountId)}/mention-candidates?${params}`);
-      if (!response.ok) throw new Error("LinkedIn follower search failed");
-      const data = (await response.json()) as { candidates: Candidate[] };
-      setResults(data.candidates);
-    } catch {
-      setError(copy("Follower search failed. Check Page access or enter the LinkedIn URN."));
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <div className="space-y-2">
-      <label className="block text-sm">
-        {copy("Find a follower of this LinkedIn Page")}
-        <Input
-          value={query}
-          disabled={loading}
-          maxLength={100}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setResults(null);
-            setError("");
-          }}
-        />
-      </label>
-      <Button type="button" variant="outline" disabled={loading || query.trim().length < 2} onClick={search}>
-        {copy("Search followers")}
-      </Button>
-      {error && <p role="alert">{error}</p>}
-      {results?.length === 0 && <p role="status">{copy("No matching followers.")}</p>}
-      {results?.map((candidate) => (
-        <Button
-          type="button"
-          key={candidate.urn}
-          disabled={selected.has(candidate.urn)}
-          variant="ghost"
-          onClick={() => {
-            onSelect(candidate);
-            setResults(null);
-            setQuery("");
-          }}>
-          {candidate.name}
-        </Button>
-      ))}
-    </div>
-  );
-}
-
 export function PeopleTags({ account, accounts, workspaceId, options, update, media }: Props) {
   const { copy } = useUiCopy();
+  const [xNames, setXNames] = useState<Record<string, string>>({});
+  const [manualXId, setManualXId] = useState("");
   const linkedin = account.platform === "linkedin";
   const instagram = account.platform === "instagram";
   const facebook = account.platform === "facebook";
@@ -126,7 +59,13 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
       </Button>
     );
   }
-  function list(key: string, label: string, add: string, max: number) {
+  const destination = { accountId: account.id, workspaceId };
+  const remoteAvailable =
+    !isPreviewOnlyConnectedAccount(account) &&
+    account.credentialStatus?.action !== "reconnect" &&
+    !account.credentialRefreshBlockedAt;
+  function collaborators() {
+    const key = "collaborators";
     const value = options[key];
     const strings = Array.isArray(value) ? (value as string[]) : [];
     return (
@@ -134,28 +73,29 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
         {strings.map((name, i) => (
           <div key={i} className="flex items-end gap-2">
             <label className="flex-1 text-sm">
-              {label}
+              {copy("Instagram collaborator username")}
               <Input
                 value={name}
                 onChange={(e) =>
                   save(
                     key,
-                    strings.map((s, j) =>
-                      j === i ? (instagram ? e.target.value.replace(/^@/, "") : e.target.value) : s,
-                    ),
+                    strings.map((s, j) => (j === i ? e.target.value.replace(/^@/, "") : s)),
                   )
                 }
               />
             </label>
+            {remoteAvailable && account.canLookupInstagramHandles && (
+              <VerifyInstagramUsername key={name} {...destination} username={name} />
+            )}
             {remove(key, i, strings)}
           </div>
         ))}
         <Button
           type="button"
           variant="outline"
-          disabled={strings.length >= max || (instagram && story) || (x && media.length === 0)}
+          disabled={strings.length >= 3 || story}
           onClick={() => save(key, [...strings, ""])}>
-          {add}
+          {copy("Invite a collaborator")}
         </Button>
       </div>
     );
@@ -171,9 +111,14 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
     .map((file, index) => ({ file, index }))
     .filter(({ file }) => instagram || file.type === "image");
   const isFeed = !story && !media.some((file) => file.type === "video");
+  const xTags = Array.isArray(options.taggedUserIds) ? (options.taggedUserIds as string[]) : [];
+  const MediaTagFields = facebook ? "details" : "div";
   const choice = accounts.filter(
     (other) =>
-      other.platform === account.platform && !other.previewOnly && other.platformAccountId && other.displayName,
+      other.platform === account.platform &&
+      !isPreviewOnlyConnectedAccount(other) &&
+      other.platformAccountId &&
+      other.displayName,
   );
   return (
     <div className="space-y-3">
@@ -230,29 +175,77 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
               </select>
             </label>
           )}
-          {linkedin && account.canSearchMentionFollowers && mentions.length < 30 && (
-            <FollowerSearch
-              accountId={account.id}
-              workspaceId={workspaceId}
-              selected={selectedIds}
-              onSelect={(candidate) => save(mentionKey, [...mentions, candidate])}
-            />
-          )}
+          {remoteAvailable &&
+            mentions.length < 30 &&
+            ((linkedin && account.canSearchMentionFollowers) ||
+              (facebook && isFeed && account.canSearchFacebookPages)) && (
+              <MentionLookup
+                {...destination}
+                platform={linkedin ? "linkedin" : "facebook"}
+                selected={selectedIds}
+                onSelect={(candidate) =>
+                  save(mentionKey, [...mentions, { name: candidate.name, [idKey]: candidate.id }])
+                }
+              />
+            )}
           {mentions.length > 0 && (
             <p className="text-xs text-muted-foreground">{copy("Use each selected name once in the post text.")}</p>
           )}
         </div>
       )}
-      {instagram &&
-        (!story || Array.isArray(options.collaborators)) &&
-        list("collaborators", copy("Instagram collaborator username"), copy("Invite a collaborator"), 3)}
-      {x &&
-        (media.length > 0 || Array.isArray(options.taggedUserIds)) &&
-        list("taggedUserIds", copy("Numeric X user ID"), copy("Tag an X account on media"), 10)}
+      {instagram && (!story || Array.isArray(options.collaborators)) && collaborators()}
+      {x && (media.length > 0 || xTags.length > 0) && (
+        <div className="space-y-2">
+          {xTags.map((id, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span>{xNames[id] ?? id}</span>
+              {remove("taggedUserIds", i, xTags)}
+            </div>
+          ))}
+          {media.length > 0 && xTags.length < 10 && (
+            <>
+              {remoteAvailable && (
+                <MentionLookup
+                  {...destination}
+                  platform="x"
+                  selected={new Set(xTags)}
+                  onSelect={(candidate) => {
+                    setXNames((current) => ({
+                      ...current,
+                      [candidate.id]: candidate.username ? `@${candidate.username}` : candidate.name,
+                    }));
+                    save("taggedUserIds", [...xTags, candidate.id]);
+                  }}
+                />
+              )}
+              <details>
+                <summary className="cursor-pointer text-sm">{copy("Enter an X user ID manually")}</summary>
+                <label className="block text-sm">
+                  {copy("Numeric X user ID")}
+                  <Input inputMode="numeric" value={manualXId} onChange={(event) => setManualXId(event.target.value)} />
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!/^\d{1,20}$/.test(manualXId.trim()) || xTags.includes(manualXId.trim())}
+                  onClick={() => {
+                    save("taggedUserIds", [...xTags, manualXId.trim()]);
+                    setManualXId("");
+                  }}>
+                  {copy("Add")}
+                </Button>
+              </details>
+            </>
+          )}
+        </div>
+      )}
       {(instagram || facebook) &&
         (eligible.length > 0 || tags.length > 0) &&
         (!facebook || !story || tags.length > 0) && (
-          <div className="space-y-2">
+          <MediaTagFields className="space-y-2">
+            {facebook && (
+              <summary className="cursor-pointer text-sm">{copy("Tag a Facebook photo by user ID")}</summary>
+            )}
             {tags.map((tag, index) => {
               const attachment = media[Number(tag.mediaIndex)];
               const stale = !attachment || (tag.mediaId && tag.mediaId !== attachment.id);
@@ -270,6 +263,13 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
                       }
                     />
                   </label>
+                  {instagram && remoteAvailable && account.canLookupInstagramHandles && (
+                    <VerifyInstagramUsername
+                      key={String(tag.username ?? "")}
+                      {...destination}
+                      username={String(tag.username ?? "")}
+                    />
+                  )}
                   <label className="text-sm">
                     {copy("Attachment")}
                     <select
@@ -328,7 +328,7 @@ export function PeopleTags({ account, accounts, workspaceId, options, update, me
               }>
               {copy("Tag someone on media")}
             </Button>
-          </div>
+          </MediaTagFields>
         )}
     </div>
   );

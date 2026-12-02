@@ -917,5 +917,13 @@
   "The Simple Photo key was revoked. Reconnect in settings.": "تم إبطال مفتاح الصورة البسيطة. أعد الاتصال في الإعدادات.",
   "The other account already has a connection. Open its connection settings.": "الحساب الآخر لديه اتصال بالفعل. افتح إعدادات الاتصال الخاصة به.",
   "The other app could not complete this request. Try again.": "لم يتمكن التطبيق الآخر من إكمال هذا الطلب. حاول ثانية.",
-  "This connection request expired or is invalid. Start again.": "انتهت صلاحية طلب الاتصال هذا أو أنه غير صالح. ابدأ مرة أخرى."
+  "This connection request expired or is invalid. Start again.": "انتهت صلاحية طلب الاتصال هذا أو أنه غير صالح. ابدأ مرة أخرى.",
+  "Facebook feed mentions: use each target Page name once in the post text.": "عند الإشارة إلى صفحات في منشور فيسبوك، اذكر اسم كل صفحة مرة واحدة في النص.",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "ابحث عن شخص أو صفحة للإشارة إليهما من حساب نشر متصل. يقبل وضع exact اسم مستخدم على X أو Instagram أو رابط الملف الشخصي لمتابع صفحة LinkedIn. يبحث وضع search بالاسم عن صفحات Facebook أو متابعي صفحة LinkedIn أو مستخدمي X. تتقاضى X بالسعر القياسي 0.01 دولار أمريكي عن كل مستخدم يظهر في النتائج. لا تستخدم البحث بالاسم على X إلا بطلب صريح، بحد أقصى خمس نتائج. إذا تعددت الاحتمالات، فاسأل المستخدم عن الشخص المقصود. احفظ في المسودة معرّف X المختار، أو معرّف صفحة Facebook واسمها، أو URN الخاص بـ LinkedIn واسم العرض الدقيق، أو اسم مستخدم Instagram. إذا غاب اسم العرض على LinkedIn فاطلبه. يمكن الإشارة إلى حساب Instagram عام باسم المستخدم حتى لو لم يظهر في النتائج. لا يتوفر البحث عن الملفات الشخصية للأفراد على Facebook.",
+  "Find people and Pages to tag": "البحث عن أشخاص وصفحات للإشارة إليهم",
+  "Instagram collaborator invitation usernames.": "أسماء مستخدمي Instagram الذين ستُرسل إليهم دعوات التعاون.",
+  "Provide exactly one LinkedIn memberId or organizationId": "أدخل memberId أو organizationId لحساب LinkedIn، واحدًا فقط",
+  "Saved attachment identity for composer tags.": "معرّف المرفق المحفوظ لاستخدامه في علامات المحرر.",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "أدرج اسم العرض الدقيق مرة واحدة في نص المنشور لكل إشارة على LinkedIn.",
+  "X media tags: numeric X user IDs.": "معرّفات مستخدمي X الرقمية للإشارة إليهم في الوسائط."
 }

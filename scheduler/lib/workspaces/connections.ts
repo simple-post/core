@@ -9,7 +9,7 @@ import type { Snapshot } from "./contracts";
 
 /** Resolve ownership from membership on the server, never from client-supplied account IDs. */
 export async function workspaceConnections(userId: string, workspaceId: string | null, write = false) {
-  if (!workspaceId) return { userId, workspaceId: null, canManage: true };
+  if (!workspaceId) return { userId, workspaceId: null, canManage: true, canEdit: true };
   if (!(await hasFeature(userId, "TEAM_WORKSPACES"))) throw new NotFoundError(serverMessage("Workspace not found"));
   const member = await prisma.teamMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId } },
@@ -18,7 +18,12 @@ export async function workspaceConnections(userId: string, workspaceId: string |
   if (!member) throw new NotFoundError(serverMessage("Workspace not found"));
   const canManage = member.role === "Admin" && member.workspace.creatorId === userId;
   if (write && !canManage) throw new ForbiddenError(serverMessage("Only the workspace owner can manage connections"));
-  return { userId: member.workspace.creatorId, workspaceId, canManage };
+  return {
+    userId: member.workspace.creatorId,
+    workspaceId,
+    canManage,
+    canEdit: ["Admin", "Editor"].includes(member.role),
+  };
 }
 
 export async function requireWorkspaceDestinations(tx: Tx, workspaceId: string, ownerId: string, snapshot: Snapshot) {

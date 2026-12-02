@@ -897,5 +897,13 @@
   "The Simple Photo key was revoked. Reconnect in settings.": "シンプルフォトキーが取り消されました。設定で再接続します。",
   "The other account already has a connection. Open its connection settings.": "他のアカウントにはすでに接続があります。接続設定を開きます。",
   "The other app could not complete this request. Try again.": "他のアプリはこのリクエストを完了できませんでした。もう一度やり直してください。",
-  "This connection request expired or is invalid. Start again.": "この接続リクエストは期限切れか無効です。もう一度始めてください。"
+  "This connection request expired or is invalid. Start again.": "この接続リクエストは期限切れか無効です。もう一度始めてください。",
+  "Facebook feed mentions: use each target Page name once in the post text.": "Facebookフィードでメンションする各ページの名前を投稿本文に1回ずつ記載してください。",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "接続済みの投稿用アカウントでタグ付けやメンションの相手を探します。exactモードではXまたはInstagramのユーザー名、もしくはLinkedInページのフォロワーのプロフィールURLを指定します。searchモードではFacebookページ、LinkedInページのフォロワー、Xユーザーを名前で検索します。Xの標準料金は取得したユーザー1人につき0.01米ドルです。Xでの名前検索は明示的に依頼された場合のみ行い、結果は最大5件です。候補が紛らわしい場合は誰を指すか確認してください。選択したXのID、FacebookページのIDと名前、LinkedInのURNと正確な表示名、またはInstagramのユーザー名を下書きに保存します。LinkedInの表示名がなければユーザーに確認してください。Instagramの公開ユーザー名は検索結果に出なくてもタグ付けできます。Facebookの個人プロフィールは検索できません。",
+  "Find people and Pages to tag": "タグ付けする人やページを検索",
+  "Instagram collaborator invitation usernames.": "Instagramのコラボ招待先のユーザー名。",
+  "Provide exactly one LinkedIn memberId or organizationId": "LinkedInのmemberIdまたはorganizationIdのどちらか一方を指定してください",
+  "Saved attachment identity for composer tags.": "投稿エディターのタグに使う保存済み添付ファイルID。",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "LinkedInのメンションごとに正確な表示名を本文に1回記載してください。",
+  "X media tags: numeric X user IDs.": "Xのメディアタグに使用する数値のユーザーID。"
 }

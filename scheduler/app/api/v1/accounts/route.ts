@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { credentialStatusDisplay } from "@/lib/i18n/validation-display";
@@ -42,12 +43,7 @@ export async function GET(req: NextRequest) {
       return {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
-        ...(account.platform === "linkedin" && {
-          canSearchMentionFollowers:
-            process.env.LINKEDIN_MENTION_LOOKUP === "true" &&
-            account.platformAccountId.startsWith("urn:li:organization:") &&
-            Boolean(account.scope?.split(/[ ,]+/).includes("r_organization_followers")),
-        }),
+        ...getMentionLookupCapabilities(account),
         previewOnly,
         credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale),
       };

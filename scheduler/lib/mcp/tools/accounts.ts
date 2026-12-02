@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { normalizePlatformId } from "@/lib/config";
@@ -24,6 +25,9 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
+  canSearchMentionFollowers: z.boolean().optional(),
+  canSearchFacebookPages: z.boolean().optional(),
+  canLookupInstagramHandles: z.boolean().optional(),
   trialAllowance: z
     .object({
       limit: z.number(),
@@ -94,6 +98,7 @@ export async function listAccounts(
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
+      ...getMentionLookupCapabilities(account),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

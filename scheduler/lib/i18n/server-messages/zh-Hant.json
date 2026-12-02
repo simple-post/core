@@ -897,5 +897,13 @@
   "The Simple Photo key was revoked. Reconnect in settings.": "簡單照片密鑰已被撤銷。在設定中重新連線。",
   "The other account already has a connection. Open its connection settings.": "另一個帳戶已經有連線。開啟其連接設定。",
   "The other app could not complete this request. Try again.": "其他應用程式無法完成此請求。再試一次。",
-  "This connection request expired or is invalid. Start again.": "此連線請求已過期或無效。重新開始。"
+  "This connection request expired or is invalid. Start again.": "此連線請求已過期或無效。重新開始。",
+  "Facebook feed mentions: use each target Page name once in the post text.": "Facebook 動態提及：請在貼文內文中各寫一次目標粉絲專頁的名稱。",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "使用已連結的發佈帳號尋找要標註或提及的對象。exact 模式接受 X 或 Instagram 用戶名稱，或 LinkedIn 專頁追蹤者的個人檔案網址。search 模式可依名稱搜尋 Facebook 粉絲專頁、LinkedIn 專頁追蹤者或 X 用戶。X 的標準費率為每個傳回的用戶 0.01 美元。僅在使用者明確要求時，才在 X 依名稱搜尋，每次最多傳回五筆結果。如果有多個可能的對象，請詢問使用者指的是誰。將所選 X 用戶 ID、Facebook 粉絲專頁 ID 和名稱、LinkedIn URN 和確切顯示名稱，或 Instagram 用戶名稱儲存到草稿中。如果缺少 LinkedIn 顯示名稱，請詢問使用者。即使查無結果，仍可使用公開的 Instagram 用戶名稱標註帳號。無法搜尋 Facebook 個人檔案。",
+  "Find people and Pages to tag": "尋找要標註的人物和粉絲專頁",
+  "Instagram collaborator invitation usernames.": "要邀請協作的 Instagram 用戶名稱。",
+  "Provide exactly one LinkedIn memberId or organizationId": "只提供 LinkedIn 的 memberId 或 organizationId 其中一項",
+  "Saved attachment identity for composer tags.": "編輯器標註使用的已儲存附件識別碼。",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "每次在 LinkedIn 提及時，請在貼文內文中寫入確切顯示名稱一次。",
+  "X media tags: numeric X user IDs.": "標註 X 媒體時使用的數字用戶 ID。"
 }

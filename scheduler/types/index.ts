@@ -199,6 +199,8 @@ export interface PlatformOptions {
 
 export interface ConnectedAccount {
   canSearchMentionFollowers?: boolean;
+  canSearchFacebookPages?: boolean;
+  canLookupInstagramHandles?: boolean;
   id: string;
   userId: string;
   platform: string;

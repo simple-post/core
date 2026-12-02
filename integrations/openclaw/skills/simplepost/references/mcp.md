@@ -86,6 +86,17 @@ Use this workflow when the user requires Threads' native Paid Partnership label.
 5. For a Personal schedule, choose a stable key for the calendar entry before submitting. Submit once and read back the matching scheduled entry from Threads, or the live post for immediate publication. Report the confirmed outcome, profile, and scheduled time and timezone or live permalink. Distinguish a label observed in the composer from a label visible on the scheduled or live post. After a timeout or ambiguous result, check Threads before retrying. If the outcome remains uncertain, report it and stop.
 6. After confirming a scheduled entry, pass the explicitly selected team workspaceId or omit it for Personal. To record the entry, call `record_threads_schedule` with its exact caption, profile handle, scheduled time (including offset), and one stable idempotency key. Supply the verified post permalink if Threads exposes one. Otherwise omit it so the placeholder links to the profile. If recording fails, retry only the marker with the same key. Report both outcomes. Never record a placeholder for a draft, an immediate publication or an unconfirmed schedule.
 
+## Finding people and Pages to tag
+
+Call `lookup_mention_candidates` for the chosen publishing account. Use its ID from `list_accounts` for Personal or `get_workspace_connections` for a team, along with the same `workspaceId`. For an ambiguous search, show the matching names and handles and let the user choose. Reuse the chosen value when editing, scheduling, and publishing.
+
+| Platform | Lookup | Value in `accountOptions[accountId]` |
+| --- | --- | --- |
+| X media tag | Use `exact` with the handle. Only use `search` when the user explicitly asks for a name search. The standard X price is $0.01 per user returned, up to $0.05 for one name search. Caption mentions use the handle directly. | Add the returned `id` to `taggedUserIds`. |
+| LinkedIn text mention | For a Page with follower lookup, use `search` for a name or `exact` for a follower’s profile URL. Ask for the exact display name if the URL resolves without a name. | Add `{name, urn: id}` to `linkedinMentions` and include the exact name once in the post text. |
+| Facebook Page mention | Use `search` for the Page name if Page lookup is available. A Facebook photo tag for a person requires a known eligible Facebook user ID. | Add `{name, pageId: id}` to `facebookMentions` and include the Page name once in the post text. |
+| Instagram media tag or collaborator | Use a known username directly. To verify a professional account, eligible connections support `exact` lookup by handle. A public personal username can still be tagged if lookup returns no match. | Use the username without `@` in `instagramTags[].username` or `collaborators[]`. |
+
 ## Media
 
 Uploads and imported media use public URLs that are internet-accessible to anyone with the URL; a saved draft does not make its media private. Explain this and obtain approval before exposing private, sensitive, or embargoed assets. `upload_media`, and validation or preview with media, can store files even when no post is saved or published. For a read-only smoke test, use text only and do not upload or supply media URLs.

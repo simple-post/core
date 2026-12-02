@@ -51,6 +51,7 @@ it.each([
   "update_scheduled_post",
   "discard_scheduled_post",
   "get_tiktok_creator_info",
+  "lookup_mention_candidates",
   "future_extension_write",
   "show_post_preview",
 ])("blocks %s before its handler can run after trial expiry", async (name) => {

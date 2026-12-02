@@ -20,7 +20,7 @@ export async function hasTeamWorkspaceMcpAccess(userId: string, scope: string | 
 
 /** Tool handlers enforce the OAuth scope for the operation before resolving its destination. */
 export async function resolveMcpWorkspace(context: WorkspaceToolContext, id?: string, write = false) {
-  if (!id) return { userId: context.userId, workspaceId: null, canManage: true };
+  if (!id) return { userId: context.userId, workspaceId: null, canManage: true, canEdit: true };
   if (!context.teamWorkspacesEnabled) throw new NotFoundError("Workspace not found");
   return workspaceConnections(context.userId, id, write);
 }

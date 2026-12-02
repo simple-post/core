@@ -1207,6 +1207,7 @@ export function AccountOptionsComponent({
             )}
 
             <PeopleTags
+              key={workspaceId ?? ""}
               account={account}
               accounts={accounts}
               workspaceId={workspaceId}

@@ -901,5 +901,13 @@
   "The Simple Photo key was revoked. Reconnect in settings.": "सिंपल फोटो कुंजी निरस्त कर दी गई। सेटिंग्स में पुनः कनेक्ट करें.",
   "The other account already has a connection. Open its connection settings.": "दूसरे खाते में पहले से ही एक कनेक्शन है. इसकी कनेक्शन सेटिंग खोलें.",
   "The other app could not complete this request. Try again.": "दूसरा ऐप इस अनुरोध को पूरा नहीं कर सका. पुनः प्रयास करें।",
-  "This connection request expired or is invalid. Start again.": "यह कनेक्शन अनुरोध समाप्त हो गया है या अमान्य है. फिर से शुरू करें।"
+  "This connection request expired or is invalid. Start again.": "यह कनेक्शन अनुरोध समाप्त हो गया है या अमान्य है. फिर से शुरू करें।",
+  "Facebook feed mentions: use each target Page name once in the post text.": "Facebook फ़ीड में मेंशन के लिए हर पेज का नाम पोस्ट में एक बार लिखें।",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "जुड़े हुए प्रकाशन खाते से टैग या मेंशन करने के लिए व्यक्ति या पेज ढूँढें। exact मोड में X या Instagram हैंडल या LinkedIn पेज के फ़ॉलोअर का प्रोफ़ाइल URL दें। search मोड नाम से Facebook पेज, LinkedIn पेज के फ़ॉलोअर या X उपयोगकर्ता खोजता है। X की मानक दर परिणाम में लौटाए गए हर उपयोगकर्ता के लिए 0.01 अमेरिकी डॉलर है। X पर नाम से तभी खोजें जब इसके लिए स्पष्ट अनुरोध हो। अधिकतम पाँच परिणाम मिलेंगे। कई संभावित मिलान हों तो पूछें कि किस व्यक्ति की बात हो रही है। चुनी हुई X ID, Facebook पेज की ID और नाम, LinkedIn URN और सटीक प्रदर्शन नाम या Instagram उपयोगकर्ता नाम ड्राफ़्ट में सहेजें। LinkedIn प्रदर्शन नाम न मिले तो उसे पूछें। खोज में न मिलने पर भी सार्वजनिक Instagram उपयोगकर्ता नाम को टैग किया जा सकता है। Facebook की व्यक्तिगत प्रोफ़ाइल को खोजा नहीं जा सकता।",
+  "Find people and Pages to tag": "टैग करने के लिए लोग और पेज खोजें",
+  "Instagram collaborator invitation usernames.": "सहयोग का निमंत्रण पाने वाले Instagram उपयोगकर्ता नाम।",
+  "Provide exactly one LinkedIn memberId or organizationId": "LinkedIn के लिए memberId या organizationId में से केवल एक दें",
+  "Saved attachment identity for composer tags.": "कंपोज़र में टैग के लिए सहेजे गए अटैचमेंट की ID।",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "हर LinkedIn मेंशन के लिए पोस्ट में सटीक प्रदर्शन नाम एक बार लिखें।",
+  "X media tags: numeric X user IDs.": "X मीडिया टैग के लिए उपयोगकर्ताओं की संख्यात्मक X ID।"
 }

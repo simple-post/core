@@ -8,6 +8,7 @@ import { LINKEDIN_MAX_IMAGES, LINKEDIN_MAX_VIDEOS, LINKEDIN_VALIDATION_RULES } f
 
 import { PostError, PostErrorType } from "../../types";
 import { getContentType, resolveMediaPath, TempFileManager } from "../../utils";
+import { AnalyticsError } from "../../utils/analytics";
 import { httpStatus, withTransientRetry } from "../../utils/transient-retry";
 import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
@@ -443,10 +444,14 @@ export class LinkedInPublisher extends Publisher {
   }
 
   protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
+    if (this.isOrganization)
+      throw new AnalyticsError("unsupported", "LinkedIn member analytics do not cover Page posts.");
     return fetchLinkedInPostAnalytics(this.accessToken, LINKEDIN_REST_VERSION, targets);
   }
 
   protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+    if (this.isOrganization)
+      throw new AnalyticsError("unsupported", "LinkedIn member analytics do not cover Page followers.");
     return fetchLinkedInAccountAnalytics(this.accessToken, LINKEDIN_REST_VERSION);
   }
 }

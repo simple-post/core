@@ -235,3 +235,11 @@ it("loads organization credentials from the environment without requiring a memb
     process.env = previous;
   }
 });
+
+it("keeps the authorizing member's private analytics out of Page results", async () => {
+  const account = await create().getAccountAnalytics();
+  expect(account.status).toBe("unsupported");
+  const posts = await create().getPostAnalytics([{ postId: "urn:li:share:456" }]);
+  expect(posts.results[0].status).toBe("unsupported");
+  expect(http.get).not.toHaveBeenCalled();
+});

@@ -9,7 +9,8 @@ import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
 export async function handleLinkedInCallback(ctx: CallbackContext): Promise<NextResponse> {
-  if (!getPlatformOAuthConfig("linkedin")!.scope.includes("w_organization_social")) return handleGenericCallback(ctx);
+  if (!getPlatformOAuthConfig("linkedin")!.scope.split(/[ ,]+/).includes("w_organization_social"))
+    return handleGenericCallback(ctx);
   const profile = await fetchLinkedInMemberProfile(ctx.accessToken);
   if (!profile.sub) throw new Error("LinkedIn did not return a member ID. Please reconnect.");
   const member = await extractProfileData("linkedin", profile, ctx.tokenData);

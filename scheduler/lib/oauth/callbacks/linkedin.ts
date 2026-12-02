@@ -9,7 +9,8 @@ import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
 export async function handleLinkedInCallback(ctx: CallbackContext): Promise<NextResponse> {
-  if (!getPlatformOAuthConfig("linkedin")!.scope.includes("w_organization_social")) return handleGenericCallback(ctx);
+  if (!getPlatformOAuthConfig("linkedin")!.scope.split(/[ ,]+/).includes("w_organization_social"))
+    return handleGenericCallback(ctx);
   const profile = await fetchLinkedInMemberProfile(ctx.accessToken);
   if (!profile.sub) throw new Error("LinkedIn did not return a member ID. Please reconnect.");
   const member = await extractProfileData("linkedin", profile, ctx.tokenData);
@@ -36,9 +37,7 @@ export async function handleLinkedInCallback(ctx: CallbackContext): Promise<Next
     },
   ];
   let warning: string | undefined;
-  if (!scope.split(/[ ,]+/).includes("w_organization_social")) {
-    warning = "LinkedIn Page posting permission was not granted. Reconnect and grant Page access.";
-  } else {
+  if (scope.split(/[ ,]+/).includes("w_organization_social")) {
     try {
       const pages = await fetchLinkedInPages(ctx.accessToken, profile.sub);
       accounts.push(
@@ -54,6 +53,8 @@ export async function handleLinkedInCallback(ctx: CallbackContext): Promise<Next
       );
       warning = "Unable to load LinkedIn Pages. Check your Page permissions and reconnect.";
     }
+  } else {
+    warning = "LinkedIn Page posting permission was not granted. Reconnect and grant Page access.";
   }
 
   await prisma.pendingOAuthConnection.deleteMany({

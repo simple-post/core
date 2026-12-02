@@ -48,13 +48,13 @@ export function formatLinkedInCommentary(
 }
 
 async function waitForMedia(kind: "images" | "videos", id: string, config: AxiosRequestConfig): Promise<void> {
-  for (let attempt = 0; attempt < 90; attempt++) {
+  for (let attempt = 0; attempt < (kind === "videos" ? 65 : 23); attempt++) {
     const { data } = await axios.get(`${API}/${kind}/${encodeURIComponent(id)}`, config);
     if (data.status === "AVAILABLE") return;
     if (data.status === "PROCESSING_FAILED" || data.status === "FAILED") {
       throw new Error(`LinkedIn ${kind} processing failed. Check the media format and try again.`);
     }
-    await delay(2000);
+    await delay(Math.min(2000 * (attempt + 1), 10_000));
   }
   throw new Error("LinkedIn media processing timed out. No post was created.");
 }
@@ -204,7 +204,11 @@ export async function publishLinkedInPage(
     );
     const id = response.data?.id || response.headers?.["x-restli-id"];
     if (!id) throw new Error("LinkedIn did not return a post ID. Check the Page before retrying.");
-    return { id, error: PostErrorType.NO_ERROR };
+    return {
+      id,
+      url: `https://www.linkedin.com/feed/update/${encodeURIComponent(id)}/`,
+      error: PostErrorType.NO_ERROR,
+    };
   } catch (error) {
     if (error instanceof PostError) throw error;
     const providerError = axios.isAxiosError(error);
@@ -217,6 +221,8 @@ export async function publishLinkedInPage(
         details,
       );
     }
+    if (status === 429)
+      throw new PostError(PostErrorType.RATE_LIMIT_ERROR, "LinkedIn rate limit reached. Try again later.", details);
     if (submitted) {
       throw new PostError(
         PostErrorType.API_ERROR,

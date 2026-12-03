@@ -45,9 +45,9 @@ module.exports = {
       isValid: false,
       errorCount: 1,
       warningCount: 0,
-      errorSummary: 'Instagram posts need at least one image or video.',
+      errorSummary: 'This account requires at least one image or video.',
       errors: [
-        { platform: 'instagram', code: 'media_required', field: 'media', message: 'Instagram posts need at least one image or video.' },
+        { platform: 'social', code: 'media_required', field: 'media', message: 'This account requires at least one image or video.' },
       ],
       warnings: [],
     },

@@ -11,10 +11,10 @@ const outputFields = [
 
 const sample = {
   id: 'cm0account123',
-  name: 'SimplePost (@simplepost) · x',
-  platform: 'x',
-  username: 'simplepost',
-  displayName: 'SimplePost',
+  name: 'Example Studio (@examplestudio) · social',
+  platform: 'social',
+  username: 'examplestudio',
+  displayName: 'Example Studio',
   needsReconnect: false,
 };
 
@@ -24,7 +24,7 @@ module.exports = {
   noun: 'Account',
   display: {
     label: 'New Connected Account',
-    description: 'Triggers when a social account is connected to SimplePost.',
+    description: 'Triggers when a social account is connected.',
     hidden: true,
   },
   operation: {

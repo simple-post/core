@@ -10,6 +10,28 @@ const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 const CACHE_ENTRIES = 2000;
 const mimeTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+function matchesPhoto(bytes, type) {
+  switch (type) {
+    case "image/jpeg":
+      return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    case "image/png":
+      return bytes.subarray(0, 8).equals(pngSignature);
+    case "image/webp":
+      return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+    case "image/avif": {
+      if (bytes.length < 16 || bytes.toString("ascii", 4, 8) !== "ftyp") return false;
+      const end = Math.min(bytes.readUInt32BE(0), bytes.length, 256);
+      for (let offset = 8; offset + 4 <= end; offset += 4) {
+        if (offset === 12) continue;
+        if (["avif", "avis"].includes(bytes.toString("ascii", offset, offset + 4))) return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
 class RequestError extends Error {
   constructor(status, message) {
     super(message);
@@ -30,7 +52,10 @@ async function photoBytes(request) {
     chunks.push(chunk);
   }
   if (!size) throw new RequestError(400, "A photo is required.");
-  return Buffer.concat(chunks, size);
+  const bytes = Buffer.concat(chunks, size);
+  if (!matchesPhoto(bytes, request.headers["content-type"]?.split(";")[0]))
+    throw new RequestError(415, "The photo does not match the declared format.");
+  return bytes;
 }
 
 export async function createDepthWorker({ token, directory, estimate = preparePhotoDepth }) {

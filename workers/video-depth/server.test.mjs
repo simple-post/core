@@ -35,14 +35,16 @@ test("the private API deduplicates identical photos and bounds concurrent depth 
   assert.equal((await fetch(url + "/healthz")).status, 204);
   assert.equal((await post("photo", "Bearer other")).status, 401);
   assert.equal((await post("photo", "Bearer test-token", "video/mp4")).status, 415);
-  const first = post("photo");
+  assert.equal((await post("<svg />")).status, 415);
+  const photo = Buffer.concat([png, Buffer.from("photo")]);
+  const first = post(photo);
   await entered.promise;
-  const repeat = post("photo");
-  const busy = await post("different photo");
+  const repeat = post(photo);
+  const busy = await post(Buffer.concat([png, Buffer.from("different photo")]));
   assert.equal(busy.status, 429);
   assert.equal(busy.headers.get("retry-after"), "1");
   complete.resolve();
-  for (const result of [await first, await repeat, await post("photo")]) {
+  for (const result of [await first, await repeat, await post(photo)]) {
     assert.equal(result.status, 200);
     assert.deepEqual(Buffer.from(await result.arrayBuffer()), png);
   }

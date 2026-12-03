@@ -1,0 +1,16 @@
+{
+  "name": "simple-post-video-depth-worker",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.9.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@simple-post/video": "1.1.1"
+  }
+}

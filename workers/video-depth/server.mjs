@@ -1,0 +1,159 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createServer } from "node:http";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { DEPTH_VERSION, preparePhotoDepth } from "@simple-post/video/renderer";
+
+const MAX_INPUT_BYTES = 16 * 1024 * 1024;
+const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
+const CACHE_ENTRIES = 2000;
+const mimeTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+function matchesPhoto(bytes, type) {
+  switch (type) {
+    case "image/jpeg":
+      return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+    case "image/png":
+      return bytes.subarray(0, 8).equals(pngSignature);
+    case "image/webp":
+      return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+    case "image/avif": {
+      if (bytes.length < 16 || bytes.toString("ascii", 4, 8) !== "ftyp") return false;
+      const end = Math.min(bytes.readUInt32BE(0), bytes.length, 256);
+      for (let offset = 8; offset + 4 <= end; offset += 4) {
+        if (offset === 12) continue;
+        if (["avif", "avis"].includes(bytes.toString("ascii", offset, offset + 4))) return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function photoBytes(request) {
+  if (!mimeTypes.has(request.headers["content-type"]?.split(";")[0]))
+    throw new RequestError(415, "Send a JPEG, PNG, WebP or AVIF photo.");
+  if (Number(request.headers["content-length"]) > MAX_INPUT_BYTES) throw new RequestError(413, "Photo exceeds 16 MiB.");
+  const chunks = [];
+  let size = 0;
+  // Leave the connection available long enough to reply with a 413.
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > MAX_INPUT_BYTES) throw new RequestError(413, "Photo exceeds 16 MiB.");
+    chunks.push(chunk);
+  }
+  if (!size) throw new RequestError(400, "A photo is required.");
+  const bytes = Buffer.concat(chunks, size);
+  if (!matchesPhoto(bytes, request.headers["content-type"]?.split(";")[0]))
+    throw new RequestError(415, "The photo does not match the declared format.");
+  return bytes;
+}
+
+export async function createDepthWorker({ token, directory, estimate = preparePhotoDepth }) {
+  if (!token) throw Error("Set VIDEO_DEPTH_TOKEN.");
+  const expected = Buffer.from("Bearer " + token);
+  const cache = join(directory, "maps");
+  await mkdir(cache, { recursive: true, mode: 0o700 });
+  const active = new Map();
+
+  async function cacheResult(key, photo) {
+    const work = await mkdtemp(join(directory, "depth-"));
+    try {
+      const file = join(work, "photo");
+      await writeFile(file, photo, { mode: 0o600 });
+      let png;
+      try {
+        png = await estimate(file, work);
+      } catch {
+        throw new RequestError(422, "Could not prepare depth for this photo.");
+      }
+      const result = join(work, "map.png");
+      await writeFile(result, png, { mode: 0o600 });
+      await rename(result, join(cache, key + ".png"));
+      const entries = await Promise.all(
+        (await readdir(cache))
+          .filter((name) => /^[a-f0-9]{64}\.png$/.test(name))
+          .map(async (name) => ({
+            name,
+            created: (await stat(join(cache, name))).mtimeMs,
+          })),
+      );
+      entries.sort((a, b) => b.created - a.created);
+      const cutoff = Date.now() - CACHE_TTL;
+      await Promise.all(
+        entries
+          .filter((entry, index) => entry.created < cutoff || index >= CACHE_ENTRIES)
+          .map((entry) => rm(join(cache, entry.name), { force: true })),
+      );
+      return png;
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
+  }
+
+  return createServer(async (request, response) => {
+    response.setHeader("Cache-Control", "no-store");
+    if (request.method === "GET" && request.url === "/healthz") {
+      response.writeHead(204).end();
+      return;
+    }
+    const authorization = Buffer.from(request.headers.authorization ?? "");
+    if (authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) {
+      response.writeHead(401).end();
+      return;
+    }
+    try {
+      if (request.method !== "POST" || request.url !== "/v1/depth") throw new RequestError(404, "Unknown route.");
+      const photo = await photoBytes(request);
+      const key = createHash("sha256").update(DEPTH_VERSION).update(photo).digest("hex");
+      const path = join(cache, key + ".png");
+      let png;
+      try {
+        if (Date.now() - (await stat(path)).mtimeMs < CACHE_TTL) png = await readFile(path);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      if (!png) {
+        let pending = active.get(key);
+        if (!pending) {
+          if (active.size) throw new RequestError(429, "Depth worker is busy.");
+          pending = cacheResult(key, photo).finally(() => active.delete(key));
+          active.set(key, pending);
+        }
+        png = await pending;
+      }
+      response
+        .writeHead(200, {
+          "Content-Type": "image/png",
+          "Content-Length": png.length,
+          "X-Content-Type-Options": "nosniff",
+        })
+        .end(png);
+    } catch (error) {
+      const status = error instanceof RequestError ? error.status : 500;
+      if (status === 429) response.setHeader("Retry-After", "1");
+      response.writeHead(status, { "Content-Type": "application/json" }).end(
+        JSON.stringify({
+          error: status === 500 ? "Depth preparation failed." : error.message,
+        }),
+      );
+    }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const worker = await createDepthWorker({
+    token: process.env.VIDEO_DEPTH_TOKEN,
+    directory: resolve(process.env.VIDEO_DEPTH_CACHE ?? ".depth-cache"),
+  });
+  worker.listen(Number(process.env.PORT ?? 4300), process.env.VIDEO_DEPTH_BIND ?? "127.0.0.1");
+}

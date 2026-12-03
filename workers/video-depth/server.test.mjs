@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createDepthWorker } from "./server.mjs";
+
+test("the private API deduplicates identical photos and bounds concurrent depth work", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "video-depth-worker-"));
+  const entered = Promise.withResolvers();
+  const complete = Promise.withResolvers();
+  let estimates = 0;
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const server = await createDepthWorker({
+    token: "test-token",
+    directory,
+    estimate: async () => {
+      estimates++;
+      entered.resolve();
+      await complete.promise;
+      return png;
+    },
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(async () => {
+    complete.resolve();
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port;
+  const post = (body, authorization = "Bearer test-token", type = "image/png") =>
+    fetch(url + "/v1/depth", { method: "POST", headers: { authorization, "content-type": type }, body });
+  assert.equal((await fetch(url + "/healthz")).status, 204);
+  assert.equal((await post("photo", "Bearer other")).status, 401);
+  assert.equal((await post("photo", "Bearer test-token", "video/mp4")).status, 415);
+  const first = post("photo");
+  await entered.promise;
+  const repeat = post("photo");
+  const busy = await post("different photo");
+  assert.equal(busy.status, 429);
+  assert.equal(busy.headers.get("retry-after"), "1");
+  complete.resolve();
+  for (const result of [await first, await repeat, await post("photo")]) {
+    assert.equal(result.status, 200);
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), png);
+  }
+  assert.equal(estimates, 1);
+});

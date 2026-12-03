@@ -1,0 +1,12 @@
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV ONNXRUNTIME_NODE_INSTALL=skip \
+    VIDEO_DEPTH_BIND=0.0.0.0 \
+    VIDEO_DEPTH_CACHE=/cache/worker \
+    SIMPLE_VIDEO_HOME=/cache/models
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && mkdir /cache && chown node:node /cache
+COPY server.mjs ./
+USER node
+EXPOSE 4300
+CMD ["node", "server.mjs"]

@@ -494,6 +494,13 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
           canWrite={launch.canWrite}
           imageFittingEnabled={launch.imageFittingEnabled}
           startManually={manualEditor}
+          startVideo={launch.openVideo && launch.requestedPostId === editor.postId}
+          videoEditorUrl={
+            launch.videoEditorUrl ??
+            (editor.postId
+              ? `${new URL(launch.accountsUrl).origin}/posts/${editor.postId}/edit`
+              : new URL(launch.accountsUrl).origin)
+          }
           onClose={() => {
             setEditor(null);
             setManualEditor(false);

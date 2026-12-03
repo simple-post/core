@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 
 import { normalizePreviewPlatform } from "@simple-post/preview";
 import { type PostPreviewData } from "@simple-post/preview-react";
@@ -20,6 +20,10 @@ import { localDateTime } from "./timezone";
 import type { EditorContent, EditorData, Validation, WorkspaceData } from "./types";
 import type { MessageKey, MessageValues } from "../../lib/i18n/translate";
 import type { App } from "@modelcontextprotocol/ext-apps";
+
+const PostVideoEditor = lazy(() =>
+  import("./video-editor").then(({ PostVideoEditor }) => ({ default: PostVideoEditor })),
+);
 
 function fingerprint(value: unknown) {
   return JSON.stringify(value);
@@ -85,6 +89,8 @@ export function Editor({
   canWrite,
   imageFittingEnabled,
   startManually = false,
+  startVideo = false,
+  videoEditorUrl,
   onClose,
   onCommitted,
 }: {
@@ -98,6 +104,8 @@ export function Editor({
   canWrite: boolean;
   imageFittingEnabled: boolean;
   startManually?: boolean;
+  startVideo?: boolean;
+  videoEditorUrl: string;
   onClose: () => void;
   onCommitted: (editor: EditorData) => void;
 }) {
@@ -119,6 +127,7 @@ export function Editor({
   });
   const timeZone = content.plannedSchedule?.timeZone ?? preferenceTimeZone;
   const [session, setSession] = useState(initial);
+  const [videoOpen, setVideoOpen] = useState(startVideo);
   const [activeAccount, setActiveAccount] = useState<string | null>(null);
   const [notice, setNotice] = useState<EditorNotice>(
     recoverLocal && hint.revision !== initial.revision ? { key: "editorConflictReopened" } : "",
@@ -164,6 +173,11 @@ export function Editor({
   const displayedMessage = override?.message ?? content.message;
   const displayedThread = override?.thread ?? content.thread;
   const displayedMedia = override?.media ?? content.media;
+  const canMakeVideo =
+    statusEditable &&
+    displayedMedia.length >= 2 &&
+    displayedMedia.length <= 12 &&
+    displayedMedia.every((item) => item.type === "image");
 
   function change(next: EditorContent) {
     const updated = localTime && !next.plannedSchedule ? { ...next, plannedSchedule: { localTime, timeZone } } : next;
@@ -651,6 +665,29 @@ export function Editor({
               </div>
               <div className="sp-media">
                 <h3>{t("media")}</h3>
+                {canMakeVideo && (
+                  <Button type="button" variant="outline" onClick={() => setVideoOpen(true)}>
+                    {copy("Create video")}
+                  </Button>
+                )}
+                {videoOpen && !canMakeVideo && (
+                  <p role="status">{copy("Add at least two photos to an editable draft to make a video.")}</p>
+                )}
+                {videoOpen && canMakeVideo && (
+                  <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
+                    <PostVideoEditor
+                      app={app}
+                      photos={displayedMedia}
+                      sessionId={session.sessionId}
+                      webUrl={videoEditorUrl}
+                      onClose={() => setVideoOpen(false)}
+                      onSave={(video) => {
+                        changeVariant({ media: [video] });
+                        setVideoOpen(false);
+                      }}
+                    />
+                  </Suspense>
+                )}
                 {displayedMedia.map((file) => (
                   <div key={file.id}>
                     <span>

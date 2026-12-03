@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
 import { Feature } from "@prisma/client";
+import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
 import { hasFeature } from "@/lib/features";
@@ -11,6 +12,7 @@ import { getAccountConnectionLinks } from "@/lib/mcp/connect-guidance";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources";
+import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import {
   publishingSettingsSchema,
   readPublishingPreferences,
@@ -65,6 +67,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     handler: (input: z.infer<S>) => Promise<unknown>,
     extraMeta: Record<string, unknown> = {},
     outputSchema?: z.ZodObject,
+    appPayload = false,
   ) {
     registerMeasuredTool(
       context,
@@ -84,6 +87,12 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
           await guard(scopes);
           const result = await handler(schema.parse(input));
 
+          if (appPayload)
+            return {
+              structuredContent: { ready: true },
+              content: [{ type: "text" as const, text: title }],
+              _meta: result as Record<string, unknown>,
+            };
           return {
             // eslint-disable-next-line unicorn/prefer-structured-clone -- Normalize Dates and undefined for MCP JSON.
             structuredContent: JSON.parse(JSON.stringify(result)) as Record<string, unknown>,
@@ -140,6 +149,72 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       kind: "editor_launch",
     }),
     openerMeta(EDITOR_WIDGET_URI, "thread"),
+  );
+  tool(
+    "open_video_editor",
+    "Create video from draft photos",
+    z.object({ postId: z.string().min(1) }),
+    ["posts:read", "accounts:read", "posts:write"],
+    async ({ postId }) => ({
+      ...(await workspace(workspaceInputSchema.parse({}))),
+      requestedPostId: postId,
+      openVideo: true,
+      videoEditorUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(postId)}/edit`,
+      kind: "editor_launch",
+    }),
+    openerMeta(EDITOR_WIDGET_URI, "thread"),
+  );
+  tool(
+    "prepare_post_video_depth",
+    "Prepare depth for a draft photo",
+    z.object({ url: z.string().url().max(2048) }),
+    ["posts:read"],
+    async ({ url }) => {
+      if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
+      const endpoint = process.env.VIDEO_DEPTH_URL;
+      const token = process.env.VIDEO_DEPTH_TOKEN;
+      if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
+      const signal = AbortSignal.timeout(25_000);
+      const photo = await fetch(url, { redirect: "error", signal });
+      const type = photo.headers.get("content-type")?.split(";")[0];
+      if (!photo.ok || !photo.body || !type) throw new Error("Could not read the selected photo.");
+      const options: RequestInit & { duplex: "half" } = {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": type },
+        body: photo.body,
+        duplex: "half",
+        redirect: "error",
+        signal,
+      };
+      const response = await fetch(new URL("/v1/depth", endpoint), options);
+      if (!response.ok || response.headers.get("content-type") !== "image/png")
+        throw new Error("Could not prepare depth.");
+      return { depthPng: Buffer.from(await response.arrayBuffer()).toString("base64") };
+    },
+    { ui: { visibility: ["app"] } },
+    undefined,
+    true,
+  );
+  tool(
+    "prepare_post_video_upload",
+    "Prepare MP4 upload to draft",
+    z.object({ sessionId: z.string().uuid(), size: z.number().int().positive().max(API_UPLOAD_MAX_BYTES) }),
+    ["posts:write"],
+    async ({ sessionId, size }) => {
+      const current = await readEditor(context.userId, sessionId);
+      if (
+        ["published", "pending", "failed"].includes(current.status ?? "") ||
+        current.committing ||
+        current.remotelyChanged
+      )
+        throw new ForbiddenError();
+      return getPresignedUploadUrl(generateFileKey(context.userId, "photo-video.mp4"), "video/mp4", 300, {
+        contentLength: size,
+      });
+    },
+    { ui: { visibility: ["app"] } },
+    undefined,
+    true,
   );
   tool(
     "start_post_editor_session",

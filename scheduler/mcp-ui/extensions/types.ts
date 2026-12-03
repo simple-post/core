@@ -10,6 +10,8 @@ export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   imageFittingEnabled: boolean;
   onboarding?: { dismissalId: string; trialDays: number | null } | null;
   requestedPostId?: string | null;
+  openVideo?: boolean;
+  videoEditorUrl?: string;
 };
 export type EditorData = Awaited<ReturnType<typeof readEditor>>;
 export type EditorContent = z.infer<typeof editorContentSchema>;

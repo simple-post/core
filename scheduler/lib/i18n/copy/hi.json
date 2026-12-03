@@ -1633,5 +1633,7 @@
   "Saving video…": "वीडियो सहेजा जा रहा है…",
   "The draft attachments changed while the video was saving.": "वीडियो सहेजते समय ड्राफ़्ट की अटैचमेंट बदल गईं।",
   "The draft attachments changed. Reopen the video editor and try again.": "ड्राफ़्ट की अटैचमेंट बदल गईं। वीडियो एडिटर फिर से खोलकर कोशिश करें।",
-  "Use video in draft": "वीडियो ड्राफ़्ट में इस्तेमाल करें"
+  "Use video in draft": "वीडियो ड्राफ़्ट में इस्तेमाल करें",
+  "Add at least two photos to an editable draft to make a video.": "वीडियो बनाने के लिए संपादन योग्य ड्राफ़्ट में कम से कम दो फ़ोटो जोड़ें।",
+  "Opening video editor…": "वीडियो एडिटर खुल रहा है…"
 }

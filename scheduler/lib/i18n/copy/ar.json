@@ -1785,5 +1785,7 @@
   "Saving video…": "جارٍ حفظ الفيديو…",
   "The draft attachments changed while the video was saving.": "تغيّرت مرفقات المسودة أثناء حفظ الفيديو.",
   "The draft attachments changed. Reopen the video editor and try again.": "تغيّرت مرفقات المسودة. أعد فتح محرر الفيديو وحاول مجددًا.",
-  "Use video in draft": "استخدام الفيديو في المسودة"
+  "Use video in draft": "استخدام الفيديو في المسودة",
+  "Add at least two photos to an editable draft to make a video.": "أضف صورتين على الأقل إلى مسودة قابلة للتعديل لإنشاء فيديو.",
+  "Opening video editor…": "جارٍ فتح محرر الفيديو…"
 }

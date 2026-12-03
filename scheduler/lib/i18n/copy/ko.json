@@ -1595,5 +1595,7 @@
   "Saving video…": "동영상 저장 중…",
   "The draft attachments changed while the video was saving.": "동영상을 저장하는 도중 초안의 첨부 파일이 바뀌었습니다.",
   "The draft attachments changed. Reopen the video editor and try again.": "초안의 첨부 파일이 바뀌었습니다. 동영상 편집기를 다시 열어 주세요.",
-  "Use video in draft": "초안에 동영상 사용"
+  "Use video in draft": "초안에 동영상 사용",
+  "Add at least two photos to an editable draft to make a video.": "동영상을 만들려면 편집 가능한 초안에 사진을 두 장 이상 추가하세요.",
+  "Opening video editor…": "동영상 편집기를 여는 중…"
 }

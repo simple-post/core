@@ -1671,5 +1671,7 @@
   "Saving video…": "Salvando vídeo…",
   "The draft attachments changed while the video was saving.": "Os anexos do rascunho mudaram durante o salvamento do vídeo.",
   "The draft attachments changed. Reopen the video editor and try again.": "Os anexos do rascunho mudaram. Reabra o editor e tente novamente.",
-  "Use video in draft": "Usar vídeo no rascunho"
+  "Use video in draft": "Usar vídeo no rascunho",
+  "Add at least two photos to an editable draft to make a video.": "Adicione pelo menos duas fotos a um rascunho editável para criar um vídeo.",
+  "Opening video editor…": "Abrindo editor de vídeo…"
 }

@@ -1671,5 +1671,7 @@
   "Saving video…": "Enregistrement de la vidéo…",
   "The draft attachments changed while the video was saving.": "Les pièces jointes du brouillon ont changé pendant l’enregistrement de la vidéo.",
   "The draft attachments changed. Reopen the video editor and try again.": "Les pièces jointes du brouillon ont changé. Rouvrez l’éditeur vidéo et réessayez.",
-  "Use video in draft": "Utiliser la vidéo dans le brouillon"
+  "Use video in draft": "Utiliser la vidéo dans le brouillon",
+  "Add at least two photos to an editable draft to make a video.": "Ajoutez au moins deux photos à un brouillon modifiable pour créer une vidéo.",
+  "Opening video editor…": "Ouverture de l’éditeur vidéo…"
 }

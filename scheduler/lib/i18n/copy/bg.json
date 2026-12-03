@@ -1633,5 +1633,7 @@
   "Saving video…": "Видеото се запазва…",
   "The draft attachments changed while the video was saving.": "Прикачените файлове се промениха, докато видеото се запазваше.",
   "The draft attachments changed. Reopen the video editor and try again.": "Прикачените файлове се промениха. Отворете отново видео редактора и опитайте пак.",
-  "Use video in draft": "Използване на видеото в черновата"
+  "Use video in draft": "Използване на видеото в черновата",
+  "Add at least two photos to an editable draft to make a video.": "Добавете поне две снимки към редактируема чернова, за да създадете видео.",
+  "Opening video editor…": "Отваря се видео редакторът…"
 }

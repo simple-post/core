@@ -1595,5 +1595,7 @@
   "Saving video…": "動画を保存中…",
   "The draft attachments changed while the video was saving.": "動画の保存中に下書きの添付ファイルが変更されました。",
   "The draft attachments changed. Reopen the video editor and try again.": "下書きの添付ファイルが変更されました。動画エディターを開き直してください。",
-  "Use video in draft": "下書きに動画を使用"
+  "Use video in draft": "下書きに動画を使用",
+  "Add at least two photos to an editable draft to make a video.": "動画を作るには、編集可能な下書きに写真を2枚以上追加してください。",
+  "Opening video editor…": "動画エディターを開いています…"
 }

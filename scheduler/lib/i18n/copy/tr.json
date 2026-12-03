@@ -1633,5 +1633,7 @@
   "Saving video…": "Video kaydediliyor…",
   "The draft attachments changed while the video was saving.": "Video kaydedilirken taslağın ekleri değişti.",
   "The draft attachments changed. Reopen the video editor and try again.": "Taslağın ekleri değişti. Video düzenleyicisini yeniden açıp tekrar deneyin.",
-  "Use video in draft": "Videoyu taslakta kullan"
+  "Use video in draft": "Videoyu taslakta kullan",
+  "Add at least two photos to an editable draft to make a video.": "Video oluşturmak için düzenlenebilir bir taslağa en az iki fotoğraf ekleyin.",
+  "Opening video editor…": "Video düzenleyicisi açılıyor…"
 }

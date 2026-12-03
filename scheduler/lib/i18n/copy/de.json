@@ -1633,5 +1633,7 @@
   "Saving video…": "Video wird gespeichert…",
   "The draft attachments changed while the video was saving.": "Die Entwurfsanhänge haben sich beim Speichern des Videos geändert.",
   "The draft attachments changed. Reopen the video editor and try again.": "Die Entwurfsanhänge haben sich geändert. Öffne den Videoeditor erneut.",
-  "Use video in draft": "Video im Entwurf verwenden"
+  "Use video in draft": "Video im Entwurf verwenden",
+  "Add at least two photos to an editable draft to make a video.": "Füge mindestens zwei Fotos zu einem bearbeitbaren Entwurf hinzu, um ein Video zu erstellen.",
+  "Opening video editor…": "Videoeditor wird geöffnet…"
 }

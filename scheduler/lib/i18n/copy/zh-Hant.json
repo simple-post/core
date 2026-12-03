@@ -1595,5 +1595,7 @@
   "Saving video…": "正在儲存影片…",
   "The draft attachments changed while the video was saving.": "儲存影片時，草稿的附件已變更。",
   "The draft attachments changed. Reopen the video editor and try again.": "草稿的附件已變更。請重新開啟影片編輯器後再試。",
-  "Use video in draft": "在草稿中使用影片"
+  "Use video in draft": "在草稿中使用影片",
+  "Add at least two photos to an editable draft to make a video.": "請在可編輯的草稿加入至少兩張照片，再製作影片。",
+  "Opening video editor…": "正在開啟影片編輯器…"
 }

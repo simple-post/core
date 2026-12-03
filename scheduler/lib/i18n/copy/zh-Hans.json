@@ -1595,5 +1595,7 @@
   "Saving video…": "正在保存视频…",
   "The draft attachments changed while the video was saving.": "保存视频期间，草稿附件已变更。",
   "The draft attachments changed. Reopen the video editor and try again.": "草稿附件已变更。请重新打开视频编辑器后重试。",
-  "Use video in draft": "在草稿中使用视频"
+  "Use video in draft": "在草稿中使用视频",
+  "Add at least two photos to an editable draft to make a video.": "请先向可编辑的草稿添加至少两张照片，再制作视频。",
+  "Opening video editor…": "正在打开视频编辑器…"
 }

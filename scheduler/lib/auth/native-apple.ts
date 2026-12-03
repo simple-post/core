@@ -45,21 +45,22 @@ const appleTokens = z.object({
 });
 
 async function validateIdentity(token: string, bundleId: string) {
-  const { payload } = await jwtVerify<{ nonce?: string; email?: string; email_verified?: boolean | string }>(token, keys, {
-    issuer,
-    audience: bundleId,
-    algorithms: ["RS256"],
-    maxTokenAge: "5m",
-    requiredClaims: ["sub", "exp", "iat"],
-  });
+  const { payload } = await jwtVerify<{ nonce?: string; email?: string; email_verified?: boolean | string }>(
+    token,
+    keys,
+    {
+      issuer,
+      audience: bundleId,
+      algorithms: ["RS256"],
+      maxTokenAge: "5m",
+      requiredClaims: ["sub", "exp", "iat"],
+    },
+  );
   if (!payload.sub) throw new Error("Missing Apple subject");
   return { ...payload, sub: payload.sub };
 }
 
-async function exchangeCode(
-  code: string,
-  configuration: NonNullable<ReturnType<typeof credentials>>,
-) {
+async function exchangeCode(code: string, configuration: NonNullable<ReturnType<typeof credentials>>) {
   const secret = await new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: configuration.keyId })
     .setIssuer(configuration.teamId)
@@ -88,65 +89,61 @@ export function nativeAppleSignIn() {
   return {
     id: "native-apple-sign-in",
     endpoints: {
-      signInAppleNative: createAuthEndpoint(
-        nativeAppleSignInPath,
-        { method: "POST", body: input },
-        async (ctx) => {
-          const configuration = credentials();
-          if (!configuration) throw new APIError("NOT_FOUND", { message: "Apple sign-in is unavailable." });
+      signInAppleNative: createAuthEndpoint(nativeAppleSignInPath, { method: "POST", body: input }, async (ctx) => {
+        const configuration = credentials();
+        if (!configuration) throw new APIError("NOT_FOUND", { message: "Apple sign-in is unavailable." });
 
-          let identity;
-          let validated;
-          let signedAccount;
-          try {
-            identity = await validateIdentity(ctx.body.identityToken, configuration.bundleId);
-            if (identity.nonce !== ctx.body.nonce) throw new Error("Apple nonce mismatch");
-            validated = await exchangeCode(ctx.body.authorizationCode, configuration);
-            signedAccount = await validateIdentity(validated.id_token, configuration.bundleId);
-            if (identity.sub !== signedAccount.sub || (signedAccount.nonce && signedAccount.nonce !== identity.nonce)) {
-              throw new Error("Apple authorization code does not match the identity token");
-            }
-          } catch {
-            throw new APIError("UNAUTHORIZED", { message: "Apple sign-in could not be verified. Please try again." });
+        let identity;
+        let validated;
+        let signedAccount;
+        try {
+          identity = await validateIdentity(ctx.body.identityToken, configuration.bundleId);
+          if (identity.nonce !== ctx.body.nonce) throw new Error("Apple nonce mismatch");
+          validated = await exchangeCode(ctx.body.authorizationCode, configuration);
+          signedAccount = await validateIdentity(validated.id_token, configuration.bundleId);
+          if (identity.sub !== signedAccount.sub || (signedAccount.nonce && signedAccount.nonce !== identity.nonce)) {
+            throw new Error("Apple authorization code does not match the identity token");
           }
+        } catch {
+          throw new APIError("UNAUTHORIZED", { message: "Apple sign-in could not be verified. Please try again." });
+        }
 
-          const linked = await prisma.account.findFirst({
-            where: { providerId: "apple", accountId: signedAccount.sub },
-            select: { refreshToken: true, user: { select: { email: true, emailVerified: true } } },
-          });
-          const [verifiedEmail] = [identity, signedAccount].flatMap(({ email, email_verified }) =>
-            typeof email === "string" && (email_verified === true || email_verified === "true") ? [email] : [],
-          );
-          const email = linked?.user.email ?? verifiedEmail;
-          if (!email || (!validated.refresh_token && !linked?.refreshToken)) {
-            throw new APIError("UNAUTHORIZED", { message: "Apple did not provide the information needed to sign in." });
-          }
+        const linked = await prisma.account.findFirst({
+          where: { providerId: "apple", accountId: signedAccount.sub },
+          select: { refreshToken: true, user: { select: { email: true, emailVerified: true } } },
+        });
+        const [verifiedEmail] = [identity, signedAccount].flatMap(({ email, email_verified }) =>
+          typeof email === "string" && (email_verified === true || email_verified === "true") ? [email] : [],
+        );
+        const email = linked?.user.email ?? verifiedEmail;
+        if (!email || (!validated.refresh_token && !linked?.refreshToken)) {
+          throw new APIError("UNAUTHORIZED", { message: "Apple did not provide the information needed to sign in." });
+        }
 
-          const encryption = getEncryptionProvider();
-          const name = [ctx.body.firstName, ctx.body.lastName].filter(Boolean).join(" ");
-          const session = await handleOAuthUserInfo(ctx, {
-            userInfo: {
-              id: signedAccount.sub,
-              email,
-              emailVerified: linked?.user.emailVerified ?? true,
-              name,
-            },
-            account: {
-              providerId: "apple",
-              accountId: signedAccount.sub,
-              idToken: encryption.encrypt(validated.id_token),
-              accessToken: encryption.encrypt(validated.access_token),
-              refreshToken: validated.refresh_token ? encryption.encrypt(validated.refresh_token) : undefined,
-              accessTokenExpiresAt: new Date(Date.now() + validated.expires_in * 1000),
-            },
-          });
-          if (!session.data) {
-            throw new APIError("UNAUTHORIZED", { message: "Apple sign-in could not be completed for this account." });
-          }
-          await setSessionCookie(ctx, session.data);
-          return ctx.json({ signedIn: true });
-        },
-      ),
+        const encryption = getEncryptionProvider();
+        const name = [ctx.body.firstName, ctx.body.lastName].filter(Boolean).join(" ");
+        const session = await handleOAuthUserInfo(ctx, {
+          userInfo: {
+            id: signedAccount.sub,
+            email,
+            emailVerified: linked?.user.emailVerified ?? true,
+            name,
+          },
+          account: {
+            providerId: "apple",
+            accountId: signedAccount.sub,
+            idToken: encryption.encrypt(validated.id_token),
+            accessToken: encryption.encrypt(validated.access_token),
+            refreshToken: validated.refresh_token ? encryption.encrypt(validated.refresh_token) : undefined,
+            accessTokenExpiresAt: new Date(Date.now() + validated.expires_in * 1000),
+          },
+        });
+        if (!session.data) {
+          throw new APIError("UNAUTHORIZED", { message: "Apple sign-in could not be completed for this account." });
+        }
+        await setSessionCookie(ctx, session.data);
+        return ctx.json({ signedIn: true });
+      }),
     },
   };
 }

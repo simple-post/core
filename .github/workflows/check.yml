@@ -185,7 +185,7 @@ jobs:
       run: |
         yarn workspace @simple-post/scheduler prisma migrate deploy
         yarn workspace @simple-post/scheduler jest -c jest.integration.config.cjs --runInBand
-    - name: Verify email OTP, Google login and signup attribution
+    - name: Verify email OTP, Google, Apple and signup attribution
       working-directory: scheduler
       env:
         DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/simplepost_review
@@ -199,6 +199,7 @@ jobs:
         ENABLE_OPENAI_TEST_LOGIN: 'true'
       run: |
         node --import tsx integration/email-otp.ts
+        node --import tsx integration/native-apple-sign-in.ts
         node --import tsx integration/auth-attribution.ts
         node --import tsx integration/ads-auth.ts
         node --import tsx integration/experiments.ts

@@ -15,7 +15,7 @@ const inputFields = [
       { value: 'schedule', label: 'Schedule', sample: 'schedule' },
       { value: 'draft', label: 'Save as draft', sample: 'draft' },
     ],
-    helpText: 'Publishing now waits for every platform to respond. Zapier allows 30 seconds per action. For videos or many accounts, schedule a post a few minutes ahead. SimplePost may also queue a retry and return a Scheduled status.',
+    helpText: 'Publishing now waits for every platform to respond. Zapier allows 30 seconds per action. For videos or many accounts, schedule a post a few minutes ahead. A queued retry returns a Scheduled status.',
   },
   {
     key: 'scheduledFor',
@@ -32,7 +32,7 @@ const inputFields = [
     label: 'Deduplication key',
     type: 'string',
     required: false,
-    helpText: 'Map a value that is unique to the triggering item, such as its ID. If the Zap runs again with the same key, SimplePost returns the existing post instead of posting twice.',
+    helpText: 'Map a value that is unique to the triggering item, such as its ID. If the Zap runs again with the same key, the existing post is returned.',
   },
   {
     key: 'repostEnabled',
@@ -55,7 +55,7 @@ const inputFields = [
     type: 'string',
     required: false,
     dynamic: 'new_published_post.id.message',
-    helpText: 'A published SimplePost post to quote on platforms that support quote posts.',
+    helpText: 'Choose a published post to quote on supported accounts.',
   },
   ...advancedFields,
 ];
@@ -82,7 +82,7 @@ module.exports = {
   noun: 'Post',
   display: {
     label: 'Create Post',
-    description: 'Publishes, schedules, or saves a draft social media post to one or more connected accounts.',
+    description: 'Publishes or schedules a social post, or saves it as a draft.',
   },
   operation: {
     inputFields,
@@ -111,7 +111,7 @@ module.exports = {
       accountIds: ['cm0account123'],
       errorMessage: null,
       accountResults: [
-        { accountId: 'cm0account123', platform: 'x', success: true, postUrl: 'https://x.com/simplepost/status/1', error: null },
+        { accountId: 'cm0account123', platform: 'social', success: true, postUrl: 'https://social.example.com/posts/1', error: null },
       ],
       replayed: false,
       warnings: [],

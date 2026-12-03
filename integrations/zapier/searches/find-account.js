@@ -5,7 +5,7 @@ module.exports = {
   noun: 'Account',
   display: {
     label: 'Find Account',
-    description: 'Finds a social account connected to SimplePost by name, username, or platform.',
+    description: 'Finds a connected social account by name, username, account ID, or platform.',
   },
   operation: {
     inputFields: [
@@ -14,7 +14,7 @@ module.exports = {
         label: 'Name, username, or platform',
         type: 'string',
         required: true,
-        helpText: 'Matches any part of the account name, @username, or platform, such as `instagram`.',
+        helpText: 'Enter an account name, @username, account ID, or platform.',
       },
     ],
     perform: async (z, bundle) => {
@@ -29,10 +29,10 @@ module.exports = {
     },
     sample: {
       id: 'cm0account123',
-      name: 'SimplePost (@simplepost) · x',
-      platform: 'x',
-      username: 'simplepost',
-      displayName: 'SimplePost',
+      name: 'Example Studio (@examplestudio) · social',
+      platform: 'social',
+      username: 'examplestudio',
+      displayName: 'Example Studio',
       needsReconnect: false,
     },
     outputFields: [

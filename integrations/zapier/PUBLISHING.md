@@ -10,7 +10,7 @@ These are the release steps for the public SimplePost integration in the Zapier 
 4. **Reviewer test account.** Zapier needs a non-expiring account for `integration-testing@zapier.com` with every paid feature turned on ([publishing requirements](https://docs.zapier.com/integrations/publish/integration-publishing-requirements)). SimplePost signs in with magic links or Google, so no password reset is needed.
    - Create a complimentary invite in the production database: a `ComplimentaryAccessInvite` row with `planKey = 'pro'`, `accessDurationDays = 3650`, and `expiresAt = null`.
    - In the submission notes, give the reviewer the link `https://app.simplepost.social/invite/<code>`. They sign in as `integration-testing@zapier.com` through the magic link, and the invite gives that account Pro with API access.
-   - Ask them to connect a social account that is easy to test, such as a Telegram channel or a Bluesky account, or connect one yourself after they sign in.
+   - Ask reviewers to connect a test social account they control.
 5. **Logo.** Use `integrations/zapier/assets/simplepost-512.png`. Zapier requires a square PNG of at least 256×256 in RGBA mode ([M004](https://docs.zapier.com/platform/publish/integration-checks-reference#m004)).
 
 ## 1. Build and validate locally
@@ -30,7 +30,7 @@ The only expected warning is D026, which flags the self-hosted **SimplePost URL*
 ```bash
 npx zapier-platform login
 npx zapier-platform register "SimplePost" \
-  --desc "SimplePost is a social media scheduler that publishes and schedules posts to X, Instagram, LinkedIn, TikTok, YouTube, and more." \
+  --desc "SimplePost is a social media scheduler for drafting, scheduling, and publishing posts to connected accounts." \
   --url "https://simplepost.social" \
   --audience global \
   --role employee \

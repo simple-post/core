@@ -96,7 +96,7 @@ const newPublishedPost = makePostTrigger({
     publishedAt: '2030-01-01T12:00:04.000Z',
     errorMessage: null,
     accountResults: [
-      { accountId: 'cm0account123', platform: 'x', success: true, postUrl: 'https://x.com/simplepost/status/1', error: null },
+      { accountId: 'cm0account123', platform: 'social', success: true, postUrl: 'https://social.example.com/posts/1', error: null },
     ],
   },
 });
@@ -115,9 +115,9 @@ const newFailedPost = makePostTrigger({
     message: 'Our spring collection is live!',
     url: 'https://app.simplepost.social/posts/cm0post456',
     publishedAt: null,
-    errorMessage: 'Reconnect your Instagram account.',
+    errorMessage: 'Reconnect the selected social account.',
     accountResults: [
-      { accountId: 'cm0account456', platform: 'instagram', success: false, postUrl: null, error: 'Reconnect your Instagram account.' },
+      { accountId: 'cm0account456', platform: 'social', success: false, postUrl: null, error: 'Reconnect the selected social account.' },
     ],
   },
 });

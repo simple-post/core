@@ -6049,6 +6049,7 @@ __metadata:
     input-otp: "npm:1.4.2"
     jest: "npm:^30.0.0"
     jest-environment-jsdom: "npm:^30.5.2"
+    jose: "npm:^6.2.3"
     lucide-react: "npm:^0.454.0"
     next: "npm:16.4.6"
     next-themes: "npm:^0.4.6"

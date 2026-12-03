@@ -15,6 +15,7 @@ import { prisma } from "../prisma";
 import { sendEmail } from "../resend";
 import { otpEmail, OTP_EXPIRY_SECONDS } from "../resend/otp-email";
 
+import { nativeAppleSignIn, nativeAppleSignInPath } from "./native-apple";
 import { isMuseReviewPassword, isMuseReviewUserEmail, isTestUserEmail } from "./test-users";
 
 const measurementLog = createLogger("auth:ads-measurement");
@@ -92,7 +93,9 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user, ctx) => {
-          await enrollOpenAiMeasurement(user.id, ctx?.headers?.get("cookie") || "").catch(reportMeasurementFailure);
+          if (ctx?.path !== nativeAppleSignInPath) {
+            await enrollOpenAiMeasurement(user.id, ctx?.headers?.get("cookie") || "").catch(reportMeasurementFailure);
+          }
         },
         before: async (user, ctx) => {
           if (env.SELF_HOSTED) return { data: user };
@@ -152,6 +155,7 @@ export const auth = betterAuth({
   },
   plugins: [
     demoLoginConfig(),
+    nativeAppleSignIn(),
     emailOTP({
       otpLength: 6,
       expiresIn: OTP_EXPIRY_SECONDS,

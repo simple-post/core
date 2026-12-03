@@ -3,14 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createShot, FPS, MAX_SHOTS, totalFrames, type VideoProject } from "@simple-post/video-core";
-import {
-  VideoEditor,
-  VideoPlayer,
-  type EditorAsset,
-  type VideoHost,
-  type VideoResult,
-} from "@simple-post/video-editor";
-import "@simple-post/video-editor/style.css";
+import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from "@simple-post/video-editor";
 import { Film } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MediaFile } from "@/types";
 
+import { BrowserVideoEditor } from "./browser-video-editor";
 import { uploadViaServer } from "./media-upload";
 
 export function ComposerVideo({
@@ -168,9 +162,8 @@ export function ComposerVideo({
             <DialogDescription>{copy("Export and review the video before using it in your draft.")}</DialogDescription>
           </div>
           {project && photos && (
-            <VideoEditor
+            <BrowserVideoEditor
               theme="simple-post"
-              renderMode="browser"
               value={project}
               assets={assets}
               host={host}

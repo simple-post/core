@@ -70,11 +70,13 @@ export function ComposerVideo({
       async prepareDepth(assetId, signal, progress) {
         progress(copy("Preparing depth map"));
         const source = await fetch(assets[assetId].url, { signal });
-        if (!source.ok) throw Error(copy("Could not read the selected photo."));
+        if (!source.ok) throw new Error(copy("Could not read the selected photo."));
         const photo = await source.blob();
         const depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
-        if (!depth.ok)
-          throw Error((await depth.json().catch(() => null))?.error || copy("Could not prepare the depth map."));
+        if (!depth.ok) {
+          const problem = await depth.json().catch(() => null);
+          throw new Error(problem?.error || copy("Could not prepare the depth map."));
+        }
         const png = await depth.blob();
         signal.throwIfAborted();
         const url = URL.createObjectURL(png);
@@ -115,7 +117,7 @@ export function ComposerVideo({
       const filename =
         (exported.project.name
           .trim()
-          .replace(/[^\p{L}\p{N} _-]/gu, "")
+          .replaceAll(/[^\p{L}\p{N} _-]/gu, "")
           .slice(0, 100) || "video") + ".mp4";
       const file = new File([blob], filename, { type: "video/mp4" });
       let attachment;
@@ -132,11 +134,11 @@ export function ComposerVideo({
         };
       }
       if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current))
-        throw Error(copy("The draft attachments changed while the video was saving."));
+        throw new Error(copy("The draft attachments changed while the video was saving."));
       onMediaChange([{ ...attachment, durationSec: totalFrames(exported.project) / FPS }]);
       setPhotos(undefined);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : copy("Could not save the video."));
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : copy("Could not save the video."));
     } finally {
       setBusy(false);
       onUploadingChange?.(false);

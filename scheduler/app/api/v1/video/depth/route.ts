@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/middleware/auth";
 import { hasAllowedOrigin } from "@/lib/middleware/origin";
 import { ForbiddenError, handleApiError } from "@/lib/utils/errors";
 
-const types = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+const types = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const maximumBytes = 16 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     if (!endpoint || !token)
       return NextResponse.json({ error: "Parallax is unavailable. You can still use pan and zoom." }, { status: 503 });
     const type = request.headers.get("content-type") ?? "";
-    if (!request.body || !types.includes(type))
+    if (!request.body || !types.has(type))
       return NextResponse.json({ error: "Choose a JPEG, PNG, WebP or AVIF photo." }, { status: 415 });
     if (Number(request.headers.get("content-length")) > maximumBytes)
       return NextResponse.json({ error: "Photos for parallax must be under 16 MiB." }, { status: 413 });
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       headers: { authorization: `Bearer ${token}`, "content-type": type },
       duplex: "half",
       redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(30000)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
     };
     const result = await fetch(new URL("/v1/depth", endpoint), options).catch(() => undefined);
     if (!result?.ok || result.headers.get("content-type") !== "image/png") {

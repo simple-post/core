@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 
 import { normalizePreviewPlatform } from "@simple-post/preview";
 import { type PostPreviewData } from "@simple-post/preview-react";
-import { CalendarClock, Send, Pencil, Save, ArrowLeft } from "lucide-react";
+import { CalendarClock, Send, Pencil, Save, ArrowLeft, Film } from "lucide-react";
 
 import { AccountRowPicker } from "../../components/account-row-picker";
 import { Button } from "../../components/ui/button";
@@ -380,6 +380,23 @@ export function Editor({
         accountOptions: { ...content.accountOptions, [activeAccount]: { ...options, [name]: value } },
       });
   }
+  if (videoOpen && canMakeVideo) {
+    return (
+      <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
+        <PostVideoEditor
+          app={app}
+          photos={displayedMedia}
+          sessionId={session.sessionId}
+          webUrl={videoEditorUrl}
+          onClose={() => setVideoOpen(false)}
+          onSave={(video) => {
+            changeVariant({ media: [video] });
+            setVideoOpen(false);
+          }}
+        />
+      </Suspense>
+    );
+  }
   return (
     <section className="sp-editor" aria-label={t("postEditor")}>
       <header className="sp-editor-header">
@@ -410,6 +427,16 @@ export function Editor({
           <ArrowLeft size={14} /> {t("backWorkspace")}
         </Button>
       </header>
+      {canMakeVideo && (
+        <div>
+          <Button type="button" variant="outline" size="sm" disabled={working} onClick={() => setVideoOpen(true)}>
+            <Film size={14} /> {copy("Create video")}
+          </Button>
+        </div>
+      )}
+      {videoEditorEnabled && videoOpen && !canMakeVideo && (
+        <p role="status">{copy("Add at least two photos to an editable draft to make a video.")}</p>
+      )}
       {notice ? (
         <div role="status" className="sp-notice">
           {typeof notice === "string" ? notice : t(notice.key, notice.values)}
@@ -668,29 +695,6 @@ export function Editor({
               </div>
               <div className="sp-media">
                 <h3>{t("media")}</h3>
-                {canMakeVideo && (
-                  <Button type="button" variant="outline" onClick={() => setVideoOpen(true)}>
-                    {copy("Create video")}
-                  </Button>
-                )}
-                {videoEditorEnabled && videoOpen && !canMakeVideo && (
-                  <p role="status">{copy("Add at least two photos to an editable draft to make a video.")}</p>
-                )}
-                {videoOpen && canMakeVideo && (
-                  <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
-                    <PostVideoEditor
-                      app={app}
-                      photos={displayedMedia}
-                      sessionId={session.sessionId}
-                      webUrl={videoEditorUrl}
-                      onClose={() => setVideoOpen(false)}
-                      onSave={(video) => {
-                        changeVariant({ media: [video] });
-                        setVideoOpen(false);
-                      }}
-                    />
-                  </Suspense>
-                )}
                 {displayedMedia.map((file) => (
                   <div key={file.id}>
                     <span>

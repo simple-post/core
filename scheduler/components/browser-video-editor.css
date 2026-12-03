@@ -1,0 +1,36 @@
+.post-video-editor .sv-top {
+  padding: 0.4rem 0.75rem;
+}
+
+.post-video-editor .sv-layout {
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.post-video-editor .sv-monitor {
+  height: clamp(150px, 30dvh, 300px);
+  padding: 0.4rem;
+}
+
+.post-video-editor .sv-viewhead {
+  margin-bottom: 0.35rem;
+}
+
+.post-video-editor .sv-timeline {
+  padding-bottom: 0.3rem;
+}
+
+.post-video-editor .sv-timeline button {
+  flex-basis: 78px;
+}
+
+.post-video-editor .sv-timeline img {
+  height: 40px;
+}
+
+@container sv-editor (min-width: 761px) {
+  .post-video-editor .sv-layout aside {
+    max-height: max(260px, calc(94dvh - 12rem));
+    overflow-y: auto;
+  }
+}

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { VideoEditor, type EditorAsset, type VideoEditorProps } from "@simple-post/video-editor";
 import "@simple-post/video-editor/style.css";
+import "./browser-video-editor.css";
 
 const tracks = [
   ["music", "Music"],
@@ -35,8 +36,8 @@ export function BrowserVideoEditor({ value, assets, onChange, ...props }: Omit<V
   }
 
   return (
-    <>
-      <details className="mb-2 rounded border p-3 text-sm">
+    <div className="post-video-editor">
+      <details className="border-b px-3 py-1.5 text-xs">
         <summary className="cursor-pointer">Add music or voiceover</summary>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {tracks.map(([kind, label]) => (
@@ -57,6 +58,6 @@ export function BrowserVideoEditor({ value, assets, onChange, ...props }: Omit<V
         </div>
       </details>
       <VideoEditor {...props} renderMode="browser" value={value} assets={sources} onChange={onChange} />
-    </>
+    </div>
   );
 }

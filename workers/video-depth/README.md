@@ -2,11 +2,11 @@
 
 This private Node.js service runs Simple Video’s depth estimator on the CPU. It accepts a photo and returns its aligned grayscale PNG. Photo animation and MP4 encoding run in the product browser.
 
-Run `npm ci` in this directory with Node 24, then set `VIDEO_DEPTH_TOKEN` to a shared secret and run `npm start`. The process binds to loopback on port 4300 by default. From a container, keep port 4300 on the private application network and set the service URL and secret in both product servers. Keep `/cache` writable and persistent so weights and depth maps survive startup. The first inference downloads the pinned ONNX weights into `SIMPLE_VIDEO_HOME`. Start with 2 CPUs and 4 GiB RAM.
+With Node 24, run `corepack enable` and `yarn install --immutable` in this directory. Set `VIDEO_DEPTH_TOKEN` to a shared secret and run `yarn start`. The process binds to loopback on port 4300 by default. From a container, keep port 4300 on the private application network and set the service URL and secret in both product servers. Keep `/cache` writable and persistent so weights and depth maps survive startup. The first inference downloads the pinned ONNX weights into `SIMPLE_VIDEO_HOME`. Start with 2 CPUs and 4 GiB RAM.
 
 - `GET /healthz` checks the HTTP process.
 - `POST /v1/depth` accepts raw JPEG, PNG, WebP or AVIF bytes up to 16 MiB and requires `Authorization: Bearer <VIDEO_DEPTH_TOKEN>`.
 - Successful responses contain `image/png`. Concurrent requests for the same bytes share inference. A different cache miss during inference returns `429` with `Retry-After: 1`.
 - The worker accepts bytes exclusively. Each product verifies asset access before forwarding a photo. Send the same aligned photo to the browser. Map lookups expire after seven days. The worker prunes expired maps and limits the cache to 2,000 entries when it writes a new result. Intermediate photos are removed after the request.
 
-Run `npm test` to verify the API and cache with local fixtures.
+Run `yarn test` to verify the API and cache with local fixtures.

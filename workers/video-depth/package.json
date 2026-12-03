@@ -2,6 +2,7 @@
   "name": "simple-post-video-depth-worker",
   "private": true,
   "type": "module",
+  "packageManager": "yarn@4.9.2",
   "engines": {
     "node": ">=24"
   },

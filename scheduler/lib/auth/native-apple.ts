@@ -20,7 +20,7 @@ function credentials() {
   return {
     teamId,
     keyId,
-    privateKey: privateKey.replaceAll("\\n", "\n"),
+    privateKey: privateKey.replaceAll(String.raw`\n`, "\n"),
     bundleId: process.env.APPLE_SIGN_IN_BUNDLE_ID || "com.creafexlab.simplepost",
   };
 }

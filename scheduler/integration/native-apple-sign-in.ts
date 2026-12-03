@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+
 import { exportJWK, exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from "jose";
 
 import { auth } from "../lib/auth/auth";
@@ -60,7 +61,12 @@ async function main() {
     assert.equal(response.status, 200);
     const cookie = response.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
     const session = await auth.handler(new Request(`${origin}/api/auth/get-session`, { headers: { cookie } }));
-    return (await session.json()).user;
+    const body = await session.json();
+    return body.user;
+  }
+  async function expectRejected(body: Awaited<ReturnType<typeof grant>>, status = 401) {
+    const response = await post(body);
+    assert.equal(response.status, status);
   }
 
   globalThis.fetch = async (target, options) => {
@@ -83,26 +89,26 @@ async function main() {
 
   try {
     assert.equal(nativeAppleSignInEnabled(), false);
-    assert.equal((await post(await grant(true))).status, 404);
+    await expectRejected(await grant(true), 404);
     process.env.APPLE_SIGN_IN_TEAM_ID = teamId;
     process.env.APPLE_SIGN_IN_KEY_ID = keyId;
     process.env.APPLE_SIGN_IN_BUNDLE_ID = bundle;
     process.env.APPLE_SIGN_IN_PRIVATE_KEY = await exportPKCS8(client.privateKey);
     assert.equal(nativeAppleSignInEnabled(), true);
 
-    assert.equal((await post(await grant(true, subject, "com.example.wrong"))).status, 401);
+    await expectRejected(await grant(true, subject, "com.example.wrong"));
     const first = await grant(true);
-    assert.equal((await post({ ...first, nonce: randomUUID() })).status, 401);
+    await expectRejected({ ...first, nonce: randomUUID() });
     const other = await grant(true, randomUUID());
-    assert.equal((await post({ ...first, authorizationCode: other.authorizationCode })).status, 401);
+    await expectRejected({ ...first, authorizationCode: other.authorizationCode });
     const sameSubject = await grant(true);
-    assert.equal((await post({ ...first, authorizationCode: sameSubject.authorizationCode })).status, 401);
+    await expectRejected({ ...first, authorizationCode: sameSubject.authorizationCode });
     assert.equal(await prisma.user.count({ where: { email } }), 0);
 
     const user = await lookupSession(await post({ ...first, firstName: "Apple reviewer fixture" }));
     assert.equal(user.email, email);
     assert.equal(user.name, "Apple reviewer fixture");
-    assert.equal((await post(first)).status, 401, "Apple authorizations are single use");
+    await expectRejected(first);
     const account = await prisma.account.findFirstOrThrow({
       where: { providerId: "apple", userId: user.id },
     });
@@ -117,7 +123,7 @@ async function main() {
     assert.equal(returning.id, user.id, "Returning authorizations may omit the email claim");
     assert.equal(returning.name, user.name);
     assert.equal(await prisma.account.count({ where: { providerId: "apple", userId: user.id } }), 1);
-    console.log("PASS Apple audience, nonce, code binding, replay rejection, encrypted tokens and returning sessions");
+    process.stdout.write("PASS Apple audience, nonce, code binding, replay rejection, encrypted tokens and returning sessions\n");
   } finally {
     globalThis.fetch = originalFetch;
     await prisma.user.deleteMany({ where: { email } });

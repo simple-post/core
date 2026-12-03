@@ -1583,5 +1583,17 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Anda memiliki postingan yang belum selesai di komposer ini. Ganti dengan pilihan dari Simple Photo?",
   "Payment needs attention": "Pembayaran memerlukan tindakan",
   "Open Stripe to pay your invoice or update your payment method.": "Buka Stripe untuk membayar tagihan atau memperbarui metode pembayaran Anda.",
-  "Resolve payment": "Selesaikan pembayaran"
+  "Resolve payment": "Selesaikan pembayaran",
+  "Could not prepare the depth map.": "Peta kedalaman tidak dapat disiapkan.",
+  "Could not read the selected photo.": "Foto yang dipilih tidak dapat dibaca.",
+  "Could not save the video.": "Video tidak dapat disimpan.",
+  "Create a video from your photos": "Buat video dari foto Anda",
+  "Create video": "Buat video",
+  "Export and review the video before using it in your draft.": "Ekspor dan tinjau video sebelum menggunakannya di draf.",
+  "Photo video": "Video foto",
+  "Preparing depth map": "Menyiapkan peta kedalaman",
+  "Saving video…": "Menyimpan video…",
+  "The draft attachments changed while the video was saving.": "Lampiran draf berubah saat video disimpan.",
+  "The draft attachments changed. Reopen the video editor and try again.": "Lampiran draf berubah. Buka kembali editor video dan coba lagi.",
+  "Use video in draft": "Gunakan video di draf"
 }

@@ -2,6 +2,21 @@ import type { BillingDisplayCurrency } from "@/lib/billing/display-currency";
 
 export const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing"]);
 
+export function canRecoverSubscriptionPayment(
+  subscription:
+    | {
+        status: string;
+        stripeSubscriptionId: string | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  return Boolean(
+    subscription?.stripeSubscriptionId &&
+    (subscription.status === "past_due" || subscription.status === "unpaid" || subscription.status === "incomplete"),
+  );
+}
+
 /** The purchasable plans. The free trial is deliberately not one of them. */
 export const PLAN_KEYS = ["basic", "advanced", "pro"] as const;
 

@@ -1653,5 +1653,8 @@
   "This connection is unavailable for the signed-in account.": "Questa connessione non è disponibile per l'account a cui hai effettuato l'accesso.",
   "This gallery has no available media.": "Questa galleria non ha supporti disponibili.",
   "Untitled section": "Sezione senza titolo",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Hai un post incompleto in questo compositore. Sostituirlo con la selezione da Simple Photo?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Hai un post incompleto in questo compositore. Sostituirlo con la selezione da Simple Photo?",
+  "Payment needs attention": "È necessario intervenire sul pagamento",
+  "Open Stripe to pay your invoice or update your payment method.": "Apri Stripe per pagare la fattura o aggiornare il metodo di pagamento.",
+  "Resolve payment": "Risolvi il problema di pagamento"
 }

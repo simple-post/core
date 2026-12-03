@@ -1615,5 +1615,8 @@
   "This connection is unavailable for the signed-in account.": "Тази връзка не е налична за акаунта, в който сте влезли.",
   "This gallery has no available media.": "Тази галерия няма налични медии.",
   "Untitled section": "Раздел без заглавие",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Имате недовършен пост в този композитор. Да се ​​замени със селекцията от Simple Photo?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Имате недовършен пост в този композитор. Да се ​​замени със селекцията от Simple Photo?",
+  "Payment needs attention": "Плащането изисква внимание",
+  "Open Stripe to pay your invoice or update your payment method.": "Отворете Stripe, за да платите фактурата си или да обновите начина на плащане.",
+  "Resolve payment": "Уредете плащането"
 }

@@ -1577,5 +1577,8 @@
   "This connection is unavailable for the signed-in account.": "この接続は、サインインしているアカウントでは使用できません。",
   "This gallery has no available media.": "このギャラリーには利用可能なメディアがありません。",
   "Untitled section": "無題のセクション",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "この作曲家には未完成の投稿があります。シンプルフォトからの選択に置き換えますか?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "この作曲家には未完成の投稿があります。シンプルフォトからの選択に置き換えますか?",
+  "Payment needs attention": "お支払いの確認が必要です",
+  "Open Stripe to pay your invoice or update your payment method.": "Stripeを開いて請求書を支払うか、お支払い方法を更新してください。",
+  "Resolve payment": "お支払いを確認"
 }

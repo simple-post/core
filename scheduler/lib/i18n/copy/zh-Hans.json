@@ -1577,5 +1577,8 @@
   "This connection is unavailable for the signed-in account.": "此连接对于已登录的帐户不可用。",
   "This gallery has no available media.": "该画廊没有可用的媒体。",
   "Untitled section": "无标题部分",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "您在这位作曲家中有一篇未完成的文章。将其替换为简单照片中的选择？"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "您在这位作曲家中有一篇未完成的文章。将其替换为简单照片中的选择？",
+  "Payment needs attention": "付款需要处理",
+  "Open Stripe to pay your invoice or update your payment method.": "打开 Stripe 支付账单或更新付款方式。",
+  "Resolve payment": "处理付款"
 }

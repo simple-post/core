@@ -1618,5 +1618,8 @@
   "This connection is unavailable for the signed-in account.": "यह कनेक्शन साइन-इन खाते के लिए उपलब्ध नहीं है.",
   "This gallery has no available media.": "इस गैलरी में कोई मीडिया उपलब्ध नहीं है.",
   "Untitled section": "शीर्षक रहित अनुभाग",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "इस कंपोजर में आपकी एक अधूरी पोस्ट है. इसे सिंपल फोटो के चयन से बदलें?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "इस कंपोजर में आपकी एक अधूरी पोस्ट है. इसे सिंपल फोटो के चयन से बदलें?",
+  "Payment needs attention": "भुगतान पर ध्यान देने की ज़रूरत है",
+  "Open Stripe to pay your invoice or update your payment method.": "अपना बिल चुकाने या भुगतान का तरीका अपडेट करने के लिए Stripe खोलें।",
+  "Resolve payment": "भुगतान ठीक करें"
 }

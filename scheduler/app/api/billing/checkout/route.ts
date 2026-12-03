@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
-import { getPlanByKey, requireStripePriceId } from "@/lib/billing/plans";
+import { canRecoverSubscriptionPayment, getPlanByKey, requireStripePriceId } from "@/lib/billing/plans";
 import { getAppUrl, getOrCreateStripeCustomer, getStripe } from "@/lib/billing/stripe";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { env } from "@/lib/env";
@@ -42,6 +42,11 @@ export async function POST(req: NextRequest) {
     }
 
     const billing = await getBillingStatus(session.user.id);
+    const appUrl = getAppUrl();
+    if (canRecoverSubscriptionPayment(billing.subscription)) {
+      return NextResponse.json({ url: `${appUrl}/billing` });
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: {
@@ -56,7 +61,6 @@ export async function POST(req: NextRequest) {
       throw new BadRequestError(serverMessage("User not found"));
     }
 
-    const appUrl = getAppUrl();
     if (billing.accessType === "stripe") {
       return NextResponse.json({ url: `${appUrl}/billing/plans` });
     }

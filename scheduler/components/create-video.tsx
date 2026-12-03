@@ -1,0 +1,201 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { createShot, FPS, MAX_SHOTS, totalFrames, type VideoProject } from "@simple-post/video-core";
+import {
+  VideoEditor,
+  VideoPlayer,
+  type EditorAsset,
+  type VideoHost,
+  type VideoResult,
+} from "@simple-post/video-editor";
+import "@simple-post/video-editor/style.css";
+import { Film } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { MediaFile } from "@/types";
+
+import { uploadViaServer } from "./media-upload";
+
+export function ComposerVideo({
+  media,
+  onMediaChange,
+  storeFile,
+  onUploadingChange,
+}: {
+  media: MediaFile[];
+  onMediaChange: (media: MediaFile[]) => void;
+  storeFile?: (file: File) => Promise<MediaFile>;
+  onUploadingChange?: (busy: boolean) => void;
+}) {
+  const { copy } = useUiCopy();
+  const [photos, setPhotos] = useState<MediaFile[]>();
+  const [project, setProject] = useState<VideoProject>();
+  const [exported, setExported] = useState<{ video: VideoResult; project: VideoProject }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const depthUrls = useRef(new Set<string>());
+  const latestMedia = useRef(media);
+  latestMedia.current = media;
+
+  useEffect(() => {
+    const urls = depthUrls.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, [photos]);
+
+  const assets = useMemo(
+    () =>
+      Object.fromEntries(
+        (photos ?? []).map((photo, index) => [
+          `photo-${index}`,
+          {
+            id: `photo-${index}`,
+            url: photo.url,
+            name: photo.filename,
+            thumbnailUrl: photo.thumbnailUrl,
+          } satisfies EditorAsset,
+        ]),
+      ),
+    [photos],
+  );
+
+  const host = useMemo<VideoHost>(
+    () => ({
+      async prepareDepth(assetId, signal, progress) {
+        progress(copy("Preparing depth map"));
+        const source = await fetch(assets[assetId].url, { signal });
+        if (!source.ok) throw Error(copy("Could not read the selected photo."));
+        const photo = await source.blob();
+        const depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
+        if (!depth.ok)
+          throw Error((await depth.json().catch(() => null))?.error || copy("Could not prepare the depth map."));
+        const png = await depth.blob();
+        signal.throwIfAborted();
+        const url = URL.createObjectURL(png);
+        depthUrls.current.add(url);
+        return url;
+      },
+    }),
+    [assets, copy],
+  );
+
+  function open() {
+    setPhotos(media);
+    setExported(undefined);
+    setError("");
+    setProject({
+      schemaVersion: 1,
+      name: copy("Photo video"),
+      aspectRatio: "9:16",
+      shots: media.map((_, index) => ({
+        ...createShot(`shot-${index}`, `photo-${index}`),
+        direction: "still",
+        zoom: { direction: "in", amount: 0.1 },
+      })),
+    });
+  }
+
+  async function save() {
+    const blob = exported?.video.file;
+    if (!blob || !photos || busy) return;
+    if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current)) {
+      setError(copy("The draft attachments changed. Reopen the video editor and try again."));
+      return;
+    }
+    setBusy(true);
+    onUploadingChange?.(true);
+    setError("");
+    try {
+      const filename =
+        (exported.project.name
+          .trim()
+          .replace(/[^\p{L}\p{N} _-]/gu, "")
+          .slice(0, 100) || "video") + ".mp4";
+      const file = new File([blob], filename, { type: "video/mp4" });
+      let attachment;
+      if (storeFile) attachment = await storeFile(file);
+      else {
+        const uploaded = await uploadViaServer(file, filename, copy);
+        attachment = {
+          id: crypto.randomUUID(),
+          ...uploaded,
+          type: "video" as const,
+          filename,
+          size: file.size,
+          contentType: file.type,
+        };
+      }
+      if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current))
+        throw Error(copy("The draft attachments changed while the video was saving."));
+      onMediaChange([{ ...attachment, durationSec: totalFrames(exported.project) / FPS }]);
+      setPhotos(undefined);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy("Could not save the video."));
+    } finally {
+      setBusy(false);
+      onUploadingChange?.(false);
+    }
+  }
+
+  const valid = media.length >= 2 && media.length <= MAX_SHOTS && media.every((item) => item.type === "image");
+  if (!valid && !photos) return null;
+  return (
+    <>
+      {valid && (
+        <Button type="button" variant="outline" size="sm" onClick={open}>
+          <Film />
+          {copy("Create video")}
+        </Button>
+      )}
+      <Dialog
+        open={!!photos}
+        onOpenChange={(next) => {
+          if (!next && !busy) setPhotos(undefined);
+        }}>
+        <DialogContent
+          className="max-h-[94dvh] overflow-y-auto p-0 sm:max-w-[min(96vw,1280px)]"
+          showCloseButton={!busy}>
+          <div className="space-y-1 px-4 pt-4 pr-11">
+            <DialogTitle>{copy("Create a video from your photos")}</DialogTitle>
+            <DialogDescription>{copy("Export and review the video before using it in your draft.")}</DialogDescription>
+          </div>
+          {project && photos && (
+            <VideoEditor
+              theme="simple-post"
+              renderMode="browser"
+              value={project}
+              assets={assets}
+              host={host}
+              onChange={(updated) => {
+                setProject(updated);
+                setExported(undefined);
+              }}
+              onExport={(video, cut) => setExported({ video, project: cut })}
+            />
+          )}
+          {exported && (
+            <div className="grid gap-3 px-4 pb-4">
+              <div className="mx-auto max-w-56 [&_video]:w-full">
+                <VideoPlayer video={exported.video} />
+              </div>
+              <Button type="button" disabled={busy} onClick={() => void save()}>
+                {busy ? copy("Saving video…") : copy("Use video in draft")}
+              </Button>
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="px-4 pb-4 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

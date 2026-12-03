@@ -161,7 +161,7 @@ async function uploadToR2(uploadUrl: string, file: File | Blob, contentType: str
   }
 }
 
-async function uploadViaServer(
+export async function uploadViaServer(
   file: File | Blob,
   filename: string,
   copy: SourceCopy,

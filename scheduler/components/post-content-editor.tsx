@@ -7,6 +7,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { getMainFieldCharCounterState } from "@/lib/message-length-ui";
 import type { MediaFile, ThreadSegment } from "@/types";
 
+import { ComposerVideo } from "./create-video";
 import { getClipboardImageFiles, MediaUpload, type MediaUploadHandle } from "./media-upload";
 import { ThreadSegmentsEditor } from "./thread-segments-editor";
 import { MessageComposer } from "./visual/message-composer";
@@ -82,7 +83,15 @@ export function PostContentEditor({
         onPaste={handlePaste}
         maxLength={maxTextLength}
         media={
-          <MediaUpload {...uploadProps} ref={mediaUploadRef} media={media} onMediaChange={onMediaChange} compact />
+          <div className="space-y-2">
+            <MediaUpload {...uploadProps} ref={mediaUploadRef} media={media} onMediaChange={onMediaChange} compact />
+            <ComposerVideo
+              media={media}
+              onMediaChange={onMediaChange}
+              storeFile={uploadProps?.storeFile}
+              onUploadingChange={uploadProps?.onUploadingChange}
+            />
+          </div>
         }
         counter={
           maxTextLength && charCounter ? (

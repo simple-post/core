@@ -1618,5 +1618,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Имате недовършен пост в този композитор. Да се ​​замени със селекцията от Simple Photo?",
   "Payment needs attention": "Плащането изисква внимание",
   "Open Stripe to pay your invoice or update your payment method.": "Отворете Stripe, за да платите фактурата си или да обновите начина на плащане.",
-  "Resolve payment": "Уредете плащането"
+  "Resolve payment": "Уредете плащането",
+  "Could not prepare the depth map.": "Картата на дълбочината не можа да се подготви.",
+  "Could not read the selected photo.": "Избраната снимка не можа да се прочете.",
+  "Could not save the video.": "Видеото не можа да се запази.",
+  "Create a video from your photos": "Създайте видео от вашите снимки",
+  "Create video": "Създаване на видео",
+  "Export and review the video before using it in your draft.": "Експортирайте и прегледайте видеото, преди да го използвате в черновата.",
+  "Photo video": "Видео от снимки",
+  "Preparing depth map": "Подготвя се карта на дълбочината",
+  "Saving video…": "Видеото се запазва…",
+  "The draft attachments changed while the video was saving.": "Прикачените файлове се промениха, докато видеото се запазваше.",
+  "The draft attachments changed. Reopen the video editor and try again.": "Прикачените файлове се промениха. Отворете отново видео редактора и опитайте пак.",
+  "Use video in draft": "Използване на видеото в черновата",
+  "Add at least two photos to an editable draft to make a video.": "Добавете поне две снимки към редактируема чернова, за да създадете видео.",
+  "Opening video editor…": "Отваря се видео редакторът…"
 }

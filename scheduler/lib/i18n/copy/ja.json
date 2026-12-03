@@ -1580,5 +1580,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "この作曲家には未完成の投稿があります。シンプルフォトからの選択に置き換えますか?",
   "Payment needs attention": "お支払いの確認が必要です",
   "Open Stripe to pay your invoice or update your payment method.": "Stripeを開いて請求書を支払うか、お支払い方法を更新してください。",
-  "Resolve payment": "お支払いを確認"
+  "Resolve payment": "お支払いを確認",
+  "Could not prepare the depth map.": "深度マップを作成できませんでした。",
+  "Could not read the selected photo.": "選択した写真を読み込めませんでした。",
+  "Could not save the video.": "動画を保存できませんでした。",
+  "Create a video from your photos": "写真から動画を作成",
+  "Create video": "動画を作成",
+  "Export and review the video before using it in your draft.": "動画を書き出して確認してから下書きに追加してください。",
+  "Photo video": "写真の動画",
+  "Preparing depth map": "深度マップを作成中",
+  "Saving video…": "動画を保存中…",
+  "The draft attachments changed while the video was saving.": "動画の保存中に下書きの添付ファイルが変更されました。",
+  "The draft attachments changed. Reopen the video editor and try again.": "下書きの添付ファイルが変更されました。動画エディターを開き直してください。",
+  "Use video in draft": "下書きに動画を使用",
+  "Add at least two photos to an editable draft to make a video.": "動画を作るには、編集可能な下書きに写真を2枚以上追加してください。",
+  "Opening video editor…": "動画エディターを開いています…"
 }

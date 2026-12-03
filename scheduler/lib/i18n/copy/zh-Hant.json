@@ -1580,5 +1580,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "您在這位作曲家中有一篇未完成的文章。將其替換為簡單照片中的選擇？",
   "Payment needs attention": "付款需要處理",
   "Open Stripe to pay your invoice or update your payment method.": "開啟 Stripe 支付帳單或更新付款方式。",
-  "Resolve payment": "處理付款"
+  "Resolve payment": "處理付款",
+  "Could not prepare the depth map.": "無法產生深度圖。",
+  "Could not read the selected photo.": "無法讀取所選照片。",
+  "Could not save the video.": "無法儲存影片。",
+  "Create a video from your photos": "用照片製作影片",
+  "Create video": "製作影片",
+  "Export and review the video before using it in your draft.": "請先匯出並檢查影片，再將它用於草稿。",
+  "Photo video": "照片影片",
+  "Preparing depth map": "正在產生深度圖",
+  "Saving video…": "正在儲存影片…",
+  "The draft attachments changed while the video was saving.": "儲存影片時，草稿的附件已變更。",
+  "The draft attachments changed. Reopen the video editor and try again.": "草稿的附件已變更。請重新開啟影片編輯器後再試。",
+  "Use video in draft": "在草稿中使用影片",
+  "Add at least two photos to an editable draft to make a video.": "請在可編輯的草稿加入至少兩張照片，再製作影片。",
+  "Opening video editor…": "正在開啟影片編輯器…"
 }

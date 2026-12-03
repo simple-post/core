@@ -166,11 +166,24 @@ function widgetOrigin(): string {
   return new URL(getAppBaseUrl()).origin;
 }
 
-function widgetUiMeta() {
+function widgetUiMeta(supportsVideo = false) {
+  const origins = resourceDomains();
+  const storage = URL.parse(process.env.S3_STORAGE_BASE_URL ?? "");
+  const connectDomains = supportsVideo ? [widgetOrigin()] : undefined;
+  if (connectDomains && storage?.protocol === "https:") connectDomains.push(storage.origin);
+  const endpoint = URL.parse(process.env.S3_STORAGE_ENDPOINT ?? "");
+  if (connectDomains && endpoint?.protocol === "https:") {
+    connectDomains.push(endpoint.origin);
+    if (process.env.S3_STORAGE_BUCKET) {
+      endpoint.hostname = `${process.env.S3_STORAGE_BUCKET}.${endpoint.hostname}`;
+      connectDomains.push(endpoint.origin);
+    }
+  }
   return {
     prefersBorder: true,
     csp: {
-      resourceDomains: resourceDomains(),
+      resourceDomains: origins,
+      ...(connectDomains ? { connectDomains: [...new Set(connectDomains)] } : {}),
     },
   };
 }
@@ -182,6 +195,7 @@ type WidgetResourceOptions = {
   widgetDescription: string;
   widgetName: WidgetName;
   fullscreen?: boolean;
+  videoEditorEnabled?: boolean;
 };
 
 function registerWidgetResource(server: McpServer, options: WidgetResourceOptions): void {
@@ -194,7 +208,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
       title: serverT(options.name),
       description: serverT(options.description),
       _meta: {
-        ui: widgetUiMeta(),
+        ui: widgetUiMeta(options.videoEditorEnabled),
         "openai/widgetDomain": widgetOrigin(),
       },
     },
@@ -208,7 +222,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
               mimeType: RESOURCE_MIME_TYPE,
               text: widgetHtml(options.widgetName),
               _meta: {
-                ui: widgetUiMeta(),
+                ui: widgetUiMeta(options.videoEditorEnabled),
                 ...(options.fullscreen
                   ? { "openai/ui": { availableDisplayModes: ["fullscreen"], preferredDisplayMode: "fullscreen" } }
                   : {}),
@@ -224,7 +238,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
   );
 }
 
-export function registerMcpUiResources(server: McpServer, extensionsEnabled = false): void {
+export function registerMcpUiResources(server: McpServer, extensionsEnabled = false, videoEditorEnabled = false): void {
   if (extensionsEnabled) {
     registerWidgetResource(server, {
       name: "SimplePost workspace",
@@ -233,6 +247,7 @@ export function registerMcpUiResources(server: McpServer, extensionsEnabled = fa
       widgetDescription: "Interactive publishing workspace.",
       widgetName: "workspace",
       fullscreen: true,
+      videoEditorEnabled,
     });
     registerWidgetResource(server, {
       name: "Post editor",
@@ -241,6 +256,7 @@ export function registerMcpUiResources(server: McpServer, extensionsEnabled = fa
       widgetDescription: "A working copy and live previews for every destination.",
       widgetName: "post-editor",
       fullscreen: true,
+      videoEditorEnabled,
     });
   }
   const scheduleOptions = {

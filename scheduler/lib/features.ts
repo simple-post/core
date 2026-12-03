@@ -16,9 +16,8 @@ function globallyEnabledFeatures(): Set<Feature> {
   if (!configured) return new Set();
 
   // Private pilots require a user_feature row even if listed in GLOBAL_FEATURES.
-  const known = new Set<string>(
-    Object.values(Feature).filter((feature) => feature !== Feature.SOCIAL_INBOX && feature !== Feature.TEAM_WORKSPACES),
-  );
+  const privatePilots = new Set<Feature>([Feature.SOCIAL_INBOX, Feature.TEAM_WORKSPACES, Feature.VIDEO_EDITOR]);
+  const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set(
     configured
       .split(",")

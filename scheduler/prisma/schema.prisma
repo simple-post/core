@@ -16,6 +16,7 @@ enum Feature {
   POST_ANALYTICS
   SOCIAL_INBOX
   TEAM_WORKSPACES
+  VIDEO_EDITOR
 }
 
 model UserFeature {

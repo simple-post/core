@@ -1770,5 +1770,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "لديك وظيفة غير مكتملة في هذا الملحن. هل تريد استبداله بالتحديد من Simple Photo؟",
   "Payment needs attention": "الدفع يحتاج إلى إجراء",
   "Open Stripe to pay your invoice or update your payment method.": "افتح Stripe لدفع فاتورتك أو تحديث طريقة الدفع.",
-  "Resolve payment": "حل مشكلة الدفع"
+  "Resolve payment": "حل مشكلة الدفع",
+  "Could not prepare the depth map.": "تعذّر إعداد خريطة العمق.",
+  "Could not read the selected photo.": "تعذّرت قراءة الصورة المحددة.",
+  "Could not save the video.": "تعذّر حفظ الفيديو.",
+  "Create a video from your photos": "أنشئ فيديو من صورك",
+  "Create video": "إنشاء فيديو",
+  "Export and review the video before using it in your draft.": "صدّر الفيديو وراجعه قبل استخدامه في المسودة.",
+  "Photo video": "فيديو من الصور",
+  "Preparing depth map": "جارٍ إعداد خريطة العمق",
+  "Saving video…": "جارٍ حفظ الفيديو…",
+  "The draft attachments changed while the video was saving.": "تغيّرت مرفقات المسودة أثناء حفظ الفيديو.",
+  "The draft attachments changed. Reopen the video editor and try again.": "تغيّرت مرفقات المسودة. أعد فتح محرر الفيديو وحاول مجددًا.",
+  "Use video in draft": "استخدام الفيديو في المسودة",
+  "Add at least two photos to an editable draft to make a video.": "أضف صورتين على الأقل إلى مسودة قابلة للتعديل لإنشاء فيديو.",
+  "Opening video editor…": "جارٍ فتح محرر الفيديو…"
 }

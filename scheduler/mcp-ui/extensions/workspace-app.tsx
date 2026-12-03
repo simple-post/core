@@ -494,6 +494,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
           canWrite={launch.canWrite}
           imageFittingEnabled={launch.imageFittingEnabled}
           startManually={manualEditor}
+          videoEditorEnabled={launch.videoEditorEnabled}
           startVideo={launch.openVideo && launch.requestedPostId === editor.postId}
           videoEditorUrl={
             launch.videoEditorUrl ??

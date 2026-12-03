@@ -230,6 +230,7 @@ export interface McpToolAuthContext {
   teamOnly?: boolean;
   workspaceActor?: Actor;
   pluginExtensionsEnabled?: boolean;
+  videoEditorEnabled?: boolean;
   clientId?: string;
   userEmail?: string | null;
   userId: string;
@@ -729,7 +730,7 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
-  registerMcpUiResources(server, context.pluginExtensionsEnabled);
+  registerMcpUiResources(server, context.pluginExtensionsEnabled, context.videoEditorEnabled);
   registerWorkspaceTools(server, context, (error) => errorResult(error, context));
   if (context.pluginExtensionsEnabled) registerExtensionTools(server, context, errorResult);
   if (context.socialInboxEnabled) {

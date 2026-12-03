@@ -99,3 +99,29 @@ it("requires an individual social inbox grant even when the global variable name
     else process.env.GLOBAL_FEATURES = original;
   }
 });
+
+it("keeps video editor access limited to the granted account despite GLOBAL_FEATURES", async () => {
+  const original = process.env.GLOBAL_FEATURES;
+  process.env.GLOBAL_FEATURES = "VIDEO_EDITOR";
+  try {
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce({ userId: "pilot" } as never)
+      .mockResolvedValueOnce(null);
+    jest
+      .mocked(prisma.userFeature.findMany)
+      .mockResolvedValueOnce([{ feature: Feature.VIDEO_EDITOR }] as never)
+      .mockResolvedValue([]);
+    expect(await hasFeature("pilot", Feature.VIDEO_EDITOR)).toBe(true);
+    expect(await hasFeature("ordinary", Feature.VIDEO_EDITOR)).toBe(false);
+    expect(prisma.userFeature.findUnique).toHaveBeenLastCalledWith({
+      where: { userId_feature: { userId: "ordinary", feature: Feature.VIDEO_EDITOR } },
+      select: { userId: true },
+    });
+    expect(await getUserFeatures("pilot")).toEqual([Feature.VIDEO_EDITOR]);
+    expect(await getUserFeatures("ordinary")).toEqual([]);
+  } finally {
+    if (original === undefined) delete process.env.GLOBAL_FEATURES;
+    else process.env.GLOBAL_FEATURES = original;
+  }
+});

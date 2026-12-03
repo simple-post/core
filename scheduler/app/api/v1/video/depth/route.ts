@@ -1,5 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { Feature } from "@prisma/client";
+
+import { hasFeature } from "@/lib/features";
 import { requireAuth } from "@/lib/middleware/auth";
 import { hasAllowedOrigin } from "@/lib/middleware/origin";
 import { ForbiddenError, handleApiError } from "@/lib/utils/errors";
@@ -10,7 +13,8 @@ const maximumBytes = 16 * 1024 * 1024;
 export async function POST(request: NextRequest) {
   try {
     if (!hasAllowedOrigin(request)) throw new ForbiddenError();
-    await requireAuth(request);
+    const { user } = await requireAuth(request);
+    if (!(await hasFeature(user.id, Feature.VIDEO_EDITOR))) throw new ForbiddenError();
     const endpoint = process.env.VIDEO_DEPTH_URL;
     const token = process.env.VIDEO_DEPTH_TOKEN;
     if (!endpoint || !token)

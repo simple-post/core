@@ -89,6 +89,7 @@ export function Editor({
   canWrite,
   imageFittingEnabled,
   startManually = false,
+  videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
   onClose,
@@ -104,6 +105,7 @@ export function Editor({
   canWrite: boolean;
   imageFittingEnabled: boolean;
   startManually?: boolean;
+  videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
   onClose: () => void;
@@ -174,6 +176,7 @@ export function Editor({
   const displayedThread = override?.thread ?? content.thread;
   const displayedMedia = override?.media ?? content.media;
   const canMakeVideo =
+    videoEditorEnabled &&
     statusEditable &&
     displayedMedia.length >= 2 &&
     displayedMedia.length <= 12 &&
@@ -670,7 +673,7 @@ export function Editor({
                     {copy("Create video")}
                   </Button>
                 )}
-                {videoOpen && !canMakeVideo && (
+                {videoEditorEnabled && videoOpen && !canMakeVideo && (
                   <p role="status">{copy("Add at least two photos to an editable draft to make a video.")}</p>
                 )}
                 {videoOpen && canMakeVideo && (

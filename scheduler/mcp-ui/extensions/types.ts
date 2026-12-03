@@ -10,6 +10,7 @@ export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   imageFittingEnabled: boolean;
   onboarding?: { dismissalId: string; trialDays: number | null } | null;
   requestedPostId?: string | null;
+  videoEditorEnabled?: boolean;
   openVideo?: boolean;
   videoEditorUrl?: string;
 };

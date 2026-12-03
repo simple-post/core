@@ -4,6 +4,7 @@ import path from "node:path";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
+import { hasFeature } from "@/lib/features";
 import { applyMcpAccessMode, DEFAULT_MCP_SCOPE, MCP_SCOPES } from "@/lib/mcp/config";
 import { EXTENSION_TOOL_ANNOTATIONS } from "@/lib/mcp/extensions/tool-annotations";
 import { registerTools } from "@/lib/mcp/server";
@@ -26,12 +27,19 @@ it("never turns empty consent into a legacy full-access grant", () => {
   expect(applyMcpAccessMode("", "read_write")).toBeNull();
 });
 
-function register(scope = DEFAULT_MCP_SCOPE, extensions = true, fitting = true, analytics = true) {
+function register(
+  scope = DEFAULT_MCP_SCOPE,
+  extensions = true,
+  fitting = true,
+  analytics = true,
+  videoEditor = extensions,
+) {
   jest.mocked(registerAppTool).mockClear();
   registerTools(new McpServer({ name: "offline-muse-review", version: "1" }), {
     userId: "offline-muse-review",
     scope,
     pluginExtensionsEnabled: extensions,
+    videoEditorEnabled: videoEditor,
     imageFittingEnabled: fitting,
     postAnalyticsEnabled: analytics,
   });
@@ -44,6 +52,20 @@ function jsonSchema(schema: unknown, io: "input" | "output") {
   const standard = (schema as StandardSchemaWithJSON)["~standard"];
   return standard.jsonSchema[io]({ target: "draft-2020-12" });
 }
+
+it("keeps video tools out of ordinary workspaces and rechecks the grant before execution", async () => {
+  const ordinaryNames = register(DEFAULT_MCP_SCOPE, true, true, true, false).map((entry) => entry[1]);
+  expect(ordinaryNames).toContain("open_post_editor");
+  for (const name of ["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]) {
+    expect(ordinaryNames).not.toContain(name);
+  }
+  const enabled = register().find((entry) => entry[1] === "open_video_editor")!;
+  jest
+    .mocked(hasFeature)
+    .mockImplementationOnce(async () => true)
+    .mockImplementationOnce(async () => false);
+  await expect(enabled[3]({ postId: "draft" } as never, {} as never)).resolves.toMatchObject({ isError: true });
+});
 
 it("documents every current tool, including entitled extensions, with conservative risk classifications", () => {
   const calls = register();

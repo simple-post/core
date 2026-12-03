@@ -34,6 +34,8 @@ import {
   workspaceInputSchema,
 } from "./workspace";
 
+const videoTools = new Set(["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]);
+
 type ErrorResult = (
   error: unknown,
   context: McpToolAuthContext,
@@ -69,6 +71,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     outputSchema?: z.ZodObject,
     appPayload = false,
   ) {
+    const requiresVideoEditor = videoTools.has(name);
+    if (requiresVideoEditor && !context.videoEditorEnabled) return;
     registerMeasuredTool(
       context,
       server,
@@ -85,6 +89,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       async (input) => {
         try {
           await guard(scopes);
+          if (requiresVideoEditor && !(await hasFeature(context.userId, Feature.VIDEO_EDITOR)))
+            throw new ForbiddenError();
           const result = await handler(schema.parse(input));
 
           if (appPayload)
@@ -111,6 +117,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     canWrite: hasMcpScope(context.scope, "posts:write"),
     canValidate: hasMcpScope(context.scope, "posts:validate"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
+    ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
     onboarding: context.readOnly
       ? null
       : {

@@ -2297,6 +2297,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@mediabunny/aac-encoder@npm:1.66.5":
+  version: 1.66.5
+  resolution: "@mediabunny/aac-encoder@npm:1.66.5"
+  peerDependencies:
+    mediabunny: ^1.0.0
+  checksum: 10c0/8afbb50a80cf33dd2aa9680ec9ff6f97b3fa35a2d0c4e198a48a231361eefe750c398d5078f6c4923c15f0ddfbaf86c117df40635ff4c6badd3ed0bfaaf476dc
+  languageName: node
+  linkType: hard
+
 "@modelcontextprotocol/client@npm:^2.4.0":
   version: 2.4.0
   resolution: "@modelcontextprotocol/client@npm:2.4.0"
@@ -6001,6 +6010,8 @@ __metadata:
     "@react-email/render": "npm:^2.0.4"
     "@simple-post/preview-react": "file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz"
     "@simple-post/sdk": "workspace:*"
+    "@simple-post/video-core": "npm:1.2.0"
+    "@simple-post/video-editor": "npm:1.2.0"
     "@tailwindcss/postcss": "npm:^4.1.9"
     "@tanstack/react-query": "npm:^5.90.19"
     "@testing-library/dom": "npm:^10.4.2"
@@ -6144,6 +6155,30 @@ __metadata:
     zod-openapi: "npm:^5.4.6"
   languageName: unknown
   linkType: soft
+
+"@simple-post/video-core@npm:1.2.0":
+  version: 1.2.0
+  resolution: "@simple-post/video-core@npm:1.2.0"
+  dependencies:
+    zod: "npm:4.6.7"
+  checksum: 10c0/e60e7d44db1d6f25e7b7bed861da322da1cf45e29daf3e090c56a0dc1e78d9607d1957962570a4fca35bdd5df525a796f29b8c23422f360e3b4c6dda76f058e2
+  languageName: node
+  linkType: hard
+
+"@simple-post/video-editor@npm:1.2.0":
+  version: 1.2.0
+  resolution: "@simple-post/video-editor@npm:1.2.0"
+  dependencies:
+    "@mediabunny/aac-encoder": "npm:1.66.5"
+    "@simple-post/video-core": "npm:1.2.0"
+    lucide-react: "npm:0.454.0"
+    mediabunny: "npm:1.66.5"
+  peerDependencies:
+    react: ">=18 <20"
+    react-dom: ">=18 <20"
+  checksum: 10c0/c3d20ee89f2bdfbebddcdd265e0967cefffe374df2ce939480a025837b3d3a6f3174b69e6c71ac2fe1c6df13b9a65872795f43292919067f0b7cad821d85bada
+  languageName: node
+  linkType: hard
 
 "@sinclair/typebox@npm:^0.27.8":
   version: 0.27.8
@@ -6643,6 +6678,29 @@ __metadata:
   version: 3.0.2
   resolution: "@types/d3-timer@npm:3.0.2"
   checksum: 10c0/c644dd9571fcc62b1aa12c03bcad40571553020feeb5811f1d8a937ac1e65b8a04b759b4873aef610e28b8714ac71c9885a4d6c127a048d95118f7e5b506d9e1
+  languageName: node
+  linkType: hard
+
+"@types/dom-mediacapture-transform@npm:^0.1.11":
+  version: 0.1.12
+  resolution: "@types/dom-mediacapture-transform@npm:0.1.12"
+  dependencies:
+    "@types/dom-webcodecs": "npm:*"
+  checksum: 10c0/340d31b37dd12c4c145d9cb1e10057376bcbefeb32833bb829a9cea430e04ddc6f5a942479f92ad9f33adb8ee0fe208675cb1f3f1ad501c8e8c50f0a14cd496c
+  languageName: node
+  linkType: hard
+
+"@types/dom-webcodecs@npm:*":
+  version: 0.1.19
+  resolution: "@types/dom-webcodecs@npm:0.1.19"
+  checksum: 10c0/bb6e04daf5c22eda547db38ddc000d978b5af6203a519962859439a14c3455ce89edeea33d9464f698872a3540971c20c7cda354a5535b1a3bc18cbdddcdf843
+  languageName: node
+  linkType: hard
+
+"@types/dom-webcodecs@npm:0.1.13":
+  version: 0.1.13
+  resolution: "@types/dom-webcodecs@npm:0.1.13"
+  checksum: 10c0/16683fd0330fdfbb867affec1c18fd493d88433a4ec66257579adc5d07b07e9492268b4401e9017b7388b13750722365b0392b375e39c84e74f564d5b4f634a4
   languageName: node
   linkType: hard
 
@@ -12749,7 +12807,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^0.454.0":
+"lucide-react@npm:0.454.0, lucide-react@npm:^0.454.0":
   version: 0.454.0
   resolution: "lucide-react@npm:0.454.0"
   peerDependencies:
@@ -12838,6 +12896,16 @@ __metadata:
   version: 1.1.0
   resolution: "media-typer@npm:1.1.0"
   checksum: 10c0/7b4baa40b25964bb90e2121ee489ec38642127e48d0cc2b6baa442688d3fde6262bfdca86d6bbf6ba708784afcac168c06840c71facac70e390f5f759ac121b9
+  languageName: node
+  linkType: hard
+
+"mediabunny@npm:1.66.5":
+  version: 1.66.5
+  resolution: "mediabunny@npm:1.66.5"
+  dependencies:
+    "@types/dom-mediacapture-transform": "npm:^0.1.11"
+    "@types/dom-webcodecs": "npm:0.1.13"
+  checksum: 10c0/4a8d00356519c7ab3ea8f74896a39a6816c93d1f035993a7425eb8f6ecb0b37d159e0cdedb75940e2e09d6072219795e4c646c237f04d240a58a2fb934a3dc99
   languageName: node
   linkType: hard
 

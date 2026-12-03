@@ -225,7 +225,25 @@ it.each([modernRequest, legacyRequest])(
     const toolBody = await toolResponse.json();
     const tools = toolBody.result.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining(TOOL_NAMES));
-    expect(tools).toHaveLength(TOOL_NAMES.length + 11);
+    expect(tools).toHaveLength(TOOL_NAMES.length + 14);
+    expect(tools).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "open_video_editor",
+          _meta: expect.objectContaining({
+            ui: expect.objectContaining({ resourceUri: "ui://simplepost/post-editor-v1.html" }),
+          }),
+        }),
+        ...["prepare_post_video_depth", "prepare_post_video_upload"].map((name) =>
+          expect.objectContaining({
+            name,
+            _meta: expect.objectContaining({
+              ui: expect.objectContaining({ visibility: ["app"] }),
+            }),
+          }),
+        ),
+      ]),
+    );
     expect(
       tools.find((tool: { name: string }) => tool.name === "open_simplepost_workspace")._meta["openai/ui"].entrypoints,
     ).toEqual([{ type: "global" }]);

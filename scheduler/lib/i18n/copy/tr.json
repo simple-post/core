@@ -1621,5 +1621,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Bu bestecide tamamlanmamış bir yazınız var. Basit Fotoğraf'taki seçimle değiştirilsin mi?",
   "Payment needs attention": "Ödeme için işlem gerekiyor",
   "Open Stripe to pay your invoice or update your payment method.": "Faturanızı ödemek veya ödeme yönteminizi güncellemek için Stripe’ı açın.",
-  "Resolve payment": "Ödeme sorununu çöz"
+  "Resolve payment": "Ödeme sorununu çöz",
+  "Could not prepare the depth map.": "Derinlik haritası hazırlanamadı.",
+  "Could not read the selected photo.": "Seçilen fotoğraf okunamadı.",
+  "Could not save the video.": "Video kaydedilemedi.",
+  "Create a video from your photos": "Fotoğraflarınızdan video oluşturun",
+  "Create video": "Video oluştur",
+  "Export and review the video before using it in your draft.": "Videoyu taslağınızda kullanmadan önce dışa aktarın ve inceleyin.",
+  "Photo video": "Fotoğraf videosu",
+  "Preparing depth map": "Derinlik haritası hazırlanıyor",
+  "Saving video…": "Video kaydediliyor…",
+  "The draft attachments changed while the video was saving.": "Video kaydedilirken taslağın ekleri değişti.",
+  "The draft attachments changed. Reopen the video editor and try again.": "Taslağın ekleri değişti. Video düzenleyicisini yeniden açıp tekrar deneyin.",
+  "Use video in draft": "Videoyu taslakta kullan",
+  "Add at least two photos to an editable draft to make a video.": "Video oluşturmak için düzenlenebilir bir taslağa en az iki fotoğraf ekleyin.",
+  "Opening video editor…": "Video düzenleyicisi açılıyor…"
 }

@@ -52,7 +52,13 @@ describe("ChatGPT app submission metadata", () => {
   it("keeps submitted tool annotations in sync with their MCP descriptors", () => {
     // The hosted connector publishes a separate catalog. Server-only additions
     // are exercised by protocol tests and enter this snapshot on submission.
-    const submittedToolNames = knownToolNames.filter((name) => name !== "refresh_analytics");
+    const pendingSubmission = new Set([
+      "refresh_analytics",
+      "open_video_editor",
+      "prepare_post_video_depth",
+      "prepare_post_video_upload",
+    ]);
+    const submittedToolNames = knownToolNames.filter((name) => !pendingSubmission.has(name));
     expect(Object.keys(submission.tools).sort()).toEqual([...submittedToolNames].sort());
 
     for (const toolName of submittedToolNames) {

@@ -1659,5 +1659,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Vous avez un article inachevé dans ce compositeur. Remplacez-le par la sélection de Simple Photo ?",
   "Payment needs attention": "Votre paiement nécessite une action",
   "Open Stripe to pay your invoice or update your payment method.": "Ouvrez Stripe pour payer votre facture ou mettre à jour votre moyen de paiement.",
-  "Resolve payment": "Régulariser le paiement"
+  "Resolve payment": "Régulariser le paiement",
+  "Could not prepare the depth map.": "Impossible de préparer la carte de profondeur.",
+  "Could not read the selected photo.": "Impossible de lire la photo sélectionnée.",
+  "Could not save the video.": "Impossible d’enregistrer la vidéo.",
+  "Create a video from your photos": "Créez une vidéo à partir de vos photos",
+  "Create video": "Créer une vidéo",
+  "Export and review the video before using it in your draft.": "Exportez la vidéo et vérifiez-la avant de l’utiliser dans votre brouillon.",
+  "Photo video": "Vidéo à partir de photos",
+  "Preparing depth map": "Préparation de la carte de profondeur",
+  "Saving video…": "Enregistrement de la vidéo…",
+  "The draft attachments changed while the video was saving.": "Les pièces jointes du brouillon ont changé pendant l’enregistrement de la vidéo.",
+  "The draft attachments changed. Reopen the video editor and try again.": "Les pièces jointes du brouillon ont changé. Rouvrez l’éditeur vidéo et réessayez.",
+  "Use video in draft": "Utiliser la vidéo dans le brouillon",
+  "Add at least two photos to an editable draft to make a video.": "Ajoutez au moins deux photos à un brouillon modifiable pour créer une vidéo.",
+  "Opening video editor…": "Ouverture de l’éditeur vidéo…"
 }

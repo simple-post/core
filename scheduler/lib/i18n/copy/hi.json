@@ -1621,5 +1621,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "इस कंपोजर में आपकी एक अधूरी पोस्ट है. इसे सिंपल फोटो के चयन से बदलें?",
   "Payment needs attention": "भुगतान पर ध्यान देने की ज़रूरत है",
   "Open Stripe to pay your invoice or update your payment method.": "अपना बिल चुकाने या भुगतान का तरीका अपडेट करने के लिए Stripe खोलें।",
-  "Resolve payment": "भुगतान ठीक करें"
+  "Resolve payment": "भुगतान ठीक करें",
+  "Could not prepare the depth map.": "डेप्थ मैप तैयार नहीं हो सका।",
+  "Could not read the selected photo.": "चुनी गई फ़ोटो पढ़ी नहीं जा सकी।",
+  "Could not save the video.": "वीडियो सहेजा नहीं जा सका।",
+  "Create a video from your photos": "अपनी फ़ोटो से वीडियो बनाएँ",
+  "Create video": "वीडियो बनाएँ",
+  "Export and review the video before using it in your draft.": "वीडियो एक्सपोर्ट करके जाँचें, फिर ड्राफ़्ट में इस्तेमाल करें।",
+  "Photo video": "फ़ोटो वीडियो",
+  "Preparing depth map": "डेप्थ मैप तैयार हो रहा है",
+  "Saving video…": "वीडियो सहेजा जा रहा है…",
+  "The draft attachments changed while the video was saving.": "वीडियो सहेजते समय ड्राफ़्ट की अटैचमेंट बदल गईं।",
+  "The draft attachments changed. Reopen the video editor and try again.": "ड्राफ़्ट की अटैचमेंट बदल गईं। वीडियो एडिटर फिर से खोलकर कोशिश करें।",
+  "Use video in draft": "वीडियो ड्राफ़्ट में इस्तेमाल करें",
+  "Add at least two photos to an editable draft to make a video.": "वीडियो बनाने के लिए संपादन योग्य ड्राफ़्ट में कम से कम दो फ़ोटो जोड़ें।",
+  "Opening video editor…": "वीडियो एडिटर खुल रहा है…"
 }

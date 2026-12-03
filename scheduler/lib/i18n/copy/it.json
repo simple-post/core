@@ -1659,5 +1659,19 @@
   "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Hai un post incompleto in questo compositore. Sostituirlo con la selezione da Simple Photo?",
   "Payment needs attention": "È necessario intervenire sul pagamento",
   "Open Stripe to pay your invoice or update your payment method.": "Apri Stripe per pagare la fattura o aggiornare il metodo di pagamento.",
-  "Resolve payment": "Risolvi il problema di pagamento"
+  "Resolve payment": "Risolvi il problema di pagamento",
+  "Could not prepare the depth map.": "Impossibile preparare la mappa di profondità.",
+  "Could not read the selected photo.": "Impossibile leggere la foto selezionata.",
+  "Could not save the video.": "Impossibile salvare il video.",
+  "Create a video from your photos": "Crea un video dalle tue foto",
+  "Create video": "Crea video",
+  "Export and review the video before using it in your draft.": "Esporta e rivedi il video prima di usarlo nella bozza.",
+  "Photo video": "Video da foto",
+  "Preparing depth map": "Preparazione della mappa di profondità",
+  "Saving video…": "Salvataggio del video…",
+  "The draft attachments changed while the video was saving.": "Gli allegati della bozza sono cambiati durante il salvataggio del video.",
+  "The draft attachments changed. Reopen the video editor and try again.": "Gli allegati della bozza sono cambiati. Riapri l’editor video e riprova.",
+  "Use video in draft": "Usa il video nella bozza",
+  "Add at least two photos to an editable draft to make a video.": "Aggiungi almeno due foto a una bozza modificabile per creare un video.",
+  "Opening video editor…": "Apertura dell’editor video…"
 }

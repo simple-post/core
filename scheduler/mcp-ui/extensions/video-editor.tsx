@@ -2,14 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { type App } from "@modelcontextprotocol/ext-apps";
 import { createShot, FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
-import {
-  VideoEditor,
-  VideoPlayer,
-  type EditorAsset,
-  type VideoHost,
-  type VideoResult,
-} from "@simple-post/video-editor";
-import "@simple-post/video-editor/style.css";
+import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from "@simple-post/video-editor";
+
+import { BrowserVideoEditor } from "../../components/browser-video-editor";
 
 import type { EditorContent } from "./types";
 
@@ -136,9 +131,8 @@ export function PostVideoEditor({
         <p role="status">Video encoding is unavailable in this chat. Open the draft in your browser to continue.</p>
       ) : (
         <>
-          <VideoEditor
+          <BrowserVideoEditor
             theme="simple-post"
-            renderMode="browser"
             value={cut}
             assets={assets}
             host={host}

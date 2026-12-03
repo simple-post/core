@@ -4,6 +4,8 @@ import { type App } from "@modelcontextprotocol/ext-apps";
 import { createShot, FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
 import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from "@simple-post/video-editor";
 
+import { Button } from "../../components/ui/button";
+
 import { BrowserVideoEditor } from "../../components/browser-video-editor";
 
 import type { EditorContent } from "./types";
@@ -118,15 +120,21 @@ export function PostVideoEditor({
   }
 
   return (
-    <section>
-      <p className="flex flex-wrap gap-3">
-        <button type="button" disabled={saving} onClick={onClose}>
+    <section className="sp-editor" aria-label="Photo video">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center gap-1.5 border-b bg-background p-2">
+        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onClose}>
           Back to draft
-        </button>
-        <button type="button" onClick={() => void app.openLink({ url: webUrl })}>
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void app.openLink({ url: webUrl })}>
           Open draft in browser
-        </button>
-      </p>
+        </Button>
+        {video && (
+          <Button type="button" size="sm" className="ms-auto" disabled={saving} onClick={() => void save()}>
+            {saving ? "Uploading video…" : "Use video in draft"}
+          </Button>
+        )}
+      </header>
+      {error && <p role="alert">{error}</p>}
       {typeof VideoEncoder === "undefined" ? (
         <p role="status">Video encoding is unavailable in this chat. Open the draft in your browser to continue.</p>
       ) : (
@@ -143,16 +151,15 @@ export function PostVideoEditor({
             onExport={setVideo}
           />
           {video && (
-            <div className="mx-auto max-w-60 [&_video]:w-full">
-              <VideoPlayer video={video} />
-              <button type="button" disabled={saving} onClick={() => void save()}>
-                {saving ? "Uploading video…" : "Use video in draft"}
-              </button>
-            </div>
+            <details className="border-t px-3 py-2 text-sm">
+              <summary className="cursor-pointer">Video preview</summary>
+              <div className="mt-2 flex justify-center [&_video]:max-h-52 [&_video]:max-w-full">
+                <VideoPlayer video={video} />
+              </div>
+            </details>
           )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from 
 import { Film } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MediaFile } from "@/types";
 
@@ -155,40 +155,45 @@ export function ComposerVideo({
           if (!next && !busy) setPhotos(undefined);
         }}>
         <DialogContent
-          className="max-h-[94dvh] overflow-y-auto p-0 sm:max-w-[min(96vw,1280px)]"
+          aria-describedby={undefined}
+          className="flex max-h-[94dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,1120px)]"
           showCloseButton={!busy}>
-          <div className="space-y-1 px-4 pt-4 pr-11">
-            <DialogTitle>{copy("Create a video from your photos")}</DialogTitle>
-            <DialogDescription>{copy("Export and review the video before using it in your draft.")}</DialogDescription>
-          </div>
-          {project && photos && (
-            <BrowserVideoEditor
-              theme="simple-post"
-              value={project}
-              assets={assets}
-              host={host}
-              onChange={(updated) => {
-                setProject(updated);
-                setExported(undefined);
-              }}
-              onExport={(video, cut) => setExported({ video, project: cut })}
-            />
-          )}
-          {exported && (
-            <div className="grid gap-3 px-4 pb-4">
-              <div className="mx-auto max-w-56 [&_video]:w-full">
-                <VideoPlayer video={exported.video} />
-              </div>
-              <Button type="button" disabled={busy} onClick={() => void save()}>
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 pe-11">
+            <DialogTitle className="text-sm">{copy("Photo video")}</DialogTitle>
+            {exported && (
+              <Button type="button" size="sm" disabled={busy} onClick={() => void save()}>
                 {busy ? copy("Saving video…") : copy("Use video in draft")}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
           {error && (
-            <p role="alert" className="px-4 pb-4 text-sm text-destructive">
+            <p role="alert" className="px-3 py-2 text-sm text-destructive">
               {error}
             </p>
           )}
+          <div className="min-h-0 overflow-y-auto">
+            {project && photos && (
+              <BrowserVideoEditor
+                theme="simple-post"
+                value={project}
+                assets={assets}
+                host={host}
+                onChange={(updated) => {
+                  setProject(updated);
+                  setExported(undefined);
+                }}
+                onExport={(video, cut) => setExported({ video, project: cut })}
+              />
+            )}
+            {exported && (
+              <details className="border-t px-3 py-2 text-sm">
+                <summary className="cursor-pointer">{copy("Video preview")}</summary>
+                <div className="mt-2 flex justify-center [&_video]:max-h-52 [&_video]:max-w-full">
+                  <VideoPlayer video={exported.video} />
+                </div>
+              </details>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

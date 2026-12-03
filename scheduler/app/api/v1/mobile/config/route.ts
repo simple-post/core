@@ -1,3 +1,4 @@
+import { nativeAppleSignInEnabled } from "@/lib/auth/native-apple";
 import { BILLING_PLANS } from "@/lib/billing/plans";
 import { SOCIAL_PLATFORMS } from "@/lib/config";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
@@ -15,6 +16,7 @@ export function GET() {
       features,
     })),
     googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    appleSignIn: nativeAppleSignInEnabled(),
     platforms: SOCIAL_PLATFORMS.filter(
       (platform) => platform.connectionType === "manual" || getPlatformOAuthConfig(platform.id)?.clientId,
     ).map(({ id, name, connectionType }) => ({ id, name, connectionType })),

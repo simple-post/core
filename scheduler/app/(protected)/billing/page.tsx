@@ -18,7 +18,7 @@ import { UiCopy } from "@/components/ui-copy";
 import { useAccounts } from "@/hooks/use-accounts";
 import { trackOnce } from "@/lib/analytics/plausible";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
+import { canRecoverSubscriptionPayment, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
 import { getPlatformName } from "@/lib/config";
 import { planName, subscriptionStatusLabel } from "@/lib/i18n/billing-display";
 import type { Locale } from "@/lib/i18n/locales";
@@ -57,6 +57,7 @@ interface BillingStatus {
   plan: BillingPlan | null;
   subscription: {
     status: string;
+    stripeSubscriptionId: string | null;
     currentPeriodStart: string | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
@@ -127,7 +128,7 @@ export default function BillingPage() {
   const [billing, setBilling] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [finalizingCheckout, setFinalizingCheckout] = useState(false);
-  const [portalLoading, setPortalLoading] = useState<"manage" | "invoices" | null>(null);
+  const [portalLoading, setPortalLoading] = useState<"manage" | "invoices" | "recover" | null>(null);
   const { data: accounts = [] } = useAccounts();
 
   const loadBillingStatus = useCallback(async (): Promise<BillingStatus> => {
@@ -219,7 +220,7 @@ export default function BillingPage() {
     };
   }, [checkout, checkoutSessionId, finalizeCheckoutSession, loadBillingStatus, copy]);
 
-  const openPortal = async (purpose: "manage" | "invoices") => {
+  const openPortal = async (purpose: NonNullable<typeof portalLoading>) => {
     setPortalLoading(purpose);
     try {
       const response = await fetch("/api/billing/portal", {
@@ -342,6 +343,17 @@ export default function BillingPage() {
               <div className="mt-8 h-24 rounded bg-secondary" />
             </div>
           )
+        ) : canRecoverSubscriptionPayment(billing?.subscription) ? (
+          <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+            <h2 className="text-xl font-semibold text-foreground">{copy("Payment needs attention")}</h2>
+            <p className="mb-5 mt-2 text-sm text-muted-foreground">
+              {copy("Open Stripe to pay your invoice or update your payment method.")}
+            </p>
+            <Button type="button" onClick={() => openPortal("recover")} disabled={portalLoading !== null}>
+              {portalLoading === "recover" && <Loader2 className="h-4 w-4 animate-spin" />}
+              {portalLoading === "recover" ? copy("Opening...") : copy("Resolve payment")}
+            </Button>
+          </section>
         ) : !billing?.active || !plan ? (
           <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
             <PlanSelection

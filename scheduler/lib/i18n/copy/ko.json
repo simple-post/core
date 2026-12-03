@@ -1580,5 +1580,8 @@
   "This connection is unavailable for the signed-in account.": "로그인한 계정에서는 이 연결을 사용할 수 없습니다.",
   "This gallery has no available media.": "이 갤러리에는 사용 가능한 미디어가 없습니다.",
   "Untitled section": "제목 없는 섹션",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "이 작성기에는 완료되지 않은 게시물이 있습니다. Simple Photo에서 선택한 항목으로 바꾸시겠습니까?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "이 작성기에는 완료되지 않은 게시물이 있습니다. Simple Photo에서 선택한 항목으로 바꾸시겠습니까?",
+  "Payment needs attention": "결제 확인이 필요합니다",
+  "Open Stripe to pay your invoice or update your payment method.": "Stripe를 열어 청구서를 결제하거나 결제 수단을 업데이트하세요.",
+  "Resolve payment": "결제 문제 해결"
 }

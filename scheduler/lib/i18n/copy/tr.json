@@ -1618,5 +1618,8 @@
   "This connection is unavailable for the signed-in account.": "Bu bağlantı, oturum açılmış hesap için kullanılamıyor.",
   "This gallery has no available media.": "Bu galeride kullanılabilir medya yok.",
   "Untitled section": "Başlıksız bölüm",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Bu bestecide tamamlanmamış bir yazınız var. Basit Fotoğraf'taki seçimle değiştirilsin mi?"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "Bu bestecide tamamlanmamış bir yazınız var. Basit Fotoğraf'taki seçimle değiştirilsin mi?",
+  "Payment needs attention": "Ödeme için işlem gerekiyor",
+  "Open Stripe to pay your invoice or update your payment method.": "Faturanızı ödemek veya ödeme yönteminizi güncellemek için Stripe’ı açın.",
+  "Resolve payment": "Ödeme sorununu çöz"
 }

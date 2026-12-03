@@ -1770,5 +1770,8 @@
   "This connection is unavailable for the signed-in account.": "هذا الاتصال غير متاح للحساب الذي تم تسجيل الدخول إليه.",
   "This gallery has no available media.": "لا يحتوي هذا المعرض على وسائط متاحة.",
   "Untitled section": "قسم بلا عنوان",
-  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "لديك وظيفة غير مكتملة في هذا الملحن. هل تريد استبداله بالتحديد من Simple Photo؟"
+  "You have an unfinished post in this composer. Replace it with the selection from Simple Photo?": "لديك وظيفة غير مكتملة في هذا الملحن. هل تريد استبداله بالتحديد من Simple Photo؟",
+  "Payment needs attention": "الدفع يحتاج إلى إجراء",
+  "Open Stripe to pay your invoice or update your payment method.": "افتح Stripe لدفع فاتورتك أو تحديث طريقة الدفع.",
+  "Resolve payment": "حل مشكلة الدفع"
 }

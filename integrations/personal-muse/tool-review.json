@@ -110,6 +110,24 @@
     "extension": true,
     "effect": "Returns editor launch context and optional UI; opening alone does not create a working copy or publish."
   },
+  "open_video_editor": {
+    "class": "read",
+    "scopes": ["posts:read", "accounts:read", "posts:write"],
+    "extension": true,
+    "effect": "Returns the browser video editor for an editable draft. Saving the generated video requires a separate explicit action."
+  },
+  "prepare_post_video_depth": {
+    "class": "read",
+    "scopes": ["posts:read"],
+    "extension": true,
+    "effect": "Returns an estimated depth map to the widget for a photo owned by the connected user."
+  },
+  "prepare_post_video_upload": {
+    "class": "write",
+    "scopes": ["posts:write"],
+    "extension": true,
+    "effect": "Signs one bounded video upload after checking the editable working copy. Does not publish or change the draft."
+  },
   "start_post_editor_session": {
     "class": "write",
     "scopes": ["posts:read", "accounts:read", "posts:write"],

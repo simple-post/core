@@ -1,10 +1,11 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 import axios from "axios";
 import sharp from "sharp";
 
-import { remoteRequestConfig, validateUrlForSSRF } from "./media";
+import { isTransientDownloadError, remoteRequestConfig, validateUrlForSSRF } from "./media";
 import { inspectVideo, type VideoInspection } from "./video-inspection";
 
 import {
@@ -25,6 +26,14 @@ import type { Readable } from "node:stream";
 // Bound network traffic and decoder work. Images are decoded; video prefixes
 // identify candidates, then a full local-file probe measures the real streams.
 const VIDEO_PREFIX_BYTES = 4096;
+const REMOTE_INSPECTION_TIMEOUT_MS = 30_000;
+const REMOTE_INSPECTION_IDLE_TIMEOUT_MS = 25_000;
+const REMOTE_INSPECTION_RETRY_DELAY_MS = 250;
+
+interface RemoteMediaInspectionOptions {
+  maxRedirects?: number;
+  includeBytes?: boolean;
+}
 
 export interface MediaInspection {
   bytes?: Buffer;
@@ -131,28 +140,48 @@ async function inspectStream(
   }
 }
 
+async function inspectRemoteResponse(url: string, options?: RemoteMediaInspectionOptions): Promise<MediaInspection> {
+  // Retry the read once with a fresh deadline. Full video downloads and probes have their own limits.
+  for (let retriesRemaining = 1; ; retriesRemaining--) {
+    const signal = AbortSignal.timeout(REMOTE_INSPECTION_TIMEOUT_MS);
+    try {
+      const response = await axios.get<Readable>(url, {
+        ...remoteRequestConfig(),
+        ...(options?.maxRedirects !== undefined && { maxRedirects: options.maxRedirects }),
+        timeout: REMOTE_INSPECTION_IDLE_TIMEOUT_MS,
+        signal,
+        responseType: "stream",
+        headers: { "Accept-Encoding": "identity" },
+      });
+      const rawSize = response.headers["content-length"];
+      const size = rawSize === undefined ? undefined : Number(rawSize);
+      return await inspectStream(
+        response.data,
+        Number.isSafeInteger(size) && size! >= 0 ? size : undefined,
+        normalizeContentType(String(response.headers["content-type"] ?? ""), ""),
+        options?.includeBytes,
+      );
+    } catch (error) {
+      // Axios can reject on HTTP status while the response body is still open.
+      if (axios.isAxiosError<Readable>(error)) error.response?.data?.destroy?.();
+      const retryable =
+        error instanceof MediaInspectionError
+          ? error.code === "media_incomplete"
+          : signal.aborted || isTransientDownloadError(error);
+      if (retriesRemaining === 0 || !retryable) throw error;
+      await delay(REMOTE_INSPECTION_RETRY_DELAY_MS);
+    }
+  }
+}
+
 /** Inspect without cookies/authentication, exactly as a publishing provider must. */
 export async function inspectRemoteMedia(
   url: string,
-  options?: { maxRedirects?: number; includeBytes?: boolean },
+  options?: RemoteMediaInspectionOptions,
 ): Promise<MediaInspection> {
   validateUrlForSSRF(url);
   try {
-    const response = await axios.get<Readable>(url, {
-      ...remoteRequestConfig(),
-      ...(options?.maxRedirects !== undefined && { maxRedirects: options.maxRedirects }),
-      signal: AbortSignal.timeout(30_000),
-      responseType: "stream",
-      headers: { "Accept-Encoding": "identity" },
-    });
-    const rawSize = response.headers["content-length"];
-    const size = rawSize === undefined ? undefined : Number(rawSize);
-    const inspection = await inspectStream(
-      response.data,
-      Number.isSafeInteger(size) && size! >= 0 ? size : undefined,
-      normalizeContentType(String(response.headers["content-type"] ?? ""), ""),
-      options?.includeBytes,
-    );
+    const inspection = await inspectRemoteResponse(url, options);
     if (inspection.contentType.startsWith("video/")) {
       inspection.video = await inspectVideo({ url });
       if (inspection.video.size > 0) inspection.size = inspection.video.size;

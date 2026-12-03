@@ -59,6 +59,7 @@ it("accepts a chunked image without Content-Length", async () => {
 it("rejects a truncated image even with a valid signature", async () => {
   serve(jpeg.subarray(0, 100), "image/jpeg");
   await expect(inspectRemoteMedia("https://example.com/photo.jpg")).rejects.toMatchObject({ code: "image_invalid" });
+  expect(get).toHaveBeenCalledTimes(1);
 });
 it("rejects mismatched response MIME types", async () => {
   serve(png, "image/jpeg");
@@ -66,13 +67,73 @@ it("rejects mismatched response MIME types", async () => {
     code: "media_type_mismatch",
   });
 });
-it("rejects an incomplete response even if the downloaded image decodes", async () => {
+it("rejects a repeatedly incomplete response even if the downloaded image decodes", async () => {
+  serve(jpeg, "image/jpeg", jpeg.length + 10);
   serve(jpeg, "image/jpeg", jpeg.length + 10);
   await expect(inspectRemoteMedia("https://example.com/photo.jpg")).rejects.toMatchObject({ code: "media_incomplete" });
+  expect(get).toHaveBeenCalledTimes(2);
 });
-it.each([401, 403, 404, 500])("rejects HTTP %s with an actionable error", async (status) => {
+it.each([401, 403, 404])("rejects HTTP %s without retrying", async (status) => {
   get.mockRejectedValueOnce({ response: { status } });
   await expect(inspectRemoteMedia("https://example.com/image")).rejects.toMatchObject({ code: "media_unavailable" });
+  expect(get).toHaveBeenCalledTimes(1);
+});
+it("gives up after two transient HTTP failures and closes their response streams", async () => {
+  const { AxiosError, isAxiosError } = jest.requireActual<typeof axios>("axios");
+  const streams = [Readable.from(["temporarily unavailable"]), Readable.from(["temporarily unavailable"])];
+  for (const data of streams) {
+    get.mockRejectedValueOnce(
+      new AxiosError("Service unavailable", undefined, undefined, undefined, { status: 503, data } as never),
+    );
+  }
+  jest.mocked(axios.isAxiosError).mockImplementationOnce(isAxiosError).mockImplementationOnce(isAxiosError);
+
+  await expect(inspectRemoteMedia("https://example.com/image")).rejects.toMatchObject({ code: "media_unavailable" });
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(streams.every((stream) => stream.destroyed)).toBe(true);
+});
+it("retries a response timeout with a fresh deadline and the same request settings", async () => {
+  get.mockRejectedValueOnce(Object.assign(new Error("request timed out"), { code: "ECONNABORTED" }));
+  serve(jpeg, "image/jpeg");
+
+  await expect(
+    inspectRemoteMedia("https://example.com/image", { maxRedirects: 0, includeBytes: true }),
+  ).resolves.toMatchObject({
+    size: jpeg.length,
+    bytes: jpeg,
+  });
+  expect(get).toHaveBeenCalledTimes(2);
+  const firstConfig = get.mock.calls[0][1];
+  const retryConfig = get.mock.calls[1][1];
+  expect(firstConfig).toMatchObject({ timeout: 25_000, maxRedirects: 0 });
+  expect(retryConfig).toMatchObject({ timeout: 25_000, maxRedirects: 0, lookup: firstConfig?.lookup });
+  expect(retryConfig?.signal).not.toBe(firstConfig?.signal);
+});
+it("retries a download canceled by the body deadline after a successful HTTP response", async () => {
+  const deadline = new AbortController();
+  const timeout = jest.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+  function* stalledBody() {
+    yield jpeg.subarray(0, 100);
+    deadline.abort();
+    throw Object.assign(new Error("canceled"), { code: "ERR_CANCELED" });
+  }
+
+  const stream = Readable.from(stalledBody());
+  get.mockResolvedValueOnce({
+    status: 200,
+    headers: { "content-type": "image/jpeg", "content-length": jpeg.length },
+    data: stream,
+  });
+  serve(jpeg, "image/jpeg");
+
+  try {
+    await expect(inspectRemoteMedia("https://example.com/image")).resolves.toMatchObject({ size: jpeg.length });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(timeout.mock.calls).toEqual([[30_000], [30_000]]);
+    expect(stream.destroyed).toBe(true);
+  } finally {
+    timeout.mockRestore();
+  }
 });
 it("preserves DNS and redirect SSRF protection", async () => {
   serve(jpeg, "image/jpeg");

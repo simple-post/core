@@ -88,7 +88,6 @@
   "Access and receive a copy of your personal information": "Kişisel bilgilerine erişmek ve bir kopyasını almak",
   "Account": "Hesap",
   "Account Information": "Hesap Bilgileri",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "Hesap silme işlemleri şu anda doğrulanmış destek talepleriyle yürütülür. SimplePost’ta kayıtlı adresinden <part1></part1> adresine e-posta gönder:",
   "Account information (email address, name)": "Hesap bilgileri (e-posta adresi, ad)",
   "Account not found": "Hesap bulunamadı",
   "Account {{account}} is not connected. Call list_accounts again.": "{{account}} hesabı bağlı değil. list_accounts çağrısını yeniden yap.",
@@ -1040,7 +1039,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "Yalnızca validate_post otomatik görsel sığdırma önerdikten sonra kullan. Kullanıcıdan kırpma (crop) veya bulanıklaştırma (blur) seçmesini iste, sonra yöntemi validate_post ve create_post’a ilet. Kullanıcı yöntem seçmeden sığdırmayı zaten istediyse blur kullan.",
   "Use post text": "Gönderi metnini kullan",
   "Use the post text": "Gönderi metnini kullan",
-  "Use the subject line \"Data Deletion Request\"": "Konu satırına “Data Deletion Request” yaz",
   "Use these images": "Bu görselleri kullan",
   "Use this draft": "Bu taslağı kullan",
   "User": "Kullanıcı",
@@ -1631,5 +1629,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "Taslağın ekleri değişti. Video düzenleyicisini yeniden açıp tekrar deneyin.",
   "Use video in draft": "Videoyu taslakta kullan",
   "Add at least two photos to an editable draft to make a video.": "Video oluşturmak için düzenlenebilir bir taslağa en az iki fotoğraf ekleyin.",
-  "Opening video editor…": "Video düzenleyicisi açılıyor…"
+  "Opening video editor…": "Video düzenleyicisi açılıyor…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOS uygulamasını kullanamıyorsanız SimplePost’a kayıtlı adresinizden <part1></part1> adresine “Veri Silme Talebi” konulu bir e-posta gönderin. Hesabın size ait olduğunu doğrulamanızı isteyebiliriz.",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePost iOS uygulamasında Hesap ayarları’nı açıp Hesabı sil’i seçin. Silinecekleri gözden geçirin ve talebinizi onaylayın. İşleme başlanmadan önce aynı ekrandan talebi iptal edebilirsiniz.",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS uygulamasında kullanılan hesaplar için bu paylaşımı kapatıyoruz. Bu, daha sonra aynı hesabı web’de kullanmanız durumunda da geçerlidir."
 }

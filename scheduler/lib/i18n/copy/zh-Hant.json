@@ -87,7 +87,6 @@
   "Access and receive a copy of your personal information": "存取你的個人資訊並取得副本",
   "Account": "帳號",
   "Account Information": "帳號資訊",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "目前，刪除帳號需提交經驗證的支援申請。請使用在 SimplePost 註冊的電子郵件地址寄信至 <part1></part1>：",
   "Account information (email address, name)": "帳號資訊（電子郵件地址、姓名）",
   "Account not found": "找不到帳號",
   "Account {{account}} is not connected. Call list_accounts again.": "帳號 {{account}} 尚未連結。請再次呼叫 list_accounts。",
@@ -1026,7 +1025,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "僅在 validate_post 提供自動圖片調整時使用。請使用者選擇裁切（crop）或模糊（blur），再把該方法傳給 validate_post 和 create_post。如果使用者已要求調整但未選擇方法，請使用 blur。",
   "Use post text": "使用貼文文字",
   "Use the post text": "使用貼文文字",
-  "Use the subject line \"Data Deletion Request\"": "請使用「Data Deletion Request」作為信件主旨",
   "Use these images": "使用這些圖片",
   "Use this draft": "使用這份草稿",
   "User": "使用者",
@@ -1593,5 +1591,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "草稿的附件已變更。請重新開啟影片編輯器後再試。",
   "Use video in draft": "在草稿中使用影片",
   "Add at least two photos to an editable draft to make a video.": "請在可編輯的草稿加入至少兩張照片，再製作影片。",
-  "Opening video editor…": "正在開啟影片編輯器…"
+  "Opening video editor…": "正在開啟影片編輯器…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "如果無法使用 iOS 應用程式，請用你在 SimplePost 登記的電子郵件地址寄信至 <part1></part1>，主旨為「資料刪除申請」。我們可能會要求你驗證帳號的所有權。",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "在 SimplePost iOS 應用程式中開啟帳號設定，選擇刪除帳號。查看將刪除的內容，然後確認申請。開始處理前，你可以在同一畫面取消申請。",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "對於在 SimplePost iOS 應用程式中使用過的帳號，我們會關閉這類資料分享。之後在網頁版使用同一帳號時，這項設定仍然適用。"
 }

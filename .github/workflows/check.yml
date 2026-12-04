@@ -200,6 +200,7 @@ jobs:
       run: |
         node --import tsx integration/email-otp.ts
         node --import tsx integration/native-apple-sign-in.ts
+        node --import tsx integration/account-deletion.ts
         node --import tsx integration/auth-attribution.ts
         node --import tsx integration/ads-auth.ts
         node --import tsx integration/experiments.ts

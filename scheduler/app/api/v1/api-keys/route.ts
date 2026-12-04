@@ -44,7 +44,7 @@ async function readJsonBody(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const session = await requireBrowserSession(req);
-    await assertPlanFeature(session.user.id, "apiAccess", { action: "list_api_keys" });
+    await assertPlanFeature(session.user.id, "apiAccess", { action: "list_api_keys" }, { allowExpiredTrialRead: true });
     const apiKeys = await prisma.apiKey.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },

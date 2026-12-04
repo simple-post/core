@@ -19,8 +19,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
  * warning once a platform is nearly used up. Per-platform counts are tracked
  * server-side but stay off screen until they start to matter.
  *
- * Renders nothing for paying users and for the expired trial, which the
- * blocking dialog in SubscriptionGate handles instead.
+ * The navigation displays the read-only notice after the trial ends.
  */
 export function TrialBanner() {
   const { copy, locale } = useUiCopy();

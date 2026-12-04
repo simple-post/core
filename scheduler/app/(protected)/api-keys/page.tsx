@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { createTranslator, MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -79,6 +80,7 @@ function describeKeyError(error: unknown, fallback: MessageKey, t: ReturnType<ty
 export default function ApiKeysPage() {
   const { copy } = useUiCopy();
   const { locale, t } = useUiTranslation();
+  const readOnly = useWorkspaceReadOnly();
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
   const [name, setName] = useState<string>();
   const [loading, setLoading] = useState(true);
@@ -298,9 +300,10 @@ export default function ApiKeysPage() {
                 placeholder={t("exampleApiKeyName")}
                 className="mt-2"
                 maxLength={MAX_KEY_NAME_LENGTH}
+                disabled={readOnly}
               />
             </div>
-            <Button type="button" onClick={createKey} disabled={creating} className="gap-2">
+            <Button type="button" onClick={createKey} disabled={readOnly || creating} className="gap-2">
               <Plus className="h-4 w-4" />
               {creating ? t("creating") : t("createApiKey")}
             </Button>
@@ -326,7 +329,7 @@ export default function ApiKeysPage() {
                 <KeyRound className="h-4 w-4 text-muted-foreground" />
               </div>
               <p className="text-sm font-medium text-foreground">{t("noApiKeys")}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t("createKeyForApi")}</p>
+              {!readOnly && <p className="mt-1 text-sm text-muted-foreground">{t("createKeyForApi")}</p>}
             </div>
           ) : (
             <div className="divide-y divide-border">
@@ -360,7 +363,7 @@ export default function ApiKeysPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => rotateKey(key)}
-                        disabled={!key.active || busyKeyId === key.id}
+                        disabled={readOnly || !key.active || busyKeyId === key.id}
                         className="gap-1.5">
                         <RefreshCw className="h-3.5 w-3.5" />
                         {t("rotateKey")}
@@ -370,7 +373,7 @@ export default function ApiKeysPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => deactivateKey(key)}
-                        disabled={!key.active || busyKeyId === key.id}
+                        disabled={readOnly || !key.active || busyKeyId === key.id}
                         className="gap-1.5 text-destructive hover:border-destructive/40 hover:text-destructive">
                         <Ban className="h-3.5 w-3.5" />
                         {t("deactivateKey")}

@@ -89,7 +89,6 @@
   "Access and receive a copy of your personal information": "Mengakses dan menerima salinan informasi pribadi Anda",
   "Account": "Akun",
   "Account Information": "Informasi Akun",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "Saat ini, penghapusan akun diproses melalui permintaan dukungan yang diverifikasi. Kirim email dari alamat yang terdaftar di SimplePost ke <part1></part1>:",
   "Account information (email address, name)": "Informasi akun (alamat email, nama)",
   "Account not found": "Akun tidak ditemukan",
   "Account {{account}} is not connected. Call list_accounts again.": "Akun {{account}} tidak terhubung. Panggil list_accounts lagi.",
@@ -1028,7 +1027,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "Gunakan hanya setelah validate_post menawarkan penyesuaian gambar otomatis. Minta pengguna memilih pangkas (crop) atau buram (blur), lalu teruskan metode itu ke validate_post dan create_post. Jika pengguna sudah meminta penyesuaian tanpa memilih metode, gunakan blur.",
   "Use post text": "Gunakan teks postingan",
   "Use the post text": "Gunakan teks postingan",
-  "Use the subject line \"Data Deletion Request\"": "Gunakan “Data Deletion Request” sebagai subjek email",
   "Use these images": "Gunakan gambar ini",
   "Use this draft": "Gunakan draf ini",
   "User": "Pengguna",
@@ -1596,5 +1594,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "Lampiran draf berubah. Buka kembali editor video dan coba lagi.",
   "Use video in draft": "Gunakan video di draf",
   "Add at least two photos to an editable draft to make a video.": "Tambahkan setidaknya dua foto ke draf yang dapat diedit untuk membuat video.",
-  "Opening video editor…": "Membuka editor video…"
+  "Opening video editor…": "Membuka editor video…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Jika tidak dapat menggunakan aplikasi iOS, kirim email dari alamat yang terdaftar di SimplePost ke <part1></part1> dengan subjek “Permintaan Penghapusan Data”. Kami dapat meminta Anda memverifikasi kepemilikan akun.",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "Di aplikasi SimplePost untuk iOS, buka Pengaturan akun dan pilih Hapus akun. Tinjau data yang akan dihapus, lalu konfirmasikan permintaan. Anda dapat membatalkannya dari layar yang sama sebelum pemrosesan dimulai.",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Kami menonaktifkan pembagian data ini untuk akun yang digunakan di aplikasi SimplePost untuk iOS. Ini juga berlaku jika Anda menggunakan akun yang sama di web nanti."
 }

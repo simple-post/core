@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import path from "node:path";
 
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, paginateListObjectsV2, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -260,6 +260,21 @@ export function getKeyFromUrl(url: string, configuredBaseUrl = process.env.S3_ST
 
 function storageOwnerSegment(userId: string): string {
   return /^[a-zA-Z0-9_-]{1,64}$/.test(userId) ? userId : createHash("sha256").update(userId).digest("hex").slice(0, 32);
+}
+
+/** Includes uploads that were never attached to a saved post. */
+export async function listUserUploadKeys(userId: string): Promise<string[]> {
+  const { client, bucket } = createStorageClient();
+  const prefix = `uploads/${storageOwnerSegment(userId)}/`;
+  try {
+    const keys: string[] = [];
+    for await (const page of paginateListObjectsV2({ client }, { Bucket: bucket, Prefix: prefix })) {
+      for (const { Key } of page.Contents ?? []) if (Key?.startsWith(prefix)) keys.push(Key);
+    }
+    return keys;
+  } finally {
+    client.destroy();
+  }
 }
 
 /**

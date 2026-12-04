@@ -91,7 +91,6 @@
   "Access and receive a copy of your personal information": "Accedere alle tue informazioni personali e riceverne una copia",
   "Account": "Account",
   "Account Information": "Informazioni sull’account",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "Al momento l’eliminazione dell’account viene gestita tramite una richiesta verificata all’assistenza. Invia un’e-mail dal tuo indirizzo registrato su SimplePost a <part1></part1>:",
   "Account information (email address, name)": "Informazioni sull’account (indirizzo e-mail, nome)",
   "Account not found": "Account non trovato",
   "Account {{account}} is not connected. Call list_accounts again.": "L’account {{account}} non è collegato. Chiama di nuovo list_accounts.",
@@ -1056,7 +1055,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "Usalo solo dopo che validate_post offre l’adattamento automatico delle immagini. Chiedi all’utente di scegliere ritaglio (crop) o sfocatura (blur), quindi passa il metodo a validate_post e create_post. Se l’utente ha già chiesto l’adattamento senza scegliere il metodo, usa blur.",
   "Use post text": "Usa il testo del post",
   "Use the post text": "Usa il testo del post",
-  "Use the subject line \"Data Deletion Request\"": "Usa «Data Deletion Request» come oggetto",
   "Use these images": "Usa queste immagini",
   "Use this draft": "Usa questa bozza",
   "User": "Utente",
@@ -1672,5 +1670,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "Gli allegati della bozza sono cambiati. Riapri l’editor video e riprova.",
   "Use video in draft": "Usa il video nella bozza",
   "Add at least two photos to an editable draft to make a video.": "Aggiungi almeno due foto a una bozza modificabile per creare un video.",
-  "Opening video editor…": "Apertura dell’editor video…"
+  "Opening video editor…": "Apertura dell’editor video…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Se non puoi usare l’app iOS, invia un’e-mail dall’indirizzo registrato in SimplePost a <part1></part1> con oggetto «Richiesta di cancellazione dei dati». Potremmo chiederti di verificare la titolarità dell’account.",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "Nell’app SimplePost per iOS, apri le impostazioni dell’account e scegli Elimina account. Controlla cosa verrà eliminato e conferma la richiesta. Puoi annullarla dalla stessa schermata prima che inizi l’elaborazione.",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Disattiviamo questa condivisione per gli account utilizzati nell’app SimplePost per iOS. Vale anche se in seguito usi lo stesso account sul web."
 }

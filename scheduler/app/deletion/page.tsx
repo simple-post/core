@@ -135,8 +135,15 @@ export default async function DataDeletionPage() {
                   />
                 </h4>
                 <p className="text-muted-foreground ms-8">
+                  {copy(
+                    "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.",
+                  )}
+                </p>
+                <p className="text-muted-foreground ms-8">
                   <UiCopy
-                    source="Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:"
+                    source={
+                      'If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject "Data Deletion Request". We may ask you to verify account ownership.'
+                    }
                     components={{
                       part1: (
                         <a href="mailto:support@simplepost.social" className="text-primary hover:underline font-medium">
@@ -147,7 +154,6 @@ export default async function DataDeletionPage() {
                   />
                 </p>
                 <ol className="list-decimal list-inside text-muted-foreground space-y-2 ms-8">
-                  <li>{copy('Use the subject line "Data Deletion Request"')}</li>
                   <li>{copy("State that you want your SimplePost account and associated data deleted")}</li>
                   <li>{copy("Include the email address used for your SimplePost account")}</li>
                   <li>{copy("Complete any identity verification requested by support")}</li>

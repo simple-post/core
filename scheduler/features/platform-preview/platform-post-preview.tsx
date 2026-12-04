@@ -26,6 +26,7 @@ interface PlatformPostPreviewProps {
   message: string;
   media: MediaFile[];
   selectedAccounts: PreviewAccount[];
+  showSavedContentWithoutPreview?: boolean;
   accountOptions?: AccountOptionsMap;
   accountOverrides?: PreviewAccountOverridesMap;
   thread?: ThreadSegment[];
@@ -65,6 +66,40 @@ function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
   }));
 }
 
+function SavedPostSegment({ message, media }: { message: string; media?: MediaFile[] }) {
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+      {message && (
+        <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+          {message}
+        </p>
+      )}
+      {media?.map((file) =>
+        file.type === "video" ? (
+          <video
+            key={file.id}
+            className="max-h-96 max-w-full rounded-lg"
+            src={file.url}
+            poster={file.thumbnailUrl}
+            aria-label={file.filename}
+            preload="metadata"
+            controls
+            playsInline
+          />
+        ) : (
+          <img
+            key={file.id}
+            className="max-h-96 max-w-full rounded-lg object-contain"
+            src={file.url}
+            alt={file.filename}
+            loading="lazy"
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
 /**
  * Live preview of the composed post as it will appear on each selected
  * platform. Rendering is delegated to `@simple-post/preview-react`; this
@@ -80,6 +115,7 @@ export function PlatformPostPreview({
   message,
   media,
   selectedAccounts,
+  showSavedContentWithoutPreview = false,
   accountOptions = {},
   accountOverrides = {},
   thread = [],
@@ -146,6 +182,17 @@ export function PlatformPostPreview({
       previewDate,
     };
   }, [activeAccount, effectiveMedia, effectiveMessage, effectiveThread, options, platform, previewDate]);
+
+  if (!active && showSavedContentWithoutPreview) {
+    return (
+      <section className="space-y-3" aria-label={copy("Post")}>
+        <SavedPostSegment message={message} media={media} />
+        {thread.map((segment, index) => (
+          <SavedPostSegment key={index} message={segment.message} media={segment.media} />
+        ))}
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-3" aria-label={copy("Post preview")}>

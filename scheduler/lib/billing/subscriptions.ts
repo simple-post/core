@@ -637,13 +637,15 @@ export async function assertPlanFeature(
   userId: string,
   feature: SubscriptionFeature,
   context: BillingGateContext = {},
+  options: { allowExpiredTrialRead?: boolean } = {},
 ): Promise<void> {
   if (env.SELF_HOSTED) {
     return;
   }
 
   const gateContext = { ...context, action: context.action ?? `use_${feature}` };
-  const { status, email } = await assertActiveBillingEvaluation(userId, gateContext);
+  const { status, email } = await assertActiveBillingEvaluation(userId, gateContext, options.allowExpiredTrialRead);
+  if (options.allowExpiredTrialRead && isExpiredTrialReadOnly(status)) return;
 
   if (!status.plan?.limits[feature]) {
     const featureMessage =

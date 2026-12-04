@@ -60,8 +60,8 @@ async function validateIdentity(token: string, bundleId: string) {
   return { ...payload, sub: payload.sub };
 }
 
-async function exchangeCode(code: string, configuration: NonNullable<ReturnType<typeof credentials>>) {
-  const secret = await new SignJWT({})
+async function clientSecret(configuration: NonNullable<ReturnType<typeof credentials>>) {
+  return new SignJWT({})
     .setProtectedHeader({ alg: "ES256", kid: configuration.keyId })
     .setIssuer(configuration.teamId)
     .setSubject(configuration.bundleId)
@@ -69,12 +69,14 @@ async function exchangeCode(code: string, configuration: NonNullable<ReturnType<
     .setIssuedAt()
     .setExpirationTime("5m")
     .sign(await importPKCS8(configuration.privateKey, "ES256"));
+}
 
+async function exchangeCode(code: string, configuration: NonNullable<ReturnType<typeof credentials>>) {
   const response = await fetch(new URL("/auth/token", issuer), {
     method: "POST",
     body: new URLSearchParams({
       client_id: configuration.bundleId,
-      client_secret: secret,
+      client_secret: await clientSecret(configuration),
       code,
       grant_type: "authorization_code",
     }),
@@ -83,6 +85,30 @@ async function exchangeCode(code: string, configuration: NonNullable<ReturnType<
   });
   if (!response.ok) throw new Error("Apple did not accept the authorization code");
   return appleTokens.parse(await response.json());
+}
+
+export async function revokeAppleTokens(accounts: { refreshToken: string | null; accessToken: string | null }[]) {
+  if (accounts.length === 0) return;
+  const configuration = credentials();
+  if (!configuration) throw new Error("Apple token revocation is unavailable");
+  const secret = await clientSecret(configuration);
+  const encryption = getEncryptionProvider();
+  for (const account of accounts) {
+    const stored = account.refreshToken ?? account.accessToken;
+    if (!stored) throw new Error("Apple token is missing");
+    const response = await fetch(new URL("/auth/revoke", issuer), {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: configuration.bundleId,
+        client_secret: secret,
+        token: encryption.decrypt(stored),
+        token_type_hint: account.refreshToken ? "refresh_token" : "access_token",
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error("Apple token revocation failed");
+  }
 }
 
 export function nativeAppleSignIn() {

@@ -78,9 +78,27 @@ model User {
   openAiAdsMeasurement         OpenAiAdsMeasurement?
   socialActivityItems          SocialActivityItem[]
   socialActivityReplies        SocialActivityReply[]
+  deletionRequest              AccountDeletionRequest?
 
   @@unique([email])
   @@map("user")
+}
+
+// Detached after erasure so delivery of the confirmation can be retried.
+model AccountDeletionRequest {
+  id          String    @id @default(cuid())
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  recipient   String?
+  requestedAt DateTime @default(now())
+  startedAt   DateTime?
+  leaseUntil  DateTime?
+  leaseToken  String?
+  purgedAt    DateTime?
+  completedAt DateTime?
+
+  @@index([completedAt, requestedAt])
+  @@map("account_deletion_request")
 }
 
 // The automatic no-credit-card trial every user receives on first sign-in.

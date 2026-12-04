@@ -139,6 +139,30 @@ async function main() {
     const team = await prisma.teamWorkspace.create({
       data: { creatorId: userId, name: "Disposable workspace", icon: "D", description: "" },
     });
+    const shared = await prisma.teamWorkspace.create({
+      data: {
+        creatorId: otherId,
+        name: "Shared workspace",
+        icon: "S",
+        description: "",
+        members: { create: { userId, role: "Editor", approver: false } },
+        states: { create: { name: "In progress", kind: "progress", position: 0 } },
+      },
+      include: { states: true },
+    });
+    const sharedPost = await prisma.teamPost.create({
+      data: {
+        workspaceId: shared.id,
+        stateId: shared.states[0].id,
+        ownerId: userId,
+        title: "A shared draft",
+        plannedAt: new Date(),
+        variants: [],
+        events: {
+          create: { actorId: userId, actorName: "Deleting user", kind: "comment", body: "Personal review note" },
+        },
+      },
+    });
     const active = await prisma.post.create({ data: { userId, message: "Current dispatch", status: "pending" } });
     await assert.rejects(processAccountDeletion(deletionId), /Publishing is still in progress/);
     assert.equal(revocations, 0);
@@ -151,6 +175,13 @@ async function main() {
     assert.equal(await prisma.user.count({ where: { id: userId } }), 0);
     assert.equal(await prisma.user.count({ where: { id: otherId } }), 1);
     assert.equal(await prisma.teamWorkspace.count({ where: { id: team.id } }), 0);
+    const remaining = await prisma.teamPost.findUniqueOrThrow({
+      where: { id: sharedPost.id },
+      include: { events: true },
+    });
+    assert.equal(remaining.ownerId, null);
+    assert.equal(remaining.events[0].actorId, "deleted-account");
+    assert.equal(remaining.events[0].body, "");
     assert.equal(await prisma.session.count({ where: { userId } }), 0);
     assert.equal(await prisma.storageDeletion.count({ where: { key: uploadKey, state: "queued" } }), 1);
     assert.equal(

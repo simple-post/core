@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/resend";
 import { ConflictError, ForbiddenError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { lockWorkspace } from "@/lib/workspaces/access";
 
 import type { Prisma } from "@prisma/client";
 
@@ -60,6 +61,12 @@ async function purgeAccount(id: string, leaseToken: string, processed: DeletionU
       if (lease.count !== 1) throw new ConflictError("Another operator is processing this request.");
 
       await lockUserForQuota(tx, userId);
+      const workspaces = await tx.teamWorkspace.findMany({
+        where: { OR: [{ creatorId: userId }, { members: { some: { userId } } }] },
+        select: { id: true },
+        orderBy: { id: "asc" },
+      });
+      for (const workspace of workspaces) await lockWorkspace(tx, workspace.id);
       await ensurePublishingIdle(tx, userId);
       const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: userSelection });
       if (isTestUserEmail(user.email))

@@ -87,7 +87,6 @@
   "Access and receive a copy of your personal information": "访问你的个人信息并获取副本",
   "Account": "账号",
   "Account Information": "账号信息",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "目前，删除账号需提交经验证的支持请求。请使用在 SimplePost 注册的邮箱向 <part1></part1> 发送邮件：",
   "Account information (email address, name)": "账号信息（电子邮箱、姓名）",
   "Account not found": "找不到账号",
   "Account {{account}} is not connected. Call list_accounts again.": "账号 {{account}} 未连接。请再次调用 list_accounts。",
@@ -1026,7 +1025,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "仅在 validate_post 提供自动图片适配时使用。请用户选择裁剪（crop）或模糊（blur），然后将该方法传给 validate_post 和 create_post。如果用户已要求适配但未选择方法，请使用 blur。",
   "Use post text": "使用帖子正文",
   "Use the post text": "使用帖子正文",
-  "Use the subject line \"Data Deletion Request\"": "请使用“Data Deletion Request”作为邮件主题",
   "Use these images": "使用这些图片",
   "Use this draft": "使用此草稿",
   "User": "用户",
@@ -1593,5 +1591,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "草稿附件已变更。请重新打开视频编辑器后重试。",
   "Use video in draft": "在草稿中使用视频",
   "Add at least two photos to an editable draft to make a video.": "请先向可编辑的草稿添加至少两张照片，再制作视频。",
-  "Opening video editor…": "正在打开视频编辑器…"
+  "Opening video editor…": "正在打开视频编辑器…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "如果无法使用 iOS 应用，请使用你在 SimplePost 注册的邮箱向 <part1></part1> 发送邮件，主题为“数据删除申请”。我们可能会要求你验证账户归属。",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "在 SimplePost iOS 应用中打开账户设置，选择删除账户。查看将被删除的内容，然后确认申请。处理开始前，可以在同一页面取消申请。",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "对于在 SimplePost iOS 应用中使用过的账户，我们会关闭此类数据共享。之后在网页端使用同一个账户时，这项设置仍然有效。"
 }

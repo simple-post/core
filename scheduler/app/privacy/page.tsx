@@ -271,6 +271,11 @@ export default async function PrivacyPage() {
                 components={{ part1: <a className="underline" href="https://openai.com/policies/privacy-policy/" /> }}
               />
             </p>
+            <p className="text-muted-foreground leading-relaxed mb-4">
+              {copy(
+                "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.",
+              )}
+            </p>
             <AdsMeasurementWithdrawal />
             <p className="text-muted-foreground leading-relaxed">
               {copy(

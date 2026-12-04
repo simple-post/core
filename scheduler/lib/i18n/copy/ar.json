@@ -92,7 +92,6 @@
   "Access and receive a copy of your personal information": "الوصول إلى معلوماتك الشخصية وتلقّي نسخة منها",
   "Account": "الحساب",
   "Account Information": "معلومات الحساب",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "يُعالَج حذف الحساب حاليًا من خلال طلب دعم يخضع للتحقق. أرسل بريدًا إلكترونيًا من عنوانك المسجّل في SimplePost إلى <part1></part1>:",
   "Account information (email address, name)": "معلومات الحساب (عنوان البريد الإلكتروني، الاسم)",
   "Account not found": "الحساب غير موجود",
   "Account {{account}} is not connected. Call list_accounts again.": "الحساب {{account}} غير مرتبط. استدعِ list_accounts مرة أخرى.",
@@ -1096,7 +1095,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "استخدم هذا الخيار فقط بعدما يعرض validate_post ملاءمة الصورة تلقائيًا. اطلب من المستخدم الاختيار بين الاقتصاص (crop) والتمويه (blur)، ثم مرّر الطريقة إلى validate_post وcreate_post. إذا طلب المستخدم الملاءمة من قبل دون اختيار الطريقة، فاستخدم blur.",
   "Use post text": "استخدام نص المنشور",
   "Use the post text": "استخدم نص المنشور",
-  "Use the subject line \"Data Deletion Request\"": "استخدم «Data Deletion Request» في خانة الموضوع",
   "Use these images": "استخدام هذه الصور",
   "Use this draft": "استخدام هذه المسودة",
   "User": "المستخدم",
@@ -1783,5 +1781,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "تغيّرت مرفقات المسودة. أعد فتح محرر الفيديو وحاول مجددًا.",
   "Use video in draft": "استخدام الفيديو في المسودة",
   "Add at least two photos to an editable draft to make a video.": "أضف صورتين على الأقل إلى مسودة قابلة للتعديل لإنشاء فيديو.",
-  "Opening video editor…": "جارٍ فتح محرر الفيديو…"
+  "Opening video editor…": "جارٍ فتح محرر الفيديو…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "إذا تعذّر عليك استخدام تطبيق iOS، فأرسل رسالة من عنوانك المسجّل في SimplePost إلى <part1></part1> بعنوان «طلب حذف البيانات». قد نطلب منك إثبات ملكية الحساب.",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "في تطبيق SimplePost لنظام iOS، افتح إعدادات الحساب واختر حذف الحساب. راجع البيانات التي ستُحذف ثم أكّد الطلب. يمكنك إلغاء الطلب من الشاشة نفسها قبل بدء المعالجة.",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "نوقف هذه المشاركة للحسابات المستخدمة في تطبيق SimplePost لنظام iOS. وينطبق ذلك أيضًا إذا استخدمت الحساب نفسه على الويب لاحقًا."
 }

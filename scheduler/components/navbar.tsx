@@ -57,7 +57,7 @@ export function Navbar({ actions }: NavbarProps) {
       mobileBar
       showAnalytics={hasFeature("POST_ANALYTICS")}
       active={activeSection}
-      includeInbox={!readOnly && hasFeature("SOCIAL_INBOX")}
+      includeInbox={hasFeature("SOCIAL_INBOX")}
       renderItem={({ id: section, label, className, children }) => (
         <Link
           href={workspaceHref(section === "posts" ? "/" : `/${section}`, id)}
@@ -138,21 +138,21 @@ export function Navbar({ actions }: NavbarProps) {
         </div>
       </header>
       {!id && readOnly && billing?.trial && !pathname.startsWith("/billing") && pathname !== "/subscribe" && (
-        <aside
-          aria-label={t("trialExpired")}
-          className="mx-auto mt-4 flex max-w-6xl flex-col gap-3 px-[clamp(18px,4vw,48px)] sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            {t("trialMessage", {
-              date: new Date(billing.trial.expiresAt).toLocaleDateString(locale, {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              }),
-            })}
-          </p>
-          <Button asChild size="sm" variant="outline" className="shrink-0 self-start">
-            <Link href="/billing/plans">{t("choosePlan")}</Link>
-          </Button>
+        <aside aria-label={t("trialExpired")} className="mx-auto mt-4 max-w-6xl px-[clamp(18px,4vw,48px)]">
+          <div className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-foreground">
+              {t("trialMessage", {
+                date: new Date(billing.trial.expiresAt).toLocaleDateString(locale, {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                }),
+              })}
+            </p>
+            <Button asChild size="sm" variant="outline" className="shrink-0 self-start sm:self-center">
+              <Link href="/billing/plans">{t("choosePlan")}</Link>
+            </Button>
+          </div>
         </aside>
       )}
     </>

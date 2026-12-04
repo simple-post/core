@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
+import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { usePostingSlots, useUpdatePostingSlots } from "@/hooks/use-posting-slots";
 import { useRepostSettings, useUpdateRepostSettings } from "@/hooks/use-repost-settings";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -84,6 +85,7 @@ function RepostDefaultsSection({
 
 export default function SettingsPage() {
   const { t } = useUiTranslation();
+  const readOnly = useWorkspaceReadOnly();
   const { data: settings, isLoading } = useRepostSettings();
   const updateSettings = useUpdateRepostSettings();
   const { data: savedSlots, isLoading: slotsLoading } = usePostingSlots();
@@ -103,7 +105,7 @@ export default function SettingsPage() {
     setSlots(createSlotRows(savedSlots));
   }, [savedSlots]);
 
-  const disabled = isLoading || slotsLoading || updateSettings.isPending || updateSlots.isPending;
+  const disabled = readOnly || isLoading || slotsLoading || updateSettings.isPending || updateSlots.isPending;
   const saving = updateSettings.isPending || updateSlots.isPending;
 
   const handleSave = async () => {
@@ -158,13 +160,16 @@ export default function SettingsPage() {
 
         <HelpLink path="/scheduling#calendar-and-posting-slots">{t("postingSlotHelp")}</HelpLink>
         <PostingSlotsSection slots={slots} onChange={setSlots} disabled={disabled} />
-        <SetupReminderPreference pendingOnly />
-
-        <div className="flex justify-center">
-          <Button onClick={handleSave} disabled={disabled}>
-            {saving ? t("saving") : t("saveSettings")}
-          </Button>
-        </div>
+        {!readOnly && (
+          <>
+            <SetupReminderPreference pendingOnly />
+            <div className="flex justify-center">
+              <Button onClick={handleSave} disabled={disabled}>
+                {saving ? t("saving") : t("saveSettings")}
+              </Button>
+            </div>
+          </>
+        )}
       </main>
     </div>
   );

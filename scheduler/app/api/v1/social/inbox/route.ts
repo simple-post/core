@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { requireSocialInbox } from "@/lib/features";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireReadAuth } from "@/lib/middleware/auth";
 import { getSocialInbox } from "@/lib/social/activity";
 import { inboxQuerySchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
@@ -9,7 +9,7 @@ import { workspaceConnections } from "@/lib/workspaces/connections";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireAuth(req);
+    const session = await requireReadAuth(req);
     await requireSocialInbox(session.user.id);
     const { userId, workspaceId } = await workspaceConnections(
       session.user.id,

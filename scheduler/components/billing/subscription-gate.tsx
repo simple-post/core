@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { PlanSelection } from "@/components/billing/plan-selection";
 import { TrialExpiredDialog } from "@/components/billing/trial-expired-dialog";
@@ -23,6 +23,14 @@ export function useSelfHosted(): boolean {
 }
 
 const UNGATED_PATHS = new Set(["/subscribe", "/billing", "/billing/plans", "/workspaces"]);
+
+function ReadOnlyRedirect({ href }: { href: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(href);
+  }, [href, router]);
+  return <Navbar />;
+}
 
 export function SubscriptionGate({ children }: { children: ReactNode }) {
   const { copy } = useUiCopy();
@@ -79,13 +87,12 @@ export function SubscriptionGate({ children }: { children: ReactNode }) {
     );
   }
 
-  // Only saved-data views are available after expiry. Composer and settings
-  // routes keep the existing upgrade screen; API writes are gated separately.
-  if (
-    isExpiredTrialReadOnly(billing) &&
-    (pathname === "/" || pathname === "/accounts" || pathname === "/analytics" || /^\/posts\/[^/]+$/.test(pathname))
-  ) {
-    return children;
+  if (isExpiredTrialReadOnly(billing)) {
+    const savedPost = /^(\/posts\/[^/]+)\/(?:edit|duplicate)(?:\/|$)/.exec(pathname);
+    if (savedPost) return <ReadOnlyRedirect href={savedPost[1]} />;
+    if (/^\/schedule(?:\/|$)/.test(pathname)) return <ReadOnlyRedirect href="/" />;
+    if (pathname.startsWith("/accounts/connect/")) return <ReadOnlyRedirect href="/accounts" />;
+    return <SelfHostedContext.Provider value={selfHosted}>{children}</SelfHostedContext.Provider>;
   }
 
   if (!billing?.active && billing?.trial) {

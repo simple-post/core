@@ -90,7 +90,6 @@
   "Access and receive a copy of your personal information": "Да получите достъп до личните си данни и тяхно копие",
   "Account": "Акаунт",
   "Account Information": "Информация за акаунта",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "В момента изтриването на акаунт се обработва чрез заявка до поддръжката след проверка. Изпратете имейл от адреса, с който сте се регистрирали в SimplePost, до <part1></part1>:",
   "Account information (email address, name)": "Информация за акаунта (имейл адрес, име)",
   "Account not found": "Акаунтът не е намерен",
   "Account {{account}} is not connected. Call list_accounts again.": "Акаунтът {{account}} не е свързан. Извикайте list_accounts отново.",
@@ -1042,7 +1041,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "Използвайте само след като validate_post предложи автоматично напасване на изображението. Поискайте от потребителя да избере изрязване (crop) или замъгляване (blur), след което предайте метода на validate_post и create_post. Ако вече е поискал напасване без да посочи метод, използвайте blur.",
   "Use post text": "Използване на текста на публикацията",
   "Use the post text": "Използвайте текста на публикацията",
-  "Use the subject line \"Data Deletion Request\"": "Използвайте „Data Deletion Request“ като тема на имейла",
   "Use these images": "Използване на тези изображения",
   "Use this draft": "Използване на тази чернова",
   "User": "Потребител",
@@ -1634,5 +1632,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "Прикачените файлове се промениха. Отворете отново видео редактора и опитайте пак.",
   "Use video in draft": "Използване на видеото в черновата",
   "Add at least two photos to an editable draft to make a video.": "Добавете поне две снимки към редактируема чернова, за да създадете видео.",
-  "Opening video editor…": "Отваря се видео редакторът…"
+  "Opening video editor…": "Отваря се видео редакторът…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Ако не можете да използвате приложението за iOS, изпратете имейл от регистрирания си адрес в SimplePost до <part1></part1> с тема „Заявка за изтриване на данни“. Може да поискаме да потвърдите, че акаунтът е ваш.",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "В приложението SimplePost за iOS отворете настройките на акаунта и изберете „Изтриване на акаунта“. Прегледайте какво ще бъде изтрито и потвърдете заявката. Можете да я отмените от същия екран, преди да започне обработката.",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Спираме това споделяне за акаунти, използвани в приложението SimplePost за iOS. Това важи и когато по-късно използвате същия акаунт в уеб версията."
 }

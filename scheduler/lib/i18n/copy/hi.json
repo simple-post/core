@@ -90,7 +90,6 @@
   "Access and receive a copy of your personal information": "अपनी निजी जानकारी देखें और उसकी कॉपी पाएँ",
   "Account": "खाता",
   "Account Information": "खाते की जानकारी",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "खाता हटाने के लिए फ़िलहाल सपोर्ट टीम अनुरोध की पुष्टि करती है। SimplePost में रजिस्टर किए गए पते से <part1></part1> पर ईमेल भेजें:",
   "Account information (email address, name)": "खाते की जानकारी (ईमेल पता, नाम)",
   "Account not found": "खाता नहीं मिला",
   "Account {{account}} is not connected. Call list_accounts again.": "खाता {{account}} जुड़ा नहीं है। list_accounts फिर कॉल करें।",
@@ -1042,7 +1041,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "सिर्फ़ तब इस्तेमाल करें जब validate_post अपने आप इमेज फ़िट करने का विकल्प दे। उपयोगकर्ता से क्रॉप (crop) या ब्लर (blur) चुनने को कहें, फिर चुना हुआ तरीका validate_post और create_post में दें। अगर उपयोगकर्ता पहले ही फ़िट करने को कह चुका है लेकिन तरीका नहीं चुना, तो blur इस्तेमाल करें।",
   "Use post text": "पोस्ट का टेक्स्ट इस्तेमाल करें",
   "Use the post text": "पोस्ट का टेक्स्ट इस्तेमाल करें",
-  "Use the subject line \"Data Deletion Request\"": "सब्जेक्ट लाइन में “Data Deletion Request” लिखें",
   "Use these images": "इन इमेज का इस्तेमाल करें",
   "Use this draft": "यह ड्राफ़्ट इस्तेमाल करें",
   "User": "उपयोगकर्ता",
@@ -1634,5 +1632,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "ड्राफ़्ट की अटैचमेंट बदल गईं। वीडियो एडिटर फिर से खोलकर कोशिश करें।",
   "Use video in draft": "वीडियो ड्राफ़्ट में इस्तेमाल करें",
   "Add at least two photos to an editable draft to make a video.": "वीडियो बनाने के लिए संपादन योग्य ड्राफ़्ट में कम से कम दो फ़ोटो जोड़ें।",
-  "Opening video editor…": "वीडियो एडिटर खुल रहा है…"
+  "Opening video editor…": "वीडियो एडिटर खुल रहा है…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "अगर आप iOS ऐप इस्तेमाल नहीं कर सकते, तो SimplePost में पंजीकृत अपने पते से <part1></part1> को “डेटा हटाने का अनुरोध” विषय के साथ ईमेल करें। हम आपसे खाते का स्वामित्व सत्यापित करने के लिए कह सकते हैं।",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePost के iOS ऐप में खाता सेटिंग खोलें और खाता हटाएँ चुनें। हटाई जाने वाली जानकारी देखकर अनुरोध की पुष्टि करें। प्रक्रिया शुरू होने से पहले आप उसी स्क्रीन से अनुरोध रद्द कर सकते हैं।",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "हम SimplePost के iOS ऐप में इस्तेमाल किए गए खातों के लिए यह साझाकरण बंद कर देते हैं। बाद में उसी खाते का वेब पर इस्तेमाल करने पर भी यह लागू रहता है।"
 }

@@ -23,6 +23,22 @@ function reportMeasurementFailure() {
   measurementLog.warn({ errorCode: "measurement_enrollment_failed" }, "Could not update ad measurement");
 }
 
+function nativeIOS(context: { path?: string; headers?: Headers | null } | null | undefined) {
+  return (
+    context?.path === nativeAppleSignInPath ||
+    context?.headers?.get("x-simplepost-client") === "ios" ||
+    /^SimplePost\/\S+ CFNetwork\//.test(context?.headers?.get("user-agent") ?? "")
+  );
+}
+
+async function stopIOSAdMeasurement(userId: string) {
+  const measurement = await prisma.openAiAdsMeasurement.findUnique({
+    where: { userId },
+    select: { permissionRevokedAt: true },
+  });
+  if (!measurement?.permissionRevokedAt) await syncAdsPermission(userId, "", false);
+}
+
 function museReviewPassword() {
   const password = process.env.MUSE_REVIEW_LOGIN_PASSWORD;
   return isMuseReviewPassword(password) ? password : undefined;
@@ -93,7 +109,7 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user, ctx) => {
-          if (ctx?.path !== nativeAppleSignInPath) {
+          if (!nativeIOS(ctx)) {
             await enrollOpenAiMeasurement(user.id, ctx?.headers?.get("cookie") || "").catch(reportMeasurementFailure);
           }
         },
@@ -121,6 +137,10 @@ export const auth = betterAuth({
     session: {
       create: {
         after: async (session, ctx) => {
+          if (nativeIOS(ctx)) {
+            await stopIOSAdMeasurement(session.userId);
+            return;
+          }
           await syncAdsPermission(session.userId, ctx?.headers?.get("cookie") || "").catch(reportMeasurementFailure);
         },
       },
@@ -130,6 +150,10 @@ export const auth = betterAuth({
   baseURL: env.NEXT_PUBLIC_APP_URL,
   hooks: {
     after: createAuthMiddleware(async (ctx) => {
+      // Protect sessions issued before the iOS policy changed as soon as the app restores them.
+      if (ctx.request && ctx.path === "/get-session" && ctx.context.session && nativeIOS(ctx)) {
+        await stopIOSAdMeasurement(ctx.context.session.user.id);
+      }
       // Better Auth catches sendVerificationOTP errors as background-task failures.
       // Carry the failure on this request's context so the form receives an error.
       const delivery = ctx.context as typeof ctx.context & { otpDeliveryFailed?: boolean };

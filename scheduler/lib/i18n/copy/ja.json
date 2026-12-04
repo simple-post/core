@@ -89,7 +89,6 @@
   "Access and receive a copy of your personal information": "個人情報にアクセスし、その写しを受け取る",
   "Account": "アカウント",
   "Account Information": "アカウント情報",
-  "Account deletion is currently handled as a verified support request. Send an email from your registered SimplePost address to <part1></part1>:": "現在、アカウント削除はサポートが本人確認を行ったうえで対応します。SimplePost に登録したアドレスから <part1></part1> へメールを送ってください：",
   "Account information (email address, name)": "アカウント情報（メールアドレス、氏名）",
   "Account not found": "アカウントが見つかりません",
   "Account {{account}} is not connected. Call list_accounts again.": "アカウント {{account}} は接続されていません。list_accounts をもう一度呼び出してください。",
@@ -1028,7 +1027,6 @@
   "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.": "validate_post が自動画像調整を提案した場合にのみ使ってください。トリミング（crop）またはぼかし（blur）を選ぶようユーザーに求め、その方法を validate_post と create_post に渡してください。ユーザーが方法を指定せずに調整を依頼済みの場合は blur を使ってください。",
   "Use post text": "投稿本文を使う",
   "Use the post text": "投稿本文を使用",
-  "Use the subject line \"Data Deletion Request\"": "件名を「Data Deletion Request」にしてください",
   "Use these images": "これらの画像を使う",
   "Use this draft": "この下書きを使う",
   "User": "ユーザー",
@@ -1596,5 +1594,8 @@
   "The draft attachments changed. Reopen the video editor and try again.": "下書きの添付ファイルが変更されました。動画エディターを開き直してください。",
   "Use video in draft": "下書きに動画を使用",
   "Add at least two photos to an editable draft to make a video.": "動画を作るには、編集可能な下書きに写真を2枚以上追加してください。",
-  "Opening video editor…": "動画エディターを開いています…"
+  "Opening video editor…": "動画エディターを開いています…",
+  "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOSアプリを利用できない場合は、SimplePostに登録したアドレスから<part1></part1>へ、件名を「データ削除リクエスト」としてメールを送信してください。アカウント所有者であることの確認をお願いする場合があります。",
+  "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePostのiOSアプリで「アカウント設定」を開き、「アカウントを削除」を選びます。削除される内容を確認して申請を確定してください。処理が始まる前なら同じ画面から取り消せます。",
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePostのiOSアプリで使用したアカウントでは、この共有を無効にします。同じアカウントを後でウェブで使用した場合も適用されます。"
 }

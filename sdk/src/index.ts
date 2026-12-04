@@ -387,6 +387,7 @@ export {
   uploadFromBuffer,
   getPresignedUploadUrl,
   deleteFromStorage,
+  listUserUploadKeys,
   getKeyFromUrl,
   getOwnedStorageKeyFromUrl,
   generateFileKey,

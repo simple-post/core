@@ -357,6 +357,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               message={post.message}
               media={post.media}
               selectedAccounts={postAccounts}
+              showSavedContentWithoutPreview={readOnly}
               accountOptions={post.accountOptions}
               accountOverrides={post.accountOverrides}
               thread={post.thread}

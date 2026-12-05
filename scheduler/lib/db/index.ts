@@ -82,6 +82,29 @@ export class PostsModel {
     this.userId = userId;
   }
 
+  async getPostCounts() {
+    const [drafts, scheduled, past, failed, failedLatest] = await Promise.all([
+      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "draft" } }),
+      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "scheduled" } }),
+      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "published" } }),
+      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "failed" } }),
+      prisma.post.aggregate({
+        _max: { updatedAt: true },
+        where: { userId: this.userId, workspaceReviewId: null, status: "failed" },
+      }),
+    ]);
+
+    return {
+      counts: {
+        drafts,
+        failed,
+        past,
+        scheduled,
+      },
+      latestFailedAt: failedLatest._max.updatedAt?.toISOString() ?? null,
+    };
+  }
+
   async getScheduledPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;

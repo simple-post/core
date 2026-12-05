@@ -12,7 +12,7 @@ import { BackLink } from "@/components/back-link";
 import { DashboardStatusTabs, TabCountBadge } from "@/components/dashboard-status-tabs";
 import { Navbar } from "@/components/navbar";
 import { PostsDashboard } from "@/components/posts-dashboard";
-import { PostListFooter } from "@/components/posts-list";
+import { PostListFooter } from "@/components/visual/posts-pagination";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PostCardView } from "@/components/visual/post-card";
 import { useSession } from "@/lib/auth/auth-client";
@@ -199,7 +199,10 @@ export function TeamScreen({
                 }}
                 pageSize={pageSize}
                 onPageChange={setPage}
-                onPageSizeChange={setPageSize}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
               />
             )}
             {posts.length === 0 && (

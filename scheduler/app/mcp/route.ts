@@ -98,6 +98,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     readOnly,
     teamOnly,
     onboardingTrialDays: getOnboardingTrialDays(billing),
+    dashboardTrial: billing?.accessType === "trial" ? billing.trial : null,
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,

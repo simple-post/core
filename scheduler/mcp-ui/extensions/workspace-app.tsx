@@ -1,36 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import {
-  CheckCircle2,
-  Clock3,
-  FileText,
-  AlertCircle,
-  Plus,
-  RefreshCw,
-  Settings2,
-  ExternalLink,
-  CircleHelp,
-  ArrowLeft,
-} from "lucide-react";
+import { Plus, RefreshCw, Settings2, ExternalLink, CircleHelp, ArrowLeft } from "lucide-react";
 
+import { DashboardStatusTabs } from "../../components/dashboard-status-tabs";
+import { HelpLink } from "../../components/help-link";
 import { OnboardingDialog, OnboardingGuide } from "../../components/onboarding/onboarding-guide";
 import { useStoredOnboardingDismissal } from "../../components/onboarding/use-stored-onboarding-dismissal";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../components/ui/dropdown-menu";
 import { Input } from "../../components/ui/input";
-import { Tabs } from "../../components/ui/tabs";
+import { Tabs, TabsContent } from "../../components/ui/tabs";
+import { AccountPlatformPicker } from "../../components/visual/account-platform-picker";
 import { AccountAvatarView } from "../../components/visual/account-avatar";
 import { AccountCardView, AccountsHeading, ConnectAccountsEmpty } from "../../components/visual/account-card";
-import { SimplePostBrand, WorkspaceNavigation } from "../../components/visual/navigation";
-import { getAccountDisplayName, getPlatformName } from "../../components/visual/platforms";
+import { SimplePostBrand, WorkspaceHeader, WorkspaceNavigation } from "../../components/visual/navigation";
+import { ALL_SOCIAL_PLATFORMS, getAccountDisplayName, getPlatformName } from "../../components/visual/platforms";
+import { postCardAccounts, postCardDateLabel } from "../../components/visual/post-card-summary";
 import { PostCardView } from "../../components/visual/post-card";
-import { PostStatusTabs } from "../../components/visual/post-status-tabs";
+import { EmptyPosts, PostsDashboardBody } from "../../components/visual/posts-dashboard";
+import { PostListFooter } from "../../components/visual/posts-pagination";
+import { TrialBannerView } from "../../components/visual/trial-banner";
 import { UiLocaleProvider } from "../../lib/i18n/client";
 
 import { Calendar } from "./calendar";
 import { Editor } from "./editor";
 import { askChat, attachSelection, callTool, isWorkspaceLaunch, restoreEditorHint, useExtensionHost } from "./host";
 import { ScheduleWorkspacePicker, TeamCalendar } from "./team-calendar";
+import { useWorkspaceAccounts } from "./use-workspace-accounts";
 
 import type { ScheduleData, ScheduleEntry } from "../schedule";
 import type { EditorData, WorkspaceData } from "./types";
@@ -47,12 +49,19 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [editor, setEditor] = useState<EditorData | null>(null);
   const [manualEditor, setManualEditor] = useState(false);
   const [connectingAccount, setConnectingAccount] = useState(false);
+  const [startingConnection, setStartingConnection] = useState<string>();
+  const [showConnectOptions, setShowConnectOptions] = useState(false);
+  const [resumeWelcome, setResumeWelcome] = useState(false);
   const [teamSchedule, setTeamSchedule] = useState<ScheduleData | null>(null);
   const [selected, setSelected] = useState<ScheduleEntry | null>(null);
   const [chosenPosts, setChosenPosts] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("calendar");
+  const accountSync = useWorkspaceAccounts(app, Boolean(launch), connectingAccount);
+  const accounts = accountSync.data?.accounts ?? launch?.accounts ?? [];
+  const connectionLinks = accountSync.data?.connectionLinks ?? [];
+  const noAccounts = accountSync.data?.accounts.length === 0 && !accountSync.failed;
   const [settings, setSettings] = useState(false);
   const [zone, setZone] = useState("");
   const restored = useRef(false);
@@ -71,6 +80,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     !teamSchedule &&
     tab !== "accounts" &&
     !!launch?.canWrite &&
+    !!accountSync.data &&
+    (!accountSync.failed || accounts.length > 0) &&
     !!onboarding &&
     launch.hasPost === false &&
     ready &&
@@ -79,6 +90,20 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   useEffect(() => {
     if (ready && !dismissed && launch?.hasPost) dismiss();
   }, [ready, dismissed, launch?.hasPost, dismiss]);
+
+  useEffect(() => {
+    if (!resumeWelcome || !accountSync.data?.accounts.length) return;
+    setResumeWelcome(false);
+    setConnectingAccount(false);
+    setShowConnectOptions(false);
+    setTab("calendar");
+  }, [accountSync.data, resumeWelcome]);
+
+  useEffect(() => {
+    if (!connectingAccount) return;
+    const timeout = window.setTimeout(() => setConnectingAccount(false), 120_000);
+    return () => window.clearTimeout(timeout);
+  }, [connectingAccount]);
 
   const loadLaunch = useCallback(async () => {
     if (!app) return;
@@ -122,35 +147,43 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         date: launch.schedule.anchorDate,
         timeZone: launch.schedule.timeZone,
         status: launch.posts.status === "single" || launch.posts.status === "all" ? "drafts" : launch.posts.status,
+        page: launch.posts.pagination?.page,
+        limit: launch.posts.pagination?.limit,
         ...overrides,
       });
       setLaunch((current) => (background && current !== launch ? current : data));
     },
     [app, launch, setLaunch],
   );
+  const synchronizeDashboard = useEffectEvent(async () => {
+    if (!busy && !editor && !teamSchedule) await refresh({}, true);
+  });
+  const hasLaunch = Boolean(launch);
+  const needsDashboardRefresh = hasLaunch && !launch?.postCounts;
   useEffect(() => {
-    if (!showOnboarding || busy) return;
+    if (!app || !hasLaunch) return;
     let refreshing = false;
-    async function syncOnboarding() {
+    async function sync() {
       if (refreshing || document.visibilityState !== "visible") return;
       refreshing = true;
       try {
-        await refresh({}, true);
+        await synchronizeDashboard();
       } catch {
-        // The visible refresh action remains available for a deliberate retry.
+        // Keep the last dashboard available and retry when the host resumes.
       } finally {
         refreshing = false;
       }
     }
-    const timer = window.setInterval(syncOnboarding, 5000);
-    window.addEventListener("focus", syncOnboarding);
-    document.addEventListener("visibilitychange", syncOnboarding);
+    if (needsDashboardRefresh) void sync();
+    const timer = window.setInterval(sync, showOnboarding ? 5000 : 60_000);
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", syncOnboarding);
-      document.removeEventListener("visibilitychange", syncOnboarding);
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
     };
-  }, [busy, refresh, showOnboarding]);
+  }, [app, hasLaunch, needsDashboardRefresh, showOnboarding]);
   const openEditor = useCallback(
     async (postId?: string, startManually = false) => {
       if (!app || !launch?.canWrite) return;
@@ -308,547 +341,580 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         });
       });
   }
-  const canCompose = launch.canWrite && launch.accounts.length > 0;
-  const content = (
-    <main className="sp-workspace">
-      <header className="sp-header">
-        <div>
-          <SimplePostBrand logoSrc={`${launch.accountsUrl.split("/accounts")[0]}/simplepost-logo.png`} />
-          {!editor && !chooserOnly ? (
-            <ScheduleWorkspacePicker data={launch.schedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
-          ) : null}
-          {chooserOnly || editor ? null : (
-            <WorkspaceNavigation
-              active={tab === "accounts" ? "accounts" : "posts"}
-              renderItem={({ id, label, className, children }) => (
-                <button
-                  type="button"
-                  aria-label={label}
-                  aria-pressed={id === "accounts" ? tab === "accounts" : tab !== "accounts"}
-                  className={className}
-                  onClick={() =>
-                    setTab(
-                      id === "accounts"
-                        ? "accounts"
-                        : ["drafts", "scheduled", "posted", "failed"].includes(launch.posts.status)
-                          ? launch.posts.status
-                          : "calendar",
-                    )
-                  }>
-                  {children}
-                </button>
-              )}
-            />
-          )}
-        </div>
-        {editor ? null : (
-          <div className="sp-actions">
-            <Button
-              variant="outline"
-              size="sm"
-              className="sp-icon-button"
-              aria-label={t("refresh")}
-              disabled={busy}
-              onClick={() => void act(() => refresh())}>
-              <RefreshCw size={16} />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="sp-icon-button"
-              aria-label={t("preferences")}
-              onClick={() => {
-                setZone(
-                  launch.preferences.timeZoneConfirmed
-                    ? launch.preferences.timeZone
-                    : Intl.DateTimeFormat().resolvedOptions().timeZone,
-                );
-                setSettings(!settings);
-              }}>
-              <Settings2 size={16} />
-            </Button>
-            <Button className="sp-primary" disabled={!canCompose || busy} onClick={() => void act(() => openEditor())}>
-              <Plus size={16} /> {t("newDraft")}
-            </Button>
-          </div>
+  const canCompose = launch.canWrite;
+  const openLink = app ? (url: string) => void app.openLink({ url }) : undefined;
+  const connectionPlatforms = ALL_SOCIAL_PLATFORMS.filter((platform) =>
+    connectionLinks.some((link) => link.platform === platform.id),
+  );
+  function connectPlatform(platform: string) {
+    if (!app) return;
+    setStartingConnection(platform);
+    void act(async () => {
+      try {
+        const data = await accountSync.refresh();
+        const link = data?.connectionLinks.find((entry) => entry.platform === platform);
+        if (!link) throw new Error(copy("Failed to fetch accounts"));
+        await app.openLink({ url: link.url });
+        setConnectingAccount(true);
+      } finally {
+        setStartingConnection(undefined);
+      }
+    });
+  }
+  const appOrigin = new URL(launch.accountsUrl).origin;
+  const activeDashboardTab = tab === "posted" ? "past" : tab === "scheduled" || tab === "failed" ? tab : "drafts";
+  const postsView = (
+    <section className="space-y-4" aria-label={t("savedPosts")}>
+      <h2 className="sp-sr-only">
+        {t(
+          chooserOnly || tab === "calendar" || tab === "drafts"
+            ? "draftsAndCopies"
+            : tab === "posted"
+              ? "postPublished"
+              : tab === "failed"
+                ? "postFailed"
+                : "postScheduled",
         )}
-      </header>
-      {notice ? (
-        <div role="alert" className="sp-notice">
-          {notice}
-        </div>
-      ) : null}
-      {launch.accounts.length === 0 ? (
-        <ConnectAccountsEmpty
-          title={t("connectFirst")}
-          description={t("connectFirstDetails")}
-          action={
-            <>
-              <Button onClick={() => void app?.openLink({ url: launch.accountsUrl })}>{t("connectPlatform")}</Button>
-              <Button variant="outline" disabled={busy} onClick={() => void act(() => refresh())}>
-                {t("refreshAfterConnect")}
-              </Button>
-            </>
-          }
-        />
-      ) : null}
-      {settings ? (
-        <section className="sp-settings" aria-label={t("publishingPreferences")}>
-          <h2>{t("publishingPreferences")}</h2>
-          <label>
-            {t("timezone")}
-            <Input
-              dir="ltr"
-              value={zone}
-              onChange={(event) => setZone(event.target.value)}
-              placeholder="Europe/Berlin"
-              list="sp-timezones"
-            />
-          </label>
-          <datalist id="sp-timezones">
-            {[
-              "UTC",
-              "Europe/Berlin",
-              "Europe/London",
-              "America/New_York",
-              "America/Los_Angeles",
-              "Asia/Tokyo",
-              "Australia/Sydney",
-            ].map((value) => (
-              <option key={value} value={value} />
-            ))}
-          </datalist>
-          <p>{t("timezoneEffect")}</p>
-          <label>
-            {t("defaultCalendarView")}
-            <select
-              disabled={busy || !launch.canWrite}
-              value={launch.preferences.calendarView}
-              onChange={(event) =>
-                void act(async () => {
-                  if (app) {
-                    await callTool(app, "update_simplepost_settings", { set: { calendarView: event.target.value } });
-                    await refresh({ view: event.target.value });
-                  }
-                })
-              }>
-              {(["day", "week", "month"] as const).map((view) => (
-                <option key={view} value={view}>
-                  {t(view)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset disabled={busy || !launch.canWrite}>
-            <legend>{t("defaultDestinations")}</legend>
-            {launch.accounts.map((account) => (
-              <label key={account.accountId}>
-                <input
-                  type="checkbox"
-                  checked={launch.preferences.defaultAccountIds.includes(account.accountId)}
-                  onChange={(event) =>
-                    void act(async () => {
-                      if (app) {
-                        const ids = event.target.checked
-                          ? [...launch.preferences.defaultAccountIds, account.accountId]
-                          : launch.preferences.defaultAccountIds.filter((id) => id !== account.accountId);
-                        await callTool(app, "update_simplepost_settings", { set: { defaultAccountIds: ids } });
-                        await refresh();
-                      }
-                    })
-                  }
-                />
-                <bdi>{account.displayName ?? account.username ?? account.platform}</bdi> ·{" "}
-                {getPlatformName(account.platform)}
-              </label>
-            ))}
-          </fieldset>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || !launch.canWrite}
-            className="sp-primary"
-            onClick={() =>
-              void act(async () => {
-                if (app) {
-                  await callTool(app, "update_simplepost_settings", { set: { timeZone: zone } });
-                  await refresh({ timeZone: zone });
-                  setSettings(false);
-                }
-              })
-            }>
-            {t("saveTimezone")}
-          </Button>
-        </section>
-      ) : null}
-      {editor && app ? (
-        <Editor
-          key={editor.sessionId}
-          initial={editor}
-          app={app}
-          accounts={launch.accounts}
-          timeZone={launch.schedule.timeZone}
-          proposedTime={slotTime}
-          incoming={incoming}
-          canValidate={launch.canValidate}
-          canWrite={launch.canWrite}
-          imageFittingEnabled={launch.imageFittingEnabled}
-          startManually={manualEditor}
-          videoEditorEnabled={launch.videoEditorEnabled}
-          startVideo={launch.openVideo && launch.requestedPostId === editor.postId}
-          videoEditorUrl={
-            launch.videoEditorUrl ??
-            (editor.postId
-              ? `${new URL(launch.accountsUrl).origin}/posts/${editor.postId}/edit`
-              : new URL(launch.accountsUrl).origin)
-          }
-          onClose={() => {
-            setEditor(null);
-            setManualEditor(false);
-            setSlotTime(null);
-            setWorkspaceOpened(true);
-          }}
-          onCommitted={(next) => {
-            setEditor(next);
-            if (next.postId) dismiss();
-            void act(() => refresh());
-          }}
-        />
+      </h2>
+      {launch.posts.posts.length === 0 ? (
+        <EmptyPosts type={activeDashboardTab} />
       ) : (
-        <>
-          {chooserOnly ? (
-            <div className="sp-page-heading">
-              <Button variant="outline" size="sm" onClick={() => setWorkspaceOpened(true)}>
-                <ArrowLeft size={14} /> {t("backWorkspace")}
-              </Button>
-              <h1>{t("chooseDraft")}</h1>
-            </div>
-          ) : (
-            <>
-              {tab === "accounts" ? null : (
-                <>
-                  <div className="sp-page-heading">
-                    <span>{t("dashboard")}</span>
-                    <h1>{t("yourPosts")}</h1>
-                  </div>
-                  <Calendar
-                    data={launch.schedule}
-                    onOpenLink={app ? (url) => void app.openLink({ url }) : undefined}
-                    onCreate={() => void act(() => openEditor())}
-                    busy={busy}
-                    selectedId={selected?.id}
-                    onSelect={select}
-                    onNavigate={(input) => void act(() => refresh(input))}
-                    onSettings={() =>
-                      void app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/settings` })
-                    }
-                  />
-                  <Tabs
-                    className="mt-8"
-                    value={tab === "calendar" ? "drafts" : tab}
-                    onValueChange={(value) => {
-                      setTab(value);
-                      void act(() => refresh({ status: value, page: 1 }));
-                    }}>
-                    <PostStatusTabs
-                      disabled={busy}
-                      items={[
-                        { name: "drafts", label: t("drafts"), icon: FileText },
-                        { name: "scheduled", label: t("postScheduled"), icon: Clock3 },
-                        { name: "posted", label: t("postPublished"), icon: CheckCircle2 },
-                        { name: "failed", label: t("postFailed"), icon: AlertCircle },
-                      ].map(({ name, label, icon: Icon }) => ({
-                        id: name,
-                        label,
-                        icon: <Icon className="hidden h-3.5 w-3.5 sm:block" />,
-                      }))}
-                    />
-                  </Tabs>
-                </>
-              )}
-              {tab === "accounts" ? (
-                <section className="sp-accounts">
-                  <AccountsHeading
-                    action={
-                      <Button onClick={() => void app?.openLink({ url: launch.accountsUrl })}>
-                        <Plus size={16} />
-                        {t("connectAccount")}
-                      </Button>
-                    }
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="sp-help-link"
-                    onClick={() => void app?.openLink({ url: "https://docs.simplepost.social/accounts" })}>
-                    <CircleHelp size={13} />
-                    {t("connectionRequirements")}
-                  </Button>
-                  <div className="space-y-3">
-                    {launch.accounts.map((account) => (
-                      <AccountCardView
-                        key={account.accountId}
-                        avatar={<AccountAvatarView src={account.profilePicture ?? null} platform={account.platform} />}
-                        name={getAccountDisplayName({ ...account, email: null, platformAccountId: account.accountId })}
-                        platform={getPlatformName(account.platform)}
-                        health={
-                          account.credentialStatus.severity && account.credentialStatus.severity !== "ok" ? (
-                            <Badge
-                              variant={account.credentialStatus.severity === "error" ? "destructive" : "secondary"}>
-                              {account.credentialStatus.label}
-                            </Badge>
-                          ) : null
-                        }
-                        help={
-                          <Button
-                            variant="link"
-                            className="h-auto p-0 mt-2 text-xs text-muted-foreground"
-                            onClick={() =>
-                              void app?.openLink({ url: `https://docs.simplepost.social/accounts#${account.platform}` })
-                            }>
-                            <CircleHelp size={12} />
-                            {t("connectionHelp")}
-                          </Button>
-                        }
-                        details={
-                          <>
-                            {account.credentialStatus.severity !== "ok" && (
-                              <p className="text-xs text-muted-foreground mt-1 max-w-xl">
-                                {account.credentialStatus.message}
-                              </p>
-                            )}
-                            {account.trialAllowance && (
-                              <small>{t("trialPostsRemaining", { count: account.trialAllowance.remaining })}</small>
-                            )}
-                          </>
-                        }
-                        actions={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={t("manageNamedAccount", {
-                              name: account.displayName ?? account.username ?? account.platform,
-                            })}
-                            onClick={() => void app?.openLink({ url: launch.accountsUrl.split("?")[0] })}>
-                            <ExternalLink size={14} />
-                            {t("manageAccount")}
-                          </Button>
-                        }
-                      />
-                    ))}
-                  </div>
-                </section>
-              ) : null}
-            </>
-          )}
-          {tab !== "accounts" || chooserOnly ? (
-            <section className="sp-post-list" aria-label={t("savedPosts")}>
-              <h2 className="sp-sr-only">
-                {t(
-                  chooserOnly || tab === "calendar" || tab === "drafts"
-                    ? "draftsAndCopies"
-                    : tab === "posted"
-                      ? "postPublished"
-                      : tab === "failed"
-                        ? "postFailed"
-                        : "postScheduled",
-                )}
-              </h2>
-              {launch.posts.posts.length === 0 ? (
-                <div className="sp-empty-posts">
-                  <FileText size={24} />
-                  <p>{t("emptyPosts")}</p>
-                </div>
-              ) : (
-                launch.posts.posts.map((post) => (
-                  <PostCardView
-                    key={post.id}
-                    post={{ message: post.message, status: post.status, media: post.media ?? [] }}
-                    platforms={[...new Set(post.accounts.map((a) => a.platform))]}
-                    dateLabel={
-                      post.scheduledFor
-                        ? new Date(post.scheduledFor).toLocaleString(locale, {
-                            timeZone: launch.schedule.timeZone,
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })
-                        : post.createdAt
-                          ? t("savedDate", { date: new Date(post.createdAt).toLocaleDateString(locale) })
-                          : t("postDraft")
-                    }
-                    accountLabels={[
-                      ...post.accounts
-                        .slice(0, 2)
-                        .map((a) =>
-                          getAccountDisplayName({ ...a, email: null, platformAccountId: a.username ?? a.platform }),
-                        ),
-                      ...(post.accounts.length > 2 ? [`+${post.accounts.length - 2}`] : []),
-                    ]}
-                    selection={
-                      <input
-                        type="checkbox"
-                        aria-label={t("selectPost", { post: post.message.slice(0, 60) || t("untitledPost") })}
-                        checked={chosenPosts.includes(post.id)}
-                        onChange={(event) => {
-                          const ids = event.target.checked
-                            ? [...chosenPosts, post.id].slice(0, 20)
-                            : chosenPosts.filter((id) => id !== post.id);
-                          setChosenPosts(ids);
-                          if (app)
-                            void act(async () => {
-                              await attachSelection(app, { ...selection, postIds: ids });
-                            });
-                        }}
-                      />
-                    }
-                    actions={
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
-                        onClick={() =>
-                          void act(async () => {
-                            await (post.status === "draft" || post.status === "scheduled"
-                              ? openEditor(post.id)
-                              : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
-                          })
-                        }>
-                        {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
-                      </Button>
-                    }
-                  />
-                ))
-              )}
-              {launch.posts.pagination ? (
-                <div className="sp-actions">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy || !launch.posts.pagination.hasPreviousPage}
-                    onClick={() => void act(() => refresh({ page: launch.posts.pagination!.page - 1 }))}>
-                    {t("previousPage")}
-                  </Button>
-                  <span>
-                    {t("pageCount", {
-                      page: launch.posts.pagination.page,
-                      pages: launch.posts.pagination.totalPages || 1,
-                    })}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy || !launch.posts.pagination.hasNextPage}
-                    onClick={() => void act(() => refresh({ page: launch.posts.pagination!.page + 1 }))}>
-                    {t("nextPage")}
-                  </Button>
-                </div>
-              ) : null}
-              {launch.recovery.length > 0 ? (
-                <details>
-                  <summary>{t("recoverCopy")}</summary>
-                  {launch.recovery.map((session) => (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      key={session.id}
-                      disabled={busy}
-                      onClick={() =>
-                        void act(async () => {
-                          if (app)
-                            setEditor(
-                              await callTool<EditorData>(app, "read_post_editor_session", { sessionId: session.id }),
-                            );
-                        })
-                      }>
-                      {session.message || t("untitledCopy")} · {new Date(session.updatedAt).toLocaleString(locale)}
-                    </Button>
-                  ))}
-                </details>
-              ) : null}
-            </section>
-          ) : null}
-        </>
-      )}
-      {(selected || chosenPosts.length > 0) && !editor ? (
-        <aside className="sp-selection">
-          <strong>
-            {selected?.kind === "slot"
-              ? t("selectedSlot", {
-                  time:
-                    locale === "en"
-                      ? selected.localTime
-                      : new Date(selected.at).toLocaleTimeString(locale, {
-                          hour: "numeric",
-                          minute: "2-digit",
-                          timeZone: launch.schedule.timeZone,
-                        }),
-                  zone: launch.schedule.timeZone,
-                })
-              : t("selectedPosts", { count: chosenPosts.length || 1 })}
-          </strong>
-          <div className="sp-actions">
-            {selected?.postId ? (
+        launch.posts.posts.map((post) => (
+          <PostCardView
+            key={post.id}
+            post={{
+              message: post.message,
+              status: post.status,
+              media: post.media ?? [],
+              quotePostId: post.quotePostId,
+            }}
+            {...postCardAccounts(
+              post.accounts.map((account) => ({
+                ...account,
+                email: null,
+                platformAccountId: getPlatformName(account.platform),
+              })),
+            )}
+            dateLabel={postCardDateLabel(post, locale, copy, launch.schedule.timeZone)}
+            waitingForTikTok={post.recovery?.state === "waiting"}
+            selection={
+              <input
+                type="checkbox"
+                aria-label={t("selectPost", { post: post.message.slice(0, 60) || t("untitledPost") })}
+                checked={chosenPosts.includes(post.id)}
+                onChange={(event) => {
+                  const ids = event.target.checked
+                    ? [...chosenPosts, post.id].slice(0, 20)
+                    : chosenPosts.filter((id) => id !== post.id);
+                  setChosenPosts(ids);
+                  if (app)
+                    void act(async () => {
+                      await attachSelection(app, { ...selection, postIds: ids });
+                    });
+                }}
+              />
+            }
+            actions={
               <Button
                 variant="outline"
                 size="sm"
-                disabled={!canCompose || busy}
-                onClick={() => void act(() => openEditor(selected.postId!))}>
-                {t("editSelectedPost")}
-              </Button>
-            ) : null}
-            {selected?.kind === "slot" && !selected.isPast ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="sp-primary"
-                disabled={!canCompose || busy}
+                disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
                 onClick={() =>
                   void act(async () => {
-                    setSlotTime(selected.at);
-                    await openEditor();
+                    await (post.status === "draft" || post.status === "scheduled"
+                      ? openEditor(post.id)
+                      : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
                   })
                 }>
-                {t("draftForSlot")}
+                {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
               </Button>
-            ) : null}
+            }
+          />
+        ))
+      )}
+      {launch.posts.pagination && launch.posts.posts.length > 0 && (
+        <PostListFooter
+          pagination={launch.posts.pagination}
+          pageSize={launch.posts.pagination.limit}
+          isFetching={busy}
+          onPageChange={(page) => void act(() => refresh({ page }))}
+          onPageSizeChange={(limit) => void act(() => refresh({ limit, page: 1 }))}
+        />
+      )}
+      {launch.recovery.length > 0 ? (
+        <details className="space-y-2">
+          <summary>{t("recoverCopy")}</summary>
+          {launch.recovery.map((session) => (
             <Button
               variant="outline"
               size="sm"
-              disabled={!app || busy}
+              key={session.id}
+              disabled={busy}
               onClick={() =>
                 void act(async () => {
                   if (app)
-                    await askChat(
-                      app,
-                      selected?.kind === "slot"
-                        ? copy(
-                            "Help me prepare a post for this selected slot. Propose content; do not schedule it yet.",
-                          )
-                        : copy(
-                            "Help me plan these selected posts into available slots. Show the proposed times before scheduling.",
-                          ),
-                      selection,
-                    );
+                    setEditor(await callTool<EditorData>(app, "read_post_editor_session", { sessionId: session.id }));
                 })
               }>
-              {t("askChatGpt")}
+              {session.message || t("untitledCopy")} · {new Date(session.updatedAt).toLocaleString(locale)}
             </Button>
+          ))}
+        </details>
+      ) : null}
+    </section>
+  );
+  const content = (
+    <main className="sp-workspace sp-dashboard">
+      <header className="simplepost-visual bg-background/80">
+        <WorkspaceHeader
+          brand={<SimplePostBrand logoSrc={`${appOrigin}/simplepost-logo.png`} showName={false} />}
+          switcher={
+            editor || chooserOnly ? undefined : (
+              <ScheduleWorkspacePicker data={launch.schedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
+            )
+          }
+          navigation={
+            editor || chooserOnly ? undefined : (
+              <WorkspaceNavigation
+                mobileBar
+                active={tab === "accounts" ? "accounts" : "posts"}
+                renderItem={({ id, label, className, children }) => (
+                  <button
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={id === "accounts" ? tab === "accounts" : tab !== "accounts"}
+                    className={className}
+                    onClick={() => {
+                      if (id === "accounts") {
+                        setTab("accounts");
+                        void accountSync.refresh();
+                      } else {
+                        setTab(
+                          ["drafts", "scheduled", "posted", "failed"].includes(launch.posts.status)
+                            ? launch.posts.status
+                            : "calendar",
+                        );
+                      }
+                    }}>
+                    {children}
+                  </button>
+                )}
+              />
+            )
+          }
+          actions={
+            editor ? undefined : (
+              <>
+                {canCompose && (
+                  <Button
+                    size="sm"
+                    className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3"
+                    aria-label={t("createPost")}
+                    disabled={busy}
+                    onClick={() => void act(() => openEditor())}>
+                    <Plus className="size-4" />
+                    <span className="hidden lg:inline">{t("createPost")}</span>
+                  </Button>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 rounded-full bg-secondary text-xs"
+                      aria-label={t("settings")}>
+                      {launch.profileInitial?.toLocaleUpperCase(locale) || "SP"}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      disabled={busy}
+                      onSelect={() =>
+                        void act(async () => {
+                          await Promise.all([refresh(), accountSync.refresh()]);
+                        })
+                      }>
+                      <RefreshCw className="size-4" /> {t("refresh")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setZone(
+                          launch.preferences.timeZoneConfirmed
+                            ? launch.preferences.timeZone
+                            : Intl.DateTimeFormat().resolvedOptions().timeZone,
+                        );
+                        setSettings(!settings);
+                      }}>
+                      <Settings2 className="size-4" /> {t("preferences")}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )
+          }
+        />
+      </header>
+      <div className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
+        {notice ? (
+          <div role="alert" className="sp-notice">
+            {notice}
+          </div>
+        ) : null}
+        {settings ? (
+          <section className="sp-settings" aria-label={t("publishingPreferences")}>
+            <h2>{t("publishingPreferences")}</h2>
+            <label>
+              {t("timezone")}
+              <Input
+                dir="ltr"
+                value={zone}
+                onChange={(event) => setZone(event.target.value)}
+                placeholder="Europe/Berlin"
+                list="sp-timezones"
+              />
+            </label>
+            <datalist id="sp-timezones">
+              {[
+                "UTC",
+                "Europe/Berlin",
+                "Europe/London",
+                "America/New_York",
+                "America/Los_Angeles",
+                "Asia/Tokyo",
+                "Australia/Sydney",
+              ].map((value) => (
+                <option key={value} value={value} />
+              ))}
+            </datalist>
+            <p>{t("timezoneEffect")}</p>
+            <label>
+              {t("defaultCalendarView")}
+              <select
+                disabled={busy || !launch.canWrite}
+                value={launch.preferences.calendarView}
+                onChange={(event) =>
+                  void act(async () => {
+                    if (app) {
+                      await callTool(app, "update_simplepost_settings", { set: { calendarView: event.target.value } });
+                      await refresh({ view: event.target.value });
+                    }
+                  })
+                }>
+                {(["day", "week", "month"] as const).map((view) => (
+                  <option key={view} value={view}>
+                    {t(view)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset disabled={busy || !launch.canWrite}>
+              <legend>{t("defaultDestinations")}</legend>
+              {accounts.map((account) => (
+                <label key={account.accountId}>
+                  <input
+                    type="checkbox"
+                    checked={launch.preferences.defaultAccountIds.includes(account.accountId)}
+                    onChange={(event) =>
+                      void act(async () => {
+                        if (app) {
+                          const ids = event.target.checked
+                            ? [...launch.preferences.defaultAccountIds, account.accountId]
+                            : launch.preferences.defaultAccountIds.filter((id) => id !== account.accountId);
+                          await callTool(app, "update_simplepost_settings", { set: { defaultAccountIds: ids } });
+                          await refresh();
+                        }
+                      })
+                    }
+                  />
+                  <bdi>{account.displayName ?? account.username ?? account.platform}</bdi> ·{" "}
+                  {getPlatformName(account.platform)}
+                </label>
+              ))}
+            </fieldset>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                setSelected(null);
-                setChosenPosts([]);
-                if (app)
-                  void act(async () => {
-                    await attachSelection(app, null);
-                  });
-              }}>
-              {t("clearSelection")}
+              disabled={busy || !launch.canWrite}
+              className="sp-primary"
+              onClick={() =>
+                void act(async () => {
+                  if (app) {
+                    await callTool(app, "update_simplepost_settings", { set: { timeZone: zone } });
+                    await refresh({ timeZone: zone });
+                    setSettings(false);
+                  }
+                })
+              }>
+              {t("saveTimezone")}
             </Button>
-          </div>
-        </aside>
-      ) : null}
+          </section>
+        ) : null}
+        {editor && app ? (
+          <Editor
+            key={editor.sessionId}
+            initial={editor}
+            app={app}
+            accounts={accounts}
+            timeZone={launch.schedule.timeZone}
+            proposedTime={slotTime}
+            incoming={incoming}
+            canValidate={launch.canValidate}
+            canWrite={launch.canWrite}
+            imageFittingEnabled={launch.imageFittingEnabled}
+            startManually={manualEditor}
+            videoEditorEnabled={launch.videoEditorEnabled}
+            startVideo={launch.openVideo && launch.requestedPostId === editor.postId}
+            videoEditorUrl={
+              launch.videoEditorUrl ??
+              (editor.postId
+                ? `${new URL(launch.accountsUrl).origin}/posts/${editor.postId}/edit`
+                : new URL(launch.accountsUrl).origin)
+            }
+            onClose={() => {
+              setEditor(null);
+              setManualEditor(false);
+              setSlotTime(null);
+              setWorkspaceOpened(true);
+            }}
+            onCommitted={(next) => {
+              setEditor(next);
+              if (next.postId) dismiss();
+              void act(() => refresh());
+            }}
+          />
+        ) : (
+          <>
+            {chooserOnly ? (
+              <>
+                <div className="sp-page-heading">
+                  <Button variant="outline" size="sm" onClick={() => setWorkspaceOpened(true)}>
+                    <ArrowLeft size={14} /> {t("backWorkspace")}
+                  </Button>
+                  <h1>{t("chooseDraft")}</h1>
+                </div>
+                {postsView}
+              </>
+            ) : (
+              <>
+                {tab !== "accounts" && (
+                  <PostsDashboardBody
+                    notices={
+                      <TrialBannerView
+                        trial={launch.trial ?? null}
+                        planLink={<button type="button" onClick={() => openLink?.(`${appOrigin}/billing/plans`)} />}
+                        onOpenHelp={openLink}
+                      />
+                    }
+                    calendar={
+                      <Calendar
+                        dashboard
+                        data={launch.schedule}
+                        onOpenLink={openLink}
+                        onCreate={canCompose ? () => void act(() => openEditor()) : undefined}
+                        busy={busy}
+                        selectedId={selected?.id}
+                        onSelect={select}
+                        onNavigate={(input) => void act(() => refresh(input))}
+                        onSettings={canCompose ? () => openLink?.(`${appOrigin}/settings`) : undefined}
+                      />
+                    }>
+                    <Tabs
+                      value={activeDashboardTab}
+                      onValueChange={(value) => {
+                        const status = value === "past" ? "posted" : value;
+                        setTab(status);
+                        void act(() => refresh({ status, page: 1 }));
+                      }}>
+                      <DashboardStatusTabs counts={launch.postCounts?.counts} disabled={busy} />
+                      <TabsContent value={activeDashboardTab} className="mt-0">
+                        {postsView}
+                      </TabsContent>
+                    </Tabs>
+                  </PostsDashboardBody>
+                )}
+                {tab === "accounts" ? (
+                  <section className="sp-accounts">
+                    <AccountsHeading
+                      action={
+                        launch.canWrite && !noAccounts && accountSync.data ? (
+                          <Button
+                            size="sm"
+                            onClick={() => setShowConnectOptions((visible) => !visible)}
+                            aria-expanded={showConnectOptions}>
+                            <Plus size={16} /> {t("connectAccount")}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                    <HelpLink path="/accounts" onOpen={openLink} className="mb-4">
+                      {t("connectionRequirements")}
+                    </HelpLink>
+                    {launch.canWrite && (noAccounts || showConnectOptions) && connectionPlatforms.length > 0 && (
+                      <AccountPlatformPicker
+                        platforms={connectionPlatforms}
+                        connectingPlatform={startingConnection}
+                        onSelect={connectPlatform}
+                        onOpenLink={openLink}
+                      />
+                    )}
+                    {!accountSync.data && !accountSync.failed && <p role="status">{t("loading")}</p>}
+                    {accountSync.failed && (
+                      <div className="mb-4 flex items-center gap-3">
+                        <p role="status">{copy("Failed to fetch accounts")}</p>
+                        <Button size="sm" variant="outline" onClick={() => void accountSync.refresh()}>
+                          {t("retry")}
+                        </Button>
+                      </div>
+                    )}
+                    {noAccounts && !launch.canWrite && <ConnectAccountsEmpty action={undefined} />}
+                    <div className="space-y-3">
+                      {accounts.map((account) => (
+                        <AccountCardView
+                          key={account.accountId}
+                          avatar={
+                            <AccountAvatarView src={account.profilePicture ?? null} platform={account.platform} />
+                          }
+                          name={getAccountDisplayName({
+                            ...account,
+                            email: null,
+                            platformAccountId: getPlatformName(account.platform),
+                          })}
+                          platform={getPlatformName(account.platform)}
+                          health={
+                            account.credentialStatus.severity && account.credentialStatus.severity !== "ok" ? (
+                              <Badge
+                                variant={account.credentialStatus.severity === "error" ? "destructive" : "secondary"}>
+                                {account.credentialStatus.label}
+                              </Badge>
+                            ) : null
+                          }
+                          help={
+                            <Button
+                              variant="link"
+                              className="h-auto p-0 mt-2 text-xs text-muted-foreground"
+                              onClick={() =>
+                                void app?.openLink({
+                                  url: `https://docs.simplepost.social/accounts#${account.platform}`,
+                                })
+                              }>
+                              <CircleHelp size={12} />
+                              {t("connectionHelp")}
+                            </Button>
+                          }
+                          details={
+                            <>
+                              {account.credentialStatus.severity !== "ok" && (
+                                <p className="text-xs text-muted-foreground mt-1 max-w-xl">
+                                  {account.credentialStatus.message}
+                                </p>
+                              )}
+                              {account.trialAllowance && (
+                                <small>{t("trialPostsRemaining", { count: account.trialAllowance.remaining })}</small>
+                              )}
+                            </>
+                          }
+                          actions={
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={t("manageNamedAccount", {
+                                name: account.displayName ?? account.username ?? account.platform,
+                              })}
+                              onClick={() => void app?.openLink({ url: launch.accountsUrl.split("?")[0] })}>
+                              <ExternalLink size={14} />
+                              {t("manageAccount")}
+                            </Button>
+                          }
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+              </>
+            )}
+          </>
+        )}
+        {(selected || chosenPosts.length > 0) && !editor ? (
+          <aside className="sp-selection">
+            <strong>
+              {selected?.kind === "slot"
+                ? t("selectedSlot", {
+                    time:
+                      locale === "en"
+                        ? selected.localTime
+                        : new Date(selected.at).toLocaleTimeString(locale, {
+                            hour: "numeric",
+                            minute: "2-digit",
+                            timeZone: launch.schedule.timeZone,
+                          }),
+                    zone: launch.schedule.timeZone,
+                  })
+                : t("selectedPosts", { count: chosenPosts.length || 1 })}
+            </strong>
+            <div className="sp-actions">
+              {selected?.postId ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canCompose || busy}
+                  onClick={() => void act(() => openEditor(selected.postId!))}>
+                  {t("editSelectedPost")}
+                </Button>
+              ) : null}
+              {selected?.kind === "slot" && !selected.isPast ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="sp-primary"
+                  disabled={!canCompose || busy}
+                  onClick={() =>
+                    void act(async () => {
+                      setSlotTime(selected.at);
+                      await openEditor();
+                    })
+                  }>
+                  {t("draftForSlot")}
+                </Button>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!app || busy}
+                onClick={() =>
+                  void act(async () => {
+                    if (app)
+                      await askChat(
+                        app,
+                        selected?.kind === "slot"
+                          ? copy(
+                              "Help me prepare a post for this selected slot. Propose content; do not schedule it yet.",
+                            )
+                          : copy(
+                              "Help me plan these selected posts into available slots. Show the proposed times before scheduling.",
+                            ),
+                        selection,
+                      );
+                  })
+                }>
+                {t("askChatGpt")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSelected(null);
+                  setChosenPosts([]);
+                  if (app)
+                    void act(async () => {
+                      await attachSelection(app, null);
+                    });
+                }}>
+                {t("clearSelection")}
+              </Button>
+            </div>
+          </aside>
+        ) : null}
+      </div>
     </main>
   );
   return (
@@ -858,7 +924,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         <OnboardingDialog onClose={dismiss}>
           <OnboardingGuide
             trialDays={onboarding.trialDays}
-            hasConnectedAccount={launch.accounts.length > 0}
+            hasConnectedAccount={accounts.length > 0}
             hasAiConnection
             onSkip={dismiss}
             connectAccount={
@@ -867,21 +933,14 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                   type="button"
                   size="sm"
                   disabled={busy}
-                  onClick={() =>
-                    void act(async () => {
-                      const url = new URL(launch.accountsUrl);
-                      url.searchParams.set("source", "workspace");
-                      await app?.openLink({ url: url.toString() });
-                      setConnectingAccount(true);
-                    })
-                  }>
+                  onClick={() => {
+                    setResumeWelcome(true);
+                    setShowConnectOptions(true);
+                    setTab("accounts");
+                    void accountSync.refresh();
+                  }}>
                   {copy("Connect an account")}
                 </Button>
-                {connectingAccount && (
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act(refresh)}>
-                    {t("refresh")}
-                  </Button>
-                )}
               </div>
             }
             writeManually={

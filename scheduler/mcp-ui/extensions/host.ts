@@ -83,7 +83,8 @@ export function useExtensionHost<T>() {
     const applyOutput = (output: unknown) => {
       if (isWorkspaceLaunch(output)) {
         setToolError(null);
-        setLaunch(output as T);
+        // Compatibility globals can replay the original opening snapshot.
+        setLaunch((current) => current ?? (output as T));
       }
     };
     const readOutput = (event: Event) => {

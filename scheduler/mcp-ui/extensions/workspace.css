@@ -357,6 +357,10 @@
     font-size: 14px;
     line-height: 1.5;
   }
+  .sp-workspace.sp-dashboard {
+    max-width: none;
+    padding: 0;
+  }
   .sp-workspace button:where(:not(.simplepost-visual *):not([data-slot])) {
     display: inline-flex;
     align-items: center;

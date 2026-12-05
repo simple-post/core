@@ -53,6 +53,17 @@ const workspace = {
   imageFittingEnabled: false,
   posts: { status: "drafts", posts: [], pagination: null },
   recovery: [],
+  profileInitial: "E",
+  postCounts: { counts: { drafts: 2, scheduled: 1, past: 0, failed: 0 }, latestFailedAt: null },
+  trial: {
+    status: "active",
+    startsAt: "2026-09-29T00:00:00Z",
+    expiresAt: "2026-10-06T00:00:00Z",
+    daysRemaining: 7,
+    postsPerPlatform: 10,
+    maxThreadSegments: 20,
+    platformUsage: {},
+  },
   schedule: {
     kind: "schedule",
     view: "day",
@@ -145,7 +156,12 @@ if (query.has('onboarding')) {
  launch.accounts=[];
  launch.hasPost=query.has('existing-post');
  launch.onboarding={dismissalId:query.has('skip')?'skip-demo':query.has('existing-post')?'existing-post-demo':'onboarding-demo',trialDays:7};
+ const opening=structuredClone(launch);
  window.finishConnecting=()=>{ launch.accounts=destinations; };
+ window.replayOpening=()=>{
+   const widget=document.querySelector('iframe').contentWindow;
+   widget.dispatchEvent(new widget.CustomEvent('openai:set_globals',{detail:{globals:{toolOutput:opening}}}));
+ };
  window.finishOnboarding=()=>{ launch.hasPost=true; };
 }
 if (location.search.includes('readonly')) { launch.canWrite=false; launch.canValidate=false; }
@@ -183,7 +199,7 @@ window.addEventListener('message', async event => {
    else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
    else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
-   else if(name==='list_accounts') result={accounts:launch.accounts};
+   else if(name==='list_accounts') result={accounts:launch.accounts,connectionLinks:[{platform:'bluesky',name:'Bluesky',connectionType:'oauth',url:'https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture'}]};
    else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
      const command=args.command;
      let item=team.posts.find(p=>p.id===command.postId);
@@ -277,7 +293,7 @@ try {
   });
   await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
   await page.goto(`${base}/?week`);
-  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await page
     .frameLocator("iframe")
     .locator("body")
@@ -377,25 +393,27 @@ try {
   );
   await page.goto(base);
   const ui = page.frameLocator("iframe");
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
-  assert.equal(await page.evaluate(() => window.calls.length), 0, "launch must not trigger a redundant initial read");
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.calls.map((call) => call.name))).toEqual(["list_accounts"]);
+  await expect(ui.getByRole("tab", { name: /Drafts.*2/ })).toBeVisible();
+  await expect(ui.getByText("You are on the free trial. 7 days left.")).toBeVisible();
   await page.goto(`${base}/?launch-error`);
   await expect(ui.getByRole("alert")).toContainText("Reconnect SimplePost and try again.");
   assert.equal(await page.evaluate(() => window.calls.length), 0, "launch errors must not automatically retry");
   await ui.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
   assert.deepEqual(
-    await page.evaluate(() => window.calls.map((call) => call.name)),
+    await page.evaluate(() => window.calls.filter((call) => call.name !== "list_accounts").map((call) => call.name)),
     ["get_simplepost_workspace"],
     "Retry reads the workspace without creating a post",
   );
   await page.goto(`${base}/?late-globals&invalid-initial`);
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
-  assert.equal(await page.evaluate(() => window.calls.length), 0, "late initial data must not cause a duplicate read");
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.calls.map((call) => call.name))).toEqual(["list_accounts"]);
   await page.goto(`${base}/?missing-result`);
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible({ timeout: 10_000 });
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible({ timeout: 10_000 });
   assert.deepEqual(
-    await page.evaluate(() => window.calls.map((call) => call.name)),
+    await page.evaluate(() => window.calls.filter((call) => call.name !== "list_accounts").map((call) => call.name)),
     ["get_simplepost_workspace"],
     "missing sidebar data falls back to one read-only workspace request",
   );
@@ -403,10 +421,14 @@ try {
   await expect(ui.getByRole("alert")).toContainText("The workspace request failed.", { timeout: 10_000 });
   assert.equal(await page.evaluate(() => window.calls.length), 1, "a failed recovery must not retry itself");
   await ui.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
-  assert.equal(await page.evaluate(() => window.calls.length), 2, "a user retry can recover after the failed read");
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
+  assert.equal(
+    await page.evaluate(() => window.calls.filter((call) => call.name === "get_simplepost_workspace").length),
+    2,
+    "a user retry can recover after the failed read",
+  );
   await page.goto(base);
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
   await ui.getByRole("button", { name: /16:30/ }).click();
   await expect(ui.getByText("Selected slot: 16:30 · Europe/Berlin")).toBeVisible();
   await ui.getByRole("button", { name: "Ask ChatGPT", exact: true }).click();
@@ -570,15 +592,16 @@ try {
   );
   await expect(ui.getByText(/Confirm your timezone/)).toHaveCount(0);
   await page.goto(`${base}/?readonly`);
-  await expect(ui.getByRole("button", { name: "New draft", exact: true })).toBeDisabled();
+  await expect(ui.getByRole("button", { name: "Create post", exact: true })).toHaveCount(0);
   await page.goto(`${base}/?onboarding`);
   const onboarding = ui.getByRole("dialog", { name: "Welcome to SimplePost" });
   await expect(onboarding.getByText("Your 7-day free trial has started.", { exact: true })).toBeVisible();
   await expect(onboarding.getByRole("listitem").nth(1).getByRole("img", { name: "Complete" })).toBeVisible();
   await onboarding.getByRole("button", { name: "Connect an account", exact: true }).click();
+  await ui.getByRole("button", { name: /Bluesky/ }).click();
   await expect
     .poll(() => page.evaluate(() => window.links.at(-1)?.url))
-    .toBe("https://app.simplepost.social/accounts?onboarding=connect&source=workspace");
+    .toBe("https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture");
   await page.evaluate(() => window.finishConnecting());
   const focusWidget = () => ui.locator("body").evaluate(() => window.dispatchEvent(new Event("focus")));
   await focusWidget();
@@ -592,17 +615,25 @@ try {
   await focusWidget();
   await expect(onboarding).toHaveCount(0);
   await page.goto(`${base}/?onboarding&existing-post`);
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await expect(onboarding).toHaveCount(0);
+  await ui.getByRole("button", { name: "Accounts", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "New account", exact: true })).toBeVisible();
+  await page.evaluate(() => window.finishConnecting());
+  await focusWidget();
+  await expect(ui.getByRole("button", { name: "Manage Test bluesky", exact: true })).toBeVisible();
+  await page.evaluate(() => window.replayOpening());
+  await expect(ui.getByRole("button", { name: "Manage Test bluesky", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "New account", exact: true })).toHaveCount(0);
   await page.goto(`${base}/?onboarding&skip`);
   await onboarding.getByRole("button", { name: "Skip setup", exact: true }).click();
   await page.reload();
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await expect(onboarding).toHaveCount(0);
   await page.goto(`${base}/?editor`);
   await expect(ui.getByRole("heading", { name: "Choose a draft to edit" })).toBeVisible();
   await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Accounts", exact: true }).click();
   await expect(ui.getByRole("heading", { name: "Connected accounts" })).toBeVisible();
   const playPreviewVideo = async () => {
@@ -614,10 +645,10 @@ try {
   };
   // Closing an editor opened through the dedicated entrypoint also returns to the workspace.
   await page.goto(`${base}/?editor&editor-video`);
-  await ui.getByRole("button", { name: "New draft", exact: true }).click();
+  await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await playPreviewVideo();
   await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await page.goto(`${base}/?review`);
   await expect(ui.getByRole("tab")).toHaveCount(2);
   await expect(ui.locator("simple-post-preview")).toContainText("Scheduled review content");

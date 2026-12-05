@@ -4,31 +4,7 @@ import { PostsModel } from "@/lib/db";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { createPost } from "@/lib/posting/create-post";
 import { createPostingProgressStream, wantsPostingProgress } from "@/lib/posting/progress-stream";
-import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/utils/errors";
-
-async function getPostCounts(userId: string) {
-  const [drafts, scheduled, past, failed, failedLatest] = await Promise.all([
-    prisma.post.count({ where: { userId, workspaceReviewId: null, status: "draft" } }),
-    prisma.post.count({ where: { userId, workspaceReviewId: null, status: "scheduled" } }),
-    prisma.post.count({ where: { userId, workspaceReviewId: null, status: "published" } }),
-    prisma.post.count({ where: { userId, workspaceReviewId: null, status: "failed" } }),
-    prisma.post.aggregate({
-      _max: { updatedAt: true },
-      where: { userId, workspaceReviewId: null, status: "failed" },
-    }),
-  ]);
-
-  return {
-    counts: {
-      drafts,
-      failed,
-      past,
-      scheduled,
-    },
-    latestFailedAt: failedLatest._max.updatedAt?.toISOString() ?? null,
-  };
-}
 
 // GET /api/v1/posts - Get all posts (drafts, scheduled, past, and failed) with pagination
 export async function GET(req: NextRequest) {
@@ -44,7 +20,7 @@ export async function GET(req: NextRequest) {
 
     switch (type) {
       case "counts": {
-        return NextResponse.json(await getPostCounts(session.user.id), {
+        return NextResponse.json(await repository.getPostCounts(), {
           headers: {
             "Cache-Control": "private, no-store",
           },

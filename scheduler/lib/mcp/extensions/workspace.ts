@@ -35,6 +35,7 @@ export const workspaceInputSchema = z.object({
   timeZone: timeZoneSchema.optional(),
   status: z.enum(["drafts", "scheduled", "posted", "failed"]).default("drafts"),
   page: z.number().int().min(1).default(1),
+  limit: z.number().int().min(1).max(100).optional(),
 });
 
 export async function loadWorkspace(
@@ -43,7 +44,7 @@ export async function loadWorkspace(
   access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
   const preferences = await readPublishingPreferences(userId);
-  const [schedule, accounts, posts, sessions, hasPost] = await Promise.all([
+  const [schedule, accounts, posts, sessions, hasPost, postCounts] = await Promise.all([
     getSchedule(
       userId,
       {
@@ -54,7 +55,7 @@ export async function loadWorkspace(
       access,
     ),
     listAccounts(userId),
-    inspectPosts(userId, { status: input.status, page: input.page, limit: 20 }),
+    inspectPosts(userId, { status: input.status, page: input.page, limit: input.limit ?? 25 }),
     prisma.postEditorSession.findMany({
       where: { userId, expiresAt: { gt: new Date() } },
       orderBy: { updatedAt: "desc" },
@@ -62,6 +63,7 @@ export async function loadWorkspace(
       select: { id: true, postId: true, payload: true, updatedAt: true, revision: true, committing: true },
     }),
     hasOnboardingPost(userId),
+    new PostsModel(userId).getPostCounts(),
   ]);
   return {
     kind: "workspace" as const,
@@ -70,6 +72,7 @@ export async function loadWorkspace(
     accounts: accounts.accounts,
     hasPost,
     posts,
+    postCounts,
     recovery: sessions.map((session) => ({
       id: session.id,
       postId: session.postId,
@@ -105,7 +108,10 @@ export async function startEditor(userId: string, postId?: string) {
         }
       : {
           message: "",
-          accountIds: preferences.defaultAccountIds.filter((id) => accounts.accounts.some((a) => a.accountId === id)),
+          accountIds:
+            accounts.accounts.length === 1
+              ? [accounts.accounts[0].accountId]
+              : preferences.defaultAccountIds.filter((id) => accounts.accounts.some((a) => a.accountId === id)),
         },
   );
   const session = await prisma.$transaction(async (tx) => {

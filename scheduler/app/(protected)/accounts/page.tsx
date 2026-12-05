@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
@@ -14,12 +14,12 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
-import { PlatformIcon } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AccountPlatformPicker } from "@/components/visual/account-platform-picker";
 import { AccountCardView, AccountsHeading, ConnectAccountsEmpty } from "@/components/visual/account-card";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -30,13 +30,11 @@ import { PILOT_CONNECTION_FEATURES, recoveryReturnPath, resumeRecoveryHref } fro
 import { SOCIAL_PLATFORMS, getPlatformById, getAccountDisplayName } from "@/lib/config";
 import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
-import { platformDescriptionKey } from "@/lib/i18n/platform-copy";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 import { oauthErrorKey } from "@/lib/oauth/error-messages";
 import { queryKeys } from "@/lib/query-client";
-import { cn } from "@/lib/utils";
 import type { ConnectedAccount } from "@/types";
 
 const CONNECTION_RETURN_KEY = "simplepost:account-connection:return";
@@ -468,51 +466,11 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           </p>
         )}
         {showPlatformChoices && (
-          <section
-            id="connect-platforms"
-            aria-labelledby="connect-platforms-title"
-            className="mb-6 rounded-2xl border border-border bg-card p-5">
-            <h2 id="connect-platforms-title" className="text-xl font-semibold tracking-tight">
-              {t("newAccount")}
-            </h2>
-            <p className="mt-1 mb-3 text-sm text-muted-foreground">{t("pickPlatformToConnect")}</p>
-            <HelpLink path="/accounts#platform-requirements">{t("checkPlatformRequirements")}</HelpLink>
-            <div className="grid gap-2 sm:grid-cols-2 mt-4">
-              {SOCIAL_PLATFORMS.map((platform) => {
-                const description = platformDescriptionKey(platform.id);
-                const connecting = connectingPlatform?.platform === platform.id;
-                return (
-                  <button
-                    key={platform.id}
-                    type="button"
-                    disabled={connectingPlatform !== null}
-                    onClick={() => handleConnect(platform.id)}
-                    className={cn(
-                      "flex items-center gap-4 p-4 rounded-xl border border-border bg-card enabled:hover:border-primary/40 enabled:hover:bg-secondary transition-colors text-start enabled:cursor-pointer",
-                      connecting && "border-primary/40 bg-secondary",
-                      connectingPlatform && !connecting && "opacity-50",
-                    )}>
-                    <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-lg flex-shrink-0 ${
-                        platform.id === "youtube" ? "bg-white text-red-600" : `${platform.color} text-white`
-                      }`}>
-                      {connecting ? (
-                        <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
-                      ) : (
-                        <PlatformIcon platform={platform.id} className="!h-8 !w-8" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="font-medium text-sm text-foreground truncate">{platform.name}</h4>
-                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                        {connecting ? t("connecting") : description ? t(description) : platform.description}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          <AccountPlatformPicker
+            platforms={SOCIAL_PLATFORMS}
+            connectingPlatform={connectingPlatform?.platform}
+            onSelect={handleConnect}
+          />
         )}
         {loading ? (
           <div className="space-y-3">

@@ -162,7 +162,7 @@ export default function SettingsPage() {
         <PostingSlotsSection slots={slots} onChange={setSlots} disabled={disabled} />
         {!readOnly && (
           <>
-            <SetupReminderPreference pendingOnly />
+            <SetupReminderPreference />
             <div className="flex justify-center">
               <Button onClick={handleSave} disabled={disabled}>
                 {saving ? t("saving") : t("saveSettings")}

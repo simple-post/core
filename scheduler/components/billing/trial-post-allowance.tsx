@@ -4,9 +4,8 @@ import { useMemo } from "react";
 
 import Link from "next/link";
 
-import { AlertTriangle, Sparkles } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
 import { useBillingStatus } from "@/hooks/use-billing";
 import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
@@ -224,51 +223,6 @@ export function TrialExpiryScheduleWarningNotice({ scheduledFor }: { scheduledFo
           }}
         />
       </p>
-    </div>
-  );
-}
-
-/**
- * Ambient trial status above the compose form: how long is left, plus a nudge
- * once a platform is nearly out. Usage is tracked per platform on the server,
- * but the numbers are only worth surfacing when they start to bite.
- */
-export function TrialScheduleNotice() {
-  const { copy, locale } = useUiCopy();
-  const trial = useActiveTrial();
-
-  const lowPlatforms = useMemo(() => {
-    if (!trial) return [];
-    return Object.entries(trial.platformUsage)
-      .map(([platform, used]) => ({
-        label: getPlatformName(platform),
-        remaining: Math.max(0, trial.postsPerPlatform - used),
-      }))
-      .filter((entry) => entry.remaining < LOW_REMAINING)
-      .sort((a, b) => a.label.localeCompare(b.label, locale));
-  }, [trial, locale]);
-
-  if (!trial) return null;
-
-  const anyExhausted = lowPlatforms.some((entry) => entry.remaining === 0);
-
-  return (
-    <div className="mb-6 space-y-3">
-      <div className="rounded-xl border border-primary/25 bg-primary/10 p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <Sparkles className="h-4 w-4 text-primary" />
-            {copy("Free trial · {{count, number}} days left", { count: trial.daysRemaining })}{" "}
-          </div>
-          <Button asChild size="sm" variant={lowPlatforms.length > 0 ? "default" : "outline"} className="shrink-0">
-            <Link href="/billing/plans">
-              {lowPlatforms.length > 0 ? copy("Upgrade to keep posting") : copy("Upgrade")}
-            </Link>
-          </Button>
-        </div>
-      </div>
-
-      <LowAllowanceWarning platforms={lowPlatforms.map((entry) => entry.label)} allUsedUp={anyExhausted} />
     </div>
   );
 }

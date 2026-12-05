@@ -23,6 +23,7 @@ import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
+import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import type { Variant } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview, variantMedia, workspaceMedia, workspaceThread } from "./preview";
@@ -69,9 +70,35 @@ export function PostEditor({
   const connectedPlatforms = platforms.filter((platform) =>
     w.accounts.some((account) => normalizePlatformId(account.platform) === platform),
   );
-  const [variants, setVariants] = useState<Variant[]>(
-    () => post?.variants ?? [freshVariant(connectedPlatforms[0] ?? "instagram", w.accounts)],
-  );
+  const [variants, setVariants] = useState<Variant[]>(() => {
+    if (post) return post.variants;
+
+    const firstPlatform = connectedPlatforms[0] ?? "instagram";
+    const accounts = w.accounts.filter((account) =>
+      connectedPlatforms.some((platform) => platform === normalizePlatformId(account.platform)),
+    );
+    const accountIds = preferredPostAccountIds(accounts, w.member.userId, w.id);
+    if (accountIds === undefined) return [freshVariant(firstPlatform, accounts)];
+    if (accountIds.length === 0) return [{ ...freshVariant(firstPlatform, accounts), accountId: null }];
+
+    return accountIds.flatMap((id) => {
+      const account = accounts.find((candidate) => candidate.id === id);
+      const platform = connectedPlatforms.find(
+        (candidate) => candidate === normalizePlatformId(account?.platform ?? ""),
+      );
+      if (!account || !platform) return [];
+      return [
+        {
+          ...freshVariant(platform, accounts),
+          accountId: account.id,
+          destination: {
+            label: account.displayName || account.username || platformName[platform],
+            platformAccountId: account.platformAccountId,
+          },
+        },
+      ];
+    });
+  });
   const deselectedVariants = useRef<Record<string, Variant>>({});
   const [files, setFiles] = useState(w.files);
   const [uploads, setUploads] = useState<Record<string, boolean>>({});
@@ -174,6 +201,15 @@ export function PostEditor({
   const [time, setTime] = useState(initialPlan.split("T")[1]);
   const planned = date + "T" + time;
   const validDate = Number.isFinite(Date.parse(planned)) ? new Date(planned) : undefined;
+  function selectDestinations(next: Variant[]) {
+    setVariants(next);
+    if (!post)
+      rememberPostAccountIds(
+        next.flatMap((variant) => (variant.accountId ? [variant.accountId] : [])),
+        w.member.userId,
+        w.id,
+      );
+  }
   function patch(id: string, change: Partial<Variant>) {
     setVariants((list) => list.map((v) => (variantKey(v) === id ? { ...v, ...change } : v)));
   }
@@ -243,7 +279,15 @@ export function PostEditor({
               ? { action: "edit", postId: post.id, revision: baseRevision!, ...fields }
               : { action: "createPost", ...fields },
           );
-          if (saved && post) close();
+          if (saved) {
+            if (post) close();
+            else
+              rememberPostAccountIds(
+                variants.flatMap((variant) => (variant.accountId ? [variant.accountId] : [])),
+                w.member.userId,
+                w.id,
+              );
+          }
         }}>
         <fieldset disabled={!!post?.deliveredAt || uploading} className="min-w-0 space-y-4">
           <div className="space-y-2">
@@ -265,19 +309,23 @@ export function PostEditor({
                 const previous = variants.find((variant) => variantKey(variant) === id);
                 if (previous) {
                   deselectedVariants.current[id] = previous;
-                  setVariants((list) => list.filter((v) => variantKey(v) !== id));
+                  selectDestinations(variants.filter((v) => variantKey(v) !== id));
                   return;
                 }
                 const placeholder = variants.find((variant) => variant.platform === platform && !variant.accountId);
                 if (accountId && placeholder) {
-                  patch(variantKey(placeholder), { accountId, destination: identity });
+                  selectDestinations(
+                    variants.map((variant) =>
+                      variant === placeholder ? { ...variant, accountId, destination: identity } : variant,
+                    ),
+                  );
                 } else {
                   const draft = deselectedVariants.current[id] ?? {
                     ...freshVariant(platform, w.accounts),
                     caption: active?.caption ?? "",
                     fileIds: active?.fileIds ?? [],
                   };
-                  setVariants((list) => [...list, { ...draft, accountId, destination: identity }]);
+                  selectDestinations([...variants, { ...draft, accountId, destination: identity }]);
                 }
                 setActiveId(id);
               }}

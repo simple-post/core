@@ -29,6 +29,7 @@ import {
   POST_PREVIEW_WIDGET_URI,
   registerMcpUiResources,
   SCHEDULE_WIDGET_URI,
+  WORKSPACE_WIDGET_URI,
 } from "@/lib/mcp/ui/resources";
 import { WIDGET_RUNTIME_PATH, WIDGET_RUNTIME_TIMEOUT_MS } from "@/lib/mcp/ui/runtime";
 import { WIDGET_ASSETS } from "@/lib/mcp/ui/widget-assets";
@@ -170,6 +171,17 @@ describe("MCP UI resources", () => {
           text: expect.stringContaining(`${WIDGET_RUNTIME_PATH}?mode=schedule`),
         }),
       );
+    }
+  });
+
+  it("requests clipboard write permission for the onboarding workspace only", async () => {
+    const registerResource = jest.fn();
+    registerMcpUiResources({ registerResource } as unknown as McpServer, true);
+    for (const [, uri, config, read] of registerResource.mock.calls) {
+      const expected = uri === WORKSPACE_WIDGET_URI ? { clipboardWrite: {} } : undefined;
+      expect(config._meta.ui.permissions).toEqual(expected);
+      const result = await read(new URL(uri));
+      expect(result.contents[0]._meta.ui.permissions).toEqual(expected);
     }
   });
 

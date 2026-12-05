@@ -100,6 +100,7 @@
   "cliQuickstart": "Jalankan simplepost connect, lalu publikasikan secara interaktif atau dari skrip dan CI.",
   "sdkQuickstart": "Gunakan model publikasi terpadu langsung di aplikasi TypeScript.",
   "apiQuickstart": "Jalankan server API yang dihosting sendiri atau panggil API penjadwal terkelola dengan kredensial yang sah.",
+  "maybeLater": "Mungkin nanti",
   "continueGoogle": "Lanjutkan dengan Google",
   "continueEmail": "Lanjutkan dengan email",
   "signInEmail": "Atau masuk dengan email",

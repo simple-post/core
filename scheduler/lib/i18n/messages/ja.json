@@ -100,6 +100,7 @@
   "cliQuickstart": "simplepost connectを実行し、対話操作、スクリプト、CIのいずれかで投稿します。",
   "sdkQuickstart": "共通の投稿モデルをTypeScriptアプリケーションで直接使えます。",
   "apiQuickstart": "APIサーバーを自分でホストするか、認可済みの認証情報でホスト版スケジューラーのAPIを呼び出します。",
+  "maybeLater": "また後で",
   "continueGoogle": "Googleで続ける",
   "continueEmail": "メールで続ける",
   "signInEmail": "またはメールでログイン",

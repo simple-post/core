@@ -100,6 +100,7 @@
   "cliQuickstart": "simplepost connect komutunu çalıştırın, ardından etkileşimli olarak ya da betiklerden ve CI’dan yayınlayın.",
   "sdkQuickstart": "Birleşik yayınlama modelini doğrudan TypeScript uygulamanızda kullanın.",
   "apiQuickstart": "API sunucusunu kendiniz barındırın veya yetkili kimlik bilgileriyle barındırılan Zamanlayıcı API’sini çağırın.",
+  "maybeLater": "Belki sonra",
   "continueGoogle": "Google ile devam et",
   "continueEmail": "E-posta ile devam et",
   "signInEmail": "Veya e-postayla giriş yap",

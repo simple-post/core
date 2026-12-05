@@ -200,6 +200,10 @@ type WidgetResourceOptions = {
 
 function registerWidgetResource(server: McpServer, options: WidgetResourceOptions): void {
   const locale = mcpUiTranslation().locale;
+  const ui = {
+    ...widgetUiMeta(options.videoEditorEnabled),
+    ...(options.widgetName === "workspace" && { permissions: { clipboardWrite: {} } }),
+  };
   registerAppResource(
     server,
     options.name,
@@ -208,7 +212,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
       title: serverT(options.name),
       description: serverT(options.description),
       _meta: {
-        ui: widgetUiMeta(options.videoEditorEnabled),
+        ui,
         "openai/widgetDomain": widgetOrigin(),
       },
     },
@@ -222,7 +226,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
               mimeType: RESOURCE_MIME_TYPE,
               text: widgetHtml(options.widgetName),
               _meta: {
-                ui: widgetUiMeta(options.videoEditorEnabled),
+                ui,
                 ...(options.fullscreen
                   ? { "openai/ui": { availableDisplayModes: ["fullscreen"], preferredDisplayMode: "fullscreen" } }
                   : {}),

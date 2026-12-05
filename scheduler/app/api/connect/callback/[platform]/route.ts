@@ -14,9 +14,10 @@ import {
   getErrorRedirectUrl,
   mapErrorToCode,
   exchangeCodeForToken,
-  exchangeCodeForBlueskyToken,
   handlePlatformCallback,
 } from "@/lib/oauth";
+import { exchangeCodeForBlueskyToken, readBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
+import { getBlueskyOAuthIssuer, getBlueskyRedirectUri } from "@/lib/oauth/bluesky-client";
 import { getRefreshTokenExpiresAt } from "@/lib/oauth/credential-health";
 import { OAuthStateError } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
@@ -44,7 +45,7 @@ function mergeTokenMetadata(
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
-  const baseURL = env.NEXT_PUBLIC_APP_URL;
+  const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
   const { platform } = await params;
   let workspaceId: string | undefined;
   let pilotConnection = false;
@@ -161,32 +162,36 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       inboxIdentity = account.platformAccountId;
     }
 
-    // Read PKCE verifier from encrypted cookie
-    let codeVerifier: string | undefined;
+    // Recover PKCE and any provider-specific context from the encrypted cookie.
+    let pkceCookieValue: string | undefined;
     if (config.requiresPkce) {
-      const verifier = getPkceVerifier(request, platform);
-      if (!verifier) {
+      pkceCookieValue = getPkceVerifier(request, platform) ?? undefined;
+      if (!pkceCookieValue) {
         await failure("pkce_missing");
         return NextResponse.redirect(errorRedirect("pkce_missing"));
       }
-      codeVerifier = verifier;
     }
 
     // Exchange code for access token
-    const redirectUri = `${baseURL}/api/connect/callback/${platform}`;
+    let tokenData;
     let tokenMetadata: Prisma.InputJsonValue | null = null;
-
-    const tokenData =
-      platform === "bluesky"
-        ? await (async () => {
-            const exchange = await exchangeCodeForBlueskyToken(code, redirectUri, codeVerifier);
-            tokenMetadata = {
-              dpopPublicJwk: exchange.dpopPublicJwk,
-              dpopPrivateJwk: exchange.dpopPrivateJwk,
-            } as Prisma.InputJsonValue;
-            return exchange.tokenData;
-          })()
-        : await exchangeCodeForToken(platform, code, redirectUri, codeVerifier);
+    if (platform === "bluesky") {
+      const authorization = readBlueskyAuthorization(pkceCookieValue ?? "", state);
+      if (!authorization || searchParams.get("iss") !== getBlueskyOAuthIssuer()) {
+        await failure("invalid_state");
+        return NextResponse.redirect(errorRedirect("invalid_state"));
+      }
+      const exchange = await exchangeCodeForBlueskyToken(config.tokenUrl, code, getBlueskyRedirectUri(), authorization);
+      tokenData = exchange.tokenData;
+      tokenMetadata = exchange.tokenMetadata as Prisma.InputJsonValue;
+    } else {
+      tokenData = await exchangeCodeForToken(
+        platform,
+        code,
+        `${baseURL}/api/connect/callback/${platform}`,
+        pkceCookieValue,
+      );
+    }
 
     const accessToken = tokenData.access_token;
     if (!accessToken) {

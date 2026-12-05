@@ -100,6 +100,7 @@
   "cliQuickstart": "运行 simplepost connect，然后以交互方式或通过脚本和 CI 发布。",
   "sdkQuickstart": "在 TypeScript 应用中直接使用统一的发布模型。",
   "apiQuickstart": "自行托管 API 服务器，或使用已授权的凭据调用托管的排程工具 API。",
+  "maybeLater": "也许稍后",
   "continueGoogle": "使用 Google 继续",
   "continueEmail": "使用电子邮件继续",
   "signInEmail": "或使用电子邮件登录",

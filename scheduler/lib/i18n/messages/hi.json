@@ -100,6 +100,7 @@
   "cliQuickstart": "simplepost connect चलाएँ, फिर इंटरैक्टिव ढंग से या स्क्रिप्ट और CI से पोस्ट करें।",
   "sdkQuickstart": "एक समान पोस्टिंग मॉडल को सीधे TypeScript ऐप में इस्तेमाल करें।",
   "apiQuickstart": "API सर्वर खुद होस्ट करें या अधिकृत क्रेडेंशियल से होस्ट किए गए शेड्यूलर API को कॉल करें।",
+  "maybeLater": "शायद बाद में",
   "continueGoogle": "Google से जारी रखें",
   "continueEmail": "ईमेल से जारी रखें",
   "signInEmail": "या ईमेल से साइन इन करें",

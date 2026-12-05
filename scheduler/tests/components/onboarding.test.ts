@@ -7,7 +7,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 import { AssistantSelector } from "@/components/assistant-selector";
 import { OnboardingModal } from "@/components/onboarding/onboarding-modal";
-import { STARTER_PROMPTS } from "@/lib/distribution/starter-prompts";
 
 let mockState = { hasConnectedAccount: false, hasAiConnection: false, hasPost: false };
 let mockActive = true;
@@ -16,7 +15,7 @@ let mockFetched = true;
 const mockDismiss = jest.fn();
 let mockCreatedAt: Date;
 jest.mock("@/lib/auth/auth-client", () => ({
-  useSession: () => ({ data: { user: { id: "onboarding-test", createdAt: mockCreatedAt } } }),
+  useSession: () => ({ data: { user: { id: "onboarding-test", emailVerified: true, createdAt: mockCreatedAt } } }),
 }));
 jest.mock("@/hooks/use-billing", () => ({
   useBillingStatus: () => ({
@@ -73,6 +72,7 @@ it("welcomes the user with their trial and guides them through the three steps",
     "/accounts?onboarding=connect",
   );
   expect(within(dialog).queryByRole("button", { name: "Choose an assistant" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: /Email me once/ })).toBeNull();
 });
 
 it("marks the assistant step complete for a connector-first signup", () => {
@@ -89,6 +89,26 @@ it("offers manual writing after connecting a social account", () => {
   expect(screen.getByRole("link", { name: "Write manually" }).getAttribute("href")).toBe("/schedule");
 });
 
+it("lets users skip assistant setup and makes the writing step current across visits", () => {
+  mockState.hasConnectedAccount = true;
+  const { unmount } = render(createElement(OnboardingModal));
+  const later = screen.getByRole("button", { name: "Maybe later" });
+  fireEvent.click(later);
+
+  const steps = screen.getAllByRole("listitem");
+  expect(within(steps[1]).getByLabelText("Complete")).toBeTruthy();
+  expect(steps[2].getAttribute("aria-current")).toBe("step");
+  const writeManually = within(steps[2]).getByRole("link", { name: "Write manually" });
+  expect(writeManually.getAttribute("href")).toBe("/schedule");
+  expect(document.activeElement).toBe(writeManually);
+
+  unmount();
+  render(createElement(OnboardingModal));
+  expect(screen.getAllByRole("listitem")[2].getAttribute("aria-current")).toBe("step");
+  expect(screen.getByRole("button", { name: "Choose an assistant" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Maybe later" })).toBeNull();
+});
+
 it("advances to the starter prompt once it observes an assistant connection", async () => {
   mockState.hasConnectedAccount = true;
   const { rerender } = render(createElement(OnboardingModal));
@@ -98,18 +118,51 @@ it("advances to the starter prompt once it observes an assistant connection", as
   rerender(createElement(OnboardingModal));
 
   expect(screen.getByRole("dialog", { name: "Welcome to SimplePost" })).toBeTruthy();
-  expect(screen.getByText(STARTER_PROMPTS[0].prompt)).toBeTruthy();
+  const prompt =
+    "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview";
+  expect(screen.getByText(prompt)).toBeTruthy();
+  expect(
+    screen.getByText("Copy the prompt below and paste it into a recent chat with the AI assistant you connected."),
+  ).toBeTruthy();
   const writeText = jest.fn().mockResolvedValue(undefined);
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
 
   try {
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
-    expect(writeText).toHaveBeenCalledWith(STARTER_PROMPTS[0].prompt);
+    expect(writeText).toHaveBeenCalledWith(prompt);
     await waitFor(() => expect(screen.getByRole("button", { name: "Copied to clipboard" })).toBeTruthy());
   } finally {
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
     else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
+it("copies the prompt with a selected-text fallback when the host blocks the Clipboard API", async () => {
+  mockState.hasConnectedAccount = true;
+  mockState.hasAiConnection = true;
+  render(createElement(OnboardingModal));
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  const execCommand = Object.getOwnPropertyDescriptor(document, "execCommand");
+  const copy = jest.fn(() => {
+    expect(window.getSelection()?.toString()).toContain("Create a social media post for my SimplePost accounts");
+    return true;
+  });
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: jest.fn().mockRejectedValue(new Error("Blocked by host")) },
+  });
+  Object.defineProperty(document, "execCommand", { configurable: true, value: copy });
+
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    await screen.findByRole("button", { name: "Copied to clipboard" });
+    expect(copy).toHaveBeenCalledWith("copy");
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+    if (execCommand) Object.defineProperty(document, "execCommand", execCommand);
+    else Reflect.deleteProperty(document, "execCommand");
   }
 });
 

@@ -100,6 +100,7 @@
   "cliQuickstart": "Run simplepost connect, then post interactively or from scripts and CI.",
   "sdkQuickstart": "Use the unified posting model directly inside a TypeScript application.",
   "apiQuickstart": "Run the self-hosted API server or call the hosted Scheduler API with an authorized credential.",
+  "maybeLater": "Maybe later",
   "continueGoogle": "Continue with Google",
   "continueEmail": "Continue with email",
   "signInEmail": "Or sign in with email",

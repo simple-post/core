@@ -100,6 +100,7 @@
   "cliQuickstart": "شغّل simplepost connect ثم انشر تفاعليًا أو عبر السكربتات وCI.",
   "sdkQuickstart": "استخدم نموذج النشر الموحد مباشرةً داخل تطبيق TypeScript.",
   "apiQuickstart": "شغّل خادم API على بنيتك الخاصة أو استدعِ واجهة API لأداة الجدولة المستضافة باستخدام بيانات اعتماد مصرح بها.",
+  "maybeLater": "ربما لاحقًا",
   "continueGoogle": "تابع باستخدام Google",
   "continueEmail": "تابع بالبريد الإلكتروني",
   "signInEmail": "أو سجّل الدخول بالبريد الإلكتروني",

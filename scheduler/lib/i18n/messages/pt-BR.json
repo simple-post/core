@@ -100,6 +100,7 @@
   "cliQuickstart": "Execute simplepost connect e publique de forma interativa ou por scripts e CI.",
   "sdkQuickstart": "Use o modelo unificado de publicação diretamente em um aplicativo TypeScript.",
   "apiQuickstart": "Hospede seu próprio servidor de API ou chame a API do agendador hospedado com uma credencial autorizada.",
+  "maybeLater": "Talvez mais tarde",
   "continueGoogle": "Continuar com o Google",
   "continueEmail": "Continuar com e-mail",
   "signInEmail": "Ou entre com e-mail",

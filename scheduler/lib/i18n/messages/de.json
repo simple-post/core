@@ -100,6 +100,7 @@
   "cliQuickstart": "Führe simplepost connect aus und veröffentliche anschließend interaktiv, per Skript oder über CI.",
   "sdkQuickstart": "Nutze das einheitliche Veröffentlichungsmodell direkt in einer TypeScript-Anwendung.",
   "apiQuickstart": "Betreibe den API-Server selbst oder rufe die gehostete Planer-API mit gültigen Zugangsdaten auf.",
+  "maybeLater": "Vielleicht später",
   "continueGoogle": "Mit Google fortfahren",
   "continueEmail": "Mit E-Mail fortfahren",
   "signInEmail": "Oder per E-Mail anmelden",

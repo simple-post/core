@@ -100,6 +100,7 @@
   "cliQuickstart": "simplepost connect를 실행한 다음 대화형으로 게시하거나 스크립트와 CI에서 게시하세요.",
   "sdkQuickstart": "통합 게시 모델을 TypeScript 애플리케이션 안에서 바로 사용하세요.",
   "apiQuickstart": "API 서버를 직접 호스팅하거나 승인된 자격 증명으로 호스팅형 스케줄러 API를 호출하세요.",
+  "maybeLater": "나중에 할게요",
   "continueGoogle": "Google로 계속",
   "continueEmail": "이메일로 계속",
   "signInEmail": "또는 이메일로 로그인",

@@ -100,6 +100,7 @@
   "cliQuickstart": "Esegui simplepost connect, poi pubblica in modalità interattiva oppure da script e CI.",
   "sdkQuickstart": "Usa il modello di pubblicazione unificato direttamente in un’applicazione TypeScript.",
   "apiQuickstart": "Ospita il server API oppure chiama l’API dello scheduler gestito con una credenziale autorizzata.",
+  "maybeLater": "Forse più tardi",
   "continueGoogle": "Continua con Google",
   "continueEmail": "Continua con l’email",
   "signInEmail": "Oppure accedi via email",

@@ -74,9 +74,8 @@ export function PostEditor({
     if (post) return post.variants;
 
     const firstPlatform = connectedPlatforms[0] ?? "instagram";
-    const accounts = w.accounts.filter((account) =>
-      connectedPlatforms.some((platform) => platform === normalizePlatformId(account.platform)),
-    );
+    const eligiblePlatforms = new Set<string>(connectedPlatforms);
+    const accounts = w.accounts.filter((account) => eligiblePlatforms.has(normalizePlatformId(account.platform)));
     const accountIds = preferredPostAccountIds(accounts, w.member.userId, w.id);
     if (accountIds === undefined) return [freshVariant(firstPlatform, accounts)];
     if (accountIds.length === 0) return [{ ...freshVariant(firstPlatform, accounts), accountId: null }];

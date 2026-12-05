@@ -165,6 +165,8 @@ if (query.has('onboarding')) {
  window.finishOnboarding=()=>{ launch.hasPost=true; };
 }
 if (location.search.includes('readonly')) { launch.canWrite=false; launch.canValidate=false; }
+if (query.has('no-accounts')) launch.accounts=[];
+if (query.has('no-defaults') || query.has('no-accounts')) launch.preferences.defaultAccountIds=[];
 window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
 let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null}};
 window.propose=(patch)=>{ session={...session,proposal:{patch,explanation:'Shorter proposed text',revision:session.revision}}; document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:session}},'*'); };
@@ -181,7 +183,10 @@ if(query.has('review')) {
 window.addEventListener('message', async event => {
  const req=event.data; if(req.jsonrpc!=='2.0') return;
  const send=(result)=>event.source.postMessage({jsonrpc:'2.0',id:req.id,result},'*');
- if(req.method==='ui/initialize') send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
+ if(req.method==='ui/initialize') {
+   if(query.has('slow-bridge')) await new Promise(resolve=>{ window.resumeBridge=resolve; });
+   send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
+ }
  else if(req.method==='ui/notifications/initialized') {
    if(location.search.includes('launch-error')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{isError:true,content:[{type:'text',text:'The workspace could not be opened. Reconnect SimplePost and try again.'}]}},'*');
    else if(location.search.includes('missing-result')) { /* Sidebar host did not deliver the opening result. */ }
@@ -220,7 +225,10 @@ window.addEventListener('message', async event => {
    else if(name==='commit_post_editor_session') { session={...session,postId:'saved',status:args.mode==='draft'?'draft':'scheduled',revision:session.revision+1}; result={editor:session,outcome:{post:{id:'saved'}}}; }
    else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
    else throw Error('Unexpected tool '+name);
-   if(window.failNextScheduledTab && name==='get_simplepost_workspace' && args.status==='scheduled') {
+   if(window.failNextEditorStart && name==='start_post_editor_session') {
+     window.failNextEditorStart=false;
+     send({isError:true,content:[{type:'text',text:'Could not start this working copy.'}]});
+   } else if(window.failNextScheduledTab && name==='get_simplepost_workspace' && args.status==='scheduled') {
      window.failNextScheduledTab=false;
      send({isError:true,content:[{type:'text',text:'Could not load scheduled posts.'}]});
    } else if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
@@ -229,7 +237,10 @@ window.addEventListener('message', async event => {
      if(location.search.includes('legacy-schedule') && name==='get_workspace_connections')
        event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:result}},'*');
    }
- } else if(req.method==='ui/update-model-context'){ window.contexts.push(req.params); send({}); }
+ } else if(req.method==='ui/update-model-context'){
+   window.contexts.push(req.params);
+   if (!query.has('silent-context')) send({});
+ }
  else if(req.method==='ui/message'){window.messages.push(req.params);send({});}
  else if(req.method==='ui/open-link'){window.links.push(req.params);send({});}
  else if(req.id!==undefined) send({});
@@ -255,6 +266,11 @@ const server = createServer(async (req, res) => {
           : req.url.includes("editor")
             ? "post-editor"
             : "workspace";
+      const initialGlobals = req.url.includes("slow-bridge")
+        ? "window.openai={toolOutput:" + JSON.stringify(workspace) + "};"
+        : req.url.includes("invalid-initial")
+          ? "window.openai={toolOutput:{}};"
+          : "";
       const mount =
         name === "schedule"
           ? "mountScheduleWidget"
@@ -265,7 +281,7 @@ const server = createServer(async (req, res) => {
               : "mountPostEditorWidget";
       res.setHeader("content-type", "text/html; charset=utf-8");
       res.end(
-        `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${req.url.includes("invalid-initial") ? "window.openai={toolOutput:{}};" : ""}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
+        `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${initialGlobals}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
       );
     } else {
       res.setHeader("content-type", "text/html; charset=utf-8");
@@ -449,8 +465,7 @@ try {
   await expect(ui.getByLabel("Publishing time · Europe/Berlin")).toHaveValue("2026-09-29T16:30");
   await ui.getByRole("button", { name: "Keep editing" }).click();
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.contexts))).toMatch(/editorSessionId/);
-  await expect(ui.getByLabel("Post text", { exact: true })).toHaveCount(0);
-  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
   await ui.getByLabel("Post text", { exact: true }).fill("Launch day. Working on the details.");
   await expect(ui.locator("simple-post-preview")).toHaveCount(1);
   await expect
@@ -663,6 +678,45 @@ try {
     await video.click();
     await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.2);
   };
+  // The main toolbar opens a writable composer and can retry a failed start.
+  await page.goto(base);
+  await page.evaluate(() => (window.failNextEditorStart = true));
+  const createPost = ui.getByRole("button", { name: "Create post", exact: true });
+  await createPost.click();
+  await expect(ui.getByRole("alert")).toHaveText("Could not start this working copy.");
+  await createPost.click();
+  await ui.getByLabel("Post text", { exact: true }).fill("A new draft from the dashboard.");
+  await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(ui.getByText("Draft saved. Nothing will be published.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.calls.find((call) => call.name === "commit_post_editor_session")?.args.mode))
+    .toBe("draft");
+
+  await page.goto(base + "/?slow-bridge&silent-context&no-defaults");
+  await expect(createPost).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => typeof window.resumeBridge)).toBe("function");
+  await page.evaluate(() => window.resumeBridge());
+  await expect(createPost).toBeEnabled();
+  await ui.getByRole("button", { name: /16:30/ }).click();
+  await ui.getByRole("button", { name: "Draft for this slot" }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await ui.getByTestId("account-toggle-x-x").click();
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeEnabled();
+  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(createPost).toBeVisible();
+
+  await page.goto(base + "/?no-accounts");
+  await createPost.click();
+  const postText = ui.getByLabel("Post text", { exact: true });
+  await postText.fill("Keep writing while connecting an account.");
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await ui.getByRole("button", { name: "Connect an account", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toBe("https://app.simplepost.social/accounts?onboarding=connect");
+  await expect(postText).toHaveValue("Keep writing while connecting an account.");
+
   // Closing an editor opened through the dedicated entrypoint also returns to the workspace.
   await page.goto(`${base}/?editor&editor-video`);
   await ui.getByRole("button", { name: "Create post", exact: true }).click();

@@ -47,7 +47,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     useExtensionHost<WorkspaceData>();
   const copy = t as SourceCopy;
   const [editor, setEditor] = useState<EditorData | null>(null);
-  const [manualEditor, setManualEditor] = useState(false);
   const [connectingAccount, setConnectingAccount] = useState(false);
   const [startingConnection, setStartingConnection] = useState<string>();
   const [showConnectOptions, setShowConnectOptions] = useState(false);
@@ -187,10 +186,10 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app, hasLaunch, needsDashboardRefresh, showOnboarding]);
   const openEditor = useCallback(
-    async (postId?: string, startManually = false) => {
+    async (postId?: string, proposedTime: string | null = null) => {
       if (!app || !launch?.canWrite) return;
       const data = await callTool<EditorData>(app, "start_post_editor_session", postId ? { postId } : {});
-      setManualEditor(startManually);
+      setSlotTime(proposedTime);
       setEditor(data);
     },
     [app, launch?.canWrite],
@@ -226,7 +225,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     if (!app || !launch || launch.preferences.timeZoneConfirmed || guessedZone.current) return;
     guessedZone.current = true;
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    void act(async () => {
+    async function confirmTimeZone() {
+      if (!app || !launch) return;
       if (launch.canWrite) await callTool(app, "update_simplepost_settings", { set: { timeZone } });
       const next = await callTool<WorkspaceData>(app, "get_simplepost_workspace", {
         view: launch.schedule.view,
@@ -234,9 +234,12 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         timeZone,
         status: launch.posts.status === "all" || launch.posts.status === "single" ? "drafts" : launch.posts.status,
       });
-      setLaunch(next);
+      setLaunch((current) => (current === launch ? next : current));
+    }
+    void confirmTimeZone().catch(() => {
+      // The calendar can keep using its existing timezone until settings respond.
     });
-  }, [app, launch, setLaunch, act]);
+  }, [app, launch, setLaunch]);
   if (!launch)
     return (
       <main className="sp-workspace">
@@ -335,13 +338,11 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   function select(entry: ScheduleEntry) {
     setSelected(entry);
     if (app)
-      void act(async () => {
-        await attachSelection(app, {
-          ...selection,
-          selectedPostId: entry.postId,
-          selectedSlot: entry.kind === "slot" ? { at: entry.at, timeZone: launch!.schedule.timeZone } : null,
-        });
-      });
+      void attachSelection(app, {
+        ...selection,
+        selectedPostId: entry.postId,
+        selectedSlot: entry.kind === "slot" ? { at: entry.at, timeZone: launch!.schedule.timeZone } : null,
+      }).catch(() => {});
   }
   const canCompose = launch.canWrite;
   const openLink = app ? (url: string) => void app.openLink({ url }) : undefined;
@@ -411,10 +412,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     ? [...chosenPosts, post.id].slice(0, 20)
                     : chosenPosts.filter((id) => id !== post.id);
                   setChosenPosts(ids);
-                  if (app)
-                    void act(async () => {
-                      await attachSelection(app, { ...selection, postIds: ids });
-                    });
+                  if (app) void attachSelection(app, { ...selection, postIds: ids }).catch(() => {});
                 }}
               />
             }
@@ -510,7 +508,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     size="sm"
                     className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3"
                     aria-label={t("createPost")}
-                    disabled={busy}
+                    disabled={!app || busy}
                     onClick={() => void act(() => openEditor())}>
                     <Plus className="size-4" />
                     <span className="hidden lg:inline">{t("createPost")}</span>
@@ -555,6 +553,13 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         />
       </header>
       <div className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
+        {error && (
+          <div role="alert" className="sp-notice">
+            <p>{error.message}</p>
+            <p>{t("workspaceReconnect")}</p>
+          </div>
+        )}
+        {!app && !error && <p role="status">{t("openWorkspace")}</p>}
         {notice ? (
           <div role="alert" className="sp-notice">
             {notice}
@@ -661,7 +666,14 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             canValidate={launch.canValidate}
             canWrite={launch.canWrite}
             imageFittingEnabled={launch.imageFittingEnabled}
-            startManually={manualEditor}
+            onConnectAccount={
+              canCompose && noAccounts
+                ? () =>
+                    void act(async () => {
+                      await app.openLink({ url: launch.accountsUrl });
+                    })
+                : undefined
+            }
             videoEditorEnabled={launch.videoEditorEnabled}
             startVideo={launch.openVideo && launch.requestedPostId === editor.postId}
             videoEditorUrl={
@@ -672,7 +684,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             }
             onClose={() => {
               setEditor(null);
-              setManualEditor(false);
               setSlotTime(null);
               setWorkspaceOpened(true);
             }}
@@ -710,7 +721,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         dashboard
                         data={launch.schedule}
                         onOpenLink={openLink}
-                        onCreate={canCompose ? () => void act(() => openEditor()) : undefined}
+                        onCreate={app && canCompose ? () => void act(() => openEditor()) : undefined}
                         busy={busy}
                         selectedId={selected?.id}
                         onSelect={select}
@@ -855,7 +866,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={!canCompose || busy}
+                  disabled={!app || !canCompose || busy}
                   onClick={() => void act(() => openEditor(selected.postId!))}>
                   {t("editSelectedPost")}
                 </Button>
@@ -865,13 +876,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                   variant="outline"
                   size="sm"
                   className="sp-primary"
-                  disabled={!canCompose || busy}
-                  onClick={() =>
-                    void act(async () => {
-                      setSlotTime(selected.at);
-                      await openEditor();
-                    })
-                  }>
+                  disabled={!app || !canCompose || busy}
+                  onClick={() => void act(() => openEditor(undefined, selected.at))}>
                   {t("draftForSlot")}
                 </Button>
               ) : null}
@@ -903,10 +909,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                 onClick={() => {
                   setSelected(null);
                   setChosenPosts([]);
-                  if (app)
-                    void act(async () => {
-                      await attachSelection(app, null);
-                    });
+                  if (app) void attachSelection(app, null).catch(() => {});
                 }}>
                 {t("clearSelection")}
               </Button>
@@ -948,7 +951,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                onClick={() => void act(() => openEditor(undefined, true))}>
+                onClick={() => void act(() => openEditor())}>
                 {copy("Write manually")}
               </Button>
             }

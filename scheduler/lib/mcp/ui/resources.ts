@@ -202,7 +202,9 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
   const locale = mcpUiTranslation().locale;
   const ui = {
     ...widgetUiMeta(options.videoEditorEnabled),
-    ...(options.widgetName === "workspace" && { permissions: { clipboardWrite: {} } }),
+    ...((options.widgetName === "workspace" || options.widgetName === "post-editor") && {
+      permissions: { clipboardWrite: {} },
+    }),
   };
   registerAppResource(
     server,

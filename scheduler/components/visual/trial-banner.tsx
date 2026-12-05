@@ -4,12 +4,12 @@ import { cloneElement, useMemo, type ReactElement } from "react";
 
 import { Sparkles } from "lucide-react";
 
-import { LowAllowanceWarning, LOW_REMAINING } from "@/components/visual/trial-allowance";
 import { HelpLink } from "@/components/help-link";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
-import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import { getPlatformName } from "@/components/visual/platforms";
+import { LowAllowanceWarning, LOW_REMAINING } from "@/components/visual/trial-allowance";
+import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export function TrialBannerView({

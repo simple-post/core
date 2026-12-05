@@ -220,7 +220,10 @@ window.addEventListener('message', async event => {
    else if(name==='commit_post_editor_session') { session={...session,postId:'saved',status:args.mode==='draft'?'draft':'scheduled',revision:session.revision+1}; result={editor:session,outcome:{post:{id:'saved'}}}; }
    else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
    else throw Error('Unexpected tool '+name);
-   if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
+   if(window.failNextScheduledTab && name==='get_simplepost_workspace' && args.status==='scheduled') {
+     window.failNextScheduledTab=false;
+     send({isError:true,content:[{type:'text',text:'Could not load scheduled posts.'}]});
+   } else if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
    else {
      send({content:[],structuredContent:result});
      if(location.search.includes('legacy-schedule') && name==='get_workspace_connections')
@@ -333,6 +336,11 @@ try {
   );
   await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/accounts-sidebar.png") });
   await page.frameLocator("iframe").getByRole("button", { name: "Posts", exact: true }).click();
+  await page.evaluate(() => (window.failNextScheduledTab = true));
+  const workspaceFrame = page.frameLocator("iframe");
+  await workspaceFrame.getByRole("tab", { name: /^Scheduled/ }).click();
+  await expect(workspaceFrame.getByRole("alert")).toHaveText("Could not load scheduled posts.");
+  await expect(workspaceFrame.getByRole("tab", { name: /^Drafts/ })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 400, height: 900 });
   assert.equal(
     await page
@@ -606,7 +614,19 @@ try {
   const focusWidget = () => ui.locator("body").evaluate(() => window.dispatchEvent(new Event("focus")));
   await focusWidget();
   await expect(onboarding.getByRole("listitem").first().getByRole("img", { name: "Complete" })).toBeVisible();
-  await expect(onboarding.getByRole("button", { name: "Copy prompt", exact: true })).toBeVisible();
+  await ui.locator("body").evaluate((body) => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new DOMException("Clipboard blocked", "NotAllowedError")) },
+    });
+    document.addEventListener("copy", () => (body.dataset.copiedPrompt = window.getSelection()?.toString()), {
+      once: true,
+    });
+  });
+  await onboarding.getByRole("button", { name: "Copy prompt", exact: true }).click();
+  await expect(ui.locator("body")).toHaveAttribute(
+    "data-copied-prompt",
+    "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview",
+  );
   await onboarding.getByRole("button", { name: "Write manually", exact: true }).click();
   await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();

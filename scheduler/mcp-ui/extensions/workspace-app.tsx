@@ -16,13 +16,13 @@ import {
 } from "../../components/ui/dropdown-menu";
 import { Input } from "../../components/ui/input";
 import { Tabs, TabsContent } from "../../components/ui/tabs";
-import { AccountPlatformPicker } from "../../components/visual/account-platform-picker";
 import { AccountAvatarView } from "../../components/visual/account-avatar";
 import { AccountCardView, AccountsHeading, ConnectAccountsEmpty } from "../../components/visual/account-card";
+import { AccountPlatformPicker } from "../../components/visual/account-platform-picker";
 import { SimplePostBrand, WorkspaceHeader, WorkspaceNavigation } from "../../components/visual/navigation";
 import { ALL_SOCIAL_PLATFORMS, getAccountDisplayName, getPlatformName } from "../../components/visual/platforms";
-import { postCardAccounts, postCardDateLabel } from "../../components/visual/post-card-summary";
 import { PostCardView } from "../../components/visual/post-card";
+import { postCardAccounts, postCardDateLabel } from "../../components/visual/post-card-summary";
 import { EmptyPosts, PostsDashboardBody } from "../../components/visual/posts-dashboard";
 import { PostListFooter } from "../../components/visual/posts-pagination";
 import { TrialBannerView } from "../../components/visual/trial-banner";
@@ -57,7 +57,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [chosenPosts, setChosenPosts] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("calendar");
+  const [showAccounts, setShowAccounts] = useState(false);
   const accountSync = useWorkspaceAccounts(app, Boolean(launch), connectingAccount);
   const accounts = accountSync.data?.accounts ?? launch?.accounts ?? [];
   const connectionLinks = accountSync.data?.connectionLinks ?? [];
@@ -78,7 +78,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     !chooserOnly &&
     !editor &&
     !teamSchedule &&
-    tab !== "accounts" &&
+    !showAccounts &&
     !!launch?.canWrite &&
     !!accountSync.data &&
     (!accountSync.failed || accounts.length > 0) &&
@@ -96,7 +96,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     setResumeWelcome(false);
     setConnectingAccount(false);
     setShowConnectOptions(false);
-    setTab("calendar");
+    setShowAccounts(false);
   }, [accountSync.data, resumeWelcome]);
 
   useEffect(() => {
@@ -183,6 +183,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
       window.removeEventListener("focus", sync);
       document.removeEventListener("visibilitychange", sync);
     };
+    // Effect Events read the current workspace without re-registering listeners.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app, hasLaunch, needsDashboardRefresh, showOnboarding]);
   const openEditor = useCallback(
     async (postId?: string, startManually = false) => {
@@ -277,7 +279,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
       }
       setSelected(null);
       setChosenPosts([]);
-      setTab("calendar");
+      setShowAccounts(false);
       void attachSelection(app, workspaceId ? { workspaceId } : null).catch(() => {});
     });
   }
@@ -362,16 +364,18 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     });
   }
   const appOrigin = new URL(launch.accountsUrl).origin;
-  const activeDashboardTab = tab === "posted" ? "past" : tab === "scheduled" || tab === "failed" ? tab : "drafts";
+  const status = launch.posts.status;
+  const activeDashboardTab =
+    status === "posted" ? "past" : status === "scheduled" || status === "failed" ? status : "drafts";
   const postsView = (
     <section className="space-y-4" aria-label={t("savedPosts")}>
       <h2 className="sp-sr-only">
         {t(
-          chooserOnly || tab === "calendar" || tab === "drafts"
+          chooserOnly || activeDashboardTab === "drafts"
             ? "draftsAndCopies"
-            : tab === "posted"
+            : activeDashboardTab === "past"
               ? "postPublished"
-              : tab === "failed"
+              : activeDashboardTab === "failed"
                 ? "postFailed"
                 : "postScheduled",
         )}
@@ -477,23 +481,19 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             editor || chooserOnly ? undefined : (
               <WorkspaceNavigation
                 mobileBar
-                active={tab === "accounts" ? "accounts" : "posts"}
+                active={showAccounts ? "accounts" : "posts"}
                 renderItem={({ id, label, className, children }) => (
                   <button
                     type="button"
                     aria-label={label}
-                    aria-pressed={id === "accounts" ? tab === "accounts" : tab !== "accounts"}
+                    aria-pressed={id === "accounts" ? showAccounts : !showAccounts}
                     className={className}
                     onClick={() => {
                       if (id === "accounts") {
-                        setTab("accounts");
+                        setShowAccounts(true);
                         void accountSync.refresh();
                       } else {
-                        setTab(
-                          ["drafts", "scheduled", "posted", "failed"].includes(launch.posts.status)
-                            ? launch.posts.status
-                            : "calendar",
-                        );
+                        setShowAccounts(false);
                       }
                     }}>
                     {children}
@@ -696,7 +696,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               </>
             ) : (
               <>
-                {tab !== "accounts" && (
+                {!showAccounts && (
                   <PostsDashboardBody
                     notices={
                       <TrialBannerView
@@ -722,7 +722,6 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                       value={activeDashboardTab}
                       onValueChange={(value) => {
                         const status = value === "past" ? "posted" : value;
-                        setTab(status);
                         void act(() => refresh({ status, page: 1 }));
                       }}>
                       <DashboardStatusTabs counts={launch.postCounts?.counts} disabled={busy} />
@@ -732,7 +731,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     </Tabs>
                   </PostsDashboardBody>
                 )}
-                {tab === "accounts" ? (
+                {showAccounts ? (
                   <section className="sp-accounts">
                     <AccountsHeading
                       action={
@@ -936,7 +935,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                   onClick={() => {
                     setResumeWelcome(true);
                     setShowConnectOptions(true);
-                    setTab("accounts");
+                    setShowAccounts(true);
                     void accountSync.refresh();
                   }}>
                   {copy("Connect an account")}

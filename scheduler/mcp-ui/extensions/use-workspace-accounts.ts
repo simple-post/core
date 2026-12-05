@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { listAccountsOutputSchema } from "@/lib/mcp/tools/accounts";
+
 import { callTool } from "./host";
 
 import type { App } from "@modelcontextprotocol/ext-apps";
-import type { listAccountsOutputSchema } from "@/lib/mcp/tools/accounts";
 import type { z } from "zod";
 
 type AccountsSnapshot = Pick<z.infer<typeof listAccountsOutputSchema>, "accounts" | "connectionLinks">;

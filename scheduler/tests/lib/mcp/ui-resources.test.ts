@@ -178,7 +178,7 @@ describe("MCP UI resources", () => {
     const registerResource = jest.fn();
     registerMcpUiResources({ registerResource } as unknown as McpServer, true);
     for (const [, uri, config, read] of registerResource.mock.calls) {
-      const expected = uri === WORKSPACE_WIDGET_URI ? { clipboardWrite: {} } : undefined;
+      const expected = uri === WORKSPACE_WIDGET_URI || uri === EDITOR_WIDGET_URI ? { clipboardWrite: {} } : undefined;
       expect(config._meta.ui.permissions).toEqual(expected);
       const result = await read(new URL(uri));
       expect(result.contents[0]._meta.ui.permissions).toEqual(expected);

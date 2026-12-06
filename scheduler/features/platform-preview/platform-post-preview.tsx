@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
 
+import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
 import { PreviewSwitcher } from "@/components/visual/preview-switcher";
-import { getAccountDisplayName, getPlatformById } from "@/lib/config";
+import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizePreviewPlatform, type PreviewPlatform } from "@/lib/platform-preview";
 import type { AccountOptionsMap, ConnectedAccount, MediaFile, ThreadSegment } from "@/types";
@@ -122,6 +123,7 @@ export function PlatformPostPreview({
   previewDate: publishDate,
 }: PlatformPostPreviewProps) {
   const { copy } = useUiCopy();
+  const { t } = useUiTranslation();
   const platformAccounts = useMemo<PlatformAccount[]>(() => {
     const seen = new Set<PreviewPlatform>();
     const result: PlatformAccount[] = [];
@@ -219,9 +221,14 @@ export function PlatformPostPreview({
           platform: entry.platform,
           platformLabel: getPlatformById(entry.platform)?.name ?? entry.platform,
           accountLabel: getAccountDisplayName(entry.account),
-          accessibleLabel: copy("Preview {{platform}}", {
-            platform: getPlatformById(entry.platform)?.name ?? entry.platform,
-          }),
+          accessibleLabel: byAccount
+            ? t("previewAccount", {
+                platform: getPlatformById(entry.platform)?.name ?? entry.platform,
+                account: entry.account.displayName || getAccountDisplayName(entry.account),
+              })
+            : copy("Preview {{platform}}", {
+                platform: getPlatformById(entry.platform)?.name ?? entry.platform,
+              }),
           data: entry === active ? previewData : undefined,
         }))}
         selectedId={(byAccount ? activeAccount?.id : platform) ?? null}

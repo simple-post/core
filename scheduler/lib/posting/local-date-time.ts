@@ -1,4 +1,5 @@
-import { sourceCopy, type SourceCopy } from "../../lib/i18n/source-copy";
+import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
+
 export function localDateTime(instant: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone,

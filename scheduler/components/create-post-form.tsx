@@ -9,7 +9,7 @@ import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { format } from "date-fns";
-import { AlertTriangle, Info, Repeat2, Trash2 } from "lucide-react";
+import { AlertTriangle, Info, Repeat2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -21,10 +21,10 @@ import { HelpLink } from "@/components/help-link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
+import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -60,7 +60,6 @@ import {
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 import { AccountSelector } from "./account-selector";
-import { ComposerColumns } from "./composer-columns";
 import { ImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
@@ -693,26 +692,23 @@ export function CreatePostForm() {
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
 
   return (
-    <ComposerColumns>
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={!hasDraftContent}
-            className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
-            onClick={() => {
-              setContentTouched(false);
-              setSubmitAttempted(false);
-              resetDraftToDefaults();
-              toast.success(copy("Draft cleared"));
-            }}>
-            <UiCopy source="<part1></part1>Clear all" components={{ part1: <Trash2 className="h-3.5 w-3.5" /> }} />
-          </Button>
-        </div>
-
-        {quotePostId ? (
+    <PostComposer
+      postingMode={postingMode}
+      onPostingModeChange={setPostingMode}
+      onSubmit={handleSubmit}
+      onCancel={() => router.push("/")}
+      disabled={!isFormValid}
+      submitting={submitPostMutation.isPending}
+      validating={validationLoading}
+      clearEnabled={hasDraftContent}
+      onClear={() => {
+        setContentTouched(false);
+        setSubmitAttempted(false);
+        resetDraftToDefaults();
+        toast.success(copy("Draft cleared"));
+      }}
+      quote={
+        quotePostId ? (
           <QuotePostCard
             sourcePost={quotePost}
             isLoading={quotePostLoading}
@@ -720,8 +716,9 @@ export function CreatePostForm() {
             selectedPlatforms={selectedAccounts.map((account) => account.platform)}
             onRemove={() => setQuotePostId(null)}
           />
-        ) : null}
-
+        ) : null
+      }
+      destinations={
         <AccountSelector
           selectedAccountIds={selectedAccountIds}
           onSelectionChange={(ids) => {
@@ -733,7 +730,8 @@ export function CreatePostForm() {
           getAdvancedHref={(accountId) => `/schedule/advanced/${accountId}`}
           layout="row"
         />
-
+      }
+      content={
         <div className="space-y-4">
           <PostContentEditor
             id="message"
@@ -754,7 +752,8 @@ export function CreatePostForm() {
             }}
           />
         </div>
-
+      }
+      mediaOptions={
         <VideoPlacement
           accounts={selectedAccounts}
           media={media}
@@ -762,146 +761,93 @@ export function CreatePostForm() {
           options={accountOptions}
           onChange={setAccountOptions}
         />
-
-        <div className="space-y-4">
-          <div>
-            <Label className="text-sm font-medium">{copy("When to Post")}</Label>
-          </div>
-          <RadioGroup value={postingMode} onValueChange={(value) => setPostingMode(value as PostingMode)}>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value="now" id="post-now" />
-              <Label htmlFor="post-now" className="font-normal cursor-pointer">
-                {copy("Post Now")}{" "}
-              </Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value="schedule" id="post-schedule" />
-              <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
-                {copy("Schedule for Later")}{" "}
-              </Label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <RadioGroupItem value="draft" id="post-draft" />
-              <Label htmlFor="post-draft" className="font-normal cursor-pointer">
-                {copy("Save as Draft")}{" "}
-              </Label>
-            </div>
-          </RadioGroup>
-        </div>
-
-        {postingMode === "schedule" && (
-          <div className="space-y-2">
-            <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
-            <SchedulePicker
-              scheduledDate={scheduledDate}
-              scheduledTime={scheduledTime}
-              onScheduledDateChange={setScheduledDate}
-              onScheduledTimeChange={setScheduledTime}
-            />
-            <TrialExpiryScheduleWarningNotice scheduledFor={scheduledForPreview} />
-            {scheduleError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {scheduleError}
-              </p>
-            ) : null}
-          </div>
-        )}
-
-        {hasSelectedRepostCapableAccount ? (
-          <div className="grid grid-cols-3 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-            <div className="flex items-center gap-2">
-              <Repeat2 className="h-4 w-4 shrink-0 text-primary" />
-              <Label htmlFor="auto-repost-create" className="text-sm font-medium">
-                {copy("Auto-repost")}{" "}
-              </Label>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={copy("About auto-repost")}
-                    className="text-muted-foreground transition-colors hover:text-foreground">
-                    <Info className="h-3.5 w-3.5" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>{copy("Default from settings")}</TooltipContent>
-              </Tooltip>
-            </div>
-
-            <div className="flex items-center justify-center gap-1.5">
-              {repostSettings.enabled ? (
-                <>
-                  <UiCopy
-                    source="Delay in hours: <part1></part1>"
-                    components={{
-                      part1: (
-                        <NumberInput
-                          id="auto-repost-delay-hours"
-                          min={1}
-                          max={720}
-                          value={repostSettings.delayHours}
-                          onChange={(value) => setRepostSettings({ ...repostSettings, delayHours: value })}
-                          className="h-7 w-14 px-2"
-                        />
-                      ),
-                    }}
-                  />
-                </>
-              ) : null}
-            </div>
-
-            <div className="flex justify-end">
-              <Switch
-                id="auto-repost-create"
-                checked={repostSettings.enabled}
-                onCheckedChange={(checked) => setRepostSettings({ ...repostSettings, enabled: checked })}
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {hasSelectedTikTok ? (
-          <TikTokSettings
-            accounts={selectedTikTokAccounts}
-            accountOptions={accountOptions}
-            onAccountOptionsChange={setAccountOptions}
-            consent={
-              tiktokConsentRequired
-                ? { id: "tiktok-consent-create", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
-                : undefined
-            }
+      }
+      schedule={
+        <div className="space-y-2">
+          <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
+          <SchedulePicker
+            scheduledDate={scheduledDate}
+            scheduledTime={scheduledTime}
+            onScheduledDateChange={setScheduledDate}
+            onScheduledTimeChange={setScheduledTime}
           />
-        ) : null}
-
-        <div className="flex gap-4 pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              router.push("/");
-            }}
-            className="flex-1">
-            {copy("Cancel")}{" "}
-          </Button>
-          <Button type="submit" disabled={!isFormValid || submitPostMutation.isPending} className="flex-1">
-            {submitPostMutation.isPending
-              ? postingMode === "now"
-                ? copy("Posting...")
-                : postingMode === "draft"
-                  ? copy("Saving...")
-                  : copy("Scheduling...")
-              : postingMode === "draft"
-                ? copy("Save Draft")
-                : validationLoading
-                  ? copy("Validating...")
-                  : postingMode === "now"
-                    ? copy("Post Now")
-                    : copy("Schedule Post")}
-          </Button>
+          <TrialExpiryScheduleWarningNotice scheduledFor={scheduledForPreview} />
+          {scheduleError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {scheduleError}
+            </p>
+          ) : null}
         </div>
-      </form>
+      }
+      platformOptions={
+        <>
+          {hasSelectedRepostCapableAccount ? (
+            <div className="grid grid-cols-3 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+              <div className="flex items-center gap-2">
+                <Repeat2 className="h-4 w-4 shrink-0 text-primary" />
+                <Label htmlFor="auto-repost-create" className="text-sm font-medium">
+                  {copy("Auto-repost")}{" "}
+                </Label>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={copy("About auto-repost")}
+                      className="text-muted-foreground transition-colors hover:text-foreground">
+                      <Info className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{copy("Default from settings")}</TooltipContent>
+                </Tooltip>
+              </div>
 
-      <div className="lg:sticky lg:top-24 self-start space-y-4">
-        {/* Status Messages */}
+              <div className="flex items-center justify-center gap-1.5">
+                {repostSettings.enabled ? (
+                  <>
+                    <UiCopy
+                      source="Delay in hours: <part1></part1>"
+                      components={{
+                        part1: (
+                          <NumberInput
+                            id="auto-repost-delay-hours"
+                            min={1}
+                            max={720}
+                            value={repostSettings.delayHours}
+                            onChange={(value) => setRepostSettings({ ...repostSettings, delayHours: value })}
+                            className="h-7 w-14 px-2"
+                          />
+                        ),
+                      }}
+                    />
+                  </>
+                ) : null}
+              </div>
+
+              <div className="flex justify-end">
+                <Switch
+                  id="auto-repost-create"
+                  checked={repostSettings.enabled}
+                  onCheckedChange={(checked) => setRepostSettings({ ...repostSettings, enabled: checked })}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {hasSelectedTikTok ? (
+            <TikTokSettings
+              accounts={selectedTikTokAccounts}
+              accountOptions={accountOptions}
+              onAccountOptionsChange={setAccountOptions}
+              consent={
+                tiktokConsentRequired
+                  ? { id: "tiktok-consent-create", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
+                  : undefined
+              }
+            />
+          ) : null}
+        </>
+      }
+      feedback={
         <div className="space-y-3">
           {storageError && (
             <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm">
@@ -913,11 +859,7 @@ export function CreatePostForm() {
             </div>
           )}
 
-          {selectedAccountIds.length === 0 && (
-            <div className="p-3 rounded-lg border border-border bg-card text-sm text-muted-foreground">
-              {copy("Select at least one account to publish your content.")}{" "}
-            </div>
-          )}
+          {selectedAccountIds.length === 0 && <ComposerDestinationNotice />}
 
           <TrialLimitNotice allowance={trialAllowance} />
 
@@ -997,7 +939,8 @@ export function CreatePostForm() {
             </div>
           ) : null}
         </div>
-
+      }
+      preview={
         <PlatformPostPreview
           message={message}
           media={media}
@@ -1007,8 +950,7 @@ export function CreatePostForm() {
           thread={thread}
           previewDate={scheduledForPreview}
         />
-      </div>
-
+      }>
       <PostLinksModal
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
@@ -1023,6 +965,6 @@ export function CreatePostForm() {
         onRecover={(returnTo, accountIds) => (submittedPostId ? true : saveRecoveryDraft(returnTo, accountIds))}
         results={postingResults}
       />
-    </ComposerColumns>
+    </PostComposer>
   );
 }

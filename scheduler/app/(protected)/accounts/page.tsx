@@ -14,6 +14,7 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
+import { PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,7 +29,6 @@ import { useFeatures } from "@/hooks/use-features";
 import { useConnectForem, useDisconnectAccount, useConnectTelegram } from "@/hooks/use-mutations";
 import { PILOT_CONNECTION_FEATURES, recoveryReturnPath, resumeRecoveryHref } from "@/lib/accounts/reconnect-navigation";
 import { SOCIAL_PLATFORMS, getPlatformById, getAccountDisplayName } from "@/lib/config";
-import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -47,23 +47,6 @@ function clearConnectionReturn() {
     // Storage can be unavailable.
   }
 }
-
-function getCredentialBadge(account: ConnectedAccount): string | null {
-  const status = account.credentialStatus;
-  if (!status || status.severity === "ok" || status.state === "refreshing_soon") {
-    return null;
-  }
-  if (status.severity === "error") {
-    return "border-destructive/20 bg-destructive/10 text-destructive";
-  }
-  return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
-}
-
-const credentialCopy = {
-  unknown: { label: "checkCredentials", message: "credentialsUnknown" },
-  refresh_unavailable: { label: "refreshUnavailable", message: "credentialsRefreshUnavailable" },
-  reauth_required: { label: "reconnect", message: "credentialsReconnect" },
-} as const;
 
 function TelegramHelpLink({
   message,
@@ -207,17 +190,15 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
   useEffect(() => {
     if (!connectingPlatform) return;
-    if (!connectingPlatform.pilot) {
-      const timer = window.setTimeout(() => window.location.assign(`/api/connect/${connectingPlatform.platform}`), 0);
-      return () => window.clearTimeout(timer);
-    }
     // Give the dialog one frame to paint before leaving the page.
     let navigationFrame: number | undefined;
     const paintFrame = requestAnimationFrame(() => {
       navigationFrame = requestAnimationFrame(() => {
-        const path = workspaceHref(`/api/connect/${connectingPlatform.platform}`, workspaceId);
-        const url = new URL(path, window.location.origin);
-        if (connectingPlatform.accountId) url.searchParams.set("reconnectAccountId", connectingPlatform.accountId);
+        const path = `/api/connect/${connectingPlatform.platform}`;
+        const url = new URL(connectingPlatform.pilot ? workspaceHref(path, workspaceId) : path, window.location.origin);
+        if (connectingPlatform.pilot && connectingPlatform.accountId) {
+          url.searchParams.set("reconnectAccountId", connectingPlatform.accountId);
+        }
         window.location.assign(url.href);
       });
     });
@@ -456,15 +437,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         <HelpLink path="/accounts" className="mb-4">
           {t("connectionRequirements")}
         </HelpLink>
-        {connectingPlatform && (
-          <p role="status" className="mb-4 text-sm text-muted-foreground">
-            {connectingPlatform.accountId
-              ? copy("Reconnect {{platform}}", { platform: connectingName })
-              : copy("Opening {{platform}}", { platform: connectingName })}
-            {". "}
-            {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
-          </p>
-        )}
         {showPlatformChoices && (
           <AccountPlatformPicker
             platforms={SOCIAL_PLATFORMS}
@@ -497,14 +469,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             {accounts.map((account: ConnectedAccount) => {
               const platformConfig = getPlatformById(account.platform);
               if (!platformConfig) return null;
-              const credentialBadge = getCredentialBadge(account);
-              const credentialStatus = account.credentialStatus;
-              const credentialLabel =
-                credentialStatus && Object.hasOwn(credentialCopy, credentialStatus.state)
-                  ? credentialCopy[credentialStatus.state as keyof typeof credentialCopy]
-                  : undefined;
-              const affected = credentialStatus?.affectedQueuedPosts ?? 0;
-
               return (
                 <AccountCardView
                   key={account.id}
@@ -518,39 +482,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                     />
                   }
                   name={getAccountDisplayName(account)}
-                  platform={platformConfig.name}
+                  platform={account.platform}
                   connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
-                  health={
-                    credentialBadge ? (
-                      <span
-                        className={`inline-flex w-fit shrink-0 items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] ${credentialBadge}`}>
-                        {credentialLabel ? t(credentialLabel.label) : null}
-                      </span>
-                    ) : null
-                  }
-                  help={
-                    <HelpLink path={platformHelpPath(account.platform)} className="mt-2">
-                      {t("connectionHelp")}
-                    </HelpLink>
-                  }
-                  details={
-                    <>
-                      {account.email && <p className="text-xs text-muted-foreground mt-1 truncate">{account.email}</p>}
-                      {credentialBadge && account.credentialStatus && (
-                        <p className="text-xs text-muted-foreground mt-1 max-w-xl">
-                          {locale === "en"
-                            ? account.credentialStatus.message
-                            : credentialLabel && t(credentialLabel.message)}
-                        </p>
-                      )}
-                      {account.credentialStatus?.state === "reauth_required" && (
-                        <p role="status" className="text-xs text-destructive mt-1 max-w-xl">
-                          {affected > 0 ? t("queuedAccountImpact", { count: affected }) : t("reconnectBeforePosting")}{" "}
-                          {t("failedPostsReschedule")}
-                        </p>
-                      )}
-                    </>
-                  }
+                  email={account.email}
+                  credentialStatus={account.credentialStatus}
                   actions={
                     readOnly ? undefined : (
                       <>
@@ -601,6 +536,35 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             : undefined
         }
       />
+
+      <Dialog open={Boolean(connectingPlatform)}>
+        <DialogContent
+          className="p-5 sm:max-w-sm"
+          showCloseButton={false}
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => event.preventDefault()}>
+          <div className="flex items-center gap-4">
+            <div className="relative flex size-12 shrink-0 items-center justify-center" aria-hidden>
+              <span className="absolute inset-0 rounded-full border-2 border-primary/20 border-t-primary motion-safe:animate-spin" />
+              <PlatformIconBadge
+                platform={connectingPlatform?.platform ?? ""}
+                className="size-9 border-0"
+                iconClassName="text-base"
+              />
+            </div>
+            <DialogHeader className="min-w-0 gap-1 text-start">
+              <DialogTitle>
+                {connectingPlatform?.accountId
+                  ? copy("Reconnect {{platform}}", { platform: connectingName })
+                  : copy("Opening {{platform}}", { platform: connectingName })}
+              </DialogTitle>
+              <DialogDescription>
+                {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
         <DialogContent className="max-w-md">

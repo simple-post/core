@@ -4,7 +4,7 @@ import { PlatformIcon } from "@/components/platform-icons";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
-import { getAccountDisplayName } from "@/lib/config";
+import { getAccountDisplayName } from "@/components/visual/platforms";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
 
@@ -16,7 +16,9 @@ export function VideoPlacement({
   onChange,
   disabled,
 }: {
-  accounts: ConnectedAccount[];
+  accounts: Array<
+    Pick<ConnectedAccount, "id" | "platform" | "username" | "displayName" | "email" | "platformAccountId">
+  >;
   media: MediaFile[];
   overrides: AccountOverridesMap;
   options: AccountOptionsMap;

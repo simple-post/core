@@ -17,14 +17,13 @@ import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
-import { formatMetricValue, formatPercent, formatRelativeTime } from "./format";
+import { formatMetricValue, formatPercent, formatRelativeTime, SERIES_COLOR } from "./format";
 import { useAnalyticsLabels, type MetricKey } from "./labels";
 import { MetricTile } from "./metric-tile";
 
 import type { PostMetric } from "@simple-post/sdk/analytics";
 
 /** Validated single-series colors (light / dark surfaces). */
-export const SERIES_COLOR = { light: "#4d7c0f", dark: "#7c9e10" };
 
 const TILE_ORDER: Array<PostMetric | "engagements" | "engagementRate"> = [
   "views",

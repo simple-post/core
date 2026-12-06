@@ -1,11 +1,15 @@
 "use client";
 
+import type { ReactNode } from "react";
+
+import { RefreshCw, X } from "lucide-react";
+
 import { HelpLink } from "@/components/help-link";
+import { Button } from "@/components/ui/button";
 import { getPlatformName } from "@/components/visual/platforms";
 import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
-import type { ReactNode } from "react";
 type AccountCredentialStatus = {
   state: string;
   severity: "ok" | "warning" | "error";
@@ -100,6 +104,31 @@ export function AccountCardView({
     </article>
   );
 }
+export function AccountCardActions({ reconnect, disconnect }: { reconnect?: () => void; disconnect?: () => void }) {
+  const { t } = useUiTranslation();
+  return (
+    <>
+      {reconnect && (
+        <Button variant="outline" size="sm" onClick={reconnect} aria-label={t("reconnect")} className="gap-1.5">
+          <RefreshCw className="h-3 w-3" />
+          <span className="hidden sm:inline">{t("reconnect")}</span>
+        </Button>
+      )}
+      {disconnect && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={disconnect}
+          aria-label={t("disconnect")}
+          className="gap-1.5 text-destructive hover:text-destructive hover:border-destructive/40">
+          <X className="h-3 w-3" />
+          <span className="hidden sm:inline">{t("disconnect")}</span>
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function AccountsHeading({ action }: { action: ReactNode }) {
   const { t } = useUiTranslation();
   return (

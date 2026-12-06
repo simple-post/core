@@ -2,23 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-
 import { AlertTriangle, BarChart3, Info } from "lucide-react";
 import { toast } from "sonner";
 
 import { PlatformFilter } from "@/components/platform-filter";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
-import { workspaceHref } from "@/components/workspaces/switcher";
-import {
-  browserTimeZone,
-  useAnalyticsSummary,
-  useRefreshAnalytics,
-  type AnalyticsFilters,
-} from "@/hooks/use-analytics";
-import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { SectionLink as Link } from "@/components/visual/section-link";
+import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { ANALYTICS_PERIODS, type AnalyticsPeriod } from "@/lib/post-analytics/periods";
@@ -32,6 +23,7 @@ import { BestTimes } from "./best-times";
 import { BreakdownTable } from "./breakdown-table";
 import { FiltersBar, type DashboardFilters } from "./filters-bar";
 import { PostsTable } from "./posts-table";
+import { useAnalyticsSummary, useRefreshAnalytics, type AnalyticsFilters } from "./queries";
 import { TimelineChart, type TimelineMetric } from "./timeline-chart";
 
 import type { PostMetric } from "@simple-post/sdk/analytics";
@@ -82,7 +74,7 @@ function Section({
   );
 }
 
-function readFilters(params: URLSearchParams): DashboardFilters {
+export function readAnalyticsFilters(params: URLSearchParams): DashboardFilters {
   const period = params.get("period");
 
   return {
@@ -100,13 +92,35 @@ function readFilters(params: URLSearchParams): DashboardFilters {
   };
 }
 
-export function AnalyticsDashboard({ workspaceId, canManage = true }: { workspaceId?: string; canManage?: boolean }) {
+export type ChangeAnalyticsFilters = (
+  update: Partial<DashboardFilters> | ((current: DashboardFilters) => Partial<DashboardFilters>),
+) => void;
+
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+export function AnalyticsDashboard({
+  workspaceId,
+  readOnly,
+  filters,
+  updateFilters,
+  returnHref,
+  embedded = false,
+}: {
+  workspaceId?: string;
+  readOnly: boolean;
+  filters: DashboardFilters;
+  updateFilters: ChangeAnalyticsFilters;
+  returnHref: string;
+  embedded?: boolean;
+}) {
   const { copy, locale } = useUiCopy();
   const labels = useAnalyticsLabels();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const readOnly = useWorkspaceReadOnly() || !canManage;
-  const filters = useMemo(() => readFilters(new URLSearchParams(searchParams?.toString())), [searchParams]);
   const [timeZone] = useState(browserTimeZone);
   const [chartMetric, setChartMetric] = useState<TimelineMetric>("engagements");
 
@@ -126,21 +140,6 @@ export function AnalyticsDashboard({ workspaceId, canManage = true }: { workspac
     isPlaceholderData,
   } = useAnalyticsSummary({ ...queryFilters, topLimit: 0 }, !customIncomplete);
   const refresh = useRefreshAnalytics();
-
-  const updateFilters = useCallback(
-    (update: Partial<DashboardFilters> | ((current: DashboardFilters) => Partial<DashboardFilters>)) => {
-      const current = readFilters(new URLSearchParams(window.location.search));
-      const merged = { ...current, ...(typeof update === "function" ? update(current) : update) };
-      const params = new URLSearchParams();
-      if (workspaceId) params.set("workspace", workspaceId);
-      if (merged.period !== "last_30d") params.set("period", merged.period);
-      if (merged.period === "custom" && merged.from) params.set("from", merged.from);
-      if (merged.period === "custom" && merged.to) params.set("to", merged.to);
-      if (merged.platforms.length > 0) params.set("platform", [...merged.platforms].sort().join(","));
-      window.history.replaceState(null, "", params.size > 0 ? `${pathname}?${params}` : pathname);
-    },
-    [pathname, workspaceId],
-  );
 
   const runRefresh = useCallback(
     (force: boolean) =>
@@ -237,8 +236,9 @@ export function AnalyticsDashboard({ workspaceId, canManage = true }: { workspac
       ? copy("Custom range")
       : labels.period[filters.period as Exclude<AnalyticsPeriod, "custom">];
 
+  const Root = embedded ? "section" : "main";
   return (
-    <main className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-8 sm:py-6">
+    <Root className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-8 sm:py-6">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{copy("Analytics Dashboard")}</h1>
         <FiltersBar
@@ -276,12 +276,7 @@ export function AnalyticsDashboard({ workspaceId, canManage = true }: { workspac
                 </span>
                 {notice.reconnectRecommended && !readOnly && (
                   <Button asChild size="sm" variant="outline">
-                    <Link
-                      href={reconnectHref(
-                        notice.accountId,
-                        `${pathname}${searchParams?.size ? `?${searchParams}` : ""}`,
-                        workspaceId,
-                      )}>
+                    <Link href={notice.reconnectUrl ?? reconnectHref(notice.accountId, returnHref, workspaceId)}>
                       {copy("Reconnect")}
                     </Link>
                   </Button>
@@ -407,6 +402,6 @@ export function AnalyticsDashboard({ workspaceId, canManage = true }: { workspac
           </p>
         )}
       </div>
-    </main>
+    </Root>
   );
 }

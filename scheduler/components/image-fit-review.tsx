@@ -61,19 +61,55 @@ function imageSlots(content: ImageFitContent, copy: SourceCopy): ImageSlot[] {
   return slots;
 }
 
-export function ImageFitReview({
-  content,
-  accountIds,
-  message,
-  onApply,
-  onClose,
-}: {
+type PrepareImages = (
+  source: ImageFitContent,
+  mode: ImageFit,
+) => Promise<{ fittedContent?: ImageFitContent; summary: { errors: ValidationIssue[] } }>;
+
+type ImageFitReviewProps = {
   content: ImageFitContent;
-  accountIds: string[];
-  message: string;
   onApply: (content: ImageFitContent) => void;
   onClose: () => void;
-}) {
+};
+
+export function WebImageFitReview({
+  accountIds,
+  message,
+  ...props
+}: ImageFitReviewProps & { accountIds: string[]; message: string }) {
+  const { copy } = useUiCopy();
+  return (
+    <ImageFitReview
+      {...props}
+      prepare={async (source, mode) => {
+        const response = await fetch("/api/v1/validation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...source, accountIds, message, imageFit: mode }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || copy("Could not fit these images."));
+        return data;
+      }}
+      upload={async (file) => {
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch("/api/v1/upload", { method: "POST", body: form });
+        const uploaded = await response.json();
+        if (!response.ok) throw new Error(uploaded.error || copy("Could not upload replacement image."));
+        return { ...uploaded, id: crypto.randomUUID(), type: "image", filename: file.name };
+      }}
+    />
+  );
+}
+
+export function ImageFitReview({
+  content,
+  onApply,
+  onClose,
+  prepare,
+  upload,
+}: ImageFitReviewProps & { prepare: PrepareImages; upload?: (file: File) => Promise<MediaFile> }) {
   const { copy } = useUiCopy();
   // Every algorithm change starts from the source, never an already-cropped derivative.
   const [source, setSource] = useState(() => structuredClone(content));
@@ -88,13 +124,7 @@ export function ImageFitReview({
     setError(null);
     setPrepared(null);
     try {
-      const response = await fetch("/api/v1/validation", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...source, accountIds, message, imageFit: mode }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || copy("Could not fit these images."));
+      const data = await prepare(source, mode);
       if (!data.fittedContent) throw new Error(copy("No fitted images were returned. Please try again."));
       setPrepared(data.fittedContent);
       setRemaining(data.summary.errors);
@@ -106,19 +136,16 @@ export function ImageFitReview({
   }
 
   async function replace(key: string, file: File) {
+    if (!upload) return;
     setBusy(true);
     setError(null);
     setPrepared(null);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const response = await fetch("/api/v1/upload", { method: "POST", body: form });
-      const uploaded = await response.json();
-      if (!response.ok) throw new Error(uploaded.error || copy("Could not upload replacement image."));
+      const uploaded = await upload(file);
       const next = structuredClone(source);
       imageSlots(next, copy)
         .find((slot) => slot.key === key)
-        ?.replace(uploaded.url, { ...uploaded, id: crypto.randomUUID(), type: "image", filename: file.name });
+        ?.replace(uploaded.url, uploaded);
       setSource(next);
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : copy("Could not replace image."));
@@ -218,26 +245,28 @@ export function ImageFitReview({
                     </div>
                   )}
                 </div>
-                <label className="text-sm">
-                  <UiCopy
-                    source="Swap image <part1></part1>"
-                    components={{
-                      part1: (
-                        <input
-                          aria-label={copy("Swap {{image}}", { image: slot.label })}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          disabled={busy}
-                          className="block mt-1 text-sm"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) void replace(slot.key, file);
-                          }}
-                        />
-                      ),
-                    }}
-                  />
-                </label>
+                {upload && (
+                  <label className="text-sm">
+                    <UiCopy
+                      source="Swap image <part1></part1>"
+                      components={{
+                        part1: (
+                          <input
+                            aria-label={copy("Swap {{image}}", { image: slot.label })}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            disabled={busy}
+                            className="block mt-1 text-sm"
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              if (file) void replace(slot.key, file);
+                            }}
+                          />
+                        ),
+                      }}
+                    />
+                  </label>
+                )}
               </div>
             );
           })}

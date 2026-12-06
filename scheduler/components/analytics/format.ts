@@ -62,3 +62,5 @@ export function formatRelativeTime(iso: string | null | undefined, locale: strin
   if (abs < 86_400) return format.format(Math.round(seconds / 3600), "hour");
   return format.format(Math.round(seconds / 86_400), "day");
 }
+
+export const SERIES_COLOR = { light: "#4d7c0f", dark: "#7c9e10" };

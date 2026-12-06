@@ -1,40 +1,27 @@
 "use client";
 import { useState } from "react";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { BackLink } from "@/components/back-link";
-import { DashboardStatusTabs, TabCountBadge } from "@/components/dashboard-status-tabs";
 import { Navbar } from "@/components/navbar";
+import { PostContentEditor } from "@/components/post-content-editor";
 import { PostsDashboard } from "@/components/posts-dashboard";
-import { PostListFooter } from "@/components/visual/posts-pagination";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { PostCardView } from "@/components/visual/post-card";
+import { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { PlannerCalendar } from "./calendar";
 import { PostDetail } from "./detail";
 import { PostEditor } from "./editor";
-import { variantMedia } from "./preview";
 import { TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
 import { workspaceHref, useWorkspaceIndex } from "./switcher";
-import {
-  deliveryStatus,
-  displayDate,
-  json,
-  request,
-  workspacePostStatus,
-  type Item,
-  type Run,
-  type Workspace,
-} from "./types";
+import { TeamPosts } from "./team-posts";
+import { json, request, type Run, type FileInfo, type Workspace } from "./types";
 
 export function TeamScreen({
   id,
@@ -47,7 +34,7 @@ export function TeamScreen({
   view: "dashboard" | "compose" | "edit" | "detail" | "settings";
   embedded?: boolean;
 }) {
-  const { copy, locale } = useUiCopy();
+  const { copy } = useUiCopy();
   const router = useRouter();
   const params = useSearchParams();
   const { data: session } = useSession();
@@ -90,8 +77,6 @@ export function TeamScreen({
     }
   };
   const w = current ? query.data : undefined;
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
   const message = error || indexError?.message || query.error?.message;
   const notice = message && (
     <p role="alert" className="mb-4 text-sm text-destructive">
@@ -122,23 +107,6 @@ export function TeamScreen({
       </PostsDashboard>
     );
   if (view === "dashboard" && w) {
-    const statusTab = { draft: "drafts", scheduled: "scheduled", published: "past", failed: "failed" } as const;
-    const counts = { drafts: 0, approvals: 0, scheduled: 0, past: 0, failed: 0 };
-    const reviewState = w.states.find((s) => s.kind === "review");
-    const postTab = (post: Item) => {
-      const status = deliveryStatus(post);
-      if (status === "canceled") return null;
-      return post.stateId === reviewState?.id ? "approvals" : statusTab[status];
-    };
-    for (const post of w.posts) {
-      const tab = postTab(post);
-      if (tab) counts[tab]++;
-    }
-    const requested = params.get("tab") ?? "drafts";
-    const tab = Object.hasOwn(counts, requested) ? requested : "drafts";
-    const posts = w.posts.filter((post) => postTab(post) === tab);
-    const totalPages = Math.ceil(posts.length / pageSize);
-    const currentPage = Math.max(1, Math.min(totalPages, page));
     return (
       <PostsDashboard
         calendar={
@@ -151,67 +119,11 @@ export function TeamScreen({
           />
         }>
         {notice}
-        <Tabs
-          value={tab}
-          onValueChange={(t) => {
-            setPage(1);
-            router.replace(href("/?tab=" + t), { scroll: false });
-          }}>
-          <DashboardStatusTabs
-            counts={counts}
-            extra={[
-              {
-                id: "approvals",
-                label: copy("Approvals"),
-                icon: <ClipboardCheck className="hidden h-3.5 w-3.5 sm:block" />,
-                badge: <TabCountBadge count={counts.approvals} className="ml-0 sm:ml-1" />,
-              },
-            ]}
-          />
-          <TabsContent value={tab} className="mt-0 space-y-3">
-            {posts.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((p) => (
-              <Link
-                key={p.id}
-                className="block"
-                href={tab === "approvals" ? href("/posts/" + p.id + "?review=1") : postHref(p.id)}>
-                <PostCardView
-                  post={{
-                    message: p.variants[0]?.caption || p.title,
-                    status: deliveryStatus(p),
-                    media: variantMedia(id, w.files, p.variants[0]),
-                  }}
-                  draftLabel={workspacePostStatus(w, p, p, copy).label}
-                  platforms={p.variants.map((v) => v.platform)}
-                  dateLabel={displayDate(p.plannedAt, locale)}
-                  accountLabels={p.variants.map((v) => v.destination?.label).filter((name): name is string => !!name)}
-                />
-              </Link>
-            ))}
-            {posts.length > 0 && (
-              <PostListFooter
-                pagination={{
-                  totalPages,
-                  total: posts.length,
-                  limit: pageSize,
-                  page: currentPage,
-                  hasNextPage: currentPage < totalPages,
-                  hasPreviousPage: currentPage > 1,
-                }}
-                pageSize={pageSize}
-                onPageChange={setPage}
-                onPageSizeChange={(size) => {
-                  setPageSize(size);
-                  setPage(1);
-                }}
-              />
-            )}
-            {posts.length === 0 && (
-              <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                {tab === "approvals" ? copy("No posts awaiting approval.") : copy("No posts in this view.")}
-              </p>
-            )}
-          </TabsContent>
-        </Tabs>
+        <TeamPosts
+          workspace={w}
+          selectedTab={params.get("tab")}
+          setTab={(tab) => router.replace(href("/?tab=" + tab), { scroll: false })}
+        />
       </PostsDashboard>
     );
   }
@@ -263,6 +175,14 @@ export function TeamScreen({
               workspace={w}
               post={item}
               plannedDay={plannedDay}
+              ContentEditor={PostContentEditor}
+              renderAccountOptions={(props) => <AccountOptionsComponent {...props} />}
+              uploadFile={(file) =>
+                request<FileInfo>(copy, `${path}/files?name=${encodeURIComponent(file.name)}`, {
+                  method: "POST",
+                  body: file,
+                })
+              }
               run={run}
               close={() => router.push(item ? postHref(item.id) : href("/"))}
             />

@@ -5,6 +5,7 @@ import { hasMcpScope } from "@/lib/mcp/config";
 import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-guidance";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
+import { localDateTime } from "@/lib/posting/local-date-time";
 import { getUserPostingSlots } from "@/lib/posting-slots/settings";
 import { prisma } from "@/lib/prisma";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
@@ -315,6 +316,47 @@ async function loadPersonalCalendar(userId: string, rangeStart: Date, rangeEnd: 
       platforms: [...new Set(post.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
       workflowState: undefined,
     })),
+  };
+}
+
+export async function getEditorScheduleSlots(userId: string, timeZone: string, excludePostId?: string) {
+  const now = new Date();
+  const today = calendarDateForInstant(now, timeZone);
+  const finalDay = addCalendarDays(today, 60);
+  const slots = await getUserPostingSlots(userId);
+  const nextSlots = new Map<string, Date>();
+
+  for (const date of enumerateDays(today, finalDay)) {
+    const weekday = calendarDateToUtc(date).getUTCDay();
+    for (const slot of slots) {
+      if (!slot.weekdays.includes(weekday)) continue;
+      const instant = zonedDateTimeToInstant(date, slot.time, timeZone);
+      const key = `${formatCalendarDate(date)}T${slot.time}`;
+      if (instant > now && localDateTime(instant, timeZone) === key) nextSlots.set(key, instant);
+    }
+    if (nextSlots.size >= 14) break;
+  }
+
+  const upcoming = [...nextSlots].slice(0, 14);
+  const posts =
+    upcoming.length === 0
+      ? []
+      : await prisma.post.findMany({
+          where: {
+            userId,
+            workspaceReviewId: null,
+            status: "scheduled",
+            id: { not: excludePostId },
+            scheduledFor: { gte: now, lt: new Date(upcoming.at(-1)![1].getTime() + 60_000) },
+          },
+          select: { scheduledFor: true },
+        });
+  const occupied = new Set(
+    posts.flatMap((post) => (post.scheduledFor ? [localDateTime(post.scheduledFor, timeZone)] : [])),
+  );
+  return {
+    hasConfiguredSlots: slots.length > 0,
+    slots: upcoming.map(([key, instant]) => ({ date: instant.toISOString(), booked: occupied.has(key) })),
   };
 }
 

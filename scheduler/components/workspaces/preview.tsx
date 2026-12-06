@@ -4,13 +4,17 @@ import type { MediaFile, ThreadSegment } from "@/types";
 
 import { variantKey, type FileInfo, type Workspace } from "./types";
 
+export function workspaceFileUrl(workspaceId: string, file: Pick<FileInfo, "id" | "url">) {
+  return file.url ?? `/api/v1/workspaces/${workspaceId}/files/${file.id}`;
+}
+
 export function workspaceMedia(workspaceId: string, file: FileInfo, size = file.size ?? 0): MediaFile {
   return {
     id: file.id,
     filename: file.filename,
     contentType: file.mime,
     type: file.mime.startsWith("video/") ? "video" : "image",
-    url: `/api/v1/workspaces/${workspaceId}/files/${file.id}`,
+    url: workspaceFileUrl(workspaceId, file),
     size,
   };
 }
@@ -62,12 +66,13 @@ export function WorkspacePreview({
       media={[]}
       selectedAccounts={accounts}
       accountOptions={Object.fromEntries(
-        variants.map((v) => [
-          variantKey(v),
-          v.thumbnailFileId
-            ? { ...v.options, thumbnailUrl: `/api/v1/workspaces/${workspace.id}/files/${v.thumbnailFileId}` }
-            : v.options,
-        ]),
+        variants.map((v) => {
+          const thumbnail = files.find((file) => file.id === v.thumbnailFileId);
+          return [
+            variantKey(v),
+            thumbnail ? { ...v.options, thumbnailUrl: workspaceFileUrl(workspace.id, thumbnail) } : v.options,
+          ];
+        }),
       )}
       accountOverrides={Object.fromEntries(
         variants.map((v) => [

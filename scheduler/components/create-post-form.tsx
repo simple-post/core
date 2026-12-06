@@ -8,8 +8,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { AlertTriangle, Info, Repeat2 } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -18,12 +19,8 @@ import {
   useTrialPostAllowance,
 } from "@/components/billing/trial-post-allowance";
 import { HelpLink } from "@/components/help-link";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { NumberInput } from "@/components/ui/number-input";
-import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { UiCopy } from "@/components/ui-copy";
+import { ComposerRepost } from "@/components/visual/composer-repost";
+import { ComposerValidation } from "@/components/visual/composer-validation";
 import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
@@ -60,14 +57,13 @@ import {
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 import { AccountSelector } from "./account-selector";
-import { ImageFitReview } from "./image-fit-review";
+import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
 import { TikTokSettings } from "./tiktok-settings";
-import { ValidationIssueList } from "./validation-issue-list";
 
 type ValidationResponse = ValidationResultByPlatform;
 
@@ -84,6 +80,36 @@ export function CreatePostForm() {
   const searchParams = useSearchParams();
   const { data: session } = useSession();
   const userId = session?.user.id;
+  const queryClient = useQueryClient();
+  const preferenceKey = ["composer-destinations", userId];
+  const destinationPreferences = useQuery({
+    queryKey: preferenceKey,
+    enabled: !!userId,
+    retry: false,
+    queryFn: async (): Promise<{ defaultAccountIds: string[]; hasSavedDestinations: boolean }> => {
+      const response = await fetch("/api/v1/publishing-preferences");
+      if (!response.ok) throw new Error("Publishing preferences unavailable");
+      return response.json();
+    },
+  });
+  const preferenceWrites = useRef(Promise.resolve());
+  function saveDestinationSelection(ids: string[]) {
+    if (!userId) return;
+    rememberPostAccountIds(ids, userId);
+    preferenceWrites.current = preferenceWrites.current
+      .catch(() => undefined)
+      .then(async () => {
+        const response = await fetch("/api/v1/publishing-preferences", {
+          method: "PATCH",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ defaultAccountIds: ids }),
+        });
+        if (response.ok) queryClient.setQueryData(preferenceKey, await response.json());
+      })
+      .catch(() => undefined);
+  }
+
   const submitPostMutation = useSubmitPost();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
@@ -210,12 +236,19 @@ export function CreatePostForm() {
 
   useEffect(() => {
     if (!userId || !isHydrated || accountsLoading || isImportOrRecovery || quotePostParam || quotePostId) return;
-    const defaults = preferredPostAccountIds(accounts, userId);
+    if (destinationPreferences.isPending && accounts.length !== 1) return;
+    const available = new Set(accounts.map((account) => account.id));
+    const defaults =
+      accounts.length === 1 || !destinationPreferences.data?.hasSavedDestinations
+        ? preferredPostAccountIds(accounts, userId)
+        : destinationPreferences.data.defaultAccountIds.filter((id) => available.has(id));
     if (defaults?.length) applyDefaultAccountIds(defaults);
   }, [
     accounts,
     accountsLoading,
     applyDefaultAccountIds,
+    destinationPreferences.data,
+    destinationPreferences.isPending,
     isHydrated,
     isImportOrRecovery,
     quotePostId,
@@ -620,7 +653,7 @@ export function CreatePostForm() {
             : undefined,
       });
 
-      if (userId) rememberPostAccountIds(selectedAccountIds, userId);
+      saveDestinationSelection(selectedAccountIds);
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) clearRecoveryDraft();
 
@@ -723,7 +756,7 @@ export function CreatePostForm() {
           selectedAccountIds={selectedAccountIds}
           onSelectionChange={(ids) => {
             setSelectedAccountIds(ids);
-            if (userId) rememberPostAccountIds(ids, userId);
+            saveDestinationSelection(ids);
           }}
           title={copy("Post to")}
           showAdvancedButton
@@ -782,55 +815,7 @@ export function CreatePostForm() {
       platformOptions={
         <>
           {hasSelectedRepostCapableAccount ? (
-            <div className="grid grid-cols-3 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
-              <div className="flex items-center gap-2">
-                <Repeat2 className="h-4 w-4 shrink-0 text-primary" />
-                <Label htmlFor="auto-repost-create" className="text-sm font-medium">
-                  {copy("Auto-repost")}{" "}
-                </Label>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={copy("About auto-repost")}
-                      className="text-muted-foreground transition-colors hover:text-foreground">
-                      <Info className="h-3.5 w-3.5" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>{copy("Default from settings")}</TooltipContent>
-                </Tooltip>
-              </div>
-
-              <div className="flex items-center justify-center gap-1.5">
-                {repostSettings.enabled ? (
-                  <>
-                    <UiCopy
-                      source="Delay in hours: <part1></part1>"
-                      components={{
-                        part1: (
-                          <NumberInput
-                            id="auto-repost-delay-hours"
-                            min={1}
-                            max={720}
-                            value={repostSettings.delayHours}
-                            onChange={(value) => setRepostSettings({ ...repostSettings, delayHours: value })}
-                            className="h-7 w-14 px-2"
-                          />
-                        ),
-                      }}
-                    />
-                  </>
-                ) : null}
-              </div>
-
-              <div className="flex justify-end">
-                <Switch
-                  id="auto-repost-create"
-                  checked={repostSettings.enabled}
-                  onCheckedChange={(checked) => setRepostSettings({ ...repostSettings, enabled: checked })}
-                />
-              </div>
-            </div>
+            <ComposerRepost settings={repostSettings} onChange={setRepostSettings} />
           ) : null}
 
           {hasSelectedTikTok ? (
@@ -873,18 +858,8 @@ export function CreatePostForm() {
             </div>
           ) : null}
 
-          {shouldShowValidationFeedback && validationError && (
-            <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm">
-              <div className="flex items-center gap-1.5 text-destructive">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <p className="font-medium">{copy("Something went wrong")}</p>
-              </div>
-              <p className="mt-1 text-muted-foreground">{validationError}</p>
-            </div>
-          )}
-
           {imageFittingEnabled && showImageFit && (
-            <ImageFitReview
+            <WebImageFitReview
               content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
               accountIds={selectedAccountIds}
               message={message}
@@ -905,39 +880,13 @@ export function CreatePostForm() {
             />
           )}
 
-          {visibleValidationErrors.length > 0 ? (
-            <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm space-y-1">
-              <div className="flex items-center gap-1.5 text-destructive">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <p className="font-medium">{copy("Before you can post")}</p>
-              </div>
-              {canOfferImageFitting && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
-                  {copy("Fit images…")}{" "}
-                </Button>
-              )}
-              <ValidationIssueList issues={visibleValidationErrors} accounts={validation?.accounts} className="pt-1" />
-            </div>
-          ) : null}
-
-          {visibleValidationWarnings.length > 0 ? (
-            <div className="p-3 rounded-lg border border-border bg-card text-sm space-y-1">
-              <div className="flex items-center gap-1.5 text-foreground">
-                <Info className="h-3.5 w-3.5" />
-                <p className="font-medium">{copy("Tips")}</p>
-              </div>
-              {canOfferImageFitting && visibleValidationErrors.length === 0 && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
-                  {copy("Fit images…")}{" "}
-                </Button>
-              )}
-              <ValidationIssueList
-                issues={visibleValidationWarnings}
-                accounts={validation?.accounts}
-                className="pt-1"
-              />
-            </div>
-          ) : null}
+          <ComposerValidation
+            errors={visibleValidationErrors}
+            warnings={visibleValidationWarnings}
+            accounts={validation?.accounts}
+            failure={shouldShowValidationFeedback ? validationError : undefined}
+            onFitImages={canOfferImageFitting ? () => setShowImageFit(true) : undefined}
+          />
         </div>
       }
       preview={

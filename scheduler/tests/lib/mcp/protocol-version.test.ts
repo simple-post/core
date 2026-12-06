@@ -11,7 +11,8 @@ import { getAccountsAnalytics } from "@/lib/post-analytics/query";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { prisma } from "@/lib/prisma";
 import { getSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/activity";
-import { PaymentRequiredError } from "@/lib/utils/errors";
+import { NotFoundError, PaymentRequiredError } from "@/lib/utils/errors";
+import { readWorkspace } from "@/lib/workspaces/access";
 import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 
 const TOOL_NAMES = [
@@ -66,6 +67,10 @@ jest.mock("@/lib/social/activity", () => ({
   getSocialInbox: jest.fn(),
   sendSocialLike: jest.fn(),
   sendSocialReply: jest.fn(),
+}));
+jest.mock("@/lib/workspaces/access", () => ({
+  ...jest.requireActual("@/lib/workspaces/access"),
+  readWorkspace: jest.fn(),
 }));
 jest.mock("@/lib/workspaces/commands", () => ({ applyWorkspaceCommand: jest.fn() }));
 jest.mock("@/lib/billing/subscriptions", () => ({ assertActiveSubscription: jest.fn() }));
@@ -225,7 +230,7 @@ it.each([modernRequest, legacyRequest])(
     const toolBody = await toolResponse.json();
     const tools = toolBody.result.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining(TOOL_NAMES));
-    expect(tools).toHaveLength(TOOL_NAMES.length + 14);
+    expect(tools).toHaveLength(TOOL_NAMES.length + 15);
     expect(tools).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -234,7 +239,7 @@ it.each([modernRequest, legacyRequest])(
             ui: expect.objectContaining({ resourceUri: "ui://simplepost/post-editor-v1.html" }),
           }),
         }),
-        ...["prepare_post_video_depth", "prepare_post_video_upload"].map((name) =>
+        ...["prepare_post_video_depth", "prepare_post_video_upload", "read_post_editor_options"].map((name) =>
           expect.objectContaining({
             name,
             _meta: expect.objectContaining({
@@ -334,6 +339,39 @@ it.each([
     expect(tool.annotations.readOnlyHint).toBe(readOnly);
     expect(tool._meta.securitySchemes).toEqual([{ type: "oauth2", scopes: [readOnly ? "posts:read" : "posts:write"] }]);
   }
+});
+
+it("returns the shared team screen only to the app and respects missing membership", async () => {
+  enableWorkspaceTools("accounts:read posts:read");
+  jest
+    .mocked(hasFeature)
+    .mockImplementation(
+      async (_id, feature) => feature === Feature.TEAM_WORKSPACES || feature === Feature.PLUGIN_EXTENSIONS,
+    );
+  jest
+    .mocked(readWorkspace)
+    .mockResolvedValueOnce({ name: "Team fixture" } as never)
+    .mockRejectedValueOnce(new NotFoundError());
+
+  const response = await POST(modernRequest("tools/list"));
+  const payload = await response.json();
+  expect(payload.result.tools).toContainEqual(
+    expect.objectContaining({
+      name: "get_simplepost_team_workspace",
+      annotations: expect.objectContaining({ readOnlyHint: true }),
+      _meta: expect.objectContaining({
+        ui: { visibility: ["app"] },
+        securitySchemes: [{ type: "oauth2", scopes: ["posts:read"] }],
+      }),
+    }),
+  );
+
+  const result = await callTool("get_simplepost_team_workspace", { workspaceId: "team-a" });
+  expect(result.structuredContent).toEqual({ ready: true });
+  expect(JSON.stringify(result.content)).not.toContain("Team fixture");
+  expect(result._meta).toMatchObject({ name: "Team fixture" });
+  expect(readWorkspace).toHaveBeenCalledWith(actor, "team-a");
+  expect(await callTool("get_simplepost_team_workspace", { workspaceId: "team-b" })).toMatchObject({ isError: true });
 });
 
 it("keeps personal analytics available and rejects a team ID for users outside the pilot", async () => {

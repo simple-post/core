@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 
 import { X } from "lucide-react";
 
+import { MediaUpload, type MediaUploadHandle } from "@/components/media-upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,12 +14,18 @@ import type { MediaFile } from "@/types";
 
 export function EditorMedia({
   media,
+  uploadRef,
   onChange,
   onImport,
+  upload,
+  onUploadingChange,
 }: {
   media: MediaFile[];
+  uploadRef?: Ref<MediaUploadHandle>;
   onChange: (media: MediaFile[]) => void;
   onImport: (url: string) => Promise<void>;
+  upload?: (file: File) => Promise<MediaFile>;
+  onUploadingChange?: (busy: boolean) => void;
 }) {
   const id = useId();
   const { t } = useUiTranslation();
@@ -44,29 +51,40 @@ export function EditorMedia({
 
   return (
     <div className="space-y-2">
-      {media.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {media.map((file) => (
-            <div key={file.id} className="group relative overflow-hidden rounded-lg border border-border">
-              <div className="aspect-square bg-muted">
-                {file.type === "video" && !file.thumbnailUrl ? (
-                  <video src={file.url} muted playsInline preload="metadata" className="size-full object-cover" />
-                ) : (
-                  <img src={file.thumbnailUrl || file.url} alt={file.filename} className="size-full object-cover" />
-                )}
+      {upload ? (
+        <MediaUpload
+          ref={uploadRef}
+          media={media}
+          onMediaChange={onChange}
+          storeFile={upload}
+          onUploadingChange={onUploadingChange}
+          compact
+        />
+      ) : (
+        media.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            {media.map((file) => (
+              <div key={file.id} className="group relative overflow-hidden rounded-lg border border-border">
+                <div className="aspect-square bg-muted">
+                  {file.type === "video" && !file.thumbnailUrl ? (
+                    <video src={file.url} muted playsInline preload="metadata" className="size-full object-cover" />
+                  ) : (
+                    <img src={file.thumbnailUrl || file.url} alt={file.filename} className="size-full object-cover" />
+                  )}
+                </div>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="absolute top-2 end-2 h-6 w-6 p-0 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                  aria-label={copy("Remove {{filename}}", { filename: file.filename })}
+                  disabled={uploading}
+                  onClick={() => onChange(media.filter((item) => item.id !== file.id))}>
+                  <X className="h-3 w-3" />
+                </Button>
               </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                className="absolute top-2 end-2 h-6 w-6 p-0 sm:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
-                aria-label={copy("Remove {{filename}}", { filename: file.filename })}
-                disabled={uploading}
-                onClick={() => onChange(media.filter((item) => item.id !== file.id))}>
-                <X className="h-3 w-3" />
-              </Button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )
       )}
       <button
         type="button"
@@ -75,7 +93,7 @@ export function EditorMedia({
         aria-controls={expanded ? id : undefined}
         disabled={uploading}
         onClick={() => setExpanded(!expanded)}>
-        <MediaAddStripLabel uploading={uploading} />
+        {upload ? t("mediaUrl") : <MediaAddStripLabel uploading={uploading} />}
       </button>
       {expanded && (
         <div id={id} className="space-y-2">

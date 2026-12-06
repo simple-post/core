@@ -3,7 +3,7 @@
 import { use, useState } from "react";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Trash2, Calendar, CalendarClock, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +67,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const deletePostMutation = useDeletePost();
   const submitPostMutation = useSubmitPost();
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const requestedAction = useSearchParams().get("action");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(requestedAction === "delete");
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
 
   const loading = postLoading || accountsLoading;
@@ -421,7 +422,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
       </div>
 
       {/* Delete Confirmation */}
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <AlertDialog open={showDeleteDialog && !readOnly} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>

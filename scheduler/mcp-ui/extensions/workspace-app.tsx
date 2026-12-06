@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { Plus, RefreshCw, Settings2, ExternalLink, ArrowLeft } from "lucide-react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Plus, RefreshCw, Settings2, ArrowLeft } from "lucide-react";
+import { Toaster } from "sonner";
+
+import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 
 import { DashboardStatusTabs } from "../../components/dashboard-status-tabs";
-import { HelpLink } from "../../components/help-link";
 import { OnboardingDialog, OnboardingGuide } from "../../components/onboarding/onboarding-guide";
 import { useStoredOnboardingDismissal } from "../../components/onboarding/use-stored-onboarding-dismissal";
+import { ScheduleCalendarProvider } from "../../components/schedule-calendar-context";
 import { Button } from "../../components/ui/button";
 import {
   DropdownMenu,
@@ -16,28 +20,43 @@ import {
 import { Input } from "../../components/ui/input";
 import { Tabs, TabsContent } from "../../components/ui/tabs";
 import { AccountAvatarView } from "../../components/visual/account-avatar";
-import { AccountCardView, AccountsHeading, ConnectAccountsEmpty } from "../../components/visual/account-card";
-import { AccountPlatformPicker } from "../../components/visual/account-platform-picker";
-import { SimplePostBrand, WorkspaceHeader, WorkspaceNavigation } from "../../components/visual/navigation";
+import { AccountCardActions, AccountCardView } from "../../components/visual/account-card";
+import { AccountsSection, ConnectingAccountDialog } from "../../components/visual/accounts-section";
+import {
+  SimplePostBrand,
+  WorkspaceHeader,
+  WorkspaceNavigation,
+  type WorkspaceSection,
+} from "../../components/visual/navigation";
 import { ALL_SOCIAL_PLATFORMS, getAccountDisplayName, getPlatformName } from "../../components/visual/platforms";
 import { PostCardView } from "../../components/visual/post-card";
+import { PostCardActions } from "../../components/visual/post-card-actions";
 import { postCardAccounts, postCardDateLabel } from "../../components/visual/post-card-summary";
 import { EmptyPosts, PostsDashboardBody } from "../../components/visual/posts-dashboard";
 import { PostListFooter } from "../../components/visual/posts-pagination";
+import { SectionNavigation } from "../../components/visual/section-link";
 import { TrialBannerView } from "../../components/visual/trial-banner";
+import { UserMenuLinks } from "../../components/visual/user-menu-links";
 import { UiLocaleProvider } from "../../lib/i18n/client";
 
 import { Calendar } from "./calendar";
 import { Editor } from "./editor";
 import { askChat, attachSelection, callTool, isWorkspaceLaunch, restoreEditorHint, useExtensionHost } from "./host";
+import { ScopedWorkspaceSettings, WorkspaceInbox, WorkspaceTeamAccounts, WidgetWorkspaceSwitcher } from "./sections";
 import { ScheduleWorkspacePicker, TeamCalendar } from "./team-calendar";
+import { WidgetTeamWorkspace, type TeamView } from "./team-workspace";
 import { useWorkspaceAccounts } from "./use-workspace-accounts";
 
-import type { ScheduleData, ScheduleEntry } from "../schedule";
 import type { EditorData, WorkspaceData } from "./types";
 import type { SourceCopy } from "../../lib/i18n/source-copy";
+import type { PostingMode } from "../../types";
+import type { ScheduleData, ScheduleEntry } from "../schedule";
 import "./design-system.css";
 import "./workspace.css";
+
+const WorkspaceAnalytics = lazy(() =>
+  import("./analytics-section").then((module) => ({ default: module.WorkspaceAnalytics })),
+);
 
 export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [workspaceOpened, setWorkspaceOpened] = useState(false);
@@ -51,11 +70,13 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [showConnectOptions, setShowConnectOptions] = useState(false);
   const [resumeWelcome, setResumeWelcome] = useState(false);
   const [teamSchedule, setTeamSchedule] = useState<ScheduleData | null>(null);
+  const [teamView, setTeamView] = useState<TeamView | null>(null);
   const [selected, setSelected] = useState<ScheduleEntry | null>(null);
   const [chosenPosts, setChosenPosts] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [showAccounts, setShowAccounts] = useState(false);
+  const [section, setSection] = useState<WorkspaceSection | "workspace-settings">("posts");
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const accountSync = useWorkspaceAccounts(app, Boolean(launch), connectingAccount);
   const accounts = accountSync.data?.accounts ?? launch?.accounts ?? [];
   const connectionLinks = accountSync.data?.connectionLinks ?? [];
@@ -66,6 +87,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const guessedZone = useRef(false);
   const requested = useRef<string | null>(null);
   const [slotTime, setSlotTime] = useState<string | null>(null);
+  const [editorMode, setEditorMode] = useState<PostingMode>();
   const launchError = error?.message ?? toolError;
   const onboarding = launch?.onboarding;
   const { dismissed, dismiss, ready } = useStoredOnboardingDismissal(
@@ -76,7 +98,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     !chooserOnly &&
     !editor &&
     !teamSchedule &&
-    !showAccounts &&
+    section === "posts" &&
     !!launch?.canWrite &&
     !!accountSync.data &&
     (!accountSync.failed || accounts.length > 0) &&
@@ -94,7 +116,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     setResumeWelcome(false);
     setConnectingAccount(false);
     setShowConnectOptions(false);
-    setShowAccounts(false);
+    setSection("posts");
   }, [accountSync.data, resumeWelcome]);
 
   useEffect(() => {
@@ -185,10 +207,11 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app, hasLaunch, needsDashboardRefresh, showOnboarding]);
   const openEditor = useCallback(
-    async (postId?: string, proposedTime: string | null = null) => {
+    async (postId?: string, proposedTime: string | null = null, mode?: PostingMode) => {
       if (!app || !launch?.canWrite) return;
       const data = await callTool<EditorData>(app, "start_post_editor_session", postId ? { postId } : {});
       setSlotTime(proposedTime);
+      setEditorMode(mode);
       setEditor(data);
     },
     [app, launch?.canWrite],
@@ -261,7 +284,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
 
   const activeSchedule = teamSchedule ?? launch.schedule;
   async function switchWorkspace(workspaceId?: string) {
-    if (!app || !launch) return;
+    if (!app || !launch || busy) return false;
+    let changed = false;
     await act(async () => {
       if (workspaceId) {
         const next = await callTool<ScheduleData>(app, "get_schedule", {
@@ -281,9 +305,12 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
       }
       setSelected(null);
       setChosenPosts([]);
-      setShowAccounts(false);
+      setSettings(false);
+      setTeamView(null);
+      changed = true;
       void attachSelection(app, workspaceId ? { workspaceId } : null).catch(() => {});
     });
+    return changed;
   }
 
   async function navigateTeam(input: Record<string, unknown> = {}) {
@@ -298,34 +325,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     setTeamSchedule((current) => (current?.workspace?.id === teamSchedule.workspace?.id ? next : current));
   }
 
-  if (teamSchedule?.workspace?.id && app)
-    return (
-      <UiLocaleProvider locale={locale} messages={messages}>
-        <main className="sp-workspace">
-          <header className="sp-header">
-            <div>
-              <SimplePostBrand logoSrc={`${launch.accountsUrl.split("/accounts")[0]}/simplepost-logo.png`} />
-              <ScheduleWorkspacePicker data={teamSchedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
-            </div>
-          </header>
-          {notice ? (
-            <p role="alert" className="sp-notice">
-              {notice}
-            </p>
-          ) : null}
-          <TeamCalendar
-            key={teamSchedule.workspace.id}
-            workspaceId={teamSchedule.workspace.id}
-            app={app}
-            data={teamSchedule}
-            busy={busy}
-            onNavigate={(input) => void act(() => navigateTeam(input))}
-            onRefresh={() => navigateTeam()}
-          />
-        </main>
-      </UiLocaleProvider>
-    );
-
+  const workspaceId = teamSchedule?.workspace?.id ?? undefined;
+  const canManageTeam = teamSchedule?.workspacePermissions?.canSchedule === true;
   const selection = {
     selectedSlot:
       selected?.kind === "slot"
@@ -343,8 +344,48 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         selectedSlot: entry.kind === "slot" ? { at: entry.at, timeZone: launch!.schedule.timeZone } : null,
       }).catch(() => {});
   }
-  const canCompose = launch.canWrite;
+  const canCompose = launch.canWrite && !workspaceId;
   const openLink = app ? (url: string) => void app.openLink({ url }) : undefined;
+  function navigateSection(id: WorkspaceSection | "workspace-settings") {
+    setSection(id);
+    setTeamView(null);
+    setSettings(false);
+    setSelected(null);
+    setChosenPosts([]);
+    if (app) void attachSelection(app, workspaceId ? { workspaceId } : null).catch(() => {});
+    if (id === "accounts" && !workspaceId) void accountSync.refresh();
+  }
+  function followLink(href: string) {
+    const url = new URL(href, appOrigin);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return;
+    const scope = url.searchParams.get("workspace") ?? undefined;
+    const isSectionLink = url.origin === appOrigin && [...url.searchParams.keys()].every((key) => key === "workspace");
+    if (isSectionLink && url.pathname === "/accounts" && scope === workspaceId) navigateSection("accounts");
+    else if (isSectionLink && url.pathname === "/workspaces/settings" && launch?.teamWorkspacesEnabled) {
+      if (scope === workspaceId) navigateSection("workspace-settings");
+      else
+        void switchWorkspace(scope).then((changed) => {
+          if (changed) setSection("workspace-settings");
+        });
+    } else if (
+      url.origin === appOrigin &&
+      launch?.teamWorkspacesEnabled &&
+      workspaceId &&
+      scope === workspaceId &&
+      url.pathname.startsWith("/posts/")
+    ) {
+      const [id, mode] = url.pathname.slice("/posts/".length).split("/");
+      if (id) {
+        setSection("posts");
+        setTeamView({
+          kind: "post",
+          id: decodeURIComponent(id),
+          review: url.searchParams.get("review") === "1",
+          editing: mode === "edit",
+        });
+      }
+    } else openLink?.(url.href);
+  }
   const connectionPlatforms = ALL_SOCIAL_PLATFORMS.filter((platform) =>
     connectionLinks.some((link) => link.platform === platform.id),
   );
@@ -416,19 +457,42 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               />
             }
             actions={
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
-                onClick={() =>
-                  void act(async () => {
-                    await (post.status === "draft" || post.status === "scheduled"
-                      ? openEditor(post.id)
-                      : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
-                  })
-                }>
-                {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
+                  onClick={() =>
+                    void act(async () => {
+                      await (post.status === "draft" || post.status === "scheduled"
+                        ? openEditor(post.id)
+                        : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
+                    })
+                  }>
+                  {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
+                </Button>
+
+                {app && canCompose && (
+                  <PostCardActions
+                    status={post.status}
+                    onPublish={() => void act(() => openEditor(post.id, null, "now"))}
+                    onSchedule={() => void act(() => openEditor(post.id, null, "schedule"))}
+                    onEdit={() =>
+                      void act(async () => {
+                        await (post.status === "failed"
+                          ? app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}/edit` })
+                          : openEditor(post.id));
+                      })
+                    }
+                    onQuote={() =>
+                      void app.openLink({ url: `${appOrigin}/schedule?quotePostId=${encodeURIComponent(post.id)}` })
+                    }
+                    onDelete={() =>
+                      void app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}?action=delete` })
+                    }
+                  />
+                )}
+              </>
             }
           />
         ))
@@ -470,29 +534,35 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         <WorkspaceHeader
           brand={<SimplePostBrand logoSrc={`${appOrigin}/simplepost-logo.png`} showName={false} />}
           switcher={
-            editor || chooserOnly ? undefined : (
-              <ScheduleWorkspacePicker data={launch.schedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
+            editor || chooserOnly ? undefined : launch.teamWorkspacesEnabled && app ? (
+              <WidgetWorkspaceSwitcher
+                app={app}
+                workspaceId={workspaceId}
+                canCollaborate={Boolean(launch.canCollaborate)}
+                onSwitch={switchWorkspace}
+                onCreated={(id) => {
+                  setSection("posts");
+                  return switchWorkspace(id);
+                }}
+              />
+            ) : (
+              <ScheduleWorkspacePicker data={activeSchedule} busy={busy} onChange={(id) => void switchWorkspace(id)} />
             )
           }
           navigation={
             editor || chooserOnly ? undefined : (
               <WorkspaceNavigation
                 mobileBar
-                active={showAccounts ? "accounts" : "posts"}
+                active={section === "workspace-settings" ? null : section}
+                includeInbox={launch.inboxEnabled}
+                showAnalytics={launch.analyticsEnabled}
                 renderItem={({ id, label, className, children }) => (
                   <button
                     type="button"
                     aria-label={label}
-                    aria-pressed={id === "accounts" ? showAccounts : !showAccounts}
+                    aria-pressed={id === section}
                     className={className}
-                    onClick={() => {
-                      if (id === "accounts") {
-                        setShowAccounts(true);
-                        void accountSync.refresh();
-                      } else {
-                        setShowAccounts(false);
-                      }
-                    }}>
+                    onClick={() => navigateSection(id)}>
                     {children}
                   </button>
                 )}
@@ -502,13 +572,18 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
           actions={
             editor ? undefined : (
               <>
-                {canCompose && (
+                {(canCompose || (launch.teamWorkspacesEnabled && teamSchedule?.workspacePermissions?.canEdit)) && (
                   <Button
                     size="sm"
                     className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3"
                     aria-label={t("createPost")}
                     disabled={!app || busy}
-                    onClick={() => void act(() => openEditor())}>
+                    onClick={() => {
+                      if (workspaceId) {
+                        setSection("posts");
+                        setTeamView({ kind: "compose" });
+                      } else void act(() => openEditor());
+                    }}>
                     <Plus className="size-4" />
                     <span className="hidden lg:inline">{t("createPost")}</span>
                   </Button>
@@ -544,6 +619,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                       }}>
                       <Settings2 className="size-4" /> {t("preferences")}
                     </DropdownMenuItem>
+                    <UserMenuLinks billing={Boolean(launch.hostedBilling)} />
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>
@@ -661,10 +737,12 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             accounts={accounts}
             timeZone={launch.schedule.timeZone}
             proposedTime={slotTime}
+            initialMode={editorMode}
             incoming={incoming}
             canValidate={launch.canValidate}
             canWrite={launch.canWrite}
             imageFittingEnabled={launch.imageFittingEnabled}
+            settingsUrl={`${appOrigin}/settings`}
             onConnectAccount={
               canCompose && noAccounts
                 ? () =>
@@ -684,6 +762,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             onClose={() => {
               setEditor(null);
               setSlotTime(null);
+              setEditorMode(undefined);
               setWorkspaceOpened(true);
             }}
             onCommitted={(next) => {
@@ -706,7 +785,68 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               </>
             ) : (
               <>
-                {!showAccounts && (
+                {section === "workspace-settings" && app && launch.teamWorkspacesEnabled && (
+                  <ScopedWorkspaceSettings
+                    key={workspaceId ?? "personal"}
+                    app={app}
+                    workspaceId={workspaceId}
+                    canCollaborate={Boolean(launch.canCollaborate)}
+                    onBack={() => navigateSection("posts")}
+                    onLeave={() => {
+                      setSection("posts");
+                      return switchWorkspace();
+                    }}
+                  />
+                )}
+                {section === "posts" && workspaceId && app && launch.teamWorkspacesEnabled && (
+                  <WidgetTeamWorkspace
+                    key={workspaceId}
+                    app={app}
+                    workspaceId={workspaceId}
+                    appOrigin={appOrigin}
+                    canCollaborate={Boolean(launch.canCollaborate)}
+                    view={teamView}
+                    onChange={setTeamView}
+                  />
+                )}
+                {section === "posts" && workspaceId && app && teamSchedule && !launch.teamWorkspacesEnabled && (
+                  <TeamCalendar
+                    key={workspaceId}
+                    workspaceId={workspaceId}
+                    app={app}
+                    data={teamSchedule}
+                    busy={busy}
+                    onNavigate={(input) => void act(() => navigateTeam(input))}
+                    onRefresh={() => navigateTeam()}
+                  />
+                )}
+                {section === "analytics" && app && launch.analyticsEnabled && (
+                  <Suspense fallback={<p role="status">{t("loading")}</p>}>
+                    <WorkspaceAnalytics
+                      key={workspaceId ?? "personal"}
+                      app={app}
+                      workspaceId={workspaceId}
+                      canManage={workspaceId ? canManageTeam : launch.canWrite}
+                    />
+                  </Suspense>
+                )}
+                {section === "inbox" && app && launch.inboxEnabled && (
+                  <WorkspaceInbox
+                    key={workspaceId ?? "personal"}
+                    app={app}
+                    workspaceId={workspaceId}
+                    canManage={workspaceId ? canManageTeam : launch.canWrite}
+                  />
+                )}
+                {section === "accounts" && workspaceId && app && (
+                  <WorkspaceTeamAccounts
+                    key={workspaceId}
+                    app={app}
+                    workspaceId={workspaceId}
+                    canManage={canManageTeam}
+                  />
+                )}
+                {section === "posts" && !workspaceId && (
                   <PostsDashboardBody
                     notices={
                       <TrialBannerView
@@ -741,73 +881,52 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     </Tabs>
                   </PostsDashboardBody>
                 )}
-                {showAccounts ? (
-                  <section className="sp-accounts">
-                    <AccountsHeading
-                      action={
-                        launch.canWrite && !noAccounts && accountSync.data ? (
-                          <Button
-                            size="sm"
-                            onClick={() => setShowConnectOptions((visible) => !visible)}
-                            aria-expanded={showConnectOptions}>
-                            <Plus size={16} /> {t("connectAccount")}
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                    <HelpLink path="/accounts" onOpen={openLink} className="mb-4">
-                      {t("connectionRequirements")}
-                    </HelpLink>
-                    {launch.canWrite && (noAccounts || showConnectOptions) && connectionPlatforms.length > 0 && (
-                      <AccountPlatformPicker
-                        platforms={connectionPlatforms}
-                        connectingPlatform={startingConnection}
-                        onSelect={connectPlatform}
-                        onOpenLink={openLink}
+                {section === "accounts" && !workspaceId && (
+                  <AccountsSection
+                    platforms={connectionPlatforms}
+                    showPicker={Boolean(
+                      launch.canWrite && (noAccounts || showConnectOptions) && connectionPlatforms.length > 0,
+                    )}
+                    onConnect={connectPlatform}
+                    onTogglePicker={
+                      launch.canWrite && !noAccounts && accountSync.data && connectionPlatforms.length > 0
+                        ? () => setShowConnectOptions((visible) => !visible)
+                        : undefined
+                    }
+                    connectingPlatform={startingConnection}
+                    loading={!accountSync.data && !accountSync.failed}
+                    failed={Boolean(accountSync.failed)}
+                    onRetry={() => void accountSync.refresh()}
+                    empty={accounts.length === 0}
+                    onOpenLink={openLink}>
+                    {accounts.map((account) => (
+                      <AccountCardView
+                        key={account.accountId}
+                        avatar={<AccountAvatarView src={account.profilePicture ?? null} platform={account.platform} />}
+                        name={getAccountDisplayName({
+                          ...account,
+                          email: null,
+                          platformAccountId: getPlatformName(account.platform),
+                        })}
+                        platform={account.platform}
+                        credentialStatus={account.credentialStatus}
+                        onOpenHelp={openLink}
+                        actions={
+                          launch.canWrite && (
+                            <AccountCardActions
+                              reconnect={() =>
+                                openLink?.(`${appOrigin}${reconnectHref(account.accountId, "/accounts")}`)
+                              }
+                              disconnect={() =>
+                                openLink?.(`${appOrigin}/accounts?disconnect=${encodeURIComponent(account.accountId)}`)
+                              }
+                            />
+                          )
+                        }
                       />
-                    )}
-                    {!accountSync.data && !accountSync.failed && <p role="status">{t("loading")}</p>}
-                    {accountSync.failed && (
-                      <div className="mb-4 flex items-center gap-3">
-                        <p role="status">{copy("Failed to fetch accounts")}</p>
-                        <Button size="sm" variant="outline" onClick={() => void accountSync.refresh()}>
-                          {t("retry")}
-                        </Button>
-                      </div>
-                    )}
-                    {noAccounts && !launch.canWrite && <ConnectAccountsEmpty action={undefined} />}
-                    <div className="space-y-3">
-                      {accounts.map((account) => (
-                        <AccountCardView
-                          key={account.accountId}
-                          avatar={
-                            <AccountAvatarView src={account.profilePicture ?? null} platform={account.platform} />
-                          }
-                          name={getAccountDisplayName({
-                            ...account,
-                            email: null,
-                            platformAccountId: getPlatformName(account.platform),
-                          })}
-                          platform={account.platform}
-                          credentialStatus={account.credentialStatus}
-                          onOpenHelp={openLink}
-                          actions={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              aria-label={t("manageNamedAccount", {
-                                name: account.displayName ?? account.username ?? account.platform,
-                              })}
-                              onClick={() => void app?.openLink({ url: launch.accountsUrl.split("?")[0] })}>
-                              <ExternalLink size={14} />
-                              {t("manageAccount")}
-                            </Button>
-                          }
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
+                    ))}
+                  </AccountsSection>
+                )}
               </>
             )}
           </>
@@ -889,7 +1008,13 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   );
   return (
     <UiLocaleProvider locale={locale} messages={messages}>
-      {content}
+      <QueryClientProvider client={client}>
+        <SectionNavigation.Provider value={followLink}>
+          <ScheduleCalendarProvider>{content}</ScheduleCalendarProvider>
+        </SectionNavigation.Provider>
+        <Toaster />
+      </QueryClientProvider>
+      <ConnectingAccountDialog platform={startingConnection} />
       {showOnboarding && onboarding && (
         <OnboardingDialog onClose={dismiss}>
           <OnboardingGuide
@@ -906,7 +1031,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                   onClick={() => {
                     setResumeWelcome(true);
                     setShowConnectOptions(true);
-                    setShowAccounts(true);
+                    setSection("accounts");
                     void accountSync.refresh();
                   }}>
                   {copy("Connect an account")}

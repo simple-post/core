@@ -14,6 +14,7 @@ import { validatePostContent } from "@/lib/validation/post-content-validation";
 import { AccountRowPicker } from "../../components/account-row-picker";
 import { HelpLink } from "../../components/help-link";
 import { ImageFitReview } from "../../components/image-fit-review";
+import { getClipboardImageFiles, type MediaUploadHandle } from "../../components/media-upload";
 import { QuotePostCard } from "../../components/quote-post-card";
 import { SchedulePickerView } from "../../components/schedule-picker-view";
 import { Button } from "../../components/ui/button";
@@ -114,6 +115,7 @@ export function Editor({
   accounts,
   timeZone: preferenceTimeZone,
   proposedTime,
+  initialMode,
   incoming,
   canValidate,
   canWrite,
@@ -131,6 +133,7 @@ export function Editor({
   accounts: WorkspaceData["accounts"];
   timeZone: string;
   proposedTime: string | null;
+  initialMode?: PostingMode;
   incoming: Record<string, unknown> | null;
   canValidate: boolean;
   canWrite: boolean;
@@ -184,12 +187,14 @@ export function Editor({
           ? localDateTime(new Date(initial.scheduledFor), timeZone)
           : ""),
   );
-  const [postingMode, setPostingMode] = useState<PostingMode>(() =>
-    proposedTime || initial.content.plannedSchedule?.localTime || initial.status === "scheduled"
-      ? "schedule"
-      : initial.postId
-        ? "draft"
-        : "now",
+  const [postingMode, setPostingMode] = useState<PostingMode>(
+    () =>
+      initialMode ??
+      (proposedTime || initial.content.plannedSchedule?.localTime || initial.status === "scheduled"
+        ? "schedule"
+        : initial.postId
+          ? "draft"
+          : "now"),
   );
   const [committing, setCommitting] = useState(false);
   const [tiktokConsent, setTikTokConsent] = useState(false);
@@ -197,6 +202,17 @@ export function Editor({
   const [results, setResults] = useState<Record<string, unknown> | null>(null);
   const [contextActive, setContextActive] = useState(true);
   const deselectedOverrides = useRef<EditorContent["accountOverrides"]>({});
+  const mediaUploadRef = useRef<MediaUploadHandle>(null);
+  const threadUploads = useRef<Array<MediaUploadHandle | null>>([]);
+  const preferenceWrites = useRef(Promise.resolve());
+  function pasteImages(event: React.ClipboardEvent<HTMLTextAreaElement>, upload: MediaUploadHandle | null | undefined) {
+    if (!upload) return;
+    const files = getClipboardImageFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void upload.processFiles(files);
+  }
+
   const liveContent = useRef(content);
   const liveSession = useRef(session);
   const stored = useRef(fingerprint(initial.content));
@@ -422,6 +438,7 @@ export function Editor({
   function closeEditor() {
     void act(async () => {
       if (canWrite && !conflicted) await flush();
+      await preferenceWrites.current;
       if (!dirty || (canWrite && !conflicted)) keepEditorHint({});
       void attachSelection(app, null).catch(() => {});
       onClose();
@@ -827,6 +844,13 @@ export function Editor({
                 if (!selected && deselectedOverrides.current[id])
                   accountOverrides[id] = deselectedOverrides.current[id];
                 change({ ...current, accountIds, accountOverrides });
+                if (!initial.postId) {
+                  preferenceWrites.current = preferenceWrites.current
+                    .then(async () => {
+                      await callTool(app, "update_simplepost_settings", { set: { defaultAccountIds: accountIds } });
+                    })
+                    .catch(() => undefined);
+                }
                 setTikTokConsent(false);
                 if (selected && activeAccount === id) setActiveAccount(null);
                 setContextActive(true);
@@ -907,12 +931,14 @@ export function Editor({
               message={displayedMessage}
               onMessageChange={(message) => changeVariant({ message })}
               onFocus={() => setContextActive(true)}
+              onPaste={(event) => pasteImages(event, mediaUploadRef.current)}
               maxTextLength={maxTextLength ?? 100_000}
               charCounter={maxTextLength ? charCounter : undefined}
               media={
                 <EditorMedia
                   key={activeAccount ?? "shared"}
                   media={displayedMedia}
+                  uploadRef={mediaUploadRef}
                   onImport={(url) => importMedia(url)}
                   upload={uploadFile}
                   onUploadingChange={(busy) => reportUpload("base", busy)}
@@ -925,10 +951,14 @@ export function Editor({
                 onRemove: (index) => changeVariant({ thread: displayedThread.filter((_, i) => i !== index) }),
                 onMessageChange: (index, message) => updateThreadSegment(index, { message }),
                 maxThreadSegments: MAX_THREAD_SEGMENTS + 1,
+                onPaste: (index, event) => pasteImages(event, threadUploads.current[index]),
                 renderMedia: (index) => (
                   <EditorMedia
                     key={activeAccount ?? "shared"}
                     media={displayedThread[index].media ?? []}
+                    uploadRef={(handle) => {
+                      threadUploads.current[index] = handle;
+                    }}
                     onImport={(url) => importMedia(url, index)}
                     upload={uploadFile}
                     onUploadingChange={(busy) => reportUpload(`thread:${index}`, busy)}

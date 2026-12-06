@@ -28,6 +28,7 @@ export async function readPublishingPreferences(userId: string) {
     timeZoneConfirmed: !!saved?.timeZone,
     calendarView: (saved?.calendarView ?? "week") as "day" | "week" | "month",
     defaultAccountIds: saved?.defaultAccountIds ?? [],
+    hasSavedDestinations: Boolean(saved?.destinationDefaultsSavedAt || saved?.defaultAccountIds?.length),
   };
 }
 
@@ -40,6 +41,10 @@ export async function updatePublishingPreferences(userId: string, input: z.infer
     });
     if (count !== set.defaultAccountIds.length) throw new Error("One or more destinations are no longer connected.");
   }
-  await prisma.userPublishingPreferences.upsert({ where: { userId }, create: { userId, ...set }, update: set });
+  const values = {
+    ...set,
+    ...(set.defaultAccountIds && { destinationDefaultsSavedAt: new Date() }),
+  };
+  await prisma.userPublishingPreferences.upsert({ where: { userId }, create: { userId, ...values }, update: values });
   return readPublishingPreferences(userId);
 }

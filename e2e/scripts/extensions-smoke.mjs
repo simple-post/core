@@ -143,6 +143,8 @@ const teamTikTok={accountId:'team-tiktok',platform:'tiktok',username:'launchstud
 const teamLinkedInSecond={accountId:'team-linkedin-second',platform:'linkedin',username:'launchnews',displayName:'Launch News'};
 const teamYouTube={accountId:'team-youtube',platform:'youtube',username:'launchstudio',displayName:'Launch Studio YouTube'};
 const teamAccounts=[teamAccount,teamTikTok,teamLinkedInSecond,teamYouTube];
+const sampleImage='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2QAAAAASUVORK5CYII=';
+
 const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
 if(query.has('section-parity')){
  launch.analyticsEnabled=true;
@@ -152,7 +154,7 @@ if(query.has('section-parity')){
  Object.assign(team,{...teamChoice,icon:'◉',description:'Editorial team',creatorId:'team-admin',
    member:{userId:'team-admin',role:'Admin',approver:true},
    members:[{userId:'team-admin',role:'Admin',approver:true,user:{name:'Editorial admin',email:'editor@example.test'}}],
-   invites:[],states:team.states.map((state,position)=>({...state,position}))});
+   invites:[],files:[{id:"private-image",filename:"private.png",mime:"image/png",size:atob(sampleImage).length}],states:team.states.map((state,position)=>({...state,position}))});
 }
 let inboxReply;
 function inboxFeed(workspaceId) {
@@ -241,6 +243,7 @@ window.addEventListener('message', async event => {
    else if(name==='refresh_analytics') result={posts:{failed:0,refreshed:0,succeeded:0,skipped:0},accounts:0};
    else if(name==='list_inbox_items') result=inboxFeed(args.workspaceId);
    else if(name==='reply_to_inbox_item') { inboxReply=args.body;result={status:'sent'}; }
+   else if(name==='read_workspace_file'&&args.workspaceId===teamChoice.id&&args.fileId==='private-image') result={mime:'image/png',size:atob(sampleImage).length,...(args.offset===0&&{base64:sampleImage})};
    else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
    else if(name==='get_tiktok_creator_info') result={creatorInfo:{creatorUsername:'simplepost',privacyLevelOptions:['PUBLIC_TO_EVERYONE','SELF_ONLY'],commentDisabled:false,duetDisabled:false,stitchDisabled:false,canPost:true}};
@@ -318,7 +321,9 @@ const server = createServer(async (req, res) => {
         ? "window.openai={toolOutput:" + JSON.stringify(workspace) + "};"
         : req.url.includes("invalid-initial")
           ? "window.openai={toolOutput:{}};"
-          : "";
+          : req.url.includes("clipboard")
+            ? "window.openai={uploadFile:async (file)=>({fileId:file.name}),getFileDownloadUrl:async()=>({downloadUrl:location.origin+'/test-image.png'})};"
+            : "";
       const mount =
         name === "schedule"
           ? "mountScheduleWidget"
@@ -403,8 +408,16 @@ try {
   ).toBeVisible();
   await expect(page.frameLocator("iframe").getByText(/Trial posts remaining/)).toHaveCount(0);
   await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/accounts-desktop.png") });
-  await page.frameLocator("iframe").getByRole("button", { name: "Manage Test x", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe("https://app.simplepost.social/accounts");
+  const xAccount = page
+    .frameLocator("iframe")
+    .locator("article")
+    .filter({ hasText: "Reconnect this account before posting." });
+  await xAccount.getByRole("button", { name: "Reconnect", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toContain("/accounts?reconnect=x");
+  await xAccount.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toBe("https://app.simplepost.social/accounts?disconnect=x");
   await page.setViewportSize({ width: 400, height: 900 });
   assert.equal(
     await page
@@ -418,6 +431,11 @@ try {
   await page.frameLocator("iframe").getByRole("button", { name: "Posts", exact: true }).click();
   await page.evaluate(() => (window.failNextScheduledTab = true));
   const workspaceFrame = page.frameLocator("iframe");
+  await workspaceFrame.getByRole("button", { name: "Post actions" }).click();
+  await workspaceFrame.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toBe("https://app.simplepost.social/posts/example?action=delete");
   await workspaceFrame.getByRole("tab", { name: /^Scheduled/ }).click();
   await expect(workspaceFrame.getByRole("alert")).toHaveText("Could not load scheduled posts.");
   await expect(workspaceFrame.getByRole("tab", { name: /^Drafts/ })).toHaveAttribute("aria-selected", "true");
@@ -733,9 +751,10 @@ try {
   await expect(ui.getByRole("heading", { name: "New account", exact: true })).toBeVisible();
   await page.evaluate(() => window.finishConnecting());
   await focusWidget();
-  await expect(ui.getByRole("button", { name: "Manage Test bluesky", exact: true })).toBeVisible();
+  const blueskyAccount = ui.getByRole("article").filter({ has: ui.getByText("Bluesky", { exact: true }) });
+  await expect(blueskyAccount.getByRole("heading", { name: "@simplepost", exact: true })).toBeVisible();
   await page.evaluate(() => window.replayOpening());
-  await expect(ui.getByRole("button", { name: "Manage Test bluesky", exact: true })).toBeVisible();
+  await expect(blueskyAccount.getByRole("heading", { name: "@simplepost", exact: true })).toBeVisible();
   await expect(ui.getByRole("heading", { name: "New account", exact: true })).toHaveCount(0);
   await page.goto(`${base}/?onboarding&skip`);
   await onboarding.getByRole("button", { name: "Skip setup", exact: true }).click();
@@ -904,6 +923,33 @@ try {
   await expect(ui.getByRole("button", { name: "今日", exact: true })).toBeVisible();
   await expect(ui.getByText("Europe/Berlin", { exact: true })).toBeVisible();
   assert.deepEqual([...requestedLocales].sort(), ["ar", "ja"]);
+  await page.goto(`${base}/?clipboard`);
+  await ui.getByRole("button", { name: "Create post" }).click();
+  await ui.getByTestId("account-toggle-linkedin-linkedin").click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.find((call) => call.name === "update_simplepost_settings" && call.args.set.defaultAccountIds)
+            ?.args.set.defaultAccountIds,
+      ),
+    )
+    .toEqual(["x"]);
+  await ui.getByLabel("Message", { exact: true }).evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "clipboard.png", { type: "image/png" }),
+    );
+    element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.calls.find((call) => call.name === "upload_media" && call.args.file)?.args.file.file_id,
+      ),
+    )
+    .toBe("clipboard.png");
+
   await page.goto(`${base}/?image-fitting`);
   await ui.getByRole("button", { name: "Create post" }).click();
   await expect(ui.getByText("An earlier launch post.", { exact: true })).toBeVisible();
@@ -1014,6 +1060,19 @@ try {
   await expect(ui.getByRole("tab", { name: /Approvals/ })).toBeVisible();
   await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await ui.getByLabel("Message", { exact: true }).fill("Parity test draft");
+  await ui.getByLabel("Attach an existing file").selectOption("private-image");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.calls.some(
+          (call) =>
+            call.name === "read_workspace_file" && call.args.workspaceId === "launch-team" && call.args.offset === 0,
+        ),
+      ),
+    )
+    .toBe(true);
+  await expect(ui.locator('img[src^="blob:"]').first()).toBeVisible();
+
   await ui.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect
     .poll(() =>

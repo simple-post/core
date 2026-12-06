@@ -24,7 +24,7 @@ import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import type { Variant } from "@/lib/workspaces/contracts";
 
-import { WorkspacePreview, variantMedia, workspaceMedia, workspaceThread } from "./preview";
+import { WorkspacePreview, variantMedia, workspaceFileUrl, workspaceMedia, workspaceThread } from "./preview";
 import {
   localTime,
   platformName,
@@ -56,6 +56,7 @@ export function PostEditor({
   close,
   plannedDay,
   uploadFile,
+  onPreviewFile,
   renderAccountOptions,
   ContentEditor = PostContentEditorFields,
 }: {
@@ -65,6 +66,7 @@ export function PostEditor({
   close: () => void;
   plannedDay?: Date;
   uploadFile: (file: File) => Promise<FileInfo>;
+  onPreviewFile?: (id: string) => void;
   ContentEditor?: (props: PostContentEditorProps) => ReactNode;
   renderAccountOptions?: (props: ComponentProps<typeof AccountOptionsComponent>) => ReactNode;
 }) {
@@ -102,7 +104,8 @@ export function PostEditor({
     });
   });
   const deselectedVariants = useRef<Record<string, Variant>>({});
-  const [files, setFiles] = useState(w.files);
+  const [newFiles, setNewFiles] = useState<FileInfo[]>([]);
+  const files = [...w.files, ...newFiles.filter((file) => !w.files.some((saved) => saved.id === file.id))];
   const [uploads, setUploads] = useState<Record<string, boolean>>({});
   const uploading = Object.values(uploads).some(Boolean);
   const [activeId, setActiveId] = useState(variants[0] && variantKey(variants[0]));
@@ -111,8 +114,9 @@ export function PostEditor({
   const media = variantMedia(w.id, files, active);
   const thread = active?.thread ?? [];
   const filesPath = `/api/v1/workspaces/${w.id}/files`;
-  const optionValues = active?.thumbnailFileId
-    ? { ...active.options, thumbnailUrl: `${filesPath}/${active.thumbnailFileId}` }
+  const thumbnail = files.find((file) => file.id === active?.thumbnailFileId);
+  const optionValues = thumbnail
+    ? { ...active?.options, thumbnailUrl: workspaceFileUrl(w.id, thumbnail) }
     : active?.options;
   const ownsConnections = w.member.userId === w.creatorId;
   const accounts = w.accounts.filter((account) => normalizePlatformId(account.platform) === active?.platform);
@@ -242,7 +246,7 @@ export function PostEditor({
   }
   async function storeFile(file: File) {
     const info = await uploadFile(file);
-    setFiles((list) => [...list, info]);
+    setNewFiles((list) => [...list, info]);
     return workspaceMedia(w.id, info, file.size);
   }
   return (
@@ -431,7 +435,12 @@ export function PostEditor({
               {active.fileIds.length < WEB_UPLOAD_MAX_FILES && availableFiles.length > 0 && (
                 <Label className="min-w-0 flex-col items-stretch">
                   {copy("Attach an existing file")}
-                  <NativeSelect value="" onChange={(e) => patch(key, { fileIds: [...active.fileIds, e.target.value] })}>
+                  <NativeSelect
+                    value=""
+                    onChange={(e) => {
+                      onPreviewFile?.(e.target.value);
+                      patch(key, { fileIds: [...active.fileIds, e.target.value] });
+                    }}>
                     <option value="" disabled>
                       {copy("Select file")}
                     </option>

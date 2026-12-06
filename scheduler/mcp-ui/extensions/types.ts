@@ -7,6 +7,7 @@ import type { z } from "zod";
 export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   accountsUrl: string;
   canWrite: boolean;
+  hostedBilling?: boolean;
   trial?: BillingTrialStatus | null;
   profileInitial?: string | null;
   canValidate: boolean;

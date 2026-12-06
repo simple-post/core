@@ -5,6 +5,7 @@ import { Feature } from "@prisma/client";
 import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { env } from "@/lib/env";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { getAppBaseUrl, hasMcpScope, type McpScope } from "@/lib/mcp/config";
@@ -13,6 +14,7 @@ import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { getEditorScheduleSlots } from "@/lib/mcp/tools/schedule";
 import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources";
+import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { listPinterestBoards } from "@/lib/pinterest/boards";
 import {
@@ -21,6 +23,7 @@ import {
   readPublishingPreferences,
   updatePublishingPreferences,
 } from "@/lib/preferences/publishing";
+import { getAccountTikTokCreatorInfo } from "@/lib/tiktok/account-creator-info";
 import { ForbiddenError } from "@/lib/utils/errors";
 
 import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionValidationSchema } from "./contracts";
@@ -120,6 +123,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     trial: context.dashboardTrial ?? null,
     profileInitial: context.workspaceActor?.name.trim().charAt(0) || null,
     canWrite: !context.readOnly && hasMcpScope(context.scope, "posts:write"),
+    hostedBilling: !env.SELF_HOSTED,
     canValidate: hasMcpScope(context.scope, "posts:validate"),
     analyticsEnabled: Boolean(context.postAnalyticsEnabled),
     inboxEnabled: Boolean(context.socialInboxEnabled),
@@ -276,10 +280,11 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     "read_post_editor_options",
     {
       title: "Post editor options",
-      description: "Read scheduling slots or Pinterest boards for the post editor.",
+      description: "Read scheduling slots or platform settings for the post editor.",
       inputSchema: z.object({
         operation: z.discriminatedUnion("kind", [
-          z.object({ kind: z.literal("boards"), accountId: z.string().min(1) }),
+          z.object({ kind: z.literal("boards"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
+          z.object({ kind: z.literal("tiktok"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
           z.object({
             kind: z.literal("schedule"),
             timeZone: timeZoneSchema,
@@ -292,11 +297,17 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     },
     async ({ operation: input }) => {
       try {
-        await guard(input.kind === "boards" ? ["posts:read", "accounts:read"] : ["posts:read"]);
-        const options =
-          input.kind === "boards"
-            ? { boards: await listPinterestBoards(context.userId, input.accountId, null) }
-            : await getEditorScheduleSlots(context.userId, input.timeZone, input.excludePostId);
+        await guard(input.kind === "schedule" ? ["posts:read"] : ["posts:read", "accounts:read"]);
+        let options: Record<string, unknown>;
+        if (input.kind === "schedule")
+          options = await getEditorScheduleSlots(context.userId, input.timeZone, input.excludePostId);
+        else {
+          const scope = await resolveMcpWorkspace(context, input.workspaceId);
+          options =
+            input.kind === "boards"
+              ? { boards: await listPinterestBoards(scope.userId, input.accountId, scope.workspaceId) }
+              : { creatorInfo: await getAccountTikTokCreatorInfo(scope.userId, input.accountId, scope.workspaceId) };
+        }
         return { content: [{ type: "text", text: "Post editor options" }], structuredContent: options };
       } catch (error) {
         return errorResult(error, context);

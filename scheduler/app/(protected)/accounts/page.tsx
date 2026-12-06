@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
@@ -19,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AccountCardView } from "@/components/visual/account-card";
+import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
 import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -359,6 +358,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     }
   };
 
+  useEffect(() => {
+    const requestedAccount = searchParams.get("disconnect");
+    if (!requestedAccount || readOnly || loading) return;
+    const account = accounts.find((item) => item.id === requestedAccount);
+    if (account) {
+      setAccountToDisconnect(account);
+      setShowDisconnectDialog(true);
+    }
+    router.replace(accountsHref, { scroll: false });
+  }, [accounts, accountsHref, loading, readOnly, router, searchParams]);
+
   const hasNoAccounts = !loading && !isError && accounts.length === 0;
   const showPlatformChoices = !readOnly && (showConnectOptions || hasNoAccounts);
 
@@ -447,31 +457,14 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                 credentialStatus={account.credentialStatus}
                 actions={
                   readOnly ? undefined : (
-                    <>
-                      {" "}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          pilotConnection
-                            ? handleConnect(account.platform, accountsHref, account.id)
-                            : handleConnect(account.platform)
-                        }
-                        aria-label={t("reconnect")}
-                        className="gap-1.5">
-                        <RefreshCw className="h-3 w-3" />
-                        <span className="hidden sm:inline">{t("reconnect")}</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDisconnectClick(account)}
-                        aria-label={t("disconnect")}
-                        className="gap-1.5 text-destructive hover:text-destructive hover:border-destructive/40">
-                        <X className="h-3 w-3" />
-                        <span className="hidden sm:inline">{t("disconnect")}</span>
-                      </Button>
-                    </>
+                    <AccountCardActions
+                      reconnect={() =>
+                        pilotConnection
+                          ? handleConnect(account.platform, accountsHref, account.id)
+                          : handleConnect(account.platform)
+                      }
+                      disconnect={() => handleDisconnectClick(account)}
+                    />
                   )
                 }
               />

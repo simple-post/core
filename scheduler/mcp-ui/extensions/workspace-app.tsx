@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Plus, RefreshCw, Settings2, ExternalLink, ArrowLeft } from "lucide-react";
+import { Plus, RefreshCw, Settings2, ArrowLeft } from "lucide-react";
 import { Toaster } from "sonner";
+
+import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 
 import { DashboardStatusTabs } from "../../components/dashboard-status-tabs";
 import { OnboardingDialog, OnboardingGuide } from "../../components/onboarding/onboarding-guide";
@@ -18,7 +20,7 @@ import {
 import { Input } from "../../components/ui/input";
 import { Tabs, TabsContent } from "../../components/ui/tabs";
 import { AccountAvatarView } from "../../components/visual/account-avatar";
-import { AccountCardView } from "../../components/visual/account-card";
+import { AccountCardActions, AccountCardView } from "../../components/visual/account-card";
 import { AccountsSection, ConnectingAccountDialog } from "../../components/visual/accounts-section";
 import {
   SimplePostBrand,
@@ -28,11 +30,13 @@ import {
 } from "../../components/visual/navigation";
 import { ALL_SOCIAL_PLATFORMS, getAccountDisplayName, getPlatformName } from "../../components/visual/platforms";
 import { PostCardView } from "../../components/visual/post-card";
+import { PostCardActions } from "../../components/visual/post-card-actions";
 import { postCardAccounts, postCardDateLabel } from "../../components/visual/post-card-summary";
 import { EmptyPosts, PostsDashboardBody } from "../../components/visual/posts-dashboard";
 import { PostListFooter } from "../../components/visual/posts-pagination";
 import { SectionNavigation } from "../../components/visual/section-link";
 import { TrialBannerView } from "../../components/visual/trial-banner";
+import { UserMenuLinks } from "../../components/visual/user-menu-links";
 import { UiLocaleProvider } from "../../lib/i18n/client";
 
 import { Calendar } from "./calendar";
@@ -43,9 +47,10 @@ import { ScheduleWorkspacePicker, TeamCalendar } from "./team-calendar";
 import { WidgetTeamWorkspace, type TeamView } from "./team-workspace";
 import { useWorkspaceAccounts } from "./use-workspace-accounts";
 
-import type { ScheduleData, ScheduleEntry } from "../schedule";
 import type { EditorData, WorkspaceData } from "./types";
 import type { SourceCopy } from "../../lib/i18n/source-copy";
+import type { PostingMode } from "../../types";
+import type { ScheduleData, ScheduleEntry } from "../schedule";
 import "./design-system.css";
 import "./workspace.css";
 
@@ -82,6 +87,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const guessedZone = useRef(false);
   const requested = useRef<string | null>(null);
   const [slotTime, setSlotTime] = useState<string | null>(null);
+  const [editorMode, setEditorMode] = useState<PostingMode>();
   const launchError = error?.message ?? toolError;
   const onboarding = launch?.onboarding;
   const { dismissed, dismiss, ready } = useStoredOnboardingDismissal(
@@ -201,10 +207,11 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app, hasLaunch, needsDashboardRefresh, showOnboarding]);
   const openEditor = useCallback(
-    async (postId?: string, proposedTime: string | null = null) => {
+    async (postId?: string, proposedTime: string | null = null, mode?: PostingMode) => {
       if (!app || !launch?.canWrite) return;
       const data = await callTool<EditorData>(app, "start_post_editor_session", postId ? { postId } : {});
       setSlotTime(proposedTime);
+      setEditorMode(mode);
       setEditor(data);
     },
     [app, launch?.canWrite],
@@ -450,19 +457,42 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               />
             }
             actions={
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
-                onClick={() =>
-                  void act(async () => {
-                    await (post.status === "draft" || post.status === "scheduled"
-                      ? openEditor(post.id)
-                      : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
-                  })
-                }>
-                {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || ((post.status === "draft" || post.status === "scheduled") && !canCompose)}
+                  onClick={() =>
+                    void act(async () => {
+                      await (post.status === "draft" || post.status === "scheduled"
+                        ? openEditor(post.id)
+                        : app?.openLink({ url: `${launch.accountsUrl.split("/accounts")[0]}/posts/${post.id}` }));
+                    })
+                  }>
+                  {post.status === "draft" || post.status === "scheduled" ? t("edit") : t("viewResults")}
+                </Button>
+
+                {app && canCompose && (
+                  <PostCardActions
+                    status={post.status}
+                    onPublish={() => void act(() => openEditor(post.id, null, "now"))}
+                    onSchedule={() => void act(() => openEditor(post.id, null, "schedule"))}
+                    onEdit={() =>
+                      void act(async () => {
+                        await (post.status === "failed"
+                          ? app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}/edit` })
+                          : openEditor(post.id));
+                      })
+                    }
+                    onQuote={() =>
+                      void app.openLink({ url: `${appOrigin}/schedule?quotePostId=${encodeURIComponent(post.id)}` })
+                    }
+                    onDelete={() =>
+                      void app.openLink({ url: `${appOrigin}/posts/${encodeURIComponent(post.id)}?action=delete` })
+                    }
+                  />
+                )}
+              </>
             }
           />
         ))
@@ -589,6 +619,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                       }}>
                       <Settings2 className="size-4" /> {t("preferences")}
                     </DropdownMenuItem>
+                    <UserMenuLinks billing={Boolean(launch.hostedBilling)} />
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>
@@ -706,6 +737,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             accounts={accounts}
             timeZone={launch.schedule.timeZone}
             proposedTime={slotTime}
+            initialMode={editorMode}
             incoming={incoming}
             canValidate={launch.canValidate}
             canWrite={launch.canWrite}
@@ -730,6 +762,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             onClose={() => {
               setEditor(null);
               setSlotTime(null);
+              setEditorMode(undefined);
               setWorkspaceOpened(true);
             }}
             onCommitted={(next) => {
@@ -879,16 +912,16 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         credentialStatus={account.credentialStatus}
                         onOpenHelp={openLink}
                         actions={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={t("manageNamedAccount", {
-                              name: account.displayName ?? account.username ?? account.platform,
-                            })}
-                            onClick={() => void app?.openLink({ url: launch.accountsUrl.split("?")[0] })}>
-                            <ExternalLink size={14} />
-                            {t("manageAccount")}
-                          </Button>
+                          launch.canWrite && (
+                            <AccountCardActions
+                              reconnect={() =>
+                                openLink?.(`${appOrigin}${reconnectHref(account.accountId, "/accounts")}`)
+                              }
+                              disconnect={() =>
+                                openLink?.(`${appOrigin}/accounts?disconnect=${encodeURIComponent(account.accountId)}`)
+                              }
+                            />
+                          )
                         }
                       />
                     ))}

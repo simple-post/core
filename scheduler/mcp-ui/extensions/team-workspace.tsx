@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -10,9 +10,12 @@ import { PostEditor } from "@/components/workspaces/editor";
 import { TeamPosts } from "@/components/workspaces/team-posts";
 import type { FileInfo, Run, Workspace } from "@/components/workspaces/types";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
+import { AccountOptionsView, type PinterestBoard } from "@/features/platform-options/account-options-view";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { TikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 
-import { callTool } from "./host";
+import { callTool, hostFileUpload } from "./host";
+import { useTeamFilePreviews } from "./team-file-previews";
 
 import type { App } from "@modelcontextprotocol/ext-apps";
 
@@ -49,19 +52,47 @@ export function WidgetTeamWorkspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const query = useTeamWorkspace(app, workspaceId);
-  const objectUrls = useRef(new Map<string, string>());
-  useEffect(() => {
-    const urls = objectUrls.current;
-    return () => {
-      for (const url of urls.values()) URL.revokeObjectURL(url);
-      urls.clear();
-    };
-  }, []);
-  const [uploadedFiles, setUploadedFiles] = useState<Record<string, string>>({});
+  const files = useTeamFilePreviews(app, workspaceId);
+  const upload = hostFileUpload();
+  const accounts = useMemo(
+    () => (query.data?.accounts ?? []).map((account) => ({ ...account, email: null })),
+    [query.data?.accounts],
+  );
+  const loadBoards = useCallback(
+    async (accountId: string) => {
+      const data = await callTool<{ boards: PinterestBoard[] }>(app, "read_post_editor_options", {
+        operation: { kind: "boards", accountId, workspaceId },
+      });
+      return data.boards;
+    },
+    [app, workspaceId],
+  );
+  const loadTikTokCreator = useCallback(
+    async (accountId: string) => {
+      const data = await callTool<{ creatorInfo: TikTokCreatorInfo }>(app, "read_post_editor_options", {
+        operation: { kind: "tiktok", accountId, workspaceId },
+      });
+      return data.creatorInfo;
+    },
+    [app, workspaceId],
+  );
 
+  const viewedPost = view?.kind === "post" ? query.data?.posts.find((item) => item.id === view.id) : undefined;
+  const previewFile = files.preview;
+  useEffect(() => {
+    if (!viewedPost) return;
+    const variants = [...viewedPost.variants, ...viewedPost.reviews.flatMap((review) => review.snapshot.variants)];
+    for (const variant of variants) {
+      if (variant.thumbnailFileId) previewFile(variant.thumbnailFileId);
+      for (const id of variant.fileIds) previewFile(id);
+      for (const segment of variant.thread ?? []) {
+        for (const id of segment.fileIds ?? []) previewFile(id);
+      }
+    }
+  }, [previewFile, viewedPost]);
   const workspace = query.data && {
     ...query.data,
-    files: query.data.files.map((file) => ({ ...file, url: uploadedFiles[file.id] ?? file.url })),
+    files: query.data.files.map((file) => ({ ...file, url: files.urls[file.id] ?? file.url })),
   };
   if (!workspace) {
     return query.isError ? (
@@ -124,35 +155,29 @@ export function WidgetTeamWorkspace({
               key={post?.id ?? "new"}
               workspace={workspace}
               post={post}
+              onPreviewFile={previewFile}
               plannedDay={view.kind === "compose" ? view.day : undefined}
               run={run}
               close={() => onChange(post ? { kind: "post", id: post.id } : null)}
+              renderAccountOptions={(props) => (
+                <AccountOptionsView
+                  {...props}
+                  accounts={accounts}
+                  loadBoards={loadBoards}
+                  loadTikTokCreator={loadTikTokCreator}
+                  allowThumbnailUpload={!!upload}
+                />
+              )}
               uploadFile={async (file) => {
-                const host = (
-                  window as Window & {
-                    openai?: {
-                      uploadFile?: (file: File) => Promise<{ fileId: string }>;
-                      getFileDownloadUrl?: (input: { fileId: string }) => Promise<{ downloadUrl: string }>;
-                    };
-                  }
-                ).openai;
-                if (!host?.uploadFile || !host.getFileDownloadUrl) throw new Error(copy("Open in web app"));
-                const { fileId } = await host.uploadFile(file);
-                const { downloadUrl } = await host.getFileDownloadUrl({ fileId });
+                if (!upload) throw new Error(copy("Open in web app"));
                 const saved = await callTool<FileInfo>(app, "upload_workspace_file", {
                   workspaceId,
-                  file: {
-                    file_id: fileId,
-                    download_url: downloadUrl,
-                    file_name: file.name,
-                    mime_type: file.type || undefined,
-                  },
+                  file: await upload(file),
                   filename: file.name,
                   mimeType: file.type || undefined,
                 });
                 const url = URL.createObjectURL(file);
-                objectUrls.current.set(saved.id, url);
-                setUploadedFiles((files) => ({ ...files, [saved.id]: url }));
+                files.remember(saved.id, url);
                 return { ...saved, url };
               }}
             />

@@ -2,6 +2,7 @@
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
 import { createElement, type ComponentProps } from "react";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 
 import { CreatePostForm } from "@/components/create-post-form";
@@ -99,7 +100,16 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   };
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => mockValidation });
+  global.fetch = jest.fn(
+    async (url) =>
+      ({
+        ok: true,
+        json: async () =>
+          url === "/api/v1/publishing-preferences"
+            ? { defaultAccountIds: [], hasSavedDestinations: false }
+            : mockValidation,
+      }) as Response,
+  );
   mockSubmit.mockResolvedValue({
     post: { id: "saved-post", status: "failed" },
     postingResults: [
@@ -111,7 +121,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function mountForm(element: React.ReactElement) {
-  return render(createElement(TooltipProvider, { children: element }));
+  return render(
+    createElement(QueryClientProvider, {
+      client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      children: createElement(TooltipProvider, { children: element }),
+    }),
+  );
 }
 
 it("offers the sole account as the new-post destination", () => {
@@ -120,12 +135,22 @@ it("offers the sole account as the new-post destination", () => {
   expect(mockDefaults).toHaveBeenCalledWith(["failed"]);
 });
 
-it("restores only connected destinations for the current browser user", () => {
+it("restores connected destinations from browser storage until a shared preference is saved", async () => {
   rememberPostAccountIds(["sent", "disconnected"], "composer-user");
   rememberPostAccountIds(["failed"], "other-user");
   rememberPostAccountIds(["failed"], "composer-user", "another-workspace");
   mountForm(createElement(CreatePostForm));
-  expect(mockDefaults).toHaveBeenCalledWith(["sent"]);
+  await waitFor(() => expect(mockDefaults).toHaveBeenCalledWith(["sent"]));
+});
+
+it("uses the cross-app destination preference in place of a prior browser selection", async () => {
+  rememberPostAccountIds(["sent"], "composer-user");
+  jest.mocked(fetch).mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({ defaultAccountIds: ["failed", "disconnected"], hasSavedDestinations: true }),
+  } as Response);
+  mountForm(createElement(CreatePostForm));
+  await waitFor(() => expect(mockDefaults).toHaveBeenCalledWith(["failed"]));
 });
 
 it.each(["create", "duplicate"])(

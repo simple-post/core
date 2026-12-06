@@ -1,8 +1,8 @@
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 
 import { X } from "lucide-react";
 
-import { MediaUpload } from "@/components/media-upload";
+import { MediaUpload, type MediaUploadHandle } from "@/components/media-upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,12 +14,14 @@ import type { MediaFile } from "@/types";
 
 export function EditorMedia({
   media,
+  uploadRef,
   onChange,
   onImport,
   upload,
   onUploadingChange,
 }: {
   media: MediaFile[];
+  uploadRef?: Ref<MediaUploadHandle>;
   onChange: (media: MediaFile[]) => void;
   onImport: (url: string) => Promise<void>;
   upload?: (file: File) => Promise<MediaFile>;
@@ -51,6 +53,7 @@ export function EditorMedia({
     <div className="space-y-2">
       {upload ? (
         <MediaUpload
+          ref={uploadRef}
           media={media}
           onMediaChange={onChange}
           storeFile={upload}

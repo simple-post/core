@@ -2,10 +2,6 @@
 
 import { useState } from "react";
 
-import Link from "next/link";
-
-import { CircleHelp, Mail, Cpu, CreditCard, KeyRound, Settings2 } from "lucide-react";
-
 import { useSelfHosted } from "@/components/billing/subscription-gate";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -16,8 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { UserMenuLinks } from "@/components/visual/user-menu-links";
 import { useSession, authClient } from "@/lib/auth/auth-client";
-import { docsUrl } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { logClientError } from "@/lib/logger/client";
 
@@ -74,47 +70,7 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <Link href="/settings" className="flex items-center gap-2">
-            <Settings2 className="h-4 w-4" />
-            {t("settings")}
-          </Link>
-        </DropdownMenuItem>
-        {!selfHosted && (
-          <DropdownMenuItem asChild>
-            <Link href="/billing" className="flex items-center gap-2">
-              <CreditCard className="h-4 w-4" />
-              {t("subscription")}
-            </Link>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem asChild>
-          <Link href="/api-keys" className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4" />
-            {t("apiKeys")}
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/integrations" className="flex items-center gap-2">
-            <Cpu className="h-4 w-4" />
-            {t("aiIntegrations")}
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <a href={docsUrl("/getting-started")} target="_blank" rel="noopener noreferrer">
-            <CircleHelp className="size-4" />
-            {t("help")}
-            <span className="sr-only"> {t("opensNewTab")}</span>
-          </a>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <a href="https://simplepost.social/contact/" target="_blank" rel="noopener noreferrer">
-            <Mail className="size-4" />
-            {t("contact")}
-            <span className="sr-only"> {t("opensNewTab")}</span>
-          </a>
-        </DropdownMenuItem>
+        <UserMenuLinks billing={!selfHosted} />
         <DropdownMenuItem onClick={handleSignOut} disabled={isLoading}>
           {isLoading ? t("signingOut") : t("signOut")}
         </DropdownMenuItem>

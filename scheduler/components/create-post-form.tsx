@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -79,6 +80,36 @@ export function CreatePostForm() {
   const searchParams = useSearchParams();
   const { data: session } = useSession();
   const userId = session?.user.id;
+  const queryClient = useQueryClient();
+  const preferenceKey = ["composer-destinations", userId];
+  const destinationPreferences = useQuery({
+    queryKey: preferenceKey,
+    enabled: !!userId,
+    retry: false,
+    queryFn: async (): Promise<{ defaultAccountIds: string[]; hasSavedDestinations: boolean }> => {
+      const response = await fetch("/api/v1/publishing-preferences");
+      if (!response.ok) throw new Error("Publishing preferences unavailable");
+      return response.json();
+    },
+  });
+  const preferenceWrites = useRef(Promise.resolve());
+  function saveDestinationSelection(ids: string[]) {
+    if (!userId) return;
+    rememberPostAccountIds(ids, userId);
+    preferenceWrites.current = preferenceWrites.current
+      .catch(() => undefined)
+      .then(async () => {
+        const response = await fetch("/api/v1/publishing-preferences", {
+          method: "PATCH",
+          keepalive: true,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ defaultAccountIds: ids }),
+        });
+        if (response.ok) queryClient.setQueryData(preferenceKey, await response.json());
+      })
+      .catch(() => undefined);
+  }
+
   const submitPostMutation = useSubmitPost();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
@@ -205,12 +236,19 @@ export function CreatePostForm() {
 
   useEffect(() => {
     if (!userId || !isHydrated || accountsLoading || isImportOrRecovery || quotePostParam || quotePostId) return;
-    const defaults = preferredPostAccountIds(accounts, userId);
+    if (destinationPreferences.isPending && accounts.length !== 1) return;
+    const available = new Set(accounts.map((account) => account.id));
+    const defaults =
+      accounts.length === 1 || !destinationPreferences.data?.hasSavedDestinations
+        ? preferredPostAccountIds(accounts, userId)
+        : destinationPreferences.data.defaultAccountIds.filter((id) => available.has(id));
     if (defaults?.length) applyDefaultAccountIds(defaults);
   }, [
     accounts,
     accountsLoading,
     applyDefaultAccountIds,
+    destinationPreferences.data,
+    destinationPreferences.isPending,
     isHydrated,
     isImportOrRecovery,
     quotePostId,
@@ -615,7 +653,7 @@ export function CreatePostForm() {
             : undefined,
       });
 
-      if (userId) rememberPostAccountIds(selectedAccountIds, userId);
+      saveDestinationSelection(selectedAccountIds);
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) clearRecoveryDraft();
 
@@ -718,7 +756,7 @@ export function CreatePostForm() {
           selectedAccountIds={selectedAccountIds}
           onSelectionChange={(ids) => {
             setSelectedAccountIds(ids);
-            if (userId) rememberPostAccountIds(ids, userId);
+            saveDestinationSelection(ids);
           }}
           title={copy("Post to")}
           showAdvancedButton

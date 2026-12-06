@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { InboxTransport, SocialInbox } from "@/components/social-inbox";
 import { Button } from "@/components/ui/button";
 import { AccountAvatarView } from "@/components/visual/account-avatar";
-import { AccountCardView } from "@/components/visual/account-card";
+import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
 import { AccountsSection } from "@/components/visual/accounts-section";
 import { getAccountDisplayName, getPlatformName } from "@/components/visual/platforms";
 import { SectionLink } from "@/components/visual/section-link";
@@ -57,6 +57,8 @@ export function WorkspaceTeamAccounts({ app, workspaceId, canManage }: SectionPr
   });
   const accounts = query.data?.accounts ?? [];
   const connect = canManage && query.data?.connectUrl;
+  const showActions = Boolean(connect);
+
   return (
     <AccountsSection
       platforms={[]}
@@ -90,11 +92,17 @@ export function WorkspaceTeamAccounts({ app, workspaceId, canManage }: SectionPr
           credentialStatus={account.credentialStatus}
           onOpenHelp={(url) => void app.openLink({ url })}
           actions={
-            canManage &&
-            account.reconnectUrl && (
-              <Button asChild variant="outline" size="sm">
-                <SectionLink href={account.reconnectUrl}>{t("reconnect")}</SectionLink>
-              </Button>
+            showActions &&
+            connect && (
+              <AccountCardActions
+                reconnect={account.reconnectUrl ? () => void app.openLink({ url: account.reconnectUrl! }) : undefined}
+                disconnect={() => {
+                  const link = new URL(connect);
+                  link.searchParams.delete("onboarding");
+                  link.searchParams.set("disconnect", account.accountId);
+                  void app.openLink({ url: link.href });
+                }}
+              />
             )
           }
         />

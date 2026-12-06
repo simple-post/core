@@ -230,7 +230,7 @@ it.each([modernRequest, legacyRequest])(
     const toolBody = await toolResponse.json();
     const tools = toolBody.result.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining(TOOL_NAMES));
-    expect(tools).toHaveLength(TOOL_NAMES.length + 14);
+    expect(tools).toHaveLength(TOOL_NAMES.length + 15);
     expect(tools).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -239,7 +239,7 @@ it.each([modernRequest, legacyRequest])(
             ui: expect.objectContaining({ resourceUri: "ui://simplepost/post-editor-v1.html" }),
           }),
         }),
-        ...["prepare_post_video_depth", "prepare_post_video_upload"].map((name) =>
+        ...["prepare_post_video_depth", "prepare_post_video_upload", "read_post_editor_options"].map((name) =>
           expect.objectContaining({
             name,
             _meta: expect.objectContaining({

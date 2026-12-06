@@ -43,7 +43,7 @@ function register(
     imageFittingEnabled: fitting,
     postAnalyticsEnabled: analytics,
   });
-  return jest.mocked(registerAppTool).mock.calls;
+  return jest.mocked(registerAppTool).mock.calls.filter(([, name]) => name !== "read_post_editor_options");
 }
 
 function jsonSchema(schema: unknown, io: "input" | "output") {

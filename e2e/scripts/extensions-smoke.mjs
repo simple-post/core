@@ -133,6 +133,10 @@ if (location.search.includes('localized-times')) {
  }
 }
 const query=new URLSearchParams(location.search);
+const fitting=query.has('image-fitting');
+if(fitting) launch.imageFittingEnabled=true;
+const fittingIssue={platform:'instagram',severity:'error',code:'image_format_unsupported',message:'The image format is unsupported.'};
+
 const teamChoice={id:'launch-team',name:'Launch Studio',color:'#60a5fa'};
 const teamAccount={accountId:'team-linkedin',platform:'linkedin',username:'launchstudio',displayName:'Launch Studio LinkedIn'};
 const teamTikTok={accountId:'team-tiktok',platform:'tiktok',username:'launchstudio',displayName:'Launch Studio TikTok'};
@@ -195,7 +199,7 @@ if (location.search.includes('readonly')) { launch.canWrite=false; launch.canVal
 if (query.has('no-accounts')) launch.accounts=[];
 if (query.has('no-defaults') || query.has('no-accounts')) launch.preferences.defaultAccountIds=[];
 window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
-let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null}};
+let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null,repost:{enabled:false,delayHours:12}}};
 window.propose=(patch)=>{ session={...session,proposal:{patch,explanation:'Shorter proposed text',revision:session.revision}}; document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:session}},'*'); };
 window.openPersonalEditor=()=>{
  session={...session,postId:'personal-entry',status:'draft',content:{...session.content,message:'Personal editor draft'}};
@@ -204,6 +208,7 @@ window.openPersonalEditor=()=>{
 window.removeSelection=()=>document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{'openai/modelContext':null}},'*');
 const videoMedia=[{...${JSON.stringify(previewVideo)},url:location.origin+'${previewVideoPath}'}];
 if (query.has('editor-video')) session.content.media=videoMedia;
+if (fitting) session.content.quotePostId='quote-source';
 if(query.has('review')) {
  launch.kind='post_preview'; launch.previews=['x','linkedin'].map(platform=>({accountId:platform,platform,platformLabel:platform==='x'?'X':'LinkedIn',accountLabel:'Test '+platform,data:{platform,account:{id:platform,platform,displayName:'Test '+platform,username:'simplepost',profilePicture:null},message:'Scheduled review content',media:videoMedia,thread:[],options:{},previewDate:'2026-09-29T14:30:00Z'}}));
 }
@@ -240,6 +245,7 @@ window.addEventListener('message', async event => {
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
    else if(name==='get_tiktok_creator_info') result={creatorInfo:{creatorUsername:'simplepost',privacyLevelOptions:['PUBLIC_TO_EVERYONE','SELF_ONLY'],commentDisabled:false,duetDisabled:false,stitchDisabled:false,canPost:true}};
    else if(name==='upload_media') result={type:'image',url:location.origin+'/test-image.png',filename:'test-image.png',size:10,mimeType:'image/png'};
+   else if(name==='inspect_posts' && args.postId==='quote-source') result={posts:[{id:'quote-source',message:'An earlier launch post.',status:'posted',scheduledFor:null}]};
    else if(name==='list_accounts') result={accounts:launch.accounts,connectionLinks:[{platform:'bluesky',name:'Bluesky',connectionType:'oauth',url:'https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture'}]};
    else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
      const command=args.command;
@@ -259,7 +265,13 @@ window.addEventListener('message', async event => {
    else if(name==='get_schedule') { if(args.view) launch.schedule.view=args.view;if(args.date)launch.schedule.anchorDate=args.date;result=launch.schedule;}
    else if(name==='get_simplepost_workspace') { if(args.timeZone) launch.schedule.timeZone=args.timeZone; if(args.view) launch.schedule.view=args.view; if(args.date) launch.schedule.anchorDate=args.date; result={...launch,recovery:[{id:session.sessionId,postId:session.postId,message:session.content.message,updatedAt:new Date().toISOString(),revision:session.revision,committing:false}]}; }
    else if(name==='commit_post_editor_session') { session={...session,postId:'saved',status:args.mode==='draft'?'draft':'scheduled',revision:session.revision+1}; result={editor:session,outcome:{post:{id:'saved'}}}; }
-   else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
+   else if(name==='validate_post_editor_session') {
+     const original=fitting && session.content.media.some(file=>!file.url.includes('fitted=1'));
+     const errors=original && !args.imageFit ? [fittingIssue] : [];
+     result={summary:{isValid:!errors.length,errors,warnings:[]},results:[],fittingIssues:errors};
+     if(fitting && args.imageFit) result.fittedContent={...args.imageSource,media:args.imageSource.media.map(file=>({...file,url:file.url+'?fitted=1'}))};
+   }
+   else if(name==='read_post_editor_options') result=args.operation.kind==='boards'?{boards:[{id:'sample-board',name:'Launch ideas',description:null,pinCount:4}]}:{hasConfiguredSlots:query.has('image-fitting'),slots:query.has('image-fitting')?[{date:'2099-01-03T08:30:00Z',booked:false}]:[]};
    else throw Error('Unexpected tool '+name);
    if(window.failNextEditorStart && name==='start_post_editor_session') {
      window.failNextEditorStart=false;
@@ -544,10 +556,9 @@ try {
     );
   await setWidgetLocale("ja-JP");
   await expect(ui.getByLabel("メッセージ", { exact: true })).toHaveValue("LinkedIn version");
-  await ui.getByText("LinkedIn の公開オプション", { exact: true }).click();
-  const audience = ui.locator(".sp-options").getByRole("combobox");
-  await expect(audience).toHaveAccessibleName(/公開範囲/);
-  await audience.selectOption({ label: "つながり" });
+  const audience = ui.getByRole("combobox", { name: /公開設定/ });
+  await audience.click();
+  await ui.getByRole("option", { name: "つながりのみ" }).click();
   await expect
     .poll(() =>
       page.evaluate(
@@ -621,6 +632,12 @@ try {
   await ui.getByRole("radio", { name: "Save as Draft" }).click();
   await ui.getByRole("button", { name: /^Save draft$/i }).click();
   await expect(ui.getByText("Draft saved. Nothing will be published.")).toBeVisible();
+  for (const platform of ["bluesky", "instagram", "facebook", "threads", "youtube", "pinterest", "telegram", "forem"])
+    await ui.getByTestId(`account-toggle-${platform}-${platform}`).click();
+  await ui.getByRole("button", { name: "Add media", exact: true }).first().click();
+  await ui.getByLabel("Image or video URL").fill("https://example.com/image.png");
+  await ui.getByRole("button", { name: "Import media", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Remove test-image.png", exact: true })).toBeAttached();
   await ui.getByRole("radio", { name: "Schedule for Later" }).click();
   const tikTokConsent = ui.getByRole("checkbox", { name: /By posting, you agree to TikTok/ });
   await expect(ui.getByRole("combobox", { name: /TikTok audience/ })).toBeEnabled();
@@ -887,6 +904,53 @@ try {
   await expect(ui.getByRole("button", { name: "今日", exact: true })).toBeVisible();
   await expect(ui.getByText("Europe/Berlin", { exact: true })).toBeVisible();
   assert.deepEqual([...requestedLocales].sort(), ["ar", "ja"]);
+  await page.goto(`${base}/?image-fitting`);
+  await ui.getByRole("button", { name: "Create post" }).click();
+  await expect(ui.getByText("An earlier launch post.", { exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Remove quoted post" }).click();
+  await expect(ui.getByText("An earlier launch post.", { exact: true })).toHaveCount(0);
+  await expect(ui.getByRole("button", { name: "Fit images…" })).toHaveCount(0);
+  await expect(ui.getByLabel("Image fitting")).toHaveCount(0);
+  await ui.getByRole("button", { name: "Add media", exact: true }).click();
+  await ui.getByLabel("Image or video URL").fill("https://example.com/image.png");
+  await ui.getByRole("button", { name: "Import media", exact: true }).click();
+  await ui.getByRole("button", { name: "Fit images…" }).click();
+  const fittingDialog = ui.getByRole("dialog", { name: "Fit images for your platforms" });
+  await expect(fittingDialog).toBeVisible();
+  await expect(fittingDialog.getByRole("button", { name: "Use these images" })).toBeDisabled();
+  await fittingDialog.getByRole("radio", { name: /Crop to fit/ }).check();
+  await fittingDialog.getByRole("button", { name: "Generate preview" }).click();
+  await expect(fittingDialog.getByRole("img", { name: /^Original/ })).toHaveAttribute("src", /test-image.png$/);
+  await expect(fittingDialog.getByRole("img", { name: /^Fitted/ })).toHaveAttribute("src", /fitted=1$/);
+  assert.equal(await page.evaluate(() => window.calls.find((call) => call.args.imageFit)?.args.imageFit), "crop");
+  await expect(ui.locator('img[alt="test-image.png"]').first()).toHaveAttribute("src", /test-image.png$/);
+  await fittingDialog.getByRole("button", { name: "Use these images" }).click();
+  await expect(fittingDialog).toHaveCount(0);
+  await expect(ui.locator('img[alt="test-image.png"]').first()).toHaveAttribute("src", /fitted=1$/);
+  await expect(ui.getByRole("button", { name: "Fit images…" })).toHaveCount(0);
+
+  await ui.getByRole("switch", { name: "Auto-repost" }).click();
+  await expect(ui.getByRole("switch", { name: "Auto-repost" })).toHaveAttribute("aria-checked", "true");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.filter((call) => call.name === "update_post_editor_session").at(-1)?.args.content.repost.enabled,
+      ),
+    )
+    .toBe(true);
+  await ui.getByRole("radio", { name: "Schedule for Later" }).click();
+  await ui.getByRole("button", { name: /Schedule for next slot/ }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.filter((call) => call.name === "update_post_editor_session").at(-1)?.args.content
+            .plannedSchedule,
+      ),
+    )
+    .toMatchObject({ localTime: "2099-01-03T09:30", timeZone: "Europe/Berlin" });
+
   await page.goto(`${base}/?section-parity`);
   await ui.getByRole("button", { name: "Analytics", exact: true }).click();
   await expect(ui.getByRole("heading", { name: "Analytics Dashboard" })).toBeVisible();
@@ -972,7 +1036,7 @@ try {
 
   assert.deepEqual(errors, []);
   console.log(
-    "PASS extensions browser smoke: workspace switching, scoped Accounts, Analytics and Inbox, team settings, team draft through scheduled delivery, AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
+    "PASS extensions browser smoke: workspace switching, scoped Accounts, Analytics and Inbox, team settings, team draft through scheduled delivery, AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, preview and apply image fitting, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
   );
 } finally {
   await browser?.close();

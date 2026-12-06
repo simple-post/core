@@ -10,8 +10,24 @@ import type { App } from "@modelcontextprotocol/ext-apps";
 
 export type WidgetState = { sessionId?: string; content?: unknown; revision?: number };
 type OpenAIWindow = Window & {
-  openai?: { toolOutput?: unknown; widgetState?: WidgetState; setWidgetState?: (state: WidgetState) => void };
+  openai?: {
+    toolOutput?: unknown;
+    widgetState?: WidgetState;
+    setWidgetState?: (state: WidgetState) => void;
+    uploadFile?: (file: File) => Promise<{ fileId: string }>;
+    getFileDownloadUrl?: (input: { fileId: string }) => Promise<{ downloadUrl: string }>;
+  };
 };
+export function hostFileUpload() {
+  const host = (window as OpenAIWindow).openai;
+  if (!host?.uploadFile || !host.getFileDownloadUrl) return;
+  return async (file: File) => {
+    const { fileId } = await host.uploadFile!(file);
+    const { downloadUrl } = await host.getFileDownloadUrl!({ fileId });
+    return { file_id: fileId, download_url: downloadUrl, file_name: file.name, mime_type: file.type || undefined };
+  };
+}
+
 export function restoreEditorHint() {
   return (window as OpenAIWindow).openai?.widgetState;
 }

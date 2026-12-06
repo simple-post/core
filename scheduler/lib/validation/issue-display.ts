@@ -1,12 +1,12 @@
 import { getDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
+import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
 import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
-import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import type { ConnectedAccount } from "@/types";
 
 import type { ValidationIssue } from "@simple-post/sdk";
 
-type DisplayAccount = Pick<
+export type DisplayAccount = Pick<
   ConnectedAccount,
   "id" | "platform" | "username" | "displayName" | "email" | "platformAccountId"
 >;

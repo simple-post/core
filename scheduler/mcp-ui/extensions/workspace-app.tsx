@@ -710,6 +710,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             canValidate={launch.canValidate}
             canWrite={launch.canWrite}
             imageFittingEnabled={launch.imageFittingEnabled}
+            settingsUrl={`${appOrigin}/settings`}
             onConnectAccount={
               canCompose && noAccounts
                 ? () =>

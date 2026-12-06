@@ -11,16 +11,19 @@ import { getAppBaseUrl, hasMcpScope, type McpScope } from "@/lib/mcp/config";
 import { getAccountConnectionLinks } from "@/lib/mcp/connect-guidance";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
+import { getEditorScheduleSlots } from "@/lib/mcp/tools/schedule";
 import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
+import { listPinterestBoards } from "@/lib/pinterest/boards";
 import {
   publishingSettingsSchema,
+  timeZoneSchema,
   readPublishingPreferences,
   updatePublishingPreferences,
 } from "@/lib/preferences/publishing";
 import { ForbiddenError } from "@/lib/utils/errors";
 
-import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionVersionSchema } from "./contracts";
+import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionValidationSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
 import {
@@ -263,10 +266,42 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
   tool(
     "validate_post_editor_session",
     "Check the current editor against platform rules",
-    sessionVersionSchema.extend({ imageFit: z.enum(["crop", "blur"]).optional() }),
+    sessionValidationSchema,
     ["posts:read", "posts:validate"],
-    ({ sessionId, expectedRevision, imageFit }) =>
-      validateEditor(context.userId, sessionId, expectedRevision, imageFit),
+    (input) => validateEditor(context.userId, input),
+  );
+  registerMeasuredTool(
+    context,
+    server,
+    "read_post_editor_options",
+    {
+      title: "Post editor options",
+      description: "Read scheduling slots or Pinterest boards for the post editor.",
+      inputSchema: z.object({
+        operation: z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal("boards"), accountId: z.string().min(1) }),
+          z.object({
+            kind: z.literal("schedule"),
+            timeZone: timeZoneSchema,
+            excludePostId: z.string().min(1).optional(),
+          }),
+        ]),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      _meta: { ui: { visibility: ["app"] }, securitySchemes: [{ type: "oauth2", scopes: ["posts:read"] }] },
+    },
+    async ({ operation: input }) => {
+      try {
+        await guard(input.kind === "boards" ? ["posts:read", "accounts:read"] : ["posts:read"]);
+        const options =
+          input.kind === "boards"
+            ? { boards: await listPinterestBoards(context.userId, input.accountId, null) }
+            : await getEditorScheduleSlots(context.userId, input.timeZone, input.excludePostId);
+        return { content: [{ type: "text", text: "Post editor options" }], structuredContent: options };
+      } catch (error) {
+        return errorResult(error, context);
+      }
+    },
   );
   tool(
     "read_simplepost_settings",

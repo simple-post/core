@@ -6,7 +6,7 @@ import { QUOTE_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { Info, Quote, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { getPlatformById } from "@/lib/config";
+import { getPlatformById } from "@/components/visual/platforms";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { localizedPostStatus } from "@/lib/i18n/presentation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -20,11 +20,12 @@ function getPlatformDisplayName(platform: string): string {
 }
 
 interface QuotePostCardProps {
-  sourcePost: SocialPost | null | undefined;
+  sourcePost: Pick<SocialPost, "status" | "message" | "scheduledFor"> | null | undefined;
   isLoading: boolean;
   isError?: boolean;
   selectedPlatforms: string[];
   onRemove: () => void;
+  removeDisabled?: boolean;
 }
 
 export function QuotePostCard({
@@ -33,6 +34,7 @@ export function QuotePostCard({
   isError = false,
   selectedPlatforms,
   onRemove,
+  removeDisabled,
 }: QuotePostCardProps) {
   const { copy, locale } = useUiCopy();
   const { t } = useUiTranslation();
@@ -75,6 +77,7 @@ export function QuotePostCard({
           variant="ghost"
           size="sm"
           aria-label={copy("Remove quoted post")}
+          disabled={removeDisabled}
           className="h-7 w-7 shrink-0 p-0"
           onClick={onRemove}>
           <X className="h-3.5 w-3.5" />

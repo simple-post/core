@@ -1,12 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { canFitImageIssue } from "@simple-post/sdk/image-fit";
+import { isRepostCapablePlatform } from "@simple-post/sdk/platform-names";
 import { MAX_THREAD_SEGMENTS } from "@simple-post/sdk/validation";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Film, Settings } from "lucide-react";
 
+import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
+import { hasImageContent } from "@/lib/validation/image-content";
+import { validatePostContent } from "@/lib/validation/post-content-validation";
 
 import { AccountRowPicker } from "../../components/account-row-picker";
-import { ScheduleDateTimePicker } from "../../components/schedule-date-time-picker";
+import { HelpLink } from "../../components/help-link";
+import { ImageFitReview } from "../../components/image-fit-review";
+import { QuotePostCard } from "../../components/quote-post-card";
+import { SchedulePickerView } from "../../components/schedule-picker-view";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -16,12 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
-import { Input } from "../../components/ui/input";
 import { UiCopy } from "../../components/ui-copy";
+import { ComposerRepost } from "../../components/visual/composer-repost";
+import { ComposerValidation } from "../../components/visual/composer-validation";
 import { getAccountDisplayName } from "../../components/visual/platforms";
 import { ComposerDestinationNotice, ComposerHeading, PostComposer } from "../../components/visual/post-composer";
 import { PostContentFields } from "../../components/visual/post-content-fields";
 import { RemoteTikTokCreatorRow, TikTokSettingsView } from "../../components/visual/tiktok-settings";
+import { AccountOptionsView, type PinterestBoard } from "../../features/platform-options/account-options-view";
 import { VideoPlacement } from "../../features/platform-options/video-placement";
 import { PlatformPostPreview } from "../../features/platform-preview/platform-post-preview";
 import { useUiTranslation } from "../../lib/i18n/client";
@@ -29,12 +40,12 @@ import { useUiCopy } from "../../lib/i18n/use-ui-copy";
 
 import { AccountIdentity, platformName } from "./account-identity";
 import { EditorMedia } from "./editor-media";
-import { askChat, attachSelection, callTool, keepEditorHint, restoreEditorHint } from "./host";
+import { askChat, attachSelection, callTool, hostFileUpload, keepEditorHint, restoreEditorHint } from "./host";
 
 import type { EditorContent, EditorData, Validation, WorkspaceData } from "./types";
 import type { MessageKey, MessageValues } from "../../lib/i18n/translate";
 import type { TikTokCreatorInfo } from "../../lib/tiktok/creator-info";
-import type { PostingMode, ThreadSegment } from "../../types";
+import type { MediaFile, PostingMode, SocialPost, ThreadSegment } from "../../types";
 import type { App } from "@modelcontextprotocol/ext-apps";
 
 const PostVideoEditor = lazy(() =>
@@ -59,13 +70,8 @@ const proposalFieldLabels: Record<string, MessageKey> = {
   accountOptions: "publishOptions",
   quotePostId: "quotedPost",
   plannedSchedule: "plannedPublishingTime",
+  repost: "publishOptions",
 };
-const youtubeAudience = {
-  private: "audiencePrivate",
-  unlisted: "audienceUnlisted",
-  public: "audiencePublic",
-} satisfies Record<string, MessageKey>;
-
 type EditorNotice = string | { key: MessageKey; values?: MessageValues };
 class EditorNoticeError extends Error {
   constructor(readonly key: MessageKey) {
@@ -115,6 +121,7 @@ export function Editor({
   videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
+  settingsUrl,
   onConnectAccount,
   onClose,
   onCommitted,
@@ -131,6 +138,7 @@ export function Editor({
   videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
+  settingsUrl: string;
   onConnectAccount?: () => void;
   onClose: () => void;
   onCommitted: (editor: EditorData) => void;
@@ -164,6 +172,10 @@ export function Editor({
   const [working, setWorking] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [validation, setValidation] = useState<Validation | null>(null);
+  const [validationFailure, setValidationFailure] = useState<string | null>(null);
+  const [preflightKey, setPreflightKey] = useState<string | null>(null);
+  const [imageReview, setImageReview] = useState<string | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState<Record<string, boolean>>({});
   const [localTime, setLocalTime] = useState(
     content.plannedSchedule?.localTime ??
       (proposedTime
@@ -172,7 +184,6 @@ export function Editor({
           ? localDateTime(new Date(initial.scheduledFor), timeZone)
           : ""),
   );
-  const [imageFit, setImageFit] = useState<"crop" | "blur" | "">("");
   const [postingMode, setPostingMode] = useState<PostingMode>(() =>
     proposedTime || initial.content.plannedSchedule?.localTime || initial.status === "scheduled"
       ? "schedule"
@@ -208,6 +219,28 @@ export function Editor({
     platformAccountId: platformName(account.platform),
     profilePicture: account.profilePicture ?? null,
   }));
+  const filesFromHost = hostFileUpload();
+  async function uploadMedia(
+    input: { url: string } | { file: Awaited<ReturnType<NonNullable<typeof filesFromHost>>> },
+  ): Promise<MediaFile> {
+    const uploaded = await callTool<Omit<MediaFile, "id" | "contentType"> & { mimeType: string }>(
+      app,
+      "upload_media",
+      input,
+    );
+    return {
+      id: crypto.randomUUID(),
+      url: uploaded.url,
+      type: uploaded.type,
+      filename: uploaded.filename,
+      size: uploaded.size,
+      contentType: uploaded.mimeType,
+    };
+  }
+  const uploadFile = filesFromHost ? async (file: File) => uploadMedia({ file: await filesFromHost(file) }) : undefined;
+  function reportUpload(id: string, busy: boolean) {
+    setUploadingMedia((current) => (Boolean(current[id]) === busy ? current : { ...current, [id]: busy }));
+  }
   const tikTokAccounts = previewAccounts.filter((account) => account.platform === "tiktok");
   const tiktokConsentRequired = tikTokAccounts.length > 0 && postingMode !== "draft";
   const loadCreatorInfo = useCallback(
@@ -218,10 +251,54 @@ export function Editor({
     [app],
   );
   const selectedAccount = variants.find((account) => account.accountId === activeAccount);
+  const selectedOptionIds = useMemo(() => (activeAccount ? [activeAccount] : []), [activeAccount]);
+  const optionAccounts = useMemo(
+    () =>
+      accounts.map((account) => ({
+        ...account,
+        id: account.accountId,
+        email: null,
+        platformAccountId: platformName(account.platform),
+      })),
+    [accounts],
+  );
+  const loadBoards = useCallback(
+    async (accountId: string) => {
+      const result = await callTool<{ boards: PinterestBoard[] }>(app, "read_post_editor_options", {
+        operation: { kind: "boards", accountId },
+      });
+      return result.boards;
+    },
+    [app],
+  );
   const override = activeAccount ? content.accountOverrides[activeAccount] : undefined;
   const displayedMessage = override?.message ?? content.message;
   const displayedThread = override?.thread ?? content.thread;
   const displayedMedia = override?.media ?? content.media;
+  const localValidation = validatePostContent({ ...content, accounts: previewAccounts });
+  const currentValidation = validation ?? localValidation;
+  const textRules = currentValidation.results.filter((result) =>
+    activeAccount ? result.accountId === activeAccount : !content.accountOverrides[result.accountId]?.message,
+  );
+  const maxTextLength = getMaxTextLength(textRules, displayedMedia);
+  const charCounter = getMainFieldCharCounterState({
+    message: displayedMessage,
+    maxTextLength,
+    validationResults: textRules,
+    requireXCommonContent: false,
+  });
+  const fittingIssues =
+    validation?.fittingIssues ??
+    [...localValidation.summary.errors, ...localValidation.summary.warnings].filter((issue) => canFitImageIssue(issue));
+  const contentKey = fingerprint(content);
+  const shouldPreflight =
+    canValidate &&
+    statusEditable &&
+    content.accountIds.length > 0 &&
+    hasImageContent(content) &&
+    (postingMode !== "draft" || imageFittingEnabled);
+  const validatingImages = shouldPreflight && preflightKey !== contentKey;
+  const hasFittingError = fittingIssues.some((issue) => issue.severity === "error");
   const canMakeVideo =
     videoEditorEnabled &&
     statusEditable &&
@@ -235,6 +312,9 @@ export function Editor({
     setContent(updated);
     if (next.plannedSchedule) setLocalTime(next.plannedSchedule.localTime);
     setValidation(null);
+    setValidationFailure(null);
+    setPreflightKey(null);
+    setImageReview(null);
     setReview(null);
   }
   function changeVariant(value: Pick<Partial<EditorContent>, "message" | "media" | "thread">) {
@@ -261,23 +341,9 @@ export function Editor({
   async function importMedia(url: string, index?: number) {
     setWorking(true);
     try {
-      const uploaded = await callTool<{
-        url: string;
-        type: "image" | "video";
-        filename: string;
-        size: number;
-        mimeType: string;
-      }>(app, "upload_media", { url });
+      const file = await uploadMedia({ url });
       const current = liveContent.current;
       const variant = activeAccount ? current.accountOverrides[activeAccount] : undefined;
-      const file = {
-        id: crypto.randomUUID(),
-        url: uploaded.url,
-        type: uploaded.type,
-        filename: uploaded.filename,
-        size: uploaded.size,
-        contentType: uploaded.mimeType,
-      };
       if (index === undefined) {
         changeVariant({ media: [...(variant?.media ?? current.media), file] });
       } else {
@@ -296,6 +362,36 @@ export function Editor({
     if (next) change({ ...current, plannedSchedule: { localTime: next, timeZone } });
   }
 
+  const quotePost = useQuery({
+    queryKey: ["mcp-composer-quote", content.quotePostId],
+    enabled: Boolean(content.quotePostId),
+    queryFn: async () => {
+      const result = await callTool<{
+        posts: Array<
+          Pick<SocialPost, "id" | "message"> & { status: SocialPost["status"] | "posted"; scheduledFor: string | null }
+        >;
+      }>(app, "inspect_posts", { postId: content.quotePostId });
+      const post = result.posts.find((item) => item.id === content.quotePostId);
+      return post
+        ? {
+            message: post.message,
+            status: post.status === "posted" ? ("published" as const) : post.status,
+            scheduledFor: post.scheduledFor ? new Date(post.scheduledFor) : null,
+          }
+        : null;
+    },
+  });
+  const scheduleSlots = useQuery({
+    queryKey: ["mcp-composer-slots", timeZone, session.postId],
+    enabled: postingMode === "schedule",
+    queryFn: () =>
+      callTool<{ hasConfiguredSlots: boolean; slots: Array<{ date: string; booked: boolean }> }>(
+        app,
+        "read_post_editor_options",
+        { operation: { kind: "schedule", timeZone, excludePostId: session.postId ?? undefined } },
+      ),
+  });
+  const slotData = scheduleSlots.data?.slots ?? [];
   const schedule = useMemo(() => {
     if (postingMode !== "schedule" || !localTime) return undefined;
     try {
@@ -306,9 +402,12 @@ export function Editor({
   }, [copy, localTime, postingMode, timeZone]);
   const canSubmit =
     !working &&
+    !Object.values(uploadingMedia).some(Boolean) &&
+    !validatingImages &&
     statusEditable &&
     canValidate &&
     content.accountIds.length > 0 &&
+    (postingMode === "draft" ? !imageFittingEnabled || !hasFittingError : currentValidation.summary.isValid) &&
     (!tiktokConsentRequired || tiktokConsent) &&
     (postingMode !== "schedule" || Boolean(schedule?.date));
   const hasContent = Boolean(
@@ -377,6 +476,34 @@ export function Editor({
     queue.current = next;
     return next;
   }, [app]);
+  useEffect(() => {
+    if (!shouldPreflight) return;
+    let cancelled = false;
+    const timeout = window.setTimeout(async () => {
+      try {
+        const editor = await flush();
+        if (cancelled || fingerprint(liveContent.current) !== contentKey) return;
+        const result = await callTool<Validation>(app, "validate_post_editor_session", {
+          sessionId: editor.sessionId,
+          expectedRevision: editor.revision,
+          mediaPreflight: true,
+        });
+        if (!cancelled) {
+          setValidation(result);
+          setValidationFailure(null);
+        }
+      } catch (error_) {
+        if (!cancelled) setValidationFailure(error_ instanceof Error ? error_.message : copy("Validation failed"));
+      } finally {
+        if (!cancelled) setPreflightKey(contentKey);
+      }
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [app, contentKey, copy, flush, shouldPreflight]);
+
   async function act(action: () => Promise<void>) {
     setWorking(true);
     setNotice("");
@@ -454,6 +581,8 @@ export function Editor({
             stored.current = fingerprint(next.content);
             setSession(next);
             setContent(next.content);
+            setValidation(null);
+            setValidationFailure(null);
           } else {
             setConflicted(true);
             setNotice({ key: "editorConflictOtherView" });
@@ -480,7 +609,6 @@ export function Editor({
           expectedRevision: editor.revision,
           mode,
           ...(mode === "schedule" ? { scheduledLocal: localTime, timeZone } : {}),
-          ...(imageFit ? { imageFit } : {}),
         },
       );
       liveSession.current = response.editor;
@@ -505,14 +633,6 @@ export function Editor({
     } finally {
       if (mounted.current) setCommitting(false);
     }
-  }
-  const options = activeAccount ? (content.accountOptions[activeAccount] ?? {}) : {};
-  function option(name: string, value: unknown) {
-    if (activeAccount)
-      change({
-        ...content,
-        accountOptions: { ...content.accountOptions, [activeAccount]: { ...options, [name]: value } },
-      });
   }
   if (videoOpen && canMakeVideo) {
     return (
@@ -671,6 +791,7 @@ export function Editor({
         }}
         disabled={!canSubmit}
         submitting={committing}
+        validating={validatingImages}
         submitLabel={session.status === "scheduled" ? t("moveToDrafts") : undefined}
         clearEnabled={statusEditable && !working && hasContent}
         onClear={() => {
@@ -744,7 +865,18 @@ export function Editor({
             )}
           </>
         }
-        quote={content.quotePostId && <p className="text-sm text-muted-foreground">{t("quotedPost")}</p>}
+        quote={
+          content.quotePostId && (
+            <QuotePostCard
+              sourcePost={quotePost.data}
+              isLoading={quotePost.isPending}
+              isError={quotePost.isError}
+              selectedPlatforms={variants.map((account) => account.platform)}
+              removeDisabled={working || !statusEditable}
+              onRemove={() => change({ ...liveContent.current, quotePostId: null })}
+            />
+          )
+        }
         content={
           <fieldset disabled={!statusEditable || working} className="min-w-0 space-y-4">
             {selectedAccount && (
@@ -775,12 +907,15 @@ export function Editor({
               message={displayedMessage}
               onMessageChange={(message) => changeVariant({ message })}
               onFocus={() => setContextActive(true)}
-              maxTextLength={100_000}
+              maxTextLength={maxTextLength ?? 100_000}
+              charCounter={maxTextLength ? charCounter : undefined}
               media={
                 <EditorMedia
                   key={activeAccount ?? "shared"}
                   media={displayedMedia}
                   onImport={(url) => importMedia(url)}
+                  upload={uploadFile}
+                  onUploadingChange={(busy) => reportUpload("base", busy)}
                   onChange={(media) => changeVariant({ media })}
                 />
               }
@@ -795,117 +930,36 @@ export function Editor({
                     key={activeAccount ?? "shared"}
                     media={displayedThread[index].media ?? []}
                     onImport={(url) => importMedia(url, index)}
+                    upload={uploadFile}
+                    onUploadingChange={(busy) => reportUpload(`thread:${index}`, busy)}
                     onChange={(media) => updateThreadSegment(index, { media })}
                   />
                 ),
               }}
             />
-            {selectedAccount ? (
-              <details className="sp-options">
-                <summary>{t("platformOptions", { platform: platformName(selectedAccount.platform) })}</summary>
-                {["youtube", "pinterest", "tiktok", "forem"].includes(selectedAccount.platform) ? (
-                  <label>
-                    {t("title")}
-                    <Input
-                      value={typeof options.title === "string" ? options.title : ""}
-                      onChange={(event) => option("title", event.target.value)}
-                    />
-                  </label>
-                ) : null}
-                {selectedAccount.platform === "youtube" ? (
-                  <>
-                    <label>
-                      {t("audience")}
-                      <select
-                        value={String(options.privacyStatus ?? "private")}
-                        onChange={(event) => option("privacyStatus", event.target.value)}>
-                        {Object.entries(youtubeAudience).map(([value, key]) => (
-                          <option key={value} value={value}>
-                            {t(key)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={options.selfDeclaredMadeForKids === true}
-                        onChange={(event) => option("selfDeclaredMadeForKids", event.target.checked)}
-                      />
-
-                      {t("madeForKids")}
-                    </label>
-                  </>
-                ) : null}
-                {selectedAccount.platform === "linkedin" ? (
-                  <label>
-                    {t("audience")}
-                    <select
-                      value={String(options.visibility ?? "PUBLIC")}
-                      onChange={(event) => option("visibility", event.target.value)}>
-                      <option value="PUBLIC">{t("audiencePublic")}</option>
-                      <option value="CONNECTIONS">{t("audienceConnections")}</option>
-                    </select>
-                  </label>
-                ) : null}
-                {selectedAccount.platform === "tiktok" ? (
-                  <>
-                    <label>
-                      {t("postingDestination")}
-                      <select
-                        value={String(options.publishMode ?? "public")}
-                        onChange={(event) => {
-                          setTikTokConsent(false);
-                          option("publishMode", event.target.value);
-                        }}>
-                        <option value="public">{t("publishDirectly")}</option>
-                        <option value="draft">{t("tiktokInbox")}</option>
-                      </select>
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={options.autoAddMusic !== false}
-                        onChange={(event) => option("autoAddMusic", event.target.checked)}
-                      />
-
-                      {t("addMusic")}
-                    </label>
-                  </>
-                ) : null}
-                {selectedAccount.platform === "pinterest" ? (
-                  <>
-                    <label>
-                      {t("boardId")}
-                      <Input
-                        value={String(options.boardId ?? "")}
-                        onChange={(event) => option("boardId", event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      {t("destinationLink")}
-                      <Input
-                        type="url"
-                        value={String(options.link ?? "")}
-                        onChange={(event) => option("link", event.target.value)}
-                      />
-                    </label>
-                  </>
-                ) : null}
-                {selectedAccount.platform === "telegram" ? (
-                  <label>
-                    {t("textFormat")}
-                    <select
-                      value={String(options.parseMode ?? "HTML")}
-                      onChange={(event) => option("parseMode", event.target.value)}>
-                      {["HTML", "Markdown", "MarkdownV2"].map((value) => (
-                        <option key={value}>{value}</option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-              </details>
-            ) : null}
+            {selectedAccount && (
+              <AccountOptionsView
+                accounts={optionAccounts}
+                selectedAccountIds={selectedOptionIds}
+                media={displayedMedia}
+                options={content.accountOptions}
+                onOptionsChange={(accountOptions) => {
+                  setTikTokConsent(false);
+                  change({ ...liveContent.current, accountOptions });
+                }}
+                loadBoards={loadBoards}
+                loadTikTokCreator={loadCreatorInfo}
+                allowThumbnailUpload={!!uploadFile}
+                storeThumbnail={
+                  uploadFile
+                    ? async (file) => {
+                        const uploaded = await uploadFile(file);
+                        return uploaded.url;
+                      }
+                    : undefined
+                }
+              />
+            )}
           </fieldset>
         }
         mediaOptions={
@@ -920,8 +974,21 @@ export function Editor({
         }
         schedule={
           <div className="space-y-2">
-            <ScheduleDateTimePicker
+            <HelpLink path="/scheduling#timezones" onOpen={(url) => void app.openLink({ url })}>
+              {copy("Scheduling and timezone help")}
+            </HelpLink>
+            <SchedulePickerView
               timeZone={timeZone}
+              upcomingSlots={slotData.map((slot) => new Date(slot.date))}
+              filledSlotKeys={
+                new Set(
+                  slotData.filter((slot) => slot.booked).map((slot) => localDateTime(new Date(slot.date), timeZone)),
+                )
+              }
+              slotsLoading={scheduleSlots.isPending || scheduleSlots.isError}
+              hasConfiguredSlots={scheduleSlots.data?.hasConfiguredSlots ?? false}
+              settingsHref={settingsUrl}
+              onSelectSlot={(localTime) => change({ ...liveContent.current, plannedSchedule: { localTime, timeZone } })}
               scheduledDate={localTime.split("T")[0]}
               scheduledTime={localTime.split("T")[1] ?? ""}
               onScheduledDateChange={(date) => updateSchedule("date", date)}
@@ -936,6 +1003,14 @@ export function Editor({
         }
         platformOptions={
           <>
+            {content.repost && variants.some((account) => isRepostCapablePlatform(account.platform)) && (
+              <fieldset disabled={working || !statusEditable}>
+                <ComposerRepost
+                  settings={content.repost}
+                  onChange={(repost) => change({ ...liveContent.current, repost })}
+                />
+              </fieldset>
+            )}
             <fieldset disabled={working || !statusEditable} className="min-w-0">
               <TikTokSettingsView
                 accounts={tikTokAccounts}
@@ -974,7 +1049,6 @@ export function Editor({
                         await callTool<Validation>(app, "validate_post_editor_session", {
                           sessionId: next.sessionId,
                           expectedRevision: next.revision,
-                          ...(imageFit ? { imageFit } : {}),
                         }),
                       );
                     })
@@ -1033,20 +1107,26 @@ export function Editor({
         feedback={
           <>
             {content.accountIds.length === 0 && <ComposerDestinationNotice />}
-            {validation && (
-              <section className="sp-validation" aria-live="polite">
-                <h2>{validation.summary.isValid ? t("readyToPublish") : t("changesBeforePublish")}</h2>
-                {validation.accounts.flatMap((account) =>
-                  [
-                    ...account.errors.map((item) => ({ ...item, tone: "error" })),
-                    ...account.warnings.map((item) => ({ ...item, tone: "warning" })),
-                  ].map((item, index) => (
-                    <p key={account.accountId + ":" + index} className={item.tone}>
-                      {accounts.find((a) => a.accountId === account.accountId)?.platform}: {item.message}
-                    </p>
-                  )),
-                )}
-              </section>
+            {hasContent && content.accountIds.length > 0 && (
+              <ComposerValidation
+                errors={
+                  postingMode === "draft"
+                    ? fittingIssues.filter((issue) => issue.severity === "error")
+                    : currentValidation.summary.errors
+                }
+                warnings={
+                  postingMode === "draft"
+                    ? fittingIssues.filter((issue) => issue.severity === "warning")
+                    : currentValidation.summary.warnings
+                }
+                accounts={previewAccounts}
+                failure={validationFailure}
+                onFitImages={
+                  imageFittingEnabled && statusEditable && canValidate && fittingIssues.length > 0
+                    ? () => setImageReview(contentKey)
+                    : undefined
+                }
+              />
             )}
           </>
         }
@@ -1092,23 +1172,29 @@ export function Editor({
           )}
         </section>
       ) : null}
-      {imageFittingEnabled ? (
-        <label>
-          {t("imageFitting")}
-          <select
-            value={imageFit}
-            disabled={working || !statusEditable}
-            onChange={(event) => {
-              setImageFit(event.target.value as "crop" | "blur" | "");
-              setValidation(null);
-              setReview(null);
-            }}>
-            <option value="">{t("imageOriginal")}</option>
-            <option value="crop">{t("imageCrop")}</option>
-            <option value="blur">{t("imageBlur")}</option>
-          </select>
-        </label>
-      ) : null}
+      {imageFittingEnabled && imageReview === contentKey && statusEditable && (
+        <ImageFitReview
+          content={{
+            media: content.media,
+            thread: content.thread,
+            accountOverrides: content.accountOverrides,
+            accountOptions: content.accountOptions,
+          }}
+          upload={uploadFile}
+          prepare={async (imageSource, imageFit) => {
+            const editor = await flush();
+            return callTool<Validation>(app, "validate_post_editor_session", {
+              sessionId: editor.sessionId,
+              expectedRevision: editor.revision,
+              mediaPreflight: true,
+              imageSource,
+              imageFit,
+            });
+          }}
+          onClose={() => setImageReview(null)}
+          onApply={(fitted) => change({ ...liveContent.current, ...fitted })}
+        />
+      )}
 
       <Dialog
         open={Boolean(review)}

@@ -8,6 +8,7 @@ export interface OAuthStatePayload {
   userId: string;
   platform: string;
   timestamp: number;
+  nonce?: string;
   source?: "assistant_handoff";
   inboxAccountId?: string;
   workspaceId?: string;
@@ -35,6 +36,7 @@ export function createOAuthState(
     userId,
     platform,
     timestamp: Date.now(),
+    ...(platform === "bluesky" && { nonce: crypto.randomUUID() }),
     ...(source && { source }),
     ...(inboxAccountId && { inboxAccountId }),
     ...(pilotScopes && { pilotScopes }),

@@ -8,7 +8,7 @@ import { REGEXP_ONLY_DIGITS } from "input-otp";
 
 import { PlatformIcon } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
@@ -212,33 +212,18 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       <div className="relative w-full max-w-4xl">
         {/* Title Section */}
         <div className="text-center mb-12 animate-reveal">
-          <div className="flex items-center justify-center gap-3 mb-4">
-            <img src="/simplepost-logo.png" alt="SimplePost" className="w-10 h-10 drop-shadow-2xl" />
-            <span className="font-mono text-base font-medium text-muted-foreground tracking-tight">SimplePost</span>
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-foreground mb-3">
-            {t("schedulePosts")}
-            <br />
-            <span className="text-primary">{t("shipFaster")}</span>
+          <a
+            href="https://simplepost.social"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-3 mb-4 font-mono text-base font-medium tracking-tight text-muted-foreground transition-colors hover:text-primary">
+            <img src="/simplepost-logo.png" alt="" className="w-10 h-10 drop-shadow-2xl" />
+            SimplePost
+          </a>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-foreground max-w-2xl mx-auto mb-3 text-balance">
+            {t("socialHero")}
           </h1>
-          <p className="text-base text-muted-foreground leading-relaxed max-w-lg mx-auto mb-6">
-            {t("ecosystem", { site: "⟦site⟧" })
-              .split(/(⟦site⟧)/)
-              .map((part, index) =>
-                part === "⟦site⟧" ? (
-                  <a
-                    key={index}
-                    href="https://simplepost.social"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground hover:text-primary transition-colors">
-                    simplepost.social
-                  </a>
-                ) : (
-                  <Fragment key={index}>{part}</Fragment>
-                ),
-              )}
-          </p>
+          <p className="text-base text-muted-foreground leading-relaxed max-w-lg mx-auto mb-6">{t("socialLead")}</p>
 
           {/* Platform Icons */}
           <div className="flex flex-wrap items-center justify-center gap-5">
@@ -268,11 +253,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
         {/* Login Form Card */}
         <Card className="max-w-md mx-auto border-border shadow-2xl bg-card animate-reveal animate-reveal-delay-2">
           <CardHeader className="text-center pb-4">
-            <div className="section-kicker justify-center">
-              <span className="section-kicker-dot" />
-              <span className="section-kicker-label">{t("signIn")}</span>
-            </div>
-            <CardTitle className="text-2xl font-semibold tracking-[-0.025em]">{t("welcomeBack")}</CardTitle>
+            <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signIn")}</h2>
           </CardHeader>
           <CardContent className="space-y-5">
             {error && (

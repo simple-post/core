@@ -1,4 +1,6 @@
-import { commitEditor, proposeEdit, readEditor, updateEditor } from "@/lib/mcp/extensions/workspace";
+import { commitEditor, proposeEdit, readEditor, startEditor, updateEditor } from "@/lib/mcp/extensions/workspace";
+import { listAccounts } from "@/lib/mcp/tools/accounts";
+import { createPost } from "@/lib/mcp/tools/posts";
 import { executePostUpdate } from "@/lib/posting/update-post";
 import { prisma } from "@/lib/prisma";
 
@@ -6,7 +8,14 @@ const getPost = jest.fn();
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn().mockImplementation(() => ({ getPostById: getPost })) }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
-    postEditorSession: { findFirst: jest.fn(), updateMany: jest.fn(), update: jest.fn() },
+    postEditorSession: {
+      count: jest.fn(),
+      create: jest.fn(),
+      findFirst: jest.fn(),
+      updateMany: jest.fn(),
+      update: jest.fn(),
+    },
+    userPublishingPreferences: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   },
 }));
@@ -54,6 +63,43 @@ beforeEach(() => {
   jest.mocked(prisma.postEditorSession.updateMany).mockResolvedValue({ count: 1 });
   getPost.mockResolvedValue(post);
 });
+it.each([
+  { accounts: ["only"], defaults: [], expected: ["only"] },
+  { accounts: ["first", "second"], defaults: [], expected: [] },
+  { accounts: ["first", "second"], defaults: ["second", "disconnected"], expected: ["second"] },
+])(
+  "starts a blank working copy with connected destination defaults ($accounts, $defaults)",
+  async ({ accounts, defaults, expected }) => {
+    jest
+      .mocked(prisma.userPublishingPreferences.findUnique)
+      .mockResolvedValue({ timeZone: "UTC", calendarView: "week", defaultAccountIds: defaults } as never);
+    jest.mocked(listAccounts).mockResolvedValue({
+      accounts: accounts.map((accountId) => ({ accountId })),
+    } as Awaited<ReturnType<typeof listAccounts>>);
+    jest.mocked(prisma.postEditorSession.count).mockResolvedValue(0);
+    jest.mocked(prisma.postEditorSession.create).mockImplementation(
+      ({ data }) =>
+        Promise.resolve({
+          ...data,
+          postId: null,
+          baseUpdatedAt: null,
+          revision: 0,
+          committing: false,
+          proposal: null,
+        }) as never,
+    );
+
+    await expect(startEditor("owner")).resolves.toMatchObject({
+      kind: "editor",
+      status: "new",
+      postId: null,
+      content: { message: "", accountIds: expected },
+    });
+    expect(getPost).not.toHaveBeenCalled();
+    expect(executePostUpdate).not.toHaveBeenCalled();
+  },
+);
+
 it("rejects an unavailable or foreign session without reading any saved post", async () => {
   jest.mocked(prisma.postEditorSession.findFirst).mockResolvedValue(null);
   await expect(readEditor("other", "session")).rejects.toThrow("unavailable");
@@ -92,6 +138,31 @@ it("rejects a changed saved post and preserves the working copy", async () => {
     expect.objectContaining({ data: { committing: false } }),
   );
 });
+it("saves a new working copy as a draft without publishing it", async () => {
+  jest.mocked(prisma.postEditorSession.findFirst).mockResolvedValue({
+    ...session,
+    postId: null,
+    baseUpdatedAt: null,
+  } as never);
+  jest.mocked(createPost).mockResolvedValue({ post: { id: post.id } } as never);
+  jest.mocked(executePostUpdate).mockResolvedValue({ success: true } as never);
+
+  await expect(
+    commitEditor("owner", { sessionId: session.id, expectedRevision: 4, mode: "draft" }),
+  ).resolves.toMatchObject({
+    editor: { postId: post.id, status: "draft", revision: 5 },
+  });
+  expect(createPost).toHaveBeenCalledWith(
+    "owner",
+    expect.objectContaining({ postingMode: "draft", idempotencyKey: "editor:session:first-draft" }),
+  );
+  expect(executePostUpdate).toHaveBeenCalledWith(
+    "owner",
+    post.id,
+    expect.objectContaining({ postingMode: "draft", expectedUpdatedAt: stamp.toISOString() }),
+  );
+});
+
 it("persists the successful commit receipt and revision atomically", async () => {
   jest.mocked(executePostUpdate).mockResolvedValue({ success: true } as never);
   const result = await commitEditor("owner", { sessionId: "session", expectedRevision: 4, mode: "draft" });

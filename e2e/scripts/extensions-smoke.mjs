@@ -53,6 +53,17 @@ const workspace = {
   imageFittingEnabled: false,
   posts: { status: "drafts", posts: [], pagination: null },
   recovery: [],
+  profileInitial: "E",
+  postCounts: { counts: { drafts: 2, scheduled: 1, past: 0, failed: 0 }, latestFailedAt: null },
+  trial: {
+    status: "active",
+    startsAt: "2026-09-29T00:00:00Z",
+    expiresAt: "2026-10-06T00:00:00Z",
+    daysRemaining: 7,
+    postsPerPlatform: 10,
+    maxThreadSegments: 20,
+    platformUsage: {},
+  },
   schedule: {
     kind: "schedule",
     view: "day",
@@ -145,10 +156,17 @@ if (query.has('onboarding')) {
  launch.accounts=[];
  launch.hasPost=query.has('existing-post');
  launch.onboarding={dismissalId:query.has('skip')?'skip-demo':query.has('existing-post')?'existing-post-demo':'onboarding-demo',trialDays:7};
+ const opening=structuredClone(launch);
  window.finishConnecting=()=>{ launch.accounts=destinations; };
+ window.replayOpening=()=>{
+   const widget=document.querySelector('iframe').contentWindow;
+   widget.dispatchEvent(new widget.CustomEvent('openai:set_globals',{detail:{globals:{toolOutput:opening}}}));
+ };
  window.finishOnboarding=()=>{ launch.hasPost=true; };
 }
 if (location.search.includes('readonly')) { launch.canWrite=false; launch.canValidate=false; }
+if (query.has('no-accounts')) launch.accounts=[];
+if (query.has('no-defaults') || query.has('no-accounts')) launch.preferences.defaultAccountIds=[];
 window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
 let session={kind:'editor',sessionId:'3e07953d-c01f-4a95-baf0-20b597ff9373',postId:null,revision:0,baseUpdatedAt:null,committing:false,proposal:null,status:'new',scheduledFor:null,content:{message:'',accountIds:launch.preferences.defaultAccountIds,media:[],thread:[],accountOptions:{},accountOverrides:{},quotePostId:null}};
 window.propose=(patch)=>{ session={...session,proposal:{patch,explanation:'Shorter proposed text',revision:session.revision}}; document.querySelector('iframe').contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:session}},'*'); };
@@ -165,7 +183,10 @@ if(query.has('review')) {
 window.addEventListener('message', async event => {
  const req=event.data; if(req.jsonrpc!=='2.0') return;
  const send=(result)=>event.source.postMessage({jsonrpc:'2.0',id:req.id,result},'*');
- if(req.method==='ui/initialize') send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
+ if(req.method==='ui/initialize') {
+   if(query.has('slow-bridge')) await new Promise(resolve=>{ window.resumeBridge=resolve; });
+   send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
+ }
  else if(req.method==='ui/notifications/initialized') {
    if(location.search.includes('launch-error')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{isError:true,content:[{type:'text',text:'The workspace could not be opened. Reconnect SimplePost and try again.'}]}},'*');
    else if(location.search.includes('missing-result')) { /* Sidebar host did not deliver the opening result. */ }
@@ -183,7 +204,7 @@ window.addEventListener('message', async event => {
    else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
    else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
-   else if(name==='list_accounts') result={accounts:launch.accounts};
+   else if(name==='list_accounts') result={accounts:launch.accounts,connectionLinks:[{platform:'bluesky',name:'Bluesky',connectionType:'oauth',url:'https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture'}]};
    else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
      const command=args.command;
      let item=team.posts.find(p=>p.id===command.postId);
@@ -204,13 +225,22 @@ window.addEventListener('message', async event => {
    else if(name==='commit_post_editor_session') { session={...session,postId:'saved',status:args.mode==='draft'?'draft':'scheduled',revision:session.revision+1}; result={editor:session,outcome:{post:{id:'saved'}}}; }
    else if(name==='validate_post_editor_session') result={summary:{isValid:true,errors:[],warnings:[]},accounts:[]};
    else throw Error('Unexpected tool '+name);
-   if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
+   if(window.failNextEditorStart && name==='start_post_editor_session') {
+     window.failNextEditorStart=false;
+     send({isError:true,content:[{type:'text',text:'Could not start this working copy.'}]});
+   } else if(window.failNextScheduledTab && name==='get_simplepost_workspace' && args.status==='scheduled') {
+     window.failNextScheduledTab=false;
+     send({isError:true,content:[{type:'text',text:'Could not load scheduled posts.'}]});
+   } else if(location.search.includes('missing-result-error') && name==='get_simplepost_workspace' && window.calls.length===1) send({isError:true,content:[{type:'text',text:'The workspace request failed. Please try again.'}]});
    else {
      send({content:[],structuredContent:result});
      if(location.search.includes('legacy-schedule') && name==='get_workspace_connections')
        event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:result}},'*');
    }
- } else if(req.method==='ui/update-model-context'){ window.contexts.push(req.params); send({}); }
+ } else if(req.method==='ui/update-model-context'){
+   window.contexts.push(req.params);
+   if (!query.has('silent-context')) send({});
+ }
  else if(req.method==='ui/message'){window.messages.push(req.params);send({});}
  else if(req.method==='ui/open-link'){window.links.push(req.params);send({});}
  else if(req.id!==undefined) send({});
@@ -236,6 +266,11 @@ const server = createServer(async (req, res) => {
           : req.url.includes("editor")
             ? "post-editor"
             : "workspace";
+      const initialGlobals = req.url.includes("slow-bridge")
+        ? "window.openai={toolOutput:" + JSON.stringify(workspace) + "};"
+        : req.url.includes("invalid-initial")
+          ? "window.openai={toolOutput:{}};"
+          : "";
       const mount =
         name === "schedule"
           ? "mountScheduleWidget"
@@ -246,7 +281,7 @@ const server = createServer(async (req, res) => {
               : "mountPostEditorWidget";
       res.setHeader("content-type", "text/html; charset=utf-8");
       res.end(
-        `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${req.url.includes("invalid-initial") ? "window.openai={toolOutput:{}};" : ""}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
+        `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${initialGlobals}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
       );
     } else {
       res.setHeader("content-type", "text/html; charset=utf-8");
@@ -277,7 +312,7 @@ try {
   });
   await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
   await page.goto(`${base}/?week`);
-  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(page.frameLocator("iframe").getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await page
     .frameLocator("iframe")
     .locator("body")
@@ -317,6 +352,11 @@ try {
   );
   await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/accounts-sidebar.png") });
   await page.frameLocator("iframe").getByRole("button", { name: "Posts", exact: true }).click();
+  await page.evaluate(() => (window.failNextScheduledTab = true));
+  const workspaceFrame = page.frameLocator("iframe");
+  await workspaceFrame.getByRole("tab", { name: /^Scheduled/ }).click();
+  await expect(workspaceFrame.getByRole("alert")).toHaveText("Could not load scheduled posts.");
+  await expect(workspaceFrame.getByRole("tab", { name: /^Drafts/ })).toHaveAttribute("aria-selected", "true");
   await page.setViewportSize({ width: 400, height: 900 });
   assert.equal(
     await page
@@ -377,25 +417,27 @@ try {
   );
   await page.goto(base);
   const ui = page.frameLocator("iframe");
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
-  assert.equal(await page.evaluate(() => window.calls.length), 0, "launch must not trigger a redundant initial read");
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.calls.map((call) => call.name))).toEqual(["list_accounts"]);
+  await expect(ui.getByRole("tab", { name: /Drafts.*2/ })).toBeVisible();
+  await expect(ui.getByText("You are on the free trial. 7 days left.")).toBeVisible();
   await page.goto(`${base}/?launch-error`);
   await expect(ui.getByRole("alert")).toContainText("Reconnect SimplePost and try again.");
   assert.equal(await page.evaluate(() => window.calls.length), 0, "launch errors must not automatically retry");
   await ui.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
   assert.deepEqual(
-    await page.evaluate(() => window.calls.map((call) => call.name)),
+    await page.evaluate(() => window.calls.filter((call) => call.name !== "list_accounts").map((call) => call.name)),
     ["get_simplepost_workspace"],
     "Retry reads the workspace without creating a post",
   );
   await page.goto(`${base}/?late-globals&invalid-initial`);
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
-  assert.equal(await page.evaluate(() => window.calls.length), 0, "late initial data must not cause a duplicate read");
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.calls.map((call) => call.name))).toEqual(["list_accounts"]);
   await page.goto(`${base}/?missing-result`);
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible({ timeout: 10_000 });
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible({ timeout: 10_000 });
   assert.deepEqual(
-    await page.evaluate(() => window.calls.map((call) => call.name)),
+    await page.evaluate(() => window.calls.filter((call) => call.name !== "list_accounts").map((call) => call.name)),
     ["get_simplepost_workspace"],
     "missing sidebar data falls back to one read-only workspace request",
   );
@@ -403,10 +445,14 @@ try {
   await expect(ui.getByRole("alert")).toContainText("The workspace request failed.", { timeout: 10_000 });
   assert.equal(await page.evaluate(() => window.calls.length), 1, "a failed recovery must not retry itself");
   await ui.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
-  assert.equal(await page.evaluate(() => window.calls.length), 2, "a user retry can recover after the failed read");
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
+  assert.equal(
+    await page.evaluate(() => window.calls.filter((call) => call.name === "get_simplepost_workspace").length),
+    2,
+    "a user retry can recover after the failed read",
+  );
   await page.goto(base);
-  await expect(ui.getByRole("heading", { name: "Tuesday, 29 September" })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
   await ui.getByRole("button", { name: /16:30/ }).click();
   await expect(ui.getByText("Selected slot: 16:30 · Europe/Berlin")).toBeVisible();
   await ui.getByRole("button", { name: "Ask ChatGPT", exact: true }).click();
@@ -419,8 +465,7 @@ try {
   await expect(ui.getByLabel("Publishing time · Europe/Berlin")).toHaveValue("2026-09-29T16:30");
   await ui.getByRole("button", { name: "Keep editing" }).click();
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.contexts))).toMatch(/editorSessionId/);
-  await expect(ui.getByLabel("Post text", { exact: true })).toHaveCount(0);
-  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
   await ui.getByLabel("Post text", { exact: true }).fill("Launch day. Working on the details.");
   await expect(ui.locator("simple-post-preview")).toHaveCount(1);
   await expect
@@ -570,20 +615,33 @@ try {
   );
   await expect(ui.getByText(/Confirm your timezone/)).toHaveCount(0);
   await page.goto(`${base}/?readonly`);
-  await expect(ui.getByRole("button", { name: "New draft", exact: true })).toBeDisabled();
+  await expect(ui.getByRole("button", { name: "Create post", exact: true })).toHaveCount(0);
   await page.goto(`${base}/?onboarding`);
   const onboarding = ui.getByRole("dialog", { name: "Welcome to SimplePost" });
   await expect(onboarding.getByText("Your 7-day free trial has started.", { exact: true })).toBeVisible();
   await expect(onboarding.getByRole("listitem").nth(1).getByRole("img", { name: "Complete" })).toBeVisible();
   await onboarding.getByRole("button", { name: "Connect an account", exact: true }).click();
+  await ui.getByRole("button", { name: /Bluesky/ }).click();
   await expect
     .poll(() => page.evaluate(() => window.links.at(-1)?.url))
-    .toBe("https://app.simplepost.social/accounts?onboarding=connect&source=workspace");
+    .toBe("https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture");
   await page.evaluate(() => window.finishConnecting());
   const focusWidget = () => ui.locator("body").evaluate(() => window.dispatchEvent(new Event("focus")));
   await focusWidget();
   await expect(onboarding.getByRole("listitem").first().getByRole("img", { name: "Complete" })).toBeVisible();
-  await expect(onboarding.getByRole("button", { name: "Copy prompt", exact: true })).toBeVisible();
+  await ui.locator("body").evaluate((body) => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: () => Promise.reject(new DOMException("Clipboard blocked", "NotAllowedError")) },
+    });
+    document.addEventListener("copy", () => (body.dataset.copiedPrompt = window.getSelection()?.toString()), {
+      once: true,
+    });
+  });
+  await onboarding.getByRole("button", { name: "Copy prompt", exact: true }).click();
+  await expect(ui.locator("body")).toHaveAttribute(
+    "data-copied-prompt",
+    "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview",
+  );
   await onboarding.getByRole("button", { name: "Write manually", exact: true }).click();
   await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
@@ -592,17 +650,25 @@ try {
   await focusWidget();
   await expect(onboarding).toHaveCount(0);
   await page.goto(`${base}/?onboarding&existing-post`);
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await expect(onboarding).toHaveCount(0);
+  await ui.getByRole("button", { name: "Accounts", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "New account", exact: true })).toBeVisible();
+  await page.evaluate(() => window.finishConnecting());
+  await focusWidget();
+  await expect(ui.getByRole("button", { name: "Manage Test bluesky", exact: true })).toBeVisible();
+  await page.evaluate(() => window.replayOpening());
+  await expect(ui.getByRole("button", { name: "Manage Test bluesky", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "New account", exact: true })).toHaveCount(0);
   await page.goto(`${base}/?onboarding&skip`);
   await onboarding.getByRole("button", { name: "Skip setup", exact: true }).click();
   await page.reload();
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await expect(onboarding).toHaveCount(0);
   await page.goto(`${base}/?editor`);
   await expect(ui.getByRole("heading", { name: "Choose a draft to edit" })).toBeVisible();
   await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Accounts", exact: true }).click();
   await expect(ui.getByRole("heading", { name: "Connected accounts" })).toBeVisible();
   const playPreviewVideo = async () => {
@@ -612,12 +678,51 @@ try {
     await video.click();
     await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.2);
   };
+  // The main toolbar opens a writable composer and can retry a failed start.
+  await page.goto(base);
+  await page.evaluate(() => (window.failNextEditorStart = true));
+  const createPost = ui.getByRole("button", { name: "Create post", exact: true });
+  await createPost.click();
+  await expect(ui.getByRole("alert")).toHaveText("Could not start this working copy.");
+  await createPost.click();
+  await ui.getByLabel("Post text", { exact: true }).fill("A new draft from the dashboard.");
+  await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(ui.getByText("Draft saved. Nothing will be published.")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => window.calls.find((call) => call.name === "commit_post_editor_session")?.args.mode))
+    .toBe("draft");
+
+  await page.goto(base + "/?slow-bridge&silent-context&no-defaults");
+  await expect(createPost).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => typeof window.resumeBridge)).toBe("function");
+  await page.evaluate(() => window.resumeBridge());
+  await expect(createPost).toBeEnabled();
+  await ui.getByRole("button", { name: /16:30/ }).click();
+  await ui.getByRole("button", { name: "Draft for this slot" }).click();
+  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await ui.getByTestId("account-toggle-x-x").click();
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeEnabled();
+  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(createPost).toBeVisible();
+
+  await page.goto(base + "/?no-accounts");
+  await createPost.click();
+  const postText = ui.getByLabel("Post text", { exact: true });
+  await postText.fill("Keep writing while connecting an account.");
+  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await ui.getByRole("button", { name: "Connect an account", exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toBe("https://app.simplepost.social/accounts?onboarding=connect");
+  await expect(postText).toHaveValue("Keep writing while connecting an account.");
+
   // Closing an editor opened through the dedicated entrypoint also returns to the workspace.
   await page.goto(`${base}/?editor&editor-video`);
-  await ui.getByRole("button", { name: "New draft", exact: true }).click();
+  await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await playPreviewVideo();
   await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
-  await expect(ui.getByRole("heading", { name: "Your posts", exact: true })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await page.goto(`${base}/?review`);
   await expect(ui.getByRole("tab")).toHaveCount(2);
   await expect(ui.locator("simple-post-preview")).toContainText("Scheduled review content");

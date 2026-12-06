@@ -26,6 +26,7 @@ export function PostCardView({
   selection,
   metrics,
   onImageError,
+  waitingForTikTok,
 }: {
   post: PostCardData;
   platforms: string[];
@@ -37,12 +38,15 @@ export function PostCardView({
   /** Optional analytics row for published posts. */
   metrics?: ReactNode;
   onImageError?: ReactEventHandler<HTMLImageElement>;
+  waitingForTikTok?: boolean;
 }) {
   const { locale, t } = useUiTranslation();
   const hasMedia = post.media.length > 0;
   const isFailed = post.status === "failed";
   const isDraft = post.status === "draft";
-  const waiting = post.status === "scheduled" && getTikTokPostRecovery({ ...post, status: "scheduled" });
+  const waiting =
+    post.status === "scheduled" &&
+    (waitingForTikTok ?? Boolean(getTikTokPostRecovery({ ...post, status: "scheduled" })));
   return (
     <div className="simplepost-visual border border-border rounded-2xl p-4 bg-card card-accent-hover">
       <div className="flex gap-4">

@@ -73,6 +73,7 @@ export const showScheduleOutputSchema = z.object({
     .optional()
     .describe("Team workflow permissions, returned only for a team calendar."),
   kind: z.literal("schedule"),
+  hasPostingSlots: z.boolean().optional(),
   view: scheduleViewSchema,
   anchorDate: z.string(),
   previousAnchorDate: z.string(),
@@ -469,7 +470,7 @@ export async function getSchedule(
     ...(choices && { workspaceChoices: choices, workspace: team?.workspace ?? choices[0] }),
     ...(team
       ? { workspacePermissions: team.permissions }
-      : { canReadAccounts: hasMcpScope(context.scope, "accounts:read") }),
+      : { canReadAccounts: hasMcpScope(context.scope, "accounts:read"), hasPostingSlots: slots.length > 0 }),
     view: input.view,
     anchorDate: formatCalendarDate(anchor),
     previousAnchorDate: formatCalendarDate(getNavigationAnchor(input.view, anchor, -1)),

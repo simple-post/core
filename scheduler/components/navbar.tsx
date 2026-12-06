@@ -16,7 +16,7 @@ import { useUiTranslation } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { workspaceColorHex } from "@/lib/workspaces/colors";
 
-import { SimplePostBrand, WorkspaceNavigation } from "./visual/navigation";
+import { SimplePostBrand, WorkspaceHeader, WorkspaceNavigation } from "./visual/navigation";
 
 interface NavbarProps {
   /** Page-specific contextual actions (e.g. Edit/Delete on a post). */
@@ -93,49 +93,47 @@ export function Navbar({ actions }: NavbarProps) {
           "sticky top-0 z-50 bg-background/80 backdrop-blur-[10px] transition-all duration-200",
           scrolled && "border-b border-border",
         )}>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 lg:h-14 lg:flex-nowrap lg:gap-3 lg:px-6 lg:py-0">
-          <Link
-            href={workspaceHref("/", id)}
-            className="flex h-11 w-10 shrink-0 items-center justify-center transition-opacity hover:opacity-80 lg:h-auto lg:w-auto"
-            aria-label={current ? `${current.name} home` : t("simplePostHome")}>
-            {workspace?.logo ? (
-              <img src={workspace.logo} alt="" className="size-8 rounded-lg border border-border object-cover" />
-            ) : current ? (
-              <span
-                aria-hidden
-                className="grid size-8 place-items-center rounded-lg border border-border text-sm font-semibold text-foreground"
-                style={
-                  workspaceAccent
-                    ? { backgroundColor: `color-mix(in srgb, ${workspaceAccent} 26%, var(--card))` }
-                    : undefined
-                }>
-                {[...current.name][0].toLocaleUpperCase(locale)}
-              </span>
-            ) : (
-              <SimplePostBrand logoSrc="/simplepost-logo.png" showName={false} />
-            )}
-          </Link>
-
-          <div className="min-w-0 flex-1 lg:flex-initial">
-            <WorkspaceSwitcher />
-          </div>
-          {/* Each layout puts the navigation in its visual reading order. */}
-          <div className="hidden lg:contents">{navigation}</div>
-
-          <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:gap-3">
-            {!readOnly && actions}
-            {showCreateCta && (
-              <Button asChild size="sm" className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3">
-                <Link href={workspaceHref("/schedule", id)} aria-label={t("createPost")}>
-                  <Plus className="h-4 w-4" />
-                  <span className="hidden lg:inline">{t("createPost")}</span>
-                </Link>
-              </Button>
-            )}
-            <UserMenu />
-          </div>
-          <div className="contents lg:hidden">{navigation}</div>
-        </div>
+        <WorkspaceHeader
+          navigation={navigation}
+          switcher={<WorkspaceSwitcher />}
+          brand={
+            <Link
+              href={workspaceHref("/", id)}
+              className="flex h-11 w-10 shrink-0 items-center justify-center transition-opacity hover:opacity-80 lg:h-auto lg:w-auto"
+              aria-label={current ? `${current.name} home` : t("simplePostHome")}>
+              {workspace?.logo ? (
+                <img src={workspace.logo} alt="" className="size-8 rounded-lg border border-border object-cover" />
+              ) : current ? (
+                <span
+                  aria-hidden
+                  className="grid size-8 place-items-center rounded-lg border border-border text-sm font-semibold text-foreground"
+                  style={
+                    workspaceAccent
+                      ? { backgroundColor: `color-mix(in srgb, ${workspaceAccent} 26%, var(--card))` }
+                      : undefined
+                  }>
+                  {[...current.name][0].toLocaleUpperCase(locale)}
+                </span>
+              ) : (
+                <SimplePostBrand logoSrc="/simplepost-logo.png" showName={false} />
+              )}
+            </Link>
+          }
+          actions={
+            <>
+              {!readOnly && actions}
+              {showCreateCta && (
+                <Button asChild size="sm" className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3">
+                  <Link href={workspaceHref("/schedule", id)} aria-label={t("createPost")}>
+                    <Plus className="h-4 w-4" />
+                    <span className="hidden lg:inline">{t("createPost")}</span>
+                  </Link>
+                </Button>
+              )}
+              <UserMenu />
+            </>
+          }
+        />
       </header>
       {!id && readOnly && billing?.trial && !pathname.startsWith("/billing") && pathname !== "/subscribe" && (
         <aside aria-label={t("trialExpired")} className="mx-auto mt-4 max-w-6xl px-[clamp(18px,4vw,48px)]">

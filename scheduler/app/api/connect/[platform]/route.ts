@@ -9,7 +9,15 @@ import { getUserFeatures, hasFeature, requireSocialInbox } from "@/lib/features"
 import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
-import { getPlatformOAuthConfig, createOAuthState, generatePkce, setPkceCookie } from "@/lib/oauth";
+import {
+  getPlatformOAuthConfig,
+  createOAuthState,
+  generatePkce,
+  getErrorRedirectUrl,
+  setPkceCookie,
+} from "@/lib/oauth";
+import { pushBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
+import { getBlueskyRedirectUri } from "@/lib/oauth/bluesky-client";
 import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
 import { enabledInboxScopes } from "@/lib/social/permissions";
@@ -37,8 +45,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new BadRequestError(serverMessage("Platform not supported or not configured"));
     }
 
-    const baseURL = env.NEXT_PUBLIC_APP_URL;
-    const redirectUri = `${baseURL}/api/connect/callback/${platform}`;
+    const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+    const redirectUri =
+      platform === "bluesky" ? getBlueskyRedirectUri() : `${baseURL}/api/connect/callback/${platform}`;
 
     const { workspaceId } = await workspaceConnections(
       session.user.id,
@@ -110,12 +119,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     authUrl.searchParams.set("response_type", config.responseType);
 
     // PKCE for platforms that require it
-    let pkceVerifier: string | undefined;
+    let pkceCookieValue: string | undefined;
     if (config.requiresPkce) {
       const { codeVerifier, codeChallenge } = await generatePkce();
       authUrl.searchParams.set("code_challenge", codeChallenge);
       authUrl.searchParams.set("code_challenge_method", "S256");
-      pkceVerifier = codeVerifier;
+      pkceCookieValue = codeVerifier;
     }
 
     // Platform-specific parameters
@@ -137,10 +146,27 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }
     }
 
-    const response = NextResponse.redirect(authUrl.toString());
+    let destination = authUrl;
+    if (platform === "bluesky" && pkceCookieValue) {
+      try {
+        const authorization = await pushBlueskyAuthorization(authUrl, state, pkceCookieValue);
+        destination = authorization.destination;
+        pkceCookieValue = authorization.session;
+      } catch {
+        await recordFunnelEvent(session.user.id, "social_connection_failed", {
+          properties: { platform, source, reason: "authorization_request_failed" },
+        });
+        const errorUrl = new URL(getErrorRedirectUrl("unknown_error", baseURL));
+        if (source) errorUrl.searchParams.set("source", source);
+        if (workspaceId) errorUrl.searchParams.set("workspace", workspaceId);
+        return NextResponse.redirect(errorUrl);
+      }
+    }
+
+    const response = NextResponse.redirect(destination.toString());
     authLogger.info({ platform, userId: session.user.id }, "OAuth connection started");
-    if (pkceVerifier) {
-      setPkceCookie(response, pkceVerifier, platform);
+    if (pkceCookieValue) {
+      setPkceCookie(response, pkceCookieValue, platform);
     }
     return response;
   } catch (error) {

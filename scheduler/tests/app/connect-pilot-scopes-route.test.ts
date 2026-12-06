@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { GET } from "@/app/api/connect/[platform]/route";
 import { getUserFeatures, hasFeature, requireSocialInbox } from "@/lib/features";
 import { createOAuthState } from "@/lib/oauth";
+import { pushBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
@@ -16,6 +17,13 @@ jest.mock("@/lib/features", () => ({
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/config", () => ({ isSocialPlatformEnabled: () => true }));
+jest.mock("@/lib/oauth/bluesky-authorization", () => ({
+  pushBlueskyAuthorization: jest.fn(async (url: URL) => {
+    const destination = new URL(url);
+    destination.search = "?client_id=client&request_uri=urn:example:request";
+    return { destination, session: "oauth-session" };
+  }),
+}));
 jest.mock("@/lib/oauth", () => {
   const config = jest.requireActual<{ getPlatformOAuthConfig: typeof getPlatformOAuthConfig }>("@/lib/oauth/config");
   return {
@@ -93,7 +101,12 @@ describe("default pilot OAuth scopes", () => {
       jest.mocked(hasFeature).mockResolvedValue(granted);
       const response = await GET(request, params);
       expect(response.status).toBe(307);
-      const scope = new URL(response.headers.get("location")!).searchParams.get("scope");
+      const destination = new URL(response.headers.get("location")!);
+      const scope =
+        platform === "bluesky"
+          ? jest.mocked(pushBlueskyAuthorization).mock.lastCall?.[0].searchParams.get("scope")
+          : destination.searchParams.get("scope");
+      if (platform === "bluesky") expect(destination.searchParams.get("scope")).toBeNull();
       const separator = base.includes(",") ? "," : " ";
       expect(scope).toBe(granted ? [...base.split(separator), ...extra].join(separator) : base);
       if (granted && extra.length > 0) {

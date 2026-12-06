@@ -88,10 +88,10 @@ export function Editor({
   canValidate,
   canWrite,
   imageFittingEnabled,
-  startManually = false,
   videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
+  onConnectAccount,
   onClose,
   onCommitted,
 }: {
@@ -104,10 +104,10 @@ export function Editor({
   canValidate: boolean;
   canWrite: boolean;
   imageFittingEnabled: boolean;
-  startManually?: boolean;
   videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
+  onConnectAccount?: () => void;
   onClose: () => void;
   onCommitted: (editor: EditorData) => void;
 }) {
@@ -153,7 +153,7 @@ export function Editor({
   const [review, setReview] = useState<"schedule" | "now" | null>(null);
   const [results, setResults] = useState<Record<string, unknown> | null>(null);
   const [contextActive, setContextActive] = useState(true);
-  const [manual, setManual] = useState(startManually);
+  const [manual, setManual] = useState(!initial.postId);
   const deselectedOverrides = useRef<EditorContent["accountOverrides"]>({});
   const liveContent = useRef(content);
   const liveSession = useRef(session);
@@ -420,7 +420,7 @@ export function Editor({
             void act(async () => {
               if (canWrite && !conflicted) await flush();
               if (!dirty || (canWrite && !conflicted)) keepEditorHint({});
-              await attachSelection(app, null);
+              void attachSelection(app, null).catch(() => {});
               onClose();
             })
           }>
@@ -591,6 +591,46 @@ export function Editor({
           </Button>
         </div>
       </footer>
+      <div className="sp-editor-destinations">
+        <AccountRowPicker
+          selectedIds={content.accountIds}
+          onToggle={(id) => {
+            const current = liveContent.current;
+            const selected = current.accountIds.includes(id);
+            if (selected) {
+              if (current.accountOverrides[id]) deselectedOverrides.current[id] = current.accountOverrides[id];
+              else delete deselectedOverrides.current[id];
+            }
+            const accountIds = selected
+              ? current.accountIds.filter((value) => value !== id)
+              : [...current.accountIds, id];
+            const accountOverrides = Object.fromEntries(
+              Object.entries(current.accountOverrides).filter(([key]) => accountIds.includes(key)),
+            );
+            if (!selected && deselectedOverrides.current[id]) accountOverrides[id] = deselectedOverrides.current[id];
+            change({ ...current, accountIds, accountOverrides });
+            if (selected && activeAccount === id) setActiveAccount(null);
+            setContextActive(true);
+          }}
+          items={accounts.map((account) => ({
+            id: account.accountId,
+            platform: account.platform,
+            label:
+              ["x", "instagram", "tiktok", "bluesky", "threads"].includes(account.platform) && account.username
+                ? `@${account.username.replace(/^@/, "")}`
+                : account.displayName ||
+                  (account.username ? `@${account.username.replace(/^@/, "")}` : platformName(account.platform)),
+            accessibleLabel: `${platformName(account.platform)}: ${account.displayName ?? account.username ?? account.platform}`,
+            avatar: <AccountIdentity account={account} />,
+            disabled: !statusEditable || working,
+          }))}
+        />
+        {onConnectAccount && (
+          <Button type="button" className="mt-3" size="sm" disabled={working} onClick={onConnectAccount}>
+            {copy("Connect an account")}
+          </Button>
+        )}
+      </div>
       <div className={manual ? "sp-editor-grid is-manual" : "sp-editor-grid"}>
         {manual ? (
           <div className="sp-compose" id="sp-manual-editor">
@@ -968,41 +1008,6 @@ export function Editor({
             })}
           />
         </aside>
-      </div>
-      <div className="sp-editor-destinations">
-        <AccountRowPicker
-          selectedIds={content.accountIds}
-          onToggle={(id) => {
-            const current = liveContent.current;
-            const selected = current.accountIds.includes(id);
-            if (selected) {
-              if (current.accountOverrides[id]) deselectedOverrides.current[id] = current.accountOverrides[id];
-              else delete deselectedOverrides.current[id];
-            }
-            const accountIds = selected
-              ? current.accountIds.filter((value) => value !== id)
-              : [...current.accountIds, id];
-            const accountOverrides = Object.fromEntries(
-              Object.entries(current.accountOverrides).filter(([key]) => accountIds.includes(key)),
-            );
-            if (!selected && deselectedOverrides.current[id]) accountOverrides[id] = deselectedOverrides.current[id];
-            change({ ...current, accountIds, accountOverrides });
-            if (selected && activeAccount === id) setActiveAccount(null);
-            setContextActive(true);
-          }}
-          items={accounts.map((account) => ({
-            id: account.accountId,
-            platform: account.platform,
-            label:
-              ["x", "instagram", "tiktok", "bluesky", "threads"].includes(account.platform) && account.username
-                ? `@${account.username.replace(/^@/, "")}`
-                : account.displayName ||
-                  (account.username ? `@${account.username.replace(/^@/, "")}` : platformName(account.platform)),
-            accessibleLabel: `${platformName(account.platform)}: ${account.displayName ?? account.username ?? account.platform}`,
-            avatar: <AccountIdentity account={account} />,
-            disabled: !statusEditable || working,
-          }))}
-        />
       </div>
       {validation ? (
         <section className="sp-validation" aria-live="polite">

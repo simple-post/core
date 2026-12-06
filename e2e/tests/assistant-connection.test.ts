@@ -174,11 +174,11 @@ for (const pilot of [false, true]) {
     await page.addInitScript(() => {
       if (location.pathname !== "/accounts") return;
       const observer = new MutationObserver(() => {
-        const dialog = [...document.querySelectorAll('[role="dialog"]')].find((element) =>
+        const status = [...document.querySelectorAll('[role="status"]')].find((element) =>
           element.textContent?.startsWith("Reconnect X"),
         );
-        if (dialog) {
-          sessionStorage.setItem("forwarding-dialog-seen", "true");
+        if (status) {
+          sessionStorage.setItem("reconnect-status-seen", "true");
           observer.disconnect();
         }
       });
@@ -190,7 +190,7 @@ for (const pilot of [false, true]) {
     const url = new URL(request.url());
     expect(url.searchParams.get("reconnectAccountId")).toBe(pilot ? "account-1" : null);
     await expect(page.getByRole("heading", { name: "X authorization" })).toBeVisible();
-    expect(await page.evaluate(() => sessionStorage.getItem("forwarding-dialog-seen"))).toBe(pilot ? "true" : null);
+    expect(await page.evaluate(() => sessionStorage.getItem("reconnect-status-seen"))).toBe(pilot ? "true" : null);
     expect(await page.evaluate(() => sessionStorage.getItem("simplepost:account-connection:return"))).toBe("/schedule");
   });
 }

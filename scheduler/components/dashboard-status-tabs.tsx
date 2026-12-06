@@ -32,16 +32,19 @@ export function TabCountBadge({
 export function DashboardStatusTabs({
   counts,
   hasUnseenFailed = false,
+  disabled = false,
   extra = [],
 }: {
   counts?: { drafts: number; scheduled: number; past: number; failed: number };
   hasUnseenFailed?: boolean;
+  disabled?: boolean;
   extra?: ComponentProps<typeof PostStatusTabs>["items"];
 }) {
   const failedCount = counts?.failed ?? 0;
   return (
     <PostStatusTabs
       wrapOnMobile
+      disabled={disabled}
       items={[
         {
           id: "drafts",

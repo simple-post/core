@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Check, Copy } from "lucide-react";
 
@@ -22,7 +22,7 @@ export function OnboardingDialog({ onClose, children }: { onClose: () => void; c
         showCloseButton={false}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
-        overlayClassName="bg-black/65 backdrop-blur-2xl motion-reduce:animate-none"
+        overlayClassName="bg-black/65 backdrop-blur-sm motion-reduce:animate-none"
         className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-y-auto rounded-3xl p-0 motion-reduce:animate-none sm:min-h-[min(32rem,calc(100dvh-2rem))] sm:max-w-[42rem]">
         {children}
       </DialogContent>
@@ -72,22 +72,23 @@ export function OnboardingGuide({
   trialDays,
   hasConnectedAccount,
   hasAiConnection,
+  assistantSkipped = false,
   connectAccount,
   connectAssistant,
   writeManually,
-  setupReminder,
   onSkip,
 }: {
   trialDays: number | null;
   hasConnectedAccount: boolean;
   hasAiConnection: boolean;
+  assistantSkipped?: boolean;
   connectAccount: ReactNode;
   connectAssistant?: ReactNode;
   writeManually: ReactNode;
-  setupReminder?: ReactNode;
   onSkip: () => void;
 }) {
   const { copy } = useUiCopy();
+  const assistantStepComplete = hasAiConnection || assistantSkipped;
   return (
     <>
       <DialogHeader className="gap-3 px-6 pt-8 pb-7 text-start sm:px-10 sm:pt-10 sm:pb-9">
@@ -97,13 +98,15 @@ export function OnboardingGuide({
           className="text-3xl tracking-tight outline-none sm:text-4xl">
           {copy("Welcome to SimplePost")}
         </DialogTitle>
+        <DialogDescription className="text-sm leading-6 sm:text-base">
+          {copy(
+            "SimplePost lets you draft, schedule, and publish social media posts from ChatGPT, Claude, or the web app. Follow these steps to connect your accounts and preview your first post.",
+          )}
+        </DialogDescription>
         {trialDays !== null && (
-          <DialogDescription className="text-base font-medium text-primary">
+          <p className="text-base font-medium text-primary">
             {copy("Your {{days, number}}-day free trial has started.", { days: trialDays })}
-          </DialogDescription>
-        )}
-        {trialDays === null && (
-          <DialogDescription className="sr-only">{copy("Write your first post")}</DialogDescription>
+          </p>
         )}
       </DialogHeader>
 
@@ -118,21 +121,20 @@ export function OnboardingGuide({
         <SetupStep
           number={2}
           title={copy("Connect your AI assistant")}
-          done={hasAiConnection}
-          current={hasConnectedAccount && !hasAiConnection}
+          done={assistantStepComplete}
+          current={hasConnectedAccount && !assistantStepComplete}
           action={hasConnectedAccount && !hasAiConnection && connectAssistant}
         />
         <SetupStep
           number={3}
           title={copy("Write your first post")}
-          current={hasConnectedAccount && hasAiConnection}
+          current={hasConnectedAccount && assistantStepComplete}
           action={hasConnectedAccount && !hasAiConnection && writeManually}>
           {hasConnectedAccount && hasAiConnection && <StarterPrompt manualAction={writeManually} />}
         </SetupStep>
       </ol>
 
       <div className="mt-auto flex flex-wrap items-center justify-end gap-3 px-6 pt-5 pb-4 sm:px-10 sm:pt-7 sm:pb-6">
-        {setupReminder && <div className="me-auto">{setupReminder}</div>}
         <Button type="button" size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onSkip}>
           {copy("Skip setup")}
         </Button>
@@ -146,31 +148,59 @@ function StarterPrompt({ manualAction }: { manualAction: ReactNode }) {
   const { t } = useUiTranslation();
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
   const prompt = getFirstDraftPrompt(copy);
+  const promptText = useRef<HTMLParagraphElement>(null);
 
   async function copyPrompt() {
     try {
       await navigator.clipboard.writeText(prompt);
       setStatus("copied");
+      return;
     } catch {
-      setStatus("error");
+      // Some app hosts disable the async Clipboard API.
     }
+
+    const selection = window.getSelection();
+    if (selection && promptText.current) {
+      const range = document.createRange();
+      range.selectNodeContents(promptText.current);
+      selection.removeAllRanges();
+      selection.addRange(range);
+
+      try {
+        if (document.execCommand?.("copy")) {
+          selection.removeAllRanges();
+          setStatus("copied");
+          return;
+        }
+      } catch {
+        // Leave the prompt selected so the user can use the native copy command.
+      }
+    }
+    setStatus("error");
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-secondary p-3.5">
-      <p className="select-text text-sm leading-6">{prompt}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={copyPrompt}>
-          {status === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {status === "copied" ? t("copiedToClipboard") : copy("Copy prompt")}
-        </Button>
-        {manualAction}
-      </div>
-      {status === "error" && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {copy("Could not copy the prompt. Select the text to copy it manually.")}
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {copy("Copy the prompt below and paste it into a recent chat with the AI assistant you connected.")}
+      </p>
+      <div className="space-y-3 rounded-xl border border-border bg-secondary p-3.5">
+        <p ref={promptText} className="select-text text-sm leading-6">
+          {prompt}
         </p>
-      )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={copyPrompt}>
+            {status === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {status === "copied" ? t("copiedToClipboard") : copy("Copy prompt")}
+          </Button>
+          {manualAction}
+        </div>
+        {status === "error" && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {copy("Could not copy the prompt. Select the text to copy it manually.")}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

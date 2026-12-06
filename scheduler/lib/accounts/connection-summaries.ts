@@ -1,0 +1,27 @@
+import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
+import type { Locale } from "@/lib/i18n/locales";
+import { credentialStatusDisplay } from "@/lib/i18n/validation-display";
+import { getConnectedAccountCredentialStatus } from "@/lib/oauth/credential-health";
+import { prisma } from "@/lib/prisma";
+import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+
+export async function listConnectionSummaries(userId: string, workspaceId: string | null, locale?: Locale) {
+  const stored = await prisma.connectedAccount.findMany({
+    where: { userId, workspaceId },
+    orderBy: { createdAt: "desc" },
+  });
+  const connections = stored.map((row) => {
+    const account = decryptConnectedAccountSecrets(row);
+    return { account, credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale) };
+  });
+  const reconnectImpact = await getReconnectImpact(
+    userId,
+    connections
+      .filter(({ credentialStatus }) => credentialStatus.state === "reauth_required")
+      .map(({ account }) => account.id),
+  );
+  for (const { account, credentialStatus } of connections) {
+    if (reconnectImpact.has(account.id)) credentialStatus.affectedQueuedPosts = reconnectImpact.get(account.id);
+  }
+  return connections;
+}

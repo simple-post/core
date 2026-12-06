@@ -18,6 +18,28 @@ export function SimplePostBrand({ logoSrc, showName = true }: { logoSrc: string;
     </span>
   );
 }
+export function WorkspaceHeader({
+  brand,
+  switcher,
+  navigation,
+  actions,
+}: {
+  brand: ReactNode;
+  switcher?: ReactNode;
+  navigation?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="simplepost-visual mx-auto flex max-w-6xl flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 lg:h-14 lg:flex-nowrap lg:gap-3 lg:px-6 lg:py-0">
+      {brand}
+      <div className="min-w-0 flex-1 lg:flex-initial">{switcher}</div>
+      <div className="hidden lg:contents">{navigation}</div>
+      <div className="ms-auto flex shrink-0 items-center gap-1.5 lg:gap-3">{actions}</div>
+      <div className="contents lg:hidden">{navigation}</div>
+    </div>
+  );
+}
+
 export type WorkspaceSection = "posts" | "analytics" | "accounts" | "inbox";
 
 export function WorkspaceNavigation({

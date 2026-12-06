@@ -32,11 +32,13 @@ import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
 import { useRepostSettings } from "@/hooks/use-repost-settings";
+import { useSession } from "@/lib/auth/auth-client";
 import { getAccountDisplayName } from "@/lib/config";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
+import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import {
   failPendingPostingResults,
   postingOutcomeUncertain,
@@ -81,6 +83,8 @@ export function CreatePostForm() {
   const { copy } = useUiCopy();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { data: session } = useSession();
+  const userId = session?.user.id;
   const submitPostMutation = useSubmitPost();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
@@ -108,6 +112,7 @@ export function CreatePostForm() {
     setAccountOverrideMedia,
     setAccountOverrideThread,
     setSelectedAccountIds,
+    applyDefaultAccountIds,
     setRepostSettings,
     setQuotePostId,
     setPostingMode,
@@ -202,6 +207,23 @@ export function CreatePostForm() {
   // hydrates, so hydration doesn't overwrite it.
   const slotParam = searchParams.get("slot");
   const quotePostParam = searchParams.get("quotePostId");
+  const isImportOrRecovery = searchParams.has("preview") || searchParams.has("resumeDraft");
+
+  useEffect(() => {
+    if (!userId || !isHydrated || accountsLoading || isImportOrRecovery || quotePostParam || quotePostId) return;
+    const defaults = preferredPostAccountIds(accounts, userId);
+    if (defaults?.length) applyDefaultAccountIds(defaults);
+  }, [
+    accounts,
+    accountsLoading,
+    applyDefaultAccountIds,
+    isHydrated,
+    isImportOrRecovery,
+    quotePostId,
+    quotePostParam,
+    userId,
+  ]);
+
   useEffect(() => {
     if (!isHydrated || !quotePostParam) return;
     router.replace("/schedule", { scroll: false });
@@ -599,6 +621,7 @@ export function CreatePostForm() {
             : undefined,
       });
 
+      if (userId) rememberPostAccountIds(selectedAccountIds, userId);
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) clearRecoveryDraft();
 
@@ -701,7 +724,10 @@ export function CreatePostForm() {
 
         <AccountSelector
           selectedAccountIds={selectedAccountIds}
-          onSelectionChange={setSelectedAccountIds}
+          onSelectionChange={(ids) => {
+            setSelectedAccountIds(ids);
+            if (userId) rememberPostAccountIds(ids, userId);
+          }}
           title={copy("Post to")}
           showAdvancedButton
           getAdvancedHref={(accountId) => `/schedule/advanced/${accountId}`}

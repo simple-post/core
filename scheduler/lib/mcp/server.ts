@@ -223,6 +223,7 @@ export interface McpToolAuthContext {
   uiLocale?: Locale;
   readOnly?: boolean;
   onboardingTrialDays?: number | null;
+  dashboardTrial?: import("@/lib/billing/subscriptions").BillingTrialStatus | null;
   imageFittingEnabled?: boolean;
   postAnalyticsEnabled?: boolean;
   socialInboxEnabled?: boolean;

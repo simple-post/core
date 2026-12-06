@@ -12,15 +12,25 @@ export function HelpLink({
   path = "/getting-started",
   children,
   className,
+  onOpen,
 }: {
   path?: string;
   children?: ReactNode;
   className?: string;
+  onOpen?: (url: string) => void;
 }) {
   const { t } = useUiTranslation();
+  const href = docsUrl(path);
   return (
     <a
-      href={docsUrl(path)}
+      href={href}
+      onClick={
+        onOpen &&
+        ((event) => {
+          event.preventDefault();
+          onOpen(href);
+        })
+      }
       target="_blank"
       rel="noopener noreferrer"
       className={cn(

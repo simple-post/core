@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
@@ -14,13 +14,13 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
-import { PlatformIcon, PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountCardView, AccountsHeading, ConnectAccountsEmpty } from "@/components/visual/account-card";
+import { AccountPlatformPicker } from "@/components/visual/account-platform-picker";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
@@ -30,13 +30,11 @@ import { PILOT_CONNECTION_FEATURES, recoveryReturnPath, resumeRecoveryHref } fro
 import { SOCIAL_PLATFORMS, getPlatformById, getAccountDisplayName } from "@/lib/config";
 import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
-import { platformDescriptionKey } from "@/lib/i18n/platform-copy";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 import { oauthErrorKey } from "@/lib/oauth/error-messages";
 import { queryKeys } from "@/lib/query-client";
-import { cn } from "@/lib/utils";
 import type { ConnectedAccount } from "@/types";
 
 const CONNECTION_RETURN_KEY = "simplepost:account-connection:return";
@@ -129,7 +127,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const connectTelegramMutation = useConnectTelegram(workspaceId);
   const connectForemMutation = useConnectForem(workspaceId);
 
-  const [showConnectDialog, setShowConnectDialog] = useState(false);
+  const [showConnectOptions, setShowConnectOptions] = useState(false);
   const [connectingPlatform, setConnectingPlatform] = useState<{
     platform: string;
     accountId?: string;
@@ -185,7 +183,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     }
   }, [searchParams]);
 
-  // Direct hand-off from the checklist or an assistant: open the platform picker.
+  // Display platform choices on Accounts when coming from the checklist or an assistant.
   useEffect(() => {
     if (
       readOnly ||
@@ -195,7 +193,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     )
       return;
     onboardingConnection.current = true;
-    setShowConnectDialog(true);
+    setShowConnectOptions(true);
     router.replace(connectionReturn, { scroll: false });
   }, [connectionReturn, readOnly, router, searchParams]);
 
@@ -253,7 +251,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
 
       if (platformConfig?.connectionType === "manual") {
-        setShowConnectDialog(false);
+        setShowConnectOptions(false);
         if (platform === "forem") {
           setShowForemDialog(true);
           setForemError("");
@@ -262,7 +260,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           setTelegramError("");
         }
       } else {
-        if (pilotConnection) setShowConnectDialog(false);
         setConnectingPlatform({ platform, accountId, pilot: pilotConnection });
       }
     },
@@ -382,6 +379,8 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     }
   };
 
+  const hasNoAccounts = !loading && !isError && accounts.length === 0;
+  const showPlatformChoices = !readOnly && (showConnectOptions || hasNoAccounts);
   const connectingName =
     getPlatformById(connectingPlatform?.platform ?? "")?.name ?? connectingPlatform?.platform ?? "";
 
@@ -441,8 +440,13 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         )}
         <AccountsHeading
           action={
-            readOnly ? undefined : (
-              <Button onClick={() => setShowConnectDialog(true)} size="sm" className="gap-2">
+            readOnly || hasNoAccounts ? undefined : (
+              <Button
+                onClick={() => setShowConnectOptions((visible) => !visible)}
+                aria-expanded={showPlatformChoices}
+                aria-controls={showPlatformChoices ? "connect-platforms" : undefined}
+                size="sm"
+                className="gap-2">
                 <Plus className="h-4 w-4" />
                 <span>{t("connectAccount")}</span>
               </Button>
@@ -452,6 +456,22 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         <HelpLink path="/accounts" className="mb-4">
           {t("connectionRequirements")}
         </HelpLink>
+        {connectingPlatform && (
+          <p role="status" className="mb-4 text-sm text-muted-foreground">
+            {connectingPlatform.accountId
+              ? copy("Reconnect {{platform}}", { platform: connectingName })
+              : copy("Opening {{platform}}", { platform: connectingName })}
+            {". "}
+            {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
+          </p>
+        )}
+        {showPlatformChoices && (
+          <AccountPlatformPicker
+            platforms={SOCIAL_PLATFORMS}
+            connectingPlatform={connectingPlatform?.platform}
+            onSelect={handleConnect}
+          />
+        )}
         {loading ? (
           <div className="space-y-3">
             {[1, 2, 3].map((i) => (
@@ -471,16 +491,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             {copy("Failed to fetch accounts")}
           </p>
         ) : accounts.length === 0 ? (
-          <ConnectAccountsEmpty
-            action={
-              readOnly ? undefined : (
-                <Button onClick={() => setShowConnectDialog(true)}>
-                  <Plus className="h-4 w-4" />
-                  {t("connectFirstAccount")}
-                </Button>
-              )
-            }
-          />
+          !showPlatformChoices && <ConnectAccountsEmpty action={undefined} />
         ) : (
           <div className="space-y-3 animate-reveal animate-reveal-delay-1">
             {accounts.map((account: ConnectedAccount) => {
@@ -591,86 +602,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         }
       />
 
-      <Dialog open={connectingPlatform?.pilot === true}>
-        <DialogContent
-          className="p-5 sm:max-w-sm"
-          showCloseButton={false}
-          onEscapeKeyDown={(event) => event.preventDefault()}
-          onPointerDownOutside={(event) => event.preventDefault()}>
-          <div className="flex items-center gap-4">
-            <div className="relative flex size-12 shrink-0 items-center justify-center" aria-hidden>
-              <span className="absolute inset-0 rounded-full border-2 border-primary/20 border-t-primary motion-safe:animate-spin" />
-              <PlatformIconBadge
-                platform={connectingPlatform?.platform ?? ""}
-                className="size-9 border-0"
-                iconClassName="text-base"
-              />
-            </div>
-            <DialogHeader className="min-w-0 gap-1 text-start">
-              <DialogTitle>
-                {connectingPlatform?.accountId
-                  ? copy("Reconnect {{platform}}", { platform: connectingName })
-                  : copy("Opening {{platform}}", { platform: connectingName })}
-              </DialogTitle>
-              <DialogDescription>
-                {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
-              </DialogDescription>
-            </DialogHeader>
-          </div>
-        </DialogContent>
-      </Dialog>
-      {/* Platform Selector Dialog */}
-      <Dialog open={showConnectDialog} onOpenChange={setShowConnectDialog}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <div className="section-kicker">
-              <span className="section-kicker-dot" />
-              <span className="section-kicker-label">{t("connect")}</span>
-            </div>
-            <DialogTitle className="text-xl tracking-tight">{t("newAccount")}</DialogTitle>
-            <DialogDescription>{t("pickPlatformToConnect")}</DialogDescription>
-          </DialogHeader>
-          <HelpLink path="/accounts#platform-requirements">{t("checkPlatformRequirements")}</HelpLink>
-          <span className="sr-only" role="status">
-            {connectingPlatform ? t("connecting") : ""}
-          </span>
-          <div className="grid gap-2 sm:grid-cols-2 mt-4">
-            {SOCIAL_PLATFORMS.map((platform) => {
-              const description = platformDescriptionKey(platform.id);
-              const connecting = connectingPlatform?.platform === platform.id;
-              return (
-                <button
-                  key={platform.id}
-                  type="button"
-                  disabled={connectingPlatform !== null}
-                  onClick={() => handleConnect(platform.id)}
-                  className={cn(
-                    "flex items-center gap-4 p-4 rounded-xl border border-border bg-card enabled:hover:border-primary/40 enabled:hover:bg-secondary transition-colors text-start enabled:cursor-pointer",
-                    connecting && "border-primary/40 bg-secondary",
-                    connectingPlatform && !connecting && "opacity-50",
-                  )}>
-                  <div
-                    className={`flex h-11 w-11 items-center justify-center rounded-lg flex-shrink-0 ${
-                      platform.id === "youtube" ? "bg-white text-red-600" : `${platform.color} text-white`
-                    }`}>
-                    {connecting ? (
-                      <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
-                    ) : (
-                      <PlatformIcon platform={platform.id} className="!h-8 !w-8" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="font-medium text-sm text-foreground truncate">{platform.name}</h4>
-                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                      {connecting ? t("connecting") : description ? t(description) : platform.description}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </DialogContent>
-      </Dialog>
       <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
         <DialogContent className="max-w-md">
           <DialogHeader>

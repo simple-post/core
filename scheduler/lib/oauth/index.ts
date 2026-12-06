@@ -12,7 +12,7 @@ export type { UpsertAccountData } from "./upsert";
 export { getErrorRedirectUrl, mapErrorToCode } from "./errors";
 export type { OAuthErrorCode } from "./errors";
 
-export { exchangeCodeForToken, exchangeCodeForBlueskyToken } from "./token-exchange";
+export { exchangeCodeForToken } from "./token-exchange";
 
 export { handlePlatformCallback } from "./callbacks";
 

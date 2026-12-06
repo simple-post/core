@@ -1,3 +1,4 @@
+import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import type { editorContentSchema } from "@/lib/mcp/extensions/contracts";
 import type { loadWorkspace, readEditor } from "@/lib/mcp/extensions/workspace";
 
@@ -6,6 +7,8 @@ import type { z } from "zod";
 export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   accountsUrl: string;
   canWrite: boolean;
+  trial?: BillingTrialStatus | null;
+  profileInitial?: string | null;
   canValidate: boolean;
   imageFittingEnabled: boolean;
   onboarding?: { dismissalId: string; trialDays: number | null } | null;

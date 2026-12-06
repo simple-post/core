@@ -1,6 +1,6 @@
-import { getBlueskyClientId } from "@/lib/oauth/bluesky-client";
+import { getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 
-const BLUESKY_OAUTH_ISSUER = process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
+const BLUESKY_OAUTH_ISSUER = getBlueskyOAuthIssuer();
 
 export interface PlatformOAuthConfig {
   authUrl: string;

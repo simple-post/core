@@ -3,6 +3,7 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { CalendarDays, Settings2 } from "lucide-react";
 
+import { HelpLink } from "../../components/help-link";
 import { PlatformIconBadge } from "../../components/platform-icons";
 import { Button } from "../../components/ui/button";
 import {
@@ -10,7 +11,9 @@ import {
   type CalendarActionProps,
   type DayEntry,
 } from "../../components/visual/schedule-calendar";
+import { getCalendarRange, getPeriodLabel } from "../../lib/calendar-range";
 import { useUiTranslation } from "../../lib/i18n/client";
+import { useUiCopy } from "../../lib/i18n/use-ui-copy";
 
 import { localDateTime } from "./timezone";
 
@@ -27,6 +30,7 @@ export function Calendar({
   onSettings,
   onOpenLink,
   onCreate,
+  dashboard = false,
 }: {
   data: ScheduleData;
   busy: boolean;
@@ -36,8 +40,10 @@ export function Calendar({
   onSettings?: () => void;
   onOpenLink?: (url: string) => void;
   onCreate?: () => void;
+  dashboard?: boolean;
 }) {
-  const { t } = useUiTranslation();
+  const { locale, t } = useUiTranslation();
+  const { copy } = useUiCopy();
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const entriesByDay = new Map<string, DayEntry[]>();
   const entries = new Map<string, ScheduleEntry>();
@@ -107,6 +113,46 @@ export function Calendar({
     );
   };
   const days = data.view === "day" ? data.days.filter((day) => day.date === data.anchorDate) : data.days;
+  const calendar = (
+    <fieldset disabled={busy} className="min-w-0">
+      <ScheduleCalendarView
+        view={data.view}
+        periodLabel={
+          dashboard
+            ? getPeriodLabel(data.view, getCalendarRange(data.view, date(data.anchorDate)), locale)
+            : data.periodLabel
+        }
+        range={{ days: days.map((day) => date(day.date)), periodStart: date(data.anchorDate) }}
+        anchorDate={date(selectedDay && days.some((day) => day.date === selectedDay) ? selectedDay : data.anchorDate)}
+        now={date(data.todayAnchorDate)}
+        entriesByDay={entriesByDay}
+        summary={{
+          open: data.summary.openSlotCount,
+          scheduled: data.summary.scheduledCount,
+          posted: data.summary.publishedCount,
+          ...(!dashboard && { failed: data.summary.failedCount }),
+        }}
+        showEmptySlots={dashboard && Boolean(onSettings) && data.hasPostingSlots === false}
+        help={
+          dashboard ? (
+            <HelpLink path="/scheduling" className="mb-3" onOpen={onOpenLink}>
+              {copy("Calendar, timezones, and posting slots")}
+            </HelpLink>
+          ) : (
+            <span className="block mb-3 text-xs text-muted-foreground">{data.timeZone}</span>
+          )
+        }
+        setAnchorDate={(day) => setSelectedDay(format(day, "yyyy-MM-dd"))}
+        setView={(view) => onNavigate({ view })}
+        onOpenDay={(day) => onNavigate({ view: "day", date: format(day, "yyyy-MM-dd") })}
+        move={(direction) => onNavigate({ date: direction < 0 ? data.previousAnchorDate : data.nextAnchorDate })}
+        onToday={() => onNavigate({ date: data.todayAnchorDate })}
+        renderAction={Action}
+        slotHint={onSelect ? t("slotChatGpt") : t("slotAvailable")}
+      />
+    </fieldset>
+  );
+  if (dashboard) return calendar;
   return (
     <section aria-label={t("publishingCalendar")} className="simplepost-visual space-y-3">
       <div className="flex items-center justify-between">
@@ -119,30 +165,7 @@ export function Calendar({
           </Button>
         ) : null}
       </div>
-      <fieldset disabled={busy} className="min-w-0">
-        <ScheduleCalendarView
-          view={data.view}
-          periodLabel={data.periodLabel}
-          range={{ days: days.map((day) => date(day.date)), periodStart: date(data.anchorDate) }}
-          anchorDate={date(selectedDay && days.some((day) => day.date === selectedDay) ? selectedDay : data.anchorDate)}
-          now={date(data.todayAnchorDate)}
-          entriesByDay={entriesByDay}
-          summary={{
-            open: data.summary.openSlotCount,
-            scheduled: data.summary.scheduledCount,
-            posted: data.summary.publishedCount,
-            failed: data.summary.failedCount,
-          }}
-          help={<span className="block mb-3 text-xs text-muted-foreground">{data.timeZone}</span>}
-          setAnchorDate={(day) => setSelectedDay(format(day, "yyyy-MM-dd"))}
-          setView={(view) => onNavigate({ view })}
-          onOpenDay={(day) => onNavigate({ view: "day", date: format(day, "yyyy-MM-dd") })}
-          move={(direction) => onNavigate({ date: direction < 0 ? data.previousAnchorDate : data.nextAnchorDate })}
-          onToday={() => onNavigate({ date: data.todayAnchorDate })}
-          renderAction={Action}
-          slotHint={onSelect ? t("slotChatGpt") : t("slotAvailable")}
-        />
-      </fieldset>
+      {calendar}
     </section>
   );
 }

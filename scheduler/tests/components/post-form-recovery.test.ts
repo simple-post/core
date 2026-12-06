@@ -8,6 +8,7 @@ import { CreatePostForm } from "@/components/create-post-form";
 import { PostForm } from "@/components/post-form";
 import type { PostLinksModal } from "@/components/post-links-modal";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { rememberPostAccountIds } from "@/lib/posting/account-selection";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
 import type { SocialPost } from "@/types";
 
@@ -16,13 +17,15 @@ const mockSubmit = jest.fn();
 const mockClear = jest.fn();
 const mockReset = jest.fn();
 const mockSelect = jest.fn();
+const mockDefaults = jest.fn();
 const mockValidation = {
   summary: { isValid: true, errors: [], warnings: [], errorCount: 0, warningCount: 0 },
   results: [],
   accounts: [],
 };
 let mockModal: ComponentProps<typeof PostLinksModal>;
-const mockAccounts = ["sent", "failed"].map((id) => ({ id, platform: "linkedin", username: id }));
+const fixtureAccounts = ["sent", "failed"].map((id) => ({ id, platform: "linkedin", username: id }));
+let mockAccounts = fixtureAccounts;
 const mockDraft = {
   message: "My post",
   media: [],
@@ -41,6 +44,7 @@ const mockDraft = {
   setMessage: jest.fn(),
   setMedia: jest.fn(),
   setSelectedAccountIds: mockSelect,
+  applyDefaultAccountIds: mockDefaults,
   setPostingMode: jest.fn(),
   setScheduledDate: jest.fn(),
   setScheduledTime: jest.fn(),
@@ -62,6 +66,7 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
   useSearchParams: () => new URLSearchParams(),
 }));
+jest.mock("@/lib/auth/auth-client", () => ({ useSession: () => ({ data: { user: { id: "composer-user" } } }) }));
 jest.mock("@/hooks/use-accounts", () => ({ useAccounts: () => ({ data: mockAccounts, isLoading: false }) }));
 jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
 jest.mock("@/hooks/use-posts", () => ({ usePost: () => ({ data: undefined }) }));
@@ -87,6 +92,8 @@ jest.mock("@/components/post-links-modal", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAccounts = fixtureAccounts;
+  window.localStorage.clear();
   global.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -106,6 +113,20 @@ afterEach(cleanup);
 function mountForm(element: React.ReactElement) {
   return render(createElement(TooltipProvider, { children: element }));
 }
+
+it("offers the sole account as the new-post destination", () => {
+  mockAccounts = [fixtureAccounts[1]];
+  mountForm(createElement(CreatePostForm));
+  expect(mockDefaults).toHaveBeenCalledWith(["failed"]);
+});
+
+it("restores only connected destinations for the current browser user", () => {
+  rememberPostAccountIds(["sent", "disconnected"], "composer-user");
+  rememberPostAccountIds(["failed"], "other-user");
+  rememberPostAccountIds(["failed"], "composer-user", "another-workspace");
+  mountForm(createElement(CreatePostForm));
+  expect(mockDefaults).toHaveBeenCalledWith(["sent"]);
+});
 
 it.each(["create", "duplicate"])(
   "%s clears or leaves the composer and recovers through the saved post after a partial failure",

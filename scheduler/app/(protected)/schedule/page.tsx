@@ -2,7 +2,6 @@
 
 import { useSearchParams } from "next/navigation";
 
-import { TrialScheduleNotice } from "@/components/billing/trial-post-allowance";
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { Navbar } from "@/components/navbar";
 import { PhotoComposerImport } from "@/components/photo-composer-import";
@@ -41,7 +40,6 @@ export default function SchedulePage() {
         ) : (
           <>
             <CreatePostWebMcp />
-            <TrialScheduleNotice />
             <PreviewImport />
             <SchedulePostForm />
           </>

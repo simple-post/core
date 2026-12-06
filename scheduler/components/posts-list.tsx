@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import Link from "next/link";
 
-import { Trash2, Edit, CalendarClock, ChevronLeft, ChevronRight, Quote, Send } from "lucide-react";
+import { Trash2, Edit, CalendarClock, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { PostMetricsInline } from "@/components/analytics/post-metrics-inline";
@@ -27,14 +27,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { EmptyPosts } from "@/components/visual/posts-dashboard";
+import { PostListFooter } from "@/components/visual/posts-pagination";
+import { postCardAccounts, postCardDateLabel } from "@/components/visual/post-card-summary";
 import { PostCardView } from "@/components/visual/post-card";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
-import { usePaginatedPosts, type PaginationInfo, type PostsListType } from "@/hooks/use-posts";
-import { getAccountDisplayName } from "@/lib/config";
-import type { SourceCopy } from "@/lib/i18n/source-copy";
+import { usePaginatedPosts, type PostsListType } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
@@ -49,26 +49,7 @@ interface PostsListProps {
   onPostDeleted?: () => void;
 }
 
-function formatDate(date: Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(
-    date,
-  );
-}
-function formatTimeAgo(date: Date, locale: string, copy: SourceCopy): string {
-  const diffMs = Date.now() - date.getTime();
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return copy("just now");
-  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "always" });
-  if (minutes < 60) return relative.format(-minutes, "minute");
-  const hours = Math.floor(diffMs / 3_600_000);
-  if (hours < 24) return relative.format(-hours, "hour");
-  const days = Math.floor(diffMs / 86_400_000);
-  if (days < 30) return relative.format(-days, "day");
-  return formatDate(date, locale);
-}
-
 export function PostsList({ type, page, pageSize, onPageChange, onPageSizeChange, onPostDeleted }: PostsListProps) {
-  const { copy } = useUiCopy();
   const { data, isLoading: postsLoading, isFetching } = usePaginatedPosts(type, page, pageSize);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
 
@@ -80,21 +61,7 @@ export function PostsList({ type, page, pageSize, onPageChange, onPageSizeChange
     return <PostsListSkeleton />;
   }
 
-  if (posts.length === 0) {
-    return (
-      <div className="border border-dashed border-border rounded-2xl p-12 text-center bg-card">
-        <p className="text-sm text-muted-foreground">
-          {type === "drafts"
-            ? copy("No drafts yet.")
-            : type === "scheduled"
-              ? copy("No scheduled posts yet.")
-              : type === "failed"
-                ? copy("No failed posts.")
-                : copy("No published posts yet.")}
-        </p>
-      </div>
-    );
-  }
+  if (posts.length === 0) return <EmptyPosts type={type} />;
 
   return (
     <div className="space-y-4">
@@ -111,167 +78,12 @@ export function PostsList({ type, page, pageSize, onPageChange, onPageSizeChange
         pagination={pagination}
         pageSize={pageSize}
         onPageChange={onPageChange}
-        onPageSizeChange={onPageSizeChange}
+        onPageSizeChange={(size) => {
+          onPageSizeChange(size);
+          onPageChange(1);
+        }}
         isFetching={isFetching}
       />
-    </div>
-  );
-}
-
-export function PostListFooter({
-  pagination,
-  pageSize,
-  onPageChange,
-  onPageSizeChange,
-  isFetching = false,
-}: Pick<PostsListProps, "pageSize" | "onPageChange" | "onPageSizeChange"> & {
-  pagination?: PaginationInfo;
-  isFetching?: boolean;
-}) {
-  const { copy, locale } = useUiCopy();
-  return (
-    <>
-      {" "}
-      <div className="flex justify-end">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">{copy("Show")}</span>
-          <Select
-            value={String(pageSize)}
-            onValueChange={(value) => {
-              onPageSizeChange(Number(value));
-              onPageChange(1);
-            }}
-            disabled={isFetching}>
-            <SelectTrigger className="w-24 h-8">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="25">{new Intl.NumberFormat(locale).format(25)}</SelectItem>
-              <SelectItem value="50">{new Intl.NumberFormat(locale).format(50)}</SelectItem>
-              <SelectItem value="100">{new Intl.NumberFormat(locale).format(100)}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-      {pagination && pagination.totalPages > 1 && (
-        <Pagination pagination={pagination} onPageChange={onPageChange} isFetching={isFetching} />
-      )}
-    </>
-  );
-}
-function Pagination({
-  pagination,
-  onPageChange,
-  isFetching,
-}: {
-  pagination: PaginationInfo;
-  onPageChange: (page: number) => void;
-  isFetching: boolean;
-}) {
-  const { copy, locale } = useUiCopy();
-  const { page, totalPages, total, hasNextPage, hasPreviousPage } = pagination;
-
-  // Generate page numbers to show
-  const getPageNumbers = (): (number | "ellipsis")[] => {
-    const pages: (number | "ellipsis")[] = [];
-    const showPages = 5; // Number of page buttons to show
-
-    if (totalPages <= showPages + 2) {
-      // Show all pages if total is small
-      for (let i = 1; i <= totalPages; i++) {
-        pages.push(i);
-      }
-    } else {
-      // Always show first page
-      pages.push(1);
-
-      // Calculate start and end of middle section
-      let start = Math.max(2, page - 1);
-      let end = Math.min(totalPages - 1, page + 1);
-
-      // Adjust if at the start
-      if (page <= 3) {
-        start = 2;
-        end = Math.min(showPages - 1, totalPages - 1);
-      }
-
-      // Adjust if at the end
-      if (page >= totalPages - 2) {
-        start = Math.max(2, totalPages - showPages + 2);
-        end = totalPages - 1;
-      }
-
-      // Add ellipsis before middle section if needed
-      if (start > 2) {
-        pages.push("ellipsis");
-      }
-
-      // Add middle pages
-      for (let i = start; i <= end; i++) {
-        pages.push(i);
-      }
-
-      // Add ellipsis after middle section if needed
-      if (end < totalPages - 1) {
-        pages.push("ellipsis");
-      }
-
-      // Always show last page
-      pages.push(totalPages);
-    }
-
-    return pages;
-  };
-
-  const pageNumbers = getPageNumbers();
-
-  return (
-    <div className="flex items-center justify-between border-t border-border pt-4 mt-4">
-      <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-        {copy("{{count, number}} posts total", { count: total })}{" "}
-      </div>
-
-      <div className="flex items-center gap-1">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPageChange(page - 1)}
-          aria-label={copy("Previous page")}
-          disabled={!hasPreviousPage || isFetching}
-          className="h-8 w-8 p-0">
-          <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
-        </Button>
-
-        {pageNumbers.map((pageNum, idx) =>
-          pageNum === "ellipsis" ? (
-            <span key={`ellipsis-${idx}`} className="px-2 text-muted-foreground">
-              ...
-            </span>
-          ) : (
-            <Button
-              key={new Intl.NumberFormat(locale).format(pageNum)}
-              variant={pageNum === page ? "default" : "outline"}
-              size="sm"
-              onClick={() => onPageChange(pageNum)}
-              aria-label={copy("Page {{page, number}}", { page: pageNum })}
-              aria-current={pageNum === page ? "page" : undefined}
-              disabled={isFetching}
-              className="h-8 w-8 p-0">
-              {new Intl.NumberFormat(locale).format(pageNum)}
-            </Button>
-          ),
-        )}
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPageChange(page + 1)}
-          aria-label={copy("Next page")}
-          disabled={!hasNextPage || isFetching}
-          className="h-8 w-8 p-0">
-          <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-        </Button>
-      </div>
     </div>
   );
 }
@@ -294,9 +106,6 @@ function PostCard({
 
   // Get accounts for this post
   const postAccounts = accounts.filter((acc) => post.accountIds.includes(acc.id));
-
-  // Get unique platforms from the accounts
-  const uniquePlatforms = [...new Set(postAccounts.map((acc) => acc.platform))];
 
   const hasMedia = post.media.length > 0;
   const isDraft = post.status === "draft";
@@ -364,21 +173,9 @@ function PostCard({
             if (!target.src.endsWith("/placeholder.jpg")) target.src = "/placeholder.jpg";
           }}
           post={post}
-          platforms={uniquePlatforms}
+          {...postCardAccounts(postAccounts)}
           metrics={<PostMetricsInline analytics={post.analytics} />}
-          dateLabel={
-            isScheduled && post.scheduledFor
-              ? formatDate(post.scheduledFor, locale)
-              : isFailed
-                ? formatTimeAgo(post.scheduledFor || post.createdAt, locale, copy)
-                : isDraft
-                  ? copy("Saved {{date}}", { date: formatTimeAgo(post.createdAt, locale, copy) })
-                  : formatTimeAgo(post.publishedAt || post.createdAt, locale, copy)
-          }
-          accountLabels={[
-            ...postAccounts.slice(0, 2).map((account) => getAccountDisplayName(account)),
-            ...(postAccounts.length > 2 ? [`+${postAccounts.length - 2}`] : []),
-          ]}
+          dateLabel={postCardDateLabel(post, locale, copy)}
           actions={
             readOnly ? undefined : (
               <DropdownMenu>

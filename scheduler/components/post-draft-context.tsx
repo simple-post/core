@@ -49,6 +49,7 @@ interface PostDraftContextValue extends PostDraftState {
   setMessage: (value: string) => void;
   setMedia: (value: MediaFile[]) => void;
   setSelectedAccountIds: (value: string[]) => void;
+  applyDefaultAccountIds: (value: string[]) => void;
   setPostingMode: (value: PostingMode) => void;
   setScheduledDate: (value: string) => void;
   setScheduledTime: (value: string) => void;
@@ -223,11 +224,11 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
   };
 }
 
-function hasPersistableDraft(draft: PostDraftState) {
+function hasPersistableDraft(draft: PostDraftState, defaultAccountIds?: string[] | null) {
   return (
     draft.message.length > 0 ||
     draft.media.length > 0 ||
-    draft.selectedAccountIds.length > 0 ||
+    (draft.selectedAccountIds !== defaultAccountIds && draft.selectedAccountIds.length > 0) ||
     draft.postingMode !== DEFAULT_DRAFT.postingMode ||
     draft.scheduledDate.length > 0 ||
     draft.scheduledTime.length > 0 ||
@@ -298,6 +299,7 @@ export function PostDraftProvider({
   const [initial] = useState(() => initialDraft ?? DEFAULT_DRAFT);
   const hydratedStorageKeyRef = useRef<string | null>(null);
   const draftRef = useRef<PostDraftState>(initial);
+  const defaultAccountIdsRef = useRef<string[] | null>(null);
   const [isHydrated, setIsHydrated] = useState(initialDraft !== undefined);
   const [storageError, setStorageError] = useState<string | null>(null);
   const recoveryStorageKey = session?.user?.id ? `simplepost:recovery-draft:v1:${session.user.id}` : null;
@@ -335,7 +337,7 @@ export function PostDraftProvider({
       }
 
       try {
-        if (hasPersistableDraft(nextDraft)) {
+        if (hasPersistableDraft(nextDraft, defaultAccountIdsRef.current)) {
           window.localStorage.setItem(storageKey, JSON.stringify(createStoredDraft(nextDraft)));
         } else {
           window.localStorage.removeItem(storageKey);
@@ -362,6 +364,16 @@ export function PostDraftProvider({
   const setSelectedAccountIds = useCallback(
     (value: string[]) => updateDraft({ selectedAccountIds: value }),
     [updateDraft],
+  );
+  const applyDefaultAccountIds = useCallback(
+    (accountIds: string[]) => {
+      if (defaultAccountIdsRef.current || hasPersistableDraft(draftRef.current)) return;
+
+      // A preselection alone should not create a draft or trigger an import warning.
+      defaultAccountIdsRef.current = accountIds;
+      setDraftState({ ...draftRef.current, selectedAccountIds: accountIds });
+    },
+    [setDraftState],
   );
   const setPostingMode = useCallback((value: PostingMode) => updateDraft({ postingMode: value }), [updateDraft]);
   const setScheduledDate = useCallback((value: string) => updateDraft({ scheduledDate: value }), [updateDraft]);
@@ -410,7 +422,7 @@ export function PostDraftProvider({
     ],
   );
 
-  const hasDraftContent = useMemo(() => hasPersistableDraft(draft), [draft]);
+  const hasDraftContent = useMemo(() => hasPersistableDraft(draft, defaultAccountIdsRef.current), [draft]);
 
   const clearRecoveryDraft = useCallback(() => {
     if (!recoveryStorageKey) return;
@@ -448,6 +460,7 @@ export function PostDraftProvider({
     }
 
     hydratedStorageKeyRef.current = null;
+    defaultAccountIdsRef.current = null;
 
     try {
       const storedValue = window.localStorage.getItem(storageKey);
@@ -632,6 +645,7 @@ export function PostDraftProvider({
       setMessage,
       setMedia,
       setSelectedAccountIds,
+      applyDefaultAccountIds,
       setPostingMode,
       setScheduledDate,
       setScheduledTime,
@@ -673,6 +687,7 @@ export function PostDraftProvider({
       setMessage,
       setMedia,
       setSelectedAccountIds,
+      applyDefaultAccountIds,
       setPostingMode,
       setScheduledDate,
       setScheduledTime,

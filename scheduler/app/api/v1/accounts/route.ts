@@ -1,13 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
-import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
+import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
-import { credentialStatusDisplay } from "@/lib/i18n/validation-display";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
-import { getConnectedAccountCredentialStatus } from "@/lib/oauth/credential-health";
-import { prisma } from "@/lib/prisma";
-import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -23,39 +19,17 @@ export async function GET(req: NextRequest) {
 
     const { userId, workspaceId, canManage } = await workspaceConnections(session.user.id, requestedWorkspace);
 
-    // Fetch user's connected social media accounts (for posting)
-    const storedAccounts = await prisma.connectedAccount.findMany({
-      where: {
-        userId,
-        workspaceId,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-    });
     const locale = localeFromRequestHeaders(req.headers);
-    const connectedAccounts = storedAccounts.map((storedAccount) => {
-      const account = decryptConnectedAccountSecrets(storedAccount);
+    const connections = await listConnectionSummaries(userId, workspaceId, locale);
+    const connectedAccounts = connections.map(({ account, credentialStatus }) => {
       const { accessToken: _accessToken, refreshToken: _refreshToken, tokenMetadata, ...safeAccount } = account;
-      const previewOnly = isPreviewOnlyTokenMetadata(tokenMetadata);
-
       return {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
-        previewOnly,
-        credentialStatus: credentialStatusDisplay(getConnectedAccountCredentialStatus(account), locale),
+        previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata),
+        credentialStatus,
       };
     });
-    const reconnectImpact = await getReconnectImpact(
-      userId,
-      connectedAccounts
-        .filter((account) => account.credentialStatus.state === "reauth_required")
-        .map((account) => account.id),
-    );
-    for (const account of connectedAccounts) {
-      if (reconnectImpact.has(account.id))
-        account.credentialStatus.affectedQueuedPosts = reconnectImpact.get(account.id);
-    }
 
     return NextResponse.json(
       { accounts: connectedAccounts },

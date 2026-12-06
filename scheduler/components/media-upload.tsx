@@ -3,8 +3,6 @@
 import type React from "react";
 import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
-import Link from "next/link";
-
 import { normalizeContentType } from "@simple-post/sdk/media-types";
 import { Upload, X, Video, ImageIcon, AlertCircle, Info, Loader2 } from "lucide-react";
 
@@ -14,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
 import { MediaAddStripLabel, mediaAddStripClassName } from "@/components/visual/media-add-strip";
+import { SectionLink as Link } from "@/components/visual/section-link";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError, logClientInfo, logClientWarning } from "@/lib/logger/client";

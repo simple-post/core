@@ -140,6 +140,30 @@ const teamLinkedInSecond={accountId:'team-linkedin-second',platform:'linkedin',u
 const teamYouTube={accountId:'team-youtube',platform:'youtube',username:'launchstudio',displayName:'Launch Studio YouTube'};
 const teamAccounts=[teamAccount,teamTikTok,teamLinkedInSecond,teamYouTube];
 const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
+if(query.has('section-parity')){
+ launch.analyticsEnabled=true;
+ launch.inboxEnabled=true;
+ launch.teamWorkspacesEnabled=true;
+ launch.canCollaborate=!query.has('readonly');
+ Object.assign(team,{...teamChoice,icon:'◉',description:'Editorial team',creatorId:'team-admin',
+   member:{userId:'team-admin',role:'Admin',approver:true},
+   members:[{userId:'team-admin',role:'Admin',approver:true,user:{name:'Editorial admin',email:'editor@example.test'}}],
+   invites:[],states:team.states.map((state,position)=>({...state,position}))});
+}
+let inboxReply;
+function inboxFeed(workspaceId) {
+ const scope=workspaceId ? 'Team' : 'Personal';
+ return {canManage:!query.has('readonly'),accounts:[{id:'scope-inbox',platform:'bluesky',name:scope,hasMore:false,canSync:false}],
+   items:[{id:'inbox-1',kind:'comment',platform:'bluesky',accountId:'scope-inbox',accountName:scope,postId:'published',
+     sourceBody:'Published post',body:scope+' comment',createdAt:'2026-09-29T14:00:00Z',canReply:true,canLike:true,liked:false,
+     ...(inboxReply && {reply:{status:'sent',body:inboxReply}})}]};
+}
+function analyticsSummary(args) {
+ return {period:{key:args.period,start:'2026-09-01T00:00:00Z',end:'2026-09-29T23:59:59Z',timeZone:args.timeZone,granularity:'day',previous:null},
+   mode:'published',totals:{posts:1,publications:1,metrics:{engagements:4}},previous:null,change:null,
+   byAccount:[],byPlatform:[],followers:[],platforms:['bluesky'],timeline:[],notices:[],
+   bestTimes:{byHour:[],byWeekday:[],bySlot:[]},coverage:{publications:1,withData:1,lastUpdatedAt:null,stale:0,pending:0}};
+}
 if(query.has('team-calendar')){
  launch.schedule.workspaceChoices=[{id:null,name:'Personal Workspace',color:'none'},teamChoice];
  launch.schedule.workspace=launch.schedule.workspaceChoices[0];
@@ -205,6 +229,13 @@ window.addEventListener('message', async event => {
    else if(name==='update_post_editor_session') { if(args.expectedRevision!==session.revision) throw Error('stale'); session={...session,content:args.content,revision:session.revision+1,proposal:null}; result=session; }
    else if(name==='update_simplepost_settings') { launch.preferences={...launch.preferences,...args.set,timeZoneConfirmed:true}; result=launch.preferences; }
    else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
+   else if(name==='list_workspaces') result={personal:{name:'Personal Workspace',color:'none'},workspaces:[{...teamChoice,role:'Admin',canManage:true}],invites:[]};
+   else if(name==='get_simplepost_team_workspace'&&args.workspaceId===teamChoice.id) { send({content:[],structuredContent:{ready:true},_meta:team});return; }
+   else if(name==='get_analytics_summary') result={summary:analyticsSummary(args)};
+   else if(name==='list_post_analytics') result={posts:[],pagination:{page:1,limit:20,total:0,totalPages:0}};
+   else if(name==='refresh_analytics') result={posts:{failed:0,refreshed:0,succeeded:0,skipped:0},accounts:0};
+   else if(name==='list_inbox_items') result=inboxFeed(args.workspaceId);
+   else if(name==='reply_to_inbox_item') { inboxReply=args.body;result={status:'sent'}; }
    else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
    else if(name==='get_tiktok_creator_info') result={creatorInfo:{creatorUsername:'simplepost',privacyLevelOptions:['PUBLIC_TO_EVERYONE','SELF_ONLY'],commentDisabled:false,duetDisabled:false,stitchDisabled:false,canPost:true}};
@@ -214,7 +245,7 @@ window.addEventListener('message', async event => {
      const command=args.command;
      let item=team.posts.find(p=>p.id===command.postId);
      if(command.action==='createPost'){
-       item={...command,id:'launch-post',stateId:'draft',revision:1,reviews:[]};
+       item={...command,id:'launch-post',stateId:'draft',revision:1,reviews:[],events:[],currentReviewId:null,deliveredAt:null};
        team.posts.push(item);
      }else if(command.action==='submit'){
        item.stateId='review';item.currentReviewId='launch-review';item.reviews=[{id:'launch-review',snapshot:{variants:item.variants},outcome:null}];
@@ -856,9 +887,92 @@ try {
   await expect(ui.getByRole("button", { name: "今日", exact: true })).toBeVisible();
   await expect(ui.getByText("Europe/Berlin", { exact: true })).toBeVisible();
   assert.deepEqual([...requestedLocales].sort(), ["ar", "ja"]);
+  await page.goto(`${base}/?section-parity`);
+  await ui.getByRole("button", { name: "Analytics", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Analytics Dashboard" })).toBeVisible();
+  await expect(ui.getByText("No published posts in this period.")).toBeVisible();
+  await ui.getByRole("combobox", { name: "Period" }).click();
+  await ui.getByRole("option", { name: "Custom range" }).click();
+  await expect(ui.getByText("Pick a start and end date for the custom range.")).toBeVisible();
+  await ui.getByLabel("From", { exact: true }).fill("2026-09-01");
+  await ui.getByLabel("To", { exact: true }).fill("2026-09-29");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.find((call) => call.name === "get_analytics_summary" && call.args.period === "custom")?.args
+            .from,
+      ),
+    )
+    .toBe("2026-09-01");
+
+  await ui.getByRole("button", { name: "Inbox", exact: true }).click();
+  await expect(ui.getByText("Personal comment")).toBeVisible();
+  await ui.getByRole("button", { name: "Unanswered" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.calls.some((call) => call.name === "list_inbox_items" && call.args.needsReply && !call.args.workspaceId),
+      ),
+    )
+    .toBe(true);
+  await ui.getByRole("button", { name: "Reply", exact: true }).click();
+  await ui.locator("textarea").fill("Thanks from SimplePost");
+  await ui.getByRole("button", { name: "Reply and next" }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.calls.find((call) => call.name === "reply_to_inbox_item")?.args.body))
+    .toBe("Thanks from SimplePost");
+
+  await ui.getByRole("button", { name: "Switch workspace: Personal Workspace" }).click();
+  await ui.getByRole("menuitem", { name: "Launch Studio", exact: true }).click();
+  await expect(ui.getByText("Team comment")).toBeVisible();
+  await expect(ui.getByText("Personal comment")).toHaveCount(0);
+  await ui.getByRole("button", { name: "Analytics", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.find((call) => call.name === "get_analytics_summary" && call.args.workspaceId === "launch-team")
+            ?.args.workspaceId,
+      ),
+    )
+    .toBe("launch-team");
+  await ui.getByRole("button", { name: "Accounts", exact: true }).click();
+  await expect(ui.getByText("Launch Studio LinkedIn", { exact: true })).toBeVisible();
+  await expect(ui.getByText("Test x", { exact: true })).toHaveCount(0);
+
+  await ui.getByRole("button", { name: "Switch workspace: Launch Studio" }).click();
+  await ui.getByRole("menuitem", { name: "Settings for Launch Studio" }).click();
+  await expect(ui.getByRole("heading", { name: "Workspace settings" })).toBeVisible();
+  await expect(ui.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
+  await expect(ui.getByText("editor@example.test")).toBeVisible();
+  await ui.getByRole("button", { name: "Back to posts", exact: true }).click();
+  await expect(ui.getByRole("tab", { name: /Approvals/ })).toBeVisible();
+  await ui.getByRole("button", { name: "Create post", exact: true }).click();
+  await ui.getByLabel("Message", { exact: true }).fill("Parity test draft");
+  await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.calls.find(
+            (call) => call.name === "update_workspace_post" && call.args.command.action === "createPost",
+          )?.args.workspaceId,
+      ),
+    )
+    .toBe("launch-team");
+
+  await expect(ui.getByText("Parity test draft", { exact: true }).first()).toBeVisible();
+
+  await page.goto(`${base}/?section-parity&readonly`);
+  await ui.getByRole("button", { name: "Inbox", exact: true }).click();
+  await expect(ui.getByText("Personal comment")).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+  await expect(ui.getByRole("button", { name: "Refresh inbox" })).toBeDisabled();
+
   assert.deepEqual(errors, []);
   console.log(
-    "PASS extensions browser smoke: workspace switching, workspace accounts, team draft through scheduled delivery, AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
+    "PASS extensions browser smoke: workspace switching, scoped Accounts, Analytics and Inbox, team settings, team draft through scheduled delivery, AM/PM labels across calendar views and legacy widget, workspace timezone independent of browser, sidebar startup errors/retry, missing and late launch data, calendar, selection chat, slot time, autosave, 11 platform tabs, keyboard navigation, video playback in editor and post preview, variant isolation, AI proposals, recovery, context removal, explicit review, narrow layout, onboarding, editor entrypoint.",
   );
 } finally {
   await browser?.close();

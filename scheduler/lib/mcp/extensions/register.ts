@@ -118,6 +118,10 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     profileInitial: context.workspaceActor?.name.trim().charAt(0) || null,
     canWrite: !context.readOnly && hasMcpScope(context.scope, "posts:write"),
     canValidate: hasMcpScope(context.scope, "posts:validate"),
+    analyticsEnabled: Boolean(context.postAnalyticsEnabled),
+    inboxEnabled: Boolean(context.socialInboxEnabled),
+    teamWorkspacesEnabled: Boolean(context.teamWorkspacesEnabled && context.workspaceActor),
+    canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
     ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
     onboarding: context.readOnly

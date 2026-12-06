@@ -19,20 +19,25 @@ export function keepEditorHint(state: WidgetState) {
   (window as OpenAIWindow).openai?.setWidgetState?.(state);
 }
 
-export async function callTool<T>(app: App, name: string, arguments_: Record<string, unknown> = {}): Promise<T> {
+export async function callTool<T>(
+  app: App,
+  name: string,
+  arguments_: Record<string, unknown> = {},
+  payload: "structuredContent" | "_meta" = "structuredContent",
+): Promise<T> {
   const copy = widgetCopy(app);
   const result = await app.callServerTool({
     name,
     arguments: arguments_,
     _meta: { "openai/locale": widgetLocale(app) },
   });
-  if (result.isError || !result.structuredContent) {
+  if (result.isError || !result[payload]) {
     const item = result.content.find((content) => content.type === "text");
     throw new Error(
       item?.type === "text" ? item.text.split("\nSIMPLEPOST_ERROR")[0] : copy("The action could not be completed."),
     );
   }
-  return result.structuredContent as T;
+  return result[payload] as T;
 }
 
 export function isWorkspaceLaunch(value: unknown): boolean {

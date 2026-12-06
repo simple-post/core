@@ -10,6 +10,10 @@ export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   trial?: BillingTrialStatus | null;
   profileInitial?: string | null;
   canValidate: boolean;
+  analyticsEnabled?: boolean;
+  inboxEnabled?: boolean;
+  teamWorkspacesEnabled?: boolean;
+  canCollaborate?: boolean;
   imageFittingEnabled: boolean;
   onboarding?: { dismissalId: string; trialDays: number | null } | null;
   requestedPostId?: string | null;

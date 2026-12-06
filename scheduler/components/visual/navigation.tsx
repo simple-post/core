@@ -52,7 +52,6 @@ export function WorkspaceNavigation({
 }: {
   active: WorkspaceSection | null;
   renderItem: (props: { id: WorkspaceSection; label: string; className: string; children: ReactNode }) => ReactNode;
-  /** The analytics dashboard exists only in the web app, not inside assistant workspaces. */
   showAnalytics?: boolean;
   includeInbox?: boolean;
   includeAccounts?: boolean;

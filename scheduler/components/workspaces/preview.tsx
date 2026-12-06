@@ -10,7 +10,7 @@ export function workspaceMedia(workspaceId: string, file: FileInfo, size = file.
     filename: file.filename,
     contentType: file.mime,
     type: file.mime.startsWith("video/") ? "video" : "image",
-    url: `/api/v1/workspaces/${workspaceId}/files/${file.id}`,
+    url: file.url ?? `/api/v1/workspaces/${workspaceId}/files/${file.id}`,
     size,
   };
 }

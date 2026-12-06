@@ -505,6 +505,7 @@ export interface AnalyticsSummary {
     username: string | null;
     message: string;
     reconnectRecommended: boolean;
+    reconnectUrl?: string;
   }>;
 }
 

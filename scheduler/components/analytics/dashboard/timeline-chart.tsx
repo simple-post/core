@@ -6,9 +6,8 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { AnalyticsSummary } from "@/hooks/use-analytics";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-import { formatMetricValue, formatNumber, formatPercent } from "../format";
+import { formatMetricValue, formatNumber, formatPercent, SERIES_COLOR } from "../format";
 import { useAnalyticsLabels, type MetricKey } from "../labels";
-import { SERIES_COLOR } from "../post-analytics-panel";
 
 export type TimelineMetric = Exclude<MetricKey, "publishedAt"> | "followers";
 

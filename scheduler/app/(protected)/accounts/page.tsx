@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw, X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
@@ -14,14 +14,13 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
-import { PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AccountCardView, AccountsHeading, ConnectAccountsEmpty } from "@/components/visual/account-card";
-import { AccountPlatformPicker } from "@/components/visual/account-platform-picker";
+import { AccountCardView } from "@/components/visual/account-card";
+import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
@@ -362,8 +361,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
   const hasNoAccounts = !loading && !isError && accounts.length === 0;
   const showPlatformChoices = !readOnly && (showConnectOptions || hasNoAccounts);
-  const connectingName =
-    getPlatformById(connectingPlatform?.platform ?? "")?.name ?? connectingPlatform?.platform ?? "";
 
   const instagramReconnectId =
     connectionError === "oauthReconnectAccountMismatch" ? searchParams.get("instagramReconnect") : null;
@@ -419,107 +416,68 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             <AlertDescription>{t("handoffComplete")}</AlertDescription>
           </Alert>
         )}
-        <AccountsHeading
-          action={
-            readOnly || hasNoAccounts ? undefined : (
-              <Button
-                onClick={() => setShowConnectOptions((visible) => !visible)}
-                aria-expanded={showPlatformChoices}
-                aria-controls={showPlatformChoices ? "connect-platforms" : undefined}
-                size="sm"
-                className="gap-2">
-                <Plus className="h-4 w-4" />
-                <span>{t("connectAccount")}</span>
-              </Button>
-            )
-          }
-        />
-        <HelpLink path="/accounts" className="mb-4">
-          {t("connectionRequirements")}
-        </HelpLink>
-        {showPlatformChoices && (
-          <AccountPlatformPicker
-            platforms={SOCIAL_PLATFORMS}
-            connectingPlatform={connectingPlatform?.platform}
-            onSelect={handleConnect}
-          />
-        )}
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="rounded-2xl border border-border bg-card p-5 animate-pulse">
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 bg-secondary rounded-lg" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-4 bg-secondary rounded w-1/3" />
-                    <div className="h-3 bg-secondary rounded w-1/2" />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {copy("Failed to fetch accounts")}
-          </p>
-        ) : accounts.length === 0 ? (
-          !showPlatformChoices && <ConnectAccountsEmpty action={undefined} />
-        ) : (
-          <div className="space-y-3 animate-reveal animate-reveal-delay-1">
-            {accounts.map((account: ConnectedAccount) => {
-              const platformConfig = getPlatformById(account.platform);
-              if (!platformConfig) return null;
-              return (
-                <AccountCardView
-                  key={account.id}
-                  avatar={
-                    <AccountAvatar
-                      accountId={account.id}
-                      avatarVersion={account.updatedAt}
-                      profilePicture={account.profilePicture}
-                      platform={platformConfig.id}
-                      size="lg"
-                    />
-                  }
-                  name={getAccountDisplayName(account)}
-                  platform={account.platform}
-                  connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
-                  email={account.email}
-                  credentialStatus={account.credentialStatus}
-                  actions={
-                    readOnly ? undefined : (
-                      <>
-                        {" "}
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            pilotConnection
-                              ? handleConnect(account.platform, accountsHref, account.id)
-                              : handleConnect(account.platform)
-                          }
-                          aria-label={t("reconnect")}
-                          className="gap-1.5">
-                          <RefreshCw className="h-3 w-3" />
-                          <span className="hidden sm:inline">{t("reconnect")}</span>
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDisconnectClick(account)}
-                          aria-label={t("disconnect")}
-                          className="gap-1.5 text-destructive hover:text-destructive hover:border-destructive/40">
-                          <X className="h-3 w-3" />
-                          <span className="hidden sm:inline">{t("disconnect")}</span>
-                        </Button>
-                      </>
-                    )
-                  }
-                />
-              );
-            })}
-          </div>
-        )}
+        <AccountsSection
+          platforms={SOCIAL_PLATFORMS}
+          showPicker={showPlatformChoices}
+          onConnect={handleConnect}
+          onTogglePicker={readOnly || hasNoAccounts ? undefined : () => setShowConnectOptions((visible) => !visible)}
+          connectingPlatform={connectingPlatform?.platform}
+          loading={loading}
+          failed={isError}
+          empty={accounts.length === 0 || isError}>
+          {accounts.map((account: ConnectedAccount) => {
+            const platformConfig = getPlatformById(account.platform);
+            if (!platformConfig) return null;
+            return (
+              <AccountCardView
+                key={account.id}
+                avatar={
+                  <AccountAvatar
+                    accountId={account.id}
+                    avatarVersion={account.updatedAt}
+                    profilePicture={account.profilePicture}
+                    platform={platformConfig.id}
+                    size="lg"
+                  />
+                }
+                name={getAccountDisplayName(account)}
+                platform={account.platform}
+                connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
+                email={account.email}
+                credentialStatus={account.credentialStatus}
+                actions={
+                  readOnly ? undefined : (
+                    <>
+                      {" "}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          pilotConnection
+                            ? handleConnect(account.platform, accountsHref, account.id)
+                            : handleConnect(account.platform)
+                        }
+                        aria-label={t("reconnect")}
+                        className="gap-1.5">
+                        <RefreshCw className="h-3 w-3" />
+                        <span className="hidden sm:inline">{t("reconnect")}</span>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDisconnectClick(account)}
+                        aria-label={t("disconnect")}
+                        className="gap-1.5 text-destructive hover:text-destructive hover:border-destructive/40">
+                        <X className="h-3 w-3" />
+                        <span className="hidden sm:inline">{t("disconnect")}</span>
+                      </Button>
+                    </>
+                  )
+                }
+              />
+            );
+          })}
+        </AccountsSection>
       </main>
 
       <InstagramReconnectDialog
@@ -537,34 +495,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         }
       />
 
-      <Dialog open={Boolean(connectingPlatform)}>
-        <DialogContent
-          className="p-5 sm:max-w-sm"
-          showCloseButton={false}
-          onEscapeKeyDown={(event) => event.preventDefault()}
-          onPointerDownOutside={(event) => event.preventDefault()}>
-          <div className="flex items-center gap-4">
-            <div className="relative flex size-12 shrink-0 items-center justify-center" aria-hidden>
-              <span className="absolute inset-0 rounded-full border-2 border-primary/20 border-t-primary motion-safe:animate-spin" />
-              <PlatformIconBadge
-                platform={connectingPlatform?.platform ?? ""}
-                className="size-9 border-0"
-                iconClassName="text-base"
-              />
-            </div>
-            <DialogHeader className="min-w-0 gap-1 text-start">
-              <DialogTitle>
-                {connectingPlatform?.accountId
-                  ? copy("Reconnect {{platform}}", { platform: connectingName })
-                  : copy("Opening {{platform}}", { platform: connectingName })}
-              </DialogTitle>
-              <DialogDescription>
-                {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
-              </DialogDescription>
-            </DialogHeader>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ConnectingAccountDialog
+        platform={connectingPlatform?.platform}
+        reconnecting={Boolean(connectingPlatform?.accountId)}
+      />
 
       <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
         <DialogContent className="max-w-md">

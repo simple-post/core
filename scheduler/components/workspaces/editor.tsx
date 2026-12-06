@@ -1,6 +1,4 @@
-import { useRef, useState } from "react";
-
-import Link from "next/link";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import {
   isQuoteCapablePlatform,
@@ -11,35 +9,34 @@ import {
 import { AccountRowPicker } from "@/components/account-row-picker";
 import { ComposerColumns } from "@/components/composer-columns";
 import { PlatformIconBadge } from "@/components/platform-icons";
-import { PostContentEditor } from "@/components/post-content-editor";
+import { PostContentEditorFields, type PostContentEditorProps } from "@/components/post-content-editor-fields";
 import { ScheduleDateTimePicker } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { normalizePlatformId } from "@/components/visual/platforms";
-import { AccountOptionsComponent } from "@/features/platform-options/account-options";
+import { SectionLink as Link } from "@/components/visual/section-link";
+import type { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
-import { useAccounts } from "@/hooks/use-accounts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import type { Variant } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview, variantMedia, workspaceMedia, workspaceThread } from "./preview";
-import { workspaceHref } from "./switcher";
 import {
   localTime,
   platformName,
   platforms,
   variantKey,
-  request,
   workspaceAccountForVariant,
   type FileInfo,
   type Item,
   type Run,
   type Workspace,
 } from "./types";
+import { workspaceHref } from "./workspace-href";
 
 function freshVariant(platform: Variant["platform"], accounts: Workspace["accounts"]): Variant {
   const matches = accounts.filter((account) => normalizePlatformId(account.platform) === platform);
@@ -58,12 +55,18 @@ export function PostEditor({
   run,
   close,
   plannedDay,
+  uploadFile,
+  renderAccountOptions,
+  ContentEditor = PostContentEditorFields,
 }: {
   workspace: Workspace;
   post?: Item;
   run: Run;
   close: () => void;
   plannedDay?: Date;
+  uploadFile: (file: File) => Promise<FileInfo>;
+  ContentEditor?: (props: PostContentEditorProps) => ReactNode;
+  renderAccountOptions?: (props: ComponentProps<typeof AccountOptionsComponent>) => ReactNode;
 }) {
   const { copy } = useUiCopy();
   const [baseRevision] = useState(post?.revision);
@@ -105,8 +108,6 @@ export function PostEditor({
   const [activeId, setActiveId] = useState(variants[0] && variantKey(variants[0]));
   const active = variants.find((v) => variantKey(v) === activeId) ?? variants[0];
   const key = active ? variantKey(active) : "";
-  const { data: connectedAccounts = [] } = useAccounts(w.id);
-  const optionAccount = connectedAccounts.find((account) => account.id === active?.accountId);
   const media = variantMedia(w.id, files, active);
   const thread = active?.thread ?? [];
   const filesPath = `/api/v1/workspaces/${w.id}/files`;
@@ -116,6 +117,7 @@ export function PostEditor({
   const ownsConnections = w.member.userId === w.creatorId;
   const accounts = w.accounts.filter((account) => normalizePlatformId(account.platform) === active?.platform);
   const selectedAccount = active ? workspaceAccountForVariant(accounts, active) : undefined;
+  const optionAccount = selectedAccount ? { ...selectedAccount, email: null } : undefined;
   const availableFiles = files.filter((file) => !active?.fileIds.includes(file.id));
   const draftChoices =
     connectedPlatforms.length === 0 ? platforms : variants.filter((v) => !v.accountId).map((v) => v.platform);
@@ -222,7 +224,9 @@ export function PostEditor({
     if (!active?.accountId) return;
     const next = { ...options[active.accountId] } as Variant["options"];
     const thumbnailUrl = next.thumbnailUrl;
-    const thumbnailFileId = thumbnailUrl?.startsWith(filesPath + "/") ? thumbnailUrl.slice(filesPath.length + 1) : null;
+    const thumbnailFileId =
+      files.find((file) => file.url && file.url === thumbnailUrl)?.id ??
+      (thumbnailUrl?.startsWith(filesPath + "/") ? thumbnailUrl.slice(filesPath.length + 1) : null);
     if (thumbnailFileId) delete next.thumbnailUrl;
     patch(key, { options: next, thumbnailFileId });
   }
@@ -237,14 +241,7 @@ export function PostEditor({
     }
   }
   async function storeFile(file: File) {
-    const info = await request<FileInfo>(
-      copy,
-      `/api/v1/workspaces/${w.id}/files?name=${encodeURIComponent(file.name)}`,
-      {
-        method: "POST",
-        body: file,
-      },
-    );
+    const info = await uploadFile(file);
     setFiles((list) => [...list, info]);
     return workspaceMedia(w.id, info, file.size);
   }
@@ -345,7 +342,7 @@ export function PostEditor({
                   </NativeSelect>
                 </Label>
               )}
-              <PostContentEditor
+              <ContentEditor
                 key={key}
                 id="message"
                 message={active.caption}
@@ -402,14 +399,14 @@ export function PostEditor({
                     options={{ [optionAccount.id]: optionValues }}
                     onChange={changeOptions}
                   />
-                  <AccountOptionsComponent
-                    workspaceId={w.id}
-                    storeThumbnail={storeThumbnail}
-                    selectedAccountIds={[optionAccount.id]}
-                    options={{ [optionAccount.id]: optionValues }}
-                    onOptionsChange={changeOptions}
-                    media={media}
-                  />
+                  {renderAccountOptions?.({
+                    workspaceId: w.id,
+                    storeThumbnail,
+                    selectedAccountIds: [optionAccount.id],
+                    options: { [optionAccount.id]: optionValues },
+                    onOptionsChange: changeOptions,
+                    media,
+                  })}
                 </>
               )}
               {active.fileIds.length > 1 && (

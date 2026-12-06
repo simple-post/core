@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { Plus, RefreshCw, Settings2, ExternalLink, CircleHelp, ArrowLeft } from "lucide-react";
+import { Plus, RefreshCw, Settings2, ExternalLink, ArrowLeft } from "lucide-react";
 
 import { DashboardStatusTabs } from "../../components/dashboard-status-tabs";
 import { HelpLink } from "../../components/help-link";
 import { OnboardingDialog, OnboardingGuide } from "../../components/onboarding/onboarding-guide";
 import { useStoredOnboardingDismissal } from "../../components/onboarding/use-stored-onboarding-dismissal";
-import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
   DropdownMenu,
@@ -789,40 +788,9 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                             email: null,
                             platformAccountId: getPlatformName(account.platform),
                           })}
-                          platform={getPlatformName(account.platform)}
-                          health={
-                            account.credentialStatus.severity && account.credentialStatus.severity !== "ok" ? (
-                              <Badge
-                                variant={account.credentialStatus.severity === "error" ? "destructive" : "secondary"}>
-                                {account.credentialStatus.label}
-                              </Badge>
-                            ) : null
-                          }
-                          help={
-                            <Button
-                              variant="link"
-                              className="h-auto p-0 mt-2 text-xs text-muted-foreground"
-                              onClick={() =>
-                                void app?.openLink({
-                                  url: `https://docs.simplepost.social/accounts#${account.platform}`,
-                                })
-                              }>
-                              <CircleHelp size={12} />
-                              {t("connectionHelp")}
-                            </Button>
-                          }
-                          details={
-                            <>
-                              {account.credentialStatus.severity !== "ok" && (
-                                <p className="text-xs text-muted-foreground mt-1 max-w-xl">
-                                  {account.credentialStatus.message}
-                                </p>
-                              )}
-                              {account.trialAllowance && (
-                                <small>{t("trialPostsRemaining", { count: account.trialAllowance.remaining })}</small>
-                              )}
-                            </>
-                          }
+                          platform={account.platform}
+                          credentialStatus={account.credentialStatus}
+                          onOpenHelp={openLink}
                           actions={
                             <Button
                               variant="outline"

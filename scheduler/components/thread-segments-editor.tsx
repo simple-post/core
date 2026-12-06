@@ -1,32 +1,22 @@
 "use client";
 
-import type React from "react";
-import { useCallback, useRef } from "react";
+import type { ClipboardEvent, ReactNode } from "react";
 
 import { Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import type { MediaFile, ThreadSegment } from "@/types";
-
-import { getClipboardImageFiles, MediaUpload, type MediaUploadHandle } from "./media-upload";
+import type { ThreadSegment } from "@/types";
 
 interface ThreadSegmentsEditorProps {
   thread: ThreadSegment[];
   onAdd: () => void;
   onRemove: (index: number) => void;
   onMessageChange: (index: number, message: string) => void;
-  onMediaChange: (index: number, media: MediaFile[]) => void;
-  /** Called when pasted images start uploading into a segment. */
-  onPasteMedia?: () => void;
-  /** Disables adding once the trial thread limit is reached. */
+  onPaste?: (index: number, event: ClipboardEvent<HTMLTextAreaElement>) => void;
   maxThreadSegments?: number | null;
-  uploadProps?: Pick<
-    React.ComponentProps<typeof MediaUpload>,
-    "storeFile" | "maxFiles" | "maxFileSize" | "acceptedTypes"
-  >;
-  onUploadingChange?: (index: number, busy: boolean) => void;
+  renderMedia: (index: number) => ReactNode;
 }
 
 /** Follow-up posts after a root message, shared by the common composer and per-account customization. */
@@ -35,26 +25,12 @@ export function ThreadSegmentsEditor({
   onAdd,
   onRemove,
   onMessageChange,
-  onMediaChange,
-  onPasteMedia,
+  onPaste,
   maxThreadSegments,
-  uploadProps,
-  onUploadingChange,
+  renderMedia,
 }: ThreadSegmentsEditorProps) {
   const { copy } = useUiCopy();
-  const mediaUploadRefs = useRef<Array<MediaUploadHandle | null>>([]);
   const atLimit = maxThreadSegments != null && thread.length + 1 >= maxThreadSegments;
-
-  const handlePaste = useCallback(
-    (index: number, event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      const imageFiles = getClipboardImageFiles(event.clipboardData);
-      if (imageFiles.length > 0) {
-        onPasteMedia?.();
-        void mediaUploadRefs.current[index]?.processFiles(imageFiles);
-      }
-    },
-    [onPasteMedia],
-  );
 
   return (
     <>
@@ -84,19 +60,10 @@ export function ThreadSegmentsEditor({
                   placeholder={copy("Continue your thread…")}
                   value={segment.message}
                   onChange={(e) => onMessageChange(index, e.target.value)}
-                  onPaste={(event) => handlePaste(index, event)}
+                  onPaste={onPaste && ((event) => onPaste(index, event))}
                   className="min-h-20 resize-none text-sm"
                 />
-                <MediaUpload
-                  {...uploadProps}
-                  onUploadingChange={onUploadingChange ? (busy) => onUploadingChange(index, busy) : undefined}
-                  ref={(node) => {
-                    mediaUploadRefs.current[index] = node;
-                  }}
-                  media={segment.media ?? []}
-                  onMediaChange={(m) => onMediaChange(index, m)}
-                  compact
-                />
+                {renderMedia(index)}
               </div>
             </div>
           ))}

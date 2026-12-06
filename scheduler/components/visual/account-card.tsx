@@ -1,27 +1,52 @@
 "use client";
 
+import { HelpLink } from "@/components/help-link";
+import { getPlatformName } from "@/components/visual/platforms";
+import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
+import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+type AccountCredentialStatus = {
+  state: string;
+  severity: "ok" | "warning" | "error";
+  label: string;
+  message: string;
+  affectedQueuedPosts?: number;
+};
+
+const credentialCopy = {
+  unknown: { label: "checkCredentials", message: "credentialsUnknown" },
+  refresh_unavailable: { label: "refreshUnavailable", message: "credentialsRefreshUnavailable" },
+  reauth_required: { label: "reconnect", message: "credentialsReconnect" },
+} as const;
+
 export function AccountCardView({
   avatar,
   name,
   platform,
   connectedAt,
-  health,
-  help,
-  details,
+  email,
+  credentialStatus,
+  onOpenHelp,
   actions,
 }: {
   avatar: ReactNode;
   name: string;
   platform: string;
   connectedAt?: string;
-  health?: ReactNode;
-  help?: ReactNode;
-  details?: ReactNode;
+  email?: string | null;
+  credentialStatus?: AccountCredentialStatus;
+  onOpenHelp?: (url: string) => void;
   actions: ReactNode;
 }) {
-  const { t } = useUiTranslation();
+  const { locale, t } = useUiTranslation();
+  const status =
+    credentialStatus?.severity === "ok" || credentialStatus?.state === "refreshing_soon" ? undefined : credentialStatus;
+  const credentialLabel =
+    status && Object.hasOwn(credentialCopy, status.state)
+      ? credentialCopy[status.state as keyof typeof credentialCopy]
+      : undefined;
+  const affected = status?.affectedQueuedPosts ?? 0;
   return (
     <article className="simplepost-visual rounded-2xl border border-border bg-card p-5 card-accent-hover">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -32,10 +57,20 @@ export function AccountCardView({
               <h3 className="font-semibold text-base text-foreground truncate">
                 <bdi>{name}</bdi>
               </h3>
-              {health}
+              {status && (
+                <span
+                  className={cn(
+                    "inline-flex w-fit shrink-0 items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em]",
+                    status.severity === "error"
+                      ? "border-destructive/20 bg-destructive/10 text-destructive"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                  )}>
+                  {credentialLabel ? t(credentialLabel.label) : status.label}
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
-              <span>{platform}</span>
+              <span>{getPlatformName(platform)}</span>
               {connectedAt ? (
                 <>
                   <span className="text-[#555555]">·</span>
@@ -43,8 +78,21 @@ export function AccountCardView({
                 </>
               ) : null}
             </div>
-            {help}
-            {details}
+            <HelpLink path={platformHelpPath(platform)} className="mt-2" onOpen={onOpenHelp}>
+              {t("connectionHelp")}
+            </HelpLink>
+            {email && <p className="text-xs text-muted-foreground mt-1 truncate">{email}</p>}
+            {status && (
+              <p className="text-xs text-muted-foreground mt-1 max-w-xl">
+                {locale !== "en" && credentialLabel ? t(credentialLabel.message) : status.message}
+              </p>
+            )}
+            {credentialStatus?.state === "reauth_required" && (
+              <p role="status" className="text-xs text-destructive mt-1 max-w-xl">
+                {affected > 0 ? t("queuedAccountImpact", { count: affected }) : t("reconnectBeforePosting")}{" "}
+                {t("failedPostsReschedule")}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex gap-2 shrink-0">{actions}</div>

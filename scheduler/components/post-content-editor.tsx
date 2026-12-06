@@ -6,13 +6,11 @@ import { useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 
 import { useFeatures } from "@/hooks/use-features";
-import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { getMainFieldCharCounterState } from "@/lib/message-length-ui";
 import type { MediaFile, ThreadSegment } from "@/types";
 
 import { getClipboardImageFiles, MediaUpload, type MediaUploadHandle } from "./media-upload";
-import { ThreadSegmentsEditor } from "./thread-segments-editor";
-import { MessageComposer } from "./visual/message-composer";
+import { PostContentFields } from "./visual/post-content-fields";
 
 const ComposerVideo = dynamic(() => import("./create-video").then((module) => module.ComposerVideo));
 
@@ -63,70 +61,65 @@ export function PostContentEditor({
   onPasteMedia,
   uploadProps,
 }: PostContentEditorProps) {
-  const { copy, locale } = useUiCopy();
   const { hasFeature } = useFeatures();
   const mediaUploadRef = useRef<MediaUploadHandle | null>(null);
+  const threadMediaRefs = useRef<Array<MediaUploadHandle | null>>([]);
 
   const handlePaste = useCallback(
-    (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    (event: React.ClipboardEvent<HTMLTextAreaElement>, uploader: MediaUploadHandle | null | undefined) => {
       const imageFiles = getClipboardImageFiles(event.clipboardData);
       if (imageFiles.length > 0) {
         onPasteMedia?.();
-        void mediaUploadRef.current?.processFiles(imageFiles);
+        void uploader?.processFiles(imageFiles);
       }
     },
     [onPasteMedia],
   );
 
   return (
-    <div className="space-y-4">
-      <MessageComposer
-        id={id}
-        message={message}
-        onMessageChange={onMessageChange}
-        placeholder={placeholder ?? copy("What's on your mind?")}
-        onPaste={handlePaste}
-        maxLength={maxTextLength}
-        media={
-          <div className="space-y-2">
-            <MediaUpload {...uploadProps} ref={mediaUploadRef} media={media} onMediaChange={onMediaChange} compact />
-            {hasFeature("VIDEO_EDITOR") && (
-              <ComposerVideo
-                media={media}
-                onMediaChange={onMediaChange}
-                storeFile={uploadProps?.storeFile}
-                onUploadingChange={uploadProps?.onUploadingChange}
-              />
-            )}
-          </div>
+    <PostContentFields
+      id={id}
+      message={message}
+      onMessageChange={onMessageChange}
+      placeholder={placeholder}
+      onPaste={(event) => handlePaste(event, mediaUploadRef.current)}
+      maxTextLength={maxTextLength}
+      charCounter={charCounter}
+      media={
+        <div className="space-y-2">
+          <MediaUpload {...uploadProps} ref={mediaUploadRef} media={media} onMediaChange={onMediaChange} compact />
+          {hasFeature("VIDEO_EDITOR") && (
+            <ComposerVideo
+              media={media}
+              onMediaChange={onMediaChange}
+              storeFile={uploadProps?.storeFile}
+              onUploadingChange={uploadProps?.onUploadingChange}
+            />
+          )}
+        </div>
+      }
+      thread={
+        thread && {
+          thread: thread.segments,
+          onAdd: thread.onAdd,
+          onRemove: thread.onRemove,
+          onMessageChange: thread.onMessageChange,
+          maxThreadSegments: thread.maxThreadSegments,
+          onPaste: (index, event) => handlePaste(event, threadMediaRefs.current[index]),
+          renderMedia: (index) => (
+            <MediaUpload
+              {...uploadProps}
+              onUploadingChange={thread.onUploadingChange && ((busy) => thread.onUploadingChange?.(index, busy))}
+              ref={(node) => {
+                threadMediaRefs.current[index] = node;
+              }}
+              media={thread.segments[index].media ?? []}
+              onMediaChange={(items) => thread.onMediaChange(index, items)}
+              compact
+            />
+          ),
         }
-        counter={
-          maxTextLength && charCounter ? (
-            <>
-              <span className={charCounter.countClassName}>
-                {charCounter.numerator.toLocaleString(locale)}/{charCounter.denominator.toLocaleString(locale)}
-              </span>
-              {charCounter.showLongPostOnXHint ? (
-                <span className="text-muted-foreground">{copy("Long X post")}</span>
-              ) : null}
-            </>
-          ) : undefined
-        }
-      />
-
-      {thread ? (
-        <ThreadSegmentsEditor
-          thread={thread.segments}
-          onAdd={thread.onAdd}
-          onRemove={thread.onRemove}
-          onMessageChange={thread.onMessageChange}
-          onMediaChange={thread.onMediaChange}
-          onPasteMedia={onPasteMedia}
-          maxThreadSegments={thread.maxThreadSegments}
-          uploadProps={uploadProps}
-          onUploadingChange={thread.onUploadingChange}
-        />
-      ) : null}
-    </div>
+      }
+    />
   );
 }

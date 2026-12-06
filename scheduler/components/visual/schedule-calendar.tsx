@@ -228,7 +228,7 @@ function CalendarBody({
                 <Action
                   key={index}
                   target={{ kind: "settings" }}
-                  className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
+                  className="inline-block rounded-sm align-baseline font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
                   {t("settings")}
                 </Action>
               ) : (

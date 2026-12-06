@@ -1,29 +1,53 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { normalizePreviewPlatform } from "@simple-post/preview";
-import { type PostPreviewData } from "@simple-post/preview-react";
-import { CalendarClock, Send, Pencil, Save, ArrowLeft, Film } from "lucide-react";
+import { MAX_THREAD_SEGMENTS } from "@simple-post/sdk/validation";
+import { ArrowLeft, Film, Settings } from "lucide-react";
+
+import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 
 import { AccountRowPicker } from "../../components/account-row-picker";
+import { ScheduleDateTimePicker } from "../../components/schedule-date-time-picker";
 import { Button } from "../../components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { Textarea } from "../../components/ui/textarea";
-import { MessageComposer } from "../../components/visual/message-composer";
+import { UiCopy } from "../../components/ui-copy";
+import { getAccountDisplayName } from "../../components/visual/platforms";
+import { ComposerDestinationNotice, ComposerHeading, PostComposer } from "../../components/visual/post-composer";
+import { PostContentFields } from "../../components/visual/post-content-fields";
+import { RemoteTikTokCreatorRow, TikTokSettingsView } from "../../components/visual/tiktok-settings";
+import { VideoPlacement } from "../../features/platform-options/video-placement";
+import { PlatformPostPreview } from "../../features/platform-preview/platform-post-preview";
 import { useUiTranslation } from "../../lib/i18n/client";
 import { useUiCopy } from "../../lib/i18n/use-ui-copy";
-import { PreviewSwitcher } from "../preview-switcher";
 
 import { AccountIdentity, platformName } from "./account-identity";
+import { EditorMedia } from "./editor-media";
 import { askChat, attachSelection, callTool, keepEditorHint, restoreEditorHint } from "./host";
-import { localDateTime } from "./timezone";
 
 import type { EditorContent, EditorData, Validation, WorkspaceData } from "./types";
 import type { MessageKey, MessageValues } from "../../lib/i18n/translate";
+import type { TikTokCreatorInfo } from "../../lib/tiktok/creator-info";
+import type { PostingMode, ThreadSegment } from "../../types";
 import type { App } from "@modelcontextprotocol/ext-apps";
 
 const PostVideoEditor = lazy(() =>
   import("./video-editor").then(({ PostVideoEditor }) => ({ default: PostVideoEditor })),
 );
+
+function displayName(account: WorkspaceData["accounts"][number]) {
+  return getAccountDisplayName({
+    ...account,
+    email: null,
+    platformAccountId: platformName(account.platform),
+  });
+}
 
 function fingerprint(value: unknown) {
   return JSON.stringify(value);
@@ -148,12 +172,19 @@ export function Editor({
           ? localDateTime(new Date(initial.scheduledFor), timeZone)
           : ""),
   );
-  const [mediaUrl, setMediaUrl] = useState("");
   const [imageFit, setImageFit] = useState<"crop" | "blur" | "">("");
+  const [postingMode, setPostingMode] = useState<PostingMode>(() =>
+    proposedTime || initial.content.plannedSchedule?.localTime || initial.status === "scheduled"
+      ? "schedule"
+      : initial.postId
+        ? "draft"
+        : "now",
+  );
+  const [committing, setCommitting] = useState(false);
+  const [tiktokConsent, setTikTokConsent] = useState(false);
   const [review, setReview] = useState<"schedule" | "now" | null>(null);
   const [results, setResults] = useState<Record<string, unknown> | null>(null);
   const [contextActive, setContextActive] = useState(true);
-  const [manual, setManual] = useState(!initial.postId);
   const deselectedOverrides = useRef<EditorContent["accountOverrides"]>({});
   const liveContent = useRef(content);
   const liveSession = useRef(session);
@@ -170,6 +201,22 @@ export function Editor({
     canWrite;
   const proposal = session.proposal as Proposal | null;
   const variants = accounts.filter((account) => content.accountIds.includes(account.accountId));
+  const previewAccounts = variants.map((account) => ({
+    ...account,
+    id: account.accountId,
+    email: null,
+    platformAccountId: platformName(account.platform),
+    profilePicture: account.profilePicture ?? null,
+  }));
+  const tikTokAccounts = previewAccounts.filter((account) => account.platform === "tiktok");
+  const tiktokConsentRequired = tikTokAccounts.length > 0 && postingMode !== "draft";
+  const loadCreatorInfo = useCallback(
+    async (accountId: string) => {
+      const result = await callTool<{ creatorInfo: TikTokCreatorInfo }>(app, "get_tiktok_creator_info", { accountId });
+      return result.creatorInfo;
+    },
+    [app],
+  );
   const selectedAccount = variants.find((account) => account.accountId === activeAccount);
   const override = activeAccount ? content.accountOverrides[activeAccount] : undefined;
   const displayedMessage = override?.message ?? content.message;
@@ -190,16 +237,98 @@ export function Editor({
     setValidation(null);
     setReview(null);
   }
-  function changeVariant(value: Partial<EditorContent>) {
+  function changeVariant(value: Pick<Partial<EditorContent>, "message" | "media" | "thread">) {
+    const current = liveContent.current;
     if (activeAccount) {
       change({
-        ...content,
-        accountOverrides: { ...content.accountOverrides, [activeAccount]: { ...override, ...value } },
+        ...current,
+        accountOverrides: {
+          ...current.accountOverrides,
+          [activeAccount]: { ...current.accountOverrides[activeAccount], ...value },
+        },
       });
     } else {
-      change({ ...content, ...value });
+      change({ ...current, ...value });
     }
   }
+
+  function updateThreadSegment(index: number, patch: Partial<ThreadSegment>) {
+    const current = liveContent.current;
+    const thread = (activeAccount && current.accountOverrides[activeAccount]?.thread) || current.thread;
+    changeVariant({ thread: thread.map((segment, at) => (at === index ? { ...segment, ...patch } : segment)) });
+  }
+
+  async function importMedia(url: string, index?: number) {
+    setWorking(true);
+    try {
+      const uploaded = await callTool<{
+        url: string;
+        type: "image" | "video";
+        filename: string;
+        size: number;
+        mimeType: string;
+      }>(app, "upload_media", { url });
+      const current = liveContent.current;
+      const variant = activeAccount ? current.accountOverrides[activeAccount] : undefined;
+      const file = {
+        id: crypto.randomUUID(),
+        url: uploaded.url,
+        type: uploaded.type,
+        filename: uploaded.filename,
+        size: uploaded.size,
+        contentType: uploaded.mimeType,
+      };
+      if (index === undefined) {
+        changeVariant({ media: [...(variant?.media ?? current.media), file] });
+      } else {
+        const segment = (variant?.thread ?? current.thread)[index];
+        if (segment) updateThreadSegment(index, { media: [...(segment.media ?? []), file] });
+      }
+    } finally {
+      if (mounted.current) setWorking(false);
+    }
+  }
+
+  function updateSchedule(part: "date" | "time", value: string) {
+    const current = liveContent.current;
+    const [date, time] = (current.plannedSchedule?.localTime || localTime).split("T");
+    const next = part === "date" ? value + "T" + (time || "00:00") : date && date + "T" + value;
+    if (next) change({ ...current, plannedSchedule: { localTime: next, timeZone } });
+  }
+
+  const schedule = useMemo(() => {
+    if (postingMode !== "schedule" || !localTime) return undefined;
+    try {
+      return { date: new Date(scheduledInstant(localTime, timeZone, copy)) };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [copy, localTime, postingMode, timeZone]);
+  const canSubmit =
+    !working &&
+    statusEditable &&
+    canValidate &&
+    content.accountIds.length > 0 &&
+    (!tiktokConsentRequired || tiktokConsent) &&
+    (postingMode !== "schedule" || Boolean(schedule?.date));
+  const hasContent = Boolean(
+    content.message.trim() ||
+    content.media.length > 0 ||
+    content.thread.length > 0 ||
+    Object.keys(content.accountOverrides).length > 0 ||
+    Object.keys(content.accountOptions).length > 0 ||
+    content.quotePostId,
+  );
+
+  function closeEditor() {
+    void act(async () => {
+      if (canWrite && !conflicted) await flush();
+      if (!dirty || (canWrite && !conflicted)) keepEditorHint({});
+      void attachSelection(app, null).catch(() => {});
+      onClose();
+    });
+  }
+
   const selection = useCallback(
     (editor = liveSession.current) => {
       const current = liveContent.current;
@@ -340,37 +469,42 @@ export function Editor({
     };
   }, [app, initial.sessionId, syncing, working]);
   async function commit(mode: "draft" | "schedule" | "now") {
-    const editor = await flush();
-    const response = await callTool<{ editor: EditorData; outcome: Record<string, unknown> }>(
-      app,
-      "commit_post_editor_session",
-      {
-        sessionId: editor.sessionId,
-        expectedRevision: editor.revision,
-        mode,
-        ...(mode === "schedule" ? { scheduledLocal: localTime, timeZone } : {}),
-        ...(imageFit ? { imageFit } : {}),
-      },
-    );
-    liveSession.current = response.editor;
-    stored.current = fingerprint(response.editor.content);
-    setContent(response.editor.content);
-    setSession(response.editor);
-    setResults(response.outcome);
-    setReview(null);
-    setValidation(null);
-    keepEditorHint({ sessionId: response.editor.sessionId, revision: response.editor.revision });
-    setNotice({
-      key:
-        mode === "draft"
-          ? "editorDraftSaved"
-          : mode === "schedule"
-            ? "editorScheduled"
-            : response.editor.status === "published"
-              ? "editorAllPublished"
-              : "editorSomeFailed",
-    });
-    onCommitted(response.editor);
+    setCommitting(true);
+    try {
+      const editor = await flush();
+      const response = await callTool<{ editor: EditorData; outcome: Record<string, unknown> }>(
+        app,
+        "commit_post_editor_session",
+        {
+          sessionId: editor.sessionId,
+          expectedRevision: editor.revision,
+          mode,
+          ...(mode === "schedule" ? { scheduledLocal: localTime, timeZone } : {}),
+          ...(imageFit ? { imageFit } : {}),
+        },
+      );
+      liveSession.current = response.editor;
+      stored.current = fingerprint(response.editor.content);
+      setContent(response.editor.content);
+      setSession(response.editor);
+      setResults(response.outcome);
+      setReview(null);
+      setValidation(null);
+      keepEditorHint({ sessionId: response.editor.sessionId, revision: response.editor.revision });
+      setNotice({
+        key:
+          mode === "draft"
+            ? "editorDraftSaved"
+            : mode === "schedule"
+              ? "editorScheduled"
+              : response.editor.status === "published"
+                ? "editorAllPublished"
+                : "editorSomeFailed",
+      });
+      onCommitted(response.editor);
+    } finally {
+      if (mounted.current) setCommitting(false);
+    }
   }
   const options = activeAccount ? (content.accountOptions[activeAccount] ?? {}) : {};
   function option(name: string, value: unknown) {
@@ -398,34 +532,18 @@ export function Editor({
     );
   }
   return (
-    <section className="sp-editor" aria-label={t("postEditor")}>
-      <header className="sp-editor-header">
-        <div>
-          <h1 className="sp-kicker">{session.postId ? t("editPost") : t("newDraft")}</h1>
-          <span aria-live="polite">
-            {syncing
-              ? t("keepingCopy")
-              : dirty
-                ? t("unsavedChanges")
-                : session.status === "new"
-                  ? t("copySavedDraftNot")
-                  : t("workingCopySaved")}
-          </span>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={working}
-          onClick={() =>
-            void act(async () => {
-              if (canWrite && !conflicted) await flush();
-              if (!dirty || (canWrite && !conflicted)) keepEditorHint({});
-              void attachSelection(app, null).catch(() => {});
-              onClose();
-            })
-          }>
-          <ArrowLeft size={14} /> {t("backWorkspace")}
-        </Button>
+    <section className="simplepost-visual space-y-4 py-6" aria-label={t("postEditor")}>
+      <header className="mb-6 flex items-center justify-between gap-3">
+        <ComposerHeading edit={Boolean(session.postId)} />
+        <span className="text-xs text-muted-foreground" aria-live="polite">
+          {syncing
+            ? t("keepingCopy")
+            : dirty
+              ? t("unsavedChanges")
+              : session.status === "new"
+                ? t("copySavedDraftNot")
+                : t("workingCopySaved")}
+        </span>
       </header>
       {canMakeVideo && (
         <div>
@@ -536,137 +654,109 @@ export function Editor({
           <span>{t("applyDoesNotPublish")}</span>
         </section>
       ) : null}
-      <footer className="sp-editor-footer">
-        <div className="sp-actions">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={working || !statusEditable || !canValidate || content.accountIds.length === 0}
-            onClick={() =>
-              void act(async () => {
-                const next = await flush();
-                setValidation(
-                  await callTool<Validation>(app, "validate_post_editor_session", {
-                    sessionId: next.sessionId,
-                    expectedRevision: next.revision,
-                    ...(imageFit ? { imageFit } : {}),
-                  }),
+      <PostComposer
+        postingMode={postingMode}
+        onPostingModeChange={(mode) => {
+          setPostingMode(mode);
+          setTikTokConsent(false);
+          setReview(null);
+        }}
+        onCancel={closeEditor}
+        cancelDisabled={working}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!canSubmit) return;
+          if (postingMode === "draft") void act(() => commit("draft"));
+          else setReview(postingMode);
+        }}
+        disabled={!canSubmit}
+        submitting={committing}
+        submitLabel={session.status === "scheduled" ? t("moveToDrafts") : undefined}
+        clearEnabled={statusEditable && !working && hasContent}
+        onClear={() => {
+          setActiveAccount(null);
+          change({
+            ...content,
+            message: "",
+            media: [],
+            thread: [],
+            accountOverrides: {},
+            accountOptions: {},
+            quotePostId: null,
+          });
+          deselectedOverrides.current = {};
+        }}
+        destinations={
+          <>
+            <AccountRowPicker
+              selectedIds={content.accountIds}
+              onToggle={(id) => {
+                const current = liveContent.current;
+                const selected = current.accountIds.includes(id);
+                if (selected) {
+                  if (current.accountOverrides[id]) deselectedOverrides.current[id] = current.accountOverrides[id];
+                  else delete deselectedOverrides.current[id];
+                }
+                const accountIds = selected
+                  ? current.accountIds.filter((value) => value !== id)
+                  : [...current.accountIds, id];
+                const accountOverrides = Object.fromEntries(
+                  Object.entries(current.accountOverrides).filter(([key]) => accountIds.includes(key)),
                 );
-              })
-            }>
-            {t("checkRules")}
-          </Button>
-          <Button
-            size="sm"
-            variant="default"
-            disabled={working || !statusEditable || !canValidate || content.accountIds.length === 0}
-            onClick={() => void act(() => commit("draft"))}>
-            <Save size={14} /> {session.status === "scheduled" ? t("moveToDrafts") : t("saveDraft")}
-          </Button>
-        </div>
-        <div className="sp-actions">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={working || !statusEditable || !canValidate || content.accountIds.length === 0}
-            onClick={() => setReview("schedule")}>
-            <CalendarClock size={14} /> {t("scheduleAction")}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={working || !statusEditable || !canValidate || content.accountIds.length === 0}
-            onClick={() => setReview("now")}>
-            <Send size={14} /> {t("postNow")}
-          </Button>
-        </div>
-        <div className="sp-actions">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-expanded={manual}
-            aria-controls="sp-manual-editor"
-            onClick={() => setManual(!manual)}>
-            <Pencil size={14} /> {manual ? t("manualEditorHide") : t("editManually")}
-          </Button>
-        </div>
-      </footer>
-      <div className="sp-editor-destinations">
-        <AccountRowPicker
-          selectedIds={content.accountIds}
-          onToggle={(id) => {
-            const current = liveContent.current;
-            const selected = current.accountIds.includes(id);
-            if (selected) {
-              if (current.accountOverrides[id]) deselectedOverrides.current[id] = current.accountOverrides[id];
-              else delete deselectedOverrides.current[id];
-            }
-            const accountIds = selected
-              ? current.accountIds.filter((value) => value !== id)
-              : [...current.accountIds, id];
-            const accountOverrides = Object.fromEntries(
-              Object.entries(current.accountOverrides).filter(([key]) => accountIds.includes(key)),
-            );
-            if (!selected && deselectedOverrides.current[id]) accountOverrides[id] = deselectedOverrides.current[id];
-            change({ ...current, accountIds, accountOverrides });
-            if (selected && activeAccount === id) setActiveAccount(null);
-            setContextActive(true);
-          }}
-          items={accounts.map((account) => ({
-            id: account.accountId,
-            platform: account.platform,
-            label:
-              ["x", "instagram", "tiktok", "bluesky", "threads"].includes(account.platform) && account.username
-                ? `@${account.username.replace(/^@/, "")}`
-                : account.displayName ||
-                  (account.username ? `@${account.username.replace(/^@/, "")}` : platformName(account.platform)),
-            accessibleLabel: `${platformName(account.platform)}: ${account.displayName ?? account.username ?? account.platform}`,
-            avatar: <AccountIdentity account={account} />,
-            disabled: !statusEditable || working,
-          }))}
-        />
-        {onConnectAccount && (
-          <Button type="button" className="mt-3" size="sm" disabled={working} onClick={onConnectAccount}>
-            {copy("Connect an account")}
-          </Button>
-        )}
-      </div>
-      <div className={manual ? "sp-editor-grid is-manual" : "sp-editor-grid"}>
-        {manual ? (
-          <div className="sp-compose" id="sp-manual-editor">
-            <div className="sp-variant-tabs" aria-label={t("editVariant")}>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-pressed={!activeAccount}
-                onClick={() => {
-                  setActiveAccount(null);
-                  setContextActive(true);
-                }}>
-                {t("sharedContent")}
-              </Button>
-              {variants.map((account) => (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  key={account.accountId}
-                  aria-pressed={activeAccount === account.accountId}
-                  onClick={() => {
-                    setActiveAccount(account.accountId);
-                    setContextActive(true);
-                  }}>
-                  {account.platform} · {account.displayName ?? account.username ?? t("mcpUnnamedAccount")}
-                </Button>
-              ))}
-            </div>
-            {activeAccount ? (
-              <p>
-                {override ? t("customDestination") : t("inheritsShared")}{" "}
-                {override ? (
+                if (!selected && deselectedOverrides.current[id])
+                  accountOverrides[id] = deselectedOverrides.current[id];
+                change({ ...current, accountIds, accountOverrides });
+                setTikTokConsent(false);
+                if (selected && activeAccount === id) setActiveAccount(null);
+                setContextActive(true);
+              }}
+              items={accounts.map((account) => ({
+                id: account.accountId,
+                platform: account.platform,
+                label: displayName(account),
+                accessibleLabel: platformName(account.platform) + ": " + displayName(account),
+                avatar: <AccountIdentity account={account} />,
+                disabled: !statusEditable || working,
+                action: (
                   <Button
-                    variant="outline"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5"
+                    disabled={!statusEditable || working}
+                    aria-label={copy("Settings for {{platform}}: {{account}}", {
+                      platform: platformName(account.platform),
+                      account: displayName(account),
+                    })}
+                    onClick={() => {
+                      setActiveAccount(account.accountId);
+                      setContextActive(true);
+                    }}>
+                    <Settings className="h-3 w-3" />
+                  </Button>
+                ),
+              }))}
+            />
+            {onConnectAccount && (
+              <Button type="button" className="mt-3" size="sm" disabled={working} onClick={onConnectAccount}>
+                {copy("Connect an account")}
+              </Button>
+            )}
+          </>
+        }
+        quote={content.quotePostId && <p className="text-sm text-muted-foreground">{t("quotedPost")}</p>}
+        content={
+          <fieldset disabled={!statusEditable || working} className="min-w-0 space-y-4">
+            {selectedAccount && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setActiveAccount(null)}>
+                  <ArrowLeft className="size-3.5" /> {t("sharedContent")}
+                </Button>
+                {override && (
+                  <Button
+                    type="button"
+                    variant="ghost"
                     size="sm"
-                    disabled={working || !statusEditable}
                     onClick={() =>
                       change({
                         ...content,
@@ -677,353 +767,306 @@ export function Editor({
                     }>
                     {t("useShared")}
                   </Button>
-                ) : null}
-              </p>
-            ) : null}
-            <fieldset disabled={!statusEditable || working}>
-              <legend>
-                {selectedAccount
-                  ? t("platformVersion", { platform: platformName(selectedAccount.platform) })
-                  : t("sharedPost")}
-              </legend>
-              <MessageComposer
-                id="sp-post-text"
-                label={t("postText")}
-                dir="auto"
-                message={displayedMessage}
-                maxLength={100_000}
-                onMessageChange={(message) => changeVariant({ message })}
-                onFocus={() => setContextActive(true)}
-              />
-              <div className="sp-thread">
-                <h3>{t("threadReplies")}</h3>
-                {displayedThread.map((part, index) => (
-                  <div key={index}>
-                    <label>
-                      {t("replyNumber", { index: index + 1 })}
-                      <Textarea
-                        rows={3}
-                        dir="auto"
-                        value={part.message}
-                        onChange={(event) =>
-                          changeVariant({
-                            thread: displayedThread.map((segment, i) =>
-                              i === index ? { ...segment, message: event.target.value } : segment,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                    {part.media?.length ? (
-                      <small>{t("attachmentsPreserved", { count: part.media.length })}</small>
-                    ) : null}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => changeVariant({ thread: displayedThread.filter((_, i) => i !== index) })}>
-                      {t("removeReply")}
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={displayedThread.length >= 24}
-                  onClick={() => changeVariant({ thread: [...displayedThread, { message: "" }] })}>
-                  {t("addReply")}
-                </Button>
+                )}
               </div>
-              <div className="sp-media">
-                <h3>{t("media")}</h3>
-                {displayedMedia.map((file) => (
-                  <div key={file.id}>
-                    <span>
-                      <bdi>{file.filename}</bdi> · {file.type === "video" ? t("video") : t("image")}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => changeVariant({ media: displayedMedia.filter((item) => item.id !== file.id) })}>
-                      {t("remove")}
-                    </Button>
-                  </div>
-                ))}
-                <label>
-                  {t("mediaUrl")}
-                  <Input
-                    type="url"
-                    value={mediaUrl}
-                    onChange={(event) => setMediaUrl(event.target.value)}
-                    placeholder="https://…"
+            )}
+            <PostContentFields
+              id="sp-post-text"
+              message={displayedMessage}
+              onMessageChange={(message) => changeVariant({ message })}
+              onFocus={() => setContextActive(true)}
+              maxTextLength={100_000}
+              media={
+                <EditorMedia
+                  key={activeAccount ?? "shared"}
+                  media={displayedMedia}
+                  onImport={(url) => importMedia(url)}
+                  onChange={(media) => changeVariant({ media })}
+                />
+              }
+              thread={{
+                thread: displayedThread,
+                onAdd: () => changeVariant({ thread: [...displayedThread, { message: "" }] }),
+                onRemove: (index) => changeVariant({ thread: displayedThread.filter((_, i) => i !== index) }),
+                onMessageChange: (index, message) => updateThreadSegment(index, { message }),
+                maxThreadSegments: MAX_THREAD_SEGMENTS + 1,
+                renderMedia: (index) => (
+                  <EditorMedia
+                    key={activeAccount ?? "shared"}
+                    media={displayedThread[index].media ?? []}
+                    onImport={(url) => importMedia(url, index)}
+                    onChange={(media) => updateThreadSegment(index, { media })}
                   />
-                </label>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!mediaUrl}
-                  onClick={() =>
-                    void act(async () => {
-                      const uploaded = await callTool<{
-                        url: string;
-                        type: "image" | "video";
-                        filename: string;
-                        size: number;
-                        mimeType: string;
-                      }>(app, "upload_media", { url: mediaUrl });
-                      changeVariant({
-                        media: [
-                          ...displayedMedia,
-                          {
-                            id: crypto.randomUUID(),
-                            url: uploaded.url,
-                            type: uploaded.type,
-                            filename: uploaded.filename,
-                            size: uploaded.size,
-                            contentType: uploaded.mimeType,
-                          },
-                        ],
-                      });
-                      setMediaUrl("");
-                    })
-                  }>
-                  {t("importMedia")}
-                </Button>
-                <small>{t("importChatMedia")}</small>
-              </div>
-              {selectedAccount ? (
-                <details className="sp-options">
-                  <summary>{t("platformOptions", { platform: platformName(selectedAccount.platform) })}</summary>
-                  {["youtube", "pinterest", "tiktok", "forem"].includes(selectedAccount.platform) ? (
-                    <label>
-                      {t("title")}
-                      <Input
-                        value={typeof options.title === "string" ? options.title : ""}
-                        onChange={(event) => option("title", event.target.value)}
-                      />
-                    </label>
-                  ) : null}
-                  {selectedAccount.platform === "youtube" ? (
-                    <>
-                      <label>
-                        {t("audience")}
-                        <select
-                          value={String(options.privacyStatus ?? "private")}
-                          onChange={(event) => option("privacyStatus", event.target.value)}>
-                          {Object.entries(youtubeAudience).map(([value, key]) => (
-                            <option key={value} value={value}>
-                              {t(key)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={options.selfDeclaredMadeForKids === true}
-                          onChange={(event) => option("selfDeclaredMadeForKids", event.target.checked)}
-                        />
-
-                        {t("madeForKids")}
-                      </label>
-                    </>
-                  ) : null}
-                  {selectedAccount.platform === "linkedin" ? (
+                ),
+              }}
+            />
+            {selectedAccount ? (
+              <details className="sp-options">
+                <summary>{t("platformOptions", { platform: platformName(selectedAccount.platform) })}</summary>
+                {["youtube", "pinterest", "tiktok", "forem"].includes(selectedAccount.platform) ? (
+                  <label>
+                    {t("title")}
+                    <Input
+                      value={typeof options.title === "string" ? options.title : ""}
+                      onChange={(event) => option("title", event.target.value)}
+                    />
+                  </label>
+                ) : null}
+                {selectedAccount.platform === "youtube" ? (
+                  <>
                     <label>
                       {t("audience")}
                       <select
-                        value={String(options.visibility ?? "PUBLIC")}
-                        onChange={(event) => option("visibility", event.target.value)}>
-                        <option value="PUBLIC">{t("audiencePublic")}</option>
-                        <option value="CONNECTIONS">{t("audienceConnections")}</option>
-                      </select>
-                    </label>
-                  ) : null}
-                  {selectedAccount.platform === "tiktok" ? (
-                    <>
-                      <label>
-                        {t("postingDestination")}
-                        <select
-                          value={String(options.publishMode ?? "public")}
-                          onChange={(event) => option("publishMode", event.target.value)}>
-                          <option value="public">{t("publishDirectly")}</option>
-                          <option value="draft">{t("tiktokInbox")}</option>
-                        </select>
-                      </label>
-                      <label>
-                        {t("audience")}
-                        <select
-                          value={String(options.privacyLevel ?? "PUBLIC_TO_EVERYONE")}
-                          onChange={(event) => option("privacyLevel", event.target.value)}>
-                          <option value="PUBLIC_TO_EVERYONE">{t("audiencePublic")}</option>
-                          <option value="SELF_ONLY">{t("audienceOnlyMe")}</option>
-                          <option value="MUTUAL_FOLLOW_FRIENDS">{t("audienceFriends")}</option>
-                          <option value="FOLLOWER_OF_CREATOR">{t("audienceFollowers")}</option>
-                        </select>
-                      </label>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={options.autoAddMusic !== false}
-                          onChange={(event) => option("autoAddMusic", event.target.checked)}
-                        />
-
-                        {t("addMusic")}
-                      </label>
-                    </>
-                  ) : null}
-                  {selectedAccount.platform === "pinterest" ? (
-                    <>
-                      <label>
-                        {t("boardId")}
-                        <Input
-                          value={String(options.boardId ?? "")}
-                          onChange={(event) => option("boardId", event.target.value)}
-                        />
-                      </label>
-                      <label>
-                        {t("destinationLink")}
-                        <Input
-                          type="url"
-                          value={String(options.link ?? "")}
-                          onChange={(event) => option("link", event.target.value)}
-                        />
-                      </label>
-                    </>
-                  ) : null}
-                  {selectedAccount.platform === "telegram" ? (
-                    <label>
-                      {t("textFormat")}
-                      <select
-                        value={String(options.parseMode ?? "HTML")}
-                        onChange={(event) => option("parseMode", event.target.value)}>
-                        {["HTML", "Markdown", "MarkdownV2"].map((value) => (
-                          <option key={value}>{value}</option>
+                        value={String(options.privacyStatus ?? "private")}
+                        onChange={(event) => option("privacyStatus", event.target.value)}>
+                        {Object.entries(youtubeAudience).map(([value, key]) => (
+                          <option key={value} value={value}>
+                            {t(key)}
+                          </option>
                         ))}
                       </select>
                     </label>
-                  ) : null}
-                </details>
-              ) : null}
-            </fieldset>
-            <div className="sp-ai-actions">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={working || !statusEditable}
-                onClick={() =>
-                  void act(async () => {
-                    const next = await flush();
-                    setContextActive(true);
-                    await askChat(
-                      app,
-                      selectedAccount?.platform
-                        ? copy(
-                            "Propose a shorter {{platform}} version. Preserve other variants, media and publishing time. Use propose_post_edit for this editor.",
-                            { platform: selectedAccount.platform },
-                          )
-                        : copy(
-                            "Propose a shorter shared version. Preserve other variants, media and publishing time. Use propose_post_edit for this editor.",
-                          ),
-                      selection(next),
-                    );
-                  })
-                }>
-                {t("askShorten")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={working || !statusEditable}
-                onClick={() =>
-                  void act(async () => {
-                    const next = await flush();
-                    setContextActive(true);
-                    await askChat(
-                      app,
-                      copy(
-                        "Propose writing tailored to each selected destination. Keep one SimplePost post and preserve media. Do not publish or schedule.",
-                      ),
-                      selection(next),
-                    );
-                  })
-                }>
-                {t("askPlatformVersions")}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        <aside className="sp-live-previews">
-          <div className="sp-preview-heading">
-            <h2 className="sp-kicker">{t("platformPreview")}</h2>
-            <span>
-              {platformName((variants.find((a) => a.accountId === activeAccount) ?? variants[0])?.platform ?? "")}
-            </span>
-          </div>
-          <PreviewSwitcher
-            selectedId={activeAccount}
-            onSelect={(id) => {
-              setActiveAccount(id);
-              setContextActive(true);
-            }}
-            items={variants.flatMap((account) => {
-              const platform = normalizePreviewPlatform(account.platform);
-              const variant = content.accountOverrides[account.accountId];
-              if (!platform) return [];
-              const preview: PostPreviewData = {
-                platform,
-                account: {
-                  id: account.accountId,
-                  platform,
-                  displayName: account.displayName ?? account.username ?? account.platform,
-                  username: account.username,
-                  profilePicture: account.profilePicture ?? null,
-                },
-                message: variant?.message ?? content.message,
-                media: (variant?.media ?? content.media).map((file) => ({
-                  ...file,
-                  thumbnailUrl: file.thumbnailUrl ?? null,
-                })),
-                thread: (variant?.thread ?? content.thread).map((part) => ({
-                  ...part,
-                  media: (part.media ?? []).map((file) => ({ ...file, thumbnailUrl: file.thumbnailUrl ?? null })),
-                })),
-                options: content.accountOptions[account.accountId] ?? {},
-                previewDate: new Date(),
-                threadLayout: "scroll",
-              };
-              return [
-                {
-                  id: account.accountId,
-                  platform,
-                  platformLabel:
-                    platform === "x"
-                      ? "X"
-                      : platform === "linkedin"
-                        ? "LinkedIn"
-                        : platform[0].toUpperCase() + platform.slice(1),
-                  accountLabel: account.displayName ?? account.username ?? t("mcpUnnamedAccount"),
-                  data: preview,
-                },
-              ];
-            })}
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={options.selfDeclaredMadeForKids === true}
+                        onChange={(event) => option("selfDeclaredMadeForKids", event.target.checked)}
+                      />
+
+                      {t("madeForKids")}
+                    </label>
+                  </>
+                ) : null}
+                {selectedAccount.platform === "linkedin" ? (
+                  <label>
+                    {t("audience")}
+                    <select
+                      value={String(options.visibility ?? "PUBLIC")}
+                      onChange={(event) => option("visibility", event.target.value)}>
+                      <option value="PUBLIC">{t("audiencePublic")}</option>
+                      <option value="CONNECTIONS">{t("audienceConnections")}</option>
+                    </select>
+                  </label>
+                ) : null}
+                {selectedAccount.platform === "tiktok" ? (
+                  <>
+                    <label>
+                      {t("postingDestination")}
+                      <select
+                        value={String(options.publishMode ?? "public")}
+                        onChange={(event) => {
+                          setTikTokConsent(false);
+                          option("publishMode", event.target.value);
+                        }}>
+                        <option value="public">{t("publishDirectly")}</option>
+                        <option value="draft">{t("tiktokInbox")}</option>
+                      </select>
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={options.autoAddMusic !== false}
+                        onChange={(event) => option("autoAddMusic", event.target.checked)}
+                      />
+
+                      {t("addMusic")}
+                    </label>
+                  </>
+                ) : null}
+                {selectedAccount.platform === "pinterest" ? (
+                  <>
+                    <label>
+                      {t("boardId")}
+                      <Input
+                        value={String(options.boardId ?? "")}
+                        onChange={(event) => option("boardId", event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {t("destinationLink")}
+                      <Input
+                        type="url"
+                        value={String(options.link ?? "")}
+                        onChange={(event) => option("link", event.target.value)}
+                      />
+                    </label>
+                  </>
+                ) : null}
+                {selectedAccount.platform === "telegram" ? (
+                  <label>
+                    {t("textFormat")}
+                    <select
+                      value={String(options.parseMode ?? "HTML")}
+                      onChange={(event) => option("parseMode", event.target.value)}>
+                      {["HTML", "Markdown", "MarkdownV2"].map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+              </details>
+            ) : null}
+          </fieldset>
+        }
+        mediaOptions={
+          <VideoPlacement
+            accounts={previewAccounts}
+            media={content.media}
+            overrides={content.accountOverrides}
+            options={content.accountOptions}
+            onChange={(accountOptions) => change({ ...liveContent.current, accountOptions })}
+            disabled={working || !statusEditable}
           />
-        </aside>
-      </div>
-      {validation ? (
-        <section className="sp-validation" aria-live="polite">
-          <h2>{validation.summary.isValid ? t("readyToPublish") : t("changesBeforePublish")}</h2>
-          {validation.accounts.flatMap((account) =>
-            [
-              ...account.errors.map((item) => ({ ...item, tone: "error" })),
-              ...account.warnings.map((item) => ({ ...item, tone: "warning" })),
-            ].map((item, index) => (
-              <p key={`${account.accountId}:${index}`} className={item.tone}>
-                {accounts.find((a) => a.accountId === account.accountId)?.platform}: {item.message}
+        }
+        schedule={
+          <div className="space-y-2">
+            <ScheduleDateTimePicker
+              timeZone={timeZone}
+              scheduledDate={localTime.split("T")[0]}
+              scheduledTime={localTime.split("T")[1] ?? ""}
+              onScheduledDateChange={(date) => updateSchedule("date", date)}
+              onScheduledTimeChange={(time) => updateSchedule("time", time)}
+            />
+            {schedule?.error && (
+              <p role="alert" className="text-sm text-destructive">
+                {schedule.error}
               </p>
-            )),
-          )}
-        </section>
-      ) : null}
+            )}
+          </div>
+        }
+        platformOptions={
+          <>
+            <fieldset disabled={working || !statusEditable} className="min-w-0">
+              <TikTokSettingsView
+                accounts={tikTokAccounts}
+                accountOptions={content.accountOptions}
+                onAccountOptionsChange={(accountOptions) => change({ ...liveContent.current, accountOptions })}
+                renderCreatorRow={(row) => <RemoteTikTokCreatorRow {...row} loadCreatorInfo={loadCreatorInfo} />}
+                shouldApplyInteractionDefaults={() => !initial.postId}
+                consent={
+                  tiktokConsentRequired
+                    ? {
+                        id: "sp-tiktok-consent",
+                        checked: tiktokConsent,
+                        onCheckedChange: setTikTokConsent,
+                      }
+                    : undefined
+                }
+              />
+            </fieldset>
+            <details className="text-sm text-muted-foreground">
+              <summary className="cursor-pointer rounded-sm">
+                <UiCopy
+                  source="<part1></part1>AI agent instructions <part2></part2>"
+                  components={{ part1: <span />, part2: <span /> }}
+                />
+              </summary>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={working || !statusEditable || !canValidate || content.accountIds.length === 0}
+                  onClick={() =>
+                    void act(async () => {
+                      const next = await flush();
+                      setValidation(
+                        await callTool<Validation>(app, "validate_post_editor_session", {
+                          sessionId: next.sessionId,
+                          expectedRevision: next.revision,
+                          ...(imageFit ? { imageFit } : {}),
+                        }),
+                      );
+                    })
+                  }>
+                  {t("checkRules")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={working || !statusEditable}
+                  onClick={() =>
+                    void act(async () => {
+                      const next = await flush();
+                      setContextActive(true);
+                      await askChat(
+                        app,
+                        selectedAccount?.platform
+                          ? copy(
+                              "Propose a shorter {{platform}} version. Preserve other variants, media and publishing time. Use propose_post_edit for this editor.",
+                              { platform: selectedAccount.platform },
+                            )
+                          : copy(
+                              "Propose a shorter shared version. Preserve other variants, media and publishing time. Use propose_post_edit for this editor.",
+                            ),
+                        selection(next),
+                      );
+                    })
+                  }>
+                  {t("askShorten")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={working || !statusEditable}
+                  onClick={() =>
+                    void act(async () => {
+                      const next = await flush();
+                      setContextActive(true);
+                      await askChat(
+                        app,
+                        copy(
+                          "Propose writing tailored to each selected destination. Keep one SimplePost post and preserve media. Do not publish or schedule.",
+                        ),
+                        selection(next),
+                      );
+                    })
+                  }>
+                  {t("askPlatformVersions")}
+                </Button>
+              </div>
+            </details>
+          </>
+        }
+        feedback={
+          <>
+            {content.accountIds.length === 0 && <ComposerDestinationNotice />}
+            {validation && (
+              <section className="sp-validation" aria-live="polite">
+                <h2>{validation.summary.isValid ? t("readyToPublish") : t("changesBeforePublish")}</h2>
+                {validation.accounts.flatMap((account) =>
+                  [
+                    ...account.errors.map((item) => ({ ...item, tone: "error" })),
+                    ...account.warnings.map((item) => ({ ...item, tone: "warning" })),
+                  ].map((item, index) => (
+                    <p key={account.accountId + ":" + index} className={item.tone}>
+                      {accounts.find((a) => a.accountId === account.accountId)?.platform}: {item.message}
+                    </p>
+                  )),
+                )}
+              </section>
+            )}
+          </>
+        }
+        preview={
+          <PlatformPostPreview
+            selectedAccounts={previewAccounts}
+            message={content.message}
+            media={content.media}
+            accountOptions={content.accountOptions}
+            accountOverrides={content.accountOverrides}
+            thread={content.thread}
+            previewDate={schedule?.date}
+            byAccount
+            activeAccountId={activeAccount ?? undefined}
+            onAccountChange={(id) => {
+              if (activeAccount) setActiveAccount(id);
+            }}
+          />
+        }
+      />
       {results && Array.isArray(results.postingResults) ? (
         <section className="sp-validation">
           <h2>{t("publishingResults")}</h2>
@@ -1049,7 +1092,7 @@ export function Editor({
           )}
         </section>
       ) : null}
-      {imageFittingEnabled && manual ? (
+      {imageFittingEnabled ? (
         <label>
           {t("imageFitting")}
           <select
@@ -1067,61 +1110,51 @@ export function Editor({
         </label>
       ) : null}
 
-      {review ? (
-        <section className="sp-publish-review" role="region" aria-label={t("reviewPublishing")}>
-          {review === "schedule" ? (
-            <label>
-              {t("publishingTime", { zone: timeZone })}
-              <Input
-                type="datetime-local"
-                dir="ltr"
-                value={localTime}
-                disabled={working || !statusEditable}
-                onChange={(event) => {
-                  setLocalTime(event.target.value);
-                  change({ ...content, plannedSchedule: { localTime: event.target.value, timeZone } });
-                  setReview("schedule");
-                }}
-              />
-            </label>
-          ) : null}
-          <h2>
-            {review === "schedule"
-              ? t("scheduleReview", {
-                  date:
-                    locale === "en" || !localTime
-                      ? localTime.replace("T", " ")
-                      : new Date(`${localTime}Z`).toLocaleString(locale, {
-                          timeZone: "UTC",
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        }),
-                  zone: timeZone,
-                })
-              : t("postNow")}
-          </h2>
-          <p>
-            {t("publishReviewIntro", {
-              destinations: new Intl.ListFormat(locale).format(
-                variants.map(
-                  (account) =>
-                    `${platformName(account.platform)} (${account.displayName ?? account.username ?? t("user")})`,
-                ),
-              ),
-            })}
-          </p>
-          <Button
-            size="sm"
-            variant="default"
-            disabled={working || (review === "schedule" && !localTime)}
-            onClick={() => void act(() => commit(review))}>
-            {review === "schedule" ? t("confirmSchedule") : t("confirmPublishNow")}
-          </Button>
-          <Button variant="outline" size="sm" disabled={working} onClick={() => setReview(null)}>
-            {t("keepEditing")}
-          </Button>
-        </section>
-      ) : null}
+      <Dialog
+        open={Boolean(review)}
+        onOpenChange={(open) => {
+          if (!open && !working) setReview(null);
+        }}>
+        {review && (
+          <DialogContent showCloseButton={!working}>
+            <DialogHeader>
+              <DialogTitle>
+                {review === "schedule" && schedule?.date
+                  ? t("scheduleReview", {
+                      date: new Intl.DateTimeFormat(locale, {
+                        timeZone,
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(schedule.date),
+                      zone: timeZone,
+                    })
+                  : t("postNow")}
+              </DialogTitle>
+              <DialogDescription>
+                {t("publishReviewIntro", {
+                  destinations: new Intl.ListFormat(locale).format(
+                    variants.map(
+                      (account) =>
+                        platformName(account.platform) +
+                        " (" +
+                        (account.displayName ?? account.username ?? t("user")) +
+                        ")",
+                    ),
+                  ),
+                })}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" size="sm" disabled={working} onClick={() => setReview(null)}>
+                {t("keepEditing")}
+              </Button>
+              <Button size="sm" disabled={!canSubmit} onClick={() => void act(() => commit(review))}>
+                {review === "schedule" ? t("confirmSchedule") : t("confirmPublishNow")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
     </section>
   );
 }

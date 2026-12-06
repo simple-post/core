@@ -22,6 +22,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { useIsMobile } from "@/components/ui/use-mobile";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { localDateTime } from "@/lib/posting/local-date-time";
 import { cn } from "@/lib/utils";
 
 interface ScheduleDateTimePickerProps {
@@ -32,6 +33,7 @@ interface ScheduleDateTimePickerProps {
   className?: string;
   /** Hide the built-in "Schedule" label when a parent (e.g. SchedulePicker) renders its own. */
   hideLabel?: boolean;
+  timeZone?: string;
 }
 
 interface SchedulePickerContentProps extends ScheduleDateTimePickerProps {
@@ -54,15 +56,18 @@ function ScheduleDateTimePicker({
   onScheduledTimeChange,
   className,
   hideLabel,
+  timeZone,
 }: ScheduleDateTimePickerProps) {
   const { copy, locale } = useUiCopy();
   const labelId = useId();
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(() => new Date());
+  const [instant, setInstant] = useState(() => new Date());
+  // The picker compares wall times. Project the clock into the same zone as its inputs.
+  const now = useMemo(() => (timeZone ? new Date(localDateTime(instant, timeZone)) : instant), [instant, timeZone]);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(new Date()), 30_000);
+    const interval = window.setInterval(() => setInstant(new Date()), 30_000);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -95,7 +100,7 @@ function ScheduleDateTimePicker({
     () => combineDateAndTime(scheduledDate, scheduledTime),
     [scheduledDate, scheduledTime],
   );
-  const timeZoneLabel = useMemo(() => getTimeZoneLabel(copy), [copy]);
+  const timeZoneLabel = timeZone ?? getTimeZoneLabel(copy);
   const hasCompleteDateTime = Boolean(selectedDateTime);
   const isPastSelection = selectedDateTime ? selectedDateTime <= now : false;
   const triggerLabel = getTriggerLabel(scheduledDate, scheduledTime, selectedDateTime, locale, copy);

@@ -16,9 +16,11 @@ const account = (platform) => ({
   displayName: `Test ${platform}`,
   username: "simplepost",
   profilePicture: null,
+  trialAllowance: { limit: 10, remaining: 10, used: 0, expiresAt: "2026-10-06T00:00:00Z" },
   credentialStatus:
     platform === "x"
       ? {
+          state: "reauth_required",
           severity: "error",
           label: "Reconnect",
           message: "Reconnect this account before posting.",
@@ -66,6 +68,7 @@ const workspace = {
   },
   schedule: {
     kind: "schedule",
+    hasPostingSlots: false,
     view: "day",
     anchorDate: "2026-09-29",
     previousAnchorDate: "2026-09-28",
@@ -204,6 +207,8 @@ window.addEventListener('message', async event => {
    else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
    else if(name==='get_team_workspace'&&args.workspaceId===teamChoice.id) result={...team,posts:args.postId?team.posts.filter(p=>p.id===args.postId):team.posts};
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
+   else if(name==='get_tiktok_creator_info') result={creatorInfo:{creatorUsername:'simplepost',privacyLevelOptions:['PUBLIC_TO_EVERYONE','SELF_ONLY'],commentDisabled:false,duetDisabled:false,stitchDisabled:false,canPost:true}};
+   else if(name==='upload_media') result={type:'image',url:location.origin+'/test-image.png',filename:'test-image.png',size:10,mimeType:'image/png'};
    else if(name==='list_accounts') result={accounts:launch.accounts,connectionLinks:[{platform:'bluesky',name:'Bluesky',connectionType:'oauth',url:'https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture'}]};
    else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
      const command=args.command;
@@ -300,6 +305,7 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: "America/Los_Angeles" });
+  await page.clock.setFixedTime(new Date("2026-09-29T12:00:00Z"));
   const errors = [];
   const requestedLocales = new Set();
   page.on("request", (request) => {
@@ -330,6 +336,20 @@ try {
     "both Scheduler fonts must load",
   );
   await expect(page.frameLocator("iframe").getByRole("heading", { name: "Sep 28 – Oct 4, 2026" })).toBeVisible();
+  const settings = page
+    .frameLocator("iframe")
+    .getByRole("button", { name: "Settings", exact: true })
+    .filter({ hasText: "Settings" });
+  await expect(settings).toBeVisible();
+  assert.ok(
+    await settings.evaluate(
+      (button) => button.getBoundingClientRect().width < 150 && getComputedStyle(button).boxShadow === "none",
+    ),
+    "the calendar Settings control must be inline and unselected",
+  );
+  await settings.focus();
+  await expect(settings).toBeFocused();
+  assert.ok(await settings.evaluate((button) => getComputedStyle(button).outlineWidth !== "0px"));
   await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/calendar-desktop.png") });
   await page.frameLocator("iframe").getByRole("button", { name: "Accounts", exact: true }).click();
   await expect(
@@ -338,6 +358,7 @@ try {
   await expect(
     page.frameLocator("iframe").getByText("Reconnect this account before posting.", { exact: true }),
   ).toBeVisible();
+  await expect(page.frameLocator("iframe").getByText(/Trial posts remaining/)).toHaveCount(0);
   await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/accounts-desktop.png") });
   await page.frameLocator("iframe").getByRole("button", { name: "Manage Test x", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toBe("https://app.simplepost.social/accounts");
@@ -411,10 +432,8 @@ try {
     .getByRole("button", { name: /4:30 PM/ })
     .click();
   await page.frameLocator("iframe").getByRole("button", { name: "Draft for this slot" }).click();
-  await page.frameLocator("iframe").getByRole("button", { name: "Schedule", exact: true }).click();
-  await expect(page.frameLocator("iframe").getByLabel("Publishing time · Europe/Berlin")).toHaveValue(
-    "2026-09-29T16:30",
-  );
+  await expect(page.frameLocator("iframe").getByRole("radio", { name: "Schedule for Later" })).toBeChecked();
+  await expect(page.frameLocator("iframe").getByRole("button", { name: /4:30 PM.*Europe\/Berlin/ })).toBeVisible();
   await page.goto(base);
   const ui = page.frameLocator("iframe");
   await expect(ui.getByRole("heading", { name: "Tuesday, September 29, 2026" })).toBeVisible();
@@ -461,22 +480,22 @@ try {
   await expect(ui.getByText("Selected slot: 16:30 · Europe/Berlin")).toHaveCount(0);
   await ui.getByRole("button", { name: /16:30/ }).click();
   await ui.getByRole("button", { name: "Draft for this slot" }).click();
-  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
-  await expect(ui.getByLabel("Publishing time · Europe/Berlin")).toHaveValue("2026-09-29T16:30");
-  await ui.getByRole("button", { name: "Keep editing" }).click();
+  await expect(ui.getByRole("heading", { name: "Create a post" })).toBeVisible();
+  await expect(ui.getByRole("radio", { name: "Schedule for Later" })).toBeChecked();
+  await expect(ui.getByRole("button", { name: /4:30 PM.*Europe\/Berlin/ })).toBeVisible();
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.contexts))).toMatch(/editorSessionId/);
-  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
-  await ui.getByLabel("Post text", { exact: true }).fill("Launch day. Working on the details.");
+  await expect(ui.getByLabel("Message", { exact: true })).toBeVisible();
+  await ui.getByLabel("Message", { exact: true }).fill("Launch day. Working on the details.");
   await expect(ui.locator("simple-post-preview")).toHaveCount(1);
   await expect
     .poll(() => page.evaluate(() => window.calls.filter((c) => c.name === "update_post_editor_session").length))
     .toBeGreaterThan(0);
   await expect.poll(() => page.evaluate(() => JSON.stringify(window.contexts))).toMatch(/editorSessionId/);
   // Preview component renders in Shadow DOM, so Playwright sees live text.
-  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("Launch day. Working on the details.");
-  await ui.getByRole("button", { name: "linkedin · Test linkedin", exact: true }).first().click();
-  await ui.getByLabel("Post text", { exact: true }).fill("LinkedIn version");
+  await ui.getByRole("button", { name: /^Settings for LinkedIn:/ }).click();
+  await ui.getByLabel("Message", { exact: true }).fill("LinkedIn version");
   await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
   const setWidgetLocale = (locale) =>
@@ -493,7 +512,7 @@ try {
       locale,
     );
   await setWidgetLocale("ja-JP");
-  await expect(ui.getByLabel("投稿本文", { exact: true })).toHaveValue("LinkedIn version");
+  await expect(ui.getByLabel("メッセージ", { exact: true })).toHaveValue("LinkedIn version");
   await ui.getByText("LinkedIn の公開オプション", { exact: true }).click();
   const audience = ui.locator(".sp-options").getByRole("combobox");
   await expect(audience).toHaveAccessibleName(/公開範囲/);
@@ -508,10 +527,10 @@ try {
     )
     .toBe("CONNECTIONS");
   await setWidgetLocale("en-US");
-  await expect(ui.getByLabel("Post text", { exact: true })).toHaveValue("LinkedIn version");
-  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await expect(ui.getByLabel("Message", { exact: true })).toHaveValue("LinkedIn version");
+  await ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("Launch day. Working on the details.");
-  await ui.getByRole("button", { name: "Hide manual editor", exact: true }).click();
+  await ui.getByRole("button", { name: "Shared content", exact: true }).click();
   await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
   await ui.locator("body").evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
@@ -553,33 +572,38 @@ try {
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect(ui.locator("simple-post-preview")).toHaveCount(1);
   }
-  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
-  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).press("ArrowRight");
+  await ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true }).click();
+  await ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true }).press("ArrowRight");
   await expect(ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true })).toBeFocused();
   await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).press("Home");
-  await expect(ui.getByRole("tab", { name: "Preview X for Test x", exact: true })).toBeFocused();
+  await expect(ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true })).toBeFocused();
   await expect(ui.getByText("Working copy saved · draft not saved yet", { exact: true })).toBeVisible();
   await page.evaluate(() => window.propose({ message: "Suggested shared text" }));
   await expect(ui.getByRole("heading", { name: "Proposed writing changes" })).toBeVisible();
-  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("Launch day. Working on the details.");
   await ui.getByRole("button", { name: "Apply to working copy" }).click();
-  await ui.getByRole("tab", { name: "Preview X for Test x", exact: true }).click();
+  await ui.getByRole("tab", { name: "Preview X (Twitter) for Test x", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("Suggested shared text");
   await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
-  await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+  await ui.getByRole("radio", { name: "Save as Draft" }).click();
+  await ui.getByRole("button", { name: /^Save draft$/i }).click();
   await expect(ui.getByText("Draft saved. Nothing will be published.")).toBeVisible();
-  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
+  await ui.getByRole("radio", { name: "Schedule for Later" }).click();
+  const tikTokConsent = ui.getByRole("checkbox", { name: /By posting, you agree to TikTok/ });
+  await expect(ui.getByRole("combobox", { name: /TikTok audience/ })).toBeEnabled();
+  await ui.getByRole("combobox", { name: /TikTok audience/ }).click();
+  await ui.getByRole("option", { name: "Only me" }).click();
+  await expect(ui.getByRole("button", { name: "Schedule Post", exact: true })).toBeDisabled();
+  await tikTokConsent.check();
+  await ui.getByRole("button", { name: "Schedule Post", exact: true }).click();
   assert.equal(
     await page.evaluate(() => window.calls.filter((c) => c.name === "commit_post_editor_session").length),
     1,
     "review must not schedule",
   );
   await expect(ui.getByRole("button", { name: "Confirm schedule" })).toBeVisible();
-  await ui.getByLabel("Publishing time · Europe/Berlin").fill("2026-09-29T17:00");
-  await expect(ui.getByRole("button", { name: "Confirm schedule" })).toBeVisible();
-  await ui.getByLabel("Publishing time · Europe/Berlin").fill("2026-09-29T16:30");
   await mkdir(path.resolve(root, "../e2e/test-results/extensions-smoke"), { recursive: true });
   await page.screenshot({
     path: path.resolve(root, "../e2e/test-results/extensions-smoke/editor.png"),
@@ -589,22 +613,27 @@ try {
   await page.setViewportSize({ width: 400, height: 900 });
   await ui.locator("body").evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.resolve(root, "../e2e/test-results/extensions-smoke/draft-sidebar.png") });
-  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
-  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
+  await expect(ui.getByLabel("Message", { exact: true })).toBeVisible();
   assert.equal(
     await ui.locator("body").evaluate((el) => el.scrollWidth > window.innerWidth + 1),
     false,
     "narrow editor must not overflow",
   );
-  await ui.getByRole("button", { name: "Back to workspace" }).click();
+  await ui.getByRole("button", { name: "Cancel", exact: true }).click();
   await ui.getByText("Recover a working copy", { exact: true }).click();
   await ui.getByRole("button", { name: /Suggested shared text ·/ }).click();
-  await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
-  await expect(ui.getByLabel("Post text", { exact: true })).toHaveValue("Suggested shared text");
-  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
-  await expect(ui.getByLabel("Publishing time · Europe/Berlin")).toHaveValue("2026-09-29T16:30");
+  await expect(ui.getByLabel("Message", { exact: true })).toHaveValue("Suggested shared text");
+  await expect(ui.getByRole("button", { name: /4:30 PM.*Europe\/Berlin/ })).toBeVisible();
   await ui.getByRole("tab", { name: "Preview LinkedIn for Test linkedin", exact: true }).click();
   await expect(ui.locator("simple-post-preview")).toContainText("LinkedIn version");
+  await ui.getByTestId("account-toggle-tiktok-tiktok").click();
+  await ui.getByRole("button", { name: "Schedule Post", exact: true }).click();
+  await ui.getByRole("button", { name: "Confirm schedule", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.calls.filter((call) => call.name === "commit_post_editor_session").at(-1)?.args),
+    )
+    .toMatchObject({ mode: "schedule", scheduledLocal: "2026-09-29T16:30", timeZone: "Europe/Berlin" });
   await page.goto(`${base}/?guess-zone`);
   await expect
     .poll(() => page.evaluate(() => window.calls.filter((c) => c.name === "update_simplepost_settings").length))
@@ -643,8 +672,8 @@ try {
     "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview",
   );
   await onboarding.getByRole("button", { name: "Write manually", exact: true }).click();
-  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
-  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(ui.getByLabel("Message", { exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(onboarding).toBeVisible();
   await page.evaluate(() => window.finishOnboarding());
   await focusWidget();
@@ -685,8 +714,15 @@ try {
   await createPost.click();
   await expect(ui.getByRole("alert")).toHaveText("Could not start this working copy.");
   await createPost.click();
-  await ui.getByLabel("Post text", { exact: true }).fill("A new draft from the dashboard.");
-  await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+  await ui.getByLabel("Message", { exact: true }).fill("A new draft from the dashboard.");
+  await ui.getByRole("button", { name: "Add to thread" }).click();
+  await ui.getByPlaceholder("Continue your thread…").fill("A shared follow-up.");
+  await ui.getByRole("button", { name: "Add media", exact: true }).first().click();
+  await ui.getByLabel("Image or video URL").fill("https://example.com/image.png");
+  await ui.getByRole("button", { name: "Import media", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Remove test-image.png", exact: true })).toBeAttached();
+  await ui.getByRole("radio", { name: "Save as Draft" }).click();
+  await ui.getByRole("button", { name: /^Save draft$/i }).click();
   await expect(ui.getByText("Draft saved. Nothing will be published.")).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.calls.find((call) => call.name === "commit_post_editor_session")?.args.mode))
@@ -699,18 +735,20 @@ try {
   await expect(createPost).toBeEnabled();
   await ui.getByRole("button", { name: /16:30/ }).click();
   await ui.getByRole("button", { name: "Draft for this slot" }).click();
-  await expect(ui.getByLabel("Post text", { exact: true })).toBeVisible();
-  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await expect(ui.getByLabel("Message", { exact: true })).toBeVisible();
+  await ui.getByRole("radio", { name: "Save as Draft" }).click();
+  await expect(ui.getByRole("button", { name: /^Save draft$/i })).toBeDisabled();
   await ui.getByTestId("account-toggle-x-x").click();
-  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeEnabled();
-  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await expect(ui.getByRole("button", { name: /^Save draft$/i })).toBeEnabled();
+  await ui.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(createPost).toBeVisible();
 
   await page.goto(base + "/?no-accounts");
   await createPost.click();
-  const postText = ui.getByLabel("Post text", { exact: true });
+  const postText = ui.getByLabel("Message", { exact: true });
   await postText.fill("Keep writing while connecting an account.");
-  await expect(ui.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+  await ui.getByRole("radio", { name: "Save as Draft" }).click();
+  await expect(ui.getByRole("button", { name: /^Save draft$/i })).toBeDisabled();
   await ui.getByRole("button", { name: "Connect an account", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => window.links.at(-1)?.url))
@@ -721,7 +759,7 @@ try {
   await page.goto(`${base}/?editor&editor-video`);
   await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await playPreviewVideo();
-  await ui.getByRole("button", { name: "Back to workspace", exact: true }).click();
+  await ui.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(ui.getByRole("heading", { name: "Posts", exact: true })).toBeVisible();
   await page.goto(`${base}/?review`);
   await expect(ui.getByRole("tab")).toHaveCount(2);
@@ -761,7 +799,7 @@ try {
     await ui.locator('select[name="audience:team-tiktok"]').selectOption("SELF_ONLY");
     await ui.getByRole("checkbox", { name: "YouTube · Launch Studio YouTube", exact: true }).check();
     await ui.locator('input[name="title:team-youtube"]').fill("Launch day");
-    await ui.getByRole("button", { name: "Save draft", exact: true }).click();
+    await ui.getByRole("button", { name: /^Save draft$/i }).click();
     const post = ui.getByRole("region", { name: "Workspace launch", exact: true });
     await post.getByRole("button", { name: "Submit for review", exact: true }).click();
     await post.getByRole("button", { name: "Approve", exact: true }).click();
@@ -799,8 +837,7 @@ try {
           page.evaluate(() => window.calls.find((call) => call.name === "start_post_editor_session")?.args.postId),
         )
         .toBe("personal-entry");
-      await ui.getByRole("button", { name: "Edit manually", exact: true }).click();
-      await expect(ui.locator("#sp-manual-editor textarea").first()).toHaveValue("Personal editor draft");
+      await expect(ui.getByLabel("Message", { exact: true })).toHaveValue("Personal editor draft");
       await expect(picker).toHaveCount(0);
     }
   }

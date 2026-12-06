@@ -1,11 +1,10 @@
 "use client";
 import { useId, useState } from "react";
 
-import Link from "next/link";
-
 import { Info, Images } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SectionLink as Link } from "@/components/visual/section-link";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 export function PartnerSettingsRow({ peerEmail, pending = false }: { peerEmail?: string; pending?: boolean }) {
   const { copy } = useUiCopy();

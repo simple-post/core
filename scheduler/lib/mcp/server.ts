@@ -1191,6 +1191,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           annotations: MCP_TOOL_ANNOTATIONS.refresh_analytics,
           _meta: {
             ...toolMeta("mcpReadingAnalytics", "mcpAnalyticsReady"),
+            ui: { visibility: ["model", "app"] },
             securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }],
           },
         },
@@ -1215,7 +1216,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         inputSchema: getAnalyticsSummarySchema,
         outputSchema: getAnalyticsSummaryOutputSchema,
         annotations: MCP_TOOL_ANNOTATIONS.get_analytics_summary,
-        _meta: toolMeta("mcpReadingAnalytics", "mcpAnalyticsReady"),
+        _meta: { ...toolMeta("mcpReadingAnalytics", "mcpAnalyticsReady"), ui: { visibility: ["model", "app"] } },
       },
       async (input) => {
         try {
@@ -1238,7 +1239,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         inputSchema: listPostAnalyticsSchema,
         outputSchema: listPostAnalyticsOutputSchema,
         annotations: MCP_TOOL_ANNOTATIONS.list_post_analytics,
-        _meta: toolMeta("mcpReadingAnalytics", "mcpAnalyticsReady"),
+        _meta: { ...toolMeta("mcpReadingAnalytics", "mcpAnalyticsReady"), ui: { visibility: ["model", "app"] } },
       },
       async (input) => {
         try {

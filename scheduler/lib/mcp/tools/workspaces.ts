@@ -83,7 +83,7 @@ export function registerWorkspaceTools(
     title: string,
     description: string,
     schema: S,
-    access: { write?: boolean; destructive?: boolean; external?: boolean; fileParam?: boolean },
+    access: { write?: boolean; destructive?: boolean; external?: boolean; fileParam?: boolean; appOnly?: boolean },
     handle: (input: StandardSchemaWithJSON.InferOutput<S>) => Promise<CallToolResult>,
   ) {
     const personalBillingApplies = name === "disconnect_workspace_account";
@@ -106,7 +106,18 @@ export function registerWorkspaceTools(
         },
         _meta: {
           securitySchemes: [{ type: "oauth2", scopes: [scope] }],
-          ...(["get_team_workspace", "get_workspace_connections", "update_workspace_post"].includes(name) && {
+          ...(access.appOnly ? { ui: { visibility: ["app"] } } : {}),
+          ...([
+            "list_workspaces",
+            "get_team_workspace",
+            "get_workspace_connections",
+            "manage_workspaces",
+            "manage_team_workspace",
+            "update_workspace_post",
+            "disconnect_workspace_account",
+            "upload_workspace_file",
+            "read_workspace_file",
+          ].includes(name) && {
             ui: { visibility: ["model", "app"] },
           }),
           ...(access.fileParam && { "openai/fileParams": ["file"] }),
@@ -154,6 +165,25 @@ export function registerWorkspaceTools(
       });
     },
   );
+
+  if (context.pluginExtensionsEnabled) {
+    tool(
+      "get_simplepost_team_workspace",
+      "Read a team workspace",
+      "Read a team workspace",
+      z.object(workspace),
+      { appOnly: true },
+      async ({ workspaceId }) => {
+        // Team records use the same JSON representation as the authenticated web screen.
+        const snapshot = JSON.stringify(await readWorkspace(actor, workspaceId));
+        return {
+          structuredContent: { ready: true },
+          content: [{ type: "text", text: "Read a team workspace" }],
+          _meta: JSON.parse(snapshot),
+        };
+      },
+    );
+  }
 
   tool(
     "manage_workspaces",

@@ -31,9 +31,9 @@ export function registerInboxTools(
   requireScope: (scope: McpScope) => void,
   onError: (error: unknown) => CallToolResult,
 ) {
-  if (context.readOnly) return;
   const security = (scope: McpScope) => ({
     securitySchemes: [{ type: "oauth2" as const, scopes: [scope] }],
+    ui: { visibility: ["model", "app"] as ("model" | "app")[] },
   });
   const wrap =
     <Input extends { workspaceId?: string }>(
@@ -72,7 +72,7 @@ export function registerInboxTools(
         const inbox = await getSocialInbox(userId, { ...input, workspaceId });
         return {
           ...inbox,
-          canManage,
+          canManage: canManage && !context.readOnly && hasMcpScope(context.scope, "posts:write"),
           accounts: inbox.accounts.map((account) => ({
             ...account,
             permissionUrl:
@@ -84,7 +84,7 @@ export function registerInboxTools(
       }),
     );
   }
-  if (!hasMcpScope(context.scope, "posts:write")) return;
+  if (context.readOnly || !hasMcpScope(context.scope, "posts:write")) return;
 
   registerMeasuredTool(
     context,

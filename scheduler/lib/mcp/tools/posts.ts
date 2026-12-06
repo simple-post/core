@@ -7,6 +7,7 @@ import {
   AccountOptionsMapSchema,
   PlacementResultSchema,
   StoryPlacementSchema,
+  type RepostSettings,
 } from "@simple-post/sdk";
 import { z } from "zod";
 
@@ -1290,6 +1291,7 @@ function buildReplayResponse(
 export async function createPost(
   userId: string,
   input: z.infer<typeof createPostSchema>,
+  repost?: RepostSettings,
 ): Promise<z.infer<typeof createPostOutputSchema>> {
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const repository = new PostsModel(userId);
@@ -1323,7 +1325,7 @@ export async function createPost(
   const threadSegmentCount = threadSegments.length;
   let accountOverrides = toAccountOverrides(input.accountOverrides);
   assertOverridesTargetAccounts(accountOverrides, input.accountIds);
-  const repostSettings = await resolvePostRepostSettings(userId, undefined);
+  const repostSettings = await resolvePostRepostSettings(userId, repost);
   const quoteSource = await validateQuoteSource({
     userId,
     quotePostId: input.quotePostId,

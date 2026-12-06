@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Loader2 } from "lucide-react";
@@ -13,6 +14,7 @@ import { WebMcpProvider } from "@/components/create-post-webmcp";
 import { LoginForm } from "@/components/login-form";
 import { PartnerUserContext } from "@/components/partner-context";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
+import { SectionLinkComponent } from "@/components/visual/section-link";
 import { useFeatures } from "@/hooks/use-features";
 import { useLoginSession } from "@/lib/auth/use-login-session";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -137,7 +139,9 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
       <WebMcpProvider key={session.user.id}>
         <ScheduleCalendarProvider>
           <PartnerAccess userId={session.user.id}>
-            <SubscriptionGate>{children}</SubscriptionGate>
+            <SubscriptionGate>
+              <SectionLinkComponent.Provider value={Link}>{children}</SectionLinkComponent.Provider>
+            </SubscriptionGate>
           </PartnerAccess>
         </ScheduleCalendarProvider>
       </WebMcpProvider>

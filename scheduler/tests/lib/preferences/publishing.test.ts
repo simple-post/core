@@ -16,6 +16,7 @@ it("returns UTC as unconfirmed until the user chooses a timezone", async () => {
     timeZoneConfirmed: false,
     calendarView: "week",
     defaultAccountIds: [],
+    hasSavedDestinations: false,
   });
 });
 it("validates timezone before any database mutation", async () => {
@@ -37,7 +38,26 @@ it("deduplicates defaults and persists only fields being changed", async () => {
   await updatePublishingPreferences("owner", { defaultAccountIds: ["a", "a"] });
   expect(prisma.userPublishingPreferences.upsert).toHaveBeenCalledWith({
     where: { userId: "owner" },
-    create: { userId: "owner", defaultAccountIds: ["a"] },
-    update: { defaultAccountIds: ["a"] },
+    create: { userId: "owner", defaultAccountIds: ["a"], destinationDefaultsSavedAt: expect.any(Date) },
+    update: { defaultAccountIds: ["a"], destinationDefaultsSavedAt: expect.any(Date) },
   });
+});
+
+it("distinguishes a cleared selection from an unconfigured preference", async () => {
+  jest.mocked(prisma.connectedAccount.count).mockResolvedValue(0);
+  jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue({
+    userId: "owner",
+    timeZone: null,
+    calendarView: "week",
+    defaultAccountIds: [],
+    destinationDefaultsSavedAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await expect(updatePublishingPreferences("owner", { defaultAccountIds: [] })).resolves.toMatchObject({
+    defaultAccountIds: [],
+    hasSavedDestinations: true,
+  });
+  expect(prisma.userPublishingPreferences.upsert).toHaveBeenCalledWith(
+    expect.objectContaining({ update: { defaultAccountIds: [], destinationDefaultsSavedAt: expect.any(Date) } }),
+  );
 });

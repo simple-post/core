@@ -57,7 +57,7 @@ import { AccountSelector } from "./account-selector";
 import { ComposerColumns } from "./composer-columns";
 import { CreatePostForm } from "./create-post-form";
 import { type ExistingPostMode, normalizeDelayHours } from "./edit-post-draft";
-import { ImageFitReview } from "./image-fit-review";
+import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
@@ -572,7 +572,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           {/* Validation Feedback */}
           {/* Validation loading is shown in the submit button to avoid layout shift */}
           {imageFittingEnabled && showImageFit && (
-            <ImageFitReview
+            <WebImageFitReview
               content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
               accountIds={selectedAccountIds}
               message={message}

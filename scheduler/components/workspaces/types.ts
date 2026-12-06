@@ -40,7 +40,7 @@ export type Item = Snapshot & {
   }[];
   events: { id: string; kind: string; body: string; actorName: string; createdAt: string; reviewId: string | null }[];
 };
-export type FileInfo = { id: string; filename: string; mime: string; size?: number | null };
+export type FileInfo = { id: string; filename: string; mime: string; size?: number | null; url?: string };
 export type Workspace = {
   id: string;
   name: string;

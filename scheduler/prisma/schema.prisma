@@ -838,12 +838,13 @@ model ActivationMilestone {
 
 // Publishing defaults are shared by MCP entrypoints and authenticated web settings.
 model UserPublishingPreferences {
-  userId            String   @id
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  timeZone          String?
-  calendarView      String   @default("week")
-  defaultAccountIds String[] @default([])
-  updatedAt         DateTime @updatedAt
+  userId                      String   @id
+  user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeZone                    String?
+  calendarView                String   @default("week")
+  defaultAccountIds           String[] @default([])
+  destinationDefaultsSavedAt  DateTime?
+  updatedAt                   DateTime @updatedAt
 
   @@map("user_publishing_preferences")
 }

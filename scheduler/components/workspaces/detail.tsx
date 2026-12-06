@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import Link from "next/link";
-
 import { ArrowRightLeft, ChevronDown, Circle, Clock, Link2, MessageSquare, Paperclip, Pencil } from "lucide-react";
 
 import {
@@ -26,12 +24,12 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
+import { SectionLink as Link } from "@/components/visual/section-link";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Snapshot } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview } from "./preview";
-import { workspaceHref } from "./switcher";
 import {
   displayDate,
   platformName,
@@ -41,6 +39,7 @@ import {
   type Workspace,
   type Run,
 } from "./types";
+import { workspaceHref } from "./workspace-href";
 
 const activity = (copy: SourceCopy): Record<string, string> => ({
   changes: copy("requested changes"),
@@ -122,12 +121,14 @@ export function PostDetail({
   run,
   edit,
   queue = false,
+  readOnly = false,
 }: {
   workspace: Workspace;
   post: Item;
   run: Run;
   edit: () => void;
   queue?: boolean;
+  readOnly?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
   const [feedback, setFeedback] = useState("");
@@ -135,9 +136,9 @@ export function PostDetail({
   const [moveTarget, setMoveTarget] = useState<Workspace["states"][number]>();
   const review = p.reviews.find((r) => r.id === p.currentReviewId);
   const state = w.states.find((s) => s.id === p.stateId)!;
-  const editor = w.member.role !== "Viewer";
+  const editor = !readOnly && w.member.role !== "Viewer";
   const pending = state.kind === "review" && review && !review.outcome;
-  const reviewToDecide = w.member.approver && pending ? review : undefined;
+  const reviewToDecide = !readOnly && w.member.approver && pending ? review : undefined;
   const canEdit = editor && !queue;
   const moveTargets = w.states.filter((s) => !["review", "approved"].includes(s.kind) && s.id !== p.stateId);
   const snapshot = queue && review ? review.snapshot : p;
@@ -416,7 +417,7 @@ export function PostDetail({
       )}
       <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <Content workspace={w} snapshot={snapshot} />
-        <PostDiscussion post={p} run={run} canComment={editor || w.member.approver} />
+        <PostDiscussion post={p} run={run} canComment={editor || (!readOnly && w.member.approver)} />
       </div>
       {p.reviews.length > 0 && (
         <section className="space-y-3">

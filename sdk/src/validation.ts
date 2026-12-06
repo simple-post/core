@@ -16,6 +16,8 @@ import { validateStoryPlacement } from "./validation/story-placement";
 import type { Content, Platform, PostOptions } from "./types/post";
 import type { PlatformValidationRules, ValidationResult } from "./types/validation";
 
+export { MAX_THREAD_SEGMENTS } from "./types/api";
+
 interface PlatformValidator {
   rules: PlatformValidationRules;
   validate: (content: Content) => ValidationResult;

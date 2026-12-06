@@ -11,13 +11,13 @@ import { listAccounts } from "@/lib/mcp/tools/accounts";
 import { createPost, inspectPosts } from "@/lib/mcp/tools/posts";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { hasOnboardingPost } from "@/lib/onboarding/state";
+import { scheduledInstant } from "@/lib/posting/local-date-time";
 import { executePostUpdate } from "@/lib/posting/update-post";
 import { readPublishingPreferences, timeZoneSchema } from "@/lib/preferences/publishing";
 import { prisma } from "@/lib/prisma";
 import { ApiError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import { scheduledInstant } from "@/mcp-ui/extensions/timezone";
 
 import {
   editorContentSchema,

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { CalendarDays, Settings2 } from "lucide-react";
 
+import { localDateTime } from "@/lib/posting/local-date-time";
+
 import { HelpLink } from "../../components/help-link";
 import { PlatformIconBadge } from "../../components/platform-icons";
 import { Button } from "../../components/ui/button";
@@ -15,8 +17,6 @@ import { getCalendarRange, getPeriodLabel } from "../../lib/calendar-range";
 import { useUiTranslation } from "../../lib/i18n/client";
 import { useUiCopy } from "../../lib/i18n/use-ui-copy";
 import { cn } from "../../lib/utils";
-
-import { localDateTime } from "./timezone";
 
 import type { ScheduleData, ScheduleEntry } from "../schedule";
 export function PlatformBadge({ platform }: { platform: string }) {

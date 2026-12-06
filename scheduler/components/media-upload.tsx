@@ -6,13 +6,14 @@ import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffe
 import Link from "next/link";
 
 import { normalizeContentType } from "@simple-post/sdk/media-types";
-import { Upload, X, Video, ImageIcon, Images, AlertCircle, Info, Loader2 } from "lucide-react";
+import { Upload, X, Video, ImageIcon, AlertCircle, Info, Loader2 } from "lucide-react";
 
 import { PartnerUserContext } from "@/components/partner-context";
 import { PartnerLibrary, PartnerLibraryButton } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
+import { MediaAddStripLabel, mediaAddStripClassName } from "@/components/visual/media-add-strip";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError, logClientInfo, logClientWarning } from "@/lib/logger/client";
@@ -634,7 +635,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   // Strip upload area — used in compact mode when there's no media yet
   const stripUploadArea = (
     <div
-      className={`relative flex items-center gap-2 px-3 py-2 border border-dashed rounded-lg transition-colors ${
+      className={`${mediaAddStripClassName} ${
         dragActive ? "border-primary/50 bg-primary/5" : "border-border hover:border-border/80"
       } ${isUploading ? "pointer-events-none opacity-75" : "cursor-pointer"}`}
       onDragEnter={handleDrag}
@@ -655,12 +656,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         disabled={isUploading}
         ref={fileInputRef}
       />
-      {isUploading ? (
-        <Loader2 className="h-3.5 w-3.5 text-muted-foreground animate-spin flex-shrink-0" />
-      ) : (
-        <Images className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-      )}
-      <span className="text-xs text-muted-foreground">{isUploading ? copy("Uploading…") : copy("Add media")}</span>
+      <MediaAddStripLabel uploading={isUploading} />
     </div>
   );
 

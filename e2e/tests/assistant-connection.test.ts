@@ -33,7 +33,11 @@ test.beforeAll(async () => {
     bundle: true,
     write: false,
     format: "iife",
-    define: { "process.env.NODE_ENV": '"production"', "process.env": "{}" },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "process.env.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS": '"threads"',
+      "process.env": "{}",
+    },
     plugins: [
       {
         name: "offline-session",
@@ -168,29 +172,49 @@ test("Arabic connection guidance keeps the exact provider and handoff token", as
   await expect(page.getByRole("button", { name: "استخدم حساب SimplePost آخر" })).toBeVisible();
 });
 
+async function watchForConnectionDialog(page: Page, title: string) {
+  await page.addInitScript((heading) => {
+    if (location.pathname !== "/accounts") return;
+    const observer = new MutationObserver(() => {
+      const dialog = [...document.querySelectorAll('[role="dialog"]')].find(
+        (element) => element.querySelector("h2")?.textContent === heading,
+      );
+      if (!dialog) return;
+      sessionStorage.setItem("connection-dialog-seen", "true");
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  }, title);
+}
+
+test("selecting Threads shows the loading dialog before handing off", async ({ page }) => {
+  await install(page);
+  await watchForConnectionDialog(page, "Opening Threads");
+  await page.route("https://handoff.test/api/connect/threads", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Threads authorization</h1>" }),
+  );
+
+  await page.goto("https://handoff.test/accounts");
+  await page.getByRole("button", { name: /^Threads\b/ }).click();
+  await expect(page.getByRole("heading", { name: "Threads authorization" })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("connection-dialog-seen"))).toBe("true");
+
+  await page.goBack();
+  await expect(page.getByRole("button", { name: /^Threads\b/ })).toBeEnabled();
+  await expect(page.getByRole("dialog", { name: "Opening Threads" })).toBeHidden();
+});
+
 for (const pilot of [false, true]) {
   test(`account recovery uses the correct handoff for pilot access ${pilot}`, async ({ page }) => {
     await install(page, 200, true);
-    await page.addInitScript(() => {
-      if (location.pathname !== "/accounts") return;
-      const observer = new MutationObserver(() => {
-        const status = [...document.querySelectorAll('[role="status"]')].find((element) =>
-          element.textContent?.startsWith("Reconnect X"),
-        );
-        if (status) {
-          sessionStorage.setItem("reconnect-status-seen", "true");
-          observer.disconnect();
-        }
-      });
-      observer.observe(document, { childList: true, subtree: true });
-    });
+    await watchForConnectionDialog(page, pilot ? "Reconnect X (Twitter)" : "Opening X (Twitter)");
     const authorization = page.waitForRequest("**/api/connect/x*");
     await page.goto(`https://handoff.test/accounts?reconnect=account-1&returnTo=%2Fschedule${pilot ? "&pilot=1" : ""}`);
     const request = await authorization;
     const url = new URL(request.url());
     expect(url.searchParams.get("reconnectAccountId")).toBe(pilot ? "account-1" : null);
     await expect(page.getByRole("heading", { name: "X authorization" })).toBeVisible();
-    expect(await page.evaluate(() => sessionStorage.getItem("reconnect-status-seen"))).toBe(pilot ? "true" : null);
+    expect(await page.evaluate(() => sessionStorage.getItem("connection-dialog-seen"))).toBe("true");
     expect(await page.evaluate(() => sessionStorage.getItem("simplepost:account-connection:return"))).toBe("/schedule");
   });
 }

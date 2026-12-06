@@ -14,6 +14,7 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
+import { PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -207,17 +208,15 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
   useEffect(() => {
     if (!connectingPlatform) return;
-    if (!connectingPlatform.pilot) {
-      const timer = window.setTimeout(() => window.location.assign(`/api/connect/${connectingPlatform.platform}`), 0);
-      return () => window.clearTimeout(timer);
-    }
     // Give the dialog one frame to paint before leaving the page.
     let navigationFrame: number | undefined;
     const paintFrame = requestAnimationFrame(() => {
       navigationFrame = requestAnimationFrame(() => {
-        const path = workspaceHref(`/api/connect/${connectingPlatform.platform}`, workspaceId);
-        const url = new URL(path, window.location.origin);
-        if (connectingPlatform.accountId) url.searchParams.set("reconnectAccountId", connectingPlatform.accountId);
+        const path = `/api/connect/${connectingPlatform.platform}`;
+        const url = new URL(connectingPlatform.pilot ? workspaceHref(path, workspaceId) : path, window.location.origin);
+        if (connectingPlatform.pilot && connectingPlatform.accountId) {
+          url.searchParams.set("reconnectAccountId", connectingPlatform.accountId);
+        }
         window.location.assign(url.href);
       });
     });
@@ -456,15 +455,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         <HelpLink path="/accounts" className="mb-4">
           {t("connectionRequirements")}
         </HelpLink>
-        {connectingPlatform && (
-          <p role="status" className="mb-4 text-sm text-muted-foreground">
-            {connectingPlatform.accountId
-              ? copy("Reconnect {{platform}}", { platform: connectingName })
-              : copy("Opening {{platform}}", { platform: connectingName })}
-            {". "}
-            {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
-          </p>
-        )}
         {showPlatformChoices && (
           <AccountPlatformPicker
             platforms={SOCIAL_PLATFORMS}
@@ -601,6 +591,35 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             : undefined
         }
       />
+
+      <Dialog open={Boolean(connectingPlatform)}>
+        <DialogContent
+          className="p-5 sm:max-w-sm"
+          showCloseButton={false}
+          onEscapeKeyDown={(event) => event.preventDefault()}
+          onPointerDownOutside={(event) => event.preventDefault()}>
+          <div className="flex items-center gap-4">
+            <div className="relative flex size-12 shrink-0 items-center justify-center" aria-hidden>
+              <span className="absolute inset-0 rounded-full border-2 border-primary/20 border-t-primary motion-safe:animate-spin" />
+              <PlatformIconBadge
+                platform={connectingPlatform?.platform ?? ""}
+                className="size-9 border-0"
+                iconClassName="text-base"
+              />
+            </div>
+            <DialogHeader className="min-w-0 gap-1 text-start">
+              <DialogTitle>
+                {connectingPlatform?.accountId
+                  ? copy("Reconnect {{platform}}", { platform: connectingName })
+                  : copy("Opening {{platform}}", { platform: connectingName })}
+              </DialogTitle>
+              <DialogDescription>
+                {copy("Finish on {{platform}} to return to SimplePost.", { platform: connectingName })}
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
         <DialogContent className="max-w-md">

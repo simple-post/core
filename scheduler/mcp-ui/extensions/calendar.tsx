@@ -14,6 +14,7 @@ import {
 import { getCalendarRange, getPeriodLabel } from "../../lib/calendar-range";
 import { useUiTranslation } from "../../lib/i18n/client";
 import { useUiCopy } from "../../lib/i18n/use-ui-copy";
+import { cn } from "../../lib/utils";
 
 import { localDateTime } from "./timezone";
 
@@ -101,7 +102,11 @@ export function Calendar({
         type="button"
         disabled={busy}
         title={title}
-        className={`${className ?? ""} w-full text-start ${entry?.id === selectedId ? "ring-2 ring-primary" : ""}`}
+        className={cn(
+          className,
+          target.kind !== "settings" && "w-full text-start",
+          entry && entry.id === selectedId && "ring-2 ring-primary",
+        )}
         aria-pressed={entry ? entry.id === selectedId : undefined}
         onClick={() => {
           if (entry) onSelect?.(entry);

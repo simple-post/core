@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 import axios from "axios";
+import twitterText from "twitter-text";
 import { EUploadMimeType, TwitterApi } from "twitter-api-v2";
 
 import { fetchXAccountAnalytics, fetchXPostAnalytics } from "./analytics";
@@ -570,7 +571,9 @@ export class XPublisher extends Publisher {
       // Post the tweet
       // twitter-api-v2 still types the former four-attachment limit. Validation
       // enforces X's combined limit; the client sends the complete array as JSON.
-      const { data: createdTweet } = await this.client.v2.tweet(content.text || "", {
+      const text = content.text || "";
+      await options?.x?.onCreateRequest?.(twitterText.extractUrls(text).length > 0).catch(() => undefined);
+      const { data: createdTweet } = await this.client.v2.tweet(text, {
         media:
           mediaIds.length > 0
             ? { media_ids: mediaIds as NonNullable<SendTweetV2Params["media"]>["media_ids"] }

@@ -1,6 +1,6 @@
 import { acquisitionLabels } from "./report";
 const DAY = 86_400_000;
-export const COHORT_GROUPS = ["source", "campaign", "entrypoint", "landing_page", "trial_days", "signup_week"] as const;
+export const COHORT_GROUPS = ["source", "campaign", "entrypoint", "landing_page", "trial_days", "signup_week", "preview_tool"] as const;
 export type CohortGroup = (typeof COHORT_GROUPS)[number];
 type Milestones = {
   aiConnectedAt?: Date | null;
@@ -110,6 +110,7 @@ export function buildCohortReport(
     const week = new Date(account.createdAt);
     week.setUTCHours(0, 0, 0, 0);
     week.setUTCDate(week.getUTCDate() - ((week.getUTCDay() + 6) % 7));
+    const previewTool = typeof data.previewTool === "string" ? data.previewTool : "unknown";
     const dimensions: Record<string, string> =
       groupBy === "source"
         ? { source: sourceLabel, entrypoint }
@@ -121,7 +122,9 @@ export function buildCohortReport(
               ? { landingPage: source.landingPage }
               : groupBy === "trial_days"
                 ? { trialDays: duration }
-                : { signupWeek: week.toISOString().slice(0, 10) };
+                : groupBy === "preview_tool"
+                  ? { previewTool }
+                  : { signupWeek: week.toISOString().slice(0, 10) };
     const key = JSON.stringify(dimensions),
       row = rows.get(key) ?? { dimensions, ...counters() };
     rows.set(key, row);

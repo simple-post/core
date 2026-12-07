@@ -68,7 +68,7 @@ Reviewers sign off on the title, ordered platform variants, destinations, captio
 
 Removing a collaborator preserves their past attribution. Removing the workspace owner hands shared connections, history, and scheduled deliveries to a remaining admin. The workspace owner can cancel a scheduled delivery from the team post. Earlier records of posts published outside SimplePost remain in the workspace history.
 
-Private uploads accept the media types the SDK detects (JPEG, PNG, GIF, WebP, MP4, QuickTime and WebM). Each file can be up to 500 MiB (`API_UPLOAD_MAX_BYTES`), and images up to 32 MiB (`MAX_INSPECTABLE_IMAGE_BYTES`). There is no per-workspace storage total yet. Admins can remove unused uploads. The service retains every file used by a current post or a historical review. A connected release copies the approved media into the creator's existing publishing storage and charges the normal scheduling allowance per platform delivery.
+Private uploads accept the media types the SDK detects (JPEG, PNG, GIF, WebP, MP4, QuickTime and WebM). The server accepts up to 500 MiB per file (`API_UPLOAD_MAX_BYTES`, also the MCP upload limit), the web editor up to 50 MiB (`WEB_UPLOAD_MAX_BYTES`), and images up to 32 MiB (`MAX_INSPECTABLE_IMAGE_BYTES`). There is no per-workspace storage total yet. Admins can remove unused uploads. The service retains every file used by a current post or a historical review. A connected release copies the approved media into the creator's existing publishing storage and charges the normal scheduling allowance per platform delivery.
 
 ## Review emails
 

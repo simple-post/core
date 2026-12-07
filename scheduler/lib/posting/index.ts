@@ -15,6 +15,8 @@ import {
 import { generatePostUrl, mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { recordFunnelEvent } from "@/lib/analytics/events";
+import { publishReasonCode } from "@/lib/analytics/publish-reasons";
+import { meterXRequests } from "@/lib/analytics/x-requests";
 import { env } from "@/lib/env";
 import { postingLogger, serializeError, redact } from "@/lib/logger";
 import {
@@ -213,13 +215,7 @@ async function postSingleSegment(
     if (platform === "threads" && options.threads && preparedMedia.some((item) => item.type === "video")) {
       options.threads.videoProcessing = { resume: threadsResume };
     }
-    if (platform === "x" && options.x && measurementUserId && !env.SELF_HOSTED) {
-      options.x.onCreateRequest = (hasUrl) =>
-        recordFunnelEvent(measurementUserId, "x_create_request", {
-          channel: "api",
-          properties: { hasUrl },
-        });
-    }
+    if (platform === "x" && measurementUserId) meterXRequests(options, measurementUserId);
     const postData: Post = {
       content: {
         text: message,
@@ -761,12 +757,15 @@ async function postToAccountsInternal(
             (!result.success ||
               [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => !entry.success));
           if (result.platform !== "threads" || !getThreadsVideoProcessing(result.details)) {
+            // One row per post and account: a retry replaces the earlier result and counts the attempt.
             await recordFunnelEvent(userId, "publish_destination", {
               channel: "api",
+              ...(observability?.postId ? { key: `${observability.postId}:${account.id}`, keepLatest: true } : {}),
+              internalAccounts: "flag",
               properties: {
                 platform: mapPlatformName(result.platform),
                 outcome: partial ? "partial" : result.success ? "succeeded" : "failed",
-                reason: result.error,
+                reason: publishReasonCode(result),
               },
             });
           }
@@ -881,7 +880,7 @@ async function repostSingleTarget(
       };
     }
     freshAccount = refreshResult.account;
-    const options = buildPostOptions(freshAccount, accountOptions);
+    const options = meterXRequests(buildPostOptions(freshAccount, accountOptions), freshAccount.userId);
 
     const results = await sdkRepost({
       target,

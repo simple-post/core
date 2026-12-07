@@ -1,4 +1,5 @@
 import { measurementFailure, recordFunnelEvent } from "./events";
+import { PREVIEW_TOOLS, recordPostStep } from "./post-steps";
 
 import type { CallToolResult, InputRequiredResult } from "@modelcontextprotocol/server";
 
@@ -22,6 +23,7 @@ export async function measureMcpTool(
         ...(failed ? { reason: measurementFailure(result._meta?.["simplepost/error"]) } : {}),
       },
     });
+    if (!failed && PREVIEW_TOOLS.has(tool)) await recordPostStep(context.userId, "previewed", "chat");
     return result;
   } catch (error) {
     await recordFunnelEvent(context.userId, "tool_call", {

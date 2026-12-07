@@ -15,7 +15,7 @@ The copy starts with a job the user can finish: prepare a first draft, adapt an 
 ## Apply and measure
 
 1. Review the descriptions and run the recording script with a dedicated demo account. Confirm current assistant plan/workspace availability and listing field limits in the publishing UI; this package does not assume them.
-2. Use the existing [ChatGPT listing](https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795) and [Claude listing](https://claude.ai/directory/simplepost). Replace the approved copy and screenshots through their normal update process after owner approval.
+2. Use the existing [ChatGPT listing](https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795). A Claude directory listing could not be confirmed from a signed-out check on 7 December 2026, so public pages describe adding SimplePost as a custom connector. Confirm the Claude listing status in the Claude directory submission portal before linking to it. Replace the approved copy and screenshots through their normal update process after owner approval.
 3. The scheduler no longer displays starter prompts or emits `Assistant Starter Copied`. Use connection and publishing milestones to evaluate onboarding.
 4. Compare connection → first successful publishing → paid conversion for new signups in equivalent time windows after release. Report sample sizes. Do not attribute all direct traffic to a marketplace, or treat MCP, CLI and API credentials as proof of ChatGPT/Claude origin. Use verified OAuth client provenance where available; otherwise keep origin unknown.
 

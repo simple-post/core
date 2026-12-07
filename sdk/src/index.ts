@@ -290,6 +290,7 @@ export type {
   PostOptionsWithCredentials,
   CommonOptions,
   XOptions,
+  XApiRequest,
   TelegramOptions,
   YouTubeOptions,
   FacebookOptions,

@@ -18,7 +18,11 @@ export const FUNNEL_KINDS = [
   "post_create_rejected",
   "publish_destination",
   "x_create_request",
+  "x_api_request",
+  "post_step",
   "invoice_paid",
+  "invoice_comped",
+  "refund_recorded",
   "plan_viewed",
   "checkout_created",
   "checkout_failed",
@@ -49,6 +53,14 @@ const KEYS = new Set([
   "attempt",
   "source",
   "measurementVersion",
+  "endpoint",
+  "resources",
+  "step",
+  "interface",
+  "amountDiscount",
+  "amountTax",
+  "amountRefunded",
+  "promotion",
 ]);
 
 /** Reject free-form errors, content, identifiers, credentials and arbitrary URL/query fields. */
@@ -73,6 +85,15 @@ export async function recordFunnelEvent(
     channel?: "web" | "mcp" | "billing" | "auth" | "api";
     at?: Date;
     properties?: Record<string, unknown>;
+    /**
+     * Admin and analytics-excluded accounts are dropped by default. "flag" keeps them with
+     * `internal: true` so costs and outcomes can be reported separately instead of lost.
+     */
+    internalAccounts?: "exclude" | "flag";
+    /** Store the plan held when the event happened as `planAtTime` (plan key, "trial" or "none"). */
+    planAtTime?: boolean;
+    /** With a stable key, keep one row per key holding the latest result and an `attempts` count. */
+    keepLatest?: boolean;
   } = {},
 ): Promise<void> {
   if (env.SELF_HOSTED) return;
@@ -93,14 +114,34 @@ export async function recordFunnelEvent(
       (tool && ["create_post", "commit_post_editor_session"].includes(String(options.properties?.tool)))
         ? at.toISOString()
         : null;
+    const flagInternal = options.internalAccounts === "flag";
+    const planAtTime = options.planAtTime === true;
+    const keepLatest = options.keepLatest === true && options.key !== undefined;
     await prisma.$executeRaw`
-      WITH captured AS (
+      WITH account AS (
+        SELECT u.id, (u."isAdmin" OR u."analyticsExcluded") AS internal,
+          CASE WHEN ${planAtTime} THEN COALESCE(
+            (SELECT s."planKey" FROM "user_subscription" s
+              WHERE s."userId"=u.id AND s.status IN ('active','trialing','past_due') AND s."planKey" IS NOT NULL),
+            CASE WHEN EXISTS (
+              SELECT 1 FROM "free_trial" t WHERE t."userId"=u.id AND t."startsAt"<=${at.toISOString()}::timestamp AND t."expiresAt">${at.toISOString()}::timestamp
+            ) THEN 'trial' ELSE 'none' END
+          ) END AS plan
+        FROM "user" u
+        WHERE u.id=${userId}::text AND (${flagInternal} OR NOT (u."isAdmin" OR u."analyticsExcluded"))
+      ), captured AS (
       INSERT INTO "funnel_event" ("id", "userId", "kind", "channel", "occurredAt", "properties")
-      SELECT ${id}, ${userId}::text, ${kind}, ${options.channel ?? "web"}, ${at.toISOString()}::timestamp, ${properties}::jsonb
-      WHERE EXISTS (
-        SELECT 1 FROM "user" WHERE id=${userId}::text AND NOT "isAdmin" AND NOT "analyticsExcluded"
-      )
-      ON CONFLICT (id) DO NOTHING RETURNING "userId"
+      SELECT ${id}, a.id, ${kind}, ${options.channel ?? "web"}, ${at.toISOString()}::timestamp,
+        ${properties}::jsonb
+          || CASE WHEN ${flagInternal} THEN jsonb_build_object('internal', a.internal) ELSE '{}'::jsonb END
+          || CASE WHEN ${planAtTime} THEN jsonb_build_object('planAtTime', a.plan) ELSE '{}'::jsonb END
+      FROM account a
+      ON CONFLICT (id) DO UPDATE SET
+        "properties" = EXCLUDED."properties" || jsonb_build_object(
+          'attempts', COALESCE(("funnel_event"."properties"->>'attempts')::integer, 1) + 1),
+        "occurredAt" = EXCLUDED."occurredAt"
+      WHERE ${keepLatest}
+      RETURNING "userId"
       )
       UPDATE activation_milestone a SET
         "firstToolCalledAt"=LEAST(a."firstToolCalledAt",${calledAt}::timestamp),

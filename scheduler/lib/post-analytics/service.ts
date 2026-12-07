@@ -15,6 +15,7 @@ import {
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
+import { meterXRequests } from "@/lib/analytics/x-requests";
 import { usersWithFeature } from "@/lib/features";
 import { createLogger, serializeError } from "@/lib/logger";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -403,7 +404,7 @@ async function refreshAccountRows(
   const response = await getPostAnalytics({
     platform,
     targets: rows.map((row) => analyticsTargetFor(row, postsById.get(row.postId))),
-    options: buildPostOptions(credentials.account),
+    options: meterXRequests(buildPostOptions(credentials.account), credentials.account.userId),
   });
   if (response.refreshedCredentials) {
     // Should not happen (no refresh material is passed), but never lose rotated tokens.
@@ -649,7 +650,10 @@ async function readAccountAnalytics(
       };
     }
     fresh = refreshResult.account;
-    const result = await getAccountAnalytics({ platform, options: buildPostOptions(fresh) });
+    const result = await getAccountAnalytics({
+      platform,
+      options: meterXRequests(buildPostOptions(fresh), fresh.userId),
+    });
     if (result.refreshedCredentials) await persistRefreshedCredentials(fresh, result.refreshedCredentials, log);
     return result;
   });

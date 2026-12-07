@@ -155,6 +155,23 @@ describe("X analytics", () => {
     expect(results).toEqual([expect.objectContaining({ postId: "1", status: "rate_limited" })]);
   });
 
+  it("reports each analytics read with the number of resources returned", async () => {
+    const onApiRequest = jest.fn();
+    const recent = xId(new Date(Date.now() - 2 * 86_400_000));
+    mocked.get
+      .mockResolvedValueOnce({ data: { data: [{ id: recent, public_metrics: { like_count: 1 } }] } })
+      .mockRejectedValueOnce(httpError(429, { title: "Too Many Requests" }));
+    const publisher = new XPublisher({ x: { ...options.x, onApiRequest } });
+
+    await publisher.getPostAnalytics([{ postId: recent }]);
+    await publisher.getAccountAnalytics();
+
+    expect(onApiRequest.mock.calls).toEqual([
+      [{ endpoint: "analytics_read", outcome: "accepted", resources: 1 }],
+      [{ endpoint: "analytics_read", outcome: "rejected", resources: 0 }],
+    ]);
+  });
+
   it("reads follower counts", async () => {
     mocked.get.mockResolvedValue({
       data: { data: { public_metrics: { followers_count: 10, following_count: 2, tweet_count: 30 } } },

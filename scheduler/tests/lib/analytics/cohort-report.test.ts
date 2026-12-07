@@ -129,3 +129,16 @@ it("uses the preceding step as the ordered funnel denominator and ages payment s
     paid: { users: 1, previous: 1 },
   });
 });
+it("re-cuts signups by week, source and campaign so an ad spike stays separate", () => {
+  const ad = { source: "chatgpt", campaign: "ads-oct", measurementVersion: "funnel-v2" };
+  const report = buildCohortReport(
+    [user({ acquisition: ad }), user({ acquisition: ad }), user({ createdAt: date(8) })],
+    { now: date(29), groupBy: "signup_week_source" },
+  );
+  expect(report.rows.map((row) => [row.dimensions, row.signups])).toEqual(
+    expect.arrayContaining([
+      [{ signupWeek: "2026-09-28", source: "chatgpt", campaign: "ads-oct" }, 2],
+      [{ signupWeek: "2026-10-05", source: "direct", campaign: "—" }, 1],
+    ]),
+  );
+});

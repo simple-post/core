@@ -40,3 +40,75 @@ it("does not mislabel checkout totals as cash received", async () => {
     expect.objectContaining({ properties: { status: "unpaid", plan: "unknown" } }),
   );
 });
+
+it("splits discounts and tax from receipts and labels promotions", async () => {
+  await recordBillingWebhook(
+    event("invoice.paid", {
+      id: "in_promo",
+      livemode: true,
+      status: "paid",
+      amount_paid: 720,
+      currency: "usd",
+      billing_reason: "subscription_cycle",
+      customer: "cus_1",
+      status_transitions: { paid_at: 1_790_000_000 },
+      total_discount_amounts: [{ amount: 180 }],
+      total_taxes: [{ amount: 60 }],
+      parent: {
+        type: "subscription_details",
+        subscription_details: { subscription: "sub_1", metadata: { planKey: "basic" } },
+      },
+    }),
+    "u",
+  );
+  expect(recordFunnelEvent).toHaveBeenCalledWith(
+    "u",
+    "invoice_paid",
+    expect.objectContaining({
+      key: "in_promo",
+      properties: expect.objectContaining({ amountPaid: 720, amountDiscount: 180, amountTax: 60, promotion: true }),
+    }),
+  );
+});
+
+it("records a fully discounted plan invoice as a comp, not revenue", async () => {
+  await recordBillingWebhook(
+    event("invoice.paid", {
+      id: "in_comp",
+      livemode: true,
+      status: "paid",
+      amount_paid: 0,
+      currency: "eur",
+      billing_reason: "subscription_create",
+      total_discount_amounts: [{ amount: 1900 }],
+      parent: {
+        type: "subscription_details",
+        subscription_details: { subscription: "sub_2", metadata: { planKey: "advanced" } },
+      },
+    }),
+    "u",
+  );
+  expect(recordFunnelEvent).toHaveBeenCalledTimes(1);
+  expect(recordFunnelEvent).toHaveBeenCalledWith(
+    "u",
+    "invoice_comped",
+    expect.objectContaining({
+      key: "in_comp",
+      properties: expect.objectContaining({ amountDiscount: 1900, plan: "advanced" }),
+    }),
+  );
+});
+
+it("keeps the latest cumulative refund per charge with the plan at the time", async () => {
+  await recordBillingWebhook(event("charge.refunded", { id: "ch_1", amount_refunded: 450, currency: "usd" }), "u");
+  expect(recordFunnelEvent).toHaveBeenCalledWith(
+    "u",
+    "refund_recorded",
+    expect.objectContaining({
+      key: "ch_1",
+      keepLatest: true,
+      planAtTime: true,
+      properties: { amountRefunded: 450, currency: "usd" },
+    }),
+  );
+});

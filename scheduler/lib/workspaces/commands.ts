@@ -4,6 +4,7 @@ import { deliverWorkspaceInvitation } from "./invitations";
 import { normalizeWorkspaceLogo } from "./logo";
 import { runCommand } from "./posts";
 import { cancelDelivery, release } from "./release";
+import { notifyReviewActivity } from "./review-notifications";
 
 import type { Actor, personalWorkspaceFields, WorkspaceCommand } from "./contracts";
 import type { z } from "zod";
@@ -32,6 +33,9 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
   const resultId = result && "id" in result ? result.id : null;
   if (resultId && (command.action === "invite" || command.action === "resendInvite")) {
     return { id: resultId, invitationEmailSent: await deliverWorkspaceInvitation(resultId) };
+  }
+  if (command.action === "submit" || command.action === "decide" || command.action === "comment") {
+    await notifyReviewActivity(id, command.postId);
   }
   return { id: resultId };
 }

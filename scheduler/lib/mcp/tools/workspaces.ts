@@ -201,7 +201,7 @@ export function registerWorkspaceTools(
   tool(
     "manage_team_workspace",
     "Manage a team workspace",
-    "Admin actions for workspace name, description, color, logo, member roles and approver access, invitations, workflow states, and file removal. For workflow edits, copy the current state IDs, names, and positions into expected. Keep the desired states in their intended order. Check invitationEmailSent before reporting delivery.",
+    "Admin actions for workspace name, description, color, logo, member roles and approver access, invitations, workflow states, and file removal. Any member can turn their own review emails for the workspace on or off with reviewEmails. For workflow edits, copy the current state IDs, names, and positions into expected. Keep the desired states in their intended order. Check invitationEmailSent before reporting delivery.",
     z.object({ ...workspace, command: workspaceSettingsCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) =>

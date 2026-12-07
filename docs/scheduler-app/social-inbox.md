@@ -61,7 +61,7 @@ Live pagination still needs a thread with enough activity to return a continuati
 
 ## Private rollout
 
-Deploy the additive Prisma migration using the normal scheduler release process. Individual `SOCIAL_INBOX` grants in `UserFeature` control access to the page, API, MCP discovery and execution, and provider refresh. The migration creates zero grants. After deploying the scheduler, use the [existing administrative grant pattern](../image-fitting.md#private-hosted-rollout) with `Feature.SOCIAL_INBOX` and the verified internal user ID. Remove the row to revoke access.
+Deploy the additive Prisma migration using the normal scheduler release process. Individual `SOCIAL_INBOX` grants in `UserFeature` control access to the page, API, MCP discovery and execution, and provider refresh. The migration creates zero grants. After deploying the scheduler, use the [existing administrative grant pattern](../image-fitting.md#private-hosted-rollout) with `Feature.SOCIAL_INBOX` and the verified internal user ID. Remove the row to revoke access. Listing `SOCIAL_INBOX` in `GLOBAL_FEATURES` turns the inbox on for every account; keep it out of that list while the inbox is in private beta.
 
 `POST_ANALYTICS` and `SOCIAL_INBOX` are independent grants. Social account connections and reconnects start with publishing scopes and add the scopes for the user's grants and the selected platform. A user with both grants can consent to both sets in one flow. Existing connections gain permissions when their owners reconnect and consent.
 

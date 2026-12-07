@@ -41,6 +41,7 @@ it("revocation cuts off the same signed-in session on its next request", async (
     personal: { name: "Personal Workspace", color: "none", logo: null },
     workspaces: [],
     invites: [],
+    canCreate: true,
   });
   const enabled = await list(req);
   const revoked = await list(req);

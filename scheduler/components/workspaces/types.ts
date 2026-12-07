@@ -14,6 +14,7 @@ export type WorkspaceIndex = {
     canManage: boolean;
   }[];
   invites: { id: string; workspaceId: string; workspace: { name: string } }[];
+  canCreate?: boolean;
 };
 export type Member = { userId: string; role: string; approver: boolean; user: { name: string; email: string } };
 export type Item = Snapshot & {
@@ -49,7 +50,7 @@ export type Workspace = {
   logo?: string | null;
   description: string;
   creatorId: string;
-  member: { userId: string; role: string; approver: boolean };
+  member: { userId: string; role: string; approver: boolean; reviewEmails?: boolean };
   states: { id: string; name: string; kind: string; position: number }[];
   members: Member[];
   threadsScheduleMarkers?: { id: string; message: string; scheduledFor: string; handle: string; threadsUrl: string }[];

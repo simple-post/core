@@ -10,6 +10,7 @@ import sharp from "sharp";
 
 import { deliveryStatus, workspacePostStatus } from "@/components/workspaces/types";
 import { PostsModel } from "@/lib/db";
+import { canCreateTeamWorkspace, hasFeature } from "@/lib/features";
 import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
 import { registerTools } from "@/lib/mcp/server";
 import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/analytics";
@@ -25,6 +26,7 @@ import { sendNotificationEmail } from "@/lib/resend/notification-email";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { collectUnusedStorage } from "@/lib/utils/storage-lifecycle";
 import { acceptInvite, createWorkspace, readWorkspace } from "@/lib/workspaces/access";
+import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { commandSchema, snapshotSchema, type Actor } from "@/lib/workspaces/contracts";
 import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
@@ -101,6 +103,8 @@ async function clean() {
 }
 beforeEach(async () => {
   delete process.env.SELF_HOSTED;
+  // Review commands now email members, so each test counts its own deliveries.
+  jest.mocked(sendNotificationEmail).mockReset();
   await clean();
   await prisma.user.createMany({ data: people });
   await prisma.userFeature.create({ data: { userId: admin.id, feature: "TEAM_WORKSPACES" } });
@@ -159,6 +163,71 @@ it("allows only the pilot to create workspaces, independently of billing and inv
   expect(await prisma.complimentaryAccess.findUnique({ where: { userId: other.id } })).toEqual(access);
   await prisma.userFeature.deleteMany({ where: { userId: admin.id, feature: "TEAM_WORKSPACES" } });
   await expect(createWorkspace(admin, newTeam)).rejects.toMatchObject({ statusCode: 404 });
+});
+it("grants a second, unrelated owner whose invitees follow the workspace grant and get review emails", async () => {
+  await setup();
+  await prisma.userFeature.create({ data: { userId: other.id, feature: "TEAM_WORKSPACES" } });
+  const second = await createWorkspace(other, { ...newTeam, name: "Second team" });
+  const helper = actor("helper");
+  await prisma.user.create({ data: helper });
+  try {
+    expect(await hasFeature(helper.id, "TEAM_WORKSPACES")).toBe(false);
+    await runCommand(
+      other,
+      second.id,
+      commandSchema.parse({ action: "invite", email: helper.email, role: "Editor", approver: false }) as never,
+    );
+    const invite = await prisma.teamInvite.findFirstOrThrow({ where: { workspaceId: second.id } });
+    expect(await hasFeature(helper.id, "TEAM_WORKSPACES")).toBe(true);
+    await acceptInvite(helper, second.id, invite.id);
+    expect(await hasFeature(helper.id, "TEAM_WORKSPACES")).toBe(true);
+    expect(await canCreateTeamWorkspace(helper.id)).toBe(false);
+    await expect(createWorkspace(helper, newTeam)).rejects.toMatchObject({ statusCode: 404 });
+    expect(await prisma.userFeature.count({ where: { userId: helper.id } })).toBe(0);
+    // The first owner's workspace is untouched, and its members keep access through it.
+    expect(await hasFeature(editor.id, "TEAM_WORKSPACES")).toBe(true);
+    expect((await readWorkspace(admin, wid)).members).toHaveLength(3);
+
+    const account = await prisma.connectedAccount.create({
+      data: {
+        userId: other.id,
+        workspaceId: second.id,
+        platform: "linkedin",
+        platformAccountId: "second",
+        accessToken: "fixture",
+      },
+    });
+    await applyWorkspaceCommand(helper, second.id, {
+      action: "createPost",
+      ...fields,
+      variants: [{ ...fields.variants[0], accountId: account.id }],
+    } as never);
+    const post = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId: second.id } });
+    jest.mocked(sendNotificationEmail).mockClear().mockResolvedValue("sent");
+    await applyWorkspaceCommand(helper, second.id, { action: "submit", postId: post.id, revision: post.revision });
+    expect(jest.mocked(sendNotificationEmail).mock.calls.map(([message]) => message.to)).toEqual([other.email]);
+    const review = await prisma.teamReview.findFirstOrThrow({ where: { postId: post.id } });
+    await applyWorkspaceCommand(other, second.id, { action: "reviewEmails", enabled: false });
+    await applyWorkspaceCommand(other, second.id, {
+      action: "decide",
+      postId: post.id,
+      reviewId: review.id,
+      outcome: "approved",
+      body: "",
+    });
+    expect(jest.mocked(sendNotificationEmail).mock.calls.map(([message]) => message.to)).toEqual([
+      other.email,
+      helper.email,
+    ]);
+    const decided = await prisma.teamReview.findUniqueOrThrow({ where: { id: review.id } });
+    expect(decided.decidedAt!.getTime()).toBeGreaterThanOrEqual(decided.requestedAt.getTime());
+    expect(await prisma.teamEvent.count({ where: { postId: post.id, notifiedAt: null } })).toBe(1); // "created"
+
+    await prisma.userFeature.deleteMany({ where: { userId: other.id } });
+    expect(await hasFeature(helper.id, "TEAM_WORKSPACES")).toBe(false);
+  } finally {
+    await prisma.user.deleteMany({ where: { id: helper.id } });
+  }
 });
 it("enforces membership, private media, state constraints and Viewer plus Approver permissions", async () => {
   const post = await setup();

@@ -84,4 +84,11 @@ export async function transferWorkspaceOwnership(tx: Tx, workspaceId: string, pr
   });
   await tx.connectedAccount.updateMany({ where: accounts, data: { userId: successor } });
   await tx.teamWorkspace.update({ where: { id: workspaceId }, data: { creatorId: successor } });
+  // Members reach the team beta through the owner's grant, so the workspace keeps it when ownership moves.
+  if (await tx.userFeature.findUnique({ where: { userId_feature: { userId: previous, feature: "TEAM_WORKSPACES" } } }))
+    await tx.userFeature.upsert({
+      where: { userId_feature: { userId: successor, feature: "TEAM_WORKSPACES" } },
+      create: { userId: successor, feature: "TEAM_WORKSPACES" },
+      update: {},
+    });
 }

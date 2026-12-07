@@ -82,6 +82,7 @@ const settingsCommands = [
   z.object({ action: z.literal("remove"), userId: id }),
   z.object({ action: z.literal("state"), stateId: id.optional(), name, position: z.int().min(1).max(999) }),
   z.object({ action: z.literal("deleteState"), stateId: id }),
+  z.object({ action: z.literal("reviewEmails"), enabled: z.boolean() }),
 ] as const;
 
 const postCommands = [

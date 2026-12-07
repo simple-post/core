@@ -1,10 +1,20 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature, getUserFeatures, requireImageFitting } from "@/lib/features";
+import {
+  canCreateTeamWorkspace,
+  getUserFeatures,
+  grantedTeamWorkspace,
+  hasFeature,
+  requireImageFitting,
+} from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
-  prisma: { userFeature: { findUnique: jest.fn(), findMany: jest.fn() } },
+  prisma: {
+    userFeature: { findUnique: jest.fn(), findMany: jest.fn() },
+    user: { findUnique: jest.fn() },
+    teamInvite: { findFirst: jest.fn() },
+  },
 }));
 
 beforeEach(() => jest.resetAllMocks());
@@ -46,17 +56,16 @@ describe("GLOBAL_FEATURES", () => {
     delete process.env.GLOBAL_FEATURES;
   });
 
-  it("requires an individual workspace grant even if configured globally", async () => {
-    jest
-      .mocked(prisma.userFeature.findMany)
-      .mockResolvedValueOnce([{ feature: Feature.TEAM_WORKSPACES }] as never)
-      .mockResolvedValue([]);
-    expect(await getUserFeatures("owner")).toEqual([Feature.TEAM_WORKSPACES]);
-    expect(await getUserFeatures("other")).toEqual([]);
-    process.env.GLOBAL_FEATURES = "TEAM_WORKSPACES";
+  it("opens team workspaces and the inbox to everyone only when listed globally", async () => {
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    jest.mocked(prisma.userFeature.findMany).mockResolvedValue([]);
     expect(await hasFeature("other", Feature.TEAM_WORKSPACES)).toBe(false);
-    expect(await getUserFeatures("other")).toEqual([]);
+    expect(await hasFeature("other", Feature.SOCIAL_INBOX)).toBe(false);
+    process.env.GLOBAL_FEATURES = "TEAM_WORKSPACES,SOCIAL_INBOX";
+    expect(await hasFeature("other", Feature.TEAM_WORKSPACES)).toBe(true);
+    expect(await hasFeature("other", Feature.SOCIAL_INBOX)).toBe(true);
+    expect(await canCreateTeamWorkspace("other")).toBe(true);
+    expect(await getUserFeatures("other")).toEqual([Feature.TEAM_WORKSPACES, Feature.SOCIAL_INBOX]);
   });
 
   it("grants a globally enabled feature without consulting or needing a grant", async () => {
@@ -88,16 +97,63 @@ describe("GLOBAL_FEATURES", () => {
   });
 });
 
-it("requires an individual social inbox grant even when the global variable names it", async () => {
-  const original = process.env.GLOBAL_FEATURES;
-  process.env.GLOBAL_FEATURES = "SOCIAL_INBOX";
-  try {
-    jest.mocked(prisma.userFeature.findUnique).mockResolvedValueOnce(null);
-    expect(await hasFeature("user-a", Feature.SOCIAL_INBOX)).toBe(false);
-  } finally {
-    if (original === undefined) delete process.env.GLOBAL_FEATURES;
-    else process.env.GLOBAL_FEATURES = original;
-  }
+describe("team workspace beta", () => {
+  const user = (memberships: number, emailVerified = true) =>
+    ({
+      email: "Member@Example.com",
+      emailVerified,
+      teamMemberships: Array.from({ length: memberships }, () => ({ workspaceId: "studio" })),
+    }) as never;
+
+  it("lets a granted owner create workspaces", async () => {
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue({ userId: "owner" } as never);
+    expect(await hasFeature("owner", Feature.TEAM_WORKSPACES)).toBe(true);
+    expect(await canCreateTeamWorkspace("owner")).toBe(true);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("gives members access through a workspace whose owner holds the grant", async () => {
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    jest.mocked(prisma.user.findUnique).mockResolvedValue(user(1));
+    expect(await hasFeature("member", Feature.TEAM_WORKSPACES)).toBe(true);
+    expect(await canCreateTeamWorkspace("member")).toBe(false);
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: "member" },
+      select: expect.objectContaining({
+        teamMemberships: { where: { workspace: grantedTeamWorkspace }, select: { workspaceId: true }, take: 1 },
+      }),
+    });
+    expect(prisma.teamInvite.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("lets a verified invitee see and accept an invitation from a granted workspace", async () => {
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    jest.mocked(prisma.userFeature.findMany).mockResolvedValue([]);
+    jest.mocked(prisma.user.findUnique).mockResolvedValue(user(0));
+    jest.mocked(prisma.teamInvite.findFirst).mockResolvedValue({ id: "invite" } as never);
+    expect(await hasFeature("invitee", Feature.TEAM_WORKSPACES)).toBe(true);
+    expect(await getUserFeatures("invitee")).toEqual([Feature.TEAM_WORKSPACES]);
+    expect(prisma.teamInvite.findFirst).toHaveBeenCalledWith({
+      where: { email: "member@example.com", expiresAt: { gt: expect.any(Date) }, workspace: grantedTeamWorkspace },
+      select: { id: true },
+    });
+  });
+
+  it("keeps everyone else out, including unverified invitees and other features", async () => {
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    jest.mocked(prisma.user.findUnique).mockResolvedValueOnce(user(0, false));
+    expect(await hasFeature("unverified", Feature.TEAM_WORKSPACES)).toBe(false);
+    expect(prisma.teamInvite.findFirst).not.toHaveBeenCalled();
+    jest.mocked(prisma.user.findUnique).mockResolvedValueOnce(user(0));
+    jest.mocked(prisma.teamInvite.findFirst).mockResolvedValueOnce(null);
+    expect(await hasFeature("stranger", Feature.TEAM_WORKSPACES)).toBe(false);
+    jest.mocked(prisma.user.findUnique).mockResolvedValue(user(1));
+    expect(await hasFeature("member", Feature.SOCIAL_INBOX)).toBe(false);
+  });
+
+  it("requires the owner's grant, not just any workspace, for inherited access", () => {
+    expect(grantedTeamWorkspace).toEqual({ creator: { features: { some: { feature: Feature.TEAM_WORKSPACES } } } });
+  });
 });
 
 it("keeps video editor access limited to the granted account despite GLOBAL_FEATURES", async () => {

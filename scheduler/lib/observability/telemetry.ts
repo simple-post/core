@@ -16,6 +16,7 @@ interface Instruments {
   staleRecovered: Counter;
   schedulerQueueLag: Histogram;
   credentialRefreshes: Counter;
+  workspaceReviewDecisionTime: Histogram;
 }
 
 let instrumentsCache: Instruments | undefined;
@@ -64,6 +65,10 @@ function instruments(): Instruments {
       credentialRefreshes: meter.createCounter("simplepost.credentials.refresh", {
         description: "Scheduled credential refresh results",
         unit: "{account}",
+      }),
+      workspaceReviewDecisionTime: meter.createHistogram("simplepost.workspace.review.decision_time", {
+        description: "Time from submitting a team post for approval to the approver's decision",
+        unit: "s",
       }),
     };
   })();
@@ -255,6 +260,13 @@ export function recordPostingFailure(operation: "post" | "repost", durationMs: n
 
 export function recordSchedulerQueueLag(operation: "post" | "repost", lagMs: number): void {
   instruments().schedulerQueueLag.record(Math.max(0, lagMs) / 1000, { "simplepost.operation": operation });
+}
+
+/** Submit and decision times are stored on the review; this exports the same interval as a metric. */
+export function recordWorkspaceReviewDecision(outcome: "approved" | "changes", requestedAt: Date, decidedAt: Date) {
+  instruments().workspaceReviewDecisionTime.record(Math.max(0, decidedAt.getTime() - requestedAt.getTime()) / 1000, {
+    "simplepost.outcome": outcome,
+  });
 }
 
 export function recordScheduledDispatchFailure(durationMs: number): void {

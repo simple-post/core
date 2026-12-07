@@ -102,7 +102,7 @@ export function WorkspaceSwitcherView({
                 {copy("Join {{workspace}}", { workspace: i.workspace.name })}
               </DropdownMenuItem>
             ))}
-          {onSubmit && (
+          {onSubmit && data.canCreate !== false && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem

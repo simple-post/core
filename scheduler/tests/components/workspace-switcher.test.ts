@@ -71,6 +71,18 @@ it("lets an invited viewer return to Personal without exposing admin settings", 
   );
 });
 
+it("hides workspace creation from members who joined through an invitation", async () => {
+  mount({
+    canCreate: false,
+    workspaces: [{ id: "studio", role: "Editor", name: "Studio", icon: "S", color: "indigo", canManage: false }],
+  });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Switch workspace: Personal Workspace" }), {
+    key: "ArrowDown",
+  });
+  expect(await screen.findByRole("menuitem", { name: "Studio" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "Create workspace" })).toBeNull();
+});
+
 it("shows workspace names in readable color pills with the admin gear beside them", async () => {
   mount({
     workspaces: [

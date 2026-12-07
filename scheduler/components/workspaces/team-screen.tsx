@@ -17,6 +17,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { PlannerCalendar } from "./calendar";
 import { PostDetail } from "./detail";
 import { PostEditor } from "./editor";
+import { ReviewEmailSettings } from "./notification-settings";
 import { TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
 import { workspaceHref, useWorkspaceIndex } from "./switcher";
@@ -133,14 +134,18 @@ export function TeamScreen({
       { id: "members", label: copy("Members") },
       { id: "workflow", label: copy("Approval workflow") },
       ...(w?.files.length ? [{ id: "files", label: copy("Files") }] : []),
+      { id: "notifications", label: copy("Notifications") },
     ];
     return (
       <WorkspaceSettingsLayout id={id} name={w?.name} color={w?.color} sections={w ? sections : []}>
         {notice}
         {w ? (
-          <fieldset disabled={busy || w.member.role !== "Admin"}>
-            <TeamSettings workspace={w} run={run} busy={busy || w.member.role !== "Admin"} actionError={error} />
-          </fieldset>
+          <>
+            <fieldset disabled={busy || w.member.role !== "Admin"}>
+              <TeamSettings workspace={w} run={run} busy={busy || w.member.role !== "Admin"} actionError={error} />
+            </fieldset>
+            <ReviewEmailSettings workspace={w} run={run} busy={busy} />
+          </>
         ) : (
           !notice && (
             <p role="status">{pending || current ? copy("Loading workspace…") : copy("Workspace unavailable.")}</p>

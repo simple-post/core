@@ -1059,6 +1059,8 @@ model TeamMember {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   role String
   approver Boolean
+  /// Email this member about submissions, decisions and comments in this workspace.
+  reviewEmails Boolean @default(true)
   @@id([workspaceId,userId])
   @@index([userId])
 }
@@ -1133,6 +1135,8 @@ model TeamEvent {
   body String
   reviewId String?
   createdAt DateTime @default(now())
+  /// Set when review emails for this event were claimed, so each event notifies at most once.
+  notifiedAt DateTime?
   @@index([postId,createdAt])
 }
 

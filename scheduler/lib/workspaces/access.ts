@@ -1,4 +1,4 @@
-import { hasFeature } from "@/lib/features";
+import { canCreateTeamWorkspace } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
@@ -27,7 +27,7 @@ export function authorize(member: { role: string; approver: boolean }, permissio
   if (!allowed) throw new ForbiddenError(serverMessage("Your workspace permissions do not allow this action"));
 }
 export async function listWorkspaces(actor: Actor) {
-  const [memberships, invites, personal] = await Promise.all([
+  const [memberships, invites, personal, canCreate] = await Promise.all([
     prisma.teamMember.findMany({
       where: { userId: actor.id },
       select: {
@@ -46,6 +46,7 @@ export async function listWorkspaces(actor: Actor) {
       where: { id: actor.id },
       select: { personalWorkspaceName: true, personalWorkspaceColor: true, personalWorkspaceLogo: true },
     }),
+    canCreateTeamWorkspace(actor.id),
   ]);
   return {
     personal: {
@@ -59,10 +60,12 @@ export async function listWorkspaces(actor: Actor) {
       canManage: creatorId === actor.id && role === "Admin",
     })),
     invites,
+    canCreate,
   };
 }
 export async function createWorkspace(actor: Actor, input: unknown) {
-  if (!(await hasFeature(actor.id, "TEAM_WORKSPACES"))) throw new NotFoundError();
+  // Invited members use the beta through their workspace; creating one needs the owner grant.
+  if (!(await canCreateTeamWorkspace(actor.id))) throw new NotFoundError();
   const fields = workspaceFields.parse(input);
   return prisma.teamWorkspace.create({
     data: {

@@ -30,6 +30,14 @@ export async function runCommand(
       cmd.action === "remove" ? await prepareOwnerRemoval(tx, workspaceId, actor.id, cmd.userId) : undefined;
     await lockWorkspace(tx, workspaceId);
     const member = await membership(tx, workspaceId, actor.id);
+    if (cmd.action === "reviewEmails") {
+      // Every member, whatever their role, controls their own review emails.
+      await tx.teamMember.update({
+        where: { workspaceId_userId: { workspaceId, userId: actor.id } },
+        data: { reviewEmails: cmd.enabled },
+      });
+      return;
+    }
     if (!("postId" in cmd) && cmd.action !== "createPost") {
       authorize(member, "admin");
       return changeSettings(tx, workspaceId, cmd, successor);

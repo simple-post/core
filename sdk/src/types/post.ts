@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { ImageFitSchema } from "../image-fit";
 
+import type { ThreadsVideoProcessing } from "./threads-processing";
+
 export type LogLevel = "none" | "error" | "warn" | "info";
 
 export const PlatformSchema = z.enum([
@@ -375,6 +377,8 @@ export type BlueskyOptionsWithCredentials = BlueskyOptions & {
 };
 export type ThreadsOptionsWithCredentials = ThreadsOptions & {
   credentials: NonNullable<ThreadsOptions["credentials"]>;
+  /** Runtime-only continuation. HTTP input cannot supply provider container IDs. */
+  videoProcessing?: { resume?: ThreadsVideoProcessing };
 };
 export type LinkedInOptionsWithCredentials = LinkedInOptions & {
   credentials: NonNullable<LinkedInOptions["credentials"]>;

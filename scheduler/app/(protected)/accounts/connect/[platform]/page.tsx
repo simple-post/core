@@ -30,6 +30,7 @@ type PendingConnection = {
   id: string;
   platform: string;
   accounts: PendingAccount[];
+  instagramViaFacebook?: boolean;
 };
 
 function pendingError(status: number, fallback: MessageKey): MessageKey {
@@ -82,7 +83,9 @@ export default function ConnectAccountPickerPage() {
           return;
         }
         setPending(data);
-        setSelectedIds(data.accounts.map((account) => account.id));
+        setSelectedIds(
+          data.instagramViaFacebook && data.accounts.length > 1 ? [] : data.accounts.map((account) => account.id),
+        );
         setError(null);
       } catch {
         setError("pendingConnectionLoadFailed");

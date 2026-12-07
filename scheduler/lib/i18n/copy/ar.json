@@ -1780,5 +1780,12 @@
   "Opening video editor…": "جارٍ فتح محرر الفيديو…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "إذا تعذّر عليك استخدام تطبيق iOS، فأرسل رسالة من عنوانك المسجّل في SimplePost إلى <part1></part1> بعنوان «طلب حذف البيانات». قد نطلب منك إثبات ملكية الحساب.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "في تطبيق SimplePost لنظام iOS، افتح إعدادات الحساب واختر حذف الحساب. راجع البيانات التي ستُحذف ثم أكّد الطلب. يمكنك إلغاء الطلب من الشاشة نفسها قبل بدء المعالجة.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "نوقف هذه المشاركة للحسابات المستخدمة في تطبيق SimplePost لنظام iOS. وينطبق ذلك أيضًا إذا استخدمت الحساب نفسه على الويب لاحقًا."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "نوقف هذه المشاركة للحسابات المستخدمة في تطبيق SimplePost لنظام iOS. وينطبق ذلك أيضًا إذا استخدمت الحساب نفسه على الويب لاحقًا.",
+  "Choose how to connect your Instagram professional account.": "اختر طريقة ربط حسابك الاحترافي على Instagram.",
+  "Connect Instagram": "ربط Instagram",
+  "Connect directly with Instagram": "الربط مباشرةً مع Instagram",
+  "Connect through a Facebook Page": "الربط عبر صفحة على Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "لم يمنح Facebook الأذونات المطلوبة للنشر على Instagram. أعد الربط واسمح بالوصول المطلوب.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "لم يُعثر على حساب Instagram مؤهل. اربطه بصفحة على Facebook يمكنك النشر فيها، أو اربطه مباشرةً مع Instagram.",
+  "Paid Partnership": "شراكة مدفوعة"
 }

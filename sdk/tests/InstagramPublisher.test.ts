@@ -53,6 +53,56 @@ describe("InstagramPublisher", () => {
     });
   });
 
+  it("sets the sponsor-free label on the Facebook Graph Reel container", async () => {
+    const options: PostOptionsWithCredentials = {
+      instagram: {
+        paidPartnership: true,
+        credentials: { accessToken: "test", businessAccountId: "business", graphApi: "facebook" },
+      },
+    };
+    const facebookPublisher = new InstagramPublisher(options);
+    mockAxiosInstance.post
+      .mockResolvedValueOnce({ data: { id: "container" } })
+      .mockResolvedValueOnce({ data: { id: "published" } });
+    mockAxiosInstance.get
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/reel/fixture/" } });
+
+    await expect(
+      facebookPublisher.postContent(
+        {
+          text: "Affiliate video",
+          media: [{ type: "video", url: "https://example.invalid/reel.mp4" }],
+        },
+        options,
+      ),
+    ).resolves.toMatchObject({ id: "published" });
+    expect(mockAxiosInstance.post.mock.calls[0][1]).toMatchObject({
+      media_type: "REELS",
+      is_paid_partnership: true,
+    });
+    expect(mockAxiosInstance.post.mock.calls[0][1]).not.toHaveProperty("branded_content_sponsor_ids");
+  });
+
+  it("rejects a labeled Reel with a direct Instagram connection before creating a container", async () => {
+    const options: PostOptionsWithCredentials = {
+      instagram: {
+        paidPartnership: true,
+        credentials: { accessToken: "test", businessAccountId: "business" },
+      },
+    };
+    await expect(
+      publisher.postContent(
+        {
+          text: "Affiliate video",
+          media: [{ type: "video", url: "https://example.invalid/reel.mp4" }],
+        },
+        options,
+      ),
+    ).rejects.toMatchObject({ errorType: PostErrorType.INVALID_CONTENT });
+    expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+  });
+
   it("bounds the token refresh request before any publishing operation", async () => {
     const options: PostOptionsWithCredentials = {
       instagram: {

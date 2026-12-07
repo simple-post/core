@@ -1669,5 +1669,12 @@
   "Opening video editor…": "Abriendo el editor de vídeo…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Si no puedes usar la app para iOS, escribe desde la dirección que registraste en SimplePost a <part1></part1> con el asunto «Solicitud de eliminación de datos». Podemos pedirte que verifiques que la cuenta es tuya.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "En la app SimplePost para iOS, abre Ajustes de la cuenta y selecciona Eliminar cuenta. Revisa lo que se eliminará y confirma la solicitud. Puedes cancelarla desde la misma pantalla antes de que se empiece a procesar.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Desactivamos este intercambio de datos para las cuentas usadas en la app SimplePost para iOS. Esto también se aplica si más adelante usas la misma cuenta en la web."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Desactivamos este intercambio de datos para las cuentas usadas en la app SimplePost para iOS. Esto también se aplica si más adelante usas la misma cuenta en la web.",
+  "Choose how to connect your Instagram professional account.": "Elige cómo conectar tu cuenta profesional de Instagram.",
+  "Connect Instagram": "Conectar Instagram",
+  "Connect directly with Instagram": "Conectar directamente con Instagram",
+  "Connect through a Facebook Page": "Conectar a través de una página de Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook no concedió los permisos necesarios para publicar en Instagram. Vuelve a conectar la cuenta y concede el acceso solicitado.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "No se encontró ninguna cuenta de Instagram apta. Vincúlala a una página de Facebook en la que puedas publicar o conéctala directamente con Instagram.",
+  "Paid Partnership": "Colaboración pagada"
 }

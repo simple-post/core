@@ -1595,5 +1595,12 @@
   "Opening video editor…": "動画エディターを開いています…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOSアプリを利用できない場合は、SimplePostに登録したアドレスから<part1></part1>へ、件名を「データ削除リクエスト」としてメールを送信してください。アカウント所有者であることの確認をお願いする場合があります。",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePostのiOSアプリで「アカウント設定」を開き、「アカウントを削除」を選びます。削除される内容を確認して申請を確定してください。処理が始まる前なら同じ画面から取り消せます。",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePostのiOSアプリで使用したアカウントでは、この共有を無効にします。同じアカウントを後でウェブで使用した場合も適用されます。"
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePostのiOSアプリで使用したアカウントでは、この共有を無効にします。同じアカウントを後でウェブで使用した場合も適用されます。",
+  "Choose how to connect your Instagram professional account.": "Instagramのプロアカウントを連携する方法を選択してください。",
+  "Connect Instagram": "Instagramを連携",
+  "Connect directly with Instagram": "Instagramと直接連携",
+  "Connect through a Facebook Page": "Facebookページを経由して連携",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "FacebookからInstagramへの投稿に必要な権限が付与されませんでした。再度連携して、要求されたアクセスを許可してください。",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "対象となるInstagramアカウントが見つかりませんでした。投稿できるFacebookページにリンクするか、Instagramと直接連携してください。",
+  "Paid Partnership": "タイアップ投稿"
 }

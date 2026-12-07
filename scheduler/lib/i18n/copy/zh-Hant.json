@@ -1595,5 +1595,12 @@
   "Opening video editor…": "正在開啟影片編輯器…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "如果無法使用 iOS 應用程式，請用你在 SimplePost 登記的電子郵件地址寄信至 <part1></part1>，主旨為「資料刪除申請」。我們可能會要求你驗證帳號的所有權。",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "在 SimplePost iOS 應用程式中開啟帳號設定，選擇刪除帳號。查看將刪除的內容，然後確認申請。開始處理前，你可以在同一畫面取消申請。",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "對於在 SimplePost iOS 應用程式中使用過的帳號，我們會關閉這類資料分享。之後在網頁版使用同一帳號時，這項設定仍然適用。"
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "對於在 SimplePost iOS 應用程式中使用過的帳號，我們會關閉這類資料分享。之後在網頁版使用同一帳號時，這項設定仍然適用。",
+  "Choose how to connect your Instagram professional account.": "選擇連結 Instagram 專業帳號的方式。",
+  "Connect Instagram": "連結 Instagram",
+  "Connect directly with Instagram": "直接透過 Instagram 連結",
+  "Connect through a Facebook Page": "透過 Facebook 粉絲專頁連結",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook 未授予在 Instagram 發佈內容所需的權限。請重新連結並允許所要求的存取權限。",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "找不到符合資格的 Instagram 帳號。請將帳號連結至你有權發佈內容的 Facebook 粉絲專頁，或直接透過 Instagram 連結。",
+  "Paid Partnership": "付費合作"
 }

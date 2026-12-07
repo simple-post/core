@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
@@ -7,6 +8,7 @@ import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
 import { prisma } from "@/lib/prisma";
+import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { handleApiError, BadRequestError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -24,6 +26,7 @@ type PendingData = {
   scope?: string | null;
   workspaceId?: string;
   reconnectAccountId?: string;
+  instagramViaFacebook?: boolean;
 };
 
 function sanitizeAccounts(accounts: PendingAccount[]) {
@@ -65,6 +68,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
+    if (data.instagramViaFacebook && (pending.platform !== "instagram" || !INSTAGRAM_FACEBOOK_ENABLED))
+      throw new BadRequestError("Instagram with Facebook Login is disabled.");
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     const reconnect = data.reconnectAccountId
       ? await prisma.connectedAccount.findFirst({
@@ -77,7 +82,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       : data.accounts;
     if (data.reconnectAccountId && accounts.length === 0)
       throw new GoneError(serverMessage("Pending connection expired"));
-    return NextResponse.json({ id: pending.id, platform: pending.platform, accounts: sanitizeAccounts(accounts) });
+    return NextResponse.json({
+      id: pending.id,
+      platform: pending.platform,
+      accounts: sanitizeAccounts(accounts),
+      ...(data.instagramViaFacebook && { instagramViaFacebook: true }),
+    });
   } catch (error) {
     return handleApiError(error, _req);
   }
@@ -125,6 +135,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
+    if (data.instagramViaFacebook && (pending.platform !== "instagram" || !INSTAGRAM_FACEBOOK_ENABLED))
+      throw new BadRequestError("Instagram with Facebook Login is disabled.");
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     if (data.reconnectAccountId && selectedAccountIds.length !== 1)
       throw new BadRequestError("Select the account to reconnect.");
@@ -147,7 +159,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             reconnectAccountId: data.reconnectAccountId,
             platform: pending.platform,
             platformAccountId: account.id,
-            accessToken: account.accessToken,
+            accessToken: data.instagramViaFacebook
+              ? decryptConnectedAccountSecrets({
+                  accessToken: account.accessToken,
+                  refreshToken: null,
+                  tokenMetadata: null,
+                }).accessToken
+              : account.accessToken,
+            ...(data.instagramViaFacebook && { tokenMetadata: { instagramLogin: "facebook" } }),
             refreshToken: null,
             expiresAt: null,
             scope,

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/oauth";
 import { exchangeCodeForBlueskyToken, readBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
 import { getBlueskyOAuthIssuer, getBlueskyRedirectUri } from "@/lib/oauth/bluesky-client";
+import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
 import { getRefreshTokenExpiresAt } from "@/lib/oauth/credential-health";
 import { OAuthStateError } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
@@ -52,12 +54,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   let instagramReconnectId: string | undefined;
   let source: "assistant_handoff" | undefined;
   let measurementUserId: string | null = null;
+  let measurementPlatform = platform;
   try {
     const signed = request.nextUrl.searchParams.get("state");
     if (signed) {
       const context = verifyOAuthState(signed);
       if (context.platform === platform) {
         measurementUserId = context.userId;
+        if (context.instagramViaFacebook) measurementPlatform = "instagram";
         source = context.source;
         workspaceId = context.workspaceId;
         pilotConnection = Boolean(context.workspaceId || context.pilotScopes || context.reconnectAccountId);
@@ -79,11 +83,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     recordFunnelEvent(
       measurementUserId,
       reason === "authorization_denied" ? "social_connection_cancelled" : "social_connection_failed",
-      { properties: { platform, reason, source } },
+      { properties: { platform: measurementPlatform, reason, source } },
     );
 
   try {
-    if (!isSocialPlatformEnabled(platform)) {
+    if (!isSocialPlatformEnabled(measurementPlatform)) {
       authLogger.warn({ platform }, "OAuth callback rejected for disabled platform");
       await failure("unknown_error");
       return NextResponse.redirect(errorRedirect("unknown_error"));
@@ -128,6 +132,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (statePlatform !== platform) {
       await failure("platform_mismatch");
       return NextResponse.redirect(errorRedirect("platform_mismatch"));
+    }
+
+    if (stateData.instagramViaFacebook && (platform !== "facebook" || !INSTAGRAM_FACEBOOK_ENABLED)) {
+      return NextResponse.redirect(errorRedirect("invalid_state"));
     }
 
     // Validate session matches state userId
@@ -198,6 +206,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       authLogger.warn({ platform, userId }, "OAuth token response did not contain an access token");
       await failure("no_access_token");
       return NextResponse.redirect(errorRedirect("no_access_token"));
+    }
+    if (stateData.instagramViaFacebook) {
+      return await handleInstagramFacebookCallback({
+        accessToken,
+        baseURL,
+        userId,
+        source,
+        workspaceId,
+        reconnectAccountId: stateData.reconnectAccountId,
+      });
     }
     if (platform === "tiktok" && (typeof tokenData.refresh_token !== "string" || !tokenData.refresh_token.trim())) {
       authLogger.warn({ platform, userId }, "OAuth token response did not contain a refresh token");

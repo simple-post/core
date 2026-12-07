@@ -25,6 +25,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
 import { useConnectForem, useDisconnectAccount, useConnectTelegram } from "@/hooks/use-mutations";
+import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { PILOT_CONNECTION_FEATURES, recoveryReturnPath, resumeRecoveryHref } from "@/lib/accounts/reconnect-navigation";
 import { SOCIAL_PLATFORMS, getPlatformById, getAccountDisplayName } from "@/lib/config";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -113,7 +114,9 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     platform: string;
     accountId?: string;
     pilot: boolean;
+    instagramViaFacebook?: boolean;
   } | null>(null);
+  const [chooseInstagramLogin, setChooseInstagramLogin] = useState(false);
   const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
   const [accountToDisconnect, setAccountToDisconnect] = useState<ConnectedAccount | null>(null);
   const [showTelegramDialog, setShowTelegramDialog] = useState(false);
@@ -194,7 +197,8 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       navigationFrame = requestAnimationFrame(() => {
         const path = `/api/connect/${connectingPlatform.platform}`;
         const url = new URL(connectingPlatform.pilot ? workspaceHref(path, workspaceId) : path, window.location.origin);
-        if (connectingPlatform.pilot && connectingPlatform.accountId) {
+        if (connectingPlatform.instagramViaFacebook) url.searchParams.set("method", "facebook");
+        if (connectingPlatform.accountId) {
           url.searchParams.set("reconnectAccountId", connectingPlatform.accountId);
         }
         window.location.assign(url.href);
@@ -207,7 +211,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   }, [connectingPlatform, workspaceId]);
 
   const handleConnect = useCallback(
-    (platform: string, returnTo?: string, accountId?: string) => {
+    (platform: string, returnTo?: string, accountId?: string, instagramViaFacebook?: boolean) => {
       if (readOnly || connectingPlatform) return;
       if (pilotConnection && platform === "twitter") platform = "x";
       setManualHandoff(null);
@@ -239,7 +243,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           setTelegramError("");
         }
       } else {
-        setConnectingPlatform({ platform, accountId, pilot: pilotConnection });
+        setConnectingPlatform({ platform, accountId, pilot: pilotConnection, instagramViaFacebook });
       }
     },
     [
@@ -420,6 +424,24 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             </AlertDescription>
           </Alert>
         )}
+        {searchParams.get("instagramFacebook") === "noLinkedAccount" && (
+          <Alert variant="destructive" className="mb-6">
+            <AlertDescription>
+              {copy(
+                "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.",
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {searchParams.get("instagramFacebook") === "permissions" && (
+          <Alert variant="destructive" className="mb-6">
+            <AlertDescription>
+              {copy(
+                "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.",
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
         {!workspaceId && !readOnly && <AssistantConnectionHandoff onManual={openManualHandoff} />}
         {fromLegacyWorkspace && searchParams.get("connected") === "true" && (
           <Alert className="mb-6 border-primary/25 bg-primary/5">
@@ -429,7 +451,11 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         <AccountsSection
           platforms={SOCIAL_PLATFORMS}
           showPicker={showPlatformChoices}
-          onConnect={handleConnect}
+          onConnect={(platform) =>
+            platform === "instagram" && INSTAGRAM_FACEBOOK_ENABLED
+              ? setChooseInstagramLogin(true)
+              : handleConnect(platform)
+          }
           onTogglePicker={readOnly || hasNoAccounts ? undefined : () => setShowConnectOptions((visible) => !visible)}
           connectingPlatform={connectingPlatform?.platform}
           loading={loading}
@@ -459,7 +485,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                   readOnly ? undefined : (
                     <AccountCardActions
                       reconnect={() =>
-                        pilotConnection
+                        pilotConnection || account.instagramViaFacebook
                           ? handleConnect(account.platform, accountsHref, account.id)
                           : handleConnect(account.platform)
                       }
@@ -472,6 +498,30 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           })}
         </AccountsSection>
       </main>
+
+      <Dialog open={chooseInstagramLogin} onOpenChange={setChooseInstagramLogin}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{copy("Connect Instagram")}</DialogTitle>
+            <DialogDescription>{copy("Choose how to connect your Instagram professional account.")}</DialogDescription>
+          </DialogHeader>
+          <Button
+            onClick={() => {
+              setChooseInstagramLogin(false);
+              handleConnect("instagram");
+            }}>
+            {copy("Connect directly with Instagram")}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setChooseInstagramLogin(false);
+              handleConnect("instagram", undefined, undefined, true);
+            }}>
+            {copy("Connect through a Facebook Page")}
+          </Button>
+        </DialogContent>
+      </Dialog>
 
       <InstagramReconnectDialog
         open={Boolean(instagramReconnectId && !connectingPlatform)}

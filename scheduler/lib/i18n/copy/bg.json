@@ -1632,5 +1632,12 @@
   "Opening video editor…": "Отваря се видео редакторът…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Ако не можете да използвате приложението за iOS, изпратете имейл от регистрирания си адрес в SimplePost до <part1></part1> с тема „Заявка за изтриване на данни“. Може да поискаме да потвърдите, че акаунтът е ваш.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "В приложението SimplePost за iOS отворете настройките на акаунта и изберете „Изтриване на акаунта“. Прегледайте какво ще бъде изтрито и потвърдете заявката. Можете да я отмените от същия екран, преди да започне обработката.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Спираме това споделяне за акаунти, използвани в приложението SimplePost за iOS. Това важи и когато по-късно използвате същия акаунт в уеб версията."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Спираме това споделяне за акаунти, използвани в приложението SimplePost за iOS. Това важи и когато по-късно използвате същия акаунт в уеб версията.",
+  "Choose how to connect your Instagram professional account.": "Изберете как да свържете професионалния си акаунт в Instagram.",
+  "Connect Instagram": "Свързване с Instagram",
+  "Connect directly with Instagram": "Свързване директно с Instagram",
+  "Connect through a Facebook Page": "Свързване чрез страница във Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook не предостави необходимите разрешения за публикуване в Instagram. Свържете акаунта отново и разрешете искания достъп.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Няма подходящ акаунт в Instagram. Свържете го със страница във Facebook, в която можете да публикувате, или се свържете директно с Instagram.",
+  "Paid Partnership": "Платено партньорство"
 }

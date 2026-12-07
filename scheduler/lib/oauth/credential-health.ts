@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "@simple-post/sdk";
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { createLogger, serializeError } from "@/lib/logger";
 import { addBlueskyClientAuthentication, getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 import {
@@ -213,6 +214,9 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
     }
     case "instagram":
     case "threads": {
+      if (platform === "instagram" && usesInstagramFacebookLogin(metadata)) {
+        return { supported: false, ready: false, reason: "reconnect through Facebook to renew access" };
+      }
       return account.accessToken
         ? { supported: true, ready: true }
         : { supported: true, ready: false, reason: "no access token is stored" };

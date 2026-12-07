@@ -1632,5 +1632,12 @@
   "Opening video editor…": "Video düzenleyicisi açılıyor…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOS uygulamasını kullanamıyorsanız SimplePost’a kayıtlı adresinizden <part1></part1> adresine “Veri Silme Talebi” konulu bir e-posta gönderin. Hesabın size ait olduğunu doğrulamanızı isteyebiliriz.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePost iOS uygulamasında Hesap ayarları’nı açıp Hesabı sil’i seçin. Silinecekleri gözden geçirin ve talebinizi onaylayın. İşleme başlanmadan önce aynı ekrandan talebi iptal edebilirsiniz.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS uygulamasında kullanılan hesaplar için bu paylaşımı kapatıyoruz. Bu, daha sonra aynı hesabı web’de kullanmanız durumunda da geçerlidir."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS uygulamasında kullanılan hesaplar için bu paylaşımı kapatıyoruz. Bu, daha sonra aynı hesabı web’de kullanmanız durumunda da geçerlidir.",
+  "Choose how to connect your Instagram professional account.": "Profesyonel Instagram hesabınızı nasıl bağlayacağınızı seçin.",
+  "Connect Instagram": "Instagram’ı bağla",
+  "Connect directly with Instagram": "Doğrudan Instagram ile bağlan",
+  "Connect through a Facebook Page": "Bir Facebook Sayfası üzerinden bağlan",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook, Instagram’da paylaşım yapmak için gerekli izinleri vermedi. Hesabı yeniden bağlayıp istenen erişime izin verin.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Uygun bir Instagram hesabı bulunamadı. Hesabı paylaşım yapabildiğiniz bir Facebook Sayfasına bağlayın veya doğrudan Instagram ile bağlanın.",
+  "Paid Partnership": "Ücretli ortaklık"
 }

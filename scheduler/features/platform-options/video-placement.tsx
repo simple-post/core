@@ -1,10 +1,12 @@
 "use client";
 
 import { PlatformIcon } from "@/components/platform-icons";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
 import { getAccountDisplayName } from "@/components/visual/platforms";
+import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
+import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
 
@@ -17,7 +19,10 @@ export function VideoPlacement({
   disabled,
 }: {
   accounts: Array<
-    Pick<ConnectedAccount, "id" | "platform" | "username" | "displayName" | "email" | "platformAccountId">
+    Pick<
+      ConnectedAccount,
+      "id" | "platform" | "username" | "displayName" | "email" | "platformAccountId" | "instagramViaFacebook"
+    >
   >;
   media: MediaFile[];
   overrides: AccountOverridesMap;
@@ -70,6 +75,25 @@ export function VideoPlacement({
                 </SelectItem>
               </SelectContent>
             </Select>
+            {INSTAGRAM_FACEBOOK_ENABLED &&
+              instagram &&
+              (account.instagramViaFacebook || options[account.id]?.paidPartnership === true) && (
+                <Label className="flex items-center gap-2 basis-full">
+                  <Checkbox
+                    checked={options[account.id]?.paidPartnership === true}
+                    disabled={
+                      disabled ||
+                      ((value === "story" || value === "both") && options[account.id]?.paidPartnership !== true)
+                    }
+                    onCheckedChange={(checked) =>
+                      onChange(
+                        mergeAccountOptions(options, account.id, { paidPartnership: checked === true || undefined }),
+                      )
+                    }
+                  />
+                  {copy("Paid Partnership")}
+                </Label>
+              )}
           </div>
         );
       })}

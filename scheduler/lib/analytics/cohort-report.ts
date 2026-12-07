@@ -1,6 +1,14 @@
 import { acquisitionLabels } from "./report";
 const DAY = 86_400_000;
-export const COHORT_GROUPS = ["source", "campaign", "entrypoint", "landing_page", "trial_days", "signup_week", "preview_tool"] as const;
+export const COHORT_GROUPS = [
+  "source",
+  "campaign",
+  "entrypoint",
+  "landing_page",
+  "trial_days",
+  "signup_week",
+  "preview_tool",
+] as const;
 export type CohortGroup = (typeof COHORT_GROUPS)[number];
 type Milestones = {
   aiConnectedAt?: Date | null;

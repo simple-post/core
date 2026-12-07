@@ -11,13 +11,18 @@ export async function recordBillingWebhook(event: Stripe.Event, userId: string |
     const invoice = event.data.object as Stripe.Invoice;
     if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
       const payment = subscriptionPayment(invoice);
-      if (payment) await recordFunnelEvent(userId, "invoice_paid", {
-        key: payment.stripeInvoiceId, channel: "billing", at: payment.paidAt,
-        properties: {
-          amountPaid: payment.amountPaid, currency: payment.currency,
-          plan: payment.planKey ?? "unknown", billingReason: invoice.billing_reason,
-        },
-      });
+      if (payment)
+        await recordFunnelEvent(userId, "invoice_paid", {
+          key: payment.stripeInvoiceId,
+          channel: "billing",
+          at: payment.paidAt,
+          properties: {
+            amountPaid: payment.amountPaid,
+            currency: payment.currency,
+            plan: payment.planKey ?? "unknown",
+            billingReason: invoice.billing_reason,
+          },
+        });
     }
     if (event.type === "invoice.payment_failed" || event.type === "invoice.payment_action_required") {
       await recordFunnelEvent(userId, "invoice_payment_failed", {

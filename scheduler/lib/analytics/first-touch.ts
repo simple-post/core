@@ -150,11 +150,24 @@ export function signupEntryPoint(href: string): SignupEntryPoint {
 }
 
 const previewTools = new Set([
-  "all", "x", "twitter", "bluesky", "facebook", "threads", "instagram", "tiktok", "linkedin", "forem",
-  "telegram", "youtube", "pinterest",
+  "all",
+  "x",
+  "twitter",
+  "bluesky",
+  "facebook",
+  "threads",
+  "instagram",
+  "tiktok",
+  "linkedin",
+  "forem",
+  "telegram",
+  "youtube",
+  "pinterest",
 ]);
 function previewToolFromCookie(cookieHeader: string) {
-  const match = cookieHeader.split(";").map((part) => part.trim())
+  const match = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
     .find((part) => part.startsWith("sp_preview_source_v1="));
   const value = match?.slice("sp_preview_source_v1=".length);
   return value && previewTools.has(value) ? value : null;

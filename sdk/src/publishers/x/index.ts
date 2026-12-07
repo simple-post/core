@@ -572,7 +572,13 @@ export class XPublisher extends Publisher {
       // twitter-api-v2 still types the former four-attachment limit. Validation
       // enforces X's combined limit; the client sends the complete array as JSON.
       const text = content.text || "";
-      await options?.x?.onCreateRequest?.(twitterText.extractUrls(text).length > 0).catch(() => undefined);
+      if (options?.x?.onCreateRequest) {
+        try {
+          await options.x.onCreateRequest(twitterText.extractUrls(text).length > 0);
+        } catch {
+          // Optional accounting must not affect publication.
+        }
+      }
       const { data: createdTweet } = await this.client.v2.tweet(text, {
         media:
           mediaIds.length > 0

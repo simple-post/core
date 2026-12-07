@@ -13,8 +13,8 @@ import {
 } from "@simple-post/sdk";
 import { generatePostUrl, mapPlatformName } from "@simple-post/sdk/platform-names";
 
-import { env } from "@/lib/env";
 import { recordFunnelEvent } from "@/lib/analytics/events";
+import { env } from "@/lib/env";
 import { postingLogger, serializeError, redact } from "@/lib/logger";
 import {
   acquireConnectedAccountCredentialLock,
@@ -208,9 +208,11 @@ async function postSingleSegment(
       options.tiktok.beforeUploadInit = () => reserveTikTokUploadInit(account.id, tiktokRetryApproved);
     }
     if (platform === "x" && options.x && measurementUserId && !env.SELF_HOSTED) {
-      options.x.onCreateRequest = (hasUrl) => recordFunnelEvent(measurementUserId, "x_create_request", {
-        channel: "api", properties: { hasUrl },
-      });
+      options.x.onCreateRequest = (hasUrl) =>
+        recordFunnelEvent(measurementUserId, "x_create_request", {
+          channel: "api",
+          properties: { hasUrl },
+        });
     }
     const postData: Post = {
       content: {
@@ -746,7 +748,8 @@ async function postToAccountsInternal(
 
           const partial =
             [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => entry.success) &&
-            (!result.success || [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => !entry.success));
+            (!result.success ||
+              [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => !entry.success));
           await recordFunnelEvent(userId, "publish_destination", {
             channel: "api",
             properties: {

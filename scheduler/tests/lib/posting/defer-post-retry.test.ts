@@ -1,5 +1,5 @@
 import type { PostingResult } from "@/lib/posting";
-import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { deferPostRetry, getDeferredAccountIds, mergeDeferredFailures } from "@/lib/posting/defer-post-retry";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({ prisma: { post: { update: jest.fn() } } }));
@@ -16,6 +16,39 @@ beforeEach(() => {
   jest.useFakeTimers().setSystemTime(new Date("2026-10-29T14:00:00Z"));
 });
 afterEach(() => jest.useRealTimers());
+
+it("queues only the pending Threads destination and retains unrelated failures", async () => {
+  const pending: PostingResult = {
+    accountId: "threads",
+    platform: "threads",
+    success: false,
+    error: "PREPARATION_ERROR",
+    details: {
+      code: "threads_video_processing",
+      stage: "wait_parent",
+      parentContainerId: "container",
+      childContainerIds: [],
+      status: "IN_PROGRESS",
+      nextCheckAt: Date.now() + 50_000,
+      processingDeadlineAt: Date.now() + 300_000,
+    },
+  };
+  const unknown: PostingResult = {
+    accountId: "other",
+    platform: "x",
+    success: false,
+    error: "PUBLISH_OUTCOME_UNKNOWN",
+  };
+  expect(await deferPostRetry("original", [pending, unknown], {}, {})).toBe(true);
+  const data = update.mock.calls.at(-1)![0].data;
+  expect(data.scheduledFor).toEqual(new Date(Date.now() + 50_000));
+  expect(getDeferredAccountIds(data.errorDetails)).toEqual(new Set(["threads"]));
+  expect(mergeDeferredFailures(data.errorDetails, [{ ...pending, success: true }])).toEqual([unknown]);
+  // A terminal timeout keeps diagnostics but never queues a fresh container.
+  const timedOut = { ...pending, details: { status: "IN_PROGRESS", parentContainerId: "container" } };
+  expect(await deferPostRetry("original", [timedOut], {}, {}, false, data.errorDetails)).toBe(false);
+  expect(update).toHaveBeenCalledTimes(1);
+});
 
 it("retries the original three times at the existing one-minute interval, preserving successes, then stops", async () => {
   let errorDetails: unknown;

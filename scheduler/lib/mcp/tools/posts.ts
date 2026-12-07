@@ -2,6 +2,7 @@ import { Feature, Prisma } from "@prisma/client";
 import {
   ImageFitSchema,
   canFitImageIssue,
+  getThreadsVideoProcessing,
   IMAGE_FIT_HELP,
   AccountIdsSchema,
   AccountOptionsMapSchema,
@@ -1227,7 +1228,20 @@ function mapPostingResultsForMcp(
     success: r.success,
     error: r.error,
     message: r.message,
-    recovery: recoveryForResult(r, retryScheduled),
+    recovery:
+      retryScheduled && r.platform === "threads" && getThreadsVideoProcessing(r.details)
+        ? {
+            code: "threads_video_processing",
+            title: "Waiting for Threads to process the video",
+            message: "SimplePost will check the same Threads container again automatically.",
+            state: "waiting",
+            automaticRetry: true,
+            canScheduleRetry: false,
+            actions: [],
+            tool: "inspect_posts",
+            instructions: "Inspect this post for the final outcome. The existing post is already queued.",
+          }
+        : recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
     postId: r.postId,
     placementResults: r.placementResults,

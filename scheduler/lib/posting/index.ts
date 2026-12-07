@@ -13,6 +13,7 @@ import {
 } from "@simple-post/sdk";
 import { generatePostUrl, mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { recordFunnelEvent } from "@/lib/analytics/events";
 import { env } from "@/lib/env";
 import { postingLogger, serializeError, redact } from "@/lib/logger";
 import {
@@ -192,6 +193,7 @@ async function postSingleSegment(
   log: Logger,
   quoteTarget?: AccountQuoteTarget,
   tiktokRetryApproved = false,
+  measurementUserId?: string,
 ): Promise<PostingResult> {
   const startTime = Date.now();
   try {
@@ -204,6 +206,13 @@ async function postSingleSegment(
     const options = mergeReplyOverlay(baseOptions, replyOverlay) as PostOptionsWithCredentials;
     if (platform === "tiktok" && options.tiktok) {
       options.tiktok.beforeUploadInit = () => reserveTikTokUploadInit(account.id, tiktokRetryApproved);
+    }
+    if (platform === "x" && options.x && measurementUserId && !env.SELF_HOSTED) {
+      options.x.onCreateRequest = (hasUrl) =>
+        recordFunnelEvent(measurementUserId, "x_create_request", {
+          channel: "api",
+          properties: { hasUrl },
+        });
     }
     const postData: Post = {
       content: {
@@ -348,6 +357,7 @@ async function postSegmentsToAccount(
   postId: string = randomUUID(),
   tiktokRetryApproved = false,
   previousPlacements?: PlacementResult[],
+  measurementUserId?: string,
 ): Promise<PostingResult> {
   if (account.id === env.QA_PUBLISH_FAILURE_ACCOUNT_ID && segments[0]?.message === QA_PUBLISH_FAILURE_MESSAGE) {
     // Return a terminal result so the caller persists the failure and sends the normal webhook.
@@ -470,6 +480,7 @@ async function postSegmentsToAccount(
             segmentLog,
             i === 0 ? quoteTarget : undefined,
             tiktokRetryApproved,
+            measurementUserId,
           );
         },
         async () => {
@@ -731,8 +742,22 @@ async function postToAccountsInternal(
                 observability?.postId,
                 tiktokRetryApproved,
                 previousResults?.[account.id]?.placementResults,
+                userId,
               ),
           );
+
+          const partial =
+            [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => entry.success) &&
+            (!result.success ||
+              [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => !entry.success));
+          await recordFunnelEvent(userId, "publish_destination", {
+            channel: "api",
+            properties: {
+              platform: mapPlatformName(result.platform),
+              outcome: partial ? "partial" : result.success ? "succeeded" : "failed",
+              reason: result.error,
+            },
+          });
 
           // Progress reporting is best-effort. A disconnected streaming client
           // must never turn a successful platform publish into a failed one.

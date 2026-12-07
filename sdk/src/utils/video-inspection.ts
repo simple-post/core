@@ -3,6 +3,7 @@ import { unlink } from "node:fs/promises";
 import { promisify } from "node:util";
 
 import { downloadToTempFile } from "./media";
+import { inspectMp4Layout, type Mp4Layout } from "./mp4-layout";
 
 const execute = promisify(execFile);
 export interface VideoInspection {
@@ -14,6 +15,8 @@ export interface VideoInspection {
   fps: number;
   codec: string;
   pixelFormat: string;
+  fieldOrder?: string;
+  mp4Layout?: Mp4Layout;
   sampleAspectRatio: string;
   bitrate?: number;
   audioCodec?: string;
@@ -85,6 +88,8 @@ export async function inspectVideo(source: { url?: string; path?: string }): Pro
       fps,
       codec: video.codec_name,
       pixelFormat: video.pix_fmt,
+      fieldOrder: video.field_order,
+      mp4Layout: data.format?.format_name?.split(",").includes("mov") ? await inspectMp4Layout(file) : undefined,
       sampleAspectRatio: video.sample_aspect_ratio ?? "1:1",
       bitrate: Number(video.bit_rate ?? data.format?.bit_rate) || undefined,
       audioCodec: audio?.codec_name,

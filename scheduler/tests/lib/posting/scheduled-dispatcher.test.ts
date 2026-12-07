@@ -252,6 +252,43 @@ beforeEach(() => {
 });
 
 describe("dispatchDueScheduledPosts", () => {
+  it("resumes a deferred Threads destination without rerunning an unrelated uncertain publish", async () => {
+    const unknown = { accountId: "a1", platform: "x", success: false, error: "PUBLISH_OUTCOME_UNKNOWN" };
+    const pending = { accountId: "a2", platform: "threads", success: false, error: "PREPARATION_ERROR" };
+    mockFindMany({
+      due: [
+        duePost({
+          id: "p1",
+          accounts: [
+            { id: "a1", platform: "x" },
+            { id: "a2", platform: "threads" },
+          ],
+          accountResults: toAccountResultsMap([unknown, pending]),
+          errorDetails: { retryAccountIds: ["a2"], failedPlatforms: [unknown, pending] },
+        }),
+      ],
+    });
+    postToAccountsMock.mockResolvedValue(successFor(["a2"], "threads"));
+    isSocialPlatformEnabledMock.mockImplementation((platform) => platform !== "x");
+
+    const result = await dispatchDueScheduledPosts();
+    expect(postToAccountsMock).toHaveBeenCalledTimes(1);
+    expect(postToAccountsMock.mock.calls[0][3]).toEqual(["a2"]);
+    expect(result.postResults).toMatchObject([{ postId: "p1", status: "failed" }]);
+    expect(prismaMock.post.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "p1" },
+        data: expect.objectContaining({
+          accountResults: expect.objectContaining({
+            a1: expect.objectContaining({ error: "PUBLISH_OUTCOME_UNKNOWN" }),
+            a2: expect.objectContaining({ success: true }),
+          }),
+          errorDetails: expect.objectContaining({ failedPlatforms: [expect.objectContaining({ accountId: "a1" })] }),
+        }),
+      }),
+    );
+  });
+
   it.each(["edited", "rescheduled"])("does not publish a snapshot that was %s after selection", async (change) => {
     const selected = duePost({ id: "p1", accounts: [{ id: "a1", platform: "x" }] });
     mockFindMany({ due: [selected] });

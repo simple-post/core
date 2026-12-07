@@ -577,12 +577,12 @@ function formatPostingResults(
 
 function localizedPostOutcome(result: {
   postingMode: string;
-  post: { status: string };
+  post: { status: string; errorMessage?: string | null };
   summary: { accountCount: number; successCount: number; failureCount: number };
 }) {
   if (result.postingMode === "draft") return mcpText("mcpSavedCount", { count: result.summary.accountCount });
   if (result.postingMode === "schedule") return mcpText("mcpScheduledCount", { count: result.summary.accountCount });
-  if (result.post.status === "scheduled") return mcpText("mcpTikTokRetry");
+  if (result.post.status === "scheduled") return result.post.errorMessage || mcpText("mcpRetryQueued");
   return mcpText("mcpPublishedCount", {
     success: result.summary.successCount,
     total: result.summary.accountCount,
@@ -634,6 +634,7 @@ function formatCreatedPostDetails(result: {
   post: {
     id: string;
     status: string;
+    errorMessage?: string | null;
     accountIds: string[];
     scheduledFor: string | null;
     publishedAt: string | null;
@@ -658,7 +659,7 @@ function formatCreatedPostDetails(result: {
         : result.postingMode === "schedule"
           ? `Scheduled for ${plural(summary.accountCount, "account")}.`
           : post.status === "scheduled"
-            ? mcpText("mcpTikTokRetry")
+            ? post.errorMessage || mcpText("mcpRetryQueued")
             : summary.failureCount === 0
               ? `Published to ${summary.accountCount === 1 ? "the account" : `all ${summary.accountCount} accounts`}.`
               : `Published to ${summary.successCount} of ${plural(summary.accountCount, "account")}; ${plural(

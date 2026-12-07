@@ -348,7 +348,11 @@ export type QuoteTargets = Partial<Record<Platform, QuoteTarget>>;
 export type Quote = z.infer<typeof QuoteSchema>;
 
 // Internal types for publishers that require credentials
-export type XOptionsWithCredentials = XOptions & { credentials: NonNullable<XOptions["credentials"]> };
+export type XOptionsWithCredentials = XOptions & {
+  credentials: NonNullable<XOptions["credentials"]>;
+  /** Internal observation at the create-request boundary. */
+  onCreateRequest?: (hasUrl: boolean) => Promise<void>;
+};
 export type TelegramOptionsWithCredentials = TelegramOptions & {
   credentials: NonNullable<TelegramOptions["credentials"]>;
 };

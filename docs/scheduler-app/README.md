@@ -107,7 +107,7 @@ Configure `SCHEDULED_POST_DISPATCH_SECRET` in the scheduler environment and run 
 
 The Integrations page links directly to the
 [approved SimplePost plugin for ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795)
-and the [SimplePost listing for Claude](https://claude.ai/directory/simplepost). Install or connect it there, then
+and the [SimplePost custom connector guide for Claude](https://simplepost.social/ai/claude). Install or connect it there, then
 start a new chat.
 
 Other MCP-compatible clients such as Claude Code, Cursor, and Windsurf can use the MCP server URL directly:

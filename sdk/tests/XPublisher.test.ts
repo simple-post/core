@@ -121,6 +121,24 @@ describe("XPublisher", () => {
       expect(result).toEqual({ id: "tweet_id_123", error: PostErrorType.NO_ERROR });
     });
 
+    it("records the outbound URL category without letting tracking block publication", async () => {
+      const onCreateRequest = jest.fn(async (_hasUrl: boolean) => {
+        throw new Error("Observation failed");
+      });
+      const observedOptions = { ...options, x: { ...options.x!, onCreateRequest } };
+      mockV2Client.tweet.mockResolvedValue({ data: { id: "tweet_id" } });
+
+      await expect(publisher.postContent({ text: "Read example.com" }, observedOptions)).resolves.toMatchObject({
+        id: "tweet_id",
+      });
+      await publisher.postContent({ text: "No link here" }, observedOptions);
+      await expect(publisher.postContent({ text: "$X and $X" }, observedOptions)).rejects.toMatchObject({
+        errorType: PostErrorType.INVALID_CONTENT,
+      });
+      expect(onCreateRequest.mock.calls).toEqual([[true], [false]]);
+      expect(mockV2Client.tweet).toHaveBeenCalledTimes(2);
+    });
+
     it("rejects repeated cashtags before contacting X", async () => {
       await expect(publisher.postContent({ text: "$TOOF is live. Just $TOOF." }, options)).rejects.toMatchObject({
         errorType: PostErrorType.INVALID_CONTENT,

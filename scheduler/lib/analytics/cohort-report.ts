@@ -250,7 +250,8 @@ export function buildCohortReport(
     quality,
     orderedFunnel: {
       totals: withDenominators(orderedTotals),
-      weeks: [...orderedWeeks.entries()].sort(([a], [b]) => a.localeCompare(b))
+      weeks: [...orderedWeeks.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
         .map(([signupWeek, counts]) => ({ signupWeek, ...withDenominators(counts) })),
     },
     definitions: {

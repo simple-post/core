@@ -105,15 +105,24 @@ it("separates authorization referrers from marketing discovery", () => {
 
 it("uses the preceding step as the ordered funnel denominator and ages payment separately", () => {
   const stages = { socialConnectedAt: date(2), firstPostCreatedAt: date(3), firstPostPublishedAt: date(4) };
-  const report = buildCohortReport([
-    user({ activationMilestone: stages, firstPayment: { paidAt: date(11) } }),
-    user({ activationMilestone: { ...stages, firstPostCreatedAt: date(1) }, firstPayment: { paidAt: date(11) } }),
-    user({ createdAt: date(22), activationMilestone: {
-      socialConnectedAt: date(23), firstPostCreatedAt: date(24), firstPostPublishedAt: date(25),
-    } }),
-  ], { now: date(32) });
+  const report = buildCohortReport(
+    [
+      user({ activationMilestone: stages, firstPayment: { paidAt: date(11) } }),
+      user({ activationMilestone: { ...stages, firstPostCreatedAt: date(1) }, firstPayment: { paidAt: date(11) } }),
+      user({
+        createdAt: date(22),
+        activationMilestone: {
+          socialConnectedAt: date(23),
+          firstPostCreatedAt: date(24),
+          firstPostPublishedAt: date(25),
+        },
+      }),
+    ],
+    { now: date(32) },
+  );
   expect(report.orderedFunnel.totals).toMatchObject({
-    eligible7d: 3, eligible30d: 2,
+    eligible7d: 3,
+    eligible30d: 2,
     connected: { users: 3, previous: 3 },
     saved: { users: 2, previous: 3 },
     published: { users: 2, previous: 2 },

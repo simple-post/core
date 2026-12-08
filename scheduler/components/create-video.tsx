@@ -20,22 +20,40 @@ import type { MediaFile } from "@/types";
 import { BrowserVideoEditor } from "./browser-video-editor";
 import { uploadViaServer } from "./media-upload";
 
+const localPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+
+function createProject(photos: MediaFile[], name: string): VideoProject {
+  return {
+    schemaVersion: 1,
+    name,
+    aspectRatio: "9:16",
+    shots: photos.map((_, index) => createShot(`shot-${index}`, `photo-${index}`)),
+  };
+}
+
 export function ComposerVideo({
   media,
   onMediaChange,
   storeFile,
   onUploadingChange,
   onScheduleVideo,
+  onCloseStandalone,
 }: {
   media: MediaFile[];
   onMediaChange: (media: MediaFile[]) => void;
   storeFile?: (file: File) => Promise<MediaFile>;
   onUploadingChange?: (busy: boolean) => void;
   onScheduleVideo?: () => void;
+  onCloseStandalone?: () => void;
 }) {
   const { copy } = useUiCopy();
-  const [photos, setPhotos] = useState<MediaFile[]>();
-  const [project, setProject] = useState<VideoProject>();
+  const standalone = !!onCloseStandalone;
+  const [photos, setPhotos] = useState<MediaFile[] | undefined>(() => (standalone ? [] : undefined));
+  const [project, setProject] = useState<VideoProject | undefined>(() =>
+    standalone ? createProject([], copy("Photo video")) : undefined,
+  );
+  const [localAssets, setLocalAssets] = useState<Record<string, EditorAsset>>({});
+  const localUrls = useMemo(() => new Set<string>(), []);
   const [exported, setExported] = useState<{ video: VideoResult; project: VideoProject }>();
   const [error, setError] = useState("");
   const [phase, setPhase] = useState<"rendering" | "saving">();
@@ -45,6 +63,12 @@ export function ComposerVideo({
   const action = useRef(false);
 
   useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    return () => {
+      for (const url of localUrls) URL.revokeObjectURL(url);
+      localUrls.clear();
+    };
+  }, [localUrls]);
   const latestMedia = useRef(media);
   latestMedia.current = media;
 
@@ -65,6 +89,9 @@ export function ComposerVideo({
     }),
     [photos],
   );
+  const photoAssets = useMemo(() => ({ ...assets, ...localAssets }), [assets, localAssets]);
+  const latestAssets = useRef(photoAssets);
+  latestAssets.current = photoAssets;
 
   useEffect(() => {
     return () => {
@@ -75,12 +102,30 @@ export function ComposerVideo({
 
   const host = useMemo<VideoHost>(
     () => ({
+      ...(standalone && {
+        async upload(file: File) {
+          if (!localPhotoTypes.has(file.type)) throw new Error(copy("Unsupported file type"));
+          if (file.size > 16 * 1024 * 1024)
+            throw new Error(
+              copy("{{filename}} is too large. Maximum size is {{size, number}} MiB.", {
+                filename: file.name,
+                size: 16,
+              }),
+            );
+          const id = "photo-" + crypto.randomUUID();
+          const url = URL.createObjectURL(file);
+          const asset = { id, url, name: file.name };
+          localUrls.add(url);
+          setLocalAssets((current) => ({ ...current, [id]: asset }));
+          return asset;
+        },
+      }),
       async prepareDepth(assetId, signal, progress) {
         signal.throwIfAborted();
         const cached = depthUrls.get(assetId);
         if (cached) return cached;
         progress(copy("Preparing depth map"));
-        const source = await fetch(assets[assetId].url, { signal });
+        const source = await fetch(latestAssets.current[assetId].url, { signal });
         if (!source.ok) throw new Error(copy("Could not read the selected photo."));
         const photo = await source.blob();
         let depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
@@ -102,24 +147,25 @@ export function ComposerVideo({
         return url;
       },
     }),
-    [assets, copy, depthUrls],
+    [copy, depthUrls, localUrls, standalone],
   );
+
+  function close() {
+    setPhotos(undefined);
+    onCloseStandalone?.();
+  }
 
   function open() {
     setPhotos(media);
     setExported(undefined);
     setError("");
-    setProject({
-      schemaVersion: 1,
-      name: copy("Photo video"),
-      aspectRatio: "9:16",
-      shots: media.map((_, index) => createShot(`shot-${index}`, `photo-${index}`)),
-    });
+    setProject(createProject(media, copy("Photo video")));
   }
 
   async function save(schedule: boolean) {
     if (!photos || !project || action.current) return;
-    if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current)) {
+    const attachments = JSON.stringify(latestMedia.current);
+    if (!standalone && JSON.stringify(photos) !== attachments) {
       setError(copy("The draft attachments changed. Reopen the video editor and try again."));
       return;
     }
@@ -159,10 +205,10 @@ export function ComposerVideo({
           contentType: file.type,
         };
       }
-      if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current))
+      if (attachments !== JSON.stringify(latestMedia.current))
         throw new Error(copy("The draft attachments changed while the video was saving."));
       onMediaChange([{ ...attachment, durationSec: totalFrames(current) / FPS }]);
-      setPhotos(undefined);
+      close();
       if (schedule) onScheduleVideo?.();
     } catch (error_) {
       if (!controller.current?.signal.aborted)
@@ -181,7 +227,7 @@ export function ComposerVideo({
   if (!valid && !photos) return null;
   return (
     <>
-      {valid && (
+      {valid && !standalone && (
         <Button type="button" variant="outline" size="sm" onClick={open}>
           <Film />
           {copy("Create video")}
@@ -190,7 +236,7 @@ export function ComposerVideo({
       <Dialog
         open={!!photos}
         onOpenChange={(next) => {
-          if (!next && !phase) setPhotos(undefined);
+          if (!next && !phase) close();
         }}>
         <DialogContent
           aria-describedby={undefined}
@@ -205,10 +251,10 @@ export function ComposerVideo({
                 size="sm"
                 disabled={!!phase || !project?.shots.length}
                 onClick={() => void save(true)}>
-                {copy("Schedule")}
+                {standalone && media.length > 0 ? copy("Replace attachments and open composer") : copy("Schedule")}
               </Button>
             )}
-            {exported && (
+            {exported && !standalone && (
               <Button type="button" size="sm" disabled={!!phase} onClick={() => void save(false)}>
                 {copy("Use video in draft")}
               </Button>
@@ -225,7 +271,7 @@ export function ComposerVideo({
                 theme="simple-post"
                 renderRef={render}
                 value={project}
-                assets={assets}
+                assets={photoAssets}
                 host={host}
                 onChange={(updated) => {
                   setProject(updated);

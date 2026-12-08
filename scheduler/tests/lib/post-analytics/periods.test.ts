@@ -52,6 +52,23 @@ describe("resolvePeriod", () => {
     expect(exact.end.toISOString()).toBe("2026-10-25T12:00:00.000Z");
   });
 
+  it("starts a local day at its first instant when DST skips midnight", () => {
+    // Asia/Beirut springs forward at midnight on 2026-03-29: 00:00 +02 becomes 01:00 +03.
+    const before = resolvePeriod({ from: "2026-03-28", to: "2026-03-28", timeZone: "Asia/Beirut", now });
+    expect(before.start.toISOString()).toBe("2026-03-27T22:00:00.000Z"); // Mar 28 00:00 +02
+    expect(before.end.toISOString()).toBe("2026-03-28T22:00:00.000Z"); // Mar 29 01:00 +03
+    // A post at 23:30 local still belongs to March 28.
+    const lateEvening = new Date("2026-03-28T21:30:00Z");
+    expect(lateEvening >= before.start && lateEvening < before.end).toBe(true);
+
+    const skipped = resolvePeriod({ from: "2026-03-29", to: "2026-03-29", timeZone: "Asia/Beirut", now });
+    expect(skipped.start.toISOString()).toBe("2026-03-28T22:00:00.000Z");
+    expect(bucketStarts(before.start, skipped.end, "day", "Asia/Beirut").map((date) => date.toISOString())).toEqual([
+      "2026-03-27T22:00:00.000Z",
+      "2026-03-28T22:00:00.000Z",
+    ]);
+  });
+
   it("falls back to UTC for unknown timezones and starts all_time at the first post", () => {
     const period = resolvePeriod({
       period: "all_time",
@@ -125,6 +142,35 @@ describe("buckets", () => {
     expect(bucketStart(new Date("2026-11-21T10:10:00Z"), "hour", "Asia/Kolkata").toISOString()).toBe(
       "2026-11-21T09:30:00.000Z", // 15:40 IST → 15:00 IST
     );
+  });
+
+  it("starts the hour bucket cut by a half-hour DST change at the change", () => {
+    const zone = "Australia/Lord_Howe";
+    const hours = (start: string, end: string) =>
+      bucketStarts(new Date(start), new Date(end), "hour", zone).map((date) => date.toISOString());
+
+    // 2026-10-04: clocks jump from 02:00 (+10:30) to 02:30 (+11).
+    expect(bucketStart(new Date("2026-10-03T15:45:00Z"), "hour", zone).toISOString()).toBe(
+      "2026-10-03T15:30:00.000Z", // 02:45 → 02:30, not 01:30 before the change
+    );
+    expect(hours("2026-10-03T14:30:00Z", "2026-10-03T16:30:00Z")).toEqual([
+      "2026-10-03T14:30:00.000Z", // 01:00
+      "2026-10-03T15:30:00.000Z", // 02:30 (30 minutes)
+      "2026-10-03T16:00:00.000Z", // 03:00
+    ]);
+
+    // 2026-04-05: clocks fall back from 02:00 (+11) to 01:30 (+10:30).
+    expect(bucketStart(new Date("2026-04-04T14:45:00Z"), "hour", zone).toISOString()).toBe(
+      "2026-04-04T14:00:00.000Z", // first 01:45 → 01:00
+    );
+    expect(bucketStart(new Date("2026-04-04T15:15:00Z"), "hour", zone).toISOString()).toBe(
+      "2026-04-04T15:00:00.000Z", // repeated 01:45 → the repeated 01:30
+    );
+    expect(hours("2026-04-04T14:00:00Z", "2026-04-04T16:30:00Z")).toEqual([
+      "2026-04-04T14:00:00.000Z", // 01:00 (+11, 60 minutes)
+      "2026-04-04T15:00:00.000Z", // repeated 01:30 (+10:30, 30 minutes)
+      "2026-04-04T15:30:00.000Z", // 02:00
+    ]);
   });
 
   it("reports local weekday (Monday = 0) and hour", () => {

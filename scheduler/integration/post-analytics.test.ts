@@ -739,4 +739,127 @@ describe("post analytics", () => {
     expect(deferred).toHaveLength(5);
     for (const row of deferred) expect(row.message).toContain("daily X analytics limit");
   });
+
+  it("counts only reserved X reads, not rows another refresh has leased", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    await createAccount("x2", "x");
+    await createPost("xa", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "701" } });
+    await createPost("xb", new Date(Date.now() - HOUR), { x2: { platform: "x", postId: "702" } });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["xa", "xb"] });
+    // Both posts were read earlier today, but X did not bill those reads (missing permission).
+    await prisma.postAnalytics.updateMany({
+      where: { userId },
+      data: { status: "missing_permission", fetchedAt: new Date(), nextRefreshAt: new Date(0) },
+    });
+    // Another refresh has leased x2's row and not reserved its read yet.
+    await prisma.postAnalytics.updateMany({
+      where: { postId: "xb" },
+      data: { leaseToken: "other-refresh", leaseUntil: new Date(Date.now() + 60_000) },
+    });
+    respondWith({ "701": { likes: 7 } });
+
+    await refreshAnalyticsForUser(userId, { postIds: ["xa"], accounts: false });
+
+    expect(postProviderCalls()).toEqual([{ platform: "x", account: "x1-remote", targets: ["701"] }]);
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "xa" } })).toEqual(
+      expect.objectContaining({ status: "ok", likes: 7 }),
+    );
+
+    // That read used the only remaining read of the day, so the other refresh has to wait.
+    await prisma.postAnalytics.updateMany({ where: { postId: "xb" }, data: { leaseToken: null, leaseUntil: null } });
+    jest.clearAllMocks();
+    await refreshAnalyticsForUser(userId, { postIds: ["xb"], accounts: false });
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    const waiting = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "xb" } });
+    expect(waiting.message).toContain("daily X analytics limit");
+  });
+
+  it("returns the X read budget when X does not bill a read", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    await createPost("xc", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "703" } });
+    await createPost("xd", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "704" } });
+    mockedPostAnalytics.mockImplementation(async ({ platform, targets }) => ({
+      platform,
+      results: targets.map((target) => ({
+        platform,
+        postId: target.postId,
+        status: target.postId === "703" ? ("missing_permission" as const) : ("ok" as const),
+        metrics: target.postId === "703" ? {} : { likes: 4 },
+        fetchedAt: new Date().toISOString(),
+      })),
+    }));
+
+    await refreshAnalyticsForUser(userId, { postIds: ["xc"], accounts: false });
+    await refreshAnalyticsForUser(userId, { postIds: ["xd"], accounts: false });
+
+    expect(postProviderCalls().map((call) => call.targets)).toEqual([["703"], ["704"]]);
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "xd" } })).toEqual(
+      expect.objectContaining({ status: "ok", likes: 4 }),
+    );
+  });
+
+  it("returns on time when seeding is slow and leaves the rest to the next run", async () => {
+    process.env.POST_ANALYTICS_BACKGROUND_PLATFORMS = "bluesky";
+    await createPost("seed-slow", new Date(Date.now() - HOUR), {
+      bsky1: { platform: "bluesky", postId: "at://seed-slow" },
+    });
+    respondWith({ "at://seed-slow": { likes: 5 } });
+    const findPosts = prisma.post.findMany.bind(prisma.post);
+    const seedQuery = jest.spyOn(prisma.post, "findMany").mockImplementationOnce((async (args: never) => {
+      await delay(1500);
+      return findPosts(args);
+    }) as never);
+
+    try {
+      const started = Date.now();
+      const result = await runBackgroundAnalyticsRefresh({ budgetMs: 600 });
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(result).toEqual(expect.objectContaining({ timedOut: true, seededPosts: 0 }));
+
+      // The seed finishes late and its rows are kept, but nothing reads a provider after the deadline.
+      await waitFor(() => seedQuery.mock.results.length > 0);
+      await seedQuery.mock.results[0].value;
+      await delay(200);
+    } finally {
+      seedQuery.mockRestore();
+    }
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "seed-slow" } })).toEqual(
+      expect.objectContaining({ status: "pending", leaseToken: null }),
+    );
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    expect(mockedAccountAnalytics).not.toHaveBeenCalled();
+
+    const next = await runBackgroundAnalyticsRefresh();
+    expect(next.posts.succeeded).toBe(1);
+  });
+
+  it("starts no provider call after a publish held the account past the deadline", async () => {
+    process.env.POST_ANALYTICS_BACKGROUND_PLATFORMS = "bluesky,x";
+    await createPost("queued", new Date(Date.now() - HOUR), {
+      bsky1: { platform: "bluesky", postId: "at://queued" },
+      x1: { platform: "x", postId: "705" },
+    });
+    respondWith({ "at://queued": { likes: 3 }, "705": { likes: 3 } });
+    let finishPublishing!: () => void;
+    const publishFinished = new Promise<void>((resolve) => (finishPublishing = resolve));
+    const publishes = ["bsky1", "x1"].map((accountId) => withAccountLock(accountId, () => publishFinished));
+
+    try {
+      const started = Date.now();
+      await runBackgroundAnalyticsRefresh({ budgetMs: 800 });
+      expect(Date.now() - started).toBeLessThan(1500);
+    } finally {
+      finishPublishing();
+    }
+    await Promise.all(publishes);
+    await delay(200);
+
+    // The reads queued behind the publishes were abandoned; they must not reach the platforms now.
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    expect(mockedAccountAnalytics).not.toHaveBeenCalled();
+    // The X read never went out, so it does not count against the daily limit.
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "queued", platform: "x" } })).toEqual(
+      expect.objectContaining({ xReadReservedAt: null }),
+    );
+  });
 });

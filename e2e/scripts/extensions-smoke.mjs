@@ -152,6 +152,10 @@ const videoPhoto=${JSON.stringify(previewPhoto.toString("base64"))};
 const previewReady=query.has('slow-preview-assets')
   ? new Promise(resolve=>{window.releasePhotoPreviews=resolve;})
   : Promise.resolve();
+const imported=query.has('slow-photo-import')
+  ? new Promise(resolve=>{window.finishPhotoImport=resolve;})
+  : Promise.resolve();
+
 const photoVideo={
   id:'df86122a-4f46-464b-af40-e834f88edb71',revision:0,status:'draft',
   project:{schemaVersion:1,name:'Parallax trip',aspectRatio:'9:16',shots:[1,2].map(n=>({id:'s'+n,assetId:'p'+n,frames:30,direction:'right',intensity:0.105,fit:'cover',caption:'',captionPosition:'bottom'}))},
@@ -268,7 +272,11 @@ window.addEventListener('message', async event => {
      photoVideo.postUrl=location.origin+'/schedule?fromVideo='+photoVideo.id+'&revision='+photoVideo.revision;
      result=photoVideo;
    }
-   else if(name==='get_photo_video'||name==='create_photo_video') result=photoVideo;
+   else if(name==='create_photo_video') {
+     await imported;
+     result=photoVideo;
+   }
+   else if(name==='get_photo_video') result=photoVideo;
    else if(name==='start_post_editor_session'||name==='read_post_editor_session') result=session;
    else if(name==='update_post_editor_session') { if(args.expectedRevision!==session.revision) throw Error('stale'); session={...session,content:args.content,revision:session.revision+1,proposal:null}; result=session; }
    else if(name==='update_simplepost_settings') { launch.preferences={...launch.preferences,...args.set,timeZoneConfirmed:true}; result=launch.preferences; }
@@ -352,11 +360,12 @@ const server = createServer(async (req, res) => {
       );
       res.end(await readFile(path.join(root, "public/mcp-widgets", filename)));
     } else if (req.url.startsWith("/widget")) {
-      const name = req.url.includes("photo-video")
+      const query = new URL(req.url, "http://localhost").searchParams;
+      const name = query.has("photo-video")
         ? "photo-video"
         : req.url.includes("legacy-schedule")
           ? "schedule"
-          : req.url.includes("review")
+          : query.has("review")
             ? "post-preview"
             : req.url.includes("editor")
               ? "post-editor"
@@ -378,6 +387,11 @@ const server = createServer(async (req, res) => {
               : name === "post-preview"
                 ? "mountPostPreviewWidget"
                 : "mountPostEditorWidget";
+      if (query.has("photo-video") || query.has("video-access")) {
+        // ChatGPT's sandbox admits inline image data and allowlisted origins.
+        // Object URLs must not be required for thumbnails or WebGL textures.
+        res.setHeader("content-security-policy", "img-src 'self' data: http://localhost:" + server.address().port);
+      }
       res.setHeader("content-type", "text/html; charset=utf-8");
       res.end(
         `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${initialGlobals}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
@@ -1150,11 +1164,19 @@ try {
 
   await page.goto(`${base}/?photo-video&clipboard&slow-preview-assets`);
   await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
-  await expect(ui.getByText("Preparing photo previews…")).toBeVisible();
+  await expect(ui.locator(".sv-monitor").getByRole("status")).toHaveText("Preparing photo previews…");
   const schedule = ui.getByRole("button", { name: "Schedule", exact: true });
   await expect(schedule).toBeEnabled();
   await page.evaluate(() => window.releasePhotoPreviews());
   await expect(ui.getByRole("img", { name: "Live shot preview" })).toBeVisible();
+  await expect
+    .poll(() => ui.locator(".sv-timeline img").evaluateAll((images) => images.map((image) => image.naturalWidth)))
+    .toEqual([96, 96]);
+  await ui.getByRole("button", { name: "Full cut", exact: true }).click();
+  await expect(ui.getByText("Ready to play", { exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Shot", exact: true }).click();
+  await expect(ui.getByRole("img", { name: "Live shot preview" })).toBeVisible();
+
   await ui.getByRole("button", { name: "Camera motion", exact: true }).click();
   await expect(ui.getByLabel("Parallax direction")).toHaveValue("right");
   await expect
@@ -1208,7 +1230,7 @@ try {
   await expect(schedule).toBeEnabled();
   assert.equal(await page.evaluate(() => window.calls.filter(({ name }) => name === "render_photo_video").length), 1);
 
-  await page.goto(`${base}/?video-access&clipboard`);
+  await page.goto(`${base}/?video-access&clipboard&slow-photo-import&slow-preview-assets`);
   await ui.getByRole("button", { name: "Create video", exact: true }).click();
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2QAAAAASUVORK5CYII=",
@@ -1217,10 +1239,16 @@ try {
   await ui
     .getByLabel("Upload photos")
     .setInputFiles(["one.png", "two.png", "three.png"].map((name) => ({ name, mimeType: "image/png", buffer: png })));
-  await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
+  const previewStatus = ui.locator(".sv-monitor").getByRole("status");
+  await expect(previewStatus).toHaveText("Importing photos…");
   await expect
     .poll(() => page.evaluate(() => window.calls.find(({ name }) => name === "create_photo_video")?.args.files?.length))
     .toBe(3);
+  await page.evaluate(() => window.finishPhotoImport());
+  await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
+  await expect(previewStatus).toHaveText("Preparing photo previews…");
+  await page.evaluate(() => window.releasePhotoPreviews());
+  await expect(ui.getByRole("img", { name: "Live shot preview" })).toBeVisible();
 
   assert.deepEqual(errors, []);
   console.log(

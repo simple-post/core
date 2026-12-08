@@ -37,8 +37,8 @@ import {
 
 const log = createLogger("photo-video");
 const day = 24 * 60 * 60 * 1000;
-const leaseTime = 6 * 60_000;
-const renderTimeout = 5 * 60_000;
+const leaseTime = 16 * 60_000;
+const renderTimeout = 15 * 60_000;
 const maxOutputBytes = 64 * 1024 * 1024;
 const maxProjects = 5;
 const maxRenders = 20;

@@ -5,7 +5,7 @@ export const WIDGET_ASSETS = {
     stylesheet: "workspace-YMKROAWW.css",
   },
   "photo-video": {
-    script: "photo-video-NZSEZSO2.js",
+    script: "photo-video-UDJMDCFO.js",
     stylesheet: "photo-video-Y4OGE5PY.css",
   },
   "post-editor": {

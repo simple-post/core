@@ -284,6 +284,11 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     <main className="sp-editor space-y-3 p-3" aria-label="Simple Video">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-base font-semibold">{value.name}</h1>
+        {!busy && ["queued", "rendering"].includes(stored.status) && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {stored.status === "queued" ? "Video queued for rendering" : "Rendering on SimplePost…"}
+          </p>
+        )}
         {playable && stored.postUrl && (
           <Button size="sm" onClick={() => void app.openLink({ url: stored.postUrl! })}>
             Schedule or publish with SimplePost

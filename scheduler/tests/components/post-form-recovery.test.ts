@@ -145,10 +145,15 @@ it("restores connected destinations from browser storage until a shared preferen
 
 it("uses the cross-app destination preference in place of a prior browser selection", async () => {
   rememberPostAccountIds(["sent"], "composer-user");
-  jest.mocked(fetch).mockResolvedValueOnce({
-    ok: true,
-    json: async () => ({ defaultAccountIds: ["failed", "disconnected"], hasSavedDestinations: true }),
-  } as Response);
+  const defaultFetch = jest.mocked(fetch).getMockImplementation()!;
+  jest.mocked(fetch).mockImplementation((url, options) =>
+    url === "/api/v1/publishing-preferences"
+      ? Promise.resolve({
+          ok: true,
+          json: async () => ({ defaultAccountIds: ["failed", "disconnected"], hasSavedDestinations: true }),
+        } as Response)
+      : defaultFetch(url, options),
+  );
   mountForm(createElement(CreatePostForm));
   await waitFor(() => expect(mockDefaults).toHaveBeenCalledWith(["failed"]));
 });

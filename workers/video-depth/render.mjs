@@ -5,8 +5,9 @@ import { pipeline } from "node:stream/promises";
 
 import { renderProject } from "@simple-post/video/renderer";
 
-const MAX_REQUEST_BYTES = 17 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 39 * 1024 * 1024;
 const MAX_INPUT_BYTES = 1024 * 1024;
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 class RenderRequestError extends Error {
@@ -14,6 +15,13 @@ class RenderRequestError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+function audioFormat(bytes) {
+  if (bytes.length < 12) return;
+  if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE") return "wav";
+  if (bytes.toString("ascii", 0, 3) === "ID3" || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0)) return "mp3";
+  if (bytes.toString("ascii", 4, 8) === "ftyp") return "m4a";
 }
 
 async function readInputs(request) {
@@ -30,21 +38,19 @@ async function readInputs(request) {
   } catch {
     throw new RenderRequestError(400, "A video project and photos are required.");
   }
-  const { project, photos } = input ?? {};
+  const { project, photos, audio } = input ?? {};
   const shots = project?.shots;
   if (
     !Array.isArray(shots) ||
     !shots.length ||
     shots.length > 12 ||
-    project.music ||
-    project.voiceover ||
-    shots.some((shot) => !shot || shot.direction !== "still" || !Number.isInteger(shot.frames) || shot.frames < 15) ||
+    shots.some((shot) => !shot || !Number.isInteger(shot.frames) || shot.frames < 15) ||
     shots.reduce((frames, shot) => frames + shot.frames, 0) > 900 ||
     !photos ||
     typeof photos !== "object" ||
     Array.isArray(photos)
   ) {
-    throw new RenderRequestError(400, "Use 1–12 shots, up to 30 seconds, without parallax or audio.");
+    throw new RenderRequestError(400, "Use 1–12 shots, up to 30 seconds.");
   }
   const files = Object.create(null);
   for (const id of new Set(shots.map((shot) => shot.assetId))) {
@@ -60,7 +66,24 @@ async function readInputs(request) {
     if (photo.length > MAX_INPUT_BYTES || photo[0] !== 255 || photo[1] !== 216 || photo[2] !== 255) {
       throw new RenderRequestError(415, "Render inputs must be normalized JPEGs.");
     }
-    files[id] = photo;
+    files[id] = { bytes: photo, extension: "jpg" };
+  }
+  for (const id of new Set([project.music?.assetId, project.voiceover?.assetId].filter((id) => id !== undefined))) {
+    if (
+      typeof id !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+      Object.hasOwn(files, id) ||
+      !audio ||
+      !Object.hasOwn(audio, id) ||
+      typeof audio[id] !== "string"
+    ) {
+      throw new RenderRequestError(400, "Every audio track must have its own audio source.");
+    }
+    const bytes = Buffer.from(audio[id], "base64");
+    const extension = audioFormat(bytes);
+    if (!extension || bytes.length > MAX_AUDIO_BYTES)
+      throw new RenderRequestError(415, "Use MP3, WAV or M4A audio up to 8 MB.");
+    files[id] = { bytes, extension };
   }
   return { project, files };
 }
@@ -79,12 +102,12 @@ export function createRenderHandler(directory, render = renderProject) {
       work = await mkdtemp(join(directory, "render-"));
       const root = join(work, "cache");
       await mkdir(root);
-      for (const [id, bytes] of Object.entries(files)) {
-        const path = join(work, `photo-${id}.jpg`);
+      for (const [id, { bytes, extension }] of Object.entries(files)) {
+        const path = join(work, `asset-${id}.${extension}`);
         await writeFile(path, bytes, { mode: 0o600 });
         files[id] = path;
       }
-      const result = await render(project, { files, profile: "export", root });
+      const result = await render(project, { files, profile: "export", root, parallaxEngine: "cpu" });
       const { size } = await stat(result.output);
       if (size > MAX_OUTPUT_BYTES) throw new RenderRequestError(413, "The exported video is too large.");
       response.writeHead(200, {

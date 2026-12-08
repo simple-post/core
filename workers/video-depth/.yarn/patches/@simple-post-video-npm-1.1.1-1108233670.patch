@@ -1,0 +1,62 @@
+diff --git a/dist/composition.d.ts b/dist/composition.d.ts
+index 294573d6bac831a497689382b6e36d204ef2316c..5cbc86c7ed303fb0199abec98b3599af4fd1e74c 100644
+--- a/dist/composition.d.ts
++++ b/dist/composition.d.ts
+@@ -6,6 +6,7 @@ export type RenderOptions = {
+     files: Readonly<Record<string, string>>;
+     root: string;
+     profile: Profile;
++    parallaxEngine?: "cpu" | "depthflow";
+     progress?: (shot: number, total: number) => void;
+     onStage?: (message: string) => void;
+ };
+diff --git a/dist/composition.js b/dist/composition.js
+index 31d359f6be583b84a56ac8d44bc14893c71173b4..25a1543842892834c3ac1f06e00dbb9e281f0cee 100644
+--- a/dist/composition.js
++++ b/dist/composition.js
+@@ -104,6 +104,8 @@ export async function renderProject(input, options) {
+                         : "pan",
+                     parallaxFit: shot.fit,
+                     parallaxIntensity: shot.intensity,
++                    parallaxEngine: options.parallaxEngine ?? spec.video.parallaxEngine,
++                    parallaxStrength: shot.intensity / 2,
+                 };
+                 clips.push(await renderScene(scene, assets, { ...spec, video }, cache, undefined, stage));
+             }
+diff --git a/dist/parallax.d.ts b/dist/parallax.d.ts
+index 0aafb105cc77f384ac754c99f1eb59ebdf3fd1ee..83aad1e9f67e13807313aa317fd8cd3cb425c948 100644
+--- a/dist/parallax.d.ts
++++ b/dist/parallax.d.ts
+@@ -11,6 +11,7 @@ export declare function depthPanel(image: Buffer, depth: Buffer, width: number,
+ export declare function parallaxFrame(panel: DepthPanel, progress: number, strength: number, direction?: number, path?: "pan" | "diagonal" | "orbit", introScale?: number): Buffer;
+ export declare function encodeParallax(panels: DepthPanel[], video: Spec["video"], frames: number, textFile: string, output: string, options?: {
+     direction?: 1 | -1;
++    camera?: string;
+     zoomIntro?: {
+         duration: number;
+         factor: number;
+diff --git a/dist/parallax.js b/dist/parallax.js
+index 189dd5a705e2a40d03ec4d30d4a9d6eb593e3678..62bf0a6ce1f937a578e68a85e3f7eea41b82c57c 100644
+--- a/dist/parallax.js
++++ b/dist/parallax.js
+@@ -155,7 +155,7 @@ export async function encodeParallax(panels, video, frames, textFile, output, op
+         "-i",
+         textFile,
+         "-filter_complex",
+-        "[0:v][1:v]overlay=0:0:shortest=1,format=yuv420p[v]",
++        `${options.camera ? `[0:v]${options.camera}[camera];[camera]` : "[0:v]"}[1:v]overlay=0:0:shortest=1,format=yuv420p[v]`,
+         "-map",
+         "[v]",
+         "-an",
+diff --git a/dist/render.js b/dist/render.js
+index 7e58ffd1d30f16b12f28ab260ed59c73d886f580..cedda7545f368aefd7d5067a98c8e252efe7a30a 100644
+--- a/dist/render.js
++++ b/dist/render.js
+@@ -160,6 +160,7 @@ export async function renderScene(scene, assetFiles, spec, root, estimateDepth,
+         await encodeParallax(panels, motionVideo, frames, textFile, temporary, {
+             direction: scene.panDirection,
+             zoomIntro: scene.zoomIntro,
++            camera: scene.camera ? cameraFilter(scene.camera, width, height, fps, frames, 1) : undefined,
+         });
+         const { rename } = await import("node:fs/promises");
+         await rename(temporary, output);

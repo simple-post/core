@@ -6,6 +6,7 @@ ENV ONNXRUNTIME_NODE_INSTALL=skip \
     VIDEO_DEPTH_CACHE=/cache/worker \
     SIMPLE_VIDEO_HOME=/cache/models
 COPY package.json yarn.lock .yarnrc.yml ./
+COPY .yarn/patches ./.yarn/patches
 RUN corepack enable && yarn install --immutable && mkdir /cache && chown node:node /cache
 COPY server.mjs render.mjs ./
 USER node

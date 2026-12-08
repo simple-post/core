@@ -20,3 +20,14 @@ it("rejects duplicated shot IDs and projects above the hosted duration limit", (
   expect(() => changeVideoProject(project, { order: assets.map(() => project.shots[0].id) })).toThrow();
   expect(() => changeVideoProject(project, { secondsPerPhoto: 6 })).toThrow();
 });
+
+it("defaults hosted videos to parallax and edits the motion and depth intensity by prompt", () => {
+  const project = makeVideoProject(assets, {});
+  expect(project.shots[0]).toMatchObject({ direction: "right", intensity: 0.105 });
+  const reverse = changeVideoProject(project, { motion: "parallax_diagonal_back", parallaxIntensity: 0.08 });
+  expect(reverse.shots[0]).toMatchObject({ direction: "diagonal-back", intensity: 0.08 });
+  const zoom = changeVideoProject(reverse, { motion: "zoom_in" });
+  expect(zoom.shots[0]).toMatchObject({ direction: "still", zoom: { direction: "in" } });
+  const still = changeVideoProject(zoom, { motion: "still" });
+  expect(still.shots[0].zoom).toBeUndefined();
+});

@@ -749,6 +749,28 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@simple-post/video@patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch":
+  version: 1.1.1
+  resolution: "@simple-post/video@patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch::version=1.1.1&hash=9c7154"
+  dependencies:
+    "@huggingface/transformers": "npm:4.3.0"
+    "@napi-rs/keyring": "npm:2.1.2"
+    "@simple-post/video-core": "npm:1.1.1"
+    "@types/ws": "npm:^8.18.1"
+    commander: "npm:15.0.0"
+    dotenv: "npm:18.0.5"
+    sharp: "npm:0.35.5"
+    ws: "npm:^8.18.3"
+    zod: "npm:4.6.7"
+  dependenciesMeta:
+    "@napi-rs/keyring":
+      optional: true
+  bin:
+    simple-video: bin/run.js
+  checksum: 10c0/72ff1fd19ccfacb6d1150b58f0cffeafbe5e88cd0148a88f439bc253046d13933028ac9582a1ec48a65843da5cf311a816f66cb6666c8a6f1f7cb7e85cc8816b
+  languageName: node
+  linkType: hard
+
 "@types/node@npm:*, @types/node@npm:>=13.7.0":
   version: 26.6.11
   resolution: "@types/node@npm:26.6.11"
@@ -1183,7 +1205,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "simple-post-video-depth-worker@workspace:."
   dependencies:
-    "@simple-post/video": "npm:1.1.1"
+    "@simple-post/video": "patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch"
   languageName: unknown
   linkType: soft
 

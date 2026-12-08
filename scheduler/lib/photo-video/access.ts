@@ -7,6 +7,8 @@ export const PHOTO_VIDEO_TOOLS = new Set([
   "create_photo_video",
   "get_photo_video",
   "show_photo_video_editor",
+  "prepare_photo_video_depth",
+  "prepare_photo_video_upload",
   "update_photo_video",
   "save_photo_video_editor",
   "render_photo_video",

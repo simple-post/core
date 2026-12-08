@@ -114,3 +114,22 @@ it("shows render progress in a modal and keeps the editor open after canceling",
   expect(screen.queryByRole("alert")).toBeNull();
   expect(storeFile).not.toHaveBeenCalled();
 });
+
+it("opens the standalone editor without treating existing draft media as the new video", () => {
+  const close = jest.fn();
+  const change = jest.fn();
+  render(
+    createElement(ComposerVideo, {
+      media: photos,
+      onMediaChange: change,
+      onScheduleVideo: jest.fn(),
+      onCloseStandalone: close,
+    }),
+  );
+  expect(screen.getByRole("dialog", { name: "Photo video" })).toBeTruthy();
+  const schedule = screen.getByRole<HTMLButtonElement>("button", { name: "Replace attachments and open composer" });
+  expect(schedule.disabled).toBe(true);
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(change).not.toHaveBeenCalled();
+});

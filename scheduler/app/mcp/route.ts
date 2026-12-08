@@ -8,12 +8,12 @@ import {
   WebStandardStreamableHTTPServerTransport,
   type AuthInfo,
 } from "@modelcontextprotocol/server";
-import { limitedBody } from "@/lib/experiments/body";
 import { Feature } from "@prisma/client";
 
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
 import { assertActiveSubscription, type BillingStatus } from "@/lib/billing/subscriptions";
 import { withErrorContext, addErrorContext, requestErrorContext } from "@/lib/error-reporting";
+import { limitedBody } from "@/lib/experiments/body";
 import { hasFeature } from "@/lib/features";
 import { localeFromRequestHeaders, type Locale } from "@/lib/i18n/locales";
 import { createServerCopy, displayError } from "@/lib/i18n/server";
@@ -41,6 +41,7 @@ import {
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 import { pilot } from "@/lib/partner/protocol";
+import { canCreatePhotoVideo } from "@/lib/photo-video/access";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
@@ -79,6 +80,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
 
   const { scope } = session.session;
   let teamOnly = false;
+  let videoOnly = false;
   let billing: BillingStatus | undefined;
   try {
     billing = await assertActiveSubscription(
@@ -87,16 +89,17 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
       { allowExpiredTrialRead: true },
     );
   } catch (error) {
-    if (!(error instanceof PaymentRequiredError) || !(await hasTeamWorkspaceMcpAccess(session.user.id, scope)))
-      throw error;
-    // Team collaboration follows workspace roles. Personal MCP calls still need a plan.
-    teamOnly = true;
+    if (!(error instanceof PaymentRequiredError)) throw error;
+    teamOnly = await hasTeamWorkspaceMcpAccess(session.user.id, scope);
+    videoOnly = !teamOnly && canCreatePhotoVideo(scope);
+    if (!teamOnly && !videoOnly) throw error;
   }
-  const readOnly = teamOnly || isExpiredTrialReadOnly(billing);
+  const readOnly = videoOnly || teamOnly || isExpiredTrialReadOnly(billing);
 
   return {
     readOnly,
     teamOnly,
+    videoOnly,
     onboardingTrialDays: getOnboardingTrialDays(billing),
     dashboardTrial: billing?.accessType === "trial" ? billing.trial : null,
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
@@ -192,7 +195,12 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     {
       maxToolInputElements: 10_000,
       instructions:
-        copy(SERVER_INSTRUCTIONS) +
+        (authContext.videoOnly
+          ? "Use Simple Video for photo video projects, edits and MP4 downloads. To publish or schedule, open the SimplePost link returned with the finished video."
+          : copy(SERVER_INSTRUCTIONS)) +
+        (canCreatePhotoVideo(authContext.scope)
+          ? "\n\nFor photo-to-video, use create_photo_video, render_photo_video and get_photo_video. Use update_photo_video for follow-up edits and show_photo_video_editor for manual editing. Provide the download and optional SimplePost posting link once ready. Only schedule or publish on request."
+          : "") +
         "\n\n" +
         copy(THREADS_PAID_PARTNERSHIP_INSTRUCTIONS) +
         (!authContext.readOnly && !authContext.teamOnly && hasMcpScope(authContext.scope, "posts:write")

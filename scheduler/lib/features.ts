@@ -1,6 +1,7 @@
 import { Feature } from "@prisma/client";
 
 import { serverMessage } from "@/lib/i18n/server";
+import { photoVideoEnabled } from "@/lib/photo-video/access";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
 
@@ -13,17 +14,19 @@ import { ForbiddenError } from "@/lib/utils/errors";
  */
 function globallyEnabledFeatures(): Set<Feature> {
   const configured = process.env.GLOBAL_FEATURES;
-  if (!configured) return new Set();
+  const enabled = new Set<Feature>();
+  if (photoVideoEnabled()) enabled.add(Feature.VIDEO_EDITOR);
+  if (!configured) return enabled;
 
   // Private pilots require a user_feature row even if listed in GLOBAL_FEATURES.
   const privatePilots = new Set<Feature>([Feature.SOCIAL_INBOX, Feature.TEAM_WORKSPACES, Feature.VIDEO_EDITOR]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
-  return new Set(
-    configured
-      .split(",")
-      .map((name) => name.trim().toUpperCase())
-      .filter((name): name is Feature => known.has(name)),
-  );
+  for (const feature of configured
+    .split(",")
+    .map((name) => name.trim().toUpperCase())
+    .filter((name): name is Feature => known.has(name)))
+    enabled.add(feature);
+  return enabled;
 }
 
 /** User relation predicate for background jobs that run without an authenticated session. */

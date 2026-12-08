@@ -9,3 +9,16 @@ The optional depth service uses the private worker in `workers/video-depth`. Con
 Apply the Prisma migration before granting `VIDEO_EDITOR`. The migration creates the feature enum and leaves all accounts unassigned. The feature ignores `GLOBAL_FEATURES` during the pilot.
 
 Run [the pilot grant script](../scheduler/scripts/grant-video-editor-pilot.sql) with `psql -v pilot_email=… -f scheduler/scripts/grant-video-editor-pilot.sql` against the intended database. It requires one verified match and stops if a different account already holds the grant. For the MCP editor, the same account also needs the existing `PLUGIN_EXTENSIONS` grant and a connection with draft write access. Remove the pilot account's `VIDEO_EDITOR` grant to disable access on its next request.
+
+## Test the public photo video workflow
+
+Apply the checked-in project migration to a review database and deploy the updated private video worker. Set `VIDEO_DEPTH_URL`, `VIDEO_DEPTH_TOKEN` and `PHOTO_VIDEO_ENABLED=true` on the scheduler. Configure managed media storage with browser CORS, and keep the existing scheduled dispatch running for render recovery and expiry cleanup. Turn off `PHOTO_VIDEO_ENABLED` to return to the existing per-account pilot.
+
+Use dedicated accounts for the two review paths.
+
+1. In the web composer, attach six photos and choose **Create video**. Change one shot, then choose **Schedule** in the editor. Verify that SimplePost renders and attaches the MP4, opens the schedule controls, and waits for you to submit the post. Repeat after manually exporting and verify the MP4 is reused. Cancel an in-progress render and confirm your photo attachment set is still in the composer.
+2. Connect an account whose publishing trial has expired to the existing SimplePost MCP endpoint. Attach six numbered JPEGs or PNGs and ask for a 12-second vertical video. Wait for the render, open the editor, and play and download the MP4. Ask to shorten the last shot, then change a caption by hand and export. Verify both edits from the downloaded video. The posting CTA goes to the composer handoff with the exact finished revision. An account with publishing access can open the composer with the MP4 attached. An expired account can still download it and can choose a plan to publish.
+3. In a text-only MCP client, use `create_photo_video` with direct photo links you have permission to share. Call `render_photo_video` with the returned ID and revision. Check `get_photo_video` until ready. The download works independently of the posting link.
+4. Sign in as a different user and try to open the result through the composer handoff. The project lookup must fail. Photo and MP4 media links currently use the managed media CDN and are accessible to anyone with the URL. Scratch projects expire after 24 hours. Media attached to an existing post follows that post's retention.
+
+Hosted renders support 2–12 source photos, up to 30 seconds, and still, zoom or pan motion. The initial limits are five projects and twenty render requests per account in 24 hours. The browser editor retains its existing audio and parallax controls.

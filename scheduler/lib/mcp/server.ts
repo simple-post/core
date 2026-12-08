@@ -12,6 +12,7 @@ import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { registerPartnerTools } from "@/lib/partner/mcp";
+import { canCreatePhotoVideo } from "@/lib/photo-video/access";
 import { prisma } from "@/lib/prisma";
 import { recordThreadsSchedule, recordThreadsScheduleSchema } from "@/lib/threads-schedule-markers";
 import { apiErrorLogPayload, ApiError, PaymentRequiredError } from "@/lib/utils/errors";
@@ -43,6 +44,7 @@ import {
   refreshAnalyticsTool,
 } from "./tools/analytics";
 import { UPLOAD_MEDIA_DESCRIPTION, uploadMedia, uploadMediaOutputSchema, uploadMediaSchema } from "./tools/media";
+import { registerPhotoVideoTools } from "./tools/photo-video";
 import { showPostPreview, showPostPreviewOutputSchema, showPostPreviewSchema } from "./tools/post-preview-ui";
 import {
   createPost,
@@ -232,6 +234,7 @@ export interface McpToolAuthContext {
   workspaceActor?: Actor;
   pluginExtensionsEnabled?: boolean;
   videoEditorEnabled?: boolean;
+  videoOnly?: boolean;
   clientId?: string;
   userEmail?: string | null;
   userId: string;
@@ -732,7 +735,16 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
-  registerMcpUiResources(server, context.pluginExtensionsEnabled, context.videoEditorEnabled);
+  const photoVideo = canCreatePhotoVideo(context.scope);
+  registerMcpUiResources(
+    server,
+    context.pluginExtensionsEnabled,
+    context.videoEditorEnabled,
+    photoVideo,
+    context.videoOnly,
+  );
+  if (photoVideo) registerPhotoVideoTools(server, context, errorResult);
+  if (context.videoOnly) return;
   registerWorkspaceTools(server, context, (error) => errorResult(error, context));
   if (context.pluginExtensionsEnabled) registerExtensionTools(server, context, errorResult);
   if (context.socialInboxEnabled) {

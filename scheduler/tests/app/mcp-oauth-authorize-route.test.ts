@@ -211,3 +211,21 @@ it("leaves retired scopes out when using a client's saved default scope", async 
   expect(response.status).toBe(200);
   expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: "posts:read" }));
 });
+
+it("lets an expired customer authorize video access through the existing SimplePost connection", async () => {
+  const priorEnv = process.env;
+  process.env = {
+    ...priorEnv,
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  };
+  try {
+    assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    const response = await POST(consentRequest({ client_id: "chatgpt-client", scope: DEFAULT_MCP_SCOPE }));
+    expect(response.status).toBe(200);
+    expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
+  } finally {
+    process.env = priorEnv;
+  }
+});

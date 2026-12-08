@@ -6,6 +6,7 @@ import { relayOpenAiMilestones } from "@/lib/analytics/openai-ads";
 import { env } from "@/lib/env";
 import { createLogger, serializeError } from "@/lib/logger";
 import { maintainConnections } from "@/lib/partner/connection";
+import { runPhotoVideoQueue } from "@/lib/photo-video/service";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { runBackgroundInboxRefresh } from "@/lib/social/activity";
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
     } catch (error) {
       log.warn({ err: serializeError(error) }, "Background analytics refresh failed; publishing results are preserved");
     }
+    after(() => runPhotoVideoQueue().catch(() => log.warn("Photo video queue will retry")));
     after(async () => {
       try {
         await maintainConnections();

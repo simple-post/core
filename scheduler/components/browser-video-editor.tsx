@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 
-import { VideoEditor, type EditorAsset, type VideoEditorProps } from "@simple-post/video-editor";
+import { VideoEditor, renderInBrowser, type EditorAsset, type RenderVideo, type VideoEditorProps } from "@simple-post/video-editor";
 import "@simple-post/video-editor/style.css";
 import "./browser-video-editor.css";
 
@@ -11,10 +11,23 @@ const tracks = [
   ["voiceover", "Voiceover"],
 ] as const;
 
-export function BrowserVideoEditor({ value, assets, onChange, ...props }: Omit<VideoEditorProps, "renderMode">) {
+export function BrowserVideoEditor({
+  value,
+  assets,
+  onChange,
+  renderRef,
+  ...props
+}: Omit<VideoEditorProps, "renderMode"> & { renderRef?: Ref<RenderVideo> }) {
   const [audio, setAudio] = useState<Record<string, EditorAsset>>({});
   const audioUrls = useRef(new Set<string>());
   const sources = useMemo(() => ({ ...assets, ...audio }), [assets, audio]);
+
+  useImperativeHandle(
+    renderRef,
+    () => (project, profile, signal, progress) =>
+      renderInBrowser(project, profile, signal, progress, sources, props.host.prepareDepth),
+    [sources, props.host.prepareDepth],
+  );
 
   useEffect(() => {
     const urls = audioUrls.current;

@@ -305,7 +305,10 @@ async function readMediaSample(tempPath: string): Promise<MediaSample> {
   }
 }
 
-export async function resolveUploadSource(input: UploadMediaInput): Promise<ResolvedUploadSource> {
+export async function resolveUploadSource(
+  input: UploadMediaInput,
+  maxBytes = MAX_FILE_SIZE,
+): Promise<ResolvedUploadSource> {
   if (Boolean(input.file) === Boolean(input.url)) {
     throw mediaError(
       "MEDIA_SOURCE_REQUIRED",
@@ -317,7 +320,7 @@ export async function resolveUploadSource(input: UploadMediaInput): Promise<Reso
 
   const inputFileSize = input.file?.size ?? 0;
 
-  if (inputFileSize > 0 && inputFileSize > MAX_FILE_SIZE) {
+  if (inputFileSize > 0 && inputFileSize > maxBytes) {
     throw tooLargeError();
   }
 
@@ -327,7 +330,7 @@ export async function resolveUploadSource(input: UploadMediaInput): Promise<Reso
   const sourceUrl = input.file?.download_url ?? input.url!;
   let tempPath: string;
   try {
-    tempPath = await downloadToTempFile(sourceUrl);
+    tempPath = await downloadToTempFile(sourceUrl, undefined, maxBytes);
   } catch (error) {
     const candidate = error as { code?: unknown; message?: unknown; response?: { status?: unknown } };
     const status = typeof candidate.response?.status === "number" ? candidate.response.status : undefined;

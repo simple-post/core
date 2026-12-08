@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "選擇方案以發布",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "複製下方提示詞，貼到你已連接的 AI 助理的近期對話中。",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "從我們過去幾天聊過的內容裡選一個有趣的話題，為我的 SimplePost 帳號寫一則社群貼文，並顯示預覽",
   "Delete drafts and scheduled posts": "刪除草稿和排程貼文",
+  "Download MP4": "下載 MP4",
+  "Open composer with video": "在貼文編輯器中開啟影片",
+  "Replace attachments and open composer": "替換附件並開啟貼文編輯器",
+  "This video is no longer available.": "此影片已無法存取。",
+  "Use your video in SimplePost": "在 SimplePost 中使用你的影片",
   "Workspace": "工作區",
   "Different Instagram account selected": "選取了另一個 Instagram 帳號",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "請切換至最初連結至 SimplePost 的 Instagram 帳號，再試一次。",

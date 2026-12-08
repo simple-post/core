@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "Tarif zum Veröffentlichen wählen",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "Kopiere den Prompt unten und füge ihn in einen deiner letzten Chats mit deinem verbundenen KI-Assistenten ein.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "Erstelle einen Social-Media-Beitrag für meine SimplePost-Konten zu etwas Interessantem, über das wir in den letzten Tagen gesprochen haben, und zeig mir eine Vorschau",
   "Delete drafts and scheduled posts": "Entwürfe und geplante Beiträge löschen",
+  "Download MP4": "MP4 herunterladen",
+  "Open composer with video": "Beitragseditor mit Video öffnen",
+  "Replace attachments and open composer": "Anhänge ersetzen und Beitragseditor öffnen",
+  "This video is no longer available.": "Dieses Video ist nicht mehr verfügbar.",
+  "Use your video in SimplePost": "Video in SimplePost verwenden",
   "Workspace": "Arbeitsbereich",
   "Different Instagram account selected": "Anderes Instagram-Konto ausgewählt",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "Wechsle zu dem Instagram-Konto, das du ursprünglich mit SimplePost verbunden hast, und versuche es erneut.",

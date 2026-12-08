@@ -16,8 +16,8 @@ export const X_REQUEST_PRICES_USD = {
   analyticsReadPerResource: 0.005,
 } as const;
 
-/** The stop rule: pause expanding X as a hook when X cost reaches this share of net plan revenue. */
-export const X_COST_STOP_SHARE = 0.3;
+/** Notify operators when estimated X cost reaches this share of net revenue. */
+export const X_COST_ALERT_SHARE = 0.3;
 
 export function estimatedXRequestCostUsd(request: Pick<XApiRequest, "endpoint" | "hasUrl" | "resources">): number {
   const prices = X_REQUEST_PRICES_USD;

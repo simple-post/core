@@ -70,10 +70,9 @@ export async function recordBillingWebhook(event: Stripe.Event, userId: string |
     }
   } else if (event.type === "charge.refunded") {
     const charge = event.data.object as Stripe.Charge;
-    // Stripe reports the cumulative refunded amount; one row per charge keeps the latest total.
+    if (!charge.refunded) return;
     await recordFunnelEvent(userId, "refund_recorded", {
       key: charge.id,
-      keepLatest: true,
       channel: "billing",
       at,
       planAtTime: true,

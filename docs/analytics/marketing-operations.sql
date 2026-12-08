@@ -71,9 +71,9 @@ GROUP BY 1
 ORDER BY 1, 2, 3, 4;
 
 -- 4. X cost as a share of net revenue, per month and plan held at the time. Net revenue is
---    paid invoices less tax and refunds, before Stripe fees (take fees from Stripe). The stop
---    rule is to pause using "X included" as a main hook when the share reaches 30%. The
---    scheduler checks a trailing 30 days daily and sends a Telegram alert (POST /api/internal/x-cost/check).
+--    paid invoices less tax and full refunds, before Stripe fees (take fees from Stripe). A daily
+--    check sends a Telegram alert when estimated X cost reaches 30% of net revenue over the trailing
+--    30 days (POST /api/internal/x-cost/check).
 WITH cost AS (
   SELECT date_trunc('month', "occurredAt")::date AS month_utc, coalesce(properties->>'planAtTime', 'unknown') AS plan,
          sum(CASE properties->>'endpoint'

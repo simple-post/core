@@ -1,6 +1,6 @@
 jest.mock("@/lib/prisma", () => ({ prisma: { $queryRaw: jest.fn() } }));
 jest.mock("@/lib/logger/telegram", () => ({ sendTelegramOperatorAlert: jest.fn(async () => true) }));
-import { checkXCostStopRule, evaluateXCost, formatXCostAlert } from "@/lib/analytics/x-cost";
+import { checkXCostAlert, evaluateXCost, formatXCostAlert } from "@/lib/analytics/x-cost";
 import { sendTelegramOperatorAlert } from "@/lib/logger/telegram";
 import { prisma } from "@/lib/prisma";
 
@@ -28,22 +28,23 @@ it("judges trial cost only in the total and keeps internal cost out of the share
   expect(result.total).toMatchObject({ xCostUsd: 3, internalXCostUsd: 50, breached: true });
 });
 
-it("alerts with the pause rule only when the line is crossed", async () => {
+it("alerts only when the threshold is reached", async () => {
   jest
     .mocked(prisma.$queryRaw)
     .mockResolvedValueOnce([{ plan: "basic", x_cost_usd: 1, internal_x_cost_usd: 0, net_revenue_minor: 900 }]);
-  await expect(checkXCostStopRule(new Date("2026-12-31T00:00:00Z"))).resolves.toMatchObject({ breached: false });
+  await expect(checkXCostAlert(new Date("2026-12-31T00:00:00Z"))).resolves.toMatchObject({ breached: false });
   expect(sendTelegramOperatorAlert).not.toHaveBeenCalled();
 
   jest
     .mocked(prisma.$queryRaw)
     .mockResolvedValueOnce([{ plan: "basic", x_cost_usd: 4, internal_x_cost_usd: 0.5, net_revenue_minor: 900 }]);
-  await expect(checkXCostStopRule(new Date("2026-12-31T00:00:00Z"))).resolves.toMatchObject({
+  await expect(checkXCostAlert(new Date("2026-12-31T00:00:00Z"))).resolves.toMatchObject({
     breached: true,
     alerted: true,
   });
   const text = jest.mocked(sendTelegramOperatorAlert).mock.calls[0][0];
-  expect(text).toContain("pause");
+  expect(text).toContain("SimplePost X cost alert");
+  expect(text).not.toContain("pause");
   expect(text).toContain("basic (over)");
   expect(text).toContain("Internal accounts, not in the share: $0.50");
 });

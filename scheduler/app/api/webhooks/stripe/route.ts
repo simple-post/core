@@ -158,6 +158,7 @@ export async function POST(req: NextRequest) {
       }
       case "charge.refunded": {
         const charge = event.data.object as Stripe.Charge;
+        if (!event.livemode || !charge.refunded) break;
         const customerId = typeof charge.customer === "string" ? charge.customer : charge.customer?.id;
         try {
           const owner = customerId

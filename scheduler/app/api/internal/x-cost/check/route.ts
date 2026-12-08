@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { type NextRequest, NextResponse } from "next/server";
 
-import { checkXCostStopRule } from "@/lib/analytics/x-cost";
+import { checkXCostAlert } from "@/lib/analytics/x-cost";
 import { env } from "@/lib/env";
 import { createLogger } from "@/lib/logger";
 
@@ -24,13 +24,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const { breached, alerted, windowDays, end, total, plans } = await checkXCostStopRule();
+    const { breached, alerted, windowDays, end, total, plans } = await checkXCostAlert();
     return NextResponse.json(
       { breached, alerted, windowDays, end, total, plans },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch {
-    log.warn({ errorCode: "x_cost_check_failed" }, "X cost stop-rule check failed");
+    log.warn({ errorCode: "x_cost_check_failed" }, "X cost alert check failed");
     return NextResponse.json({ error: "X cost check failed" }, { status: 503 });
   }
 }

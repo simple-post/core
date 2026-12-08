@@ -2,7 +2,7 @@ import { createLogger } from "@/lib/logger";
 import { sendTelegramOperatorAlert } from "@/lib/logger/telegram";
 import { prisma } from "@/lib/prisma";
 
-import { X_COST_STOP_SHARE, X_REQUEST_PRICES_USD } from "./x-requests";
+import { X_COST_ALERT_SHARE, X_REQUEST_PRICES_USD } from "./x-requests";
 
 const log = createLogger("analytics:x-cost");
 const DAY = 86_400_000;
@@ -24,10 +24,10 @@ export interface XCostLine extends XCostRow {
   breached: boolean;
 }
 
-function line(row: XCostRow, stopShare: number, paidOnly: boolean): XCostLine {
+function line(row: XCostRow, alertShare: number, paidOnly: boolean): XCostLine {
   const revenueUsd = row.netRevenueMinor / 100;
   const share = revenueUsd > 0 ? row.xCostUsd / revenueUsd : row.xCostUsd > 0 ? Number.POSITIVE_INFINITY : null;
-  return { ...row, share, breached: (!paidOnly || PAID_PLANS.has(row.plan)) && share !== null && share >= stopShare };
+  return { ...row, share, breached: (!paidOnly || PAID_PLANS.has(row.plan)) && share !== null && share >= alertShare };
 }
 
 /**
@@ -36,8 +36,8 @@ function line(row: XCostRow, stopShare: number, paidOnly: boolean): XCostLine {
  * all paid revenue. EUR and USD are summed at par: EUR is worth more than USD, so this
  * understates revenue and errs toward alerting.
  */
-export function evaluateXCost(rows: XCostRow[], stopShare = X_COST_STOP_SHARE) {
-  const plans = rows.map((row) => line(row, stopShare, true)).sort((a, b) => a.plan.localeCompare(b.plan));
+export function evaluateXCost(rows: XCostRow[], alertShare = X_COST_ALERT_SHARE) {
+  const plans = rows.map((row) => line(row, alertShare, true)).sort((a, b) => a.plan.localeCompare(b.plan));
   const total = line(
     {
       plan: "all",
@@ -45,7 +45,7 @@ export function evaluateXCost(rows: XCostRow[], stopShare = X_COST_STOP_SHARE) {
       netRevenueMinor: rows.reduce((sum, row) => sum + row.netRevenueMinor, 0),
       internalXCostUsd: rows.reduce((sum, row) => sum + row.internalXCostUsd, 0),
     },
-    stopShare,
+    alertShare,
     false,
   );
   return { plans, total, breached: total.breached || plans.some((plan) => plan.breached) };
@@ -103,9 +103,8 @@ const money = (minor: number) => (minor / 100).toFixed(2);
 
 export function formatXCostAlert(result: ReturnType<typeof evaluateXCost>, end: Date, days: number): string {
   return [
-    "SimplePost X cost stop rule",
-    `X cost reached ${Math.round(X_COST_STOP_SHARE * 100)}% of net revenue in the ${days} days to ${end.toISOString().slice(0, 10)}.`,
-    "Rule: pause using “X included” as a main hook until pricing, the X allowance or cost controls are decided.",
+    "SimplePost X cost alert",
+    `X cost reached ${Math.round(X_COST_ALERT_SHARE * 100)}% of net revenue in the ${days} days to ${end.toISOString().slice(0, 10)}.`,
     `All accounts: $${result.total.xCostUsd.toFixed(2)} X cost vs ${money(result.total.netRevenueMinor)} net revenue (${percent(result.total.share)})`,
     ...result.plans.map(
       (plan) =>
@@ -116,17 +115,17 @@ export function formatXCostAlert(result: ReturnType<typeof evaluateXCost>, end: 
   ].join("\n");
 }
 
-export async function checkXCostStopRule(end = new Date(), days = 30) {
+export async function checkXCostAlert(end = new Date(), days = 30) {
   const result = evaluateXCost(await xCostByPlan(end, days));
   let alerted = false;
   if (result.breached) {
     log.warn(
       {
-        errorCode: "x_cost_stop_rule",
+        errorCode: "x_cost_threshold_reached",
         share: result.total.share,
         plans: result.plans.filter((plan) => plan.breached).map((plan) => plan.plan),
       },
-      "X cost reached the stop-rule share of net revenue",
+      "X cost reached the alert threshold of net revenue",
     );
     alerted = await sendTelegramOperatorAlert(formatXCostAlert(result, end, days));
   }

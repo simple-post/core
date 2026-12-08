@@ -99,16 +99,24 @@ it("records a fully discounted plan invoice as a comp, not revenue", async () =>
   );
 });
 
-it("keeps the latest cumulative refund per charge with the plan at the time", async () => {
-  await recordBillingWebhook(event("charge.refunded", { id: "ch_1", amount_refunded: 450, currency: "usd" }), "u");
-  expect(recordFunnelEvent).toHaveBeenCalledWith(
+it("records a full refund once per charge with the plan at the time", async () => {
+  await recordBillingWebhook(
+    event("charge.refunded", { id: "ch_1", refunded: true, amount_refunded: 450, currency: "usd" }),
     "u",
-    "refund_recorded",
-    expect.objectContaining({
-      key: "ch_1",
-      keepLatest: true,
-      planAtTime: true,
-      properties: { amountRefunded: 450, currency: "usd" },
-    }),
   );
+  expect(recordFunnelEvent).toHaveBeenCalledWith("u", "refund_recorded", {
+    key: "ch_1",
+    channel: "billing",
+    at: expect.any(Date),
+    planAtTime: true,
+    properties: { amountRefunded: 450, currency: "usd" },
+  });
+});
+
+it("ignores charge refund events unless the charge was fully refunded", async () => {
+  await recordBillingWebhook(
+    event("charge.refunded", { id: "ch_1", refunded: false, amount_refunded: 100, currency: "usd" }),
+    "u",
+  );
+  expect(recordFunnelEvent).not.toHaveBeenCalled();
 });

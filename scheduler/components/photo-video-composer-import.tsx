@@ -28,7 +28,7 @@ export function PhotoVideoComposerImport({ id, revision }: { id: string; revisio
       .then(async (response) => {
         if (!response.ok) throw new Error("Video unavailable");
         const result = await response.json();
-          setVideo(result.media);
+        setVideo(result.media);
       })
       .catch(() => {
         if (!controller.signal.aborted) setError(true);
@@ -56,7 +56,9 @@ export function PhotoVideoComposerImport({ id, revision }: { id: string; revisio
                   setPostingMode("schedule");
                   router.replace("/schedule");
                 }}>
-                {draftMedia.length > 0 ? copy("Replace attachments and open composer") : copy("Open composer with video")}
+                {draftMedia.length > 0
+                  ? copy("Replace attachments and open composer")
+                  : copy("Open composer with video")}
               </Button>
             ) : (
               <Button asChild>

@@ -2,7 +2,13 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 
-import { VideoEditor, renderInBrowser, type EditorAsset, type RenderVideo, type VideoEditorProps } from "@simple-post/video-editor";
+import {
+  VideoEditor,
+  renderInBrowser,
+  type EditorAsset,
+  type RenderVideo,
+  type VideoEditorProps,
+} from "@simple-post/video-editor";
 import "@simple-post/video-editor/style.css";
 import "./browser-video-editor.css";
 

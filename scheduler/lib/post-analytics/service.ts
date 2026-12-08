@@ -80,6 +80,41 @@ export interface RefreshOutcome {
 
 const emptyOutcome = (): RefreshOutcome => ({ refreshed: 0, succeeded: 0, failed: 0, skipped: 0 });
 
+class DeadlineExceededError extends Error {
+  constructor() {
+    super("Analytics refresh deadline exceeded");
+    this.name = "DeadlineExceededError";
+  }
+}
+
+/**
+ * Settles with `work`, or rejects with DeadlineExceededError once `deadline`
+ * passes. Provider SDK calls cannot be cancelled, so the work keeps running
+ * in the background; callers make sure its late result is harmless (leases,
+ * idempotent writes).
+ */
+async function beforeDeadline<T>(work: Promise<T>, deadline: number | undefined): Promise<T> {
+  if (deadline === undefined) return work;
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    work.catch(() => undefined);
+    throw new DeadlineExceededError();
+  }
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new DeadlineExceededError()), remaining);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    // The abandoned work may still fail later; never let that become an unhandled rejection.
+    work.catch(() => undefined);
+  }
+}
+
 function clampInt(value: number | undefined): number | null {
   if (value === undefined) return null;
   return Math.min(MAX_INT, Math.max(0, Math.round(value)));
@@ -234,9 +269,17 @@ export async function refreshPostAnalytics(params: {
   limit?: number;
   /** Stop starting new account batches after this many milliseconds. */
   budgetMs?: number;
+  /**
+   * Hard stop (epoch ms): no account batch starts after it, and batches still
+   * waiting on a provider are abandoned at it and backed off. Used by the
+   * background job, which must not hold up the scheduled-post dispatcher.
+   */
+  deadline?: number;
   reason?: "manual" | "background";
   /** Only refresh these platforms / skip these platforms. */
   platforms?: { include?: string[]; exclude?: string[] };
+  /** Only rows of these connected accounts. */
+  accountIds?: string[];
   /** Only rows of posts published at or after this time. */
   publishedAfter?: Date;
 }): Promise<RefreshOutcome> {
@@ -257,6 +300,7 @@ export async function refreshPostAnalytics(params: {
         : {}),
       ...(params.rowIds ? { id: { in: params.rowIds } } : {}),
       ...(params.postIds ? { postId: { in: params.postIds } } : {}),
+      ...(params.accountIds ? { accountId: { in: params.accountIds } } : {}),
       // Platforms without post analytics are never read; every other row, including ones
       // that reported "unsupported" for a while (e.g. preview accounts), is retried on schedule.
       platform: { notIn: PLATFORMS_WITHOUT_POST_ANALYTICS },
@@ -297,27 +341,34 @@ export async function refreshPostAnalytics(params: {
   const byAccount = new Map<string, ClaimedRow[]>();
   for (const row of claimed) byAccount.set(row.accountId, [...(byAccount.get(row.accountId) ?? []), row]);
 
-  const deadline = Date.now() + (params.budgetMs ?? 25_000);
+  const startCutoff = params.deadline ?? Date.now() + (params.budgetMs ?? 25_000);
   const groups = [...byAccount.entries()];
   let next = 0;
   const runners = Array.from({ length: Math.min(ACCOUNT_CONCURRENCY, groups.length) }, async () => {
     while (next < groups.length) {
       const [accountId, rows] = groups[next++];
-      if (Date.now() > deadline) {
+      if (Date.now() >= startCutoff) {
         await releaseLease(rows, leaseToken);
         outcome.skipped += rows.length;
         continue;
       }
       try {
-        const results = await refreshAccountRows(accountId, rows, params.reason ?? "manual");
+        const results = await beforeDeadline(
+          refreshAccountRows(accountId, rows, params.reason ?? "manual"),
+          params.deadline,
+        );
         for (const result of results) {
           outcome.refreshed += 1;
           if (result.status === "ok") outcome.succeeded += 1;
           else outcome.failed += 1;
         }
       } catch (error) {
-        log.error({ err: serializeError(error), accountId }, "Post analytics refresh failed for account");
-        // Back off so a broken account cannot occupy the front of the queue on every run.
+        const timedOut = error instanceof DeadlineExceededError;
+        if (timedOut) log.warn({ accountId }, "Post analytics provider did not answer before the deadline");
+        else log.error({ err: serializeError(error), accountId }, "Post analytics refresh failed for account");
+        // Back off so a broken or hanging account cannot occupy the front of the queue on every
+        // run. Clearing the lease also makes a late provider answer a no-op (storeResults
+        // only writes rows that still carry this lease).
         await storeResults(
           rows,
           rows.map((row) =>
@@ -325,7 +376,9 @@ export async function refreshPostAnalytics(params: {
               row.platform as Platform,
               row.platformPostId,
               "error",
-              "SimplePost could not read analytics for this account. It will try again later.",
+              timedOut
+                ? "The platform took too long to answer. SimplePost will try again later."
+                : "SimplePost could not read analytics for this account. It will try again later.",
               new Date().toISOString(),
             ),
           ),
@@ -380,11 +433,8 @@ async function refreshAccountRows(
   }
 
   if (platform === "x") {
-    // Serialize budget decisions per user in this process and reserve the reads
-    // immediately, so parallel refreshes of the same user cannot overspend.
-    const { allowed, deferred } = await withAccountLock(`x-analytics-budget:${account.userId}`, () =>
-      applyXDailyBudget(account.userId, rows),
-    );
+    // Reserves the reads before any provider call; see applyXDailyBudget.
+    const { allowed, deferred } = await applyXDailyBudget(account.userId, rows);
     if (deferred.length > 0) await deferUntilTomorrow(deferred);
     if (allowed.length === 0) return [];
     rows = allowed;
@@ -422,37 +472,62 @@ async function refreshAccountRows(
   return response.results;
 }
 
+/** Read outcomes that never reached X (credentials, permissions), so X did not bill them. */
+const X_UNBILLED_STATUSES = ["credentials_error", "missing_permission", "unsupported"];
+
 /**
  * Splits X rows into those within today's per-user read budget and those that
- * must wait. Posts already read today are free to read again (X bills each
- * post at most once per UTC day), so they never consume budget.
+ * must wait. Posts already read (and billed) today are free to read again (X
+ * bills each post at most once per UTC day), so they never consume budget.
+ *
+ * Counting and reserving run in one transaction under a per-user PostgreSQL
+ * advisory lock, so concurrent refreshes on any number of scheduler replicas
+ * cannot both spend the same remaining budget.
  */
 async function applyXDailyBudget(
   userId: string,
   rows: ClaimedRow[],
 ): Promise<{ allowed: ClaimedRow[]; deferred: ClaimedRow[] }> {
   const dayStart = startOfUtcDay(new Date());
-  const readToday = rows.filter((row) => row.fetchedAt && row.fetchedAt >= dayStart);
-  const unread = rows.filter((row) => !row.fetchedAt || row.fetchedAt < dayStart);
+  const billedToday = (row: ClaimedRow) =>
+    Boolean(row.fetchedAt && row.fetchedAt >= dayStart && !X_UNBILLED_STATUSES.includes(row.status));
+  const readToday = rows.filter((row) => billedToday(row));
+  const unread = rows.filter((row) => !billedToday(row));
   if (unread.length === 0) return { allowed: rows, deferred: [] };
-  // Reads that never reached X (credentials, permissions) are not billed.
-  const used = await prisma.postAnalytics.count({
-    where: {
-      userId,
-      platform: "x",
-      fetchedAt: { gte: dayStart },
-      status: { notIn: ["credentials_error", "missing_permission", "unsupported"] },
+
+  const reserved = await prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw(
+        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`x-analytics-budget:${userId}`}, 0))::text`,
+      );
+      const used = await tx.postAnalytics.count({
+        where: {
+          userId,
+          platform: "x",
+          fetchedAt: { gte: dayStart },
+          // A reservation (fetchedAt set, still leased) counts even while the row keeps the
+          // status of an earlier, unbilled read; its read is about to reach X.
+          OR: [{ status: { notIn: X_UNBILLED_STATUSES } }, { leaseToken: { not: null } }],
+          // The rows being decided here are not reserved yet.
+          id: { notIn: unread.map((row) => row.id) },
+        },
+      });
+      const granted = unread.slice(0, Math.max(0, xDailyPostReadLimit() - used));
+      if (granted.length > 0) {
+        await tx.postAnalytics.updateMany({
+          where: { id: { in: granted.map((row) => row.id) } },
+          data: { fetchedAt: new Date() },
+        });
+      }
+      return granted;
     },
-  });
-  const remaining = Math.max(0, xDailyPostReadLimit() - used);
-  const reserved = unread.slice(0, remaining);
-  if (reserved.length > 0) {
-    await prisma.postAnalytics.updateMany({
-      where: { id: { in: reserved.map((row) => row.id) } },
-      data: { fetchedAt: new Date() },
-    });
-  }
-  return { allowed: [...readToday, ...reserved], deferred: unread.slice(remaining) };
+    { maxWait: 10_000, timeout: 15_000 },
+  );
+  const reservedIds = new Set(reserved.map((row) => row.id));
+  return {
+    allowed: [...readToday, ...reserved],
+    deferred: unread.filter((row) => !reservedIds.has(row.id)),
+  };
 }
 
 async function deferUntilTomorrow(rows: ClaimedRow[]): Promise<void> {
@@ -578,6 +653,8 @@ export async function refreshAccountAnalytics(params: {
   limit?: number;
   reason?: "manual" | "background";
   platforms?: string[];
+  /** Hard stop (epoch ms): no lookup starts after it and lookups still running are abandoned. */
+  deadline?: number;
 }): Promise<{ refreshed: number }> {
   const now = new Date();
   const ttl = params.force ? 2 * 60_000 : ACCOUNT_ANALYTICS_TTL_MS;
@@ -624,14 +701,18 @@ export async function refreshAccountAnalytics(params: {
   const runners = Array.from({ length: Math.min(ACCOUNT_CONCURRENCY, due.length) }, async () => {
     while (next < due.length) {
       const stored = due[next++];
+      if (params.deadline !== undefined && Date.now() >= params.deadline) continue;
       try {
         const account = decryptConnectedAccountSecrets(stored) as ConnectedAccount;
         if (isPreviewOnlyConnectedAccount(account)) continue;
-        const result = await readAccountAnalytics(account, params.reason ?? "manual");
+        // Nothing is stored for an abandoned lookup; the account stays due for the next run.
+        const result = await beforeDeadline(readAccountAnalytics(account, params.reason ?? "manual"), params.deadline);
         await storeAccountSnapshot(account, result);
         refreshed += 1;
       } catch (error) {
-        log.error({ err: serializeError(error), accountId: stored.id }, "Account analytics refresh failed");
+        if (error instanceof DeadlineExceededError)
+          log.warn({ accountId: stored.id }, "Account analytics provider did not answer before the deadline");
+        else log.error({ err: serializeError(error), accountId: stored.id }, "Account analytics refresh failed");
       }
     }
   });
@@ -644,26 +725,29 @@ async function readAccountAnalytics(
   reason: "manual" | "background",
 ): Promise<AccountAnalyticsResponse> {
   const platform = mapPlatformName(account.platform) as Platform;
-  return withAccountLock(account.id, async () => {
-    let fresh = await reloadAccountSecrets(account);
-    const refreshResult = await refreshConnectedAccountIfNeeded(fresh, { reason });
-    if (refreshResult.error) {
-      return {
-        platform,
-        status: "credentials_error" as const,
-        metrics: {},
-        message: refreshResult.error,
-        fetchedAt: new Date().toISOString(),
-      };
-    }
-    fresh = refreshResult.account;
-    const result = await getAccountAnalytics({
+  // Like post reads, the account lock only covers the credential refresh. The provider
+  // lookup runs outside it so a slow platform never holds up publishing to the account.
+  const credentials = await freshCredentials(account, reason);
+  if ("error" in credentials) {
+    return {
       platform,
-      options: meterXRequests(buildPostOptions(fresh), fresh.userId),
-    });
-    if (result.refreshedCredentials) await persistRefreshedCredentials(fresh, result.refreshedCredentials, log);
-    return result;
+      status: "credentials_error" as const,
+      metrics: {},
+      message: credentials.error,
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+  const result = await getAccountAnalytics({
+    platform,
+    options: meterXRequests(buildPostOptions(credentials.account), credentials.account.userId),
   });
+  if (result.refreshedCredentials) {
+    // Should not happen (no refresh material is passed), but never lose rotated tokens.
+    await withAccountLock(account.id, () =>
+      persistRefreshedCredentials(credentials.account, result.refreshedCredentials!, log),
+    );
+  }
+  return result;
 }
 
 async function storeAccountSnapshot(account: ConnectedAccount, result: AccountAnalyticsResponse): Promise<void> {
@@ -717,10 +801,13 @@ export async function refreshAnalyticsForUser(
     accounts?: boolean;
     /** Only these platforms (a dashboard drill-down should not read, and pay for, other platforms). */
     platforms?: string[];
+    /** Only these connected accounts, for the same reason. */
+    accountIds?: string[];
   } = {},
 ): Promise<{ posts: RefreshOutcome; accounts: number }> {
   const { workspaceId } = options;
   const platforms = intersectPlatforms(await featurePlatforms(userId, "POST_ANALYTICS"), options.platforms);
+  const accountIds = options.accountIds?.length ? [...new Set(options.accountIds)] : undefined;
   await ensureAnalyticsRowsForUser(userId, { since: options.since, postIds: options.postIds, workspaceId, platforms });
   const posts = await refreshPostAnalytics({
     userId,
@@ -732,6 +819,7 @@ export async function refreshAnalyticsForUser(
     publishedAfter: options.since,
     reason: "manual",
     ...(platforms ? { platforms: { include: platforms } } : {}),
+    accountIds,
   });
   if (options.accounts === false) return { posts, accounts: 0 };
   const accounts = await refreshAccountAnalytics({
@@ -740,6 +828,7 @@ export async function refreshAnalyticsForUser(
     reason: "manual",
     platforms,
     workspaceId,
+    accountIds,
   });
   return { posts, accounts: accounts.refreshed };
 }

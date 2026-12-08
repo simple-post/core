@@ -130,13 +130,21 @@ export function formatCalendarDate(date: CalendarDate): string {
   return `${String(date.year).padStart(4, "0")}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
 }
 
-/** Parses YYYY-MM-DD (local midnight in timeZone) or a full ISO datetime. */
-export function parseBoundary(value: string, timeZone: string): Date {
+function parseDateOnly(value: string): CalendarDate | null {
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (dateOnly) {
-    const [, year, month, day] = dateOnly.map(Number);
-    return startOfLocalDay({ year, month, day }, timeZone);
-  }
+  if (!dateOnly) return null;
+  const [, year, month, day] = dateOnly.map(Number);
+  return { year, month, day };
+}
+
+/**
+ * Parses YYYY-MM-DD (local midnight in timeZone) or a full ISO datetime. With
+ * `inclusiveEnd`, a date-only value means the end of that local day, i.e. the
+ * next local midnight (days are 23 or 25 hours long across DST changes).
+ */
+export function parseBoundary(value: string, timeZone: string, options: { inclusiveEnd?: boolean } = {}): Date {
+  const date = parseDateOnly(value);
+  if (date) return startOfLocalDay(options.inclusiveEnd ? addDays(date, 1) : date, timeZone);
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) throw new Error(`Invalid date: ${value}`);
   return parsed;
@@ -261,11 +269,8 @@ export function resolvePeriod(params: {
     }
     case "custom": {
       start = params.from ? parseBoundary(params.from, timeZone) : new Date(now.getTime() - 30 * DAY);
-      if (params.to) {
-        end = parseBoundary(params.to, timeZone);
-        // A date-only "to" is inclusive of that whole day.
-        if (/^\d{4}-\d{2}-\d{2}$/.test(params.to)) end = new Date(end.getTime() + DAY);
-      }
+      // A date-only "to" is inclusive of that whole local day.
+      if (params.to) end = parseBoundary(params.to, timeZone, { inclusiveEnd: true });
       if (end.getTime() <= start.getTime()) throw new Error("The period end must be after its start.");
       break;
     }
@@ -299,8 +304,10 @@ export function bucketStart(instant: Date, granularity: AnalyticsGranularity, ti
   const date = calendarDateFor(instant, timeZone);
   switch (granularity) {
     case "hour": {
+      // Truncate to the start of the local hour. Counting hours from local midnight would
+      // be off by one after a DST change and merge the repeated hour of a fall-back night.
       const parts = zonedParts(instant, timeZone);
-      return new Date(startOfLocalDay(date, timeZone).getTime() + parts.hour * HOUR);
+      return new Date(instant.getTime() - instant.getUTCMilliseconds() - parts.second * 1000 - parts.minute * 60_000);
     }
     case "day": {
       return startOfLocalDay(date, timeZone);

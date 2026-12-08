@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { getAccountAnalytics, getPostAnalytics } from "@simple-post/sdk";
 
+import { GET as getRankedPosts } from "@/app/api/v1/analytics/posts/route";
 import { GET as getSummary } from "@/app/api/v1/analytics/summary/route";
 import { GET as getPostAnalyticsRoute } from "@/app/api/v1/posts/[id]/analytics/route";
 import {
@@ -14,6 +15,7 @@ import { requireAuth } from "@/lib/middleware/auth";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { getAnalyticsSummary, listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser, refreshAnalyticsForUser } from "@/lib/post-analytics/service";
+import { withAccountLock } from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
@@ -89,6 +91,63 @@ function respondWith(metrics: Record<string, Record<string, number>>) {
 }
 
 const request = (url: string) => new NextRequest(new URL(url, "http://localhost"));
+
+/** The connected account a provider call was made for (`${accountId}-remote`). */
+function remoteAccount(options: unknown): string | undefined {
+  const [platformOptions] = Object.values(options as Record<string, { credentials?: Record<string, unknown> }>);
+  const credentials = platformOptions?.credentials ?? {};
+  return (credentials.did ?? credentials.userId) as string | undefined;
+}
+
+function postProviderCalls() {
+  return mockedPostAnalytics.mock.calls.map(([call]) => ({
+    platform: call.platform,
+    account: remoteAccount(call.options),
+    targets: call.targets.map((target) => target.postId),
+  }));
+}
+
+const accountProviderCalls = () => mockedAccountAnalytics.mock.calls.map(([call]) => remoteAccount(call.options));
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(condition: () => boolean, timeoutMs = 5000): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > until) throw new Error("Timed out waiting for condition");
+    await delay(10);
+  }
+}
+
+/** Resolves "published" when publishing gets the account lock promptly, "blocked" otherwise. */
+async function publishTo(accountId: string): Promise<"published" | "blocked"> {
+  return Promise.race([
+    withAccountLock(accountId, async () => "published" as const),
+    delay(250).then(() => "blocked" as const),
+  ]);
+}
+
+/**
+ * Loads the refresh service as a separate scheduler replica would: its own
+ * module instances, process-local locks and Prisma client, sharing only PostgreSQL.
+ */
+function loadReplica() {
+  let replica!: {
+    refreshAnalyticsForUser: typeof refreshAnalyticsForUser;
+    getPostAnalytics: jest.MockedFunction<typeof getPostAnalytics>;
+    prisma: typeof prisma;
+  };
+  jest.isolateModules(() => {
+    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires -- isolated module registry per replica. */
+    replica = {
+      refreshAnalyticsForUser: require("@/lib/post-analytics/service").refreshAnalyticsForUser,
+      getPostAnalytics: require("@simple-post/sdk").getPostAnalytics,
+      prisma: require("@/lib/prisma").prisma,
+    };
+    /* eslint-enable @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires */
+  });
+  return replica;
+}
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -498,5 +557,186 @@ describe("post analytics", () => {
     const row = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "boom" } });
     expect(row).toEqual(expect.objectContaining({ status: "error", failureCount: 1, leaseToken: null }));
     expect(row.nextRefreshAt.getTime()).toBeGreaterThan(Date.now() + 10 * 60_000);
+  });
+  it("refreshes only the platforms and accounts a filtered report shows", async () => {
+    await createAccount("bsky2", "bluesky");
+    await createPost("mixed", new Date(Date.now() - 2 * HOUR), {
+      x1: { platform: "x", postId: "901" },
+      bsky1: { platform: "bluesky", postId: "at://mixed-1" },
+      bsky2: { platform: "bluesky", postId: "at://mixed-2" },
+    });
+    respondWith({ "901": { likes: 1 }, "at://mixed-1": { likes: 2 }, "at://mixed-2": { likes: 3 } });
+    const makeEverythingStale = async () => {
+      jest.clearAllMocks();
+      await prisma.postAnalytics.updateMany({
+        where: { userId },
+        data: { nextRefreshAt: new Date(0), fetchedAt: null },
+      });
+      await prisma.accountAnalyticsSnapshot.deleteMany({ where: { userId } });
+    };
+
+    // A Bluesky-only, single-account summary reads neither X nor the other Bluesky account.
+    const summary = await getSummary(
+      request("/api/v1/analytics/summary?period=last_7d&platform=bluesky&accountId=bsky1&refresh=auto"),
+    );
+    expect(summary.status).toBe(200);
+    expect(postProviderCalls()).toEqual([{ platform: "bluesky", account: "bsky1-remote", targets: ["at://mixed-1"] }]);
+    expect(accountProviderCalls()).toEqual(["bsky1-remote"]);
+
+    // The account filter narrows a platform filter that would otherwise include X.
+    await makeEverythingStale();
+    const ranked = await getRankedPosts(
+      request("/api/v1/analytics/posts?period=last_7d&platform=bluesky,x&accountId=bsky2&refresh=auto"),
+    );
+    expect(ranked.status).toBe(200);
+    expect(postProviderCalls()).toEqual([{ platform: "bluesky", account: "bsky2-remote", targets: ["at://mixed-2"] }]);
+    expect(accountProviderCalls()).toEqual([]);
+
+    // MCP aggregate tools keep the account selection too.
+    await makeEverythingStale();
+    await getAnalyticsSummaryTool(userId, {
+      period: "last_7d",
+      mode: "published",
+      compare: false,
+      topLimit: 0,
+      topSortBy: "engagements",
+      refresh: "auto",
+      accountIds: ["x1"],
+    });
+    expect(postProviderCalls()).toEqual([{ platform: "x", account: "x1-remote", targets: ["901"] }]);
+    expect(accountProviderCalls()).toEqual(["x1-remote"]);
+
+    await makeEverythingStale();
+    await listPostAnalyticsTool(userId, {
+      period: "last_7d",
+      mode: "published",
+      sortBy: "likes",
+      order: "desc",
+      limit: 10,
+      page: 1,
+      refresh: "auto",
+      platforms: ["bluesky"],
+      accountIds: ["bsky2", "x1"],
+    });
+    expect(postProviderCalls()).toEqual([{ platform: "bluesky", account: "bsky2-remote", targets: ["at://mixed-2"] }]);
+  });
+
+  it("bounds the background job and keeps slow provider calls out of the publishing lock", async () => {
+    process.env.POST_ANALYTICS_BACKGROUND_PLATFORMS = "bluesky";
+    await createPost("slow", new Date(Date.now() - HOUR), { bsky1: { platform: "bluesky", postId: "at://slow" } });
+    let releaseProviders!: () => void;
+    const providersReleased = new Promise<void>((resolve) => (releaseProviders = resolve));
+    mockedPostAnalytics.mockImplementation(async ({ platform, targets }) => {
+      await providersReleased;
+      return {
+        platform,
+        results: targets.map((target) => ({
+          platform,
+          postId: target.postId,
+          status: "ok" as const,
+          metrics: { likes: 99 },
+          fetchedAt: new Date().toISOString(),
+        })),
+      };
+    });
+    mockedAccountAnalytics.mockImplementation(async ({ platform }) => {
+      await providersReleased;
+      return { platform, status: "ok", metrics: { followers: 999 }, fetchedAt: new Date().toISOString() };
+    });
+
+    try {
+      const started = Date.now();
+      const job = runBackgroundAnalyticsRefresh({ budgetMs: 1200 });
+
+      // A publish to the same account goes ahead while its post read hangs…
+      await waitFor(() => mockedPostAnalytics.mock.calls.length > 0);
+      expect(await publishTo("bsky1")).toBe("published");
+      // …and while its follower lookup hangs.
+      await waitFor(() => mockedAccountAnalytics.mock.calls.length > 0);
+      expect(await publishTo("bsky1")).toBe("published");
+
+      const result = await job;
+      expect(Date.now() - started).toBeLessThan(2500);
+      expect(result.posts).toEqual(expect.objectContaining({ refreshed: 0, failed: 1 }));
+      expect(result.accounts).toBe(0);
+      const row = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "slow" } });
+      expect(row).toEqual(expect.objectContaining({ status: "error", leaseToken: null, failureCount: 1 }));
+      expect(row.message).toContain("took too long");
+      expect(row.nextRefreshAt.getTime()).toBeGreaterThan(Date.now());
+    } finally {
+      releaseProviders();
+    }
+
+    // Late provider answers of abandoned calls are discarded.
+    await delay(100);
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "slow" } })).toEqual(
+      expect.objectContaining({ status: "error", likes: null }),
+    );
+    expect(await prisma.accountAnalyticsSnapshot.count({ where: { accountId: "bsky1" } })).toBe(0);
+  });
+
+  it("reserves X reads atomically across scheduler replicas", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "3";
+    const postIds = Array.from({ length: 8 }, (_, index) => `xr${index}`);
+    for (const [index, postId] of postIds.entries())
+      await createPost(postId, new Date(Date.now() - HOUR), { x1: { platform: "x", postId: `x-${index}` } });
+    await ensureAnalyticsRowsForUser(userId, { postIds });
+
+    // Four replicas each refresh two different posts of the same user at once.
+    const replicas = [0, 1, 2, 3].map(() => loadReplica());
+    expect(new Set(replicas.map((replica) => replica.refreshAnalyticsForUser)).size).toBe(4);
+    // The mocked provider module may be shared between registries; count each mock once.
+    const providerMocks = [...new Set(replicas.map((replica) => replica.getPostAnalytics))];
+    for (const providerMock of providerMocks) {
+      providerMock.mockImplementation(async ({ platform, targets }) => ({
+        platform,
+        results: targets.map((target) => ({
+          platform,
+          postId: target.postId,
+          status: "ok" as const,
+          metrics: { likes: 1 },
+          fetchedAt: new Date().toISOString(),
+        })),
+      }));
+    }
+    // Force the interleaving that overspends a budget checked outside a database lock:
+    // every replica reads the remaining budget before any of them reserves. Counts made
+    // inside a locking transaction use the transaction client and are not held back.
+    let counted = 0;
+    let releaseCounts!: () => void;
+    const allCounted = new Promise<void>((resolve) => (releaseCounts = resolve));
+    const countSpies = replicas.map((replica) => {
+      const count = replica.prisma.postAnalytics.count.bind(replica.prisma.postAnalytics);
+      return jest.spyOn(replica.prisma.postAnalytics, "count").mockImplementation((async (args: never) => {
+        const result = await count(args);
+        if (++counted >= replicas.length) releaseCounts();
+        await Promise.race([allCounted, delay(3000)]);
+        return result;
+      }) as never);
+    });
+    try {
+      await Promise.all(
+        replicas.map((replica, index) =>
+          replica.refreshAnalyticsForUser(userId, {
+            postIds: postIds.slice(index * 2, index * 2 + 2),
+            accounts: false,
+          }),
+        ),
+      );
+    } finally {
+      for (const spy of countSpies) spy.mockRestore();
+      await Promise.all(
+        [...new Set(replicas.map((replica) => replica.prisma))]
+          .filter((client) => client !== prisma)
+          .map((client) => client.$disconnect()),
+      );
+    }
+
+    const read = providerMocks.flatMap((providerMock) => providerMock.mock.calls.flatMap(([call]) => call.targets));
+    expect(read).toHaveLength(3);
+    expect(await prisma.postAnalytics.count({ where: { userId, status: "ok" } })).toBe(3);
+    const deferred = await prisma.postAnalytics.findMany({ where: { userId, status: "pending" } });
+    expect(deferred).toHaveLength(5);
+    for (const row of deferred) expect(row.message).toContain("daily X analytics limit");
   });
 });

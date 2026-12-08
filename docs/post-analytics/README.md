@@ -106,11 +106,17 @@ Refreshes happen:
    instantly and then refreshes stale ones in the background; API, MCP and CLI
    calls refresh within a time budget (`refresh=auto`).
 2. **In the background** — after each scheduled-post dispatch run, a small
-   bounded batch of due rows (100 posts, 20 accounts, 20 seconds) is refreshed.
-   X is excluded by default because every post read is billed.
+   bounded batch of due rows (100 posts, 20 accounts) is refreshed. The whole
+   run, follower lookups and slow provider calls included, ends within 20
+   seconds; unanswered reads are retried later. X is excluded by default
+   because every post read is billed.
+
+Provider reads never hold the per-account publishing lock; only credential
+refreshes do.
 
 X reads are additionally capped per user per UTC day (posts already read that
-day are free to re-read).
+day are free to re-read). The cap is enforced in PostgreSQL, so it holds
+across scheduler replicas.
 
 ### Configuration
 

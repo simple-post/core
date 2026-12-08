@@ -7,7 +7,7 @@ import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { authenticateMcpToken } from "@/lib/mcp/oauth";
 import { canRefreshAnalytics } from "@/lib/post-analytics/access";
-import { getAccountsAnalytics } from "@/lib/post-analytics/query";
+import { getAccountsAnalytics, getPostAnalyticsView } from "@/lib/post-analytics/query";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { prisma } from "@/lib/prisma";
 import { getSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/activity";
@@ -60,10 +60,19 @@ jest.mock("@/lib/post-analytics/access", () => ({
 jest.mock("@/lib/post-analytics/query", () => ({
   ...jest.requireActual("@/lib/post-analytics/query"),
   getAccountsAnalytics: jest.fn(),
+  getPostAnalyticsView: jest.fn(),
 }));
-jest.mock("@/lib/post-analytics/service", () => ({ refreshAnalyticsForUser: jest.fn() }));
+jest.mock("@/lib/post-analytics/service", () => ({
+  ensureAnalyticsRowsForUser: jest.fn(),
+  refreshAnalyticsForUser: jest.fn(),
+}));
 jest.mock("@/lib/prisma", () => ({
-  prisma: { teamMember: { findUnique: jest.fn() }, userFeature: { findUnique: jest.fn() } },
+  prisma: {
+    teamMember: { findUnique: jest.fn() },
+    userFeature: { findUnique: jest.fn() },
+    connectedAccount: { findFirst: jest.fn() },
+    post: { findMany: jest.fn() },
+  },
 }));
 jest.mock("@/lib/social/activity", () => ({
   getSocialInbox: jest.fn(),
@@ -81,6 +90,7 @@ jest.mock("@/lib/mcp/review-logging", () => ({ shouldLogReviewMcpExchange: () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue(null);
   jest
     .mocked(hasFeature)
     .mockImplementation(
@@ -146,7 +156,11 @@ it("returns the browser workflow to remote clients at discovery", async () => {
   const { result } = await response.json();
   expect(result.instructions).toContain("Options → Mark as paid partnership");
   expect(result.instructions).toContain("call record_threads_schedule");
-  expect(result.instructions).toContain("YouTube analytics are unavailable over MCP");
+  expect(result.instructions).toContain("available only in the signed-in SimplePost app");
+  expect(result.instructions).toContain("Chat agents can’t access YouTube analytics");
+  expect(result.instructions).toContain(
+    "Skip analytics and publishing-history lookups for YouTube-only metrics requests",
+  );
   expect(result.instructions).toContain("/analytics?platform=youtube");
 });
 
@@ -395,9 +409,56 @@ it("keeps personal analytics available and rejects a team ID for users outside t
 it("returns the web dashboard link and no results for a direct YouTube analytics request", async () => {
   jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
   const result = await callTool("get_account_analytics", { platforms: ["youtube"], refresh: "none" });
-  expect(result.structuredContent).toEqual({ kind: "account_analytics", accounts: [] });
+  expect(result.structuredContent).toMatchObject({
+    kind: "account_analytics",
+    accounts: [],
+    youtubeAnalytics: {
+      availability: "app_only",
+      message: expect.stringContaining("Chat agents can’t access YouTube analytics"),
+      url: expect.stringContaining("/analytics?platform=youtube"),
+    },
+  });
   expect(JSON.stringify(result.content)).toContain("/analytics?platform=youtube");
   expect(getAccountsAnalytics).toHaveBeenCalledWith("user", null, []);
+});
+
+it("adds a workspace-specific handoff when the agent requests analytics without a platform filter", async () => {
+  enableWorkspaceTools(personalScopes);
+  jest.mocked(prisma.teamMember.findUnique).mockResolvedValue({
+    role: "Viewer",
+    workspace: { creatorId: "owner" },
+  } as never);
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "youtube-account" } as never);
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+
+  const result = await callTool("get_account_analytics", { workspaceId: "team-a", refresh: "none" });
+  expect(result.structuredContent).toMatchObject({
+    accounts: [],
+    youtubeAnalytics: {
+      availability: "app_only",
+      url: expect.stringContaining("/analytics?platform=youtube&workspace=team-a"),
+    },
+  });
+  expect(JSON.stringify(result.content)).toContain("Chat agents can’t access YouTube analytics");
+  expect(prisma.connectedAccount.findFirst).toHaveBeenCalledWith({
+    where: { userId: "owner", workspaceId: "team-a", platform: "youtube" },
+    select: { id: true },
+  });
+});
+
+it("hands off YouTube-only post IDs without giving the agent empty metric rows", async () => {
+  jest.mocked(getPostAnalyticsView).mockResolvedValue({ postId: "video-delivery", accounts: [] } as never);
+  jest.mocked(prisma.post.findMany).mockResolvedValue([{ id: "video-delivery" }] as never);
+
+  const result = await callTool("get_post_analytics", { postIds: ["video-delivery"], refresh: "none" });
+  expect(result.structuredContent).toMatchObject({
+    kind: "post_analytics",
+    posts: [],
+    notFound: [],
+    youtubeAnalytics: { availability: "app_only" },
+  });
+  expect(JSON.stringify(result.content)).toContain("Open YouTube analytics in SimplePost");
+  expect(JSON.stringify(result.content)).not.toContain("n/a");
 });
 
 it("uses the account-read grant for both Personal and team analytics", async () => {

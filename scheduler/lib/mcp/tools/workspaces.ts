@@ -27,6 +27,7 @@ import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
 import { getAppBaseUrl, hasMcpScope } from "../config";
 import { registerMeasuredTool } from "../registration";
 import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
+import { youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "../youtube-analytics";
 
 import { listAccounts } from "./accounts";
 import { resolveUploadSource, uploadMediaSchema } from "./media";
@@ -152,7 +153,7 @@ export function registerWorkspaceTools(
   tool(
     "get_team_workspace",
     "Read a team workspace",
-    "Read workspace settings, workflow states, members, invitations visible to admins, files, accounts available for publishing, and a page of team posts with discussion and review history. Use postId for one post.",
+    `Read workspace settings, workflow states, members, invitations visible to admins, files, accounts available for publishing, and a page of team posts with discussion and review history. Use postId for one post. ${youtubeAnalyticsToolGuidance}`,
     getWorkspaceSchema,
     {},
     async ({ workspaceId, includeLogo, ...filters }) => {
@@ -161,6 +162,9 @@ export function registerWorkspaceTools(
       return result({
         ...details,
         logo: includeLogo ? logo : undefined,
+        ...(details.accounts.some((account) => account.platform === "youtube") && {
+          youtubeAnalytics: youtubeAnalyticsNotice(workspaceId),
+        }),
         files: details.files.map((file) => ({ ...file, url: fileUrl(workspaceId, file.id) })),
       });
     },

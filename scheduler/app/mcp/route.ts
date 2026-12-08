@@ -39,7 +39,7 @@ import {
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
-import { youtubeAnalyticsLink } from "@/lib/mcp/youtube-analytics";
+import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 import { pilot } from "@/lib/partner/protocol";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
@@ -198,7 +198,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
       instructions:
         (authContext.videoOnly
           ? "Use Simple Video for photo video projects, edits and MP4 downloads. To publish or schedule, open the SimplePost link returned with the finished video."
-          : copy(SERVER_INSTRUCTIONS)) +
+          : youtubeAnalyticsInstructions() + "\n\n" + copy(SERVER_INSTRUCTIONS)) +
         (canCreatePhotoVideo(authContext.scope, videoEditorEnabled)
           ? "\n\nUse show_photo_video_editor without an ID when asked to open Simple Video. Use create_photo_video with the current attachments when asked to turn photos into a video. It opens the standalone editor and defaults to depth-based parallax. Use the existing project ID and current revision for follow-up edits and renders. Render on the server with render_photo_video, check get_photo_video, and share the MP4 and optional post link. Only schedule or publish on request."
           : "") +
@@ -211,7 +211,6 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
             )
           : "") +
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
-        `\n\nFor YouTube channel, account, video, or Shorts analytics, say that YouTube analytics are unavailable over MCP and give the user this link: ${youtubeAnalyticsLink()}. For a request about a known team workspace, append its workspace ID as the workspace query parameter.` +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
         (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")

@@ -105,7 +105,7 @@ async function scratchUpload(userId: string, data: Buffer, name: string, type: s
 function soundType(bytes: Buffer): keyof typeof soundTypes | undefined {
   if (bytes.length < 12) return;
   if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE") return "audio/wav";
-  if (bytes.toString("ascii", 0, 3) === "ID3" || (bytes[0] === 255 && (bytes[1] & 0xE0) === 0xE0)) return "audio/mpeg";
+  if (bytes.toString("ascii", 0, 3) === "ID3" || (bytes[0] === 255 && bytes[1] >> 5 === 7)) return "audio/mpeg";
   if (bytes.toString("ascii", 4, 8) === "ftyp") return "audio/mp4";
 }
 

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { type App } from "@modelcontextprotocol/ext-apps";
-import { type VideoProject } from "@simple-post/video-core";
-import { VideoEditor, VideoPlayer, renderInBrowser, type EditorAsset, type VideoHost } from "@simple-post/video-editor";
+import { createEmptyProject, type VideoProject } from "@simple-post/video-core";
+import { VideoPlayer, renderInBrowser, type EditorAsset, type VideoHost } from "@simple-post/video-editor";
 import { createRoot } from "react-dom/client";
 
+import { SimplePostVideoEditor } from "../../components/browser-video-editor";
 import { Button } from "../../components/ui/button";
 import { useMcpToolData } from "../use-mcp-tool-data";
 
@@ -13,8 +14,6 @@ import { attachSelection, callTool, hostFileUpload } from "./host";
 import type { PhotoVideoView } from "../../lib/photo-video/service";
 
 import "./design-system.css";
-import "@simple-post/video-editor/style.css";
-import "../../components/browser-video-editor.css";
 
 type Launch = PhotoVideoView | { kind: "photo_video_start" };
 
@@ -70,54 +69,24 @@ async function downloadPreviewAsset(app: App, videoId: string, assetId: string, 
 }
 
 function PhotoVideoStart({ app, onOpen }: { app: App; onOpen: (video: PhotoVideoView) => void }) {
-  const [files, setFiles] = useState<File[]>([]);
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function create() {
-    setBusy(true);
-    setError("");
-    try {
+  const [project, setProject] = useState(createEmptyProject);
+  const host: VideoHost = {
+    async importPhotos(files) {
+      if (files.length < 2) throw new Error("Choose at least two photos to start a video.");
       const uploadToHost = hostFileUpload();
       const photos = uploadToHost
         ? { files: await Promise.all(files.map((file) => uploadToHost(file))) }
         : { photoUrls: await Promise.all(files.map((file) => uploadMedia(app, file))) };
-      onOpen(await callTool<PhotoVideoView>(app, "create_photo_video", { requestKey, ...photos }));
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Could not open the editor.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="sp-editor space-y-3 p-4" aria-label="Simple Video">
-      <h1 className="text-base font-semibold">Simple Video</h1>
-      <label className="flex flex-col gap-2 text-sm">
-        Choose 2–12 photos
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp,.jpeg,.jpg,.png,.webp"
-          multiple
-          disabled={busy}
-          onChange={(event) => {
-            setFiles([...(event.target.files ?? [])]);
-            setRequestKey(crypto.randomUUID());
-            setError("");
-          }}
-        />
-      </label>
-      <Button
-        size="sm"
-        type="button"
-        disabled={busy || files.length < 2 || files.length > 12}
-        onClick={() => void create()}>
-        {busy ? "Importing photos…" : "Create video"}
-      </Button>
-      {error && <p role="alert">{error}</p>}
-    </main>
-  );
+      const video = await callTool<PhotoVideoView>(app, "create_photo_video", {
+        requestKey: crypto.randomUUID(),
+        settings: { title: project.name, aspectRatio: project.aspectRatio },
+        ...photos,
+      });
+      onOpen(video);
+      return video.project;
+    },
+  };
+  return <SimplePostVideoEditor renderMode="backend" value={project} assets={{}} host={host} onChange={setProject} />;
 }
 
 function delay(signal: AbortSignal) {
@@ -427,9 +396,8 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
       )}
       {error && <p role="alert">{error}</p>}
       {ready ? (
-        <div className="post-video-editor">
-          <VideoEditor
-            theme="simple-post"
+        <div>
+          <SimplePostVideoEditor
             renderMode="backend"
             value={value}
             assets={editorAssets}

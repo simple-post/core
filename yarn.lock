@@ -6166,6 +6166,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@simple-post/video-core@patch:@simple-post/video-core@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-core-npm-1.2.0-caption-styles.patch":
+  version: 1.2.0
+  resolution: "@simple-post/video-core@patch:@simple-post/video-core@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-core-npm-1.2.0-caption-styles.patch::version=1.2.0&hash=3f5d09"
+  dependencies:
+    zod: "npm:4.6.7"
+  checksum: 10c0/633a53242d884fb186dc65a91db3b6fa9cf036a6e8a1b8209379d1c8fedd48055b33b6e0018e3ef8c3740d9db81d6f0fc9ddeb4691ad82ceea2da29c7c980137
+  languageName: node
+  linkType: hard
+
 "@simple-post/video-editor@npm:1.2.0":
   version: 1.2.0
   resolution: "@simple-post/video-editor@npm:1.2.0"
@@ -6183,7 +6192,7 @@ __metadata:
 
 "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch":
   version: 1.2.0
-  resolution: "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch::version=1.2.0&hash=9c7cbe"
+  resolution: "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch::version=1.2.0&hash=f8f021"
   dependencies:
     "@mediabunny/aac-encoder": "npm:1.66.5"
     "@simple-post/video-core": "npm:1.2.0"
@@ -6192,7 +6201,7 @@ __metadata:
   peerDependencies:
     react: ">=18 <20"
     react-dom: ">=18 <20"
-  checksum: 10c0/a0db57a93f4a5ec2da850416e68dd93513b905a0d1cd781c16d6c13edbc1b417d5ee0311839032363f448a6f9f3f83d2839f9a0cb7285a97873da62eaf129a5e
+  checksum: 10c0/247ae7a12c446c1e83a9d2e196f51ca4a88877383d248aece241bfc72ba7ca8d7b0a928df74bdb7119b61afebd8743057cd538bce1cad12d332444ab0576da44
   languageName: node
   linkType: hard
 

@@ -1130,12 +1130,12 @@ try {
 
   await page.goto(`${base}/?video-access`);
   await ui.getByRole("button", { name: "Create video", exact: true }).click();
-  await expect(ui.getByLabel("Choose 2–12 photos")).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Choose photos", exact: true })).toBeVisible();
   await ui.getByRole("button", { name: "Back to workspace" }).click();
   await expect(ui.getByRole("button", { name: "Create video", exact: true })).toBeVisible();
 
   await page.goto(`${base}/?launch-video`);
-  await expect(ui.getByLabel("Choose 2–12 photos")).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Choose photos", exact: true })).toBeVisible();
 
   await page.goto(`${base}/?photo-video&clipboard`);
   await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
@@ -1144,7 +1144,9 @@ try {
     .poll(() => page.evaluate(() => window.calls.filter(({ name }) => name === "read_photo_video_asset").length))
     .toBe(4);
   await ui.getByLabel("Parallax direction").selectOption("left");
-  await ui.getByRole("button", { name: "Audio", exact: true }).click();
+  await ui.getByLabel("Text overlay").fill("Three photos in one video");
+  await ui.getByLabel("Text style").selectOption("title");
+  await ui.getByRole("button", { name: "Music & voiceover", exact: true }).click();
   for (const track of ["music", "voiceover"]) {
     await ui.getByLabel(`Upload ${track}`).setInputFiles({
       name: `${track}.wav`,
@@ -1165,6 +1167,12 @@ try {
       ),
     )
     .toBe("left");
+  assert.equal(
+    await page.evaluate(
+      () => window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.project.shots[0].captionStyle,
+    ),
+    "title",
+  );
   const savedTrackUrls = await page.evaluate(() =>
     window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.addedAudio.map(({ url }) => url),
   );
@@ -1177,21 +1185,19 @@ try {
   await expect(ui.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: "Schedule or publish with SimplePost", exact: true })).toBeVisible();
 
-  await page.goto(`${base}/?photo-video&pick`);
+  await page.goto(`${base}/?video-access&clipboard`);
+  await ui.getByRole("button", { name: "Create video", exact: true }).click();
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2QAAAAASUVORK5CYII=",
     "base64",
   );
   await ui
-    .getByLabel("Choose 2–12 photos")
-    .setInputFiles(["one.png", "two.png"].map((name) => ({ name, mimeType: "image/png", buffer: png })));
-  await ui.getByRole("button", { name: "Create video", exact: true }).click();
+    .getByLabel("Upload photos")
+    .setInputFiles(["one.png", "two.png", "three.png"].map((name) => ({ name, mimeType: "image/png", buffer: png })));
   await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
   await expect
-    .poll(() =>
-      page.evaluate(() => window.calls.find(({ name }) => name === "create_photo_video")?.args.photoUrls.length),
-    )
-    .toBe(2);
+    .poll(() => page.evaluate(() => window.calls.find(({ name }) => name === "create_photo_video")?.args.files?.length))
+    .toBe(3);
 
   assert.deepEqual(errors, []);
   console.log(

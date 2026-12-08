@@ -12,7 +12,7 @@ import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { registerPartnerTools } from "@/lib/partner/mcp";
-import { canCreatePhotoVideo } from "@/lib/photo-video/access";
+import { canCreatePhotoVideo, photoVideoEnabled } from "@/lib/photo-video/access";
 import { prisma } from "@/lib/prisma";
 import { recordThreadsSchedule, recordThreadsScheduleSchema } from "@/lib/threads-schedule-markers";
 import { apiErrorLogPayload, ApiError, PaymentRequiredError } from "@/lib/utils/errors";
@@ -736,14 +736,22 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
   const photoVideo = canCreatePhotoVideo(context.scope, context.videoEditorEnabled);
+  // App-only descriptors must be present on the catalog scanner's account. Tool handlers
+  // check pilot access before reading or writing any project data.
+  const photoVideoWidget =
+    photoVideo ||
+    (context.pluginExtensionsEnabled &&
+      !context.teamOnly &&
+      photoVideoEnabled() &&
+      hasMcpScope(context.scope, "posts:write"));
   registerMcpUiResources(
     server,
     context.pluginExtensionsEnabled,
     context.videoEditorEnabled,
-    photoVideo,
+    photoVideoWidget,
     context.videoOnly,
   );
-  if (photoVideo) registerPhotoVideoTools(server, context, errorResult);
+  if (photoVideoWidget) registerPhotoVideoTools(server, context, errorResult, photoVideo);
   if (context.videoOnly) return;
   registerWorkspaceTools(server, context, (error) => errorResult(error, context));
   if (context.pluginExtensionsEnabled) registerExtensionTools(server, context, errorResult);

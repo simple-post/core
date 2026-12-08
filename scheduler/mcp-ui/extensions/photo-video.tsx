@@ -293,9 +293,9 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
       if (!completed.postUrl) throw new Error("Could not open the SimplePost composer.");
       const opened = await app.openLink({ url: completed.postUrl });
       if (opened.isError) throw new Error("Could not open the SimplePost composer.");
-    } catch (problem) {
+    } catch (error_) {
       if (!controller.signal.aborted)
-        setError(problem instanceof Error ? problem.message : "Could not prepare the video for scheduling.");
+        setError(error_ instanceof Error ? error_.message : "Could not prepare the video for scheduling.");
     } finally {
       scheduleAbort.current = null;
       setScheduleProgress(undefined);

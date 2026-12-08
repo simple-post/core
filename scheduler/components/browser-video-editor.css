@@ -1,3 +1,10 @@
+.post-video-editor .sv-top,
+.post-video-editor .sv-layout {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
 .post-video-editor .sv-top {
   padding: 0.4rem 0.75rem;
 }

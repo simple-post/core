@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { chromium, expect } from "@playwright/test";
+import sharp from "sharp";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scheduler");
 const manifest = await readFile(path.join(root, "lib/mcp/ui/widget-assets.ts"), "utf8");
@@ -112,6 +113,9 @@ const previewVideo = {
   filename: "preview-video.webm",
   size: 0,
 };
+const previewPhoto = await sharp({
+  create: { width: 96, height: 128, channels: 3, background: "#39799c" },
+}).png().toBuffer();
 const fixture = `
 const launch = ${JSON.stringify(workspace)};
 if (location.search.includes('week') || location.search.includes('month')) {
@@ -144,10 +148,14 @@ const teamLinkedInSecond={accountId:'team-linkedin-second',platform:'linkedin',u
 const teamYouTube={accountId:'team-youtube',platform:'youtube',username:'launchstudio',displayName:'Launch Studio YouTube'};
 const teamAccounts=[teamAccount,teamTikTok,teamLinkedInSecond,teamYouTube];
 const sampleImage='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2QAAAAASUVORK5CYII=';
+const videoPhoto=${JSON.stringify(previewPhoto.toString("base64"))};
+const previewReady=query.has('slow-preview-assets')
+  ? new Promise(resolve=>{window.releasePhotoPreviews=resolve;})
+  : Promise.resolve();
 const photoVideo={
   id:'df86122a-4f46-464b-af40-e834f88edb71',revision:0,status:'draft',
   project:{schemaVersion:1,name:'Parallax trip',aspectRatio:'9:16',shots:[1,2].map(n=>({id:'s'+n,assetId:'p'+n,frames:30,direction:'right',intensity:0.105,fit:'cover',caption:'',captionPosition:'bottom'}))},
-  assets:[1,2].map(n=>({id:'p'+n,name:'Photo '+n,url:'data:image/png;base64,'+sampleImage+'#'+n})),video:null
+  assets:[1,2].map(n=>({id:'p'+n,name:'Photo '+n,url:location.origin.replace('127.0.0.1','localhost')+'/fixture-photo?id='+n})),video:null
 };
 
 const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
@@ -241,12 +249,13 @@ window.addEventListener('message', async event => {
  else if(req.method==='tools/call') {
    const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
    if(name==='read_photo_video_asset') {
-     const bytes=atob(sampleImage);
+     await previewReady;
+     const bytes=atob(videoPhoto);
      const next=args.offset===0?32:null;
      send({content:[],_meta:{type:'image/png',base64:btoa(bytes.slice(args.offset,next??undefined)),next}});
      return;
    }
-   if(name==='prepare_photo_video_depth') {send({content:[],_meta:{depthPng:sampleImage}});return;}
+   if(name==='prepare_photo_video_depth') {send({content:[],_meta:{depthPng:videoPhoto}});return;}
    if(name==='prepare_photo_video_upload') {
      send({content:[],_meta:args.file?{publicUrl:location.origin+'/fixture-audio/'+args.file.file_id}:{uploadUrl:location.origin+'/fixture-upload',publicUrl:location.origin+'/fixture-upload'}});
      return;
@@ -256,7 +265,7 @@ window.addEventListener('message', async event => {
      photoVideo.status='ready';
      photoVideo.video={url:location.origin+'/preview-video.webm'};
      photoVideo.downloadUrl=photoVideo.video.url;
-     photoVideo.postUrl=location.origin+'/schedule?fromVideo='+photoVideo.id;
+     photoVideo.postUrl=location.origin+'/schedule?fromVideo='+photoVideo.id+'&revision='+photoVideo.revision;
      result=photoVideo;
    }
    else if(name==='get_photo_video'||name==='create_photo_video') result=photoVideo;
@@ -330,6 +339,8 @@ const server = createServer(async (req, res) => {
     if (req.url === previewVideoPath) {
       res.setHeader("content-type", "video/webm");
       res.end(await readFile(path.resolve(root, "../sdk/tests/fixtures/slow.webm")));
+    } else if (req.url.startsWith("/fixture-photo?")) {
+      res.writeHead(200, { "content-type": "image/png" }).end(previewPhoto);
     } else if (req.url === "/fixture-upload" && req.method === "PUT") {
       req.resume();
       res.writeHead(204).end();
@@ -1137,17 +1148,25 @@ try {
   await page.goto(`${base}/?launch-video`);
   await expect(ui.getByRole("button", { name: "Choose photos", exact: true })).toBeVisible();
 
-  await page.goto(`${base}/?photo-video&clipboard`);
+  await page.goto(`${base}/?photo-video&clipboard&slow-preview-assets`);
   await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
+  await expect(ui.getByText("Preparing photo previews…")).toBeVisible();
+  const schedule = ui.getByRole("button", { name: "Schedule", exact: true });
+  await expect(schedule).toBeEnabled();
+  await page.evaluate(() => window.releasePhotoPreviews());
+  await expect(ui.getByRole("img", { name: "Live shot preview" })).toBeVisible();
+  await ui.getByRole("button", { name: "Camera motion", exact: true }).click();
   await expect(ui.getByLabel("Parallax direction")).toHaveValue("right");
   await expect
     .poll(() => page.evaluate(() => window.calls.filter(({ name }) => name === "read_photo_video_asset").length))
     .toBe(4);
   await ui.getByLabel("Parallax direction").selectOption("left");
-  await ui.getByLabel("Text overlay").fill("Three photos in one video");
+  await ui.getByRole("button", { name: "Text overlay", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Camera motion", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await ui.getByRole("textbox", { name: "Text overlay", exact: true }).fill("Two photos in one video");
   await ui.getByLabel("Text style").selectOption("title");
-  await ui.getByRole("button", { name: "Music & voiceover", exact: true }).click();
   for (const track of ["music", "voiceover"]) {
+    await ui.getByRole("button", { name: track === "music" ? "Music" : "Voiceover", exact: true }).click();
     await ui.getByLabel(`Upload ${track}`).setInputFiles({
       name: `${track}.wav`,
       mimeType: "audio/wav",
@@ -1159,7 +1178,10 @@ try {
     window.calls.filter(({ name }) => name === "prepare_photo_video_upload").map(({ args }) => args.file?.file_id),
   );
   assert.deepEqual(uploadedAudio, ["music.wav", "voiceover.wav"]);
-  await ui.getByRole("button", { name: "Save edits", exact: true }).click();
+  await schedule.click();
+  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toContain(
+    "/schedule?fromVideo=df86122a-4f46-464b-af40-e834f88edb71&revision=1",
+  );
   await expect
     .poll(() =>
       page.evaluate(
@@ -1183,7 +1205,8 @@ try {
   );
   await ui.getByRole("button", { name: "Export MP4", exact: true }).click();
   await expect(ui.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
-  await expect(ui.getByRole("button", { name: "Schedule or publish with SimplePost", exact: true })).toBeVisible();
+  await expect(schedule).toBeEnabled();
+  assert.equal(await page.evaluate(() => window.calls.filter(({ name }) => name === "render_photo_video").length), 1);
 
   await page.goto(`${base}/?video-access&clipboard`);
   await ui.getByRole("button", { name: "Create video", exact: true }).click();

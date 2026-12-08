@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 
 import { SimplePostVideoEditor } from "../../components/browser-video-editor";
 import { Button } from "../../components/ui/button";
+import { VideoProgressDialog } from "../../components/video-progress-dialog";
 import { useMcpToolData } from "../use-mcp-tool-data";
 
 import { attachSelection, callTool, hostFileUpload } from "./host";
@@ -114,8 +115,12 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   const depths = useMemo(() => new Map<string, Promise<string>>(), []);
   const [audioUploads, setAudioUploads] = useState<Record<string, EditorAsset>>({});
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [previewFailures, setPreviewFailures] = useState<Set<string>>(new Set());
+  const [previewAttempt, retryPreview] = useState(0);
   const previews = useMemo(() => new Map<string, Promise<string>>(), []);
   const previewAbort = useRef<AbortController | null>(null);
+  const scheduleAbort = useRef<AbortController | null>(null);
+  const [scheduleProgress, setScheduleProgress] = useState<string>();
   const value = manual?.project ?? stored.project;
   const assets = useMemo(
     () => ({ ...Object.fromEntries(stored.assets.map((asset) => [asset.id, asset])), ...audioUploads }),
@@ -124,11 +129,18 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   const editorAssets = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(assets).map(([id, asset]) => [id, { ...asset, url: previewUrls[asset.url] ?? asset.url }]),
+        Object.entries(assets).flatMap(([id, asset]) => {
+          const url = previewUrls[asset.url];
+          return url ? [[id, { ...asset, url }]] : [];
+        }),
       ),
     [assets, previewUrls],
   );
+  const photosReady = value.shots.every(({ assetId }) => editorAssets[assetId]);
+  const photoFailed = value.shots.some(({ assetId }) => previewFailures.has(assets[assetId]?.url));
   const changedRemotely = manual && stored.revision !== manual.revision;
+
+  useEffect(() => () => scheduleAbort.current?.abort(), []);
 
   useEffect(() => {
     void attachSelection(app, { kind: "photo_video", videoId: stored.id, revision: stored.revision }).catch(() => {});
@@ -166,17 +178,27 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
 
   useEffect(() => {
     const signal = previewAbort.current?.signal;
-    if (!hostFileUpload() || !signal) return;
+    if (!signal) return;
     for (const asset of stored.assets) {
       if (previews.has(asset.url)) continue;
       const preview = downloadPreviewAsset(app, initial.id, asset.id, signal);
       previews.set(asset.url, preview);
       void preview.then(
-        (url) => setPreviewUrls((previous) => ({ ...previous, [asset.url]: url })),
-        () => previews.delete(asset.url),
+        (url) => {
+          if (!signal.aborted) setPreviewUrls((previous) => ({ ...previous, [asset.url]: url }));
+        },
+        () => {
+          if (!signal.aborted) setPreviewFailures((previous) => new Set([...previous, asset.url]));
+        },
       );
     }
-  }, [app, initial.id, previews, stored.assets]);
+  }, [app, initial.id, previewAttempt, previews, stored.assets]);
+
+  function retryPhotos() {
+    for (const url of previewFailures) previews.delete(url);
+    setPreviewFailures(new Set());
+    retryPreview((attempt) => attempt + 1);
+  }
 
   useEffect(() => {
     let disposed = false;
@@ -222,14 +244,18 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     setBusy(true);
     setError("");
     try {
+      signal.throwIfAborted();
       const current = await save(project);
       setStored(current);
       setManual(undefined);
+      signal.throwIfAborted();
+      if (current.video) return { ...current, video: current.video };
       let next = await callTool<PhotoVideoView>(app, "render_photo_video", {
         videoId: current.id,
         expectedRevision: current.revision,
       });
       setStored(next);
+      signal.throwIfAborted();
       progress("Rendering your video");
       const deadline = Date.now() + 6 * 60_000;
       while (["queued", "rendering"].includes(next.status) && Date.now() < deadline) {
@@ -249,10 +275,30 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
             : "The render is still running. Check back shortly.",
         );
       }
-      return { url: next.video.url };
+      return { ...next, video: next.video };
     } finally {
       active.current = false;
       setBusy(false);
+    }
+  }
+
+  async function schedule() {
+    if (active.current || scheduleAbort.current || changedRemotely) return;
+    const controller = new AbortController();
+    scheduleAbort.current = controller;
+    setScheduleProgress("Preparing your video…");
+    try {
+      const completed = await generate(value, controller.signal, setScheduleProgress);
+      controller.signal.throwIfAborted();
+      if (!completed.postUrl) throw new Error("Could not open the SimplePost composer.");
+      const opened = await app.openLink({ url: completed.postUrl });
+      if (opened.isError) throw new Error("Could not open the SimplePost composer.");
+    } catch (problem) {
+      if (!controller.signal.aborted)
+        setError(problem instanceof Error ? problem.message : "Could not prepare the video for scheduling.");
+    } finally {
+      scheduleAbort.current = null;
+      setScheduleProgress(undefined);
     }
   }
 
@@ -306,7 +352,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
           name: file.name.slice(0, 180),
         };
         let previewUrl = url;
-        if (uploadToHost && previewAbort.current && !previewAbort.current.signal.aborted) {
+        if (previewAbort.current && !previewAbort.current.signal.aborted) {
           previewUrl = URL.createObjectURL(file);
           previews.set(url, Promise.resolve(previewUrl));
           setPreviewUrls((previous) => ({ ...previous, [url]: previewUrl }));
@@ -316,19 +362,32 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
       },
       async render(project, profile, signal, progress) {
         const { generate, stored, assets } = runtime.current;
-        if (profile === "export") return generate(project, signal, progress);
+        if (profile === "export") {
+          const rendered = await generate(project, signal, progress);
+          return { url: rendered.video.url };
+        }
         if (stored.video && JSON.stringify(project) === JSON.stringify(stored.project)) {
           return { url: stored.video.url };
         }
         if (typeof VideoEncoder === "undefined") {
           throw new TypeError("Choose Export MP4 to render and play the full cut on SimplePost.");
         }
+        const ids = new Set([
+          ...project.shots.map(({ assetId }) => assetId),
+          project.music?.assetId,
+          project.voiceover?.assetId,
+        ]);
         const playableAssets = Object.fromEntries(
           await Promise.all(
-            Object.entries(assets).map(async ([id, asset]) => {
-              const pending = previews.get(asset.url);
-              return [id, pending ? { ...asset, url: await pending } : asset];
-            }),
+            [...ids]
+              .filter((id): id is string => !!id)
+              .map(async (id) => {
+                const asset = assets[id];
+                const pending = asset && previews.get(asset.url);
+                if (!pending) throw new Error("A photo or audio file is still loading. Try the preview again.");
+                const url = await pending;
+                return [id, { ...asset, url }];
+              }),
           ),
         );
         signal.throwIfAborted();
@@ -347,9 +406,13 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
             {stored.status === "queued" ? "Video queued for rendering" : "Rendering on SimplePost…"}
           </p>
         )}
-        {playable && stored.postUrl && (
-          <Button size="sm" onClick={() => void app.openLink({ url: stored.postUrl! })}>
-            Schedule or publish with SimplePost
+        {ready && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy || !!scheduleProgress || !!changedRemotely || value.shots.length === 0}
+            onClick={() => void schedule()}>
+            Schedule
           </Button>
         )}
       </header>
@@ -395,7 +458,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
         </Button>
       )}
       {error && <p role="alert">{error}</p>}
-      {ready ? (
+      {ready && photosReady ? (
         <div>
           <SimplePostVideoEditor
             renderMode="backend"
@@ -407,9 +470,29 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
             }
           />
         </div>
+      ) : ready && photoFailed ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert">Could not load photos for the preview.</p>
+          <Button type="button" size="sm" variant="outline" onClick={retryPhotos}>
+            Retry preview
+          </Button>
+        </div>
       ) : (
-        <p role="status">{stored.status === "import_failed" ? "Could not import the photos." : "Importing photos…"}</p>
+        <p role="status">
+          {ready
+            ? "Preparing photo previews…"
+            : stored.status === "import_failed"
+              ? "Could not import the photos."
+              : "Importing photos…"}
+        </p>
       )}
+      <VideoProgressDialog
+        open={scheduleProgress !== undefined}
+        title="Saving video…"
+        progress={scheduleProgress}
+        cancelLabel="Cancel"
+        onCancel={() => scheduleAbort.current?.abort()}
+      />
     </main>
   );
 }

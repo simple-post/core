@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
       needsReply: needsReply === "true" ? true : needsReply === "false" ? false : (needsReply ?? undefined),
       limit: query.has("limit") ? Number(query.get("limit")) : undefined,
     });
-    return NextResponse.json(await getSocialInbox(userId, { ...options, workspaceId }), {
+    return NextResponse.json(await getSocialInbox(userId, { ...options, workspaceId, actorId: session.user.id }), {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {

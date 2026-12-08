@@ -33,7 +33,7 @@ export function usePostAnalytics(postId: string, options: { enabled?: boolean; r
     staleTime: 60_000,
     queryFn: async () =>
       getAnalyticsJson<{ analytics: PostAnalyticsView }>(
-        `/api/v1/posts/${encodeURIComponent(postId)}/analytics?refresh=none`,
+        `/api/dashboard/posts/${encodeURIComponent(postId)}/analytics?refresh=none`,
         copy("Failed to load analytics"),
       ).then((body) => body.analytics),
   });
@@ -41,7 +41,7 @@ export function usePostAnalytics(postId: string, options: { enabled?: boolean; r
   const refresh = useMutation({
     mutationFn: async (force: boolean) =>
       getAnalyticsJson<{ analytics: PostAnalyticsView }>(
-        `/api/v1/posts/${encodeURIComponent(postId)}/analytics?refresh=${force ? "force" : "auto"}`,
+        `/api/dashboard/posts/${encodeURIComponent(postId)}/analytics?refresh=${force ? "force" : "auto"}`,
         copy("Failed to refresh analytics"),
       ).then((body) => body.analytics),
     onSuccess: (analytics) => {
@@ -68,7 +68,7 @@ export function useAccountAnalytics() {
     staleTime: 60_000,
     queryFn: async () =>
       getAnalyticsJson<{ accounts: AccountAnalyticsOverview[] }>(
-        "/api/v1/analytics/accounts",
+        "/api/dashboard/analytics/accounts",
         copy("Failed to load analytics"),
       ).then((body) => body.accounts),
   });

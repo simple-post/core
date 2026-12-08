@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
         throw new BadRequestError("Expected an inbox refresh JSON object.");
       }),
     );
-    return NextResponse.json(await refreshSocialInbox(userId, { ...body, workspaceId }));
+    return NextResponse.json(await refreshSocialInbox(userId, { ...body, workspaceId, actorId: session.user.id }));
   } catch (error) {
     return handleApiError(error, req);
   }

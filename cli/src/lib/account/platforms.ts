@@ -215,7 +215,6 @@ export const ANALYTICS_SCOPES: Partial<Record<AccountPlatform, string[]>> = {
   instagram: ["instagram_manage_insights"],
   threads: ["threads_manage_insights"],
   tiktok: ["video.list", "user.info.stats"],
-  youtube: ["https://www.googleapis.com/auth/yt-analytics.readonly"],
   linkedin: ["r_member_postAnalytics", "r_member_profileAnalytics"],
 };
 

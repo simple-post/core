@@ -62,7 +62,9 @@ jest.mock("@/lib/post-analytics/query", () => ({
   getAccountsAnalytics: jest.fn(),
 }));
 jest.mock("@/lib/post-analytics/service", () => ({ refreshAnalyticsForUser: jest.fn() }));
-jest.mock("@/lib/prisma", () => ({ prisma: { teamMember: { findUnique: jest.fn() } } }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: { teamMember: { findUnique: jest.fn() }, userFeature: { findUnique: jest.fn() } },
+}));
 jest.mock("@/lib/social/activity", () => ({
   getSocialInbox: jest.fn(),
   sendSocialLike: jest.fn(),
@@ -144,6 +146,8 @@ it("returns the browser workflow to remote clients at discovery", async () => {
   const { result } = await response.json();
   expect(result.instructions).toContain("Options → Mark as paid partnership");
   expect(result.instructions).toContain("call record_threads_schedule");
+  expect(result.instructions).toContain("YouTube analytics are unavailable over MCP");
+  expect(result.instructions).toContain("/analytics?platform=youtube");
 });
 
 it.each([modernRequest, legacyRequest])(
@@ -379,13 +383,21 @@ it("keeps personal analytics available and rejects a team ID for users outside t
   jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
   const personal = await callTool("get_account_analytics", { refresh: "none" });
   expect(personal.structuredContent).toMatchObject({ accounts: [] });
-  expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null);
+  expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null, expect.not.arrayContaining(["youtube"]));
 
   const team = await callTool("get_account_analytics", { workspaceId: "team-a" });
   expect(team).toMatchObject({ isError: true });
   expect(team._meta).not.toHaveProperty("mcp/www_authenticate");
   expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
   expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
+});
+
+it("returns the web dashboard link and no results for a direct YouTube analytics request", async () => {
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+  const result = await callTool("get_account_analytics", { platforms: ["youtube"], refresh: "none" });
+  expect(result.structuredContent).toEqual({ kind: "account_analytics", accounts: [] });
+  expect(JSON.stringify(result.content)).toContain("/analytics?platform=youtube");
+  expect(getAccountsAnalytics).toHaveBeenCalledWith("user", null, []);
 });
 
 it("uses the account-read grant for both Personal and team analytics", async () => {
@@ -401,8 +413,8 @@ it("uses the account-read grant for both Personal and team analytics", async () 
       structuredContent: { accounts: [] },
     });
   }
-  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(1, actor.id, null);
-  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(2, "owner", "team-a");
+  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(1, actor.id, null, expect.not.arrayContaining(["youtube"]));
+  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(2, "owner", "team-a", expect.not.arrayContaining(["youtube"]));
 });
 
 it("reads only the selected workspace's analytics and inbox, and denies non-members and viewer writes", async () => {
@@ -419,12 +431,13 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
   expect(await callTool("get_account_analytics", { workspaceId: "team-a", refresh: "force" })).toMatchObject({
     structuredContent: { accounts: [] },
   });
-  expect(getAccountsAnalytics).toHaveBeenCalledWith("owner", "team-a");
+  expect(getAccountsAnalytics).toHaveBeenCalledWith("owner", "team-a", expect.not.arrayContaining(["youtube"]));
   expect(
     await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
   ).toMatchObject({ structuredContent: { canManage: false } });
   expect(getSocialInbox).toHaveBeenCalledWith("owner", {
     workspaceId: "team-a",
+    actorId: actor.id,
     platforms: ["instagram"],
     needsReply: true,
   });
@@ -529,11 +542,18 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
       "get_photo_video",
       "show_photo_video_editor",
       "prepare_photo_video_depth",
+      "read_photo_video_asset",
       "prepare_photo_video_upload",
       "update_photo_video",
       "save_photo_video_editor",
       "render_photo_video",
     ]);
+    expect(result.tools).toContainEqual(
+      expect.objectContaining({
+        name: "read_photo_video_asset",
+        _meta: expect.objectContaining({ ui: { visibility: ["app"] } }),
+      }),
+    );
     const create = result.tools[0];
     expect(create._meta.ui.resourceUri).toBe("ui://simplepost/photo-video-v2.html");
     expect(create._meta["openai/fileParams"]).toEqual(["files"]);

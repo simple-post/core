@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { localeCookie, locales, type Locale } from "@/lib/i18n/locales";
 import { hasAllowedOrigin } from "@/lib/middleware/origin";
 
-const PROTECTED_API_PREFIXES = ["/api/v1/", "/api/connect/", "/api/billing/"];
+const PROTECTED_API_PREFIXES = ["/api/v1/", "/api/dashboard/", "/api/connect/", "/api/billing/"];
 
 const MCP_CORS_PREFIXES = ["/mcp", "/.well-known/oauth-", "/.well-known/openid-configuration", "/api/oauth/"];
 
@@ -98,6 +98,7 @@ export const config = {
     "/((?!api/|mcp|_next/|[.]well-known/|.*[.][^/]+$).*)",
     "/api/v1",
     "/api/v1/((?!upload/?$).*)",
+    "/api/dashboard/:path*",
     "/api/connect/:path*",
     "/api/billing/:path*",
     "/mcp",

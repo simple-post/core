@@ -16,6 +16,7 @@ import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import { meterXRequests } from "@/lib/analytics/x-requests";
+import { featurePlatforms, intersectPlatforms, platformGrantWhere } from "@/lib/feature-platforms";
 import { usersWithFeature } from "@/lib/features";
 import { createLogger, serializeError } from "@/lib/logger";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -161,13 +162,15 @@ export async function ensureAnalyticsRows(posts: AnalyticsSourcePost[]): Promise
 /** Published (or partially published) posts of a user that may need analytics rows. */
 export async function ensureAnalyticsRowsForUser(
   userId: string,
-  options: { since?: Date; postIds?: string[]; limit?: number; workspaceId?: string | null } = {},
+  options: { since?: Date; postIds?: string[]; limit?: number; workspaceId?: string | null; platforms?: string[] } = {},
 ): Promise<void> {
+  const platforms = intersectPlatforms(await featurePlatforms(userId, "POST_ANALYTICS"), options.platforms);
+  const accounts = { userId, workspaceId: options.workspaceId ?? null, platform: { in: platforms } };
   const posts = await prisma.post.findMany({
     where: {
       userId,
       status: { in: ["published", "failed"] },
-      accounts: { some: { userId, workspaceId: options.workspaceId ?? null } },
+      accounts: { some: accounts },
       ...(options.postIds ? { id: { in: options.postIds } } : {}),
       ...(options.since
         ? { OR: [{ publishedAt: { gte: options.since } }, { updatedAt: { gte: options.since } }] }
@@ -180,7 +183,7 @@ export async function ensureAnalyticsRowsForUser(
             AND: [
               {
                 OR: [
-                  { analytics: { none: {} } },
+                  { analytics: { none: { platform: { in: platforms } } } },
                   { updatedAt: { gte: new Date(Date.now() - RECENT_UPDATE_WINDOW_MS) } },
                 ],
               },
@@ -194,7 +197,7 @@ export async function ensureAnalyticsRowsForUser(
       publishedAt: true,
       updatedAt: true,
       accountResults: true,
-      accounts: { where: { userId, workspaceId: options.workspaceId ?? null }, select: { id: true, platform: true } },
+      accounts: { where: accounts, select: { id: true, platform: true } },
     },
     orderBy: { updatedAt: "desc" },
     take: options.limit ?? 500,
@@ -243,7 +246,9 @@ export async function refreshPostAnalytics(params: {
 
   const candidates = await prisma.postAnalytics.findMany({
     where: {
-      ...(params.reason === "background" ? { user: usersWithFeature(Feature.POST_ANALYTICS) } : {}),
+      ...(params.reason === "background"
+        ? { user: usersWithFeature(Feature.POST_ANALYTICS), OR: platformGrantWhere("POST_ANALYTICS") }
+        : {}),
       ...(params.userId
         ? {
             userId: params.userId,
@@ -591,7 +596,9 @@ export async function refreshAccountAnalytics(params: {
   if (platforms.includes("x")) platforms.push("twitter");
   const accounts = await prisma.connectedAccount.findMany({
     where: {
-      ...(params.reason === "background" ? { user: usersWithFeature(Feature.POST_ANALYTICS) } : {}),
+      ...(params.reason === "background"
+        ? { user: usersWithFeature(Feature.POST_ANALYTICS), AND: [{ OR: platformGrantWhere("POST_ANALYTICS") }] }
+        : {}),
       ...(params.userId ? { userId: params.userId, workspaceId: params.workspaceId ?? null } : {}),
       platform: { in: platforms, mode: "insensitive" },
       ...(params.accountIds ? { id: { in: params.accountIds } } : {}),
@@ -713,10 +720,8 @@ export async function refreshAnalyticsForUser(
   } = {},
 ): Promise<{ posts: RefreshOutcome; accounts: number }> {
   const { workspaceId } = options;
-  const platforms = options.platforms?.length
-    ? options.platforms.map((platform) => mapPlatformName(platform))
-    : undefined;
-  await ensureAnalyticsRowsForUser(userId, { since: options.since, postIds: options.postIds, workspaceId });
+  const platforms = intersectPlatforms(await featurePlatforms(userId, "POST_ANALYTICS"), options.platforms);
+  await ensureAnalyticsRowsForUser(userId, { since: options.since, postIds: options.postIds, workspaceId, platforms });
   const posts = await refreshPostAnalytics({
     userId,
     workspaceId,

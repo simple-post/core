@@ -12,6 +12,7 @@ import { ApiResponseError } from "@/lib/utils/api-response-error";
 
 import { AnalyticsDashboard, readAnalyticsFilters, type ChangeAnalyticsFilters } from "./analytics-dashboard";
 import { AnalyticsTransport, type AnalyticsData } from "./queries";
+import { YouTubeChannelAnalytics } from "./youtube-channel-analytics";
 
 export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?: string; canManage: boolean }) {
   const { copy } = useUiCopy();
@@ -20,20 +21,20 @@ export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?
       summary: async (filters) => {
         const params = toSearchParams({ ...filters, refresh: "none" });
         const { summary } = await getAnalyticsJson<{ summary: AnalyticsSummary }>(
-          `/api/v1/analytics/summary?${params}`,
+          `/api/dashboard/analytics/summary?${params}`,
           copy("Failed to load analytics"),
         );
         return summary;
       },
       posts: (filters) =>
         getAnalyticsJson(
-          `/api/v1/analytics/posts?${toSearchParams({ ...filters, refresh: "none" })}`,
+          `/api/dashboard/analytics/posts?${toSearchParams({ ...filters, refresh: "none" })}`,
           copy("Failed to load analytics"),
         ),
       refresh: async (body) => {
         const path = body.workspace
-          ? `/api/v1/analytics/refresh?workspace=${encodeURIComponent(body.workspace)}`
-          : "/api/v1/analytics/refresh";
+          ? `/api/dashboard/analytics/refresh?workspace=${encodeURIComponent(body.workspace)}`
+          : "/api/dashboard/analytics/refresh";
         const response = await fetch(path, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -75,6 +76,9 @@ export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?
         readOnly={readOnly}
         filters={filters}
         updateFilters={updateFilters}
+        renderChannelAnalytics={({ workspace, period, from, to }) => (
+          <YouTubeChannelAnalytics filters={{ workspace, period, from, to }} />
+        )}
         returnHref={`${pathname}${searchParams?.size ? `?${searchParams}` : ""}`}
       />
     </AnalyticsTransport.Provider>

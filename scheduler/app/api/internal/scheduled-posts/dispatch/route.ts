@@ -58,7 +58,6 @@ export async function POST(req: NextRequest) {
     } catch (error) {
       log.warn({ err: serializeError(error) }, "Background analytics refresh failed; publishing results are preserved");
     }
-    after(() => runPhotoVideoQueue().catch(() => log.warn("Photo video queue will retry")));
     after(async () => {
       try {
         await maintainConnections();
@@ -80,6 +79,7 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         log.warn({ err: serializeError(error) }, "Background social inbox refresh failed");
       }
+      await runPhotoVideoQueue().catch(() => log.warn("Photo video queue will retry"));
     });
     return NextResponse.json(result, { status: 200 });
   } catch (error) {

@@ -735,7 +735,7 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
-  const photoVideo = canCreatePhotoVideo(context.scope);
+  const photoVideo = canCreatePhotoVideo(context.scope, context.videoEditorEnabled);
   registerMcpUiResources(
     server,
     context.pluginExtensionsEnabled,

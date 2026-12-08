@@ -1,12 +1,13 @@
 import { unlink } from "node:fs/promises";
 
-import { Prisma, type PhotoVideoProject } from "@prisma/client";
+import { Feature, Prisma, type PhotoVideoProject } from "@prisma/client";
 import { generateFileKey, getKeyFromUrl, getOwnedStorageKeyFromUrl, uploadFromBuffer } from "@simple-post/sdk";
 import { FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
 import sharp from "sharp";
 import { type z } from "zod";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { usersWithFeature } from "@/lib/features";
 import { createLogger } from "@/lib/logger";
 import { getAppBaseUrl } from "@/lib/mcp/config";
 import { resolveUploadSource, type UploadMediaInput } from "@/lib/mcp/tools/media";
@@ -231,6 +232,7 @@ async function claimPhotoVideo(id?: string) {
     const record = await tx.photoVideoProject.findFirst({
       where: {
         id,
+        user: usersWithFeature(Feature.VIDEO_EDITOR),
         expiresAt: { gt: now },
         OR: [{ renderState: "queued" }, { renderState: "rendering", leaseUntil: { lte: now } }],
       },

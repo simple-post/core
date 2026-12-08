@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireBrowserSession } from "@/lib/middleware/auth";
-import { photoVideoEnabled } from "@/lib/photo-video/access";
+import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { photoVideoAttachment } from "@/lib/photo-video/service";
 import { handleApiError, NotFoundError } from "@/lib/utils/errors";
 
@@ -18,7 +18,7 @@ const paramsSchema = z.object({
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const { user } = await requireBrowserSession(request);
-    if (!photoVideoEnabled()) throw new NotFoundError();
+    if (!(await hasPhotoVideoAccess(user.id))) throw new NotFoundError();
     const { id, revision } = paramsSchema.parse({
       ...(await context.params),
       revision: request.nextUrl.searchParams.get("revision") ?? undefined,

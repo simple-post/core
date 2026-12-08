@@ -519,6 +519,7 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
     VIDEO_DEPTH_TOKEN: "test",
   };
   try {
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.VIDEO_EDITOR);
     jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));
     const response = await POST(request("tools/list"));
     const { result } = await response.json();
@@ -542,6 +543,33 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
     expect(resources.result.resources).toEqual([
       expect.objectContaining({ uri: "ui://simplepost/photo-video-v1.html" }),
     ]);
+  } finally {
+    process.env = priorEnv;
+  }
+});
+
+it.each([modernRequest, legacyRequest])("keeps hosted video private when the worker is enabled", async (request) => {
+  const priorEnv = process.env;
+  process.env = {
+    ...priorEnv,
+    GLOBAL_FEATURES: "VIDEO_EDITOR",
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  };
+  try {
+    const tools = await POST(request("tools/list"));
+    expectToolSurface(await tools.json());
+
+    const read = await POST(request("resources/list"));
+    const resources = await read.json();
+    expect(resources.result.resources).not.toContainEqual(
+      expect.objectContaining({ uri: "ui://simplepost/photo-video-v1.html" }),
+    );
+
+    jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    const denied = await POST(request("tools/list"));
+    expect(denied.status).toBe(402);
   } finally {
     process.env = priorEnv;
   }

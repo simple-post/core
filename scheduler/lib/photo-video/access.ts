@@ -1,3 +1,6 @@
+import { Feature } from "@prisma/client";
+
+import { hasFeature } from "@/lib/features";
 import { hasMcpScope } from "@/lib/mcp/config";
 
 export const PHOTO_VIDEO_TOOLS = new Set([
@@ -15,6 +18,10 @@ export function photoVideoEnabled(): boolean {
   );
 }
 
-export function canCreatePhotoVideo(scope?: string | null): boolean {
-  return photoVideoEnabled() && hasMcpScope(scope, "posts:write");
+export function canCreatePhotoVideo(scope: string | null | undefined, videoEditorEnabled?: boolean): boolean {
+  return videoEditorEnabled === true && photoVideoEnabled() && hasMcpScope(scope, "posts:write");
+}
+
+export async function hasPhotoVideoAccess(userId: string): Promise<boolean> {
+  return photoVideoEnabled() && (await hasFeature(userId, Feature.VIDEO_EDITOR));
 }

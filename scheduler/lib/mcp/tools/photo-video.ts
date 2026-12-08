@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { canCreatePhotoVideo } from "@/lib/photo-video/access";
+import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { filesSchema, photoLimit, settingsSchema } from "@/lib/photo-video/project";
 import {
   createPhotoVideo,
@@ -51,11 +51,11 @@ function result(video: PhotoVideoView) {
 }
 
 export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthContext, errorResult: ResultError) {
-  if (!canCreatePhotoVideo(context.scope)) return;
+  if (!canCreatePhotoVideo(context.scope, context.videoEditorEnabled)) return;
 
   const guard = async (execute: () => Promise<PhotoVideoView>) => {
     try {
-      if (!canCreatePhotoVideo(context.scope)) throw new ForbiddenError();
+      if (!(await hasPhotoVideoAccess(context.userId))) throw new ForbiddenError();
       return result(await execute());
     } catch (error) {
       return errorResult(error, context);

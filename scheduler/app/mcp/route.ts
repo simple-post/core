@@ -41,7 +41,7 @@ import {
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 import { pilot } from "@/lib/partner/protocol";
-import { canCreatePhotoVideo } from "@/lib/photo-video/access";
+import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
@@ -91,7 +91,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
   } catch (error) {
     if (!(error instanceof PaymentRequiredError)) throw error;
     teamOnly = await hasTeamWorkspaceMcpAccess(session.user.id, scope);
-    videoOnly = !teamOnly && canCreatePhotoVideo(scope);
+    videoOnly = !teamOnly && hasMcpScope(scope, "posts:write") && (await hasPhotoVideoAccess(session.user.id));
     if (!teamOnly && !videoOnly) throw error;
   }
   const readOnly = videoOnly || teamOnly || isExpiredTrialReadOnly(billing);
@@ -198,7 +198,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (authContext.videoOnly
           ? "Use Simple Video for photo video projects, edits and MP4 downloads. To publish or schedule, open the SimplePost link returned with the finished video."
           : copy(SERVER_INSTRUCTIONS)) +
-        (canCreatePhotoVideo(authContext.scope)
+        (canCreatePhotoVideo(authContext.scope, videoEditorEnabled)
           ? "\n\nFor photo-to-video, use create_photo_video, render_photo_video and get_photo_video. Use update_photo_video for follow-up edits and show_photo_video_editor for manual editing. Provide the download and optional SimplePost posting link once ready. Only schedule or publish on request."
           : "") +
         "\n\n" +

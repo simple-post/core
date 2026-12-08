@@ -110,3 +110,11 @@ export async function sendTelegramReviewExchange(notification: TelegramReviewExc
 
   await postTelegramMessage(config, formatTelegramReviewExchange(notification));
 }
+
+/** Operator alert on this product's Telegram bot, for rules that need a person rather than an error report. */
+export async function sendTelegramOperatorAlert(text: string): Promise<boolean> {
+  const config = getTelegramConfig();
+  if (!config) return false;
+  await postTelegramMessage(config, truncate(text, MAX_MESSAGE_LENGTH));
+  return true;
+}

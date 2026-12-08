@@ -16,6 +16,7 @@ import { getEditorScheduleSlots } from "@/lib/mcp/tools/schedule";
 import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
+import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { listPinterestBoards } from "@/lib/pinterest/boards";
 import {
   publishingSettingsSchema,
@@ -131,6 +132,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
     ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
+    ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),
     onboarding: context.readOnly
       ? null
       : {
@@ -161,13 +163,23 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
   tool(
     "open_post_editor",
     "Post editor",
-    z.object({ postId: z.string().optional() }),
+    z.object({ postId: z.string().optional(), editor: z.enum(["post", "video"]).optional() }),
     ["posts:read", "accounts:read"],
-    async ({ postId }) => ({
-      ...(await workspace(workspaceInputSchema.parse({}))),
-      requestedPostId: postId ?? null,
-      kind: "editor_launch",
-    }),
+    async ({ postId, editor }) => {
+      if (
+        editor === "video" &&
+        (!canCreatePhotoVideo(context.scope, context.videoEditorEnabled) ||
+          !(await hasPhotoVideoAccess(context.userId)))
+      ) {
+        throw new ForbiddenError();
+      }
+      return {
+        ...(await workspace(workspaceInputSchema.parse({}))),
+        requestedPostId: editor === "video" ? null : (postId ?? null),
+        ...(editor === "video" && { openPhotoVideo: true }),
+        kind: "editor_launch",
+      };
+    },
     openerMeta(EDITOR_WIDGET_URI, "thread"),
   );
   tool(

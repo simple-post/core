@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Plus, RefreshCw, Settings2, ArrowLeft } from "lucide-react";
+import { Plus, RefreshCw, Settings2, ArrowLeft, Film } from "lucide-react";
 import { Toaster } from "sonner";
 
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
@@ -58,6 +58,10 @@ const WorkspaceAnalytics = lazy(() =>
   import("./analytics-section").then((module) => ({ default: module.WorkspaceAnalytics })),
 );
 
+const StandalonePhotoVideo = lazy(() =>
+  import("./photo-video").then((module) => ({ default: module.StandalonePhotoVideo })),
+);
+
 export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
   const [workspaceOpened, setWorkspaceOpened] = useState(false);
   const chooserOnly = editorOnly && !workspaceOpened;
@@ -65,6 +69,8 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     useExtensionHost<WorkspaceData>();
   const copy = t as SourceCopy;
   const [editor, setEditor] = useState<EditorData | null>(null);
+  const [photoVideoOpen, setPhotoVideoOpen] = useState<boolean>();
+  const showPhotoVideo = Boolean(launch?.photoVideoEnabled && (photoVideoOpen ?? launch.openPhotoVideo));
   const [connectingAccount, setConnectingAccount] = useState(false);
   const [startingConnection, setStartingConnection] = useState<string>();
   const [showConnectOptions, setShowConnectOptions] = useState(false);
@@ -97,6 +103,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     !!app &&
     !chooserOnly &&
     !editor &&
+    !showPhotoVideo &&
     !teamSchedule &&
     section === "posts" &&
     !!launch?.canWrite &&
@@ -176,7 +183,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     [app, launch, setLaunch],
   );
   const synchronizeDashboard = useEffectEvent(async () => {
-    if (!busy && !editor && !teamSchedule) await refresh({}, true);
+    if (!busy && !editor && !showPhotoVideo && !teamSchedule) await refresh({}, true);
   });
   const hasLaunch = Boolean(launch);
   const needsDashboardRefresh = hasLaunch && !launch?.postCounts;
@@ -217,7 +224,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     [app, launch?.canWrite],
   );
   useEffect(() => {
-    if (!app || !launch || restored.current) return;
+    if (!app || !launch || launch.openPhotoVideo || restored.current) return;
     restored.current = true;
     const sessionId = restoreEditorHint()?.sessionId;
     if (sessionId && !launch.requestedPostId)
@@ -534,7 +541,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
         <WorkspaceHeader
           brand={<SimplePostBrand logoSrc={`${appOrigin}/simplepost-logo.png`} showName={false} />}
           switcher={
-            editor || chooserOnly ? undefined : launch.teamWorkspacesEnabled && app ? (
+            editor || showPhotoVideo || chooserOnly ? undefined : launch.teamWorkspacesEnabled && app ? (
               <WidgetWorkspaceSwitcher
                 app={app}
                 workspaceId={workspaceId}
@@ -550,7 +557,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             )
           }
           navigation={
-            editor || chooserOnly ? undefined : (
+            editor || showPhotoVideo || chooserOnly ? undefined : (
               <WorkspaceNavigation
                 mobileBar
                 active={section === "workspace-settings" ? null : section}
@@ -570,7 +577,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             )
           }
           actions={
-            editor ? undefined : (
+            editor || showPhotoVideo ? undefined : (
               <>
                 {(canCompose || (launch.teamWorkspacesEnabled && teamSchedule?.workspacePermissions?.canEdit)) && (
                   <Button
@@ -586,6 +593,19 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     }}>
                     <Plus className="size-4" />
                     <span className="hidden lg:inline">{t("createPost")}</span>
+                  </Button>
+                )}
+                {launch.photoVideoEnabled && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3"
+                    aria-label={copy("Create video")}
+                    disabled={!app || busy}
+                    onClick={() => setPhotoVideoOpen(true)}>
+                    <Film className="size-4" />
+                    <span className="hidden lg:inline">{copy("Create video")}</span>
                   </Button>
                 )}
                 <DropdownMenu>
@@ -729,7 +749,23 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             </Button>
           </section>
         ) : null}
-        {editor && app ? (
+        {showPhotoVideo && app ? (
+          <section aria-label="Simple Video">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPhotoVideoOpen(false);
+                setWorkspaceOpened(true);
+              }}>
+              <ArrowLeft size={14} /> {t("backWorkspace")}
+            </Button>
+            <Suspense fallback={<p role="status">{copy("Opening Simple Video…")}</p>}>
+              <StandalonePhotoVideo app={app} />
+            </Suspense>
+          </section>
+        ) : editor && app ? (
           <Editor
             key={editor.sessionId}
             initial={editor}

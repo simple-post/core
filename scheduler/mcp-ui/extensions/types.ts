@@ -19,6 +19,8 @@ export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   onboarding?: { dismissalId: string; trialDays: number | null } | null;
   requestedPostId?: string | null;
   videoEditorEnabled?: boolean;
+  photoVideoEnabled?: boolean;
+  openPhotoVideo?: boolean;
   openVideo?: boolean;
   videoEditorUrl?: string;
 };

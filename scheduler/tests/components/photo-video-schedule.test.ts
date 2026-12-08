@@ -1,10 +1,10 @@
 /** @jest-environment jsdom */
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement, useImperativeHandle, type Ref } from "react";
 
-import { ComposerVideo } from "@/components/create-video";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+import { ComposerVideo } from "@/components/create-video";
 import type { MediaFile } from "@/types";
 
 const renderVideo = jest.fn();
@@ -80,7 +80,8 @@ it("keeps the photo draft in place when rendering fails", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "Create video" }));
   fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Encoding failed");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("Encoding failed");
   expect(upload).not.toHaveBeenCalled();
   expect(change).not.toHaveBeenCalled();
   expect(schedule).not.toHaveBeenCalled();

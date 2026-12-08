@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { IMAGE_FIT_HELP } from "@simple-post/sdk";
 
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
+import { postStepForMode, recordPostStep, sessionInterface } from "@/lib/analytics/post-steps";
 import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
 import {
   assertCanCreatePost,
@@ -90,13 +91,9 @@ export async function createPost(
     const session = await requireAuth(req);
     const userId = session.user.id;
     measurementUserId = userId;
+    const postInterface = sessionInterface(session);
     await recordFunnelEvent(userId, "post_create_attempted", {
-      channel:
-        session.session?.token === "mcp"
-          ? "mcp"
-          : session.session?.token === "cli" || session.session?.token === "api_key"
-            ? "api"
-            : "web",
+      channel: postInterface === "chat" ? "mcp" : postInterface === "web" ? "web" : "api",
     });
     log.debug({ userId }, "User authenticated");
 
@@ -288,6 +285,7 @@ export async function createPost(
       throw createError;
     }
     log.info({ postId: post.id }, "Post created");
+    await recordPostStep(userId, postStepForMode(postingMode), postInterface);
 
     // If posting now, actually post to the platforms
     if (postingMode === "now") {

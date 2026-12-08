@@ -350,10 +350,21 @@ export type QuoteTargets = Partial<Record<Platform, QuoteTarget>>;
 export type Quote = z.infer<typeof QuoteSchema>;
 
 // Internal types for publishers that require credentials
+/**
+ * One billable X API request, reported after X answers. `accepted` means X returned
+ * a success status, `rejected` an error status, and `unknown` that no response arrived.
+ * `resources` is the number of objects returned by a read.
+ */
+export interface XApiRequest {
+  endpoint: "post_create" | "repost" | "user_lookup" | "analytics_read";
+  outcome: "accepted" | "rejected" | "unknown";
+  hasUrl?: boolean;
+  resources?: number;
+}
 export type XOptionsWithCredentials = XOptions & {
   credentials: NonNullable<XOptions["credentials"]>;
-  /** Internal observation at the create-request boundary. */
-  onCreateRequest?: (hasUrl: boolean) => Promise<void>;
+  /** Internal observation at the API request boundary. It never affects the request. */
+  onApiRequest?: (request: XApiRequest) => Promise<void> | void;
 };
 export type TelegramOptionsWithCredentials = TelegramOptions & {
   credentials: NonNullable<TelegramOptions["credentials"]>;

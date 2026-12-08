@@ -12,6 +12,7 @@ import {
 } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { postStepForMode, recordPostStep } from "@/lib/analytics/post-steps";
 import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
 import {
   assertCanCreatePost,
@@ -1480,6 +1481,7 @@ export async function createPost(
     }
 
     post = creation.post;
+    await recordPostStep(userId, postStepForMode(postingMode), "chat");
   } catch (createError) {
     // A concurrent call with the same idempotency key won the insert: return
     // the winner's post.

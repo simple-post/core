@@ -8,6 +8,7 @@ export const COHORT_GROUPS = [
   "trial_days",
   "signup_week",
   "preview_tool",
+  "signup_week_source",
 ] as const;
 export type CohortGroup = (typeof COHORT_GROUPS)[number];
 type Milestones = {
@@ -195,7 +196,10 @@ export function buildCohortReport(
                 ? { trialDays: duration }
                 : groupBy === "preview_tool"
                   ? { previewTool }
-                  : { signupWeek: week.toISOString().slice(0, 10) };
+                  : groupBy === "signup_week_source"
+                    ? // Week by source and campaign, so a paid-ad spike can be isolated from normal weeks.
+                      { signupWeek: week.toISOString().slice(0, 10), source: sourceLabel, campaign: source.campaign }
+                    : { signupWeek: week.toISOString().slice(0, 10) };
     const key = JSON.stringify(dimensions),
       row = rows.get(key) ?? { dimensions, ...counters() };
     rows.set(key, row);

@@ -3,6 +3,35 @@ import axios from "axios";
 import { numericFields, postAnalyticsResult, toFiniteNumber } from "../../utils/analytics";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics, PostMetrics } from "../../analytics";
+import type { XApiRequest } from "../../types/post";
+
+/** Reports one analytics read. Accounting failures never affect the read. */
+export type XReadMeter = (request: XApiRequest) => Promise<void> | void;
+
+export function xRequestOutcome(error: unknown): XApiRequest["outcome"] {
+  const value = error as { response?: unknown; code?: unknown } | null;
+  return value && (value.response !== undefined || typeof value.code === "number") ? "rejected" : "unknown";
+}
+
+export async function meterXRequest(meter: XReadMeter | undefined, request: XApiRequest): Promise<void> {
+  if (!meter) return;
+  try {
+    await meter(request);
+  } catch {
+    // Optional accounting must not affect the provider request.
+  }
+}
+
+async function meteredRead<T>(meter: XReadMeter | undefined, read: () => Promise<T>, resources: (value: T) => number) {
+  try {
+    const value = await read();
+    await meterXRequest(meter, { endpoint: "analytics_read", outcome: "accepted", resources: resources(value) });
+    return value;
+  } catch (error) {
+    await meterXRequest(meter, { endpoint: "analytics_read", outcome: xRequestOutcome(error), resources: 0 });
+    throw error;
+  }
+}
 
 const X_API = "https://api.x.com/2";
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -71,13 +100,23 @@ export function mapXPost(post: Record<string, unknown>): {
   };
 }
 
-async function lookup(accessToken: string, ids: string[], includePrivate: boolean): Promise<XPostLookup> {
+async function lookup(
+  accessToken: string,
+  ids: string[],
+  includePrivate: boolean,
+  meter?: XReadMeter,
+): Promise<XPostLookup> {
   const fields = ["public_metrics", "created_at", ...(includePrivate ? ["non_public_metrics", "organic_metrics"] : [])];
-  const response = await axios.get<XPostLookup>(`${X_API}/tweets`, {
-    timeout: REQUEST_TIMEOUT_MS,
-    headers: { Authorization: `Bearer ${accessToken}` },
-    params: { ids: ids.join(","), "tweet.fields": fields.join(",") },
-  });
+  const response = await meteredRead(
+    meter,
+    () =>
+      axios.get<XPostLookup>(`${X_API}/tweets`, {
+        timeout: REQUEST_TIMEOUT_MS,
+        headers: { Authorization: `Bearer ${accessToken}` },
+        params: { ids: ids.join(","), "tweet.fields": fields.join(",") },
+      }),
+    (value) => value.data?.data?.length ?? 0,
+  );
   return response.data ?? {};
 }
 
@@ -91,6 +130,7 @@ export async function fetchXPostAnalytics(
   targets: AnalyticsTarget[],
   username: string | undefined,
   now: Date = new Date(),
+  meter?: XReadMeter,
 ): Promise<PostAnalytics[]> {
   const recent: string[] = [];
   const older: string[] = [];
@@ -110,16 +150,16 @@ export async function fetchXPostAnalytics(
   };
 
   if (recent.length > 0) {
-    const response = await lookup(accessToken, recent, true);
+    const response = await lookup(accessToken, recent, true, meter);
     collect(response);
     // A post can fail private metrics (e.g. it is a reply in someone else's conversation); retry those publicly.
     const retry = recent.filter((id) => !posts.has(id) && missing.has(id));
     if (retry.length > 0) {
       for (const id of retry) missing.delete(id);
-      collect(await lookup(accessToken, retry, false));
+      collect(await lookup(accessToken, retry, false, meter));
     }
   }
-  if (older.length > 0) collect(await lookup(accessToken, older, false));
+  if (older.length > 0) collect(await lookup(accessToken, older, false, meter));
 
   return targets.map((target) => {
     const post = posts.get(target.postId);
@@ -138,12 +178,17 @@ export async function fetchXPostAnalytics(
   });
 }
 
-export async function fetchXAccountAnalytics(accessToken: string): Promise<AccountAnalytics> {
-  const response = await axios.get<{ data?: { public_metrics?: Record<string, unknown> } }>(`${X_API}/users/me`, {
-    timeout: REQUEST_TIMEOUT_MS,
-    headers: { Authorization: `Bearer ${accessToken}` },
-    params: { "user.fields": "public_metrics" },
-  });
+export async function fetchXAccountAnalytics(accessToken: string, meter?: XReadMeter): Promise<AccountAnalytics> {
+  const response = await meteredRead(
+    meter,
+    () =>
+      axios.get<{ data?: { public_metrics?: Record<string, unknown> } }>(`${X_API}/users/me`, {
+        timeout: REQUEST_TIMEOUT_MS,
+        headers: { Authorization: `Bearer ${accessToken}` },
+        params: { "user.fields": "public_metrics" },
+      }),
+    (value) => (value.data?.data ? 1 : 0),
+  );
   const metrics = response.data?.data?.public_metrics;
   const followers = first(metrics, "followers_count");
   const following = first(metrics, "following_count");

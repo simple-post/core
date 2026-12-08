@@ -47,6 +47,28 @@ async function uploadMedia(app: App, file: File) {
   return publicUrl;
 }
 
+async function downloadPreviewAsset(app: App, videoId: string, assetId: string, signal: AbortSignal) {
+  const chunks: BlobPart[] = [];
+  let offset = 0;
+  for (;;) {
+    signal.throwIfAborted();
+    const chunk = await callTool<{ type: string; base64: string; next: number | null }>(
+      app,
+      "read_photo_video_asset",
+      { videoId, assetId, offset },
+      "_meta",
+    );
+    signal.throwIfAborted();
+    const bytes = Uint8Array.from(atob(chunk.base64), (character) => character.codePointAt(0)!);
+    chunks.push(bytes);
+    if (chunk.next === null) return URL.createObjectURL(new Blob(chunks, { type: chunk.type }));
+    if (chunk.next !== offset + bytes.length || bytes.length === 0 || chunk.next >= 8 * 1024 * 1024) {
+      throw new Error("Could not load preview media.");
+    }
+    offset = chunk.next;
+  }
+}
+
 function PhotoVideoStart({ app, onOpen }: { app: App; onOpen: (video: PhotoVideoView) => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
@@ -122,10 +144,20 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   const refreshing = useRef(false);
   const depths = useMemo(() => new Map<string, Promise<string>>(), []);
   const [audioUploads, setAudioUploads] = useState<Record<string, EditorAsset>>({});
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const previews = useMemo(() => new Map<string, Promise<string>>(), []);
+  const previewAbort = useRef<AbortController | null>(null);
   const value = manual?.project ?? stored.project;
   const assets = useMemo(
     () => ({ ...Object.fromEntries(stored.assets.map((asset) => [asset.id, asset])), ...audioUploads }),
     [stored.assets, audioUploads],
+  );
+  const editorAssets = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(assets).map(([id, asset]) => [id, { ...asset, url: previewUrls[asset.url] ?? asset.url }]),
+      ),
+    [assets, previewUrls],
   );
   const changedRemotely = manual && stored.revision !== manual.revision;
 
@@ -147,6 +179,35 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
       depths.clear();
     };
   }, [depths]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    previewAbort.current = controller;
+    return () => {
+      controller.abort();
+      for (const preview of previews.values()) {
+        void preview.then(
+          (url) => URL.revokeObjectURL(url),
+          () => {},
+        );
+      }
+      previews.clear();
+    };
+  }, [previews]);
+
+  useEffect(() => {
+    const signal = previewAbort.current?.signal;
+    if (!hostFileUpload() || !signal) return;
+    for (const asset of stored.assets) {
+      if (previews.has(asset.url)) continue;
+      const preview = downloadPreviewAsset(app, initial.id, asset.id, signal);
+      previews.set(asset.url, preview);
+      void preview.then(
+        (url) => setPreviewUrls((previous) => ({ ...previous, [asset.url]: url })),
+        () => previews.delete(asset.url),
+      );
+    }
+  }, [app, initial.id, previews, stored.assets]);
 
   useEffect(() => {
     let disposed = false;
@@ -257,27 +318,55 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     return {
       prepareDepth,
       async uploadAudio(file) {
+        const uploadToHost = hostFileUpload();
+        let url: string;
+        if (uploadToHost) {
+          const result = await callTool<{ publicUrl: string }>(
+            app,
+            "prepare_photo_video_upload",
+            { videoId: initial.id, file: await uploadToHost(file) },
+            "_meta",
+          );
+          url = result.publicUrl;
+        } else {
+          url = await uploadMedia(app, file);
+        }
         const asset = {
           id: "audio-" + crypto.randomUUID(),
-          url: await uploadMedia(app, file),
+          url,
           name: file.name.slice(0, 180),
         };
+        let previewUrl = url;
+        if (uploadToHost && previewAbort.current && !previewAbort.current.signal.aborted) {
+          previewUrl = URL.createObjectURL(file);
+          previews.set(url, Promise.resolve(previewUrl));
+          setPreviewUrls((previous) => ({ ...previous, [url]: previewUrl }));
+        }
         setAudioUploads((previous) => ({ ...previous, [asset.id]: asset }));
-        return asset;
+        return { ...asset, url: previewUrl };
       },
-      render(project, profile, signal, progress) {
+      async render(project, profile, signal, progress) {
         const { generate, stored, assets } = runtime.current;
         if (profile === "export") return generate(project, signal, progress);
         if (stored.video && JSON.stringify(project) === JSON.stringify(stored.project)) {
-          return Promise.resolve({ url: stored.video.url });
+          return { url: stored.video.url };
         }
         if (typeof VideoEncoder === "undefined") {
-          return Promise.reject(new Error("Choose Export MP4 to render and play the full cut on SimplePost."));
+          throw new TypeError("Choose Export MP4 to render and play the full cut on SimplePost.");
         }
-        return renderInBrowser(project, profile, signal, progress, assets, prepareDepth);
+        const playableAssets = Object.fromEntries(
+          await Promise.all(
+            Object.entries(assets).map(async ([id, asset]) => {
+              const pending = previews.get(asset.url);
+              return [id, pending ? { ...asset, url: await pending } : asset];
+            }),
+          ),
+        );
+        signal.throwIfAborted();
+        return renderInBrowser(project, profile, signal, progress, playableAssets, prepareDepth);
       },
     };
-  }, [app, depths, initial.id]);
+  }, [app, depths, initial.id, previews]);
   const playable = manual ? null : stored.video;
   const ready = stored.assets.length > 0;
   return (
@@ -343,7 +432,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
             theme="simple-post"
             renderMode="backend"
             value={value}
-            assets={assets}
+            assets={editorAssets}
             host={host}
             onChange={(project) =>
               setManual((current) => ({ project, revision: current?.revision ?? stored.revision }))
@@ -357,12 +446,29 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   );
 }
 
+export function StandalonePhotoVideo({
+  app,
+  data,
+  onOpen,
+}: {
+  app: App;
+  data?: Launch;
+  onOpen?: (video: PhotoVideoView) => void;
+}) {
+  const [project, setProject] = useState<PhotoVideoView>();
+  const video = data && !("kind" in data) ? data : project;
+  return video ? (
+    <PhotoVideoEditor key={video.id} app={app} initial={video} />
+  ) : (
+    <PhotoVideoStart app={app} onOpen={onOpen ?? setProject} />
+  );
+}
+
 function PhotoVideoWidget() {
   const { app, data, setData, toolError } = useMcpToolData("Simple Video", isPhotoVideo);
   if (toolError) return <p role="alert">{toolError}</p>;
   if (!app || !data) return <p role="status">Opening Simple Video…</p>;
-  if ("kind" in data) return <PhotoVideoStart app={app} onOpen={setData} />;
-  return <PhotoVideoEditor key={data.id} app={app} initial={data} />;
+  return <StandalonePhotoVideo app={app} data={data} onOpen={setData} />;
 }
 
 export function mountPhotoVideoWidget() {

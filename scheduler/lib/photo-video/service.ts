@@ -1,8 +1,9 @@
-import { unlink } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
 import { Feature, Prisma, type PhotoVideoProject } from "@prisma/client";
 import {
+  downloadToTempFile,
   generateFileKey,
   getKeyFromUrl,
   getOwnedStorageKeyFromUrl,
@@ -101,6 +102,27 @@ async function scratchUpload(userId: string, data: Buffer, name: string, type: s
   return url;
 }
 
+function soundType(bytes: Buffer): keyof typeof soundTypes | undefined {
+  if (bytes.length < 12) return;
+  if (bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE") return "audio/wav";
+  if (bytes.toString("ascii", 0, 3) === "ID3" || (bytes[0] === 255 && (bytes[1] & 0xE0) === 0xE0)) return "audio/mpeg";
+  if (bytes.toString("ascii", 4, 8) === "ftyp") return "audio/mp4";
+}
+
+export async function importPhotoVideoAudio(userId: string, videoId: string, url: string) {
+  await getRecord(userId, videoId);
+  if (getKeyFromUrl(url) && !getOwnedStorageKeyFromUrl(url, userId)) throw new ForbiddenError();
+  const file = await downloadToTempFile(url, undefined, photoBytes);
+  try {
+    const bytes = await readFile(file);
+    const type = soundType(bytes);
+    if (!type) throw new BadRequestError("Choose an MP3, WAV or M4A audio file.");
+    return { publicUrl: await scratchUpload(userId, bytes, `photo-video-track.${soundTypes[type]}`, type) };
+  } finally {
+    await unlink(file).catch(() => undefined);
+  }
+}
+
 async function ingestPhoto(userId: string, id: string, input: UploadMediaInput) {
   const inputUrl = input.url ?? input.file?.download_url;
   if (inputUrl && getKeyFromUrl(inputUrl) && !getOwnedStorageKeyFromUrl(inputUrl, userId)) {
@@ -197,6 +219,40 @@ async function loadPhoto(userId: string, url: string) {
   const source = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(8000) });
   if (!source.ok || source.headers.get("content-type") !== "image/jpeg") throw new Error("Photo unavailable");
   return readBounded(source, normalizedPhotoBytes);
+}
+
+const previewChunkBytes = 256 * 1024;
+
+export async function readPhotoVideoAsset(userId: string, id: string, assetId: string, offset: number) {
+  const { assets } = await readPhotoVideo(userId, id);
+  const asset = assets.find((item) => item.id === assetId);
+  if (!asset || !getOwnedStorageKeyFromUrl(asset.url, userId)) throw new NotFoundError("Media unavailable.");
+  const maxBytes = asset.kind === "audio" ? photoBytes : normalizedPhotoBytes;
+  const response = await fetch(asset.url, {
+    headers: { Range: `bytes=${offset}-${offset + previewChunkBytes - 1}` },
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+  const type = response.headers.get("content-type");
+  const range = response.headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+  const size = Number(range?.[3]);
+  if (
+    response.status !== 206 ||
+    !type ||
+    (asset.kind === "audio" ? !Object.hasOwn(soundTypes, type) : type !== "image/jpeg") ||
+    Number(range?.[1]) !== offset ||
+    !Number.isSafeInteger(size) ||
+    size > maxBytes
+  ) {
+    await response.body?.cancel();
+    throw new NotFoundError("Media unavailable.");
+  }
+  const bytes = await readBounded(response, previewChunkBytes);
+  const next = offset + bytes.length;
+  if (bytes.length === 0 || next > size || Number(range?.[2]) !== next - 1) {
+    throw new NotFoundError("Media unavailable.");
+  }
+  return { type, base64: bytes.toString("base64"), next: next < size ? next : null };
 }
 
 export async function preparePhotoVideoDepth(userId: string, id: string, assetId: string) {

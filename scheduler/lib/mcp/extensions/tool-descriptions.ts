@@ -7,7 +7,7 @@ export const EXTENSION_TOOL_DESCRIPTIONS = {
   get_simplepost_workspace:
     "Use this when refreshing data for an already open publishing workspace or inspecting its calendar period, destinations, and recoverable working copies. Does not open UI or create posts. Use open_simplepost_workspace to open the sidebar and get_schedule for a text-only schedule question.",
   open_post_editor:
-    "Use this when the user wants to compose or visually edit a social draft or future scheduled post in a persistent editor with platform previews. Supply a known postId to edit an existing post; omit it to open the draft picker/new-post flow. Opening does not save, schedule, or publish. Use show_post_preview for a standalone read-only preview. Cannot edit already-published social content.",
+    "Use this when the user wants to compose or visually edit a social draft or future scheduled post in a persistent editor with platform previews. Supply a known postId to edit an existing post; omit it to open the draft picker/new-post flow. Opening does not save, schedule, or publish. Use show_post_preview for a standalone read-only preview. Cannot edit already-published social content. With Simple Video access, pass editor=video to open a standalone video editor with no post.",
   open_video_editor:
     "Open the browser-only video editor for a saved SimplePost draft with at least two attached photos. The user can preview, export, and choose whether to use the video in the draft.",
   prepare_post_video_depth: "Prepare depth for a photo in the connected user's storage. Used by the video editor.",

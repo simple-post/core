@@ -1602,5 +1602,16 @@
   "Opening video editor…": "동영상 편집기를 여는 중…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOS 앱을 사용할 수 없다면 SimplePost에 등록된 주소에서 <part1></part1>로 제목이 ‘데이터 삭제 요청’인 이메일을 보내세요. 계정 소유권을 확인해 달라고 요청할 수 있습니다.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePost iOS 앱에서 계정 설정을 열고 계정 삭제를 선택하세요. 삭제되는 내용을 확인한 뒤 요청을 확정하세요. 처리가 시작되기 전에는 같은 화면에서 요청을 취소할 수 있습니다.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS 앱에서 사용한 계정에는 이 데이터 공유를 비활성화합니다. 나중에 같은 계정을 웹에서 사용해도 적용됩니다."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS 앱에서 사용한 계정에는 이 데이터 공유를 비활성화합니다. 나중에 같은 계정을 웹에서 사용해도 적용됩니다.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · 태평양 표준시 · 출처: YouTube",
+  "Average view duration": "평균 시청 시간",
+  "Channel": "채널",
+  "Channel analytics are unavailable right now.": "지금은 채널 분석을 사용할 수 없습니다.",
+  "Connect a YouTube channel to see its analytics.": "YouTube 채널을 연결하면 분석을 확인할 수 있습니다.",
+  "Loading channel analytics…": "채널 분석을 불러오는 중…",
+  "Source: YouTube": "출처: YouTube",
+  "Subscribers gained": "신규 구독자",
+  "Subscribers lost": "이탈 구독자",
+  "YouTube channel analytics": "YouTube 채널 분석",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube에서 이 기간의 채널 지표를 아직 보고하지 않았습니다."
 }

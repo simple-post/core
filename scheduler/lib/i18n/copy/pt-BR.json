@@ -1676,5 +1676,16 @@
   "Opening video editor…": "Abrindo editor de vídeo…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Se não puder usar o app iOS, envie um e-mail do endereço cadastrado no SimplePost para <part1></part1> com o assunto “Solicitação de exclusão de dados”. Podemos pedir que você confirme que é o titular da conta.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "No app SimplePost para iOS, abra as configurações da conta e selecione Excluir conta. Confira o que será excluído e confirme a solicitação. Você pode cancelá-la na mesma tela antes do início do processamento.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Desativamos esse compartilhamento para contas usadas no app SimplePost para iOS. Isso também vale se você usar a mesma conta na web depois."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Desativamos esse compartilhamento para contas usadas no app SimplePost para iOS. Isso também vale se você usar a mesma conta na web depois.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · Horário do Pacífico · Fonte: YouTube",
+  "Average view duration": "Duração média de visualização",
+  "Channel": "Canal",
+  "Channel analytics are unavailable right now.": "As análises do canal estão indisponíveis no momento.",
+  "Connect a YouTube channel to see its analytics.": "Conecte um canal do YouTube para ver as análises dele.",
+  "Loading channel analytics…": "Carregando as análises do canal…",
+  "Source: YouTube": "Fonte: YouTube",
+  "Subscribers gained": "Inscritos ganhos",
+  "Subscribers lost": "Inscritos perdidos",
+  "YouTube channel analytics": "Análises do canal do YouTube",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "O YouTube ainda não informou as métricas do canal para estas datas."
 }

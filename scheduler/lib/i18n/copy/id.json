@@ -1602,5 +1602,16 @@
   "Opening video editor…": "Membuka editor video…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Jika tidak dapat menggunakan aplikasi iOS, kirim email dari alamat yang terdaftar di SimplePost ke <part1></part1> dengan subjek “Permintaan Penghapusan Data”. Kami dapat meminta Anda memverifikasi kepemilikan akun.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "Di aplikasi SimplePost untuk iOS, buka Pengaturan akun dan pilih Hapus akun. Tinjau data yang akan dihapus, lalu konfirmasikan permintaan. Anda dapat membatalkannya dari layar yang sama sebelum pemrosesan dimulai.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Kami menonaktifkan pembagian data ini untuk akun yang digunakan di aplikasi SimplePost untuk iOS. Ini juga berlaku jika Anda menggunakan akun yang sama di web nanti."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Kami menonaktifkan pembagian data ini untuk akun yang digunakan di aplikasi SimplePost untuk iOS. Ini juga berlaku jika Anda menggunakan akun yang sama di web nanti.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · Waktu Pasifik · Sumber: YouTube",
+  "Average view duration": "Rata-rata durasi tonton",
+  "Channel": "Kanal",
+  "Channel analytics are unavailable right now.": "Analitik kanal tidak tersedia saat ini.",
+  "Connect a YouTube channel to see its analytics.": "Hubungkan kanal YouTube untuk melihat analitiknya.",
+  "Loading channel analytics…": "Memuat analitik kanal…",
+  "Source: YouTube": "Sumber: YouTube",
+  "Subscribers gained": "Subscriber bertambah",
+  "Subscribers lost": "Subscriber berkurang",
+  "YouTube channel analytics": "Analitik kanal YouTube",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube belum melaporkan metrik kanal untuk tanggal ini."
 }

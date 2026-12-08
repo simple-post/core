@@ -199,7 +199,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
           ? "Use Simple Video for photo video projects, edits and MP4 downloads. To publish or schedule, open the SimplePost link returned with the finished video."
           : copy(SERVER_INSTRUCTIONS)) +
         (canCreatePhotoVideo(authContext.scope, videoEditorEnabled)
-          ? "\n\nFor photo-to-video, use create_photo_video, render_photo_video and get_photo_video. Use update_photo_video for follow-up edits and show_photo_video_editor for manual editing. Provide the download and optional SimplePost posting link once ready. Only schedule or publish on request."
+          ? "\n\nUse show_photo_video_editor without an ID when asked to open Simple Video. Use create_photo_video with the current attachments when asked to turn photos into a video. It opens the standalone editor and defaults to depth-based parallax. Use the existing project ID and current revision for follow-up edits and renders. Render on the server with render_photo_video, check get_photo_video, and share the MP4 and optional post link. Only schedule or publish on request."
           : "") +
         "\n\n" +
         copy(THREADS_PAID_PARTNERSHIP_INSTRUCTIONS) +

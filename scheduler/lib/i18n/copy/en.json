@@ -189,6 +189,7 @@
   "Admin": "Admin",
   "Advanced": "Advanced",
   "Agents: WebMCP tools are available throughout the signed-in app, even with these instructions closed. Use <part1></part1>, then <part2></part2> and <part3></part3> to save, schedule, or publish directly with the signed-in account. Use <part4></part4> to verify the result. Only create posts the user has authorized. Use the <part5>create-post form</part5> if your browser does not support WebMCP or a required action is unavailable.": "Agents: WebMCP tools are available throughout the signed-in app, even with these instructions closed. Use <part1></part1>, then <part2></part2> and <part3></part3> to save, schedule, or publish directly with the signed-in account. Use <part4></part4> to verify the result. Only create posts the user has authorized. Use the <part5>create-post form</part5> if your browser does not support WebMCP or a required action is unavailable.",
+  "AI agent instructions": "AI agent instructions",
   "AI client": "AI client",
   "AI integration": "AI integration",
   "AI photo search": "AI photo search",

@@ -11,7 +11,7 @@ import { escapeHtml } from "@/lib/resend/email-layout";
 import type { McpServer } from "@modelcontextprotocol/server";
 
 export const WORKSPACE_WIDGET_URI = "ui://simplepost/workspace-v1.html";
-export const PHOTO_VIDEO_WIDGET_URI = "ui://simplepost/photo-video-v1.html";
+export const PHOTO_VIDEO_WIDGET_URI = "ui://simplepost/photo-video-v2.html";
 export const EDITOR_WIDGET_URI = "ui://simplepost/post-editor-v1.html";
 
 export const SCHEDULE_WIDGET_URI = "ui://simplepost/schedule-v2.html";
@@ -253,14 +253,16 @@ export function registerMcpUiResources(
   videoOnly = false,
 ): void {
   if (photoVideo) {
-    registerWidgetResource(server, {
-      name: "Simple Video",
-      uri: PHOTO_VIDEO_WIDGET_URI,
-      description: "Edit and preview a photo video.",
-      widgetDescription: "A photo video editor with an MP4 export.",
-      widgetName: "photo-video",
-      videoEditorEnabled: true,
-    });
+    for (const uri of [PHOTO_VIDEO_WIDGET_URI, "ui://simplepost/photo-video-v1.html"]) {
+      registerWidgetResource(server, {
+        name: "Simple Video",
+        uri,
+        description: "Edit and preview a photo video.",
+        widgetDescription: "A photo video editor with an MP4 export.",
+        widgetName: "photo-video",
+        videoEditorEnabled: true,
+      });
+    }
   }
   if (videoOnly) return;
   if (extensionsEnabled) {

@@ -23,7 +23,23 @@ export const settingsSchema = z.object({
     .max(photoLimit)
     .optional()
     .describe("On-screen captions in the final shot order, starting at the first shot."),
-  motion: z.enum(["still", "zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down"]).optional(),
+  motion: z
+    .enum([
+      "parallax",
+      "parallax_left",
+      "parallax_right",
+      "parallax_diagonal",
+      "parallax_diagonal_back",
+      "still",
+      "zoom_in",
+      "zoom_out",
+      "pan_left",
+      "pan_right",
+      "pan_up",
+      "pan_down",
+    ])
+    .optional(),
+  parallaxIntensity: z.number().min(0.01).max(0.5).optional(),
   order: z
     .array(z.string())
     .min(1)
@@ -42,20 +58,29 @@ export const settingsSchema = z.object({
     .optional(),
 });
 
-export const assetSchema = z.object({ id: z.string(), name: z.string(), url: z.string().url() });
+export const assetSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/),
+  name: z.string().max(180),
+  url: z.string().url().max(4096),
+  kind: z.literal("audio").optional(),
+});
 export const assetsSchema = z.array(assetSchema);
 export const outputSchema = z.object({ url: z.string().url(), size: z.number(), revision: z.number() });
 
 export const hostedProjectSchema = videoProjectSchema.refine(
-  (project) =>
-    totalFrames(project) <= durationLimit * FPS &&
-    !project.music &&
-    !project.voiceover &&
-    project.shots.every((shot) => shot.direction === "still"),
-  "Use up to 30 seconds, with still, zoom or pan motion and no audio on hosted renders.",
+  (project) => totalFrames(project) <= durationLimit * FPS,
+  "Use up to 30 seconds on hosted renders.",
 );
 
 type VideoProject = z.infer<typeof hostedProjectSchema>;
+type Motion = NonNullable<z.infer<typeof settingsSchema>["motion"]>;
+const parallaxDirections: Partial<Record<Motion, VideoProject["shots"][number]["direction"]>> = {
+  parallax: "right",
+  parallax_right: "right",
+  parallax_left: "left",
+  parallax_diagonal: "diagonal-forward",
+  parallax_diagonal_back: "diagonal-back",
+};
 
 export function changeVideoProject(project: VideoProject, settings: z.infer<typeof settingsSchema>): VideoProject {
   const shotMap = new Map(project.shots.map((shot) => [shot.id, shot]));
@@ -78,7 +103,9 @@ export function changeVideoProject(project: VideoProject, settings: z.infer<type
       ...shot,
       ...(duration !== undefined && { frames: Math.round(duration * FPS) }),
       ...(caption !== undefined && { caption }),
+      ...(settings.parallaxIntensity !== undefined && { intensity: settings.parallaxIntensity }),
       ...(motion && {
+        direction: parallaxDirections[motion] ?? "still",
         zoom:
           motion === "zoom_in" || motion === "zoom_out"
             ? { direction: motion === "zoom_in" ? "in" : "out", amount: 0.1 }
@@ -103,11 +130,7 @@ export function makeVideoProject(assets: z.infer<typeof assetsSchema>, settings:
       schemaVersion: 1,
       aspectRatio: "9:16",
       name: "Photo video",
-      shots: assets.map(({ id }, index) => ({
-        ...createShot(`shot-${index + 1}`, id),
-        direction: "still",
-        zoom: { direction: "in", amount: 0.1 },
-      })),
+      shots: assets.map(({ id }, index) => createShot(`shot-${index + 1}`, id)),
     },
     settings,
   );

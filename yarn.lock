@@ -6183,7 +6183,7 @@ __metadata:
 
 "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch":
   version: 1.2.0
-  resolution: "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch::version=1.2.0&hash=011167"
+  resolution: "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch::version=1.2.0&hash=9c7cbe"
   dependencies:
     "@mediabunny/aac-encoder": "npm:1.66.5"
     "@simple-post/video-core": "npm:1.2.0"
@@ -6192,7 +6192,7 @@ __metadata:
   peerDependencies:
     react: ">=18 <20"
     react-dom: ">=18 <20"
-  checksum: 10c0/f6a35d5f9680f084f42a3957122d3ce55c2ff8bfad41a5c23d7de4b840f8af97f5a07de4c7b59198db0cf78b82eb681a731e7fea2c73d86588f31cbbe1771ae0
+  checksum: 10c0/a0db57a93f4a5ec2da850416e68dd93513b905a0d1cd781c16d6c13edbc1b417d5ee0311839032363f448a6f9f3f83d2839f9a0cb7285a97873da62eaf129a5e
   languageName: node
   linkType: hard
 

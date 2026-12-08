@@ -18,10 +18,17 @@ import {
   TrialLimitNotice,
   useTrialPostAllowance,
 } from "@/components/billing/trial-post-allowance";
+import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { HelpLink } from "@/components/help-link";
+import { PreviewImport } from "@/components/preview-import";
 import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
-import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
+import {
+  ComposerClearButton,
+  ComposerDestinationNotice,
+  ComposerHeading,
+  PostComposer,
+} from "@/components/visual/post-composer";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -733,13 +740,29 @@ export function CreatePostForm() {
       disabled={!isFormValid}
       submitting={submitPostMutation.isPending}
       validating={validationLoading}
-      clearEnabled={hasDraftContent}
-      onClear={() => {
-        setContentTouched(false);
-        setSubmitAttempted(false);
-        resetDraftToDefaults();
-        toast.success(copy("Draft cleared"));
-      }}
+      header={
+        <>
+          <div className="mb-6 animate-reveal">
+            <ComposerHeading
+              actions={
+                <>
+                  <CreatePostWebMcp />
+                  <ComposerClearButton
+                    enabled={hasDraftContent}
+                    onClick={() => {
+                      setContentTouched(false);
+                      setSubmitAttempted(false);
+                      resetDraftToDefaults();
+                      toast.success(copy("Draft cleared"));
+                    }}
+                  />
+                </>
+              }
+            />
+          </div>
+          <PreviewImport />
+        </>
+      }
       quote={
         quotePostId ? (
           <QuotePostCard

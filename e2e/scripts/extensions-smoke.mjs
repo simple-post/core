@@ -144,6 +144,11 @@ const teamLinkedInSecond={accountId:'team-linkedin-second',platform:'linkedin',u
 const teamYouTube={accountId:'team-youtube',platform:'youtube',username:'launchstudio',displayName:'Launch Studio YouTube'};
 const teamAccounts=[teamAccount,teamTikTok,teamLinkedInSecond,teamYouTube];
 const sampleImage='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2QAAAAASUVORK5CYII=';
+const photoVideo={
+  id:'df86122a-4f46-464b-af40-e834f88edb71',revision:0,status:'draft',
+  project:{schemaVersion:1,name:'Parallax trip',aspectRatio:'9:16',shots:[1,2].map(n=>({id:'s'+n,assetId:'p'+n,frames:30,direction:'right',intensity:0.105,fit:'cover',caption:'',captionPosition:'bottom'}))},
+  assets:[1,2].map(n=>({id:'p'+n,name:'Photo '+n,url:'data:image/png;base64,'+sampleImage})),video:null
+};
 
 const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
 if(query.has('section-parity')){
@@ -222,7 +227,8 @@ window.addEventListener('message', async event => {
    send({protocolVersion:req.params.protocolVersion,hostInfo:{name:'SimplePost smoke host',version:'1'},hostCapabilities:{serverTools:{},openLinks:{},updateModelContext:{text:{},structuredContent:{}},message:{text:{}}},hostContext:{theme:'dark',locale:new URLSearchParams(location.search).get('locale') || 'en',displayMode:'fullscreen',availableDisplayModes:['fullscreen']}});
  }
  else if(req.method==='ui/notifications/initialized') {
-   if(location.search.includes('launch-error')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{isError:true,content:[{type:'text',text:'The workspace could not be opened. Reconnect SimplePost and try again.'}]}},'*');
+   if(query.has('photo-video')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{content:[],structuredContent:query.has('pick')?{kind:'photo_video_start'}:photoVideo}},'*');
+   else if(location.search.includes('launch-error')) event.source.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{isError:true,content:[{type:'text',text:'The workspace could not be opened. Reconnect SimplePost and try again.'}]}},'*');
    else if(location.search.includes('missing-result')) { /* Sidebar host did not deliver the opening result. */ }
    else if(location.search.includes('late-globals')) setTimeout(()=>{
      event.source.openai={toolOutput:launch};
@@ -232,7 +238,18 @@ window.addEventListener('message', async event => {
  }
  else if(req.method==='tools/call') {
    const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
-   if(name==='start_post_editor_session'||name==='read_post_editor_session') result=session;
+   if(name==='prepare_photo_video_depth') {send({content:[],_meta:{depthPng:sampleImage}});return;}
+   if(name==='prepare_photo_video_upload') {send({content:[],_meta:{uploadUrl:location.origin+'/fixture-upload',publicUrl:location.origin+'/fixture-upload'}});return;}
+   if(name==='save_photo_video_editor') {photoVideo.project=args.project;photoVideo.revision++;result=photoVideo;}
+   else if(name==='render_photo_video') {
+     photoVideo.status='ready';
+     photoVideo.video={url:location.origin+'/preview-video.webm'};
+     photoVideo.downloadUrl=photoVideo.video.url;
+     photoVideo.postUrl=location.origin+'/schedule?fromVideo='+photoVideo.id;
+     result=photoVideo;
+   }
+   else if(name==='get_photo_video'||name==='create_photo_video') result=photoVideo;
+   else if(name==='start_post_editor_session'||name==='read_post_editor_session') result=session;
    else if(name==='update_post_editor_session') { if(args.expectedRevision!==session.revision) throw Error('stale'); session={...session,content:args.content,revision:session.revision+1,proposal:null}; result=session; }
    else if(name==='update_simplepost_settings') { launch.preferences={...launch.preferences,...args.set,timeZoneConfirmed:true}; result=launch.preferences; }
    else if(name==='get_schedule'&&args.workspaceId===teamChoice.id) result=teamCalendar(args);
@@ -302,6 +319,9 @@ const server = createServer(async (req, res) => {
     if (req.url === previewVideoPath) {
       res.setHeader("content-type", "video/webm");
       res.end(await readFile(path.resolve(root, "../sdk/tests/fixtures/slow.webm")));
+    } else if (req.url === "/fixture-upload" && req.method === "PUT") {
+      req.resume();
+      res.writeHead(204).end();
     } else if (req.url.startsWith("/mcp-widgets/")) {
       const filename = path.basename(req.url.split("?")[0]);
       res.setHeader(
@@ -310,13 +330,15 @@ const server = createServer(async (req, res) => {
       );
       res.end(await readFile(path.join(root, "public/mcp-widgets", filename)));
     } else if (req.url.startsWith("/widget")) {
-      const name = req.url.includes("legacy-schedule")
-        ? "schedule"
-        : req.url.includes("review")
-          ? "post-preview"
-          : req.url.includes("editor")
-            ? "post-editor"
-            : "workspace";
+      const name = req.url.includes("photo-video")
+        ? "photo-video"
+        : req.url.includes("legacy-schedule")
+          ? "schedule"
+          : req.url.includes("review")
+            ? "post-preview"
+            : req.url.includes("editor")
+              ? "post-editor"
+              : "workspace";
       const initialGlobals = req.url.includes("slow-bridge")
         ? "window.openai={toolOutput:" + JSON.stringify(workspace) + "};"
         : req.url.includes("invalid-initial")
@@ -325,13 +347,15 @@ const server = createServer(async (req, res) => {
             ? "window.openai={uploadFile:async (file)=>({fileId:file.name}),getFileDownloadUrl:async()=>({downloadUrl:location.origin+'/test-image.png'})};"
             : "";
       const mount =
-        name === "schedule"
-          ? "mountScheduleWidget"
-          : name === "workspace"
-            ? "mountWorkspaceWidget"
-            : name === "post-preview"
-              ? "mountPostPreviewWidget"
-              : "mountPostEditorWidget";
+        name === "photo-video"
+          ? "mountPhotoVideoWidget"
+          : name === "schedule"
+            ? "mountScheduleWidget"
+            : name === "workspace"
+              ? "mountWorkspaceWidget"
+              : name === "post-preview"
+                ? "mountPostPreviewWidget"
+                : "mountPostEditorWidget";
       res.setHeader("content-type", "text/html; charset=utf-8");
       res.end(
         `<link rel="stylesheet" href="/mcp-widgets/${assets[name].stylesheet}"><div id="root"></div><script type="module">${initialGlobals}import {${mount}} from '/mcp-widgets/${assets[name].script}'; ${mount}();</script>`,
@@ -1092,6 +1116,38 @@ try {
   await expect(ui.getByText("Personal comment")).toBeVisible();
   await expect(ui.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
   await expect(ui.getByRole("button", { name: "Refresh inbox" })).toBeDisabled();
+
+  await page.goto(`${base}/?photo-video`);
+  await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
+  await expect(ui.getByLabel("Parallax direction")).toHaveValue("right");
+  await ui.getByLabel("Parallax direction").selectOption("left");
+  await ui.getByRole("button", { name: "Save edits", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.project.shots[0].direction,
+      ),
+    )
+    .toBe("left");
+  await ui.getByRole("button", { name: "Export MP4", exact: true }).click();
+  await expect(ui.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
+  await expect(ui.getByRole("button", { name: "Schedule or publish with SimplePost", exact: true })).toBeVisible();
+
+  await page.goto(`${base}/?photo-video&pick`);
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2QAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await ui
+    .getByLabel("Choose 2–12 photos")
+    .setInputFiles(["one.png", "two.png"].map((name) => ({ name, mimeType: "image/png", buffer: png })));
+  await ui.getByRole("button", { name: "Create video", exact: true }).click();
+  await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.calls.find(({ name }) => name === "create_photo_video")?.args.photoUrls.length),
+    )
+    .toBe(2);
 
   assert.deepEqual(errors, []);
   console.log(

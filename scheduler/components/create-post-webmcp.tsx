@@ -5,10 +5,10 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import Link from "next/link";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, ChevronDown } from "lucide-react";
+import { Bot } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { UiCopy } from "@/components/ui-copy";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -85,24 +85,23 @@ export function CreatePostWebMcp() {
 
   if (readOnly) return null;
   return (
-    <Collapsible className="mb-6">
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="group h-8 text-xs text-muted-foreground">
-          <UiCopy
-            source="<part1></part1>AI agent instructions <part2></part2>"
-            components={{
-              part1: <Bot aria-hidden="true" />,
-              part2: (
-                <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
-              ),
-            }}
-          />
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 text-muted-foreground"
+          aria-label={copy("AI agent instructions")}
+          title={copy("AI agent instructions")}>
+          <Bot aria-hidden="true" />
         </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <aside
-          aria-label={copy("WebMCP tools for agents")}
-          className="mt-2 rounded-lg border border-border bg-secondary/30 px-4 py-3">
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="w-[min(24rem,calc(100vw-2rem))]"
+        aria-label={copy("WebMCP tools for agents")}>
+        <aside>
           <div className="flex items-center gap-2 text-sm font-medium">
             <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
             {copy("WebMCP for agents")}{" "}
@@ -150,7 +149,7 @@ export function CreatePostWebMcp() {
             </div>
           )}
         </aside>
-      </CollapsibleContent>
-    </Collapsible>
+      </PopoverContent>
+    </Popover>
   );
 }

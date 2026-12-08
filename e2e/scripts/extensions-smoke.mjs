@@ -1141,9 +1141,7 @@ try {
   await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
   await expect(ui.getByLabel("Parallax direction")).toHaveValue("right");
   await expect
-    .poll(() =>
-      page.evaluate(() => window.calls.filter(({ name }) => name === "read_photo_video_asset").length),
-    )
+    .poll(() => page.evaluate(() => window.calls.filter(({ name }) => name === "read_photo_video_asset").length))
     .toBe(4);
   await ui.getByLabel("Parallax direction").selectOption("left");
   await ui.getByRole("button", { name: "Audio", exact: true }).click();
@@ -1171,10 +1169,10 @@ try {
     window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.addedAudio.map(({ url }) => url),
   );
   assert.equal(savedTrackUrls?.length, 2);
-  assert.deepEqual(savedTrackUrls.map((url) => new URL(url).pathname), [
-    "/fixture-audio/music.wav",
-    "/fixture-audio/voiceover.wav",
-  ]);
+  assert.deepEqual(
+    savedTrackUrls.map((url) => new URL(url).pathname),
+    ["/fixture-audio/music.wav", "/fixture-audio/voiceover.wav"],
+  );
   await ui.getByRole("button", { name: "Export MP4", exact: true }).click();
   await expect(ui.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: "Schedule or publish with SimplePost", exact: true })).toBeVisible();

@@ -11,6 +11,7 @@ import {
 } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-lock";
@@ -44,6 +45,7 @@ class InboxReconnectRequiredError extends BadRequestError {}
 export type SocialActivityKind = "comment" | "reply" | "quote";
 
 export interface SocialInboxQuery {
+  actorId?: string;
   workspaceId?: string | null;
   kind?: SocialActivityKind;
   platform?: string;
@@ -596,7 +598,12 @@ function accountLabel(account: { displayName: string | null; username: string | 
 }
 
 export async function getSocialInbox(userId: string, options: SocialInboxQuery = {}) {
+  const actorId = options.actorId ?? userId;
   await requireSocialInbox(userId);
+  if (actorId !== userId) await requireSocialInbox(actorId);
+  const selected = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : undefined;
+  const allowedPlatforms = await scopedFeaturePlatforms("SOCIAL_INBOX", actorId, userId);
+  const platforms = intersectPlatforms(allowedPlatforms, selected);
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
   if (options.cursor && !cursor) throw new BadRequestError("Invalid inbox cursor");
@@ -607,7 +614,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         account: { workspaceId: options.workspaceId ?? null },
         isOwnActivity: false,
         kind: options.kind,
-        platform: options.platforms?.length ? { in: options.platforms } : options.platform,
+        platform: { in: platforms },
         accountId: options.accountId,
         ...(options.needsReply ? { canReply: true, replies: { none: { status: "sent" } } } : {}),
         ...(cursor
@@ -633,7 +640,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
       take: limit + 1,
     }),
     prisma.connectedAccount.findMany({
-      where: { userId, workspaceId: options.workspaceId ?? null },
+      where: { userId, workspaceId: options.workspaceId ?? null, platform: { in: allowedPlatforms } },
       select: feedAccountSelect,
       orderBy: { id: "asc" },
     }),
@@ -796,6 +803,7 @@ export async function runBackgroundInboxRefresh() {
       credentialRefreshBlockedAt: null,
       posts: { some: { status: { in: ["published", "failed"] } } },
       AND: [
+        { OR: platformGrantWhere("SOCIAL_INBOX") },
         {
           OR: [{ workspaceId: null }, { user: usersWithFeature(Feature.TEAM_WORKSPACES) }],
         },
@@ -841,24 +849,24 @@ export async function refreshSocialInbox(
   userId: string,
   options: {
     reset?: boolean;
+    actorId?: string;
     platform?: string;
     platforms?: string[];
     automatic?: boolean;
     workspaceId?: string | null;
   } = {},
 ) {
-  await requireSocialInbox(userId);
+  const actorId = options.actorId ?? userId;
+  await requireSocialInbox(actorId);
   const now = new Date();
   const workspaceId = options.workspaceId ?? null;
-  const platforms = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : [];
+  const selected = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : undefined;
+  const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", actorId, userId, selected);
   const connected = await prisma.connectedAccount.findMany({
     where: {
       userId,
       workspaceId,
-      platform:
-        platforms.length > 0
-          ? { in: platforms.flatMap((platform) => (platform === "x" ? ["x", "twitter"] : [platform])) }
-          : undefined,
+      platform: { in: platforms },
     },
     select: syncAccountSelect,
   });
@@ -878,7 +886,7 @@ export async function refreshSocialInbox(
   const result = await refreshInboxAccounts(accounts.slice(0, MAX_ACCOUNTS), {
     automatic: options.automatic,
     reset: options.reset,
-    focusedPlatform: platforms.length === 1,
+    focusedPlatform: selected?.length === 1,
   });
   return { ...result, hasMore: result.hasMore || accounts.length > MAX_ACCOUNTS };
 }
@@ -1124,10 +1132,12 @@ async function refreshInboxAccounts(
 }
 
 async function ownedItem(userId: string, itemId: string, workspaceId: string | null) {
+  const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", userId);
   const item = await prisma.socialActivityItem.findFirst({
     where: {
       id: itemId,
       userId,
+      platform: { in: platforms },
       isOwnActivity: false,
       account: { userId, workspaceId },
       post: { userId },

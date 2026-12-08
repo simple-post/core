@@ -61,7 +61,8 @@ async function fetchPaginatedPosts(
   limit: number,
   copy: SourceCopy,
 ): Promise<PaginatedPostsResult> {
-  const url = `/api/v1/posts?type=${type}&page=${page}&limit=${limit}`;
+  const postsPath = type === "past" ? "/api/dashboard/posts" : "/api/v1/posts";
+  const url = `${postsPath}?type=${type}&page=${page}&limit=${limit}`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new ApiResponseError(await response.json().catch(() => null), copy("Failed to fetch posts"), response.status);

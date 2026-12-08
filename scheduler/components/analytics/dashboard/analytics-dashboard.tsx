@@ -111,6 +111,7 @@ export function AnalyticsDashboard({
   updateFilters,
   returnHref,
   embedded = false,
+  renderChannelAnalytics,
 }: {
   workspaceId?: string;
   readOnly: boolean;
@@ -118,6 +119,7 @@ export function AnalyticsDashboard({
   updateFilters: ChangeAnalyticsFilters;
   returnHref: string;
   embedded?: boolean;
+  renderChannelAnalytics?: (filters: AnalyticsFilters) => React.ReactNode;
 }) {
   const { copy, locale } = useUiCopy();
   const labels = useAnalyticsLabels();
@@ -291,6 +293,12 @@ export function AnalyticsDashboard({
           selected={filters.platforms}
           onChange={(update) => updateFilters((current) => ({ platforms: update(current.platforms) }))}
         />
+
+        {!customIncomplete &&
+        (filters.platforms.includes("youtube") ||
+          (filters.platforms.length === 0 && platforms.length === 1 && platforms[0] === "youtube"))
+          ? renderChannelAnalytics?.(queryFilters)
+          : null}
 
         {customIncomplete ? (
           <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">

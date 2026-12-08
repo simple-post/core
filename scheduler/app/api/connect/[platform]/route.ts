@@ -5,7 +5,8 @@ import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
-import { getUserFeatures, hasFeature, requireSocialInbox } from "@/lib/features";
+import { hasPlatformFeature } from "@/lib/feature-platforms";
+import { getUserFeatures } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
@@ -21,7 +22,7 @@ import { getBlueskyRedirectUri } from "@/lib/oauth/bluesky-client";
 import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
 import { enabledInboxScopes } from "@/lib/social/permissions";
-import { handleApiError, BadRequestError } from "@/lib/utils/errors";
+import { handleApiError, BadRequestError, ForbiddenError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
@@ -57,7 +58,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
     const inboxScopes = enabledInboxScopes(platform);
     if (inboxAccountId) {
-      await requireSocialInbox(session.user.id);
+      if (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)))
+        throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
       const account = await prisma.connectedAccount.findFirst({
         where: { id: inboxAccountId, userId: session.user.id, workspaceId, platform },
         select: { id: true },
@@ -68,8 +70,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const analyticsScope = withAnalyticsScopes(platform, config.scope);
     const [analytics, inbox] = await Promise.all([
-      analyticsScope !== config.scope && hasFeature(session.user.id, "POST_ANALYTICS"),
-      Boolean(inboxAccountId) || (inboxScopes.length > 0 && hasFeature(session.user.id, "SOCIAL_INBOX")),
+      analyticsScope !== config.scope && hasPlatformFeature(session.user.id, "POST_ANALYTICS", platform),
+      Boolean(inboxAccountId) ||
+        (inboxScopes.length > 0 && hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)),
     ]);
     const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
     let reconnectAccountId: string | undefined;

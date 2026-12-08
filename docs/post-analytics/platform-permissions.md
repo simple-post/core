@@ -35,12 +35,12 @@ to the sources are listed per platform.
 ### Turning on the new scopes safely
 
 - The hosted Scheduler requests extra scopes only for users with
-  `POST_ANALYTICS`. Facebook, Instagram, Threads, TikTok, and YouTube are
+  `POST_ANALYTICS`. Facebook, Instagram, Threads, and TikTok are
   enabled by default for these users. Set `OAUTH_ANALYTICS_SCOPES` to
   override the platform list, `all` to include every supported platform, or
   an empty value to disable additional analytics requests. Hosted production
   omits TikTok from the default until its extended scopes are approved. Once
-  approved, set `OAUTH_ANALYTICS_SCOPES=facebook,instagram,threads,tiktok,youtube`
+  approved, set `OAUTH_ANALYTICS_SCOPES=facebook,instagram,threads,tiktok`
   on production to restore them. A provider can reject the pilot connection
   when the tester lacks access to a requested scope.
 - **CLI / self-hosted**: set `SIMPLEPOST_ANALYTICS_SCOPES` the same way (or
@@ -239,24 +239,13 @@ Sources: [media insights](https://developers.facebook.com/docs/instagram-platfor
 - `channels.list?mine=true&part=statistics` for subscribers, total views and
   video count.
 
-**Scopes** include the existing `youtube.readonly` for video statistics and
-`yt-analytics.readonly` for Analytics reports. The hosted Scheduler requests
-the reports scope for the Analytics pilot.
-
-**Google Cloud console (hosted and self-hosted)**:
-
-1. **APIs & Services → Library → "YouTube Analytics API" → Enable** in the
-   same project as the OAuth client. Without it SimplePost still shows views,
-   likes and comments but no watch time/shares.
-2. Declare `https://www.googleapis.com/auth/yt-analytics.readonly` in the
-   Google OAuth consent settings. CLI users can include `youtube` in
-   `SIMPLEPOST_ANALYTICS_SCOPES`. Reconnect and consent with a Google account
-   that can authorize the reports scope.
-
-**Quota**: 10,000 units/day per project; analytics reads cost 1 unit per 50 videos.
-
-**Gotchas**: `subscriberCount` is rounded to three significant figures and
-hidden when the channel hides it; dislikes are private.
+YouTube analytics are available only in the signed-in Scheduler dashboard.
+Select YouTube to see per-video analytics and channel-wide watch time, average
+view duration, subscribers gained, and subscribers lost for the selected dates.
+The dashboard uses the existing `youtube.readonly` grant for non-monetary
+reports. Enable the **YouTube Analytics API** in the OAuth client's Google
+Cloud project. If reports are unavailable, video counters from the YouTube
+Data API are still available in the dashboard.
 
 Sources: [videos.list](https://developers.google.com/youtube/v3/docs/videos/list),
 [Analytics reports.query](https://developers.google.com/youtube/analytics/reference/reports/query),
@@ -397,9 +386,9 @@ Sources: [Bot API](https://core.telegram.org/bots/api#getchatmembercount),
 
 ## Environment variables (hosted scheduler)
 
-| Variable                              | Default                                     | Meaning                                                                                          |
-| ------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `OAUTH_ANALYTICS_SCOPES`              | `facebook,instagram,threads,tiktok,youtube` | Platforms (or `all`) whose analytics OAuth scopes are requested for users with `POST_ANALYTICS`. |
-| `POST_ANALYTICS_BACKGROUND_REFRESH`   | `true`                                      | Refresh due analytics in the scheduled dispatcher run (in addition to on-demand refreshes).      |
-| `POST_ANALYTICS_BACKGROUND_PLATFORMS` | all except `x`                              | Platforms refreshed in the background. X is excluded by default because reads are billed.        |
-| `X_ANALYTICS_DAILY_POST_READS`        | `300`                                       | Maximum distinct X posts read per user per UTC day. `0` disables X analytics.                    |
+| Variable                              | Default                             | Meaning                                                                                          |
+| ------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `OAUTH_ANALYTICS_SCOPES`              | `facebook,instagram,threads,tiktok` | Platforms (or `all`) whose analytics OAuth scopes are requested for users with `POST_ANALYTICS`. |
+| `POST_ANALYTICS_BACKGROUND_REFRESH`   | `true`                              | Refresh due analytics in the scheduled dispatcher run (in addition to on-demand refreshes).      |
+| `POST_ANALYTICS_BACKGROUND_PLATFORMS` | all except `x`                      | Platforms refreshed in the background. X is excluded by default because reads are billed.        |
+| `X_ANALYTICS_DAILY_POST_READS`        | `300`                               | Maximum distinct X posts read per user per UTC day. `0` disables X analytics.                    |

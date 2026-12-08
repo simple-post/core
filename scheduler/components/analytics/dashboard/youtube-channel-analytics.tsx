@@ -1,0 +1,118 @@
+"use client";
+
+import { useState } from "react";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { PlatformIconBadge } from "@/components/platform-icons";
+import { getAnalyticsJson, toSearchParams } from "@/hooks/use-analytics";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { YouTubeChannelReport } from "@/lib/post-analytics/youtube-channel";
+
+import { formatDuration, formatNumber } from "../format";
+
+import type { AnalyticsFilters } from "./queries";
+
+export function YouTubeChannelAnalytics({
+  filters,
+}: {
+  filters: Pick<AnalyticsFilters, "workspace" | "period" | "from" | "to">;
+}) {
+  const { copy, locale } = useUiCopy();
+  const [accountId, setAccountId] = useState<string>();
+  const params = toSearchParams({ ...filters, accountId });
+  const query = useQuery({
+    queryKey: ["analytics", "youtube-channel", params],
+    queryFn: () =>
+      getAnalyticsJson<YouTubeChannelReport>(
+        `/api/dashboard/analytics/youtube?${params}`,
+        copy("Failed to load analytics"),
+      ),
+    staleTime: 5 * 60_000,
+  });
+  const report = query.data;
+  const metrics = report?.metrics;
+  const gained = metrics?.subscribersGained;
+  const lost = metrics?.subscribersLost;
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+  const dateRange = report ? date.formatRange(new Date(report.startDate), new Date(report.endDate)) : null;
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <PlatformIconBadge platform="youtube" className="size-8" />
+          <div>
+            <h2 className="text-sm font-semibold">YouTube channel analytics</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {dateRange ? `${dateRange} · Pacific time · Source: YouTube` : "Source: YouTube"}
+            </p>
+          </div>
+        </div>
+        {report?.channels.length ? (
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Channel
+            <select
+              className="max-w-56 rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+              value={report.accountId ?? ""}
+              onChange={(event) => setAccountId(event.target.value)}>
+              {report.channels.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  {channel.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {query.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading channel analytics…
+        </p>
+      )}
+      {(query.isError || report?.status === "unavailable") && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Channel analytics are unavailable right now.
+        </p>
+      )}
+      {report?.status === "no_data" && (
+        <p className="text-sm text-muted-foreground">
+          {report.accountId
+            ? "YouTube hasn’t reported channel metrics for these dates yet."
+            : "Connect a YouTube channel to see its analytics."}
+        </p>
+      )}
+      {report?.status === "ok" && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3">
+            <div>
+              <dt className="text-xs text-muted-foreground">Watch time</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">
+                {formatDuration(
+                  metrics?.estimatedMinutesWatched === undefined ? undefined : metrics.estimatedMinutesWatched * 60,
+                  locale,
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Average view duration</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">
+                {formatDuration(metrics?.averageViewDuration, locale)}
+              </dd>
+            </div>
+          </dl>
+          <dl className="grid grid-cols-2 gap-3 rounded-xl border border-border p-3">
+            <div>
+              <dt className="text-xs text-muted-foreground">Subscribers gained</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{formatNumber(gained, locale)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Subscribers lost</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{formatNumber(lost, locale)}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
+    </section>
+  );
+}

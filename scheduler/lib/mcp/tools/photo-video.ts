@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { type CallToolResult, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { assetSchema, filesSchema, photoBytes, photoLimit, settingsSchema } from "@/lib/photo-video/project";
 import {
   createPhotoVideo,
@@ -26,15 +26,6 @@ import type { McpToolAuthContext } from "../server";
 
 const input = z.object({ videoId: z.uuid() });
 const revisionInput = input.extend({ expectedRevision: z.number().int().nonnegative() });
-const commonMeta = {
-  securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }],
-  ui: { visibility: ["model", "app"] },
-};
-const widgetMeta = {
-  ...commonMeta,
-  ui: { ...commonMeta.ui, resourceUri: PHOTO_VIDEO_WIDGET_URI },
-  "openai/outputTemplate": PHOTO_VIDEO_WIDGET_URI,
-};
 const read = { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true };
 const write = { ...read, readOnlyHint: false };
 
@@ -54,12 +45,25 @@ function result(video: PhotoVideoView) {
   return { structuredContent: video, content: [{ type: "text" as const, text }] };
 }
 
-export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthContext, errorResult: ResultError) {
-  if (!canCreatePhotoVideo(context.scope, context.videoEditorEnabled)) return;
-
+export function registerPhotoVideoTools(
+  server: McpServer,
+  context: McpToolAuthContext,
+  errorResult: ResultError,
+  modelVisible: boolean,
+) {
+  const commonMeta = {
+    securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }],
+    "openai/widgetAccessible": true,
+    ui: { visibility: modelVisible ? ["model", "app"] : ["app"] },
+  };
+  const widgetMeta = {
+    ...commonMeta,
+    ui: { ...commonMeta.ui, resourceUri: PHOTO_VIDEO_WIDGET_URI },
+    "openai/outputTemplate": PHOTO_VIDEO_WIDGET_URI,
+  };
   const guard = async <T>(execute: () => T | Promise<T>, reply: (value: T) => CallToolResult) => {
     try {
-      if (!(await hasPhotoVideoAccess(context.userId))) throw new ForbiddenError();
+      if (!modelVisible || !(await hasPhotoVideoAccess(context.userId))) throw new ForbiddenError();
       return reply(await execute());
     } catch (error) {
       return errorResult(error, context);

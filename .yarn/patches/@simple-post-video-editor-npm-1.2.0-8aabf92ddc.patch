@@ -1,5 +1,5 @@
 diff --git a/dist/EditorPreview.js b/dist/EditorPreview.js
-index a1a8a069c1ea837ff2df4b0fb0af6bb4be81d566..e63daf717426b27c0c6cc8174746e7a3cca6f61e 100644
+index a1a8a06..1c2af1b 100644
 --- a/dist/EditorPreview.js
 +++ b/dist/EditorPreview.js
 @@ -1,5 +1,5 @@
@@ -43,7 +43,7 @@ index a1a8a069c1ea837ff2df4b0fb0af6bb4be81d566..e63daf717426b27c0c6cc8174746e7a3
      useEffect(() => {
          if (editing) {
              player.current?.pause();
-@@ -114,84 +134,89 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
+@@ -114,98 +134,103 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
      }
      const takes = live.enabled ? [] : [shown, incoming];
      const seconds = project ? totalFrames(project) / FPS : 0;
@@ -208,8 +208,13 @@ index a1a8a069c1ea837ff2df4b0fb0af6bb4be81d566..e63daf717426b27c0c6cc8174746e7a3
 +                                    (first?.cropPosition?.y ?? 0.5) === 0.5, onClick: () => cropTool.change(centerCrop), children: "Center crop" }), _jsx("button", { className: "sv-primary", onClick: cropTool.done, children: "Done" })] })] })), _jsxs("div", { className: "sv-status", children: [_jsx("span", { children: editing
                              ? "Adjusting crop"
                              : live.enabled
-                                 ? live.status
-@@ -201,11 +226,9 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
+-                                ? live.status
++                                ? live.ready
++                                    ? live.status
++                                    : ""
+                                 : !project
+                                     ? "No shots yet"
+                                     : error
                                          ? "Preview unavailable"
                                          : shown?.revision === revision
                                              ? "Ready to play"
@@ -224,11 +229,142 @@ index a1a8a069c1ea837ff2df4b0fb0af6bb4be81d566..e63daf717426b27c0c6cc8174746e7a3
                  incoming &&
                  waitingForPlay === incoming.revision &&
                  !error && (_jsx("button", { type: "button", onClick: () => {
+diff --git a/dist/ShotInspector.js b/dist/ShotInspector.js
+index d559caf..e66ad78 100644
+--- a/dist/ShotInspector.js
++++ b/dist/ShotInspector.js
+@@ -1,6 +1,7 @@
+-import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+-import { Crop } from "lucide-react";
+-import { directions, FPS } from "@simple-post/video-core";
++import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
++import { Crop, Info } from "lucide-react";
++import { useId, useState } from "react";
++import { captionStyles, directions, FPS, } from "@simple-post/video-core";
+ const labels = {
+     right: "Right",
+     left: "Left",
+@@ -8,16 +9,42 @@ const labels = {
+     "diagonal-back": "Diagonal back",
+     still: "Off",
+ };
++const captionLabels = {
++    band: "Classic band",
++    outline: "Outline",
++    card: "Light card",
++    title: "Serif title",
++};
++function DepthInfo() {
++    const id = useId();
++    const [open, setOpen] = useState(false);
++    return (_jsxs("span", { className: "sv-depth-info", onMouseEnter: () => setOpen(true), onMouseLeave: () => setOpen(false), children: [_jsx("button", { type: "button", "aria-label": "About parallax depth maps", "aria-describedby": id, onFocus: () => setOpen(true), onBlur: () => setOpen(false), onClick: () => setOpen(true), onKeyDown: (event) => {
++                    if (event.key === "Escape" && open) {
++                        event.stopPropagation();
++                        setOpen(false);
++                    }
++                }, children: _jsx(Info, { "aria-hidden": "true" }) }), _jsx("span", { id: id, role: "tooltip", hidden: !open, children: "The first parallax render saves a depth map for this photo. Later edits reuse it." })] }));
++}
+ function MotionAmount({ label, value, change, }) {
+     const percent = Math.round(value * 100);
+     return (_jsxs("label", { children: [label, " ", _jsxs("span", { children: [percent, "%"] }), _jsx("input", { type: "range", min: "1", max: "50", step: "1", value: percent, "aria-valuetext": percent + "%", onChange: (event) => change(Number(event.target.value) / 100) })] }));
+ }
+ export function ShotInspector({ shot, editingCrop, toggleCrop, patch, applyToAll, }) {
+-    return (_jsxs("section", { className: "sv-inspect", children: [_jsxs("div", { className: "sv-framing-controls", children: [_jsxs("label", { children: ["Framing", _jsxs("select", { value: shot.fit, onChange: (e) => patch({ fit: e.target.value }), children: [_jsx("option", { value: "cover", children: "Fill frame" }), _jsx("option", { value: "contain", children: "Fit whole photo" })] })] }), toggleCrop && (_jsxs("button", { type: "button", "aria-pressed": editingCrop, onClick: toggleCrop, children: [_jsx(Crop, { "aria-hidden": "true" }), "Adjust crop"] }))] }), _jsxs("label", { children: ["Duration (seconds)", _jsx("input", { type: "number", min: ".5", max: "15", step: "any", defaultValue: Number((shot.frames / FPS).toFixed(3)), onBlur: (e) => {
+-                            const n = Math.min(450, Math.max(15, Math.round(Number(e.target.value) * FPS)));
+-                            if (n !== shot.frames)
+-                                patch({ frames: n });
+-                        } }, shot.id + "-" + shot.frames)] }), _jsx("div", { className: "sv-tabs", children: [1, 2, 4].map((t) => (_jsxs("button", { "aria-pressed": shot.frames === t * FPS, onClick: () => patch({ frames: t * FPS }), children: [t, "s"] }, t))) }), _jsxs("fieldset", { className: "sv-motion", children: [_jsx("legend", { children: "Camera motion" }), _jsxs("label", { children: ["Parallax direction", _jsx("select", { value: shot.direction, onChange: (e) => patch({ direction: e.target.value }), children: directions.map((d) => (_jsx("option", { value: d, children: labels[d] }, d))) })] }), shot.direction !== "still" && (_jsxs(_Fragment, { children: [_jsxs("label", { children: ["Parallax intensity ", _jsx("span", { children: shot.intensity.toFixed(3) }), _jsx("input", { type: "range", min: ".01", max: ".5", step: ".005", value: shot.intensity, onChange: (e) => patch({ intensity: Number(e.target.value) }) })] }), _jsx("p", { className: "sv-depth-hint", children: "The first parallax render saves a depth map for this photo. Later edits reuse it." })] })), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Zoom", _jsxs("select", { value: shot.zoom?.direction ?? "off", onChange: (e) => patch({
++    return (_jsxs("section", { className: "sv-inspect", children: [_jsxs("div", { className: "sv-framing-controls", children: [_jsxs("label", { children: ["Framing", _jsxs("select", { value: shot.fit, onChange: (e) => patch({ fit: e.target.value }), children: [_jsx("option", { value: "cover", children: "Fill frame" }), _jsx("option", { value: "contain", children: "Fit whole photo" })] })] }), toggleCrop && (_jsxs("button", { type: "button", "aria-pressed": editingCrop, onClick: toggleCrop, children: [_jsx(Crop, { "aria-hidden": "true" }), "Adjust crop"] }))] }), _jsxs("label", { className: "sv-duration", children: ["Duration", _jsxs("span", { children: [_jsx("input", { type: "number", "aria-label": "Duration (seconds)", min: ".5", max: "15", step: "any", defaultValue: Number((shot.frames / FPS).toFixed(3)), onKeyDown: (event) => {
++                                    if (event.key === "Enter") {
++                                        event.preventDefault();
++                                        event.currentTarget.blur();
++                                    }
++                                }, onBlur: (event) => {
++                                    const input = event.currentTarget;
++                                    const seconds = input.valueAsNumber;
++                                    const frames = Number.isFinite(seconds)
++                                        ? Math.min(450, Math.max(15, Math.round(seconds * FPS)))
++                                        : shot.frames;
++                                    input.value = String(Number((frames / FPS).toFixed(3)));
++                                    if (frames !== shot.frames)
++                                        patch({ frames });
++                                } }, shot.id + "-" + shot.frames), _jsx("span", { "aria-hidden": "true", children: "s" })] })] }), _jsxs("fieldset", { className: "sv-motion", children: [_jsx("legend", { children: "Camera motion" }), _jsxs("div", { className: "sv-parallax-direction", children: [_jsxs("label", { children: ["Parallax direction", _jsx("select", { value: shot.direction, onChange: (event) => patch({ direction: event.target.value }), children: directions.map((direction) => (_jsx("option", { value: direction, children: labels[direction] }, direction))) })] }), _jsx(DepthInfo, {})] }), shot.direction !== "still" && (_jsxs("label", { children: ["Parallax intensity ", _jsx("span", { children: shot.intensity.toFixed(3) }), _jsx("input", { type: "range", min: ".01", max: ".5", step: ".005", value: shot.intensity, onChange: (event) => patch({ intensity: Number(event.target.value) }) })] })), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Zoom", _jsxs("select", { value: shot.zoom?.direction ?? "off", onChange: (e) => patch({
+                                             zoom: {
+                                                 direction: e.target.value,
+                                                 amount: shot.zoom?.amount ?? 0.15,
+@@ -27,7 +54,7 @@ export function ShotInspector({ shot, editingCrop, toggleCrop, patch, applyToAll
+                                                 direction: e.target.value,
+                                                 amount: shot.pan?.amount ?? 0.15,
+                                             },
+-                                        }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "left", children: "Left" }), _jsx("option", { value: "right", children: "Right" }), _jsx("option", { value: "up", children: "Up" }), _jsx("option", { value: "down", children: "Down" })] })] })] }), shot.zoom && shot.zoom.direction !== "off" && (_jsx(MotionAmount, { label: "Zoom amount", value: shot.zoom.amount, change: (amount) => patch({ zoom: { ...shot.zoom, amount } }) })), shot.pan && shot.pan.direction !== "off" && (_jsx(MotionAmount, { label: "Pan distance", value: shot.pan.amount, change: (amount) => patch({ pan: { ...shot.pan, amount } }) }))] }), _jsx("button", { onClick: applyToAll, children: "Apply timing and motion to all" }), _jsxs("label", { children: ["Text overlay", _jsx("textarea", { maxLength: 300, value: shot.caption, placeholder: "Add a caption", onChange: (e) => patch({ caption: e.target.value }) })] }), _jsxs("label", { children: ["Text position", _jsxs("select", { value: shot.captionPosition, onChange: (e) => patch({
+-                            captionPosition: e.target.value,
+-                        }), children: [_jsx("option", { value: "top", children: "Top" }), _jsx("option", { value: "bottom", children: "Bottom" })] })] })] }));
++                                        }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "left", children: "Left" }), _jsx("option", { value: "right", children: "Right" }), _jsx("option", { value: "up", children: "Up" }), _jsx("option", { value: "down", children: "Down" })] })] })] }), shot.zoom && shot.zoom.direction !== "off" && (_jsx(MotionAmount, { label: "Zoom amount", value: shot.zoom.amount, change: (amount) => patch({ zoom: { ...shot.zoom, amount } }) })), shot.pan && shot.pan.direction !== "off" && (_jsx(MotionAmount, { label: "Pan distance", value: shot.pan.amount, change: (amount) => patch({ pan: { ...shot.pan, amount } }) }))] }), _jsx("button", { onClick: applyToAll, children: "Apply timing and motion to all" }), _jsxs("label", { children: ["Text overlay", _jsx("textarea", { maxLength: 300, value: shot.caption, placeholder: "Add a caption", onChange: (e) => patch({ caption: e.target.value }) })] }), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Text style", _jsx("select", { value: shot.captionStyle ?? "band", onChange: (event) => patch({ captionStyle: event.target.value }), children: captionStyles.map((style) => (_jsx("option", { value: style, children: captionLabels[style] }, style))) })] }), _jsxs("label", { children: ["Text position", _jsxs("select", { value: shot.captionPosition, onChange: (event) => patch({
++                                    captionPosition: event.target.value,
++                                }), children: [_jsx("option", { value: "top", children: "Top" }), _jsx("option", { value: "bottom", children: "Bottom" })] })] })] })] }));
+ }
 diff --git a/dist/browser-renderer.js b/dist/browser-renderer.js
-index 44f32775780cb0e9573beb92d81b838b42d57ce5..f0917d0c3765cce4ab727985e3fb371fef8373a0 100644
+index 44f3277..c0157e7 100644
 --- a/dist/browser-renderer.js
 +++ b/dist/browser-renderer.js
-@@ -130,20 +130,28 @@ export async function renderInBrowser(input, profile, signal, onProgress, assets
+@@ -1,4 +1,4 @@
+-import { FPS, totalFrames, videoDimensions, videoProjectSchema, } from "@simple-post/video-core";
++import { captionAppearance, FPS, totalFrames, videoDimensions, videoProjectSchema, } from "@simple-post/video-core";
+ import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, Quality, canEncodeAudio, canEncodeVideo, } from "mediabunny";
+ import { liveCamera, loadTexture } from "./live-camera.js";
+ function captionCanvas(width, height) {
+@@ -12,13 +12,14 @@ function captionCanvas(width, height) {
+         canvas,
+         draw(shot) {
+             context.clearRect(0, 0, width, height);
+-            let fontSize = Math.round(Math.min(width, height) * 0.0602);
+-            const side = width * 0.06;
++            const preset = captionAppearance[shot.captionStyle ?? "band"];
++            let fontSize = Math.round(Math.min(width, height) * preset.scale);
++            const side = width * (preset.inset ? 0.1 : 0.06);
+             const padding = width * 0.025;
+             const words = shot.caption.trim().split(/\s+/);
+             let lines, lineHeight, band;
+             do {
+-                context.font = `bold ${fontSize}px Arial, sans-serif`;
++                context.font = `bold ${fontSize}px ${preset.serif ? "Georgia, serif" : "Arial, sans-serif"}`;
+                 lineHeight = fontSize * 1.16;
+                 lines = [];
+                 let line = "";
+@@ -48,13 +49,28 @@ function captionCanvas(width, height) {
+                 fontSize -= Math.max(1, Math.floor(fontSize * 0.08));
+             } while (fontSize > 1);
+             const top = shot.captionPosition === "top" ? height * 0.12 : height * 0.88 - band;
+-            context.fillStyle = "rgba(0, 0, 0, 0.6)";
+-            context.fillRect(0, top, width, band);
+-            context.fillStyle = "#fff";
++            if (preset.background) {
++                context.fillStyle = preset.background;
++                if (preset.inset) {
++                    context.beginPath();
++                    context.roundRect(width * 0.06, top, width * 0.88, band, width * 0.02);
++                    context.fill();
++                }
++                else {
++                    context.fillRect(0, top, width, band);
++                }
++            }
++            context.fillStyle = preset.color;
++            context.strokeStyle = preset.stroke ?? "transparent";
++            context.lineWidth = Math.max(1, fontSize * 0.09);
++            context.lineJoin = "round";
+             context.textAlign = "center";
+             context.textBaseline = "middle";
+             for (const [index, line] of lines.entries()) {
+-                context.fillText(line, width / 2, top + padding + (index + 0.5) * lineHeight);
++                const y = top + padding + (index + 0.5) * lineHeight;
++                if (preset.stroke)
++                    context.strokeText(line, width / 2, y);
++                context.fillText(line, width / 2, y);
+             }
+         },
+     };
+@@ -130,20 +146,28 @@ export async function renderInBrowser(input, profile, signal, onProgress, assets
      signal.throwIfAborted();
      const project = videoProjectSchema.parse(input);
      const frames = totalFrames(project);
@@ -264,10 +400,10 @@ index 44f32775780cb0e9573beb92d81b838b42d57ce5..f0917d0c3765cce4ab727985e3fb371f
      signal.throwIfAborted();
      if (!prepareDepth && project.shots.some((shot) => shot.direction !== "still"))
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 88759d3f6bb82decb3c3b2bbf7e3ca1caed3121f..ce2b8eef3dda598cf979877c59adeb9ff77f34b7 100644
+index 88759d3..92a8291 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -16,11 +16,19 @@ export type VideoResult = {
+@@ -16,11 +16,21 @@ export type VideoResult = {
  export type RenderVideo = (project: VideoProject, profile: Profile, signal: AbortSignal, onProgress: (message: string) => void) => Promise<VideoResult>;
  export type RenderEngine = "browser" | "backend";
  export type RenderMode = RenderEngine | "both";
@@ -283,20 +419,22 @@ index 88759d3f6bb82decb3c3b2bbf7e3ca1caed3121f..ce2b8eef3dda598cf979877c59adeb9f
      /** URL of the grayscale depth image, aligned to the full photo, white nearest. */
      prepareDepth?(assetId: string, signal: AbortSignal, onProgress: (message: string) => void): Promise<string>;
      upload?(file: File): Promise<EditorAsset>;
++    /** Import an ordered selection together when the host creates a whole project at once. */
++    importPhotos?(files: File[]): Promise<VideoProject>;
 +    uploadAudio?(file: File): Promise<EditorAsset>;
      narrate?(input: Speech): Promise<EditorAsset>;
  }
  export type EditorTheme = "simple-post" | "simple-photo";
-@@ -42,3 +50,4 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
+@@ -42,3 +52,4 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
      muted?: boolean;
  }): import("react").JSX.Element | null;
  export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
 +export {};
 diff --git a/dist/index.js b/dist/index.js
-index 3f5b4f44d128a29d1f80ac1c4d82f6e550d61a63..212a269ef8eb0591d57fc3ebc8b0ad57773912c6 100644
+index 3f5b4f4..76e57df 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -5,6 +5,10 @@ import { Clapperboard, Download, FileVideo, ImagePlus, Mic, Music2, Pencil, Plus
+@@ -5,11 +5,22 @@ import { Clapperboard, Download, FileVideo, ImagePlus, Mic, Music2, Pencil, Plus
  import { createEmptyProject, createShot, aspectRatios, defaultAspectRatio, FPS, MAX_SHOTS, voices, } from "@simple-post/video-core";
  import { EditorPreview } from "./EditorPreview.js";
  import { ShotInspector } from "./ShotInspector.js";
@@ -307,7 +445,52 @@ index 3f5b4f44d128a29d1f80ac1c4d82f6e550d61a63..212a269ef8eb0591d57fc3ebc8b0ad57
  const defaultProjectName = createEmptyProject().name;
  export function VideoPlayer({ video, poster, autoPlay = false, muted = false, }) {
      return video ? (_jsx("video", { playsInline: true, controls: true, muted: muted, autoPlay: autoPlay, poster: video.poster ?? poster, src: video.url, "aria-label": "Video preview" }, video.url)) : poster ? (_jsx("img", { src: poster, alt: "Selected photo" })) : null;
-@@ -203,11 +207,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+ }
+ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
++    const canImportPhotos = Boolean(host.importPhotos || host.upload);
++    const hasAudio = Boolean(host.uploadAudio ||
++        host.upload ||
++        host.narrate ||
++        musicLibrary.length ||
++        value.music ||
++        value.voiceover);
+     const nameId = useId();
+     const panelId = useId();
+     const [mobilePanel, setMobilePanel] = useState("storyboard");
+@@ -148,7 +159,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+         select(id);
+     }
+     async function addPhotos(files) {
+-        if (!host.upload || !files.length)
++        if (!canImportPhotos || !files.length)
+             return;
+         if (files.length + latest.current.shots.length > MAX_SHOTS) {
+             setError("A cut can contain up to 12 photos.");
+@@ -157,12 +168,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+         setUploading(true);
+         setError("");
+         try {
++            if (host.importPhotos) {
++                setImportStatus("Importing photos…");
++                const project = await host.importPhotos(Array.from(files));
++                change(project);
++                select(project.shots[0]?.id);
++                setMode("photo");
++                setMobilePanel("storyboard");
++                return;
++            }
++            const upload = host.upload;
+             const added = [];
+             const failed = [];
+             for (const [index, file] of Array.from(files).entries()) {
+                 setImportStatus(`Importing photo ${index + 1} of ${files.length}`);
+                 try {
+-                    const a = await host.upload(file);
++                    const a = await upload(file);
+                     // getRandomValues is also available on local-network HTTP origins.
+                     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+                     added.push(createShot(id, a.id));
+@@ -203,11 +224,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          });
      }
      async function audioFile(kind, file) {
@@ -321,26 +504,63 @@ index 3f5b4f44d128a29d1f80ac1c4d82f6e550d61a63..212a269ef8eb0591d57fc3ebc8b0ad57
          }
          catch (e) {
              setError(e.message);
-@@ -280,7 +284,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -280,7 +301,9 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                          ? "Uploaded music"
                                          : "No library track" }), musicLibrary.map((a) => (_jsx("option", { value: a.id, children: a.name }, a.id)))] })] })), track ? (_jsxs(_Fragment, { children: [_jsxs("div", { className: "sv-row", children: [_jsx("strong", { children: assets[track.assetId]?.name ?? title }), _jsx("button", { onClick: () => change({ ...value, [kind]: undefined }), children: "Remove" })] }), _jsx("audio", { controls: true, preload: "metadata", src: assets[track.assetId]?.url, "aria-label": title + " source" }), _jsxs("label", { children: ["Volume ", _jsxs("span", { children: [track.gainDb, " dB"] }), _jsx("input", { type: "range", min: "-60", max: "0", value: track.gainDb, onChange: (e) => update({ gainDb: Number(e.target.value) }) })] }), _jsxs("label", { children: ["Start in source (s)", _jsx("input", { type: "number", step: "0.1", min: "0", max: "86400", value: track.startSeconds, onChange: (e) => update({
                                          startSeconds: Math.max(0, Math.min(86400, Number(e.target.value))),
 -                                    }) })] }), kind === "music" && (_jsxs("label", { children: ["Music credit", _jsx("input", { value: track.credit ?? "", maxLength: 300, onChange: (e) => update({ credit: e.target.value }) })] }))] })) : null, host.upload && (_jsxs("label", { className: "sv-file", children: [_jsx(Upload, { "aria-hidden": "true" }), track ? "Replace audio" : "Choose audio file", _jsx("input", { "aria-label": "Upload " + title.toLowerCase(), type: "file", accept: "audio/*", disabled: uploading, onChange: (e) => {
-+                                    }) })] }), kind === "music" && (_jsxs("label", { children: ["Music credit", _jsx("input", { value: track.credit ?? "", maxLength: 300, onChange: (e) => update({ credit: e.target.value }) })] }))] })) : null, (host.uploadAudio || host.upload) && (_jsxs("label", { className: "sv-file", children: [_jsx(Upload, { "aria-hidden": "true" }), track ? "Replace audio" : "Choose audio file", _jsx("input", { "aria-label": "Upload " + title.toLowerCase(), type: "file", accept: "audio/*,.wav,.mp3,.m4a", disabled: uploading, onChange: (e) => {
++                                    }) })] }), kind === "music" && (_jsxs("label", { children: ["Music credit", _jsx("input", { value: track.credit ?? "", maxLength: 300, onChange: (e) => update({ credit: e.target.value }) })] }))] })) : null, (host.uploadAudio || host.upload) && (_jsxs("label", { className: "sv-file", children: [_jsx(Upload, { "aria-hidden": "true" }), track
++                            ? "Replace " + title.toLowerCase()
++                            : "Add " + title.toLowerCase(), _jsx("input", { "aria-label": "Upload " + title.toLowerCase(), type: "file", accept: "audio/*,.wav,.mp3,.m4a", disabled: uploading, onChange: (e) => {
                                  const f = e.target.files?.[0];
                                  e.target.value = "";
                                  if (f)
-@@ -341,7 +345,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
-                                                 }, onClick: () => {
-                                                     select(s.id);
-                                                     setMode("photo");
--                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { children: [_jsxs("section", { className: "sv-shot-settings", id: panelId + "shot", "aria-label": "Shot settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Shot settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), shot ? (_jsx(ShotInspector, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
-+                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { "data-audio-tabs": !!host.uploadAudio || undefined, children: [host.uploadAudio && (_jsxs("div", { className: "sv-tabs sv-inspector-tabs", role: "group", "aria-label": "Editing panels", children: [_jsx("button", { type: "button", "aria-pressed": panel !== "audio", "aria-controls": panelId + "shot", onClick: () => setMobilePanel(shot ? "shot" : "storyboard"), children: "Shot settings" }), _jsxs("button", { type: "button", "aria-pressed": panel === "audio", "aria-controls": panelId + "audio", onClick: () => setMobilePanel("audio"), children: [_jsx(Music2, { "aria-hidden": "true" }), "Audio"] })] })), _jsxs("section", { className: "sv-shot-settings", id: panelId + "shot", "aria-label": "Shot settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Shot settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), shot ? (_jsx(ShotInspector, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
-                                             ? () => setMode(editingCrop ? "photo" : "crop")
-                                             : undefined, applyToAll: () => change({
-                                             ...value,
+@@ -290,7 +313,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+     return (_jsxs("div", { className: "sv-editor", "data-sv-theme": theme, children: [_jsxs("header", { className: "sv-top", children: [_jsxs("div", { className: "sv-brand", children: [_jsx("span", { className: "sv-mark", children: _jsx(Clapperboard, { "aria-hidden": "true" }) }), _jsx("span", { className: "sv-brand-name", children: "Simple Video" })] }), _jsxs("div", { className: "sv-name", children: [_jsx("label", { htmlFor: nameId, children: "Project" }), _jsxs("div", { children: [_jsx("input", { className: "sv-title", id: nameId, "aria-label": "Project name", maxLength: 150, value: value.name, onChange: (e) => change({ ...value, name: e.target.value }), onBlur: () => {
+                                             if (!value.name.trim())
+                                                 change({ ...value, name: defaultProjectName });
+-                                        } }), _jsx(Pencil, { "aria-hidden": "true" })] })] }), _jsxs("div", { className: "sv-actions", children: [renderMode === "both" && host.render && (_jsxs("select", { "aria-label": "Render engine", title: "Render engine", value: engine, disabled: rendering, onChange: (e) => {
++                                        } }), _jsx(Pencil, { "aria-hidden": "true" })] })] }), _jsxs("div", { className: "sv-actions", children: [hasAudio && (_jsxs("button", { type: "button", className: "sv-audio-toggle", "aria-controls": panelId + "audio", "aria-pressed": panel === "audio", onClick: () => setMobilePanel(panel === "audio" ? (shot ? "shot" : "storyboard") : "audio"), children: [_jsx(Music2, { "aria-hidden": "true" }), "Music & voiceover"] })), renderMode === "both" && host.render && (_jsxs("select", { "aria-label": "Render engine", title: "Render engine", value: engine, disabled: rendering, onChange: (e) => {
+                                     selectEngine(e.target.value === "browser" ? "browser" : "backend");
+                                     setError("");
+                                 }, children: [_jsx("option", { value: "browser", children: "Browser" }), _jsx("option", { value: "backend", children: "Backend" })] })), _jsxs("button", { className: "sv-undo", disabled: !history.length, onClick: () => {
+@@ -315,23 +338,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                             : undefined, render: render, prepareDepth: host.prepareDepth, photo: firstPreviewShot && assets[firstPreviewShot.assetId]?.url, onDropPhotos: (files) => {
+                                             if (!uploading)
+                                                 void addPhotos(files);
+-                                        }, children: _jsxs("div", { className: "sv-empty", children: [_jsxs("div", { className: "sv-prints", "aria-hidden": "true", children: [_jsx("i", {}), _jsx("i", {}), _jsx("i", {})] }), _jsxs("div", { className: "sv-invitation", children: [_jsx("h2", { children: "Start with your photos" }), _jsx("p", { children: host.upload
++                                        }, children: _jsxs("div", { className: "sv-empty", children: [_jsxs("div", { className: "sv-prints", "aria-hidden": "true", children: [_jsx("i", {}), _jsx("i", {}), _jsx("i", {})] }), _jsxs("div", { className: "sv-invitation", children: [_jsx("h2", { children: "Start with your photos" }), _jsx("p", { children: canImportPhotos
+                                                                 ? "Add up to 12 photos in playback order."
+-                                                                : "Select photos in your library to start a cut." }), host.upload && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), importStatus || "Choose photos"] }))] })] }) }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
++                                                                : "Select photos in your library to start a cut." }), canImportPhotos && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), importStatus || "Choose photos"] }))] })] }) }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
+                                             ["storyboard", "Storyboard", Clapperboard],
+                                             ["shot", "Shot settings", SlidersHorizontal],
+-                                            ["audio", "Audio", Music2],
+                                         ].map(([key, label, Icon]) => (_jsxs("button", { type: "button", disabled: key === "shot" && !shot, "aria-pressed": panel === key, "aria-controls": panelId + key, onClick: () => {
+                                                 if (layout.current &&
+                                                     layout.current.getBoundingClientRect().top < 0)
+                                                     layout.current.scrollIntoView({ block: "start" });
+                                                 setMobilePanel(key);
+-                                            }, children: [_jsx(Icon, { "aria-hidden": "true" }), label] }, key))) })] }), _jsxs("section", { className: "sv-storyboard", id: panelId + "storyboard", "aria-label": "Storyboard", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsxs("h2", { className: "sv-section-title", children: ["Storyboard", " ", _jsxs("small", { children: [value.shots.length, " / ", MAX_SHOTS] })] }), _jsxs("div", { className: "sv-row", children: [canClear && (_jsx("button", { type: "button", className: "sv-clear-project", disabled: uploading, onClick: clearProject, children: "Clear project" })), host.upload && value.shots.length > 0 && (_jsxs("button", { disabled: uploading || value.shots.length >= MAX_SHOTS, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), importStatus || "Add photos"] }))] })] }), _jsx("input", { hidden: true, ref: photoInput, "aria-label": "Upload photos", type: "file", multiple: true, accept: "image/*", onChange: (e) => {
++                                            }, children: [_jsx(Icon, { "aria-hidden": "true" }), label] }, key))) })] }), _jsxs("section", { className: "sv-storyboard", id: panelId + "storyboard", "aria-label": "Storyboard", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsxs("h2", { className: "sv-section-title", children: ["Storyboard", " ", _jsxs("small", { children: [value.shots.length, " / ", MAX_SHOTS] })] }), _jsxs("div", { className: "sv-row", children: [canClear && (_jsx("button", { type: "button", className: "sv-clear-project", disabled: uploading, onClick: clearProject, children: "Clear project" })), canImportPhotos && value.shots.length > 0 && (_jsxs("button", { disabled: uploading || value.shots.length >= MAX_SHOTS, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), importStatus || "Add photos"] }))] })] }), _jsx("input", { hidden: true, ref: photoInput, "aria-label": "Upload photos", type: "file", multiple: true, accept: "image/*", onChange: (e) => {
+                                             const files = Array.from(e.target.files ?? []);
+                                             e.target.value = "";
+                                             void addPhotos(files);
+                                         } }), _jsxs("div", { className: "sv-timeline", ref: timeline, children: [!value.shots.length &&
+-                                                (host.upload ? (_jsxs("button", { className: "sv-timeline-add", disabled: uploading, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), " Add photos"] })) : (_jsx("span", { className: "sv-timeline-empty", children: "No shots yet" }))), value.shots.map((s, i) => (_jsxs("button", { "aria-label": "Select shot " + (i + 1), "aria-pressed": s.id === shot?.id, draggable: true, onDragStart: () => {
++                                                (canImportPhotos ? (_jsxs("button", { className: "sv-timeline-add", disabled: uploading, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), " Add photos"] })) : (_jsx("span", { className: "sv-timeline-empty", children: "No shots yet" }))), value.shots.map((s, i) => (_jsxs("button", { "aria-label": "Select shot " + (i + 1), "aria-pressed": s.id === shot?.id, draggable: true, onDragStart: () => {
+                                                     drag.current = s.id;
+                                                 }, onDragOver: (e) => e.preventDefault(), onDrop: (e) => {
+                                                     e.preventDefault();
+@@ -354,5 +376,5 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                                 pan: shot.pan,
+                                                 fit: shot.fit,
+                                             })),
+-                                        }) })) : (_jsxs("p", { className: "sv-hint", children: [_jsx(SlidersHorizontal, { "aria-hidden": "true" }), "Add a photo to edit its timing and motion."] }))] }), _jsxs("section", { className: "sv-audio-settings", id: panelId + "audio", "aria-label": "Audio", children: [trackControls("music", "Music"), trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] })] })] })] }));
++                                        }) })) : (_jsxs("p", { className: "sv-hint", children: [_jsx(SlidersHorizontal, { "aria-hidden": "true" }), "Add a photo to edit its timing and motion."] }))] }), _jsxs("section", { className: "sv-audio-settings", id: panelId + "audio", "aria-label": "Music and voiceover", children: [trackControls("music", "Music"), trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] })] })] })] }));
+ }
 diff --git a/dist/useLiveShot.d.ts b/dist/useLiveShot.d.ts
-index 7cc7cf01f3abecf01d11ae499864750a3216f12a..84e2e998da1f19e14a4ab1c156942c751736a9d2 100644
+index 7cc7cf0..84e2e99 100644
 --- a/dist/useLiveShot.d.ts
 +++ b/dist/useLiveShot.d.ts
 @@ -4,6 +4,7 @@ export declare function useLiveShot(shot: Shot | undefined, photo: string | unde
@@ -352,10 +572,45 @@ index 7cc7cf01f3abecf01d11ae499864750a3216f12a..84e2e998da1f19e14a4ab1c156942c75
      view: false | import("react").JSX.Element;
      controls: false | import("react").JSX.Element;
 diff --git a/dist/useLiveShot.js b/dist/useLiveShot.js
-index cece754aec0ff2ff524db4a5687c4d81118d5a53..49cd48e12a5c2b4e3737fc590ddafb414e1f31af 100644
+index cece754..b90c49b 100644
 --- a/dist/useLiveShot.js
 +++ b/dist/useLiveShot.js
-@@ -165,6 +165,7 @@ export function useLiveShot(shot, photo, prepareDepth, editing) {
+@@ -1,10 +1,21 @@
+ import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+ import { Pause, Play } from "lucide-react";
+-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+-import { FPS } from "@simple-post/video-core";
++import { useEffect, useLayoutEffect, useRef, useState, } from "react";
++import { captionAppearance, FPS } from "@simple-post/video-core";
+ import { liveCamera, loadTexture } from "./live-camera.js";
+ function LiveCaption({ shot }) {
+     const band = useRef(null);
++    const preset = captionAppearance[shot.captionStyle ?? "band"];
++    const style = {
++        "--sv-caption-background": preset.background ?? "transparent",
++        "--sv-caption-color": preset.color,
++        "--sv-caption-font": preset.serif ? "Georgia, serif" : "Arial, sans-serif",
++        "--sv-caption-size": `${preset.scale * 100}cqmin`,
++        "--sv-caption-stroke": preset.stroke ?? "transparent",
++        "--sv-caption-stroke-width": preset.stroke
++            ? `${preset.scale * 9}cqmin`
++            : "0",
++    };
+     useLayoutEffect(() => {
+         const element = band.current;
+         const fit = () => {
+@@ -19,8 +30,8 @@ function LiveCaption({ shot }) {
+         const observer = new ResizeObserver(fit);
+         observer.observe(element.parentElement);
+         return () => observer.disconnect();
+-    }, [shot.caption]);
+-    return (_jsx("div", { ref: band, className: "sv-live-caption", "data-position": shot.captionPosition, children: shot.caption.trim() }));
++    }, [shot.caption, preset]);
++    return (_jsx("div", { ref: band, className: "sv-live-caption", "data-position": shot.captionPosition, "data-inset": preset.inset || undefined, style: style, children: shot.caption.trim() }));
+ }
+ // EditorPreview is keyed by the selected shot/asset. Keep its GPU textures
+ // and clock alive across every edit to that shot, including crop mode.
+@@ -165,6 +176,7 @@ export function useLiveShot(shot, photo, prepareDepth, editing) {
          enabled,
          failure,
          photoReady,
@@ -364,7 +619,7 @@ index cece754aec0ff2ff524db4a5687c4d81118d5a53..49cd48e12a5c2b4e3737fc590ddafb41
              ? "Loading photo for live preview"
              : !ready
 diff --git a/src/style.css b/src/style.css
-index daf1648bcc68f13ca9f5407523cc2896fe8df7a8..e8b09b5455e7d3fd705cafe2ab3576f684faa31c 100644
+index daf1648..bbbced7 100644
 --- a/src/style.css
 +++ b/src/style.css
 @@ -383,6 +383,51 @@
@@ -419,23 +674,96 @@ index daf1648bcc68f13ca9f5407523cc2896fe8df7a8..e8b09b5455e7d3fd705cafe2ab3576f6
  .sv-empty {
    display: flex;
    align-items: center;
-@@ -629,6 +674,19 @@
+@@ -511,10 +556,45 @@
+   font-weight: 600;
+   font-size: 0.79rem;
+ }
+-.sv-depth-hint {
+-  color: var(--_sv-muted);
+-  font-size: 0.73rem;
+-  line-height: 1.45;
++.sv-inspect label.sv-duration {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++}
++.sv-duration > span {
++  display: flex;
++  align-items: center;
++  gap: 0.4rem;
++}
++.sv-duration input {
++  width: 5.25rem;
++  text-align: end;
++}
++.sv-parallax-direction {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) auto;
++  align-items: end;
++  gap: 0.4rem;
++}
++.sv-depth-info {
++  position: relative;
++}
++.sv-depth-info button {
++  padding: 0.4rem;
++}
++.sv-depth-info [role="tooltip"] {
++  position: absolute;
++  z-index: 4;
++  inset-block-end: calc(100% + 0.35rem);
++  inset-inline-end: 0;
++  width: min(13.5rem, 75cqw);
++  padding: 0.55rem 0.7rem;
++  border: 1px solid var(--_sv-border);
++  border-radius: 8px;
++  background: var(--_sv-panel);
++  color: var(--_sv-text);
++  font-size: 0.75rem;
++  box-shadow: 0 3px 12px #0005;
+ }
+ .sv-motion-pair {
+   display: grid;
+@@ -629,6 +709,14 @@
  .sv-mobile-nav {
    display: none;
  }
-+.sv-inspector-tabs {
-+  display: none;
++.sv-audio-toggle[aria-pressed="true"] {
++  border-color: var(--_sv-accent);
++  color: var(--_sv-accent);
 +}
-+@container sv-editor (min-width: 761px) {
-+  .sv-inspector-tabs {
-+    display: flex;
-+    margin-bottom: 0.6rem;
-+  }
-+  .sv-layout[data-panel="audio"] [data-audio-tabs] .sv-shot-settings,
-+  .sv-layout:not([data-panel="audio"]) [data-audio-tabs] .sv-audio-settings {
-+    display: none;
-+  }
++.sv-layout[data-panel="audio"] .sv-shot-settings,
++.sv-layout:not([data-panel="audio"]) .sv-audio-settings {
++  display: none;
 +}
  .sv-storyboard .sv-viewhead {
    flex-wrap: wrap;
+ }
+@@ -916,14 +1004,22 @@
+   max-height: 76cqh;
+   overflow: hidden;
+   box-sizing: border-box;
+-  background: #0009;
+-  color: white;
+-  font:
+-    bold 6.02cqmin/1.16 Arial,
+-    sans-serif;
++  background: var(--sv-caption-background);
++  color: var(--sv-caption-color);
++  font-family: var(--sv-caption-font);
++  font-size: var(--sv-caption-size);
++  font-weight: bold;
++  line-height: 1.16;
++  -webkit-text-stroke: var(--sv-caption-stroke-width) var(--sv-caption-stroke);
++  paint-order: stroke fill;
+   text-align: center;
+   overflow-wrap: anywhere;
+ }
++.sv-live-caption[data-inset] {
++  inset-inline: 6%;
++  padding-inline: 4cqw;
++  border-radius: 2cqw;
++}
+ .sv-live-caption[data-position="top"] {
+   top: 12%;
  }

@@ -122,7 +122,7 @@ function modernRequest(method: string, params: Record<string, unknown> = {}): Ne
   });
 }
 
-function legacyRequest(method: string): NextRequest {
+function legacyRequest(method: string, params: Record<string, unknown> = {}): NextRequest {
   return new NextRequest("https://app.simplepost.social/mcp", {
     method: "POST",
     headers: {
@@ -131,7 +131,7 @@ function legacyRequest(method: string): NextRequest {
       "content-type": "application/json",
       "mcp-protocol-version": "2025-11-25",
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: {} }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 }
 
@@ -575,12 +575,26 @@ it.each([modernRequest, legacyRequest])("keeps hosted video private when the wor
     const tools = await POST(request("tools/list"));
     expectToolSurface(await tools.json());
 
+    // The catalog's extension-enabled reviewer can discover the widget tools,
+    // but neither the reviewer nor a model using its catalog can use the pilot.
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.PLUGIN_EXTENSIONS);
+    const scan = await POST(request("tools/list"));
+    const { result } = await scan.json();
+    for (const name of ["create_photo_video", "read_photo_video_asset", "render_photo_video"]) {
+      expect(result.tools).toContainEqual(
+        expect.objectContaining({
+          name,
+          _meta: expect.objectContaining({ ui: expect.objectContaining({ visibility: ["app"] }) }),
+        }),
+      );
+    }
+    const opening = await POST(request("tools/call", { name: "show_photo_video_editor", arguments: {} }));
+    const deniedOpening = await opening.json();
+    expect(deniedOpening.result).toMatchObject({ isError: true });
+
     const read = await POST(request("resources/list"));
     const resources = await read.json();
-    expect(resources.result.resources).not.toContainEqual(
-      expect.objectContaining({ uri: "ui://simplepost/photo-video-v1.html" }),
-    );
-    expect(resources.result.resources).not.toContainEqual(
+    expect(resources.result.resources).toContainEqual(
       expect.objectContaining({ uri: "ui://simplepost/photo-video-v2.html" }),
     );
 

@@ -12,6 +12,14 @@ import {
 import "@simple-post/video-editor/style.css";
 import "./browser-video-editor.css";
 
+export function SimplePostVideoEditor(props: VideoEditorProps) {
+  return (
+    <div className="post-video-editor">
+      <VideoEditor theme="simple-post" {...props} />
+    </div>
+  );
+}
+
 export function BrowserVideoEditor({
   value,
   assets,
@@ -53,15 +61,13 @@ export function BrowserVideoEditor({
   }, [audioUrls]);
 
   return (
-    <div className="post-video-editor">
-      <VideoEditor
-        {...props}
-        host={browserHost}
-        renderMode="browser"
-        value={value}
-        assets={sources}
-        onChange={onChange}
-      />
-    </div>
+    <SimplePostVideoEditor
+      {...props}
+      host={browserHost}
+      renderMode="browser"
+      value={value}
+      assets={sources}
+      onChange={onChange}
+    />
   );
 }

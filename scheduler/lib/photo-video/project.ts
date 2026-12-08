@@ -1,4 +1,12 @@
-import { FPS, MAX_SHOTS, aspectRatios, createShot, totalFrames, videoProjectSchema } from "@simple-post/video-core";
+import {
+  FPS,
+  MAX_SHOTS,
+  aspectRatios,
+  captionStyles,
+  createShot,
+  totalFrames,
+  videoProjectSchema,
+} from "@simple-post/video-core";
 import { z } from "zod";
 
 export const photoLimit = MAX_SHOTS;
@@ -39,6 +47,7 @@ export const settingsSchema = z.object({
       "pan_down",
     ])
     .optional(),
+  captionStyle: z.enum(captionStyles).optional(),
   parallaxIntensity: z.number().min(0.01).max(0.5).optional(),
   order: z
     .array(z.string())
@@ -51,6 +60,7 @@ export const settingsSchema = z.object({
       z.object({
         id: z.string(),
         caption: z.string().max(300).optional(),
+        captionStyle: z.enum(captionStyles).optional(),
         seconds: seconds.optional(),
       }),
     )
@@ -99,10 +109,12 @@ export function changeVideoProject(project: VideoProject, settings: z.infer<type
     const duration = edit?.seconds ?? settings.secondsPerPhoto;
     const motion = settings.motion;
     const caption = edit?.caption ?? settings.captions?.[index];
+    const captionStyle = edit?.captionStyle ?? settings.captionStyle;
     return {
       ...shot,
       ...(duration !== undefined && { frames: Math.round(duration * FPS) }),
       ...(caption !== undefined && { caption }),
+      ...(captionStyle !== undefined && { captionStyle }),
       ...(settings.parallaxIntensity !== undefined && { intensity: settings.parallaxIntensity }),
       ...(motion && {
         direction: parallaxDirections[motion] ?? "still",

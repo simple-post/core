@@ -9,6 +9,7 @@ jest.mock("@/lib/features", () => ({ hasFeature: async () => true }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: jest.fn(),
+    userFeature: { findUnique: jest.fn() },
     post: {
       findFirst: jest.fn(),
       findMany: jest.fn(),
@@ -80,7 +81,10 @@ it.each([
     include: {
       media: true,
       accounts: true,
-      analytics: { select: expect.objectContaining({ views: true, likes: true }) },
+      analytics: {
+        where: { platform: { in: expect.not.arrayContaining(["youtube"]) } },
+        select: expect.objectContaining({ views: true, likes: true }),
+      },
     },
     orderBy: [
       { publishedAt: { sort: "desc", nulls: "last" } },

@@ -101,7 +101,9 @@ or `--from`/`--to`) with changes vs the previous period, platforms, top posts,
 followers and the best time to post. `analytics posts` ranks posts by any metric
 and `analytics post <id>` shows one post. Add `--json` for scripting.
 
-Local accounts can read any platform post directly:
+YouTube analytics are available in the signed-in SimplePost dashboard.
+
+Local accounts can read supported platform posts directly:
 `simplepost analytics post --account x:main --post-id <tweet id>`. Set
 `SIMPLEPOST_ANALYTICS_SCOPES=all` (or a platform list) before
 `simplepost account add` to request analytics permissions from your own

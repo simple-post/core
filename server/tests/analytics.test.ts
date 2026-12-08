@@ -101,3 +101,23 @@ it("reads account analytics without exposing refreshed credentials", async () =>
   expect(response.body.accounts).toEqual([expect.objectContaining({ accountId: "x", metrics: { followers: 10 } })]);
   expect(JSON.stringify(response.body)).not.toContain("secret");
 });
+
+it("never asks YouTube for analytics from either endpoint", async () => {
+  jest.clearAllMocks();
+  const youtube = { id: "youtube", platform: "youtube", rawPlatform: "youtube", credentials: { accessToken: "token" } };
+  jest.mocked(getAccountById).mockReturnValue(youtube as never);
+  jest.mocked(getAccounts).mockReturnValue([youtube] as never);
+  expect(await request("GET", "/api/v1/analytics/accounts")).toEqual({ status: 200, body: { accounts: [] } });
+  expect(await request("GET", "/api/v1/analytics/accounts?accountId=youtube")).toEqual({
+    status: 200,
+    body: { accounts: [] },
+  });
+  expect(
+    await request("POST", "/api/v1/analytics/posts", { targets: [{ accountId: "youtube", postId: "video" }] })
+  ).toEqual({
+    status: 200,
+    body: { results: [] },
+  });
+  expect(getAccountAnalytics).not.toHaveBeenCalled();
+  expect(getPostAnalytics).not.toHaveBeenCalled();
+});

@@ -1,3 +1,4 @@
+import { youtubeAnalyticsLink } from "@/lib/mcp/youtube-analytics";
 import { after, type NextRequest } from "next/server";
 
 import {
@@ -210,6 +211,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
             )
           : "") +
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
+        `\n\nFor YouTube channel, account, video, or Shorts analytics, say that YouTube analytics are unavailable over MCP and give the user this link: ${youtubeAnalyticsLink()}. For a request about a known team workspace, append its workspace ID as the workspace query parameter.` +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
         (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")

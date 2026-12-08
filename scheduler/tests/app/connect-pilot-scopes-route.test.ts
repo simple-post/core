@@ -1,20 +1,20 @@
 import { NextRequest } from "next/server";
 
 import { GET } from "@/app/api/connect/[platform]/route";
-import { getUserFeatures, hasFeature, requireSocialInbox } from "@/lib/features";
+import { getUserFeatures, hasFeature } from "@/lib/features";
 import { createOAuthState } from "@/lib/oauth";
 import { pushBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { prisma } from "@/lib/prisma";
-import { ForbiddenError } from "@/lib/utils/errors";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
 jest.mock("@/lib/features", () => ({
   getUserFeatures: jest.fn(),
   hasFeature: jest.fn(),
-  requireSocialInbox: jest.fn(),
 }));
-jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: { connectedAccount: { findFirst: jest.fn() }, userFeature: { findUnique: jest.fn() } },
+}));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/config", () => ({ isSocialPlatformEnabled: () => true }));
 jest.mock("@/lib/oauth/bluesky-authorization", () => ({
@@ -48,7 +48,7 @@ it("requests account selection and consent while retaining offline access and st
   expect(url.searchParams.get("redirect_uri")).toMatch(/\/api\/connect\/callback\/youtube$/);
 });
 
-it.each([false, true])("requests analytics without inbox scopes for an analytics grant (%s)", async (granted) => {
+it.each([false, true])("retains YouTube base scopes for an analytics grant (%s)", async (granted) => {
   const previous = process.env.OAUTH_ANALYTICS_SCOPES;
   try {
     process.env.OAUTH_ANALYTICS_SCOPES = "youtube";
@@ -57,8 +57,8 @@ it.each([false, true])("requests analytics without inbox scopes for an analytics
       params: Promise.resolve({ platform: "youtube" }),
     });
     const scopes = new URL(response.headers.get("location")!).searchParams.get("scope")!.split(" ");
-    expect(hasFeature).toHaveBeenCalledWith("user-1", "POST_ANALYTICS");
-    expect(scopes.includes("https://www.googleapis.com/auth/yt-analytics.readonly")).toBe(granted);
+    expect(scopes).toContain("https://www.googleapis.com/auth/youtube.readonly");
+    expect(scopes).not.toContain("https://www.googleapis.com/auth/yt-analytics.readonly");
     expect(scopes).not.toContain("https://www.googleapis.com/auth/youtube.force-ssl");
   } finally {
     if (previous === undefined) delete process.env.OAUTH_ANALYTICS_SCOPES;
@@ -69,10 +69,7 @@ it.each([false, true])("requests analytics without inbox scopes for an analytics
 describe("default pilot OAuth scopes", () => {
   const originalEnv = process.env;
   const pilotScopes = [
-    [
-      "youtube",
-      ["https://www.googleapis.com/auth/yt-analytics.readonly", "https://www.googleapis.com/auth/youtube.force-ssl"],
-    ],
+    ["youtube", ["https://www.googleapis.com/auth/youtube.force-ssl"]],
     ["threads", ["threads_manage_insights", "threads_read_replies"]],
     ["facebook", ["read_insights", "pages_read_user_content", "pages_manage_engagement"]],
     ["instagram", ["instagram_business_manage_insights", "instagram_business_manage_comments"]],
@@ -145,6 +142,30 @@ describe("default pilot OAuth scopes", () => {
     },
   );
 
+  it("requests only the extra scopes allowed for each feature and platform", async () => {
+    jest.mocked(hasFeature).mockResolvedValue(true);
+    jest.mocked(prisma.userFeature.findUnique).mockImplementation((async ({ where }) => ({
+      restrictPlatforms: true,
+      platforms: where.userId_feature?.feature === "POST_ANALYTICS" ? ["threads"] : ["instagram"],
+    })) as typeof prisma.userFeature.findUnique);
+    try {
+      for (const [platform, expected, excluded] of [
+        ["threads", "threads_manage_insights", "threads_read_replies"],
+        ["instagram", "instagram_business_manage_comments", "instagram_business_manage_insights"],
+      ]) {
+        const response = await GET(new NextRequest(`https://app.simplepost.social/api/connect/${platform}`), {
+          params: Promise.resolve({ platform }),
+        });
+        expect(response.status).toBe(307);
+        const scopes = new URL(response.headers.get("location")!).searchParams.get("scope")?.split(/[ ,]+/);
+        expect(scopes).toContain(expected);
+        expect(scopes).not.toContain(excluded);
+      }
+    } finally {
+      jest.mocked(prisma.userFeature.findUnique).mockReset();
+    }
+  });
+
   it("honors explicit empty settings for both sets of scopes", async () => {
     process.env.OAUTH_ANALYTICS_SCOPES = "";
     process.env.SOCIAL_INBOX_OAUTH_PLATFORMS = "";
@@ -170,7 +191,6 @@ describe("YouTube inbox consent alongside analytics", () => {
       OAUTH_ANALYTICS_SCOPES: "youtube",
       SOCIAL_INBOX_OAUTH_PLATFORMS: "youtube",
     };
-    jest.mocked(requireSocialInbox).mockResolvedValue(undefined);
     jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "account-1" } as never);
   });
 
@@ -179,17 +199,16 @@ describe("YouTube inbox consent alongside analytics", () => {
   });
 
   it.each([false, true])("keeps the inbox and analytics scopes independent (analytics=%s)", async (analytics) => {
-    jest.mocked(hasFeature).mockResolvedValue(analytics);
+    jest.mocked(hasFeature).mockImplementation(async (_id, feature) => feature === "SOCIAL_INBOX" || analytics);
     const response = await GET(inboxRequest, params);
     expect(response.status).toBe(307);
     const scopes = new URL(response.headers.get("location")!).searchParams.get("scope")!.split(" ");
     expect(scopes).toEqual([
       "https://www.googleapis.com/auth/youtube.upload",
       "https://www.googleapis.com/auth/youtube.readonly",
-      ...(analytics ? ["https://www.googleapis.com/auth/yt-analytics.readonly"] : []),
       "https://www.googleapis.com/auth/youtube.force-ssl",
     ]);
-    expect(requireSocialInbox).toHaveBeenCalledWith("user-1");
+    expect(hasFeature).toHaveBeenCalledWith("user-1", "SOCIAL_INBOX");
     expect(prisma.connectedAccount.findFirst).toHaveBeenCalledWith({
       where: { id: "account-1", userId: "user-1", platform: "youtube", workspaceId: null },
       select: { id: true },
@@ -197,8 +216,7 @@ describe("YouTube inbox consent alongside analytics", () => {
   });
 
   it("rejects inbox consent for an analytics-only user", async () => {
-    jest.mocked(hasFeature).mockResolvedValue(true);
-    jest.mocked(requireSocialInbox).mockRejectedValue(new ForbiddenError("Social inbox is not enabled"));
+    jest.mocked(hasFeature).mockImplementation(async (_id, feature) => feature === "POST_ANALYTICS");
 
     const response = await GET(inboxRequest, params);
 

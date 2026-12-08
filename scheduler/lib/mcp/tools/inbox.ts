@@ -69,7 +69,7 @@ export function registerInboxTools(
         _meta: security("posts:read"),
       },
       wrap<z.infer<typeof querySchema>>("posts:read", async ({ userId, workspaceId, canManage }, input) => {
-        const inbox = await getSocialInbox(userId, { ...input, workspaceId });
+        const inbox = await getSocialInbox(userId, { ...input, workspaceId, actorId: context.userId });
         return {
           ...inbox,
           canManage: canManage && !context.readOnly && hasMcpScope(context.scope, "posts:write"),
@@ -100,7 +100,7 @@ export function registerInboxTools(
       _meta: security("posts:write"),
     },
     wrap<z.infer<typeof refreshSchema>>("posts:write", ({ userId, workspaceId }, input) =>
-      refreshSocialInbox(userId, { ...input, workspaceId }),
+      refreshSocialInbox(userId, { ...input, workspaceId, actorId: context.userId }),
     ),
   );
 

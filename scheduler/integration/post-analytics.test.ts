@@ -155,6 +155,42 @@ describe("post analytics", () => {
     expect(mockedPostAnalytics).not.toHaveBeenCalled();
   });
 
+  it("excludes cached YouTube analytics from public and MCP totals while honoring platform grants", async () => {
+    await createAccount("youtube-1", "youtube");
+    await createPost("mixed", new Date(Date.now() - HOUR), {
+      x1: { platform: "x", postId: "x-video" },
+      "youtube-1": { platform: "youtube", postId: "youtube-video" },
+    });
+    respondWith({ "x-video": { views: 10 }, "youtube-video": { views: 900 } });
+    await refreshAnalyticsForUser(userId, { postIds: ["mixed"] });
+    expect((await getAnalyticsSummary(userId)).totals.metrics.views).toBe(910);
+
+    const publicResponse = await getSummary(request("/api/v1/analytics/summary?refresh=none"));
+    expect((await publicResponse.json()).summary.totals.metrics.views).toBe(10);
+    const postResponse = await getPostAnalyticsRoute(request("/api/v1/posts/mixed/analytics?refresh=none"), {
+      params: Promise.resolve({ id: "mixed" }),
+    });
+    const { analytics } = await postResponse.json();
+    expect(analytics.accounts.map((account: { platform: string }) => account.platform)).toEqual(["x"]);
+    expect(analytics.history.every((point: { metrics: { views: number } }) => point.metrics.views === 10)).toBe(true);
+    const mcp = await getPostAnalyticsTool(userId, { postIds: ["mixed"], refresh: "none" });
+    expect(mcp.result.posts[0].totals.metrics.views).toBe(10);
+    expect(mcp.text).toContain("/analytics?platform=youtube");
+    expect(
+      (await getAccountAnalyticsTool(userId, { refresh: "none" })).result.accounts.map(({ platform }) => platform),
+    ).not.toContain("youtube");
+
+    await prisma.userFeature.update({
+      where: { userId_feature: { userId, feature: "POST_ANALYTICS" } },
+      data: { restrictPlatforms: true, platforms: ["bluesky"] },
+    });
+    const restricted = await getSummary(request("/api/v1/analytics/summary?refresh=force&platform=x"));
+    expect((await restricted.json()).summary).toMatchObject({ totals: { posts: 0 }, platforms: ["bluesky"] });
+    mockedPostAnalytics.mockClear();
+    await refreshAnalyticsForUser(userId, { platforms: ["x"], force: true });
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+  });
+
   it("keeps previous numbers when a later read fails", async () => {
     await createPost("p2", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "222" } });
     respondWith({ "222": { views: 40, likes: 4 } });

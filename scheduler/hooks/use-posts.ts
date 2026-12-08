@@ -61,7 +61,7 @@ async function fetchPaginatedPosts(
   limit: number,
   copy: SourceCopy,
 ): Promise<PaginatedPostsResult> {
-  const url = `/api/v1/posts?type=${type}&page=${page}&limit=${limit}`;
+  const url = `/api/dashboard/posts?type=${type}&page=${page}&limit=${limit}`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new ApiResponseError(await response.json().catch(() => null), copy("Failed to fetch posts"), response.status);
@@ -118,7 +118,7 @@ async function fetchPost(id: string, copy: SourceCopy): Promise<SocialPost | nul
 }
 
 async function fetchPostCounts(copy: SourceCopy): Promise<PostCountsResult> {
-  const response = await fetch("/api/v1/posts?type=counts");
+  const response = await fetch("/api/dashboard/posts?type=counts");
   if (!response.ok) {
     throw new ApiResponseError(
       await response.json().catch(() => null),

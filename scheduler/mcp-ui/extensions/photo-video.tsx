@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type App } from "@modelcontextprotocol/ext-apps";
 import { createEmptyProject, type VideoProject } from "@simple-post/video-core";
 import { VideoPlayer, renderInBrowser, type EditorAsset, type VideoHost } from "@simple-post/video-editor";
+import { LoaderCircle } from "lucide-react";
 import { createRoot } from "react-dom/client";
 
 import { SimplePostVideoEditor } from "../../components/browser-video-editor";
@@ -47,6 +48,18 @@ async function uploadMedia(app: App, file: File) {
   return publicUrl;
 }
 
+async function previewUrl(blob: Blob) {
+  if (!blob.type.startsWith("image/")) return URL.createObjectURL(blob);
+  // The host can allow data: images while blocking blob: in img-src.
+  // Inline photo and depth textures work without expanding the host's CSP.
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(reader.result as string), { once: true });
+    reader.addEventListener("error", () => reject(new Error("Could not read the preview photo.")), { once: true });
+    reader.readAsDataURL(blob);
+  });
+}
+
 async function downloadPreviewAsset(app: App, videoId: string, assetId: string, signal: AbortSignal) {
   const chunks: BlobPart[] = [];
   let offset = 0;
@@ -61,7 +74,7 @@ async function downloadPreviewAsset(app: App, videoId: string, assetId: string, 
     signal.throwIfAborted();
     const bytes = Uint8Array.from(atob(chunk.base64), (character) => character.codePointAt(0)!);
     chunks.push(bytes);
-    if (chunk.next === null) return URL.createObjectURL(new Blob(chunks, { type: chunk.type }));
+    if (chunk.next === null) return previewUrl(new Blob(chunks, { type: chunk.type }));
     if (chunk.next !== offset + bytes.length || bytes.length === 0 || chunk.next >= 8 * 1024 * 1024) {
       throw new Error("Could not load preview media.");
     }
@@ -136,7 +149,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
       ),
     [assets, previewUrls],
   );
-  const photosReady = value.shots.every(({ assetId }) => editorAssets[assetId]);
+  const photosReady = value.shots.every(({ assetId }) => !!editorAssets[assetId]);
   const photoFailed = value.shots.some(({ assetId }) => previewFailures.has(assets[assetId]?.url));
   const changedRemotely = manual && stored.revision !== manual.revision;
 
@@ -151,24 +164,15 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   }, [initial]);
 
   useEffect(() => {
-    return () => {
-      for (const depth of depths.values())
-        void depth.then(
-          (url) => URL.revokeObjectURL(url),
-          () => {},
-        );
-      depths.clear();
-    };
-  }, [depths]);
-
-  useEffect(() => {
     const controller = new AbortController();
     previewAbort.current = controller;
     return () => {
       controller.abort();
       for (const preview of previews.values()) {
         void preview.then(
-          (url) => URL.revokeObjectURL(url),
+          (url) => {
+            if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+          },
           () => {},
         );
       }
@@ -316,10 +320,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
           { videoId: initial.id, assetId },
           "_meta",
         )
-          .then(({ depthPng }) => {
-            const bytes = Uint8Array.from(atob(depthPng), (character) => character.codePointAt(0)!);
-            return URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-          })
+          .then(({ depthPng }) => `data:image/png;base64,${depthPng}`)
           .catch((error: unknown) => {
             depths.delete(assetId);
             throw error;
@@ -397,6 +398,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   }, [app, depths, initial.id, previews]);
   const playable = manual ? null : stored.video;
   const ready = stored.assets.length > 0;
+  const showingPhotos = ready && photosReady;
   return (
     <main className="sp-editor space-y-3 p-3" aria-label="Simple Video">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -458,34 +460,32 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
         </Button>
       )}
       {error && <p role="alert">{error}</p>}
-      {ready && photosReady ? (
-        <div>
-          <SimplePostVideoEditor
-            renderMode="backend"
-            value={value}
-            assets={editorAssets}
-            host={host}
-            onChange={(project) =>
-              setManual((current) => ({ project, revision: current?.revision ?? stored.revision }))
-            }
-          />
-        </div>
-      ) : ready && photoFailed ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="alert">Could not load photos for the preview.</p>
-          <Button type="button" size="sm" variant="outline" onClick={retryPhotos}>
-            Retry preview
-          </Button>
-        </div>
-      ) : (
-        <p role="status">
-          {ready
-            ? "Preparing photo previews…"
-            : stored.status === "import_failed"
-              ? "Could not import the photos."
-              : "Importing photos…"}
-        </p>
-      )}
+      <SimplePostVideoEditor
+        renderMode="backend"
+        value={showingPhotos ? value : { ...value, shots: [] }}
+        assets={editorAssets}
+        host={host}
+        onChange={(project) =>
+          setManual((current) => ({ project, revision: current?.revision ?? stored.revision }))
+        }
+        emptyPhotoState={
+          showingPhotos ? undefined : photoFailed || stored.status === "import_failed" ? (
+            <div className="space-y-3 px-4 text-center">
+              <p role="alert">{photoFailed ? "Could not load photos for the preview." : "Could not import the photos."}</p>
+              {photoFailed && (
+                <Button type="button" size="sm" variant="outline" onClick={retryPhotos}>
+                  Retry preview
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="sv-preview-loading" role="status">
+              <LoaderCircle aria-hidden="true" />
+              {ready ? "Preparing photo previews…" : "Importing photos…"}
+            </div>
+          )
+        }
+      />
       <VideoProgressDialog
         open={scheduleProgress !== undefined}
         title="Saving video…"

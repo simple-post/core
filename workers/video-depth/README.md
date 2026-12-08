@@ -13,6 +13,6 @@ Run `yarn test` to verify the API and cache with local fixtures.
 
 ## Hosted MP4 export
 
-The same private service accepts authenticated `POST /v1/render` requests from the scheduler. The request contains a video project, normalized JPEGs, and optional MP3, WAV or M4A tracks keyed by asset ID. The worker renders cuts up to 30 seconds with depth-based parallax, stills, pan or zoom. It limits concurrent exports to one and streams a validated H.264/AAC MP4. Its Linux Docker image installs the pinned [DepthFlow](https://pypi.org/project/depthflow/0.9.1/) runtime separately, with Mesa headless EGL, FFmpeg and the caption font. Keep the service on the private network and allow enough scratch space for one render.
+The same private service accepts authenticated `POST /v1/render` requests from the scheduler. The request contains a video project, normalized JPEGs, and optional MP3, WAV or M4A tracks keyed by asset ID. The worker explicitly selects Simple Video’s CPU parallax renderer with the same depth model as the editor. It renders cuts up to 30 seconds, limits concurrent exports to one and streams a validated H.264/AAC MP4. Its Docker image includes FFmpeg and the caption font. Keep the service on the private network and allow enough scratch space for one render.
 
 If the worker is busy, the scheduler keeps the project queued. The scheduler retries queued or interrupted jobs through its existing scheduled dispatch. Run the tests with `yarn test`.

@@ -107,7 +107,7 @@ export function createRenderHandler(directory, render = renderProject) {
         await writeFile(path, bytes, { mode: 0o600 });
         files[id] = path;
       }
-      const result = await render(project, { files, profile: "export", root });
+      const result = await render(project, { files, profile: "export", root, parallaxEngine: "cpu" });
       const { size } = await stat(result.output);
       if (size > MAX_OUTPUT_BYTES) throw new RenderRequestError(413, "The exported video is too large.");
       response.writeHead(200, {

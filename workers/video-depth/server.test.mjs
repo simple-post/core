@@ -68,6 +68,7 @@ test("the render endpoint accepts a parallax cut with audio and bounds inputs be
     render: async (project, options) => {
       calls++;
       assert.equal(project.shots[0].direction, "left");
+      assert.equal(options.parallaxEngine, "cpu");
       assert.equal((await readFile(options.files["photo-1"]))[0], 255);
       assert.equal(await readFile(options.files["audio-1"], "utf8"), "RIFF0000WAVEdata");
       const output = join(options.root, "fixture.mp4");

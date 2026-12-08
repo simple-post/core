@@ -5,9 +5,22 @@ import { createElement, useImperativeHandle, type Ref } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { ComposerVideo } from "@/components/create-video";
+import { PhotoVideoComposerImport } from "@/components/photo-video-composer-import";
 import type { MediaFile } from "@/types";
 
 const renderVideo = jest.fn();
+const mockReplace = jest.fn();
+const mockSetMedia = jest.fn();
+const mockSetPostingMode = jest.fn();
+const mockDraft = {
+  isHydrated: true,
+  media: [] as MediaFile[],
+  setMedia: mockSetMedia,
+  setPostingMode: mockSetPostingMode,
+};
+jest.mock("next/navigation", () => ({ useRouter: () => ({ replace: mockReplace }) }));
+jest.mock("@/hooks/use-billing", () => ({ useBillingStatus: () => ({ data: { active: true } }) }));
+jest.mock("@/components/post-draft-context", () => ({ usePostDraft: () => mockDraft }));
 jest.mock("@simple-post/video-editor", () => ({ VideoPlayer: () => null }), { virtual: true });
 jest.mock("@/components/browser-video-editor", () => ({
   BrowserVideoEditor: ({ renderRef }: { renderRef: Ref<typeof renderVideo> }) => {
@@ -132,4 +145,44 @@ it("opens the standalone editor without treating existing draft media as the new
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(close).toHaveBeenCalledTimes(1);
   expect(change).not.toHaveBeenCalled();
+});
+
+describe("opening the composer from the ChatGPT editor", () => {
+  const priorFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    mockDraft.media = [];
+    mockReplace.mockClear();
+    mockSetMedia.mockClear();
+    mockSetPostingMode.mockClear();
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ media: mp4 }) });
+  });
+
+  afterEach(() => {
+    globalThis.fetch = priorFetch;
+  });
+
+  it("attaches the rendered revision and opens scheduling automatically", async () => {
+    render(createElement(PhotoVideoComposerImport, { id: "trip", revision: "5" }));
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/schedule"));
+    expect(globalThis.fetch).toHaveBeenCalledWith("/api/v1/video/projects/trip?revision=5", expect.any(Object));
+    expect(mockSetMedia).toHaveBeenCalledWith([mp4]);
+    expect(mockSetPostingMode).toHaveBeenCalledWith("schedule");
+    expect(mockSetMedia.mock.invocationCallOrder[0]).toBeLessThan(mockReplace.mock.invocationCallOrder[0]);
+  });
+
+  it("preserves existing attachments until the user chooses to replace them", async () => {
+    mockDraft.media = photos;
+    render(createElement(PhotoVideoComposerImport, { id: "trip", revision: "5" }));
+
+    const replace = await screen.findByRole("button", { name: "Replace attachments and open composer" });
+    expect(mockSetMedia).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.click(replace);
+    expect(mockSetMedia).toHaveBeenCalledWith([mp4]);
+    expect(mockSetPostingMode).toHaveBeenCalledWith("schedule");
+    expect(mockReplace).toHaveBeenCalledWith("/schedule");
+  });
 });

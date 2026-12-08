@@ -647,7 +647,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
           }
         />
       </header>
-      <div className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
+      <div className={`mx-auto px-[clamp(18px,4vw,48px)] py-6 ${showPhotoVideo ? "max-w-[1560px]" : "max-w-6xl"}`}>
         {error && (
           <div role="alert" className="sp-notice">
             <p>{error.message}</p>

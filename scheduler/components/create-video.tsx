@@ -10,15 +10,16 @@ import {
   type VideoHost,
   type VideoResult,
 } from "@simple-post/video-editor";
-import { Film, LoaderCircle } from "lucide-react";
+import { Film } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { MediaFile } from "@/types";
 
 import { BrowserVideoEditor } from "./browser-video-editor";
 import { uploadViaServer } from "./media-upload";
+import { VideoProgressDialog } from "./video-progress-dialog";
 
 const localPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
@@ -240,7 +241,7 @@ export function ComposerVideo({
         }}>
         <DialogContent
           aria-describedby={undefined}
-          className="flex h-[min(94dvh,960px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,1120px)]"
+          className="flex h-[min(94dvh,960px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,1560px)]"
           showCloseButton={!phase}>
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 pe-11">
             <DialogTitle className="text-sm">{copy("Photo video")}</DialogTitle>
@@ -289,39 +290,13 @@ export function ComposerVideo({
               </details>
             )}
           </div>
-          <Dialog open={!!phase}>
-            <DialogContent
-              overlayClassName="z-[60]"
-              className="z-[60] sm:max-w-sm"
-              showCloseButton={false}
-              onEscapeKeyDown={(event) => {
-                event.preventDefault();
-                if (phase === "rendering") controller.current?.abort();
-              }}
-              onPointerDownOutside={(event) => event.preventDefault()}>
-              <DialogTitle className="flex items-center gap-2">
-                <LoaderCircle className="size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-                {copy("Saving video…")}
-              </DialogTitle>
-              {phase === "rendering" ? (
-                <>
-                  <DialogDescription role="status" aria-atomic="true">
-                    {progress || copy("Preparing depth map")}
-                  </DialogDescription>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="justify-self-end"
-                    onClick={() => controller.current?.abort()}>
-                    {copy("Cancel")}
-                  </Button>
-                </>
-              ) : (
-                <DialogDescription className="sr-only">{copy("Saving video…")}</DialogDescription>
-              )}
-            </DialogContent>
-          </Dialog>
+          <VideoProgressDialog
+            open={!!phase}
+            title={copy("Saving video…")}
+            progress={phase === "rendering" ? progress || copy("Preparing depth map") : undefined}
+            cancelLabel={copy("Cancel")}
+            onCancel={phase === "rendering" ? () => controller.current?.abort() : undefined}
+          />
         </DialogContent>
       </Dialog>
     </>

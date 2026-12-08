@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,10 @@ export function PhotoVideoComposerImport({ id, revision }: { id: string; revisio
   const { data: billing } = useBillingStatus();
   const { isHydrated, media: draftMedia, setMedia, setPostingMode } = usePostDraft();
   const [media, setVideo] = useState<MediaFile>();
+  const opened = useRef(false);
+  const canSchedule = Boolean(billing?.active || billing?.selfHosted);
+  const canAttachWithoutReplacing =
+    draftMedia.length === 0 || (draftMedia.length === 1 && draftMedia[0]?.url === media?.url);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -36,6 +40,14 @@ export function PhotoVideoComposerImport({ id, revision }: { id: string; revisio
     return () => controller.abort();
   }, [id, revision]);
 
+  useEffect(() => {
+    if (!media || !isHydrated || !canSchedule || !canAttachWithoutReplacing || opened.current) return;
+    opened.current = true;
+    setMedia([media]);
+    setPostingMode("schedule");
+    router.replace("/schedule");
+  }, [canAttachWithoutReplacing, canSchedule, isHydrated, media, router, setMedia, setPostingMode]);
+
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5" aria-labelledby="photo-video-import">
       <h2 id="photo-video-import" className="font-semibold">
@@ -43,11 +55,11 @@ export function PhotoVideoComposerImport({ id, revision }: { id: string; revisio
       </h2>
       {error ? (
         <p role="alert">{copy("This video is no longer available.")}</p>
-      ) : media ? (
+      ) : media && !(canSchedule && canAttachWithoutReplacing) ? (
         <>
           <video className="max-h-64 max-w-full rounded-lg" controls playsInline src={media.url} />
           <div className="flex flex-wrap gap-2">
-            {billing?.active || billing?.selfHosted ? (
+            {canSchedule ? (
               <Button
                 type="button"
                 disabled={!isHydrated}

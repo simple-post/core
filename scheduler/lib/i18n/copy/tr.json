@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "Yayınlamak için bir plan seçin",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "Aşağıdaki istemi kopyalayıp bağladığınız yapay zekâ asistanıyla yakın zamanda yaptığınız bir sohbete yapıştırın.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "Son birkaç günde konuştuğumuz ilginç bir konuyla ilgili SimplePost hesaplarım için bir sosyal medya gönderisi hazırla ve önizlemesini göster",
   "Delete drafts and scheduled posts": "Taslakları ve zamanlanmış gönderileri silme",
+  "Download MP4": "MP4’ü indir",
+  "Open composer with video": "Düzenleyiciyi videoyla aç",
+  "Replace attachments and open composer": "Ekleri değiştir ve düzenleyiciyi aç",
+  "This video is no longer available.": "Bu video artık kullanılamıyor.",
+  "Use your video in SimplePost": "Videonuzu SimplePost’ta kullanın",
   "Workspace": "Çalışma alanı",
   "Different Instagram account selected": "Farklı bir Instagram hesabı seçildi",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "Daha önce SimplePost'a bağladığın Instagram hesabına geçip tekrar dene.",

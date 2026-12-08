@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "प्रकाशित करने के लिए प्लान चुनें",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "नीचे दिया गया प्रॉम्प्ट कॉपी करें और जिस AI असिस्टेंट को आपने जोड़ा है, उसके साथ हाल की किसी चैट में पेस्ट करें।",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "पिछले कुछ दिनों में हमारी बातचीत के किसी दिलचस्प विषय पर मेरे SimplePost खातों के लिए एक सोशल मीडिया पोस्ट बनाओ और उसका प्रीव्यू दिखाओ",
   "Delete drafts and scheduled posts": "ड्राफ़्ट और शेड्यूल की गई पोस्ट मिटाना",
+  "Download MP4": "MP4 डाउनलोड करें",
+  "Open composer with video": "वीडियो के साथ पोस्ट एडिटर खोलें",
+  "Replace attachments and open composer": "अटैचमेंट बदलें और पोस्ट एडिटर खोलें",
+  "This video is no longer available.": "यह वीडियो अब उपलब्ध नहीं है।",
+  "Use your video in SimplePost": "SimplePost में अपना वीडियो इस्तेमाल करें",
   "Workspace": "कार्यक्षेत्र",
   "Different Instagram account selected": "कोई दूसरा Instagram खाता चुना गया",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "उस Instagram खाते पर स्विच करें जिसे आपने पहले SimplePost से जोड़ा था, फिर दोबारा कोशिश करें।",

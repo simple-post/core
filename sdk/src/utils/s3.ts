@@ -139,7 +139,7 @@ export async function uploadFromBuffer(
   file: Buffer,
   key: string,
   contentType: string,
-  options: { timeoutMs?: number } = {},
+  options: { timeoutMs?: number; contentDisposition?: string } = {},
 ): Promise<string> {
   const { client, bucket, baseUrl } = createStorageClient();
   const command = new PutObjectCommand({
@@ -147,6 +147,7 @@ export async function uploadFromBuffer(
     Key: key,
     Body: file,
     ContentType: contentType,
+    ContentDisposition: options.contentDisposition,
   });
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_UPLOAD_TIMEOUT_MS;

@@ -1,0 +1,23 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 88759d3f6bb82decb3c3b2bbf7e3ca1caed3121f..7fde2ad0cf5875bee7a516484813870eadf0e32b 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -42,3 +42,5 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
+     muted?: boolean;
+ }): import("react").JSX.Element | null;
+ export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
++
++export { renderInBrowser } from "./browser-renderer.js";
+diff --git a/dist/index.js b/dist/index.js
+index 3f5b4f44d128a29d1f80ac1c4d82f6e550d61a63..825576b6a696356df9e667803f0607b3f1309814 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -356,3 +356,8 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                             })),
+                                         }) })) : (_jsxs("p", { className: "sv-hint", children: [_jsx(SlidersHorizontal, { "aria-hidden": "true" }), "Add a photo to edit its timing and motion."] }))] }), _jsxs("section", { className: "sv-audio-settings", id: panelId + "audio", "aria-label": "Audio", children: [trackControls("music", "Music"), trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] })] })] })] }));
+ }
++
++export async function renderInBrowser(...args) {
++    const renderer = await import("./browser-renderer.js");
++    return renderer.renderInBrowser(...args);
++}

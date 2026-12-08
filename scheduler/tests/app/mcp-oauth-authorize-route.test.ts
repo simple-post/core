@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
 
+import { Feature } from "@prisma/client";
+
 import { POST } from "@/app/api/oauth/authorize/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
@@ -210,4 +212,25 @@ it("leaves retired scopes out when using a client's saved default scope", async 
   const response = await POST(consentRequest({ scope: null }));
   expect(response.status).toBe(200);
   expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: "posts:read" }));
+});
+
+it.each([true, false])("requires the owner video grant for plan-independent OAuth (%s)", async (granted) => {
+  const priorEnv = process.env;
+  process.env = {
+    ...priorEnv,
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  };
+  try {
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => granted && feature === Feature.VIDEO_EDITOR);
+    assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    const response = await POST(consentRequest({ client_id: "chatgpt-client", scope: DEFAULT_MCP_SCOPE }));
+    expect(response.status).toBe(granted ? 200 : 402);
+    if (granted)
+      expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
+    else expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+  } finally {
+    process.env = priorEnv;
+  }
 });

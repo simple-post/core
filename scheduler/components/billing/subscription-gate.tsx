@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { PlanSelection } from "@/components/billing/plan-selection";
 import { TrialExpiredDialog } from "@/components/billing/trial-expired-dialog";
@@ -35,6 +35,8 @@ function ReadOnlyRedirect({ href }: { href: string }) {
 export function SubscriptionGate({ children }: { children: ReactNode }) {
   const { copy } = useUiCopy();
   const pathname = usePathname();
+  const params = useSearchParams();
+  const videoHandoff = pathname === "/schedule" && !!params.get("fromVideo");
   const { current, requested, pending } = useWorkspaceIndex();
   const teamRoute =
     current &&
@@ -58,7 +60,7 @@ export function SubscriptionGate({ children }: { children: ReactNode }) {
 
   const selfHosted = billing?.selfHosted === true;
 
-  if (teamRoute || UNGATED_PATHS.has(pathname)) {
+  if (teamRoute || videoHandoff || UNGATED_PATHS.has(pathname)) {
     return <SelfHostedContext.Provider value={selfHosted}>{children}</SelfHostedContext.Provider>;
   }
 

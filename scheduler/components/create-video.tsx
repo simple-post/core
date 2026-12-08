@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { createShot, FPS, MAX_SHOTS, totalFrames, type VideoProject } from "@simple-post/video-core";
-import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from "@simple-post/video-editor";
+import {
+  VideoPlayer,
+  type EditorAsset,
+  type RenderVideo,
+  type VideoHost,
+  type VideoResult,
+} from "@simple-post/video-editor";
 import { Film } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -19,11 +25,13 @@ export function ComposerVideo({
   onMediaChange,
   storeFile,
   onUploadingChange,
+  onScheduleVideo,
 }: {
   media: MediaFile[];
   onMediaChange: (media: MediaFile[]) => void;
   storeFile?: (file: File) => Promise<MediaFile>;
   onUploadingChange?: (busy: boolean) => void;
+  onScheduleVideo?: () => void;
 }) {
   const { copy } = useUiCopy();
   const [photos, setPhotos] = useState<MediaFile[]>();
@@ -31,6 +39,13 @@ export function ComposerVideo({
   const [exported, setExported] = useState<{ video: VideoResult; project: VideoProject }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [rendering, setRendering] = useState(false);
+  const [progress, setProgress] = useState("");
+  const render = useRef<RenderVideo>(null);
+  const controller = useRef<AbortController>(null);
+  const action = useRef(false);
+
+  useEffect(() => () => controller.current?.abort(), []);
   const depthUrls = useRef(new Set<string>());
   const latestMedia = useRef(media);
   latestMedia.current = media;
@@ -97,19 +112,31 @@ export function ComposerVideo({
     });
   }
 
-  async function save() {
-    const blob = exported?.video.file;
-    if (!blob || !photos || busy) return;
+  async function save(schedule: boolean) {
+    if (!photos || !project || action.current) return;
     if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current)) {
       setError(copy("The draft attachments changed. Reopen the video editor and try again."));
       return;
     }
+    action.current = true;
     setBusy(true);
     onUploadingChange?.(true);
     setError("");
+    let generated: VideoResult | undefined;
     try {
+      const current = exported?.project ?? project;
+      let blob = exported?.video.file;
+      if (!blob && schedule && render.current) {
+        controller.current = new AbortController();
+        setRendering(true);
+        generated = await render.current(current, "export", controller.current.signal, setProgress);
+        controller.current = null;
+        setRendering(false);
+        blob = generated.file;
+      }
+      if (!blob) throw new Error(copy("Could not save the video."));
       const filename =
-        (exported.project.name
+        (current.name
           .trim()
           .replaceAll(/[^\p{L}\p{N} _-]/gu, "")
           .slice(0, 100) || "video") + ".mp4";
@@ -129,11 +156,18 @@ export function ComposerVideo({
       }
       if (JSON.stringify(photos) !== JSON.stringify(latestMedia.current))
         throw new Error(copy("The draft attachments changed while the video was saving."));
-      onMediaChange([{ ...attachment, durationSec: totalFrames(exported.project) / FPS }]);
+      onMediaChange([{ ...attachment, durationSec: totalFrames(current) / FPS }]);
       setPhotos(undefined);
+      if (schedule) onScheduleVideo?.();
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : copy("Could not save the video."));
+      if (!controller.current?.signal.aborted)
+        setError(error_ instanceof Error ? error_.message : copy("Could not save the video."));
     } finally {
+      generated?.dispose?.();
+      controller.current = null;
+      action.current = false;
+      setProgress("");
+      setRendering(false);
       setBusy(false);
       onUploadingChange?.(false);
     }
@@ -160,21 +194,43 @@ export function ComposerVideo({
           showCloseButton={!busy}>
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 pe-11">
             <DialogTitle className="text-sm">{copy("Photo video")}</DialogTitle>
+            {onScheduleVideo && (
+              <div className="ms-auto flex items-center gap-2">
+                {rendering && (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => controller.current?.abort()}>
+                    {copy("Cancel")}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy || !project?.shots.length}
+                  onClick={() => void save(true)}>
+                  {busy ? copy("Saving video…") : copy("Schedule")}
+                </Button>
+              </div>
+            )}
             {exported && (
-              <Button type="button" size="sm" disabled={busy} onClick={() => void save()}>
+              <Button type="button" size="sm" disabled={busy} onClick={() => void save(false)}>
                 {busy ? copy("Saving video…") : copy("Use video in draft")}
               </Button>
             )}
           </div>
+          {progress && (
+            <p role="status" className="px-3 py-2 text-sm">
+              {progress}
+            </p>
+          )}
           {error && (
             <p role="alert" className="px-3 py-2 text-sm text-destructive">
               {error}
             </p>
           )}
-          <div className="min-h-0 overflow-y-auto">
+          <div className="min-h-0 overflow-y-auto" inert={busy}>
             {project && photos && (
               <BrowserVideoEditor
                 theme="simple-post"
+                renderRef={render}
                 value={project}
                 assets={assets}
                 host={host}

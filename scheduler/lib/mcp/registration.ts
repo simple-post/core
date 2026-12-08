@@ -15,6 +15,7 @@ import { createServerCopy, serverMessage } from "@/lib/i18n/server";
 import { localizeStandardSchema } from "@/lib/i18n/standard-schema";
 import { mcpUiTranslation, withMcpUiTranslation } from "@/lib/mcp/locale";
 import { toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
+import { PHOTO_VIDEO_TOOLS } from "@/lib/photo-video/access";
 import { PaymentRequiredError } from "@/lib/utils/errors";
 
 import type {
@@ -74,13 +75,18 @@ export function registerMeasuredTool(
   const copy = createServerCopy(locale);
   // Preserve schema inference and SDK validation while measuring calls and
   // enforcing the narrow saved-data exception for expired trials.
+  const measure =
+    name === "get_photo_video"
+      ? <T>(run: () => T) => run()
+      : (run: () => Result | Promise<Result>) => measureMcpTool(context, name, async () => run());
   const measured = (input: never, ctx: ServerContext) =>
-    measureMcpTool(context, name, () =>
+    measure(() =>
       withMcpUiTranslation(
         ctx,
         async () => {
           if (
             context.readOnly &&
+            !PHOTO_VIDEO_TOOLS.has(name) &&
             (!SAVED_DATA_TOOLS.has(name) || (name === "show_post_preview" && !(input as { postId?: string }).postId))
           ) {
             await recordFunnelEvent(context.userId, "billing_denied", {

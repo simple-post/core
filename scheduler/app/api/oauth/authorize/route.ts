@@ -9,6 +9,7 @@ import {
   applyMcpAccessMode,
   canUpgradeLegacyMcpClientScope,
   getAppBaseUrl,
+  hasMcpScope,
   isMcpScopeSubset,
   resolveMcpResource,
   validateMcpScope,
@@ -17,6 +18,7 @@ import { createAuthorizationCode, updateClientScope, validateClient } from "@/li
 import { isPersonalMuseClient } from "@/lib/mcp/personal-muse";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { requireBrowserSession } from "@/lib/middleware/auth";
+import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { handleApiError, PaymentRequiredError } from "@/lib/utils/errors";
 
 /**
@@ -129,7 +131,11 @@ export async function POST(req: NextRequest) {
     try {
       await assertActiveSubscription(session.user.id, { action: "oauth_authorize" });
     } catch (error) {
-      if (!(error instanceof PaymentRequiredError) || !(await hasTeamWorkspaceMcpAccess(session.user.id, grantedScope)))
+      if (
+        !(error instanceof PaymentRequiredError) ||
+        (!(hasMcpScope(grantedScope, "posts:write") && (await hasPhotoVideoAccess(session.user.id))) &&
+          !(await hasTeamWorkspaceMcpAccess(session.user.id, grantedScope)))
+      )
         throw error;
     }
 

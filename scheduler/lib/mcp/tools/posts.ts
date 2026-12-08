@@ -47,6 +47,8 @@ import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
+import { youtubeAnalyticsNoticeSchema } from "../youtube-analytics";
+
 import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
 import {
@@ -360,7 +362,7 @@ const managedPostSchema = z.object({
     .nullable()
     .optional()
     .describe(
-      "Cached totals across accounts for posted posts (may be stale). Use get_post_analytics for fresh, per-platform numbers.",
+      "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
     ),
 });
 
@@ -377,6 +379,7 @@ const paginationSchema = z
 
 export const inspectPostsOutputSchema = z.object({
   kind: z.literal("posts"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
   posts: z.array(managedPostSchema),
   pagination: paginationSchema,

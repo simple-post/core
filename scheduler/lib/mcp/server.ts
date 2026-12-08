@@ -68,6 +68,7 @@ import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoO
 import { validatePost, validatePostOutputSchema, validatePostSchema } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
+import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { PlacementResult } from "@simple-post/sdk";
 import type { z } from "zod";
@@ -1119,7 +1120,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "inspect_posts",
     {
       title: mcpText("mcpInspectPosts"),
-      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts include cached engagement totals; use get_post_analytics, get_analytics_summary or list_post_analytics for detailed, fresh analytics." : ""} It cannot read comment text or social inbox messages.`,
+      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages. ${youtubeAnalyticsToolGuidance}`,
       inputSchema: inspectPostsSchema,
       outputSchema: inspectPostsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
@@ -1137,28 +1138,27 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         ]
           .filter(Boolean)
           .join(", ");
+        const hasPublishedYouTube = result.posts.some(
+          (post) => post.status === "posted" && post.accounts.some((account) => account.platform === "youtube"),
+        );
+        const text =
+          result.status === "single"
+            ? result.posts.length > 0
+              ? `${mcpText("mcpFoundCount", { count: 1 })}\n\n${formatManagedPostDetails(result.posts[0])}`
+              : mcpText("mcpPostMissing")
+            : withConnectGuidance(
+                result.summary.totalReturned === 0
+                  ? formatManagedPosts(result.posts)
+                  : mcpUiTranslation().locale === "en"
+                    ? `Found ${plural(result.summary.totalReturned, "post")}${
+                        statusBreakdown ? ` (${statusBreakdown})` : ""
+                      }.\n\n${formatManagedPosts(result.posts)}`
+                    : `${mcpText("mcpFoundCount", { count: result.summary.totalReturned })}\n\n${formatManagedPosts(result.posts)}`,
+                result.connectAccountsUrl,
+              );
         return {
-          structuredContent: result,
-          content: [
-            {
-              type: "text",
-              text:
-                result.status === "single"
-                  ? result.posts.length > 0
-                    ? `${mcpText("mcpFoundCount", { count: 1 })}\n\n${formatManagedPostDetails(result.posts[0])}`
-                    : mcpText("mcpPostMissing")
-                  : withConnectGuidance(
-                      result.summary.totalReturned === 0
-                        ? formatManagedPosts(result.posts)
-                        : mcpUiTranslation().locale === "en"
-                          ? `Found ${plural(result.summary.totalReturned, "post")}${
-                              statusBreakdown ? ` (${statusBreakdown})` : ""
-                            }.\n\n${formatManagedPosts(result.posts)}`
-                          : `${mcpText("mcpFoundCount", { count: result.summary.totalReturned })}\n\n${formatManagedPosts(result.posts)}`,
-                      result.connectAccountsUrl,
-                    ),
-            },
-          ],
+          structuredContent: { ...result, ...(hasPublishedYouTube && { youtubeAnalytics: youtubeAnalyticsNotice() }) },
+          content: [{ type: "text", text: hasPublishedYouTube ? `${text}\n\n${youtubeAnalyticsMessage()}` : text }],
         };
       } catch (error) {
         return errorResult(error, context);
@@ -1205,8 +1205,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         "refresh_analytics",
         {
           title: mcpText("mcpRefreshAnalytics"),
-          description:
-            "Fetch the latest available analytics for a period, specific posts, or selected platforms. Returns refresh counts. In a team workspace only the workspace owner can refresh.",
+          description: `Fetch the latest available analytics for a period, specific posts, or selected platforms. Returns refresh counts. In a team workspace only the workspace owner can refresh. ${youtubeAnalyticsToolGuidance}`,
           inputSchema: refreshAnalyticsSchema,
           outputSchema: refreshAnalyticsOutputSchema,
           annotations: MCP_TOOL_ANNOTATIONS.refresh_analytics,
@@ -1219,8 +1218,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         async (input) => {
           try {
             requireScope(context, "posts:write");
-            const result = await refreshAnalyticsTool(context, input);
-            return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+            const { result, text } = await refreshAnalyticsTool(context, input);
+            return { structuredContent: result, content: [{ type: "text", text }] };
           } catch (error) {
             return errorResult(error, context);
           }
@@ -1233,7 +1232,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       "get_analytics_summary",
       {
         title: mcpText("mcpAnalyticsSummary"),
-        description: `Use this when the user asks how their social posts are performing overall or for a period: "how did my posts do this week", "last 24 hours", "monthly report", "this year vs last year", "which platform works best", "when should I post", "how many followers did I gain". Returns totals (views, reach, likes, comments, shares, quotes, saves, clicks, engagements, engagement rate), change vs the previous period, per-platform and per-account breakdowns, a timeline, top posts, best publishing weekday/hour and follower growth. Periods: last_24h, last_7d, last_30d, last_90d, last_365d, today, yesterday, this_week, last_week, this_month, last_month, this_quarter, last_quarter, this_year, last_year, all_time, or from/to. mode "published" (default) reports lifetime metrics of posts published in the period; mode "activity" reports what all posts gained during the period. Filter with platforms or accountIds for a single-platform drill-down. Pass the user's timeZone. Platforms report different metrics; a missing metric means the platform does not report it.`,
+        description: `Use this when the user asks how their social posts are performing overall or for a period: "how did my posts do this week", "last 24 hours", "monthly report", "this year vs last year", "which platform works best", "when should I post", "how many followers did I gain". Returns totals (views, reach, likes, comments, shares, quotes, saves, clicks, engagements, engagement rate), change vs the previous period, per-platform and per-account breakdowns, a timeline, top posts, best publishing weekday/hour and follower growth. Periods: last_24h, last_7d, last_30d, last_90d, last_365d, today, yesterday, this_week, last_week, this_month, last_month, this_quarter, last_quarter, this_year, last_year, all_time, or from/to. mode "published" (default) reports lifetime metrics of posts published in the period; mode "activity" reports what all posts gained during the period. Filter with platforms or accountIds for a single-platform drill-down. Pass the user's timeZone. Platforms report different metrics; a missing metric means the platform does not report it. ${youtubeAnalyticsToolGuidance}`,
         inputSchema: getAnalyticsSummarySchema,
         outputSchema: getAnalyticsSummaryOutputSchema,
         annotations: MCP_TOOL_ANNOTATIONS.get_analytics_summary,
@@ -1256,7 +1255,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       "list_post_analytics",
       {
         title: mcpText("mcpListPostAnalytics"),
-        description: `Use this to rank or list SimplePost posts by performance for a period: "my top 5 posts this month", "which posts got the most comments", "worst performing posts on Instagram", "posts with the best engagement rate". Sort by views, reach, likes, comments, shares, quotes, saves, clicks, engagements, engagementRate or publishedAt, ascending or descending, with pagination and platform/account filters. Returns post IDs, text, platforms and combined metrics. Use get_post_analytics for a per-platform breakdown of one post.`,
+        description: `Use this to rank or list SimplePost posts by performance for a period: "my top 5 posts this month", "which posts got the most comments", "worst performing posts on Instagram", "posts with the best engagement rate". Sort by views, reach, likes, comments, shares, quotes, saves, clicks, engagements, engagementRate or publishedAt, ascending or descending, with pagination and platform/account filters. Returns post IDs, text, platforms and combined metrics. Use get_post_analytics for a per-platform breakdown of one post. ${youtubeAnalyticsToolGuidance}`,
         inputSchema: listPostAnalyticsSchema,
         outputSchema: listPostAnalyticsOutputSchema,
         annotations: MCP_TOOL_ANNOTATIONS.list_post_analytics,
@@ -1279,7 +1278,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       "get_post_analytics",
       {
         title: mcpText("mcpPostAnalytics"),
-        description: `Use this when the user asks how specific SimplePost posts performed: views, reach, likes, comments, shares, quotes, saves, clicks, profile visits, follows, watch time and engagement rate, per platform account and combined, plus each platform's native metrics and growth history. Find post IDs with inspect_posts or list_post_analytics first; never invent IDs. Stale numbers are refreshed from the platforms by default. Some platforms need extra permissions: when an account reports missing_permission or reconnectRecommended, tell the user to reconnect that account in the SimplePost web app. Telegram cannot report post analytics.`,
+        description: `Use this when the user asks how specific SimplePost posts performed: views, reach, likes, comments, shares, quotes, saves, clicks, profile visits, follows, watch time and engagement rate, per platform account and combined, plus each platform's native metrics and growth history. Find post IDs with inspect_posts or list_post_analytics first; never invent IDs. Stale numbers are refreshed from the platforms by default. Some platforms need extra permissions: when an account reports missing_permission or reconnectRecommended, tell the user to reconnect that account in the SimplePost web app. Telegram cannot report post analytics. ${youtubeAnalyticsToolGuidance}`,
         inputSchema: getPostAnalyticsSchema,
         outputSchema: getPostAnalyticsOutputSchema,
         annotations: MCP_TOOL_ANNOTATIONS.get_post_analytics,
@@ -1302,7 +1301,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       "get_account_analytics",
       {
         title: mcpText("mcpAccountAnalytics"),
-        description: `Use this when the user asks about their audience size per connected account (followers, following, total posts, total views or likes), or which analytics each platform supports and whether an account needs to be reconnected to unlock analytics. For follower growth over a period use get_analytics_summary.`,
+        description: `Use this when the user asks about their audience size per connected account (followers, following, total posts, total views or likes), or which analytics each platform supports and whether an account needs to be reconnected to unlock analytics. For follower growth over a period use get_analytics_summary. ${youtubeAnalyticsToolGuidance}`,
         inputSchema: getAccountAnalyticsSchema,
         outputSchema: getAccountAnalyticsOutputSchema,
         annotations: MCP_TOOL_ANNOTATIONS.get_account_analytics,

@@ -229,22 +229,42 @@ index a1a8a06..1c2af1b 100644
                  incoming &&
                  waitingForPlay === incoming.revision &&
                  !error && (_jsx("button", { type: "button", onClick: () => {
+diff --git a/dist/ShotInspector.d.ts b/dist/ShotInspector.d.ts
+index 6796aa5..c46e746 100644
+--- a/dist/ShotInspector.d.ts
++++ b/dist/ShotInspector.d.ts
+@@ -1,8 +1,14 @@
+ import { type Shot } from "@simple-post/video-core";
+-export declare function ShotInspector({ shot, editingCrop, toggleCrop, patch, applyToAll, }: {
++type ShotControls = {
+     shot: Shot;
++    patch: (changes: Partial<Shot>) => void;
++};
++export declare function ShotFraming({ shot, patch, editingCrop, toggleCrop, }: ShotControls & {
+     editingCrop: boolean;
+     toggleCrop?: () => void;
+-    patch: (changes: Partial<Shot>) => void;
++}): import("react").JSX.Element;
++export declare function ShotMotion({ shot, patch, applyToAll, }: ShotControls & {
+     applyToAll: () => void;
+ }): import("react").JSX.Element;
++export declare function ShotText({ shot, patch }: ShotControls): import("react").JSX.Element;
++export {};
 diff --git a/dist/ShotInspector.js b/dist/ShotInspector.js
-index d559caf..e66ad78 100644
+index d559caf..c265926 100644
 --- a/dist/ShotInspector.js
 +++ b/dist/ShotInspector.js
 @@ -1,6 +1,7 @@
--import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+ import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 -import { Crop } from "lucide-react";
 -import { directions, FPS } from "@simple-post/video-core";
-+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 +import { Crop, Info } from "lucide-react";
 +import { useId, useState } from "react";
 +import { captionStyles, directions, FPS, } from "@simple-post/video-core";
  const labels = {
      right: "Right",
      left: "Left",
-@@ -8,16 +9,42 @@ const labels = {
+@@ -8,26 +9,58 @@ const labels = {
      "diagonal-back": "Diagonal back",
      still: "Off",
  };
@@ -268,13 +288,26 @@ index d559caf..e66ad78 100644
      const percent = Math.round(value * 100);
      return (_jsxs("label", { children: [label, " ", _jsxs("span", { children: [percent, "%"] }), _jsx("input", { type: "range", min: "1", max: "50", step: "1", value: percent, "aria-valuetext": percent + "%", onChange: (event) => change(Number(event.target.value) / 100) })] }));
  }
- export function ShotInspector({ shot, editingCrop, toggleCrop, patch, applyToAll, }) {
+-export function ShotInspector({ shot, editingCrop, toggleCrop, patch, applyToAll, }) {
 -    return (_jsxs("section", { className: "sv-inspect", children: [_jsxs("div", { className: "sv-framing-controls", children: [_jsxs("label", { children: ["Framing", _jsxs("select", { value: shot.fit, onChange: (e) => patch({ fit: e.target.value }), children: [_jsx("option", { value: "cover", children: "Fill frame" }), _jsx("option", { value: "contain", children: "Fit whole photo" })] })] }), toggleCrop && (_jsxs("button", { type: "button", "aria-pressed": editingCrop, onClick: toggleCrop, children: [_jsx(Crop, { "aria-hidden": "true" }), "Adjust crop"] }))] }), _jsxs("label", { children: ["Duration (seconds)", _jsx("input", { type: "number", min: ".5", max: "15", step: "any", defaultValue: Number((shot.frames / FPS).toFixed(3)), onBlur: (e) => {
 -                            const n = Math.min(450, Math.max(15, Math.round(Number(e.target.value) * FPS)));
 -                            if (n !== shot.frames)
 -                                patch({ frames: n });
 -                        } }, shot.id + "-" + shot.frames)] }), _jsx("div", { className: "sv-tabs", children: [1, 2, 4].map((t) => (_jsxs("button", { "aria-pressed": shot.frames === t * FPS, onClick: () => patch({ frames: t * FPS }), children: [t, "s"] }, t))) }), _jsxs("fieldset", { className: "sv-motion", children: [_jsx("legend", { children: "Camera motion" }), _jsxs("label", { children: ["Parallax direction", _jsx("select", { value: shot.direction, onChange: (e) => patch({ direction: e.target.value }), children: directions.map((d) => (_jsx("option", { value: d, children: labels[d] }, d))) })] }), shot.direction !== "still" && (_jsxs(_Fragment, { children: [_jsxs("label", { children: ["Parallax intensity ", _jsx("span", { children: shot.intensity.toFixed(3) }), _jsx("input", { type: "range", min: ".01", max: ".5", step: ".005", value: shot.intensity, onChange: (e) => patch({ intensity: Number(e.target.value) }) })] }), _jsx("p", { className: "sv-depth-hint", children: "The first parallax render saves a depth map for this photo. Later edits reuse it." })] })), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Zoom", _jsxs("select", { value: shot.zoom?.direction ?? "off", onChange: (e) => patch({
-+    return (_jsxs("section", { className: "sv-inspect", children: [_jsxs("div", { className: "sv-framing-controls", children: [_jsxs("label", { children: ["Framing", _jsxs("select", { value: shot.fit, onChange: (e) => patch({ fit: e.target.value }), children: [_jsx("option", { value: "cover", children: "Fill frame" }), _jsx("option", { value: "contain", children: "Fit whole photo" })] })] }), toggleCrop && (_jsxs("button", { type: "button", "aria-pressed": editingCrop, onClick: toggleCrop, children: [_jsx(Crop, { "aria-hidden": "true" }), "Adjust crop"] }))] }), _jsxs("label", { className: "sv-duration", children: ["Duration", _jsxs("span", { children: [_jsx("input", { type: "number", "aria-label": "Duration (seconds)", min: ".5", max: "15", step: "any", defaultValue: Number((shot.frames / FPS).toFixed(3)), onKeyDown: (event) => {
+-                                            zoom: {
+-                                                direction: e.target.value,
+-                                                amount: shot.zoom?.amount ?? 0.15,
+-                                            },
+-                                        }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "in", children: "Zoom in" }), _jsx("option", { value: "out", children: "Zoom out" })] })] }), _jsxs("label", { children: ["Pan", _jsxs("select", { value: shot.pan?.direction ?? "off", onChange: (e) => patch({
+-                                            pan: {
+-                                                direction: e.target.value,
+-                                                amount: shot.pan?.amount ?? 0.15,
+-                                            },
+-                                        }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "left", children: "Left" }), _jsx("option", { value: "right", children: "Right" }), _jsx("option", { value: "up", children: "Up" }), _jsx("option", { value: "down", children: "Down" })] })] })] }), shot.zoom && shot.zoom.direction !== "off" && (_jsx(MotionAmount, { label: "Zoom amount", value: shot.zoom.amount, change: (amount) => patch({ zoom: { ...shot.zoom, amount } }) })), shot.pan && shot.pan.direction !== "off" && (_jsx(MotionAmount, { label: "Pan distance", value: shot.pan.amount, change: (amount) => patch({ pan: { ...shot.pan, amount } }) }))] }), _jsx("button", { onClick: applyToAll, children: "Apply timing and motion to all" }), _jsxs("label", { children: ["Text overlay", _jsx("textarea", { maxLength: 300, value: shot.caption, placeholder: "Add a caption", onChange: (e) => patch({ caption: e.target.value }) })] }), _jsxs("label", { children: ["Text position", _jsxs("select", { value: shot.captionPosition, onChange: (e) => patch({
+-                            captionPosition: e.target.value,
+-                        }), children: [_jsx("option", { value: "top", children: "Top" }), _jsx("option", { value: "bottom", children: "Bottom" })] })] })] }));
++export function ShotFraming({ shot, patch, editingCrop, toggleCrop, }) {
++    return (_jsxs(_Fragment, { children: [_jsxs("div", { className: "sv-framing-controls", children: [_jsxs("label", { children: ["Framing", _jsxs("select", { value: shot.fit, onChange: (e) => patch({ fit: e.target.value }), children: [_jsx("option", { value: "cover", children: "Fill frame" }), _jsx("option", { value: "contain", children: "Fit whole photo" })] })] }), toggleCrop && (_jsxs("button", { type: "button", "aria-pressed": editingCrop, onClick: toggleCrop, children: [_jsx(Crop, { "aria-hidden": "true" }), "Adjust crop"] }))] }), _jsxs("label", { className: "sv-duration", children: ["Duration", _jsxs("span", { children: [_jsx("input", { type: "number", "aria-label": "Duration (seconds)", min: ".5", max: "15", step: "any", defaultValue: Number((shot.frames / FPS).toFixed(3)), onKeyDown: (event) => {
 +                                    if (event.key === "Enter") {
 +                                        event.preventDefault();
 +                                        event.currentTarget.blur();
@@ -288,18 +321,23 @@ index d559caf..e66ad78 100644
 +                                    input.value = String(Number((frames / FPS).toFixed(3)));
 +                                    if (frames !== shot.frames)
 +                                        patch({ frames });
-+                                } }, shot.id + "-" + shot.frames), _jsx("span", { "aria-hidden": "true", children: "s" })] })] }), _jsxs("fieldset", { className: "sv-motion", children: [_jsx("legend", { children: "Camera motion" }), _jsxs("div", { className: "sv-parallax-direction", children: [_jsxs("label", { children: ["Parallax direction", _jsx("select", { value: shot.direction, onChange: (event) => patch({ direction: event.target.value }), children: directions.map((direction) => (_jsx("option", { value: direction, children: labels[direction] }, direction))) })] }), _jsx(DepthInfo, {})] }), shot.direction !== "still" && (_jsxs("label", { children: ["Parallax intensity ", _jsx("span", { children: shot.intensity.toFixed(3) }), _jsx("input", { type: "range", min: ".01", max: ".5", step: ".005", value: shot.intensity, onChange: (event) => patch({ intensity: Number(event.target.value) }) })] })), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Zoom", _jsxs("select", { value: shot.zoom?.direction ?? "off", onChange: (e) => patch({
-                                             zoom: {
-                                                 direction: e.target.value,
-                                                 amount: shot.zoom?.amount ?? 0.15,
-@@ -27,7 +54,7 @@ export function ShotInspector({ shot, editingCrop, toggleCrop, patch, applyToAll
-                                                 direction: e.target.value,
-                                                 amount: shot.pan?.amount ?? 0.15,
-                                             },
--                                        }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "left", children: "Left" }), _jsx("option", { value: "right", children: "Right" }), _jsx("option", { value: "up", children: "Up" }), _jsx("option", { value: "down", children: "Down" })] })] })] }), shot.zoom && shot.zoom.direction !== "off" && (_jsx(MotionAmount, { label: "Zoom amount", value: shot.zoom.amount, change: (amount) => patch({ zoom: { ...shot.zoom, amount } }) })), shot.pan && shot.pan.direction !== "off" && (_jsx(MotionAmount, { label: "Pan distance", value: shot.pan.amount, change: (amount) => patch({ pan: { ...shot.pan, amount } }) }))] }), _jsx("button", { onClick: applyToAll, children: "Apply timing and motion to all" }), _jsxs("label", { children: ["Text overlay", _jsx("textarea", { maxLength: 300, value: shot.caption, placeholder: "Add a caption", onChange: (e) => patch({ caption: e.target.value }) })] }), _jsxs("label", { children: ["Text position", _jsxs("select", { value: shot.captionPosition, onChange: (e) => patch({
--                            captionPosition: e.target.value,
--                        }), children: [_jsx("option", { value: "top", children: "Top" }), _jsx("option", { value: "bottom", children: "Bottom" })] })] })] }));
-+                                        }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "left", children: "Left" }), _jsx("option", { value: "right", children: "Right" }), _jsx("option", { value: "up", children: "Up" }), _jsx("option", { value: "down", children: "Down" })] })] })] }), shot.zoom && shot.zoom.direction !== "off" && (_jsx(MotionAmount, { label: "Zoom amount", value: shot.zoom.amount, change: (amount) => patch({ zoom: { ...shot.zoom, amount } }) })), shot.pan && shot.pan.direction !== "off" && (_jsx(MotionAmount, { label: "Pan distance", value: shot.pan.amount, change: (amount) => patch({ pan: { ...shot.pan, amount } }) }))] }), _jsx("button", { onClick: applyToAll, children: "Apply timing and motion to all" }), _jsxs("label", { children: ["Text overlay", _jsx("textarea", { maxLength: 300, value: shot.caption, placeholder: "Add a caption", onChange: (e) => patch({ caption: e.target.value }) })] }), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Text style", _jsx("select", { value: shot.captionStyle ?? "band", onChange: (event) => patch({ captionStyle: event.target.value }), children: captionStyles.map((style) => (_jsx("option", { value: style, children: captionLabels[style] }, style))) })] }), _jsxs("label", { children: ["Text position", _jsxs("select", { value: shot.captionPosition, onChange: (event) => patch({
++                                } }, shot.id + "-" + shot.frames), _jsx("span", { "aria-hidden": "true", children: "s" })] })] })] }));
++}
++export function ShotMotion({ shot, patch, applyToAll, }) {
++    return (_jsxs(_Fragment, { children: [_jsxs("div", { className: "sv-parallax-direction", children: [_jsxs("label", { children: ["Parallax direction", _jsx("select", { value: shot.direction, onChange: (event) => patch({ direction: event.target.value }), children: directions.map((direction) => (_jsx("option", { value: direction, children: labels[direction] }, direction))) })] }), _jsx(DepthInfo, {})] }), shot.direction !== "still" && (_jsxs("label", { children: ["Parallax intensity ", _jsx("span", { children: shot.intensity.toFixed(3) }), _jsx("input", { type: "range", min: ".01", max: ".5", step: ".005", value: shot.intensity, onChange: (event) => patch({ intensity: Number(event.target.value) }) })] })), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Zoom", _jsxs("select", { value: shot.zoom?.direction ?? "off", onChange: (e) => patch({
++                                    zoom: {
++                                        direction: e.target.value,
++                                        amount: shot.zoom?.amount ?? 0.15,
++                                    },
++                                }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "in", children: "Zoom in" }), _jsx("option", { value: "out", children: "Zoom out" })] })] }), _jsxs("label", { children: ["Pan", _jsxs("select", { value: shot.pan?.direction ?? "off", onChange: (e) => patch({
++                                    pan: {
++                                        direction: e.target.value,
++                                        amount: shot.pan?.amount ?? 0.15,
++                                    },
++                                }), children: [_jsx("option", { value: "off", children: "Off" }), _jsx("option", { value: "left", children: "Left" }), _jsx("option", { value: "right", children: "Right" }), _jsx("option", { value: "up", children: "Up" }), _jsx("option", { value: "down", children: "Down" })] })] })] }), shot.zoom && shot.zoom.direction !== "off" && (_jsx(MotionAmount, { label: "Zoom amount", value: shot.zoom.amount, change: (amount) => patch({ zoom: { ...shot.zoom, amount } }) })), shot.pan && shot.pan.direction !== "off" && (_jsx(MotionAmount, { label: "Pan distance", value: shot.pan.amount, change: (amount) => patch({ pan: { ...shot.pan, amount } }) })), _jsx("button", { type: "button", onClick: applyToAll, children: "Apply timing and motion to all" })] }));
++}
++export function ShotText({ shot, patch }) {
++    return (_jsxs(_Fragment, { children: [_jsxs("label", { children: ["Text overlay", _jsx("textarea", { maxLength: 300, value: shot.caption, placeholder: "Add a caption", onChange: (e) => patch({ caption: e.target.value }) })] }), _jsxs("div", { className: "sv-motion-pair", children: [_jsxs("label", { children: ["Text style", _jsx("select", { value: shot.captionStyle ?? "band", onChange: (event) => patch({ captionStyle: event.target.value }), children: captionStyles.map((style) => (_jsx("option", { value: style, children: captionLabels[style] }, style))) })] }), _jsxs("label", { children: ["Text position", _jsxs("select", { value: shot.captionPosition, onChange: (event) => patch({
 +                                    captionPosition: event.target.value,
 +                                }), children: [_jsx("option", { value: "top", children: "Top" }), _jsx("option", { value: "bottom", children: "Bottom" })] })] })] })] }));
  }
@@ -431,13 +469,20 @@ index 88759d3..92a8291 100644
  export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
 +export {};
 diff --git a/dist/index.js b/dist/index.js
-index 3f5b4f4..76e57df 100644
+index 3f5b4f4..bd6a5ee 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -5,11 +5,22 @@ import { Clapperboard, Download, FileVideo, ImagePlus, Mic, Music2, Pencil, Plus
+@@ -1,18 +1,28 @@
+ "use client";
+ import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+-import { useEffect, useId, useMemo, useRef, useState } from "react";
+-import { Clapperboard, Download, FileVideo, ImagePlus, Mic, Music2, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, Upload, } from "lucide-react";
++import { useEffect, useId, useMemo, useRef, useState, } from "react";
++import { ChevronDown, Clapperboard, Download, FileVideo, ImagePlus, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, Upload, } from "lucide-react";
  import { createEmptyProject, createShot, aspectRatios, defaultAspectRatio, FPS, MAX_SHOTS, voices, } from "@simple-post/video-core";
  import { EditorPreview } from "./EditorPreview.js";
- import { ShotInspector } from "./ShotInspector.js";
+-import { ShotInspector } from "./ShotInspector.js";
++import { ShotFraming, ShotMotion, ShotText } from "./ShotInspector.js";
 +export async function renderInBrowser(...args) {
 +    const renderer = await import("./browser-renderer.js");
 +    return renderer.renderInBrowser(...args);
@@ -446,18 +491,37 @@ index 3f5b4f4..76e57df 100644
  export function VideoPlayer({ video, poster, autoPlay = false, muted = false, }) {
      return video ? (_jsx("video", { playsInline: true, controls: true, muted: muted, autoPlay: autoPlay, poster: video.poster ?? poster, src: video.url, "aria-label": "Video preview" }, video.url)) : poster ? (_jsx("img", { src: poster, alt: "Selected photo" })) : null;
  }
++function SettingsSection({ id, title, expanded, toggle, children, }) {
++    return (_jsxs("div", { className: "sv-settings-section", children: [_jsx("h3", { children: _jsxs("button", { type: "button", id: id + "-toggle", "aria-controls": id, "aria-expanded": expanded, onClick: toggle, children: [title, _jsx(ChevronDown, { "aria-hidden": "true" })] }) }), _jsx("section", { id: id, "aria-labelledby": id + "-toggle", className: "sv-inspect sv-settings-body", hidden: !expanded, children: children })] }));
++}
  export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
 +    const canImportPhotos = Boolean(host.importPhotos || host.upload);
-+    const hasAudio = Boolean(host.uploadAudio ||
-+        host.upload ||
-+        host.narrate ||
-+        musicLibrary.length ||
-+        value.music ||
-+        value.voiceover);
++    const supportsAudioUpload = Boolean(host.uploadAudio || host.upload);
      const nameId = useId();
      const panelId = useId();
      const [mobilePanel, setMobilePanel] = useState("storyboard");
-@@ -148,7 +159,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
++    const [openSettings, setOpenSettings] = useState("framing");
+     const layout = useRef(null);
+     const timeline = useRef(null);
+     const [importStatus, setImportStatus] = useState("");
+@@ -51,7 +61,15 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+     const drag = useRef(null);
+     const shot = value.shots.find((s) => s.id === selected) ?? value.shots[0];
+     const index = value.shots.findIndex((s) => s.id === shot?.id);
+-    const panel = mobilePanel === "shot" && !shot ? "storyboard" : mobilePanel;
++    const panel = mobilePanel;
++    const settings = !shot && (openSettings === "motion" || openSettings === "text")
++        ? "framing"
++        : openSettings;
++    const settingsProps = (section) => ({
++        id: panelId + section,
++        expanded: settings === section,
++        toggle: () => setOpenSettings(settings === section ? null : section),
++    });
+     useEffect(() => {
+         const strip = timeline.current;
+         const selectedButton = strip?.children[index];
+@@ -148,7 +166,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          select(id);
      }
      async function addPhotos(files) {
@@ -466,7 +530,7 @@ index 3f5b4f4..76e57df 100644
              return;
          if (files.length + latest.current.shots.length > MAX_SHOTS) {
              setError("A cut can contain up to 12 photos.");
-@@ -157,12 +168,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -157,12 +175,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          setUploading(true);
          setError("");
          try {
@@ -490,7 +554,7 @@ index 3f5b4f4..76e57df 100644
                      // getRandomValues is also available on local-network HTTP origins.
                      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
                      added.push(createShot(id, a.id));
-@@ -203,11 +224,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -203,11 +231,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          });
      }
      async function audioFile(kind, file) {
@@ -504,7 +568,16 @@ index 3f5b4f4..76e57df 100644
          }
          catch (e) {
              setError(e.message);
-@@ -280,7 +301,9 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -268,7 +296,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+     function trackControls(kind, title) {
+         const track = value[kind];
+         const update = (patch) => track && change({ ...value, [kind]: { ...track, ...patch } });
+-        return (_jsxs("section", { className: "sv-inspect", children: [_jsxs("h3", { children: [kind === "music" ? (_jsx(Music2, { "aria-hidden": "true" })) : (_jsx(Mic, { "aria-hidden": "true" })), title] }), kind === "music" && musicLibrary.length > 0 && (_jsxs("label", { children: ["Music library", _jsxs("select", { className: "sv-render-engine", "aria-label": "Music library", value: musicLibrary.some((a) => a.id === track?.assetId)
++        return (_jsxs(_Fragment, { children: [kind === "music" && musicLibrary.length > 0 && (_jsxs("label", { children: ["Music library", _jsxs("select", { className: "sv-render-engine", "aria-label": "Music library", value: musicLibrary.some((a) => a.id === track?.assetId)
+                                 ? track?.assetId
+                                 : "", onChange: (e) => {
+                                 const asset = musicLibrary.find((a) => a.id === e.target.value);
+@@ -280,7 +308,9 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                          ? "Uploaded music"
                                          : "No library track" }), musicLibrary.map((a) => (_jsx("option", { value: a.id, children: a.name }, a.id)))] })] })), track ? (_jsxs(_Fragment, { children: [_jsxs("div", { className: "sv-row", children: [_jsx("strong", { children: assets[track.assetId]?.name ?? title }), _jsx("button", { onClick: () => change({ ...value, [kind]: undefined }), children: "Remove" })] }), _jsx("audio", { controls: true, preload: "metadata", src: assets[track.assetId]?.url, "aria-label": title + " source" }), _jsxs("label", { children: ["Volume ", _jsxs("span", { children: [track.gainDb, " dB"] }), _jsx("input", { type: "range", min: "-60", max: "0", value: track.gainDb, onChange: (e) => update({ gainDb: Number(e.target.value) }) })] }), _jsxs("label", { children: ["Start in source (s)", _jsx("input", { type: "number", step: "0.1", min: "0", max: "86400", value: track.startSeconds, onChange: (e) => update({
                                          startSeconds: Math.max(0, Math.min(86400, Number(e.target.value))),
@@ -515,16 +588,19 @@ index 3f5b4f4..76e57df 100644
                                  const f = e.target.files?.[0];
                                  e.target.value = "";
                                  if (f)
-@@ -290,7 +313,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
-     return (_jsxs("div", { className: "sv-editor", "data-sv-theme": theme, children: [_jsxs("header", { className: "sv-top", children: [_jsxs("div", { className: "sv-brand", children: [_jsx("span", { className: "sv-mark", children: _jsx(Clapperboard, { "aria-hidden": "true" }) }), _jsx("span", { className: "sv-brand-name", children: "Simple Video" })] }), _jsxs("div", { className: "sv-name", children: [_jsx("label", { htmlFor: nameId, children: "Project" }), _jsxs("div", { children: [_jsx("input", { className: "sv-title", id: nameId, "aria-label": "Project name", maxLength: 150, value: value.name, onChange: (e) => change({ ...value, name: e.target.value }), onBlur: () => {
-                                             if (!value.name.trim())
-                                                 change({ ...value, name: defaultProjectName });
--                                        } }), _jsx(Pencil, { "aria-hidden": "true" })] })] }), _jsxs("div", { className: "sv-actions", children: [renderMode === "both" && host.render && (_jsxs("select", { "aria-label": "Render engine", title: "Render engine", value: engine, disabled: rendering, onChange: (e) => {
-+                                        } }), _jsx(Pencil, { "aria-hidden": "true" })] })] }), _jsxs("div", { className: "sv-actions", children: [hasAudio && (_jsxs("button", { type: "button", className: "sv-audio-toggle", "aria-controls": panelId + "audio", "aria-pressed": panel === "audio", onClick: () => setMobilePanel(panel === "audio" ? (shot ? "shot" : "storyboard") : "audio"), children: [_jsx(Music2, { "aria-hidden": "true" }), "Music & voiceover"] })), renderMode === "both" && host.render && (_jsxs("select", { "aria-label": "Render engine", title: "Render engine", value: engine, disabled: rendering, onChange: (e) => {
-                                     selectEngine(e.target.value === "browser" ? "browser" : "backend");
+@@ -304,10 +334,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                         setVoice(previous.narration.voice);
+                                     }
                                      setError("");
-                                 }, children: [_jsx("option", { value: "browser", children: "Browser" }), _jsx("option", { value: "backend", children: "Backend" })] })), _jsxs("button", { className: "sv-undo", disabled: !history.length, onClick: () => {
-@@ -315,23 +338,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+-                                }, children: [_jsx(Undo2, { "aria-hidden": "true" }), _jsx("span", { children: "Undo" })] }), _jsxs("button", { className: "sv-primary", disabled: !shot || rendering || uploading || !value.name.trim(), onClick: () => void exportVideo(), children: [_jsx(FileVideo, { "aria-hidden": "true" }), rendering ? "Exporting…" : "Export MP4"] }), exported && (_jsxs("a", { href: exported.url, download: (value.name || "video") + ".mp4", children: [_jsx(Download, { "aria-hidden": "true" }), "Download MP4"] }))] })] }), rendering && (_jsxs("div", { className: "sv-export-status sv-row", children: [_jsxs("span", { role: "status", children: ["Export \u00B7 ", activity] }), _jsx("button", { type: "button", onClick: () => job.current?.abort(), children: "Cancel export" })] })), error && (_jsx("p", { role: "alert", className: "sv-error", children: error })), _jsxs("main", { ref: layout, className: "sv-layout", "data-panel": panel, children: [_jsxs("section", { className: "sv-workbench", children: [_jsxs("div", { className: "sv-preview-region", children: [_jsxs("div", { className: "sv-viewhead sv-preview-head", children: [_jsx("h2", { className: "sv-section-title", children: "Preview" }), _jsxs("label", { className: "sv-ratio", children: [_jsx("span", { children: "Aspect ratio" }), _jsx("select", { "aria-label": "Aspect ratio", value: ratio, onChange: (e) => change({
+-                                                            ...value,
+-                                                            aspectRatio: e.target.value,
+-                                                        }), children: aspectRatios.map((ratio) => (_jsx("option", { value: ratio, children: ratio }, ratio))) })] }), shot && (_jsxs("div", { className: "sv-tabs", children: [_jsx("button", { "aria-pressed": mode !== "cut", onClick: () => setMode("photo"), children: "Shot" }), _jsx("button", { "aria-pressed": mode === "cut", onClick: () => setMode("cut"), children: "Full cut" })] }))] }), _jsx(EditorPreview, { project: previewProject, liveShot: mode !== "cut", deferRender: rendering && engine === "browser", ratio: ratio, cropTool: editingCrop
++                                }, children: [_jsx(Undo2, { "aria-hidden": "true" }), _jsx("span", { children: "Undo" })] }), _jsxs("button", { className: "sv-primary", disabled: !shot || rendering || uploading || !value.name.trim(), onClick: () => void exportVideo(), children: [_jsx(FileVideo, { "aria-hidden": "true" }), rendering ? "Exporting…" : "Export MP4"] }), exported && (_jsxs("a", { href: exported.url, download: (value.name || "video") + ".mp4", children: [_jsx(Download, { "aria-hidden": "true" }), "Download MP4"] }))] })] }), rendering && (_jsxs("div", { className: "sv-export-status sv-row", children: [_jsxs("span", { role: "status", children: ["Export \u00B7 ", activity] }), _jsx("button", { type: "button", onClick: () => job.current?.abort(), children: "Cancel export" })] })), error && (_jsx("p", { role: "alert", className: "sv-error", children: error })), _jsxs("main", { ref: layout, className: "sv-layout", "data-panel": panel, children: [_jsxs("section", { className: "sv-workbench", children: [_jsxs("div", { className: "sv-preview-region", children: [_jsxs("div", { className: "sv-viewhead sv-preview-head", children: [_jsx("h2", { className: "sv-section-title", children: "Preview" }), shot && (_jsxs("div", { className: "sv-tabs", children: [_jsx("button", { "aria-pressed": mode !== "cut", onClick: () => setMode("photo"), children: "Shot" }), _jsx("button", { "aria-pressed": mode === "cut", onClick: () => setMode("cut"), children: "Full cut" })] }))] }), _jsx(EditorPreview, { project: previewProject, liveShot: mode !== "cut", deferRender: rendering && engine === "browser", ratio: ratio, cropTool: editingCrop
+                                             ? {
+                                                 change: (cropPosition) => patch({ cropPosition }),
+                                                 done: () => setMode("photo"),
+@@ -315,23 +342,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                              : undefined, render: render, prepareDepth: host.prepareDepth, photo: firstPreviewShot && assets[firstPreviewShot.assetId]?.url, onDropPhotos: (files) => {
                                              if (!uploading)
                                                  void addPhotos(files);
@@ -534,9 +610,11 @@ index 3f5b4f4..76e57df 100644
 -                                                                : "Select photos in your library to start a cut." }), host.upload && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), importStatus || "Choose photos"] }))] })] }) }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
 +                                                                : "Select photos in your library to start a cut." }), canImportPhotos && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), importStatus || "Choose photos"] }))] })] }) }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
                                              ["storyboard", "Storyboard", Clapperboard],
-                                             ["shot", "Shot settings", SlidersHorizontal],
+-                                            ["shot", "Shot settings", SlidersHorizontal],
 -                                            ["audio", "Audio", Music2],
-                                         ].map(([key, label, Icon]) => (_jsxs("button", { type: "button", disabled: key === "shot" && !shot, "aria-pressed": panel === key, "aria-controls": panelId + key, onClick: () => {
+-                                        ].map(([key, label, Icon]) => (_jsxs("button", { type: "button", disabled: key === "shot" && !shot, "aria-pressed": panel === key, "aria-controls": panelId + key, onClick: () => {
++                                            ["settings", "Settings", SlidersHorizontal],
++                                        ].map(([key, label, Icon]) => (_jsxs("button", { type: "button", "aria-pressed": panel === key, "aria-controls": panelId + key, onClick: () => {
                                                  if (layout.current &&
                                                      layout.current.getBoundingClientRect().top < 0)
                                                      layout.current.scrollIntoView({ block: "start" });
@@ -552,12 +630,40 @@ index 3f5b4f4..76e57df 100644
                                                      drag.current = s.id;
                                                  }, onDragOver: (e) => e.preventDefault(), onDrop: (e) => {
                                                      e.preventDefault();
-@@ -354,5 +376,5 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
-                                                 pan: shot.pan,
-                                                 fit: shot.fit,
-                                             })),
+@@ -341,18 +367,21 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                                 }, onClick: () => {
+                                                     select(s.id);
+                                                     setMode("photo");
+-                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { children: [_jsxs("section", { className: "sv-shot-settings", id: panelId + "shot", "aria-label": "Shot settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Shot settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), shot ? (_jsx(ShotInspector, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
++                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { id: panelId + "settings", "aria-label": "Video settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), _jsxs(SettingsSection, { title: "Framing & timing", ...settingsProps("framing"), children: [_jsxs("label", { children: [_jsx("span", { children: "Aspect ratio" }), _jsx("select", { "aria-label": "Aspect ratio", value: ratio, onChange: (e) => change({
++                                                    ...value,
++                                                    aspectRatio: e.target.value,
++                                                }), children: aspectRatios.map((ratio) => (_jsx("option", { value: ratio, children: ratio }, ratio))) })] }), shot && (_jsx(ShotFraming, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
+                                             ? () => setMode(editingCrop ? "photo" : "crop")
+-                                            : undefined, applyToAll: () => change({
+-                                            ...value,
+-                                            shots: value.shots.map((s) => ({
+-                                                ...s,
+-                                                frames: shot.frames,
+-                                                direction: shot.direction,
+-                                                intensity: shot.intensity,
+-                                                zoom: shot.zoom,
+-                                                pan: shot.pan,
+-                                                fit: shot.fit,
+-                                            })),
 -                                        }) })) : (_jsxs("p", { className: "sv-hint", children: [_jsx(SlidersHorizontal, { "aria-hidden": "true" }), "Add a photo to edit its timing and motion."] }))] }), _jsxs("section", { className: "sv-audio-settings", id: panelId + "audio", "aria-label": "Audio", children: [trackControls("music", "Music"), trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] })] })] })] }));
-+                                        }) })) : (_jsxs("p", { className: "sv-hint", children: [_jsx(SlidersHorizontal, { "aria-hidden": "true" }), "Add a photo to edit its timing and motion."] }))] }), _jsxs("section", { className: "sv-audio-settings", id: panelId + "audio", "aria-label": "Music and voiceover", children: [trackControls("music", "Music"), trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] })] })] })] }));
++                                            : undefined }))] }), shot && (_jsxs(_Fragment, { children: [_jsx(SettingsSection, { title: "Camera motion", ...settingsProps("motion"), children: _jsx(ShotMotion, { shot: shot, patch: patch, applyToAll: () => change({
++                                                ...value,
++                                                shots: value.shots.map((s) => ({
++                                                    ...s,
++                                                    frames: shot.frames,
++                                                    direction: shot.direction,
++                                                    intensity: shot.intensity,
++                                                    zoom: shot.zoom,
++                                                    pan: shot.pan,
++                                                    fit: shot.fit,
++                                                })),
++                                            }) }) }), _jsx(SettingsSection, { title: "Text overlay", ...settingsProps("text"), children: _jsx(ShotText, { shot: shot, patch: patch }) })] })), (supportsAudioUpload || musicLibrary.length > 0 || value.music) && (_jsx(SettingsSection, { title: "Music", ...settingsProps("music"), children: trackControls("music", "Music") })), (supportsAudioUpload || host.narrate || value.voiceover) && (_jsxs(SettingsSection, { title: "Voiceover", ...settingsProps("voiceover"), children: [trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] }))] })] })] }));
  }
 diff --git a/dist/useLiveShot.d.ts b/dist/useLiveShot.d.ts
 index 7cc7cf0..84e2e99 100644
@@ -619,10 +725,35 @@ index cece754..b90c49b 100644
              ? "Loading photo for live preview"
              : !ready
 diff --git a/src/style.css b/src/style.css
-index daf1648..bbbced7 100644
+index daf1648..cb9887f 100644
 --- a/src/style.css
 +++ b/src/style.css
-@@ -383,6 +383,51 @@
+@@ -298,24 +298,15 @@
+ .sv-preview-head .sv-section-title {
+   margin-inline-end: auto;
+ }
+-.sv-ratio,
+ .sv-crop-tools {
+   display: flex;
+   align-items: center;
+   gap: 0.55rem;
+ }
+-.sv-ratio,
+ .sv-crop-tools span {
+   color: var(--_sv-muted);
+   font-size: 0.78rem;
+ }
+-.sv-ratio select {
+-  padding: 0.35rem 0.5rem;
+-  border: 1px solid var(--_sv-border);
+-  border-radius: 7px;
+-  color: var(--_sv-text);
+-  background: var(--_sv-control);
+-}
+ .sv-crop-tools {
+   flex-wrap: wrap;
+   padding: 0.7rem 0 0;
+@@ -383,6 +374,51 @@
    opacity: 0;
    pointer-events: none;
  }
@@ -674,19 +805,11 @@ index daf1648..bbbced7 100644
  .sv-empty {
    display: flex;
    align-items: center;
-@@ -511,10 +556,45 @@
-   font-weight: 600;
-   font-size: 0.79rem;
+@@ -497,24 +533,41 @@
+   padding: 1rem 0;
+   border-top: 1px solid var(--_sv-border);
  }
--.sv-depth-hint {
--  color: var(--_sv-muted);
--  font-size: 0.73rem;
--  line-height: 1.45;
-+.sv-inspect label.sv-duration {
-+  display: flex;
-+  align-items: center;
-+  justify-content: space-between;
-+}
+-.sv-motion {
 +.sv-duration > span {
 +  display: flex;
 +  align-items: center;
@@ -694,17 +817,32 @@ index daf1648..bbbced7 100644
 +}
 +.sv-duration input {
 +  width: 5.25rem;
++  margin-top: 0;
 +  text-align: end;
 +}
 +.sv-parallax-direction {
-+  display: grid;
+   display: grid;
+-  gap: 0.65rem;
+-  min-width: 0;
+-  margin: 0.15rem 0;
+-  padding: 0.65rem 0.75rem 0.8rem;
+-  border: 1px solid var(--_sv-border);
+-  border-radius: 7px;
 +  grid-template-columns: minmax(0, 1fr) auto;
 +  align-items: end;
 +  gap: 0.4rem;
-+}
+ }
+-.sv-motion legend {
+-  padding: 0 0.35rem;
+-  font-weight: 600;
+-  font-size: 0.79rem;
 +.sv-depth-info {
 +  position: relative;
-+}
+ }
+-.sv-depth-hint {
+-  color: var(--_sv-muted);
+-  font-size: 0.73rem;
+-  line-height: 1.45;
 +.sv-depth-info button {
 +  padding: 0.4rem;
 +}
@@ -724,22 +862,115 @@ index daf1648..bbbced7 100644
  }
  .sv-motion-pair {
    display: grid;
-@@ -629,6 +709,14 @@
+@@ -532,22 +585,16 @@
+ .sv-status span:last-child {
+   flex-shrink: 0;
+ }
+-.sv-inspect h3 {
+-  display: flex;
+-  gap: 0.55rem;
+-  align-items: center;
+-  font-size: 0.94rem;
+-  font-weight: 600;
+-  letter-spacing: -0.02em;
+-}
+-.sv-inspect h3 svg {
+-  color: var(--_sv-muted);
+-}
+ .sv-inspect label:not(.sv-file) {
+   display: block;
+   font-size: 0.79rem;
+   font-weight: 500;
+ }
++.sv-inspect label.sv-duration {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++}
+ .sv-inspect label span {
+   float: right;
+   color: var(--_sv-muted);
+@@ -629,6 +676,28 @@
  .sv-mobile-nav {
    display: none;
  }
-+.sv-audio-toggle[aria-pressed="true"] {
-+  border-color: var(--_sv-accent);
++.sv-settings-section {
++  border-top: 1px solid var(--_sv-border);
++}
++.sv-settings-section > h3 > button {
++  width: 100%;
++  justify-content: space-between;
++  padding-inline: 0.1rem;
++  border-color: transparent;
++  background: transparent;
++  text-align: start;
++}
++.sv-settings-section > h3 > button[aria-expanded="true"] > svg {
++  transform: rotate(180deg);
 +  color: var(--_sv-accent);
 +}
-+.sv-layout[data-panel="audio"] .sv-shot-settings,
-+.sv-layout:not([data-panel="audio"]) .sv-audio-settings {
++.sv-settings-body {
++  padding: 0.25rem 0.1rem 0.85rem;
++  border-top: 0;
++}
++.sv-settings-body[hidden] {
 +  display: none;
 +}
  .sv-storyboard .sv-viewhead {
    flex-wrap: wrap;
  }
-@@ -916,14 +1004,22 @@
+@@ -696,8 +765,7 @@
+     gap: 0.4rem;
+     margin-bottom: 0.35rem;
+   }
+-  .sv-preview-head .sv-section-title,
+-  .sv-ratio span {
++  .sv-preview-head .sv-section-title {
+     display: none;
+   }
+   .sv-preview-head .sv-tabs {
+@@ -730,9 +798,7 @@
+     color: var(--_sv-text);
+   }
+   .sv-layout:not([data-panel="storyboard"]) .sv-storyboard,
+-  .sv-layout[data-panel="storyboard"] aside,
+-  .sv-layout:not([data-panel="shot"]) .sv-shot-settings,
+-  .sv-layout:not([data-panel="audio"]) .sv-audio-settings {
++  .sv-layout[data-panel="storyboard"] aside {
+     display: none;
+   }
+   .sv-timeline {
+@@ -749,9 +815,6 @@
+     gap: 0.2rem 0.65rem;
+     padding: 0.45rem 0.1rem 0.25rem;
+   }
+-  .sv-audio-settings > :first-child {
+-    border-top: 0;
+-  }
+   .sv-layout aside {
+     padding: 0.6rem 0.75rem;
+   }
+@@ -759,8 +822,7 @@
+   .sv-inspect :is(input:not([type="file"]), textarea) {
+     min-height: 44px;
+   }
+-  .sv-inspect :is(input:not([type="file"]), select, textarea),
+-  .sv-ratio select {
++  .sv-inspect :is(input:not([type="file"]), select, textarea) {
+     font-size: 16px;
+   }
+   .sv-inspect summary {
+@@ -878,8 +940,7 @@
+   .sv-inspect :is(input:not([type="file"]), textarea) {
+     min-height: 44px;
+   }
+-  .sv-inspect :is(input:not([type="file"]), select, textarea),
+-  .sv-ratio select {
++  .sv-inspect :is(input:not([type="file"]), select, textarea) {
+     font-size: 16px;
+   }
+ }
+@@ -916,14 +977,22 @@
    max-height: 76cqh;
    overflow: hidden;
    box-sizing: border-box;

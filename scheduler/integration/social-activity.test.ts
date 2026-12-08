@@ -101,7 +101,8 @@ it("requires a live grant and rejects another user's item before making provider
 });
 
 it("enforces platform grants for cached items, refreshes and direct inbox actions", async () => {
-  expect((await getSocialInbox(userId)).items.map(({ id }) => id)).toContain(itemId);
+  const unrestricted = await getSocialInbox(userId);
+  expect(unrestricted.items.map(({ id }) => id)).toContain(itemId);
   await prisma.userFeature.update({
     where: { userId_feature: { userId, feature: "SOCIAL_INBOX" } },
     data: { restrictPlatforms: true, platforms: ["threads"] },

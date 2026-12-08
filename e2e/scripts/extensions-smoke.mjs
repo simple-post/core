@@ -147,7 +147,7 @@ const sampleImage='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/
 const photoVideo={
   id:'df86122a-4f46-464b-af40-e834f88edb71',revision:0,status:'draft',
   project:{schemaVersion:1,name:'Parallax trip',aspectRatio:'9:16',shots:[1,2].map(n=>({id:'s'+n,assetId:'p'+n,frames:30,direction:'right',intensity:0.105,fit:'cover',caption:'',captionPosition:'bottom'}))},
-  assets:[1,2].map(n=>({id:'p'+n,name:'Photo '+n,url:'data:image/png;base64,'+sampleImage})),video:null
+  assets:[1,2].map(n=>({id:'p'+n,name:'Photo '+n,url:'data:image/png;base64,'+sampleImage+'#'+n})),video:null
 };
 
 const team={id:teamChoice.id,states:[{id:'draft',kind:'draft',name:'Draft'},{id:'review',kind:'review',name:'In review'},{id:'approved',kind:'approved',name:'Approved'}],accounts:teamAccounts.map(account=>({...account,id:account.accountId,platformAccountId:'native-'+account.accountId})),files:[],posts:[]};
@@ -203,6 +203,8 @@ if (query.has('onboarding')) {
  window.finishOnboarding=()=>{ launch.hasPost=true; };
 }
 if (location.search.includes('readonly')) { launch.canWrite=false; launch.canValidate=false; }
+if (query.has('video-access')) launch.photoVideoEnabled=true;
+if (query.has('launch-video')) { launch.kind='editor_launch'; launch.photoVideoEnabled=true; launch.openPhotoVideo=true; }
 if (query.has('no-accounts')) launch.accounts=[];
 if (query.has('no-defaults') || query.has('no-accounts')) launch.preferences.defaultAccountIds=[];
 window.calls=[]; window.contexts=[]; window.messages=[]; window.links=[];
@@ -238,8 +240,17 @@ window.addEventListener('message', async event => {
  }
  else if(req.method==='tools/call') {
    const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
+   if(name==='read_photo_video_asset') {
+     const bytes=atob(sampleImage);
+     const next=args.offset===0?32:null;
+     send({content:[],_meta:{type:'image/png',base64:btoa(bytes.slice(args.offset,next??undefined)),next}});
+     return;
+   }
    if(name==='prepare_photo_video_depth') {send({content:[],_meta:{depthPng:sampleImage}});return;}
-   if(name==='prepare_photo_video_upload') {send({content:[],_meta:{uploadUrl:location.origin+'/fixture-upload',publicUrl:location.origin+'/fixture-upload'}});return;}
+   if(name==='prepare_photo_video_upload') {
+     send({content:[],_meta:args.file?{publicUrl:location.origin+'/fixture-audio/'+args.file.file_id}:{uploadUrl:location.origin+'/fixture-upload',publicUrl:location.origin+'/fixture-upload'}});
+     return;
+   }
    if(name==='save_photo_video_editor') {photoVideo.project=args.project;photoVideo.revision++;result=photoVideo;}
    else if(name==='render_photo_video') {
      photoVideo.status='ready';
@@ -1117,10 +1128,35 @@ try {
   await expect(ui.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
   await expect(ui.getByRole("button", { name: "Refresh inbox" })).toBeDisabled();
 
-  await page.goto(`${base}/?photo-video`);
+  await page.goto(`${base}/?video-access`);
+  await ui.getByRole("button", { name: "Create video", exact: true }).click();
+  await expect(ui.getByLabel("Choose 2–12 photos")).toBeVisible();
+  await ui.getByRole("button", { name: "Back to workspace" }).click();
+  await expect(ui.getByRole("button", { name: "Create video", exact: true })).toBeVisible();
+
+  await page.goto(`${base}/?launch-video`);
+  await expect(ui.getByLabel("Choose 2–12 photos")).toBeVisible();
+
+  await page.goto(`${base}/?photo-video&clipboard`);
   await expect(ui.getByRole("heading", { name: "Parallax trip", exact: true })).toBeVisible();
   await expect(ui.getByLabel("Parallax direction")).toHaveValue("right");
+  await expect
+    .poll(() => page.evaluate(() => window.calls.filter(({ name }) => name === "read_photo_video_asset").length))
+    .toBe(4);
   await ui.getByLabel("Parallax direction").selectOption("left");
+  await ui.getByRole("button", { name: "Audio", exact: true }).click();
+  for (const track of ["music", "voiceover"]) {
+    await ui.getByLabel(`Upload ${track}`).setInputFiles({
+      name: `${track}.wav`,
+      mimeType: "audio/wav",
+      buffer: Buffer.from("RIFF0000WAVEdata"),
+    });
+    await expect(ui.getByText(`${track}.wav`, { exact: true })).toBeVisible();
+  }
+  const uploadedAudio = await page.evaluate(() =>
+    window.calls.filter(({ name }) => name === "prepare_photo_video_upload").map(({ args }) => args.file?.file_id),
+  );
+  assert.deepEqual(uploadedAudio, ["music.wav", "voiceover.wav"]);
   await ui.getByRole("button", { name: "Save edits", exact: true }).click();
   await expect
     .poll(() =>
@@ -1129,6 +1165,14 @@ try {
       ),
     )
     .toBe("left");
+  const savedTrackUrls = await page.evaluate(() =>
+    window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.addedAudio.map(({ url }) => url),
+  );
+  assert.equal(savedTrackUrls?.length, 2);
+  assert.deepEqual(
+    savedTrackUrls.map((url) => new URL(url).pathname),
+    ["/fixture-audio/music.wav", "/fixture-audio/voiceover.wav"],
+  );
   await ui.getByRole("button", { name: "Export MP4", exact: true }).click();
   await expect(ui.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
   await expect(ui.getByRole("button", { name: "Schedule or publish with SimplePost", exact: true })).toBeVisible();

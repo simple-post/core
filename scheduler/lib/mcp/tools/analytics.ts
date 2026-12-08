@@ -1,14 +1,12 @@
-import { intersectPlatforms } from "@/lib/feature-platforms";
-import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
-import { prisma } from "@/lib/prisma";
-import { youtubeAnalyticsMessage } from "../youtube-analytics";
 import { PlatformSchema } from "@simple-post/sdk";
 import { POST_METRIC_DEFINITIONS, type PostMetric, type PostMetrics } from "@simple-post/sdk/analytics";
 import * as z from "zod";
 
+import { intersectPlatforms } from "@/lib/feature-platforms";
 import { serverMessage } from "@/lib/i18n/server";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { ANALYTICS_GRANULARITIES, resolvePeriod } from "@/lib/post-analytics/periods";
+import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import {
   getAccountsAnalytics,
   getAnalyticsSummary,
@@ -35,11 +33,13 @@ import {
   refreshAccountAnalytics,
   refreshAnalyticsForUser,
 } from "@/lib/post-analytics/service";
+import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
 
 import { hasMcpScope } from "../config";
 import { platformLabel } from "../format";
 import { mcpReconnectUrl, mcpWorkspaceId, resolveMcpWorkspace } from "../workspace-scope";
+import { youtubeAnalyticsMessage } from "../youtube-analytics";
 
 import type { McpToolAuthContext } from "../server";
 
@@ -360,20 +360,23 @@ export async function getPostAnalyticsTool(
     posts,
     notFound: postIds.filter((_, index) => views[index] === null),
   };
-  const youtubePosts = posts.length
-    ? await prisma.post.findMany({
-        where: {
-          id: { in: posts.map((post) => post.postId) },
-          userId,
-          accounts: { some: { userId, workspaceId, platform: "youtube" } },
-        },
-        select: { id: true },
-      })
-    : [];
+  const youtubePosts =
+    posts.length > 0
+      ? await prisma.post.findMany({
+          where: {
+            id: { in: posts.map((post) => post.postId) },
+            userId,
+            accounts: { some: { userId, workspaceId, platform: "youtube" } },
+          },
+          select: { id: true },
+        })
+      : [];
   const youtubePostIds = new Set(youtubePosts.map((post) => post.id));
   const text = [
-    ...(youtubePostIds.size ? [youtubeAnalyticsMessage(workspaceId)] : []),
-    ...posts.filter((post) => post.accounts.length > 0 || !youtubePostIds.has(post.postId)).map(formatPostAnalytics),
+    ...(youtubePostIds.size > 0 ? [youtubeAnalyticsMessage(workspaceId)] : []),
+    ...posts
+      .filter((post) => post.accounts.length > 0 || !youtubePostIds.has(post.postId))
+      .map((post) => formatPostAnalytics(post)),
     ...(result.notFound.length > 0 ? [`Not found: ${result.notFound.join(", ")}.`] : []),
   ].join("\n\n");
   return { result, text };

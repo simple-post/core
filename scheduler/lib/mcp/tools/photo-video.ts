@@ -7,10 +7,12 @@ import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/acce
 import { assetSchema, filesSchema, photoBytes, photoLimit, settingsSchema } from "@/lib/photo-video/project";
 import {
   createPhotoVideo,
+  importPhotoVideoAudio,
   preparePhotoVideoDepth,
   preparePhotoVideoUpload,
   queuePhotoVideo,
   readPhotoVideo,
+  readPhotoVideoAsset,
   runPhotoVideoQueue,
   updatePhotoVideo,
   type PhotoVideoView,
@@ -157,18 +159,57 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
   registerMeasuredTool(
     context,
     server,
+    "read_photo_video_asset",
+    {
+      title: "Read a Simple Video preview asset",
+      description: "Read a portion of a photo or soundtrack from the user's current Simple Video project.",
+      annotations: read,
+      _meta: appMeta,
+      inputSchema: input.extend({
+        assetId: z.string().max(128),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .max(photoBytes - 1),
+      }).shape,
+    },
+    ({ videoId, assetId, offset }) =>
+      guard(
+        () => readPhotoVideoAsset(context.userId, videoId, assetId, offset),
+        (chunk) => ({ _meta: chunk, content: [{ type: "text", text: "Preview media is ready." }] }),
+      ),
+  );
+
+  registerMeasuredTool(
+    context,
+    server,
     "prepare_photo_video_upload",
     {
       title: "Prepare a Simple Video upload",
-      description: "Reserve a temporary upload URL for a file selected in the Simple Video editor.",
+      description:
+        "Import a registered audio attachment or reserve a temporary upload URL for the Simple Video editor.",
       annotations: { ...write, idempotentHint: false },
-      _meta: appMeta,
-      inputSchema: z.object({ type: z.string().max(40), size: z.number().int().positive().max(photoBytes) }).shape,
+      _meta: { ...appMeta, "openai/fileParams": ["file"] },
+      inputSchema: z.object({
+        type: z.string().max(40).optional(),
+        size: z.number().int().positive().max(photoBytes).optional(),
+        videoId: z.uuid().optional(),
+        file: filesSchema.optional(),
+      }).shape,
     },
-    ({ type, size }) =>
+    ({ type, size, videoId, file }) =>
       guard(
-        () => preparePhotoVideoUpload(context.userId, type, size),
-        (upload) => ({ _meta: upload, content: [{ type: "text", text: "Upload URL is ready." }] }),
+        () => {
+          if (file && videoId && type === undefined && size === undefined)
+            return importPhotoVideoAudio(context.userId, videoId, file.download_url);
+          if (!file && !videoId && type && size !== undefined)
+            return preparePhotoVideoUpload(context.userId, type, size);
+          throw new BadRequestError(
+            "Provide a registered audio file with its video project, or an upload type and size.",
+          );
+        },
+        (upload) => ({ _meta: upload, content: [{ type: "text", text: "Media is ready." }] }),
       ),
   );
 

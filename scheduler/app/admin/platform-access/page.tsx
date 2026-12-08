@@ -1,7 +1,8 @@
-import { Feature } from "@prisma/client";
-import { PlatformSchema } from "@simple-post/sdk";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+
+import { Feature } from "@prisma/client";
+import { PlatformSchema } from "@simple-post/sdk";
 
 import { LoginForm } from "@/components/login-form";
 import { Button } from "@/components/ui/button";

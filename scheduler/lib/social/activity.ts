@@ -1,4 +1,3 @@
-import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { randomUUID } from "node:crypto";
 
 import { Feature, Prisma } from "@prisma/client";
@@ -12,6 +11,7 @@ import {
 } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-lock";

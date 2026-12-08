@@ -1,4 +1,3 @@
-import { youtubeAnalyticsLink } from "@/lib/mcp/youtube-analytics";
 import { after, type NextRequest } from "next/server";
 
 import {
@@ -40,6 +39,7 @@ import {
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
+import { youtubeAnalyticsLink } from "@/lib/mcp/youtube-analytics";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 import { pilot } from "@/lib/partner/protocol";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";

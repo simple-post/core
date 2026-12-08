@@ -1,12 +1,14 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { analyticsRequestSession } from "./request-session";
-import { analyticsPlatforms } from "../platform-access";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { getAccountsAnalytics } from "@/lib/post-analytics/query";
 import { AnalyticsRefreshModeSchema } from "@/lib/post-analytics/schemas";
 import { refreshAccountAnalytics } from "@/lib/post-analytics/service";
 import { handleApiError } from "@/lib/utils/errors";
+
+import { analyticsPlatforms } from "../platform-access";
+
+import { analyticsRequestSession } from "./request-session";
 
 export async function analyticsAccounts(req: NextRequest, web: boolean) {
   try {

@@ -1,8 +1,6 @@
-import { intersectPlatforms } from "@/lib/feature-platforms";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { analyticsRequestSession } from "./request-session";
-import { analyticsPlatforms } from "../platform-access";
+import { intersectPlatforms } from "@/lib/feature-platforms";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { resolvePeriod } from "@/lib/post-analytics/periods";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
@@ -10,6 +8,10 @@ import { analyticsPostsQuerySchema, searchParamsToObject } from "@/lib/post-anal
 import { ensureAnalyticsRowsForUser, refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+
+import { analyticsPlatforms } from "../platform-access";
+
+import { analyticsRequestSession } from "./request-session";
 
 export async function analyticsPosts(req: NextRequest, web: boolean) {
   try {

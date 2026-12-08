@@ -542,11 +542,18 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
       "get_photo_video",
       "show_photo_video_editor",
       "prepare_photo_video_depth",
+      "read_photo_video_asset",
       "prepare_photo_video_upload",
       "update_photo_video",
       "save_photo_video_editor",
       "render_photo_video",
     ]);
+    expect(result.tools).toContainEqual(
+      expect.objectContaining({
+        name: "read_photo_video_asset",
+        _meta: expect.objectContaining({ ui: { visibility: ["app"] } }),
+      }),
+    );
     const create = result.tools[0];
     expect(create._meta.ui.resourceUri).toBe("ui://simplepost/photo-video-v2.html");
     expect(create._meta["openai/fileParams"]).toEqual(["files"]);

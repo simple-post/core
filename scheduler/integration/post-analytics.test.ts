@@ -163,10 +163,12 @@ describe("post analytics", () => {
     });
     respondWith({ "x-video": { views: 10 }, "youtube-video": { views: 900 } });
     await refreshAnalyticsForUser(userId, { postIds: ["mixed"] });
-    expect((await getAnalyticsSummary(userId)).totals.metrics.views).toBe(910);
+    const webSummary = await getAnalyticsSummary(userId);
+    expect(webSummary.totals.metrics.views).toBe(910);
 
     const publicResponse = await getSummary(request("/api/v1/analytics/summary?refresh=none"));
-    expect((await publicResponse.json()).summary.totals.metrics.views).toBe(10);
+    const { summary: publicSummary } = await publicResponse.json();
+    expect(publicSummary.totals.metrics.views).toBe(10);
     const postResponse = await getPostAnalyticsRoute(request("/api/v1/posts/mixed/analytics?refresh=none"), {
       params: Promise.resolve({ id: "mixed" }),
     });
@@ -176,16 +178,16 @@ describe("post analytics", () => {
     const mcp = await getPostAnalyticsTool(userId, { postIds: ["mixed"], refresh: "none" });
     expect(mcp.result.posts[0].totals.metrics.views).toBe(10);
     expect(mcp.text).toContain("/analytics?platform=youtube");
-    expect(
-      (await getAccountAnalyticsTool(userId, { refresh: "none" })).result.accounts.map(({ platform }) => platform),
-    ).not.toContain("youtube");
+    const accountAnalytics = await getAccountAnalyticsTool(userId, { refresh: "none" });
+    expect(accountAnalytics.result.accounts.map(({ platform }) => platform)).not.toContain("youtube");
 
     await prisma.userFeature.update({
       where: { userId_feature: { userId, feature: "POST_ANALYTICS" } },
       data: { restrictPlatforms: true, platforms: ["bluesky"] },
     });
     const restricted = await getSummary(request("/api/v1/analytics/summary?refresh=force&platform=x"));
-    expect((await restricted.json()).summary).toMatchObject({ totals: { posts: 0 }, platforms: ["bluesky"] });
+    const { summary: restrictedSummary } = await restricted.json();
+    expect(restrictedSummary).toMatchObject({ totals: { posts: 0 }, platforms: ["bluesky"] });
     mockedPostAnalytics.mockClear();
     await refreshAnalyticsForUser(userId, { platforms: ["x"], force: true });
     expect(mockedPostAnalytics).not.toHaveBeenCalled();

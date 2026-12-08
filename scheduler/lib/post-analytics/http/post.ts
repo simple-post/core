@@ -1,13 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { serverMessage } from "@/lib/i18n/server";
-import { analyticsRequestSession } from "./request-session";
-import { analyticsPlatforms } from "../platform-access";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { getPostAnalyticsView } from "@/lib/post-analytics/query";
 import { AnalyticsRefreshModeSchema } from "@/lib/post-analytics/schemas";
 import { ensureAnalyticsRowsForUser, refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { handleApiError, NotFoundError } from "@/lib/utils/errors";
+
+import { analyticsPlatforms } from "../platform-access";
+
+import { analyticsRequestSession } from "./request-session";
 
 /**
  * Analytics for one post across all accounts it was published to. Stale

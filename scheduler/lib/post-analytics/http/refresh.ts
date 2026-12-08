@@ -1,14 +1,16 @@
-import { intersectPlatforms } from "@/lib/feature-platforms";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { analyticsRequestSession } from "./request-session";
-import { analyticsPlatforms } from "../platform-access";
+import { intersectPlatforms } from "@/lib/feature-platforms";
 import { requirePostAnalytics } from "@/lib/post-analytics/access";
 import { resolvePeriod } from "@/lib/post-analytics/periods";
 import { analyticsRefreshRequestSchema } from "@/lib/post-analytics/schemas";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+
+import { analyticsPlatforms } from "../platform-access";
+
+import { analyticsRequestSession } from "./request-session";
 
 /**
  * Refreshes stale analytics from the platforms (all recent posts, a period,

@@ -94,12 +94,14 @@ export async function getYouTubeChannelReport(
     const metrics = Object.fromEntries(
       (columnHeaders ?? []).flatMap(({ name }, index) => {
         const value = values[index];
-        return REPORT_METRICS.some((metric) => metric === name) && typeof value === "number" && Number.isFinite(value)
+        return (REPORT_METRICS as readonly string[]).includes(name) &&
+          typeof value === "number" &&
+          Number.isFinite(value)
           ? [[name, value]]
           : [];
       }),
     );
-    return Object.keys(metrics).length ? { ...report, status: "ok", metrics } : report;
+    return Object.keys(metrics).length > 0 ? { ...report, status: "ok", metrics } : report;
   } catch {
     return { ...report, status: "unavailable" };
   }

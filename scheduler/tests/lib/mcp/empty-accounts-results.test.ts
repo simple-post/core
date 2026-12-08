@@ -113,6 +113,22 @@ it("guides an empty post listing to connect, but not a single-post lookup", asyn
   expect(single.content[0].text).not.toContain("Connect a social account");
 });
 
+it("labels published YouTube history as separate from app-only analytics", async () => {
+  jest.mocked(inspectPosts).mockResolvedValue({
+    ...noPosts,
+    status: "posted",
+    posts: [{ status: "posted", accounts: [{ platform: "youtube" }] }],
+    summary: { ...noPosts.summary, totalReturned: 1, postedCount: 1 },
+  } as never);
+
+  const result = await handler("inspect_posts")({ status: "posted" });
+  expect(result.structuredContent).toMatchObject({
+    youtubeAnalytics: { availability: "app_only", url: expect.stringContaining("/analytics?platform=youtube") },
+  });
+  expect(result.content[0].text).toContain("1 post");
+  expect(result.content[0].text).toContain("Chat agents can’t access YouTube analytics");
+});
+
 it("returns a terminal, non-retryable error with the link when posting without any account", async () => {
   jest.mocked(createPost).mockRejectedValue(noConnectedAccountsError());
   const result = await handler("create_post")({ message: "Hello", accountIds: ["stale"], postingMode: "draft" });

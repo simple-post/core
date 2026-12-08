@@ -761,7 +761,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
               }}>
               <ArrowLeft size={14} /> {t("backWorkspace")}
             </Button>
-            <Suspense fallback={<p role="status">{copy("Opening Simple Video…")}</p>}>
+            <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
               <StandalonePhotoVideo app={app} />
             </Suspense>
           </section>

@@ -438,10 +438,15 @@ index 44f3277..c0157e7 100644
      signal.throwIfAborted();
      if (!prepareDepth && project.shots.some((shot) => shot.direction !== "still"))
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 88759d3..92a8291 100644
+index 88759d3..80b618e 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -16,11 +16,21 @@ export type VideoResult = {
+@@ -1,3 +1,4 @@
++import { type ReactNode } from "react";
+ import { type VideoProject, type Profile, type Speech } from "@simple-post/video-core";
+ export type EditorAsset = {
+     id: string;
+@@ -16,11 +17,21 @@ export type VideoResult = {
  export type RenderVideo = (project: VideoProject, profile: Profile, signal: AbortSignal, onProgress: (message: string) => void) => Promise<VideoResult>;
  export type RenderEngine = "browser" | "backend";
  export type RenderMode = RenderEngine | "both";
@@ -463,13 +468,24 @@ index 88759d3..92a8291 100644
      narrate?(input: Speech): Promise<EditorAsset>;
  }
  export type EditorTheme = "simple-post" | "simple-photo";
-@@ -42,3 +52,4 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
+@@ -29,6 +40,8 @@ export interface VideoEditorProps {
+     renderMode?: RenderMode;
+     defaultRenderEngine?: RenderEngine;
+     musicLibrary?: readonly EditorAsset[];
++    /** A host can show import progress or a retry in the empty preview. */
++    emptyPhotoState?: ReactNode;
+     value: VideoProject;
+     assets: Readonly<Record<string, EditorAsset>>;
+     onChange: (project: VideoProject) => void;
+@@ -41,4 +54,5 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
+     autoPlay?: boolean;
      muted?: boolean;
  }): import("react").JSX.Element | null;
- export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
+-export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
++export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, emptyPhotoState, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
 +export {};
 diff --git a/dist/index.js b/dist/index.js
-index 3f5b4f4..bd6a5ee 100644
+index 3f5b4f4..09d5f91 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1,18 +1,28 @@
@@ -478,7 +494,7 @@ index 3f5b4f4..bd6a5ee 100644
 -import { useEffect, useId, useMemo, useRef, useState } from "react";
 -import { Clapperboard, Download, FileVideo, ImagePlus, Mic, Music2, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, Upload, } from "lucide-react";
 +import { useEffect, useId, useMemo, useRef, useState, } from "react";
-+import { ChevronDown, Clapperboard, Download, FileVideo, ImagePlus, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, Upload, } from "lucide-react";
++import { ChevronDown, Clapperboard, Download, FileVideo, ImagePlus, LoaderCircle, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, Upload, } from "lucide-react";
  import { createEmptyProject, createShot, aspectRatios, defaultAspectRatio, FPS, MAX_SHOTS, voices, } from "@simple-post/video-core";
  import { EditorPreview } from "./EditorPreview.js";
 -import { ShotInspector } from "./ShotInspector.js";
@@ -491,10 +507,11 @@ index 3f5b4f4..bd6a5ee 100644
  export function VideoPlayer({ video, poster, autoPlay = false, muted = false, }) {
      return video ? (_jsx("video", { playsInline: true, controls: true, muted: muted, autoPlay: autoPlay, poster: video.poster ?? poster, src: video.url, "aria-label": "Video preview" }, video.url)) : poster ? (_jsx("img", { src: poster, alt: "Selected photo" })) : null;
  }
+-export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
 +function SettingsSection({ id, title, expanded, toggle, children, }) {
 +    return (_jsxs("div", { className: "sv-settings-section", children: [_jsx("h3", { children: _jsxs("button", { type: "button", id: id + "-toggle", "aria-controls": id, "aria-expanded": expanded, onClick: toggle, children: [title, _jsx(ChevronDown, { "aria-hidden": "true" })] }) }), _jsx("section", { id: id, "aria-labelledby": id + "-toggle", className: "sv-inspect sv-settings-body", hidden: !expanded, children: children })] }));
 +}
- export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
++export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], emptyPhotoState, theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
 +    const canImportPhotos = Boolean(host.importPhotos || host.upload);
 +    const supportsAudioUpload = Boolean(host.uploadAudio || host.upload);
      const nameId = useId();
@@ -504,12 +521,13 @@ index 3f5b4f4..bd6a5ee 100644
      const layout = useRef(null);
      const timeline = useRef(null);
      const [importStatus, setImportStatus] = useState("");
-@@ -51,7 +61,15 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -51,7 +61,16 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
      const drag = useRef(null);
      const shot = value.shots.find((s) => s.id === selected) ?? value.shots[0];
      const index = value.shots.findIndex((s) => s.id === shot?.id);
 -    const panel = mobilePanel === "shot" && !shot ? "storyboard" : mobilePanel;
 +    const panel = mobilePanel;
++    const waitingForPhotos = !shot && emptyPhotoState != null;
 +    const settings = !shot && (openSettings === "motion" || openSettings === "text")
 +        ? "framing"
 +        : openSettings;
@@ -521,7 +539,7 @@ index 3f5b4f4..bd6a5ee 100644
      useEffect(() => {
          const strip = timeline.current;
          const selectedButton = strip?.children[index];
-@@ -148,7 +166,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -148,7 +167,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          select(id);
      }
      async function addPhotos(files) {
@@ -530,7 +548,7 @@ index 3f5b4f4..bd6a5ee 100644
              return;
          if (files.length + latest.current.shots.length > MAX_SHOTS) {
              setError("A cut can contain up to 12 photos.");
-@@ -157,12 +175,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -157,12 +176,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          setUploading(true);
          setError("");
          try {
@@ -554,7 +572,7 @@ index 3f5b4f4..bd6a5ee 100644
                      // getRandomValues is also available on local-network HTTP origins.
                      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
                      added.push(createShot(id, a.id));
-@@ -203,11 +231,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -203,11 +232,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
          });
      }
      async function audioFile(kind, file) {
@@ -568,7 +586,7 @@ index 3f5b4f4..bd6a5ee 100644
          }
          catch (e) {
              setError(e.message);
-@@ -268,7 +296,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -268,7 +297,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
      function trackControls(kind, title) {
          const track = value[kind];
          const update = (patch) => track && change({ ...value, [kind]: { ...track, ...patch } });
@@ -577,7 +595,7 @@ index 3f5b4f4..bd6a5ee 100644
                                  ? track?.assetId
                                  : "", onChange: (e) => {
                                  const asset = musicLibrary.find((a) => a.id === e.target.value);
-@@ -280,7 +308,9 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -280,14 +309,16 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                          ? "Uploaded music"
                                          : "No library track" }), musicLibrary.map((a) => (_jsx("option", { value: a.id, children: a.name }, a.id)))] })] })), track ? (_jsxs(_Fragment, { children: [_jsxs("div", { className: "sv-row", children: [_jsx("strong", { children: assets[track.assetId]?.name ?? title }), _jsx("button", { onClick: () => change({ ...value, [kind]: undefined }), children: "Remove" })] }), _jsx("audio", { controls: true, preload: "metadata", src: assets[track.assetId]?.url, "aria-label": title + " source" }), _jsxs("label", { children: ["Volume ", _jsxs("span", { children: [track.gainDb, " dB"] }), _jsx("input", { type: "range", min: "-60", max: "0", value: track.gainDb, onChange: (e) => update({ gainDb: Number(e.target.value) }) })] }), _jsxs("label", { children: ["Start in source (s)", _jsx("input", { type: "number", step: "0.1", min: "0", max: "86400", value: track.startSeconds, onChange: (e) => update({
                                          startSeconds: Math.max(0, Math.min(86400, Number(e.target.value))),
@@ -588,7 +606,15 @@ index 3f5b4f4..bd6a5ee 100644
                                  const f = e.target.files?.[0];
                                  e.target.value = "";
                                  if (f)
-@@ -304,10 +334,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                     void audioFile(kind, f);
+                             } })] }))] }));
+     }
+-    return (_jsxs("div", { className: "sv-editor", "data-sv-theme": theme, children: [_jsxs("header", { className: "sv-top", children: [_jsxs("div", { className: "sv-brand", children: [_jsx("span", { className: "sv-mark", children: _jsx(Clapperboard, { "aria-hidden": "true" }) }), _jsx("span", { className: "sv-brand-name", children: "Simple Video" })] }), _jsxs("div", { className: "sv-name", children: [_jsx("label", { htmlFor: nameId, children: "Project" }), _jsxs("div", { children: [_jsx("input", { className: "sv-title", id: nameId, "aria-label": "Project name", maxLength: 150, value: value.name, onChange: (e) => change({ ...value, name: e.target.value }), onBlur: () => {
++    return (_jsxs("div", { className: "sv-editor", "data-sv-theme": theme, children: [_jsxs("header", { className: "sv-top", inert: waitingForPhotos, children: [_jsxs("div", { className: "sv-brand", children: [_jsx("span", { className: "sv-mark", children: _jsx(Clapperboard, { "aria-hidden": "true" }) }), _jsx("span", { className: "sv-brand-name", children: "Simple Video" })] }), _jsxs("div", { className: "sv-name", children: [_jsx("label", { htmlFor: nameId, children: "Project" }), _jsxs("div", { children: [_jsx("input", { className: "sv-title", id: nameId, "aria-label": "Project name", maxLength: 150, value: value.name, onChange: (e) => change({ ...value, name: e.target.value }), onBlur: () => {
+                                             if (!value.name.trim())
+                                                 change({ ...value, name: defaultProjectName });
+                                         } }), _jsx(Pencil, { "aria-hidden": "true" })] })] }), _jsxs("div", { className: "sv-actions", children: [renderMode === "both" && host.render && (_jsxs("select", { "aria-label": "Render engine", title: "Render engine", value: engine, disabled: rendering, onChange: (e) => {
+@@ -304,10 +335,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                          setVoice(previous.narration.voice);
                                      }
                                      setError("");
@@ -596,19 +622,20 @@ index 3f5b4f4..bd6a5ee 100644
 -                                                            ...value,
 -                                                            aspectRatio: e.target.value,
 -                                                        }), children: aspectRatios.map((ratio) => (_jsx("option", { value: ratio, children: ratio }, ratio))) })] }), shot && (_jsxs("div", { className: "sv-tabs", children: [_jsx("button", { "aria-pressed": mode !== "cut", onClick: () => setMode("photo"), children: "Shot" }), _jsx("button", { "aria-pressed": mode === "cut", onClick: () => setMode("cut"), children: "Full cut" })] }))] }), _jsx(EditorPreview, { project: previewProject, liveShot: mode !== "cut", deferRender: rendering && engine === "browser", ratio: ratio, cropTool: editingCrop
-+                                }, children: [_jsx(Undo2, { "aria-hidden": "true" }), _jsx("span", { children: "Undo" })] }), _jsxs("button", { className: "sv-primary", disabled: !shot || rendering || uploading || !value.name.trim(), onClick: () => void exportVideo(), children: [_jsx(FileVideo, { "aria-hidden": "true" }), rendering ? "Exporting…" : "Export MP4"] }), exported && (_jsxs("a", { href: exported.url, download: (value.name || "video") + ".mp4", children: [_jsx(Download, { "aria-hidden": "true" }), "Download MP4"] }))] })] }), rendering && (_jsxs("div", { className: "sv-export-status sv-row", children: [_jsxs("span", { role: "status", children: ["Export \u00B7 ", activity] }), _jsx("button", { type: "button", onClick: () => job.current?.abort(), children: "Cancel export" })] })), error && (_jsx("p", { role: "alert", className: "sv-error", children: error })), _jsxs("main", { ref: layout, className: "sv-layout", "data-panel": panel, children: [_jsxs("section", { className: "sv-workbench", children: [_jsxs("div", { className: "sv-preview-region", children: [_jsxs("div", { className: "sv-viewhead sv-preview-head", children: [_jsx("h2", { className: "sv-section-title", children: "Preview" }), shot && (_jsxs("div", { className: "sv-tabs", children: [_jsx("button", { "aria-pressed": mode !== "cut", onClick: () => setMode("photo"), children: "Shot" }), _jsx("button", { "aria-pressed": mode === "cut", onClick: () => setMode("cut"), children: "Full cut" })] }))] }), _jsx(EditorPreview, { project: previewProject, liveShot: mode !== "cut", deferRender: rendering && engine === "browser", ratio: ratio, cropTool: editingCrop
++                                }, children: [_jsx(Undo2, { "aria-hidden": "true" }), _jsx("span", { children: "Undo" })] }), _jsxs("button", { className: "sv-primary", disabled: !shot || rendering || uploading || !value.name.trim(), onClick: () => void exportVideo(), children: [_jsx(FileVideo, { "aria-hidden": "true" }), rendering ? "Exporting…" : "Export MP4"] }), exported && (_jsxs("a", { href: exported.url, download: (value.name || "video") + ".mp4", children: [_jsx(Download, { "aria-hidden": "true" }), "Download MP4"] }))] })] }), rendering && (_jsxs("div", { className: "sv-export-status sv-row", children: [_jsxs("span", { role: "status", children: ["Export \u00B7 ", activity] }), _jsx("button", { type: "button", onClick: () => job.current?.abort(), children: "Cancel export" })] })), error && (_jsx("p", { role: "alert", className: "sv-error", children: error })), _jsxs("main", { ref: layout, className: "sv-layout", "data-panel": panel, children: [_jsxs("section", { className: "sv-workbench", children: [_jsxs("div", { className: "sv-preview-region", children: [_jsxs("div", { className: "sv-viewhead sv-preview-head", children: [_jsx("h2", { className: "sv-section-title", children: "Preview" }), shot && (_jsxs("div", { className: "sv-tabs", children: [_jsx("button", { "aria-pressed": mode !== "cut", onClick: () => setMode("photo"), children: "Shot" }), _jsx("button", { "aria-pressed": mode === "cut", onClick: () => setMode("cut"), children: "Full cut" })] }))] }), _jsxs(EditorPreview, { project: previewProject, liveShot: mode !== "cut", deferRender: rendering && engine === "browser", ratio: ratio, cropTool: editingCrop
                                              ? {
                                                  change: (cropPosition) => patch({ cropPosition }),
                                                  done: () => setMode("photo"),
-@@ -315,23 +342,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -315,23 +343,22 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                              : undefined, render: render, prepareDepth: host.prepareDepth, photo: firstPreviewShot && assets[firstPreviewShot.assetId]?.url, onDropPhotos: (files) => {
                                              if (!uploading)
                                                  void addPhotos(files);
 -                                        }, children: _jsxs("div", { className: "sv-empty", children: [_jsxs("div", { className: "sv-prints", "aria-hidden": "true", children: [_jsx("i", {}), _jsx("i", {}), _jsx("i", {})] }), _jsxs("div", { className: "sv-invitation", children: [_jsx("h2", { children: "Start with your photos" }), _jsx("p", { children: host.upload
-+                                        }, children: _jsxs("div", { className: "sv-empty", children: [_jsxs("div", { className: "sv-prints", "aria-hidden": "true", children: [_jsx("i", {}), _jsx("i", {}), _jsx("i", {})] }), _jsxs("div", { className: "sv-invitation", children: [_jsx("h2", { children: "Start with your photos" }), _jsx("p", { children: canImportPhotos
-                                                                 ? "Add up to 12 photos in playback order."
+-                                                                ? "Add up to 12 photos in playback order."
 -                                                                : "Select photos in your library to start a cut." }), host.upload && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), importStatus || "Choose photos"] }))] })] }) }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
-+                                                                : "Select photos in your library to start a cut." }), canImportPhotos && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), importStatus || "Choose photos"] }))] })] }) }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
++                                        }, children: [emptyPhotoState ?? (_jsxs("div", { className: "sv-empty", children: [_jsxs("div", { className: "sv-prints", "aria-hidden": "true", children: [_jsx("i", {}), _jsx("i", {}), _jsx("i", {})] }), _jsxs("div", { className: "sv-invitation", children: [_jsx("h2", { children: "Start with your photos" }), _jsx("p", { children: canImportPhotos
++                                                                    ? "Add up to 12 photos in playback order."
++                                                                    : "Select photos in your library to start a cut." }), canImportPhotos && (_jsxs("button", { className: "sv-primary", onClick: () => photoInput.current?.click(), disabled: uploading, children: [_jsx(ImagePlus, { "aria-hidden": "true" }), "Choose photos"] }))] })] })), importStatus && (_jsxs("div", { className: "sv-preview-loading", role: "status", children: [_jsx(LoaderCircle, { "aria-hidden": "true" }), importStatus] }))] }, engine + previewSubject), _jsx("div", { className: "sv-mobile-nav", role: "group", "aria-label": "Editing panels", children: [
                                              ["storyboard", "Storyboard", Clapperboard],
 -                                            ["shot", "Shot settings", SlidersHorizontal],
 -                                            ["audio", "Audio", Music2],
@@ -620,7 +647,7 @@ index 3f5b4f4..bd6a5ee 100644
                                                      layout.current.scrollIntoView({ block: "start" });
                                                  setMobilePanel(key);
 -                                            }, children: [_jsx(Icon, { "aria-hidden": "true" }), label] }, key))) })] }), _jsxs("section", { className: "sv-storyboard", id: panelId + "storyboard", "aria-label": "Storyboard", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsxs("h2", { className: "sv-section-title", children: ["Storyboard", " ", _jsxs("small", { children: [value.shots.length, " / ", MAX_SHOTS] })] }), _jsxs("div", { className: "sv-row", children: [canClear && (_jsx("button", { type: "button", className: "sv-clear-project", disabled: uploading, onClick: clearProject, children: "Clear project" })), host.upload && value.shots.length > 0 && (_jsxs("button", { disabled: uploading || value.shots.length >= MAX_SHOTS, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), importStatus || "Add photos"] }))] })] }), _jsx("input", { hidden: true, ref: photoInput, "aria-label": "Upload photos", type: "file", multiple: true, accept: "image/*", onChange: (e) => {
-+                                            }, children: [_jsx(Icon, { "aria-hidden": "true" }), label] }, key))) })] }), _jsxs("section", { className: "sv-storyboard", id: panelId + "storyboard", "aria-label": "Storyboard", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsxs("h2", { className: "sv-section-title", children: ["Storyboard", " ", _jsxs("small", { children: [value.shots.length, " / ", MAX_SHOTS] })] }), _jsxs("div", { className: "sv-row", children: [canClear && (_jsx("button", { type: "button", className: "sv-clear-project", disabled: uploading, onClick: clearProject, children: "Clear project" })), canImportPhotos && value.shots.length > 0 && (_jsxs("button", { disabled: uploading || value.shots.length >= MAX_SHOTS, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), importStatus || "Add photos"] }))] })] }), _jsx("input", { hidden: true, ref: photoInput, "aria-label": "Upload photos", type: "file", multiple: true, accept: "image/*", onChange: (e) => {
++                                            }, children: [_jsx(Icon, { "aria-hidden": "true" }), label] }, key))) })] }), _jsxs("section", { className: "sv-storyboard", id: panelId + "storyboard", "aria-label": "Storyboard", inert: waitingForPhotos, children: [_jsxs("div", { className: "sv-viewhead", children: [_jsxs("h2", { className: "sv-section-title", children: ["Storyboard", " ", _jsxs("small", { children: [value.shots.length, " / ", MAX_SHOTS] })] }), _jsxs("div", { className: "sv-row", children: [canClear && (_jsx("button", { type: "button", className: "sv-clear-project", disabled: uploading, onClick: clearProject, children: "Clear project" })), canImportPhotos && value.shots.length > 0 && (_jsxs("button", { disabled: uploading || value.shots.length >= MAX_SHOTS, onClick: () => photoInput.current?.click(), children: [_jsx(Plus, { "aria-hidden": "true" }), importStatus || "Add photos"] }))] })] }), _jsx("input", { hidden: true, ref: photoInput, "aria-label": "Upload photos", type: "file", multiple: true, accept: "image/*", onChange: (e) => {
                                              const files = Array.from(e.target.files ?? []);
                                              e.target.value = "";
                                              void addPhotos(files);
@@ -630,12 +657,12 @@ index 3f5b4f4..bd6a5ee 100644
                                                      drag.current = s.id;
                                                  }, onDragOver: (e) => e.preventDefault(), onDrop: (e) => {
                                                      e.preventDefault();
-@@ -341,18 +367,21 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -341,18 +368,21 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                                  }, onClick: () => {
                                                      select(s.id);
                                                      setMode("photo");
 -                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { children: [_jsxs("section", { className: "sv-shot-settings", id: panelId + "shot", "aria-label": "Shot settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Shot settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), shot ? (_jsx(ShotInspector, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
-+                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { id: panelId + "settings", "aria-label": "Video settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), _jsxs(SettingsSection, { title: "Framing & timing", ...settingsProps("framing"), children: [_jsxs("label", { children: [_jsx("span", { children: "Aspect ratio" }), _jsx("select", { "aria-label": "Aspect ratio", value: ratio, onChange: (e) => change({
++                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { id: panelId + "settings", "aria-label": "Video settings", inert: waitingForPhotos, children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), _jsxs(SettingsSection, { title: "Framing & timing", ...settingsProps("framing"), children: [_jsxs("label", { children: [_jsx("span", { children: "Aspect ratio" }), _jsx("select", { "aria-label": "Aspect ratio", value: ratio, onChange: (e) => change({
 +                                                    ...value,
 +                                                    aspectRatio: e.target.value,
 +                                                }), children: aspectRatios.map((ratio) => (_jsx("option", { value: ratio, children: ratio }, ratio))) })] }), shot && (_jsx(ShotFraming, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop

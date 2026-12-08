@@ -55,7 +55,9 @@ it("renders and attaches the cut before opening the composer schedule controls",
   fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
   await waitFor(() => expect(schedule).toHaveBeenCalledTimes(1));
   expect(renderVideo).toHaveBeenCalledWith(
-    expect.objectContaining({ shots: expect.arrayContaining([expect.objectContaining({ assetId: "photo-0" })]) }),
+    expect.objectContaining({
+      shots: expect.arrayContaining([expect.objectContaining({ assetId: "photo-0", direction: "right" })]),
+    }),
     "export",
     expect.any(AbortSignal),
     expect.any(Function),
@@ -85,4 +87,30 @@ it("keeps the photo draft in place when rendering fails", async () => {
   expect(upload).not.toHaveBeenCalled();
   expect(change).not.toHaveBeenCalled();
   expect(schedule).not.toHaveBeenCalled();
+});
+
+it("shows render progress in a modal and keeps the editor open after canceling", async () => {
+  renderVideo.mockImplementation((_cut, _profile, signal, progress) => {
+    progress("Rendering shot 1 of 2");
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  });
+  const storeFile = jest.fn();
+  render(
+    createElement(ComposerVideo, {
+      media: photos,
+      onMediaChange: jest.fn(),
+      onScheduleVideo: jest.fn(),
+      storeFile,
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create video" }));
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  expect(screen.getByRole("dialog", { name: "Saving video…" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Rendering shot 1 of 2");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("dialog", { name: "Photo video" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(storeFile).not.toHaveBeenCalled();
 });

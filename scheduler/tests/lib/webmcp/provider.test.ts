@@ -6,6 +6,10 @@ import { CreatePostWebMcp, WebMcpProvider } from "@/components/create-post-webmc
 import type { ModelContext, WebMcpTool } from "@/lib/webmcp/create-post-tools";
 
 jest.mock("@/hooks/use-billing", () => ({ useWorkspaceReadOnly: () => false }));
+jest.mock("@radix-ui/react-popover", () => ({
+  ...jest.requireActual("@radix-ui/react-popover"),
+  Portal: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 const invalidateQueries = jest.fn().mockResolvedValue(undefined);
 jest.mock("@tanstack/react-query", () => ({
@@ -112,7 +116,7 @@ describe("App-wide WebMCP provider and instructions", () => {
 
   it("shows only a small, collapsed instructions button by default", () => {
     const html = renderToStaticMarkup(React.createElement(CreatePostWebMcp));
-    expect(html).toContain("AI agent instructions");
+    expect(html).toContain('aria-label="AI agent instructions"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain("WebMCP tools for agents");
     expect(html).not.toContain("list_accounts");

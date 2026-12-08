@@ -69,7 +69,7 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
     {
       title: "Create a photo video project",
       description:
-        "Use Simple Video to create an editable project from 2–12 ordered JPEG, PNG, or WebP photos. Pass registered attachments in files or user-authorized direct links in photoUrls. Set format, timing, captions and motion from the user's request. Start render_photo_video when the user requests a playable video. Requires a free SimplePost connection and never creates a post. Project media is accessible to anyone with its link. Use a new requestKey for new inputs and reuse it for retries.",
+        "Use Simple Video to create and open an editable project from 2–12 ordered JPEG, PNG, or WebP photos. Pass registered attachments in files or user-authorized direct links in photoUrls. Hosted motion supports still, zoom and pan. If the user asks for depth-based parallax, explain that it requires the browser editor and ask before substituting a hosted motion. Start render_photo_video when the user requests a playable video. Requires a free SimplePost connection and never creates a post. Project media is accessible to anyone with its link. Use a new requestKey for new inputs and reuse it for retries.",
       annotations: { ...write, openWorldHint: true },
       _meta: { ...widgetMeta, "openai/fileParams": ["files"] },
       inputSchema: z.object({
@@ -156,7 +156,7 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
     {
       title: "Render an MP4 with Simple Video",
       description:
-        "Render the exact current revision of a Simple Video project as a downloadable MP4. Reuse the same revision on retry. Returns queued or ready. Check get_photo_video for the finished download. Does not create or schedule a social post.",
+        "Render the exact current revision of a Simple Video project as a downloadable MP4. Reuse the same revision on retry. Returns queued or ready. Check get_photo_video for the finished download. Use show_photo_video_editor if the user wants to see, preview, or continue editing the project in this chat. Does not create or schedule a social post.",
       annotations: write,
       _meta: commonMeta,
       inputSchema: revisionInput.shape,

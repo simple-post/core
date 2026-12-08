@@ -36,8 +36,8 @@ Clients with OAuth support should open the Scheduler authorization flow. Never a
 ## Create and export a photo video
 
 1. Call `create_photo_video` with 2–12 ordered registered photo attachments or authorized direct photo links. Reuse its request key if the same call times out. Source photos and rendered videos use temporary managed media URLs. Follow the media handling guidance below before importing sensitive photos.
-2. Use `show_photo_video_editor` if the user wants the visual editor. For conversational edits, read the current project with `get_photo_video` and call `update_photo_video` with its exact revision and the requested settings.
-3. Call `render_photo_video` with the current project ID and revision. Use `get_photo_video` to check the result after the render has had time to run. When ready, return the MP4 download and the optional SimplePost composer link.
+2. Creation opens the visual editor in clients that support MCP Apps. Use `show_photo_video_editor` to reopen an existing project or present it after an edit or render. For conversational edits, read the current project with `get_photo_video` and call `update_photo_video` with its exact revision and the requested settings.
+3. Call `render_photo_video` with the current project ID and revision. Use `get_photo_video` to check the result after the render has had time to run. When ready, return the MP4 download and the optional SimplePost composer link. The hosted renderer supports still, pan, and zoom. Depth-based parallax is available in the browser editor and through `open_video_editor` for compatible existing photo drafts.
 4. For a requested schedule or publication, use the normal posting tools if the user's account is eligible. Keep the download available when publishing needs a plan. Photo-only rendering works after the trial without connecting a social account.
 
 ## Tool Workflow

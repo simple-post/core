@@ -1,23 +1,441 @@
+diff --git a/dist/EditorPreview.js b/dist/EditorPreview.js
+index a1a8a069c1ea837ff2df4b0fb0af6bb4be81d566..e63daf717426b27c0c6cc8174746e7a3cca6f61e 100644
+--- a/dist/EditorPreview.js
++++ b/dist/EditorPreview.js
+@@ -1,5 +1,5 @@
+ import { Fragment as _Fragment, jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+-import { Play } from "lucide-react";
++import { LoaderCircle, Maximize, Minimize, Play } from "lucide-react";
+ import { useEffect, useRef, useState, } from "react";
+ import { FPS, totalFrames, centerCrop, videoDimensions, } from "@simple-post/video-core";
+ import { CropSurface, objectPosition } from "./CropSurface.js";
+@@ -12,6 +12,15 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
+     const [attempt, retry] = useState(0);
+     const player = useRef(null);
+     const pendingPlayer = useRef(null);
++    const monitor = useRef(null);
++    const [canFullscreen, setCanFullscreen] = useState(false);
++    const [fullscreen, setFullscreen] = useState(false);
++    useEffect(() => {
++        setCanFullscreen(document.fullscreenEnabled);
++        const sync = () => setFullscreen(document.fullscreenElement === monitor.current);
++        document.addEventListener("fullscreenchange", sync);
++        return () => document.removeEventListener("fullscreenchange", sync);
++    }, []);
+     const owned = useRef(new Set());
+     useEffect(() => {
+         const results = owned.current;
+@@ -46,6 +55,17 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
+         ? rendered
+         : undefined;
+     const error = failure?.revision === revision ? failure.message : undefined;
++    const preparing = project &&
++        !editing &&
++        !error &&
++        (live.enabled
++            ? !live.ready && live.status
++            : !deferRender &&
++                shown?.revision !== revision &&
++                (!incoming || waitingForPlay !== incoming.revision) &&
++                (progress?.revision === revision
++                    ? progress.message
++                    : "Rendering preview…"));
+     useEffect(() => {
+         if (editing) {
+             player.current?.pause();
+@@ -114,84 +134,89 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
+     }
+     const takes = live.enabled ? [] : [shown, incoming];
+     const seconds = project ? totalFrames(project) / FPS : 0;
+-    return (_jsxs(_Fragment, { children: [_jsx("div", { className: "sv-monitor", onDragOver: (e) => e.preventDefault(), onDrop: (e) => {
++    return (_jsxs(_Fragment, { children: [_jsxs("div", { ref: monitor, className: "sv-monitor", onDragOver: (e) => e.preventDefault(), onDrop: (e) => {
+                     e.preventDefault();
+                     onDropPhotos(e.dataTransfer.files);
+-                }, children: project ? (_jsxs("div", { className: "sv-frame", style: { "--sv-frame-ratio": size.width / size.height }, children: [cropTool && photo && (_jsx(CropSurface, { photo: photo, position: first?.cropPosition, onChange: cropTool.change, onDone: cropTool.done }, ratio)), !editing &&
+-                            (live.enabled ? !live.photoReady : !shown || holdPhoto) &&
+-                            photo && (_jsx("img", { src: photo, alt: "Selected photo", style: {
+-                                objectFit: project.shots[0].fit,
+-                                objectPosition: first?.fit === "cover"
+-                                    ? objectPosition(first.cropPosition)
+-                                    : "center",
+-                            } })), live.view, takes.map((take) => {
+-                            if (!take)
+-                                return null;
+-                            // Mobile browsers can defer decoding until the user presses Play.
+-                            // Expose the first playable result as soon as its URL is available.
+-                            const firstTake = !shown && take === incoming;
+-                            const visible = firstTake || (take === shown && !editing && !holdPhoto);
+-                            return (_jsx("video", { ref: take === shown ? player : pendingPlayer, playsInline: true, preload: "auto", controls: visible && tapToStart !== take.revision, "aria-hidden": !visible, "aria-label": visible ? "Video preview" : undefined, poster: take.video.poster ?? photo, src: take.video.url, onPlay: () => setTapToStart(undefined), onLoadedMetadata: (e) => {
+-                                    if (take === shown)
+-                                        return;
+-                                    const next = e.currentTarget;
+-                                    const previous = player.current;
+-                                    if (!previous) {
+-                                        // iOS can stop at metadata until a tap. The native player
+-                                        // can already show the rendered poster and accept Play.
+-                                        reveal(take, next);
+-                                        return;
+-                                    }
+-                                    if (next.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
+-                                        return;
+-                                    setWaitingForPlay(take.revision);
+-                                    const time = Math.min(previous.currentTime, next.duration - 1 / FPS);
+-                                    if (time > 0)
+-                                        next.currentTime = time;
+-                                    else if (previous.paused && take.video.poster) {
+-                                        const poster = new Image();
+-                                        poster.src = take.video.poster;
+-                                        void poster
+-                                            .decode()
+-                                            .then(() => {
+-                                            if (pendingPlayer.current === next &&
+-                                                previous.paused &&
+-                                                previous.currentTime === 0)
+-                                                reveal(take, next);
+-                                        })
+-                                            .catch(() => { });
+-                                    }
+-                                }, onLoadedData: (e) => {
+-                                    setTapToStart((current) => current === take.revision ? undefined : current);
+-                                    if (take === shown)
+-                                        return;
+-                                    const next = e.currentTarget;
+-                                    const time = Math.min(player.current?.currentTime ?? 0, next.duration - 1 / FPS);
+-                                    if (next.seeking)
+-                                        return;
+-                                    if (time > 0 && Math.abs(next.currentTime - time) > 1 / FPS)
+-                                        next.currentTime = time;
+-                                    else
+-                                        reveal(take, next);
+-                                }, onSeeked: (e) => {
+-                                    if (take !== shown &&
+-                                        e.currentTarget.readyState >=
+-                                            HTMLMediaElement.HAVE_CURRENT_DATA)
+-                                        reveal(take, e.currentTarget);
+-                                }, onError: () => setFailure({
+-                                    revision: take.revision,
+-                                    message: "Could not load the rendered preview.",
+-                                }) }, take.revision));
+-                        }), !live.enabled &&
+-                            !editing &&
+-                            !holdPhoto &&
+-                            shown &&
+-                            tapToStart === shown.revision && (_jsx("button", { type: "button", className: "sv-play-preview", "aria-label": "Play preview", onClick: () => {
+-                                const video = player.current;
+-                                if (video)
+-                                    void video.play().catch(() => setTapToStart(undefined));
+-                            }, children: _jsx(Play, { "aria-hidden": "true", fill: "currentColor" }) }))] })) : (children) }), live.controls, cropTool && (_jsxs("div", { className: "sv-crop-tools", children: [_jsx("span", { children: "Drag the photo or use the arrow keys." }), _jsxs("div", { className: "sv-row", children: [_jsx("button", { disabled: (first?.cropPosition?.x ?? 0.5) === 0.5 &&
+-                                    (first?.cropPosition?.y ?? 0.5) === 0.5, onClick: () => cropTool.change(centerCrop), children: "Center crop" }), _jsx("button", { className: "sv-primary", onClick: cropTool.done, children: "Done" })] })] })), _jsxs("div", { className: "sv-status", "aria-live": "polite", children: [_jsx("span", { children: editing
++                }, children: [project ? (_jsxs("div", { className: "sv-frame", style: { "--sv-frame-ratio": size.width / size.height }, children: [cropTool && photo && (_jsx(CropSurface, { photo: photo, position: first?.cropPosition, onChange: cropTool.change, onDone: cropTool.done }, ratio)), !editing &&
++                                (live.enabled ? !live.photoReady : !shown || holdPhoto) &&
++                                photo && (_jsx("img", { src: photo, alt: "Selected photo", style: {
++                                    objectFit: project.shots[0].fit,
++                                    objectPosition: first?.fit === "cover"
++                                        ? objectPosition(first.cropPosition)
++                                        : "center",
++                                } })), live.view, takes.map((take) => {
++                                if (!take)
++                                    return null;
++                                // Mobile browsers can defer decoding until the user presses Play.
++                                // Expose the first playable result as soon as its URL is available.
++                                const firstTake = !shown && take === incoming;
++                                const visible = firstTake || (take === shown && !editing && !holdPhoto);
++                                return (_jsx("video", { ref: take === shown ? player : pendingPlayer, playsInline: true, preload: "auto", controls: visible && tapToStart !== take.revision, "aria-hidden": !visible, "aria-label": visible ? "Video preview" : undefined, poster: take.video.poster ?? photo, src: take.video.url, onPlay: () => setTapToStart(undefined), onLoadedMetadata: (e) => {
++                                        if (take === shown)
++                                            return;
++                                        const next = e.currentTarget;
++                                        const previous = player.current;
++                                        if (!previous) {
++                                            // iOS can stop at metadata until a tap. The native player
++                                            // can already show the rendered poster and accept Play.
++                                            reveal(take, next);
++                                            return;
++                                        }
++                                        if (next.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
++                                            return;
++                                        setWaitingForPlay(take.revision);
++                                        const time = Math.min(previous.currentTime, next.duration - 1 / FPS);
++                                        if (time > 0)
++                                            next.currentTime = time;
++                                        else if (previous.paused && take.video.poster) {
++                                            const poster = new Image();
++                                            poster.src = take.video.poster;
++                                            void poster
++                                                .decode()
++                                                .then(() => {
++                                                if (pendingPlayer.current === next &&
++                                                    previous.paused &&
++                                                    previous.currentTime === 0)
++                                                    reveal(take, next);
++                                            })
++                                                .catch(() => { });
++                                        }
++                                    }, onLoadedData: (e) => {
++                                        setTapToStart((current) => current === take.revision ? undefined : current);
++                                        if (take === shown)
++                                            return;
++                                        const next = e.currentTarget;
++                                        const time = Math.min(player.current?.currentTime ?? 0, next.duration - 1 / FPS);
++                                        if (next.seeking)
++                                            return;
++                                        if (time > 0 && Math.abs(next.currentTime - time) > 1 / FPS)
++                                            next.currentTime = time;
++                                        else
++                                            reveal(take, next);
++                                    }, onSeeked: (e) => {
++                                        if (take !== shown &&
++                                            e.currentTarget.readyState >=
++                                                HTMLMediaElement.HAVE_CURRENT_DATA)
++                                            reveal(take, e.currentTarget);
++                                    }, onError: () => setFailure({
++                                        revision: take.revision,
++                                        message: "Could not load the rendered preview.",
++                                    }) }, take.revision));
++                            }), !live.enabled &&
++                                !editing &&
++                                !holdPhoto &&
++                                shown &&
++                                tapToStart === shown.revision && (_jsx("button", { type: "button", className: "sv-play-preview", "aria-label": "Play preview", onClick: () => {
++                                    const video = player.current;
++                                    if (video)
++                                        void video.play().catch(() => setTapToStart(undefined));
++                                }, children: _jsx(Play, { "aria-hidden": "true", fill: "currentColor" }) })), preparing && (_jsxs("div", { className: "sv-preview-loading", role: "status", "aria-atomic": "true", children: [_jsx(LoaderCircle, { "aria-hidden": "true" }), _jsx("span", { children: preparing })] }))] })) : (children), project && canFullscreen && !editing && (_jsx("button", { type: "button", className: "sv-preview-fullscreen", "aria-label": fullscreen ? "Exit fullscreen" : "Fullscreen preview", title: fullscreen ? "Exit fullscreen" : "Fullscreen preview", onClick: () => {
++                            const change = fullscreen
++                                ? document.exitFullscreen()
++                                : monitor.current?.requestFullscreen();
++                            void change?.catch(() => { });
++                        }, children: fullscreen ? (_jsx(Minimize, { "aria-hidden": "true" })) : (_jsx(Maximize, { "aria-hidden": "true" })) }))] }), live.controls, cropTool && (_jsxs("div", { className: "sv-crop-tools", children: [_jsx("span", { children: "Drag the photo or use the arrow keys." }), _jsxs("div", { className: "sv-row", children: [_jsx("button", { disabled: (first?.cropPosition?.x ?? 0.5) === 0.5 &&
++                                    (first?.cropPosition?.y ?? 0.5) === 0.5, onClick: () => cropTool.change(centerCrop), children: "Center crop" }), _jsx("button", { className: "sv-primary", onClick: cropTool.done, children: "Done" })] })] })), _jsxs("div", { className: "sv-status", children: [_jsx("span", { children: editing
+                             ? "Adjusting crop"
+                             : live.enabled
+                                 ? live.status
+@@ -201,11 +226,9 @@ export function EditorPreview({ project, liveShot, deferRender, ratio, cropTool,
+                                         ? "Preview unavailable"
+                                         : shown?.revision === revision
+                                             ? "Ready to play"
+-                                            : progress?.revision === revision
+-                                                ? progress.message
+-                                                : shown
+-                                                    ? "Updating preview…"
+-                                                    : "Rendering preview…" }), live.failure && !editing && (_jsxs("span", { children: ["Rendered preview \u00B7 ", live.failure] })), _jsxs("span", { children: [new Date(seconds * 1000).toISOString().slice(14, 19), " \u00B7 ", ratio, " \u00B7 30 fps"] })] }), !live.enabled &&
++                                            : shown
++                                                ? "Updating preview…"
++                                                : "Rendering preview…" }), live.failure && !editing && (_jsxs("span", { children: ["Rendered preview \u00B7 ", live.failure] })), _jsxs("span", { children: [new Date(seconds * 1000).toISOString().slice(14, 19), " \u00B7 ", ratio, " \u00B7 30 fps"] })] }), !live.enabled &&
+                 incoming &&
+                 waitingForPlay === incoming.revision &&
+                 !error && (_jsx("button", { type: "button", onClick: () => {
+diff --git a/dist/browser-renderer.js b/dist/browser-renderer.js
+index 44f32775780cb0e9573beb92d81b838b42d57ce5..f0917d0c3765cce4ab727985e3fb371fef8373a0 100644
+--- a/dist/browser-renderer.js
++++ b/dist/browser-renderer.js
+@@ -130,20 +130,28 @@ export async function renderInBrowser(input, profile, signal, onProgress, assets
+     signal.throwIfAborted();
+     const project = videoProjectSchema.parse(input);
+     const frames = totalFrames(project);
+-    const size = videoDimensions(project.aspectRatio, profile);
++    let size = videoDimensions(project.aspectRatio, profile);
++    if (profile === "preview")
++        size = { width: size.width * 2, height: size.height * 2 };
+     const encoding = {
+         codec: "avc",
+         quality: new Quality({
+-            bitrate: profile === "preview" ? 1_500_000 : 8_000_000,
++            bitrate: profile === "preview" ? 4_000_000 : 8_000_000,
+         }),
+         latencyMode: "quality",
+     };
+-    if (!(await canEncodeVideo("avc", {
+-        ...size,
++    const canEncode = (dimensions) => canEncodeVideo("avc", {
++        ...dimensions,
+         frameRate: FPS,
+         quality: encoding.quality,
+-    }))) {
+-        throw Error("H.264 encoding is unavailable in this browser at the selected resolution.");
++    });
++    if (!(await canEncode(size))) {
++        if (profile === "preview") {
++            size = videoDimensions(project.aspectRatio, profile);
++            encoding.quality = new Quality({ bitrate: 1_500_000 });
++        }
++        if (profile !== "preview" || !(await canEncode(size)))
++            throw Error("H.264 encoding is unavailable in this browser at the selected resolution.");
+     }
+     signal.throwIfAborted();
+     if (!prepareDepth && project.shots.some((shot) => shot.direction !== "still"))
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 88759d3f6bb82decb3c3b2bbf7e3ca1caed3121f..7fde2ad0cf5875bee7a516484813870eadf0e32b 100644
+index 88759d3f6bb82decb3c3b2bbf7e3ca1caed3121f..ce2b8eef3dda598cf979877c59adeb9ff77f34b7 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -42,3 +42,5 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
+@@ -16,11 +16,19 @@ export type VideoResult = {
+ export type RenderVideo = (project: VideoProject, profile: Profile, signal: AbortSignal, onProgress: (message: string) => void) => Promise<VideoResult>;
+ export type RenderEngine = "browser" | "backend";
+ export type RenderMode = RenderEngine | "both";
++type BrowserRenderer = typeof import("./browser-renderer.js").renderInBrowser;
++export declare function renderInBrowser(...args: Parameters<BrowserRenderer>): Promise<{
++    url: string;
++    file: Blob;
++    credits: string[];
++    dispose: () => void;
++}>;
+ export interface VideoHost {
+     render?: RenderVideo;
+     /** URL of the grayscale depth image, aligned to the full photo, white nearest. */
+     prepareDepth?(assetId: string, signal: AbortSignal, onProgress: (message: string) => void): Promise<string>;
+     upload?(file: File): Promise<EditorAsset>;
++    uploadAudio?(file: File): Promise<EditorAsset>;
+     narrate?(input: Speech): Promise<EditorAsset>;
+ }
+ export type EditorTheme = "simple-post" | "simple-photo";
+@@ -42,3 +50,4 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
      muted?: boolean;
  }): import("react").JSX.Element | null;
  export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
-+
-+export { renderInBrowser } from "./browser-renderer.js";
++export {};
 diff --git a/dist/index.js b/dist/index.js
-index 3f5b4f44d128a29d1f80ac1c4d82f6e550d61a63..825576b6a696356df9e667803f0607b3f1309814 100644
+index 3f5b4f44d128a29d1f80ac1c4d82f6e550d61a63..212a269ef8eb0591d57fc3ebc8b0ad57773912c6 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -356,3 +356,8 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
-                                             })),
-                                         }) })) : (_jsxs("p", { className: "sv-hint", children: [_jsx(SlidersHorizontal, { "aria-hidden": "true" }), "Add a photo to edit its timing and motion."] }))] }), _jsxs("section", { className: "sv-audio-settings", id: panelId + "audio", "aria-label": "Audio", children: [trackControls("music", "Music"), trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] })] })] })] }));
- }
-+
+@@ -5,6 +5,10 @@ import { Clapperboard, Download, FileVideo, ImagePlus, Mic, Music2, Pencil, Plus
+ import { createEmptyProject, createShot, aspectRatios, defaultAspectRatio, FPS, MAX_SHOTS, voices, } from "@simple-post/video-core";
+ import { EditorPreview } from "./EditorPreview.js";
+ import { ShotInspector } from "./ShotInspector.js";
 +export async function renderInBrowser(...args) {
 +    const renderer = await import("./browser-renderer.js");
 +    return renderer.renderInBrowser(...args);
 +}
+ const defaultProjectName = createEmptyProject().name;
+ export function VideoPlayer({ video, poster, autoPlay = false, muted = false, }) {
+     return video ? (_jsx("video", { playsInline: true, controls: true, muted: muted, autoPlay: autoPlay, poster: video.poster ?? poster, src: video.url, "aria-label": "Video preview" }, video.url)) : poster ? (_jsx("img", { src: poster, alt: "Selected photo" })) : null;
+@@ -203,11 +207,11 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+         });
+     }
+     async function audioFile(kind, file) {
+-        if (!host.upload)
++        if (!host.uploadAudio && !host.upload)
+             return;
+         setUploading(true);
+         try {
+-            addTrack(kind, await host.upload(file), kind === "music" ? file.name : undefined);
++            addTrack(kind, await (host.uploadAudio ? host.uploadAudio(file) : host.upload(file)), kind === "music" ? file.name.slice(0, 300) : undefined);
+         }
+         catch (e) {
+             setError(e.message);
+@@ -280,7 +284,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                         ? "Uploaded music"
+                                         : "No library track" }), musicLibrary.map((a) => (_jsx("option", { value: a.id, children: a.name }, a.id)))] })] })), track ? (_jsxs(_Fragment, { children: [_jsxs("div", { className: "sv-row", children: [_jsx("strong", { children: assets[track.assetId]?.name ?? title }), _jsx("button", { onClick: () => change({ ...value, [kind]: undefined }), children: "Remove" })] }), _jsx("audio", { controls: true, preload: "metadata", src: assets[track.assetId]?.url, "aria-label": title + " source" }), _jsxs("label", { children: ["Volume ", _jsxs("span", { children: [track.gainDb, " dB"] }), _jsx("input", { type: "range", min: "-60", max: "0", value: track.gainDb, onChange: (e) => update({ gainDb: Number(e.target.value) }) })] }), _jsxs("label", { children: ["Start in source (s)", _jsx("input", { type: "number", step: "0.1", min: "0", max: "86400", value: track.startSeconds, onChange: (e) => update({
+                                         startSeconds: Math.max(0, Math.min(86400, Number(e.target.value))),
+-                                    }) })] }), kind === "music" && (_jsxs("label", { children: ["Music credit", _jsx("input", { value: track.credit ?? "", maxLength: 300, onChange: (e) => update({ credit: e.target.value }) })] }))] })) : null, host.upload && (_jsxs("label", { className: "sv-file", children: [_jsx(Upload, { "aria-hidden": "true" }), track ? "Replace audio" : "Choose audio file", _jsx("input", { "aria-label": "Upload " + title.toLowerCase(), type: "file", accept: "audio/*", disabled: uploading, onChange: (e) => {
++                                    }) })] }), kind === "music" && (_jsxs("label", { children: ["Music credit", _jsx("input", { value: track.credit ?? "", maxLength: 300, onChange: (e) => update({ credit: e.target.value }) })] }))] })) : null, (host.uploadAudio || host.upload) && (_jsxs("label", { className: "sv-file", children: [_jsx(Upload, { "aria-hidden": "true" }), track ? "Replace audio" : "Choose audio file", _jsx("input", { "aria-label": "Upload " + title.toLowerCase(), type: "file", accept: "audio/*,.wav,.mp3,.m4a", disabled: uploading, onChange: (e) => {
+                                 const f = e.target.files?.[0];
+                                 e.target.value = "";
+                                 if (f)
+@@ -341,7 +345,7 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+                                                 }, onClick: () => {
+                                                     select(s.id);
+                                                     setMode("photo");
+-                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { children: [_jsxs("section", { className: "sv-shot-settings", id: panelId + "shot", "aria-label": "Shot settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Shot settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), shot ? (_jsx(ShotInspector, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
++                                                }, children: [_jsx("img", { src: assets[s.assetId]?.thumbnailUrl ?? assets[s.assetId]?.url, alt: "", draggable: false, loading: "lazy", decoding: "async" }), _jsxs("span", { children: [String(i + 1).padStart(2, "0"), " ", _jsxs("b", { children: [Number((s.frames / FPS).toFixed(2)), "s"] })] })] }, s.id)))] }), shot && (_jsxs("div", { className: "sv-shot-actions", role: "group", "aria-label": "Selected photo actions", children: [_jsxs("small", { children: ["Shot ", index + 1, " of ", value.shots.length] }), value.shots.length > 1 && (_jsxs(_Fragment, { children: [_jsx("button", { type: "button", disabled: index === 0, onClick: () => move(shot.id, index - 1), children: "Move earlier" }), _jsx("button", { type: "button", disabled: index === value.shots.length - 1, onClick: () => move(shot.id, index + 1), children: "Move later" })] })), _jsxs("button", { type: "button", onClick: removePhoto, children: [_jsx(Trash2, { "aria-hidden": "true" }), "Remove photo"] })] }))] })] }), _jsxs("aside", { "data-audio-tabs": !!host.uploadAudio || undefined, children: [host.uploadAudio && (_jsxs("div", { className: "sv-tabs sv-inspector-tabs", role: "group", "aria-label": "Editing panels", children: [_jsx("button", { type: "button", "aria-pressed": panel !== "audio", "aria-controls": panelId + "shot", onClick: () => setMobilePanel(shot ? "shot" : "storyboard"), children: "Shot settings" }), _jsxs("button", { type: "button", "aria-pressed": panel === "audio", "aria-controls": panelId + "audio", onClick: () => setMobilePanel("audio"), children: [_jsx(Music2, { "aria-hidden": "true" }), "Audio"] })] })), _jsxs("section", { className: "sv-shot-settings", id: panelId + "shot", "aria-label": "Shot settings", children: [_jsxs("div", { className: "sv-viewhead", children: [_jsx("h2", { className: "sv-section-title", children: "Shot settings" }), shot && (_jsxs("small", { children: [index + 1, " of ", value.shots.length] }))] }), shot ? (_jsx(ShotInspector, { shot: shot, patch: patch, editingCrop: editingCrop, toggleCrop: canCrop
+                                             ? () => setMode(editingCrop ? "photo" : "crop")
+                                             : undefined, applyToAll: () => change({
+                                             ...value,
+diff --git a/dist/useLiveShot.d.ts b/dist/useLiveShot.d.ts
+index 7cc7cf01f3abecf01d11ae499864750a3216f12a..84e2e998da1f19e14a4ab1c156942c751736a9d2 100644
+--- a/dist/useLiveShot.d.ts
++++ b/dist/useLiveShot.d.ts
+@@ -4,6 +4,7 @@ export declare function useLiveShot(shot: Shot | undefined, photo: string | unde
+     enabled: boolean;
+     failure: string;
+     photoReady: boolean;
++    ready: boolean;
+     status: string;
+     view: false | import("react").JSX.Element;
+     controls: false | import("react").JSX.Element;
+diff --git a/dist/useLiveShot.js b/dist/useLiveShot.js
+index cece754aec0ff2ff524db4a5687c4d81118d5a53..49cd48e12a5c2b4e3737fc590ddafb414e1f31af 100644
+--- a/dist/useLiveShot.js
++++ b/dist/useLiveShot.js
+@@ -165,6 +165,7 @@ export function useLiveShot(shot, photo, prepareDepth, editing) {
+         enabled,
+         failure,
+         photoReady,
++        ready,
+         status: !photoReady
+             ? "Loading photo for live preview"
+             : !ready
+diff --git a/src/style.css b/src/style.css
+index daf1648bcc68f13ca9f5407523cc2896fe8df7a8..e8b09b5455e7d3fd705cafe2ab3576f684faa31c 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -383,6 +383,51 @@
+   opacity: 0;
+   pointer-events: none;
+ }
++.sv-preview-loading {
++  position: absolute;
++  z-index: 1;
++  inset: 0;
++  display: grid;
++  place-content: center;
++  justify-items: center;
++  gap: 0.6rem;
++  padding: 1rem;
++  background: #0008;
++  color: white;
++  font-size: 0.875rem;
++  text-align: center;
++  pointer-events: none;
++}
++.sv-preview-loading svg {
++  width: 1.5rem;
++  height: 1.5rem;
++  animation: sv-preview-spin 0.9s linear infinite;
++}
++@keyframes sv-preview-spin {
++  to {
++    transform: rotate(360deg);
++  }
++}
++@media (prefers-reduced-motion: reduce) {
++  .sv-preview-loading svg {
++    animation: none;
++  }
++}
++.sv-editor .sv-preview-fullscreen {
++  position: absolute;
++  z-index: 2;
++  inset-block-start: 0.5rem;
++  inset-inline-end: 0.5rem;
++  padding: 0;
++  width: 2.25rem;
++}
++.sv-editor .sv-monitor:fullscreen {
++  width: 100%;
++  height: 100%;
++  border: 0;
++  border-radius: 0;
++  background: black;
++}
+ .sv-empty {
+   display: flex;
+   align-items: center;
+@@ -629,6 +674,19 @@
+ .sv-mobile-nav {
+   display: none;
+ }
++.sv-inspector-tabs {
++  display: none;
++}
++@container sv-editor (min-width: 761px) {
++  .sv-inspector-tabs {
++    display: flex;
++    margin-bottom: 0.6rem;
++  }
++  .sv-layout[data-panel="audio"] [data-audio-tabs] .sv-shot-settings,
++  .sv-layout:not([data-panel="audio"]) [data-audio-tabs] .sv-audio-settings {
++    display: none;
++  }
++}
+ .sv-storyboard .sv-viewhead {
+   flex-wrap: wrap;
+ }

@@ -51,19 +51,25 @@ test("the private API deduplicates identical photos and bounds concurrent depth 
   assert.equal(estimates, 1);
 });
 
-test("the render endpoint requires auth and bounds inputs before invoking the renderer", async (t) => {
+test("the render endpoint accepts a parallax cut with audio and bounds inputs before rendering", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "video-render-worker-"));
   const body = JSON.stringify({
-    project: { shots: [{ assetId: "photo-1", frames: 60, direction: "still" }] },
+    project: {
+      shots: [{ assetId: "photo-1", frames: 60, direction: "left" }],
+      voiceover: { assetId: "audio-1", gainDb: 0, startSeconds: 0 },
+    },
     photos: { "photo-1": Buffer.from([255, 216, 255, 0]).toString("base64") },
+    audio: { "audio-1": Buffer.from("RIFF0000WAVEdata").toString("base64") },
   });
   let calls = 0;
   const server = await createDepthWorker({
     token: "test-token",
     directory,
-    render: async (_project, options) => {
+    render: async (project, options) => {
       calls++;
+      assert.equal(project.shots[0].direction, "left");
       assert.equal((await readFile(options.files["photo-1"]))[0], 255);
+      assert.equal(await readFile(options.files["audio-1"], "utf8"), "RIFF0000WAVEdata");
       const output = join(options.root, "fixture.mp4");
       await writeFile(output, "fixture-mp4");
       return { output };
@@ -82,7 +88,8 @@ test("the render endpoint requires auth and bounds inputs before invoking the re
       body: payload,
     });
   assert.equal((await post(body, "Bearer other")).status, 401);
-  assert.equal((await post(body.replace('"still"', '"left"'))).status, 400);
+  assert.equal((await post(body.replace('"frames":60', '"frames":901'))).status, 400);
+  assert.equal((await post(body.replace('"audio-1":', '"missing":'))).status, 400);
   const successful = await post(body);
   assert.equal(successful.status, 200);
   assert.equal(successful.headers.get("content-type"), "video/mp4");

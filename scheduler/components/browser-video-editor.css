@@ -81,10 +81,3 @@
     flex: 1;
   }
 }
-
-/* Hosted cuts have no parallax or audio tracks. Browser drafts keep both controls. */
-.hosted-photo-video .sv-motion > label:first-of-type,
-.hosted-photo-video .sv-audio-settings,
-.hosted-photo-video [aria-controls$="audio"] {
-  display: none;
-}

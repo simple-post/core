@@ -1,12 +1,14 @@
 import { after } from "next/server";
 
-import { type McpServer } from "@modelcontextprotocol/server";
+import { type CallToolResult, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
-import { filesSchema, photoLimit, settingsSchema } from "@/lib/photo-video/project";
+import { assetSchema, filesSchema, photoBytes, photoLimit, settingsSchema } from "@/lib/photo-video/project";
 import {
   createPhotoVideo,
+  preparePhotoVideoDepth,
+  preparePhotoVideoUpload,
   queuePhotoVideo,
   readPhotoVideo,
   runPhotoVideoQueue,
@@ -53,14 +55,16 @@ function result(video: PhotoVideoView) {
 export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthContext, errorResult: ResultError) {
   if (!canCreatePhotoVideo(context.scope, context.videoEditorEnabled)) return;
 
-  const guard = async (execute: () => Promise<PhotoVideoView>) => {
+  const guard = async <T>(execute: () => T | Promise<T>, reply: (value: T) => CallToolResult) => {
     try {
       if (!(await hasPhotoVideoAccess(context.userId))) throw new ForbiddenError();
-      return result(await execute());
+      return reply(await execute());
     } catch (error) {
       return errorResult(error, context);
     }
   };
+  const videoResult = (execute: () => Promise<PhotoVideoView>) => guard(execute, result);
+  const appMeta = { ...commonMeta, ui: { visibility: ["app"] } };
 
   registerMeasuredTool(
     context,
@@ -69,18 +73,23 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
     {
       title: "Create a photo video project",
       description:
-        "Use Simple Video to create and open an editable project from 2–12 ordered JPEG, PNG, or WebP photos. Pass registered attachments in files or user-authorized direct links in photoUrls. Hosted motion supports still, zoom and pan. If the user asks for depth-based parallax, explain that it requires the browser editor and ask before substituting a hosted motion. Start render_photo_video when the user requests a playable video. Requires a free SimplePost connection and never creates a post. Project media is accessible to anyone with its link. Use a new requestKey for new inputs and reuse it for retries.",
+        "Use Simple Video when the user asks to turn photos into a video. Creates and opens a standalone editor from 2–12 ordered JPEG, PNG, or WebP photos. Pass the current chat's registered attachments unchanged in files, or use authorized direct links in photoUrls. The server renders depth-based parallax by default. Also supports stills, zoom and pan. Call render_photo_video for a playable MP4. A free SimplePost connection is enough. Never creates a post. Project media is accessible to anyone with its link. Use a new requestKey for new inputs and reuse it for retries.",
       annotations: { ...write, openWorldHint: true },
       _meta: { ...widgetMeta, "openai/fileParams": ["files"] },
       inputSchema: z.object({
         requestKey: z.string().min(1).max(128),
-        files: z.array(filesSchema).min(2).max(photoLimit).optional(),
+        files: z
+          .array(filesSchema)
+          .min(2)
+          .max(photoLimit)
+          .optional()
+          .describe("Current chat photo attachments provided by the client. Never construct or reuse file references."),
         photoUrls: z.array(z.string().url().max(4096)).min(2).max(photoLimit).optional(),
         settings: settingsSchema.omit({ order: true }).optional(),
       }).shape,
     },
     ({ requestKey, files, photoUrls, settings }) =>
-      guard(() => {
+      videoResult(() => {
         if (Boolean(files) === Boolean(photoUrls))
           throw new BadRequestError("Provide either attached photos or photo URLs.");
         const sources = files?.map((file) => ({ file })) ?? photoUrls!.map((url) => ({ url }));
@@ -100,7 +109,7 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
       _meta: commonMeta,
       inputSchema: input.shape,
     },
-    ({ videoId }) => guard(() => readPhotoVideo(context.userId, videoId)),
+    ({ videoId }) => videoResult(() => readPhotoVideo(context.userId, videoId)),
   );
 
   registerMeasuredTool(
@@ -110,12 +119,57 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
     {
       title: "Open the Simple Video editor",
       description:
-        "Open the visual editor for an existing Simple Video project, including its latest rendered video when ready. Works after the SimplePost trial. Does not create or publish a post.",
+        "Use when the user asks to open the video editor. Omit videoId to open the standalone Simple Video editor and choose photos, or pass an existing project ID to open that project's edits and MP4. Works without a social post or active SimplePost trial.",
       annotations: read,
       _meta: widgetMeta,
-      inputSchema: input.shape,
+      inputSchema: input.partial().shape,
     },
-    ({ videoId }) => guard(() => readPhotoVideo(context.userId, videoId)),
+    ({ videoId }) =>
+      videoId
+        ? videoResult(() => readPhotoVideo(context.userId, videoId))
+        : guard(
+            () => ({ kind: "photo_video_start" }),
+            (launch) => ({
+              structuredContent: launch,
+              content: [{ type: "text", text: "Simple Video is ready. Choose photos to start a project." }],
+            }),
+          ),
+  );
+
+  registerMeasuredTool(
+    context,
+    server,
+    "prepare_photo_video_depth",
+    {
+      title: "Prepare parallax preview",
+      description: "Estimate depth on the server for a photo in the current Simple Video project.",
+      annotations: read,
+      _meta: appMeta,
+      inputSchema: input.extend({ assetId: z.string().max(128) }).shape,
+    },
+    ({ videoId, assetId }) =>
+      guard(
+        () => preparePhotoVideoDepth(context.userId, videoId, assetId),
+        (depthPng) => ({ _meta: { depthPng }, content: [{ type: "text", text: "Depth map is ready." }] }),
+      ),
+  );
+
+  registerMeasuredTool(
+    context,
+    server,
+    "prepare_photo_video_upload",
+    {
+      title: "Prepare a Simple Video upload",
+      description: "Reserve a temporary upload URL for a file selected in the Simple Video editor.",
+      annotations: { ...write, idempotentHint: false },
+      _meta: appMeta,
+      inputSchema: z.object({ type: z.string().max(40), size: z.number().int().positive().max(photoBytes) }).shape,
+    },
+    ({ type, size }) =>
+      guard(
+        () => preparePhotoVideoUpload(context.userId, type, size),
+        (upload) => ({ _meta: upload, content: [{ type: "text", text: "Upload URL is ready." }] }),
+      ),
   );
 
   registerMeasuredTool(
@@ -131,7 +185,7 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
       inputSchema: revisionInput.extend({ settings: settingsSchema }).shape,
     },
     ({ videoId, expectedRevision, settings }) =>
-      guard(() => updatePhotoVideo(context.userId, videoId, expectedRevision, settings, undefined)),
+      videoResult(() => updatePhotoVideo(context.userId, videoId, expectedRevision, settings, undefined)),
   );
 
   registerMeasuredTool(
@@ -142,11 +196,14 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
       title: "Save manual video edits",
       description: "Save the current edit from the Simple Video widget at its expected revision.",
       annotations: { ...write, destructiveHint: true, idempotentHint: false },
-      _meta: { ...commonMeta, ui: { visibility: ["app"] } },
-      inputSchema: revisionInput.extend({ project: z.record(z.string(), z.unknown()) }).shape,
+      _meta: appMeta,
+      inputSchema: revisionInput.extend({
+        project: z.record(z.string(), z.unknown()),
+        addedAudio: z.array(assetSchema).max(2).optional(),
+      }).shape,
     },
-    ({ videoId, expectedRevision, project }) =>
-      guard(() => updatePhotoVideo(context.userId, videoId, expectedRevision, undefined, project)),
+    ({ videoId, expectedRevision, project, addedAudio }) =>
+      videoResult(() => updatePhotoVideo(context.userId, videoId, expectedRevision, undefined, project, addedAudio)),
   );
 
   registerMeasuredTool(
@@ -162,7 +219,7 @@ export function registerPhotoVideoTools(server: McpServer, context: McpToolAuthC
       inputSchema: revisionInput.shape,
     },
     ({ videoId, expectedRevision }) =>
-      guard(async () => {
+      videoResult(async () => {
         const video = await queuePhotoVideo(context.userId, videoId, expectedRevision);
         if (video.status === "queued") after(() => runPhotoVideoQueue(video.id).catch(() => undefined));
         return video;

@@ -528,11 +528,14 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
       "create_photo_video",
       "get_photo_video",
       "show_photo_video_editor",
+      "prepare_photo_video_depth",
+      "prepare_photo_video_upload",
       "update_photo_video",
       "save_photo_video_editor",
       "render_photo_video",
     ]);
     const create = result.tools[0];
+    expect(create._meta.ui.resourceUri).toBe("ui://simplepost/photo-video-v2.html");
     expect(create._meta["openai/fileParams"]).toEqual(["files"]);
     expect(create.inputSchema.properties.files.items).toMatchObject({
       required: ["download_url", "file_id"],
@@ -541,8 +544,12 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
     const read = await POST(request("resources/list"));
     const resources = await read.json();
     expect(resources.result.resources).toEqual([
+      expect.objectContaining({ uri: "ui://simplepost/photo-video-v2.html" }),
       expect.objectContaining({ uri: "ui://simplepost/photo-video-v1.html" }),
     ]);
+    expect(await callTool("show_photo_video_editor", {})).toMatchObject({
+      structuredContent: { kind: "photo_video_start" },
+    });
   } finally {
     process.env = priorEnv;
   }
@@ -565,6 +572,9 @@ it.each([modernRequest, legacyRequest])("keeps hosted video private when the wor
     const resources = await read.json();
     expect(resources.result.resources).not.toContainEqual(
       expect.objectContaining({ uri: "ui://simplepost/photo-video-v1.html" }),
+    );
+    expect(resources.result.resources).not.toContainEqual(
+      expect.objectContaining({ uri: "ui://simplepost/photo-video-v2.html" }),
     );
 
     jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));

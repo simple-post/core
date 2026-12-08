@@ -1,7 +1,14 @@
 import { unlink } from "node:fs/promises";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { Feature, Prisma, type PhotoVideoProject } from "@prisma/client";
-import { generateFileKey, getKeyFromUrl, getOwnedStorageKeyFromUrl, uploadFromBuffer } from "@simple-post/sdk";
+import {
+  generateFileKey,
+  getKeyFromUrl,
+  getOwnedStorageKeyFromUrl,
+  getPresignedUploadUrl,
+  uploadFromBuffer,
+} from "@simple-post/sdk";
 import { FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
 import sharp from "sharp";
 import { type z } from "zod";
@@ -18,6 +25,7 @@ import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { photoVideoEnabled } from "./access";
 import {
   assetsSchema,
+  type assetSchema,
   changeVideoProject,
   hostedProjectSchema,
   makeVideoProject,
@@ -29,7 +37,8 @@ import {
 
 const log = createLogger("photo-video");
 const day = 24 * 60 * 60 * 1000;
-const leaseTime = 3 * 60_000;
+const leaseTime = 6 * 60_000;
+const renderTimeout = 5 * 60_000;
 const maxOutputBytes = 64 * 1024 * 1024;
 const maxProjects = 5;
 const maxRenders = 20;
@@ -60,6 +69,28 @@ function view(record: PhotoVideoProject) {
 
 export type PhotoVideoView = ReturnType<typeof view>;
 
+export async function preparePhotoVideoUpload(userId: string, type: string, size: number) {
+  const extension = Object.hasOwn(photoVideoUploadTypes, type) ? photoVideoUploadTypes[type] : undefined;
+  if (!extension || size > photoBytes) throw new BadRequestError("Choose a supported file up to 8 MB.");
+  const upload = await getPresignedUploadUrl(generateFileKey(userId, `photo-video-source.${extension}`), type, 300, {
+    contentLength: size,
+  });
+  await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, upload.publicUrl));
+  return upload;
+}
+
+const soundTypes = {
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/mp4": "m4a",
+};
+const photoVideoUploadTypes: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  ...soundTypes,
+};
+
 async function scratchUpload(userId: string, data: Buffer, name: string, type: string) {
   const key = generateFileKey(userId, name);
   const url = await uploadFromBuffer(data, key, type, {
@@ -71,7 +102,8 @@ async function scratchUpload(userId: string, data: Buffer, name: string, type: s
 }
 
 async function ingestPhoto(userId: string, id: string, input: UploadMediaInput) {
-  if (input.url && getKeyFromUrl(input.url) && !getOwnedStorageKeyFromUrl(input.url, userId)) {
+  const inputUrl = input.url ?? input.file?.download_url;
+  if (inputUrl && getKeyFromUrl(inputUrl) && !getOwnedStorageKeyFromUrl(inputUrl, userId)) {
     throw new ForbiddenError("Use media you own or photos attached to this chat.");
   }
   const { tempPath, filename, mimeType } = await resolveUploadSource(input, photoBytes);
@@ -160,32 +192,89 @@ export async function readPhotoVideo(userId: string, id: string) {
   return view(await getRecord(userId, id));
 }
 
+async function loadPhoto(userId: string, url: string) {
+  if (!getOwnedStorageKeyFromUrl(url, userId)) throw new ForbiddenError();
+  const source = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(8000) });
+  if (!source.ok || source.headers.get("content-type") !== "image/jpeg") throw new Error("Photo unavailable");
+  return readBounded(source, normalizedPhotoBytes);
+}
+
+export async function preparePhotoVideoDepth(userId: string, id: string, assetId: string) {
+  const { assets } = await readPhotoVideo(userId, id);
+  const asset = assets.find((photo) => photo.id === assetId && !photo.kind);
+  if (!asset) throw new NotFoundError("Photo unavailable.");
+  const photo = await loadPhoto(userId, asset.url);
+  const signal = AbortSignal.timeout(25_000);
+  for (;;) {
+    const response = await fetch(new URL("/v1/depth", process.env.VIDEO_DEPTH_URL), {
+      method: "POST",
+      headers: { authorization: `Bearer ${process.env.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
+      body: new Uint8Array(photo),
+      redirect: "error",
+      signal,
+    });
+    if (response.status === 429) {
+      await response.body?.cancel();
+      await wait(1000, undefined, { signal });
+      continue;
+    }
+    if (!response.ok || response.headers.get("content-type") !== "image/png")
+      throw new ApiError("Could not prepare depth for this photo.", 503);
+    const bytes = await readBounded(response, 2 * 1024 * 1024);
+    return bytes.toString("base64");
+  }
+}
+
 export async function updatePhotoVideo(
   userId: string,
   id: string,
   revision: number,
   settings: z.infer<typeof settingsSchema> | undefined,
   replacement: unknown,
+  addedAudio: z.infer<typeof assetSchema>[] = [],
 ) {
   const record = await getRecord(userId, id);
   const current = view(record);
   if (current.revision !== revision)
     throw new ConflictError("The video changed. Open the latest version and try again.");
   if (current.assets.length === 0) throw new ConflictError("The project's photos are unavailable.");
-  const assetIds = new Set(current.assets.map(({ id }) => id));
+  const photos = current.assets.filter((asset) => !asset.kind);
+  const photoIds = new Set(photos.map(({ id }) => id));
+  const audio = new Map(current.assets.filter((asset) => asset.kind === "audio").map((asset) => [asset.id, asset]));
   let project: VideoProject;
   try {
     project = settings ? changeVideoProject(current.project, settings) : hostedProjectSchema.parse(replacement);
-    if (project.shots.some((shot) => !assetIds.has(shot.assetId))) throw new Error("Unknown photo");
+    if (project.shots.some((shot) => !photoIds.has(shot.assetId))) throw new Error("Unknown photo");
   } catch {
-    throw new BadRequestError(
-      "Use the existing project photos, still, pan or zoom motion, and a cut of up to 30 seconds.",
-    );
+    throw new BadRequestError("Use the existing project photos and a cut of up to 30 seconds.");
+  }
+  for (const asset of addedAudio) {
+    if (audio.has(asset.id) || photoIds.has(asset.id) || !getOwnedStorageKeyFromUrl(asset.url, userId))
+      throw new BadRequestError("Choose music or a voiceover uploaded to this editor.");
+    const source = await fetch(asset.url, { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(8000) });
+    const type = source.headers.get("content-type");
+    const size = Number(source.headers.get("content-length"));
+    if (!source.ok || !type || !Object.hasOwn(soundTypes, type) || size <= 0 || size > photoBytes)
+      throw new BadRequestError("Choose an uploaded MP3, WAV or M4A file up to 8 MB.");
+    audio.set(asset.id, { ...asset, kind: "audio" });
+  }
+  const tracks = [];
+  for (const id of new Set([project.music?.assetId, project.voiceover?.assetId].filter(Boolean))) {
+    const asset = audio.get(id!);
+    if (!asset) throw new BadRequestError("Choose music or a voiceover uploaded to this editor.");
+    tracks.push(asset);
   }
   if (JSON.stringify(project) === JSON.stringify(current.project)) return current;
   const saved = await prisma.photoVideoProject.updateMany({
     where: { id, userId, revision },
-    data: { project, revision: { increment: 1 }, output: Prisma.DbNull, renderState: "draft", leaseUntil: null },
+    data: {
+      project,
+      assets: [...photos, ...tracks],
+      revision: { increment: 1 },
+      output: Prisma.DbNull,
+      renderState: "draft",
+      leaseUntil: null,
+    },
   });
   if (!saved.count) throw new ConflictError("The video changed. Open the latest version and try again.");
   return readPhotoVideo(userId, id);
@@ -258,20 +347,27 @@ async function renderProject(record: PhotoVideoProject, claim: Date) {
   try {
     const { project, assets } = view(record);
     const photos = Object.create(null) as Record<string, string>;
+    const audio = Object.create(null) as Record<string, string>;
     for (const asset of assets) {
+      if (asset.kind === "audio") {
+        if (!getOwnedStorageKeyFromUrl(asset.url, userId)) throw new ForbiddenError();
+        const source = await fetch(asset.url, { redirect: "error", signal: AbortSignal.timeout(8000) });
+        const type = source.headers.get("content-type");
+        if (!source.ok || !type || !Object.hasOwn(soundTypes, type)) throw new Error("Audio unavailable");
+        const bytes = await readBounded(source, photoBytes);
+        audio[asset.id] = bytes.toString("base64");
+        continue;
+      }
       if (!project.shots.some(({ assetId }) => assetId === asset.id)) continue;
-      if (!getOwnedStorageKeyFromUrl(asset.url, userId)) throw new Error("Invalid photo ownership");
-      const source = await fetch(asset.url, { redirect: "error", signal: AbortSignal.timeout(8000) });
-      if (!source.ok || source.headers.get("content-type") !== "image/jpeg") throw new Error("Photo unavailable");
-      const bytes = await readBounded(source, normalizedPhotoBytes);
+      const bytes = await loadPhoto(userId, asset.url);
       photos[asset.id] = bytes.toString("base64");
     }
     const response = await fetch(new URL("/v1/render", process.env.VIDEO_DEPTH_URL), {
       method: "POST",
       headers: { authorization: `Bearer ${process.env.VIDEO_DEPTH_TOKEN}`, "content-type": "application/json" },
-      body: JSON.stringify({ project, photos }),
+      body: JSON.stringify({ project, photos, audio }),
       redirect: "error",
-      signal: AbortSignal.timeout(75_000),
+      signal: AbortSignal.timeout(renderTimeout),
     });
     if (response.status === 429) {
       await finish({ renderState: "queued" });

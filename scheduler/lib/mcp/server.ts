@@ -145,7 +145,6 @@ export const SERVER_INSTRUCTIONS = `SimplePost lets the user save drafts, previe
 
 # Visible responses
 
-- If the Simple Video tools are available, use \`create_photo_video\` when the user asks to turn photos into a video. It opens the visual editor. Use \`show_photo_video_editor\` to show an existing project or reopen it after a render or edit. \`get_photo_video\` and \`render_photo_video\` return data and do not open the editor. Hosted video supports still, pan, and zoom. For depth-based parallax, direct the user to the browser editor, or use \`open_video_editor\` when they already have a compatible photo draft. Ask before changing the requested motion. A video request alone does not authorize creating a post.
 - \`get_schedule\` and \`preview_post\` are data-only tools. \`show_schedule\` and \`show_post_preview\` render MCP Apps UI. All tools return concise text and structured data so clients without MCP Apps support still receive a useful result.
 - After \`preview_post\`, \`show_post_preview\`, \`create_post\`, \`inspect_posts\`, \`update_scheduled_post\`, or \`discard_scheduled_post\`, always include the exact post content in the assistant's visible answer so the user can see what was previewed, posted, scheduled, edited, or discarded.
 - For threads, show the root post and each follow-up segment in order. Do not hide the post text behind only a status, count, or URL.

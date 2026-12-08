@@ -18,11 +18,18 @@ jest.mock("@/components/browser-video-editor", () => ({
 jest.mock("@/lib/i18n/use-ui-copy", () => ({ useUiCopy: () => ({ copy: (text: string) => text }) }));
 jest.mock("@/components/media-upload", () => ({ uploadViaServer: jest.fn() }));
 
-const photo = { id: "p1", filename: "one.jpg", type: "image", url: "https://cdn.example/one.jpg" } satisfies MediaFile;
+const photo = {
+  id: "p1",
+  filename: "one.jpg",
+  size: 12,
+  type: "image",
+  url: "https://cdn.example/one.jpg",
+} satisfies MediaFile;
 const photos = [photo, { ...photo, id: "p2", url: "https://cdn.example/two.jpg" }];
 const mp4 = {
   id: "mp4",
   filename: "video.mp4",
+  size: 3,
   type: "video",
   url: "https://cdn.example/video.mp4",
 } satisfies MediaFile;

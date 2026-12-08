@@ -17,6 +17,6 @@ it("applies prompt edits by shot ID and preserves the other captions", () => {
 
 it("rejects duplicated shot IDs and projects above the hosted duration limit", () => {
   const project = makeVideoProject(assets, {});
-  expect(() => changeVideoProject(project, { order: Array.from({length: 6}).fill(project.shots[0].id) })).toThrow();
+  expect(() => changeVideoProject(project, { order: Array.from({ length: 6 }).fill(project.shots[0].id) })).toThrow();
   expect(() => changeVideoProject(project, { secondsPerPhoto: 6 })).toThrow();
 });

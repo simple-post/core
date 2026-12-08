@@ -772,6 +772,7 @@ export function CreatePostForm() {
             onMessageChange={handleMessageChange}
             media={media}
             onMediaChange={handleMediaChange}
+            onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
             onPasteMedia={() => setContentTouched(true)}

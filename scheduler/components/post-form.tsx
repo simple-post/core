@@ -557,6 +557,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             onMessageChange={setMessage}
             media={media}
             onMediaChange={setMedia}
+            onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
             thread={{

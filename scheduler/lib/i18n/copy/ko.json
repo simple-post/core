@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "게시하려면 요금제 선택",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "아래 프롬프트를 복사해 연결한 AI 어시스턴트와의 최근 채팅에 붙여넣으세요.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "지난 며칠 동안 나눈 대화에서 흥미로운 주제를 골라 내 SimplePost 계정에 올릴 소셜 미디어 게시물을 만들고 미리보기를 보여줘",
   "Delete drafts and scheduled posts": "초안 및 예약 게시물 삭제",
+  "Download MP4": "MP4 다운로드",
+  "Open composer with video": "동영상을 첨부한 상태로 게시물 편집기 열기",
+  "Replace attachments and open composer": "첨부 파일을 교체하고 게시물 편집기 열기",
+  "This video is no longer available.": "이 동영상은 더 이상 사용할 수 없습니다.",
+  "Use your video in SimplePost": "SimplePost에서 동영상 사용",
   "Workspace": "워크스페이스",
   "Different Instagram account selected": "다른 Instagram 계정을 선택했습니다",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "처음 SimplePost에 연결한 Instagram 계정으로 전환한 뒤 다시 시도하세요.",

@@ -8,7 +8,10 @@ import { PostContentEditorFields, type PostContentEditorProps } from "./post-con
 
 const ComposerVideo = dynamic(() => import("./create-video").then((module) => module.ComposerVideo));
 
-export function PostContentEditor(props: PostContentEditorProps) {
+export function PostContentEditor({
+  onScheduleVideo,
+  ...props
+}: PostContentEditorProps & { onScheduleVideo?: () => void }) {
   const { hasFeature } = useFeatures();
   return (
     <PostContentEditorFields
@@ -20,6 +23,7 @@ export function PostContentEditor(props: PostContentEditorProps) {
             onMediaChange={props.onMediaChange}
             storeFile={props.uploadProps?.storeFile}
             onUploadingChange={props.uploadProps?.onUploadingChange}
+            onScheduleVideo={onScheduleVideo}
           />
         )
       }

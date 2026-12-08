@@ -13,6 +13,7 @@ jest.mock("@simple-post/sdk", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    photoVideoProject: { deleteMany: jest.fn() },
     postEditorSession: { deleteMany: jest.fn(), findMany: jest.fn() },
     post: { findMany: jest.fn() },
     storageDeletion: {

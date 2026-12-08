@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "Изберете план за публикуване",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "Копирайте текста по-долу и го поставете в скорошен разговор със свързания от вас ИИ асистент.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "Създай публикация за акаунтите ми в SimplePost по интересна тема, за която говорихме през последните дни, и покажи предварителен изглед",
   "Delete drafts and scheduled posts": "Изтриване на чернови и насрочени публикации",
+  "Download MP4": "Изтеглете MP4",
+  "Open composer with video": "Отворете редактора с видеото",
+  "Replace attachments and open composer": "Заменете прикачените файлове и отворете редактора",
+  "This video is no longer available.": "Този видеоклип вече не е наличен.",
+  "Use your video in SimplePost": "Използвайте видеото си в SimplePost",
   "Workspace": "Работно пространство",
   "Different Instagram account selected": "Избран е друг акаунт в Instagram",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "Превключи към акаунта в Instagram, който първоначално свърза със SimplePost, и опитай отново.",

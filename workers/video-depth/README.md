@@ -10,3 +10,9 @@ With Node 24, run `corepack enable` and `yarn install --immutable` in this direc
 - The worker accepts bytes exclusively. Each product verifies asset access before forwarding a photo. Send the same aligned photo to the browser. Map lookups expire after seven days. The worker prunes expired maps and limits the cache to 2,000 entries when it writes a new result. Intermediate photos are removed after the request.
 
 Run `yarn test` to verify the API and cache with local fixtures.
+
+## Hosted MP4 export
+
+The same private service accepts authenticated `POST /v1/render` requests from the scheduler. The request contains a video project and its normalized JPEGs keyed by asset ID, with a 17 MiB body limit. The worker renders silent still, pan and zoom cuts up to 30 seconds, limits concurrent exports to one, and streams a validated MP4. Its Docker image includes FFmpeg and the caption font. Keep the service on the private network and use a scratch volume with enough space for one render.
+
+If the worker is busy, the scheduler keeps the project queued. The scheduler retries queued or interrupted jobs through its existing scheduled dispatch. Run the tests with `yarn test`.

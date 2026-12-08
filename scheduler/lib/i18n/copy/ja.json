@@ -1,7 +1,13 @@
 {
+  "Choose a plan to publish": "公開するにはプランを選択",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "下のプロンプトをコピーして、接続したAIアシスタントとの最近のチャットに貼り付けてください。",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "ここ数日で話した面白い話題をもとに、私のSimplePostアカウント向けのSNS投稿を作ってプレビューを見せて",
   "Delete drafts and scheduled posts": "下書きと予約投稿の削除",
+  "Download MP4": "MP4をダウンロード",
+  "Open composer with video": "動画を添付して投稿エディターを開く",
+  "Replace attachments and open composer": "添付を差し替えて投稿エディターを開く",
+  "This video is no longer available.": "この動画は利用できなくなりました。",
+  "Use your video in SimplePost": "SimplePostで動画を使う",
   "Workspace": "ワークスペース",
   "Different Instagram account selected": "別のInstagramアカウントが選択されました",
   "Switch to the Instagram account you originally connected to SimplePost, then try again.": "最初にSimplePostに連携したInstagramアカウントに切り替えて、もう一度お試しください。",

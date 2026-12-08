@@ -72,6 +72,7 @@ model User {
   postingSlots                 PostingSlot[]
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
+  photoVideoProjects           PhotoVideoProject[]
   postAnalytics                PostAnalytics[]
   accountAnalyticsSnapshots    AccountAnalyticsSnapshot[]
   activationMilestone          ActivationMilestone?
@@ -869,6 +870,29 @@ model PostEditorSession {
 
   @@index([userId, expiresAt])
   @@map("post_editor_session")
+}
+
+// Standalone video work can be created without publishing access.
+model PhotoVideoProject {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestKey     String
+  project        Json
+  assets         Json
+  revision       Int      @default(0)
+  output         Json?
+  renderState    String   @default("draft")
+  renderAttempts Int      @default(0)
+  leaseUntil     DateTime?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@unique([userId, requestKey])
+  @@index([userId, expiresAt])
+  @@index([renderState, leaseUntil])
+  @@index([expiresAt])
+  @@map("photo_video_project")
 }
 
 // One actual browser exposure, deduplicated using a hash of its signed assignment.

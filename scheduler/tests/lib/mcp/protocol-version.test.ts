@@ -605,6 +605,8 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
       "prepare_photo_video_depth",
       "read_photo_video_asset",
       "prepare_photo_video_upload",
+      "get_photo_video_voiceover_access",
+      "generate_photo_video_voiceover",
       "update_photo_video",
       "save_photo_video_editor",
       "render_photo_video",
@@ -612,6 +614,13 @@ it.each([modernRequest, legacyRequest])("offers video tools without publishing a
     expect(result.tools).toContainEqual(
       expect.objectContaining({
         name: "read_photo_video_asset",
+        _meta: expect.objectContaining({ ui: { visibility: ["app"] } }),
+      }),
+    );
+    expect(result.tools).toContainEqual(
+      expect.objectContaining({
+        name: "generate_photo_video_voiceover",
+        annotations: expect.objectContaining({ readOnlyHint: false, idempotentHint: false, openWorldHint: true }),
         _meta: expect.objectContaining({ ui: { visibility: ["app"] } }),
       }),
     );

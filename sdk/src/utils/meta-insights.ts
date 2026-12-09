@@ -64,9 +64,15 @@ export async function readMetaInsights(
   path: string,
   metrics: readonly string[],
   params: Record<string, string> = {},
+  signal?: AbortSignal,
 ): Promise<Map<string, InsightValue>> {
   const request = async (metric: string) => {
-    const response = await client.get<InsightsResponse>(path, { params: { ...params, metric }, timeout: 20_000 });
+    signal?.throwIfAborted();
+    const response = await client.get<InsightsResponse>(path, {
+      params: { ...params, metric },
+      timeout: 20_000,
+      signal,
+    });
     return parseInsights(response.data ?? {});
   };
 

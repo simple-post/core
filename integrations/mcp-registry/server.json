@@ -3,7 +3,7 @@
   "name": "io.github.simple-post/simplepost",
   "title": "SimplePost",
   "description": "Preview, draft, schedule, and publish social posts across connected accounts.",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "websiteUrl": "https://simplepost.social/",
   "repository": {
     "url": "https://github.com/simple-post/simplepost-claude-plugin",
@@ -13,6 +13,15 @@
     {
       "type": "streamable-http",
       "url": "https://app.simplepost.social/mcp"
+    }
+  ],
+  "icons": [
+    {
+      "src": "https://simplepost.social/android-chrome-512x512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
     }
   ]
 }

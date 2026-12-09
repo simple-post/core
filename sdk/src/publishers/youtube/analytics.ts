@@ -25,15 +25,17 @@ export async function fetchYouTubePostAnalytics(
   targets: AnalyticsTarget[],
   logger: Logger,
   clientKey: string,
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const ids = targets.map((target) => target.postId);
   const response = await youtube.videos.list(
     // maxResults is not supported together with id.
     { part: ["statistics", "snippet"], id: ids },
-    { timeout: REQUEST_TIMEOUT_MS },
+    { timeout: REQUEST_TIMEOUT_MS, signal },
   );
   const videos = new Map((response.data.items ?? []).map((item) => [item.id ?? "", item]));
-  const deeper = await fetchAnalyticsReport(authClient, ids, logger, clientKey);
+  signal?.throwIfAborted();
+  const deeper = await fetchAnalyticsReport(authClient, ids, logger, clientKey, signal);
 
   return targets.map((target) => {
     const video = videos.get(target.postId);
@@ -69,6 +71,7 @@ async function fetchAnalyticsReport(
   ids: string[],
   logger: Logger,
   clientKey: string,
+  signal?: AbortSignal,
 ): Promise<Map<string, Record<string, unknown>>> {
   const rows = new Map<string, Record<string, unknown>>();
   if ((analyticsDisabledUntil.get(clientKey) ?? 0) > Date.now()) return rows;
@@ -96,7 +99,7 @@ async function fetchAnalyticsReport(
         sort: "-views",
         maxResults: Math.min(200, ids.length),
       },
-      { timeout: REQUEST_TIMEOUT_MS },
+      { timeout: REQUEST_TIMEOUT_MS, signal },
     );
     const headers = (response.data.columnHeaders ?? []).map((header) => header.name ?? "");
     for (const row of response.data.rows ?? []) {
@@ -104,6 +107,8 @@ async function fetchAnalyticsReport(
       if (typeof record.video === "string") rows.set(record.video, record);
     }
   } catch (error) {
+    // A cancelled read says nothing about whether the Analytics API is available.
+    if (signal?.aborted) throw error;
     const status = httpStatus(error);
     // 403: API not enabled for the project or scope not granted; 400: unsupported filter for this channel.
     if (status === 403 || status === 401 || status === 400) {
@@ -114,8 +119,14 @@ async function fetchAnalyticsReport(
   return rows;
 }
 
-export async function fetchYouTubeAccountAnalytics(youtube: youtube_v3.Youtube): Promise<AccountAnalytics> {
-  const response = await youtube.channels.list({ part: ["statistics"], mine: true }, { timeout: REQUEST_TIMEOUT_MS });
+export async function fetchYouTubeAccountAnalytics(
+  youtube: youtube_v3.Youtube,
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
+  const response = await youtube.channels.list(
+    { part: ["statistics"], mine: true },
+    { timeout: REQUEST_TIMEOUT_MS, signal },
+  );
   const statistics = (response.data.items?.[0]?.statistics ?? undefined) as Record<string, unknown> | undefined;
   if (!statistics) {
     return {

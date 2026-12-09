@@ -1066,6 +1066,7 @@ async function refreshConnectedAccountWhileLocked(
     minValidityMs: number;
     now: Date;
     reason: "post" | "background" | "manual";
+    signal?: AbortSignal;
   },
 ): Promise<RefreshConnectedAccountResult> {
   const { minValidityMs, now, reason } = options;
@@ -1109,6 +1110,9 @@ async function refreshConnectedAccountWhileLocked(
     const failedStatus = getConnectedAccountCredentialStatus(failedAccount, { now, warningWindowMs: minValidityMs });
     return refreshFailureResult(failedAccount, failedStatus, now, message);
   }
+
+  // The caller may have given up while this request waited for the credential lock.
+  options.signal?.throwIfAborted();
 
   let refreshed: TokenRefreshResult;
   try {
@@ -1170,7 +1174,17 @@ async function refreshConnectedAccountWhileLocked(
 
 export async function refreshConnectedAccountIfNeeded(
   account: ConnectedAccount,
-  options?: { force?: boolean; minValidityMs?: number; now?: Date; reason?: "post" | "background" | "manual" },
+  options?: {
+    force?: boolean;
+    minValidityMs?: number;
+    now?: Date;
+    reason?: "post" | "background" | "manual";
+    /**
+     * Once aborted, no token request starts, including after waiting for the
+     * credential lock. The abort reason is thrown instead of a failure result.
+     */
+    signal?: AbortSignal;
+  },
 ): Promise<RefreshConnectedAccountResult> {
   const now = options?.now ?? new Date();
   const minValidityMs = options?.minValidityMs ?? POST_CREDENTIAL_MIN_VALIDITY_MS;
@@ -1184,6 +1198,7 @@ export async function refreshConnectedAccountIfNeeded(
     return { account, refreshed: false, status: currentStatus };
   }
 
+  options?.signal?.throwIfAborted();
   try {
     return await prisma.$transaction(async (transaction) => {
       await acquireConnectedAccountCredentialLock(transaction, account.id);
@@ -1202,9 +1217,12 @@ export async function refreshConnectedAccountIfNeeded(
         minValidityMs,
         now,
         reason,
+        signal: options?.signal,
       });
     }, CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS);
   } catch (error) {
+    // Abandoned by the caller: nothing was attempted, so this is not a credential failure.
+    if (options?.signal?.aborted) throw error;
     const errorMessage = `${platformLabel(account.platform)} credentials could not be refreshed safely. Try again shortly.`;
     log.error(
       { accountId: account.id, err: serializeError(error), platform: account.platform, reason },

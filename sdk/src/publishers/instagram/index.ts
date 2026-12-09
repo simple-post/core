@@ -642,11 +642,18 @@ export class InstagramPublisher extends Publisher {
       : {};
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchInstagramPostAnalytics(this.client, this.analyticsAuthParams(), targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchInstagramPostAnalytics(this.client, this.analyticsAuthParams(), targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchInstagramAccountAnalytics(this.client, this.analyticsAuthParams(), this.businessAccountId);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchInstagramAccountAnalytics(this.client, this.analyticsAuthParams(), this.businessAccountId, signal);
   }
 }

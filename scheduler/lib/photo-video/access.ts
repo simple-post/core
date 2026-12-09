@@ -10,6 +10,8 @@ export const PHOTO_VIDEO_TOOLS = new Set([
   "prepare_photo_video_depth",
   "read_photo_video_asset",
   "prepare_photo_video_upload",
+  "get_photo_video_voiceover_access",
+  "generate_photo_video_voiceover",
   "update_photo_video",
   "save_photo_video_editor",
   "render_photo_video",

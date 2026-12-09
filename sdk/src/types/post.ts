@@ -366,6 +366,13 @@ export type XOptionsWithCredentials = XOptions & {
   credentials: NonNullable<XOptions["credentials"]>;
   /** Internal observation at the API request boundary. It never affects the request. */
   onApiRequest?: (request: XApiRequest) => Promise<void> | void;
+  /**
+   * Internal: called right before each analytics read request with the post ids
+   * it would read, and returns the ids that may be read. The others are not
+   * requested and come back `pending`. Lets a caller apply a read budget to the
+   * moment each request is sent.
+   */
+  beforeAnalyticsRead?: (postIds: string[]) => Promise<string[]> | string[];
 };
 export type TelegramOptionsWithCredentials = TelegramOptions & {
   credentials: NonNullable<TelegramOptions["credentials"]>;

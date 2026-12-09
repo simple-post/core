@@ -11,13 +11,19 @@ export async function fetchThreadsPostAnalytics(
   client: AxiosInstance,
   accessToken: string,
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const results: PostAnalytics[] = [];
   for (const target of targets) {
+    signal?.throwIfAborted();
     try {
-      const insights = await readMetaInsights(client, `/${target.postId}/insights`, POST_METRICS, {
-        access_token: accessToken,
-      });
+      const insights = await readMetaInsights(
+        client,
+        `/${target.postId}/insights`,
+        POST_METRICS,
+        { access_token: accessToken },
+        signal,
+      );
       if (insights.size === 0) {
         results.push(
           postAnalyticsResult("threads", target.postId, "not_found", {
@@ -64,10 +70,15 @@ export async function fetchThreadsAccountAnalytics(
   client: AxiosInstance,
   accessToken: string,
   userId: string,
+  signal?: AbortSignal,
 ): Promise<AccountAnalytics> {
-  const insights = await readMetaInsights(client, `/${userId}/threads_insights`, ["followers_count"], {
-    access_token: accessToken,
-  });
+  const insights = await readMetaInsights(
+    client,
+    `/${userId}/threads_insights`,
+    ["followers_count"],
+    { access_token: accessToken },
+    signal,
+  );
   const followers = insightTotal(insights.get("followers_count"));
   return {
     platform: "threads",

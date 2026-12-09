@@ -446,6 +446,7 @@ export async function getAnalyticsSummaryTool(
         force: input.refresh === "force",
         budgetMs: 20_000,
         platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+        accountIds: input.accountIds,
       })
     : ensureAnalyticsRowsForUser(userId, {
         workspaceId,
@@ -483,6 +484,7 @@ export async function listPostAnalyticsTool(
         budgetMs: 20_000,
         accounts: false,
         platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+        accountIds: input.accountIds,
       })
     : ensureAnalyticsRowsForUser(userId, {
         workspaceId,

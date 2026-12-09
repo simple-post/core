@@ -718,15 +718,28 @@ export class ThreadsPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchThreadsPostAnalytics(this.client, this.refreshedCredentials?.accessToken ?? this.accessToken, targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchThreadsPostAnalytics(
+      this.client,
+      this.refreshedCredentials?.accessToken ?? this.accessToken,
+      targets,
+      signal,
+    );
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
     return fetchThreadsAccountAnalytics(
       this.client,
       this.refreshedCredentials?.accessToken ?? this.accessToken,
       this.userId,
+      signal,
     );
   }
 }

@@ -75,6 +75,7 @@ model User {
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
   photoVideoProjects           PhotoVideoProject[]
+  videoVoiceoverGenerations    VideoVoiceoverGeneration[]
   postAnalytics                PostAnalytics[]
   accountAnalyticsSnapshots    AccountAnalyticsSnapshot[]
   activationMilestone          ActivationMilestone?
@@ -897,6 +898,20 @@ model PhotoVideoProject {
   @@map("photo_video_project")
 }
 
+// A generation is reserved before calling the speech provider.
+model VideoVoiceoverGeneration {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  url       String?
+  seconds   Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("video_voiceover_generation")
+}
+
 // One actual browser exposure, deduplicated using a hash of its signed assignment.
 model ExperimentExposure {
   id           String   @id
@@ -989,6 +1004,8 @@ model PostAnalytics {
   engagements             Int?
   platformMetrics         Json?
   fetchedAt               DateTime?
+  // When this post's last billed X read was reserved; counts against the daily X budget.
+  xReadReservedAt         DateTime?
   nextRefreshAt           DateTime                @default(now())
   failureCount            Int                     @default(0)
   leaseToken              String?
@@ -998,6 +1015,7 @@ model PostAnalytics {
   snapshots               PostAnalyticsSnapshot[]
 
   @@unique([postId, accountId])
+  @@index([userId, xReadReservedAt])
   @@index([userId, publishedAt])
   @@index([userId, platform, publishedAt])
   @@index([nextRefreshAt])

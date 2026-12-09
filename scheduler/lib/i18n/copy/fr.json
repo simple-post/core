@@ -1700,5 +1700,8 @@
   "Paid Partnership": "Partenariat rémunéré",
   "Use your Instagram login, with or without a Facebook Page.": "Connectez-vous avec Instagram, avec ou sans Page Facebook.",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Utilisez une Page Facebook associée pour ajouter la mention « Partenariat rémunéré » aux Reels Instagram.",
-  "Apply Instagram’s label to a single Reel.": "Ajoutez la mention Instagram à un seul Reel."
+  "Apply Instagram’s label to a single Reel.": "Ajoutez la mention Instagram à un seul Reel.",
+  "Switch to Facebook Login": "Passer à la connexion avec Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Les publications programmées resteront associées à ce compte ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "La connexion avec Facebook permet de publier. La messagerie Instagram et les statistiques détaillées nécessitent une connexion directe avec Instagram."
 }

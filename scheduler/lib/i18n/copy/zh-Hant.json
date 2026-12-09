@@ -1626,5 +1626,8 @@
   "Paid Partnership": "付費合作",
   "Use your Instagram login, with or without a Facebook Page.": "無論有沒有 Facebook 粉絲專頁，都可以使用 Instagram 登入。",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "使用已連結的 Facebook 粉絲專頁，為 Instagram Reels 加上付費合作標籤。",
-  "Apply Instagram’s label to a single Reel.": "為單則 Reel 加上 Instagram 標籤。"
+  "Apply Instagram’s label to a single Reel.": "為單則 Reel 加上 Instagram 標籤。",
+  "Switch to Facebook Login": "切換為 Facebook 登入",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "已排程的貼文會繼續連結到此帳號（{{count, number}} 則）。",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook 登入支援發佈內容。使用 Instagram 收件匣和詳細洞察報告需要直接透過 Instagram 登入。"
 }

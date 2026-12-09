@@ -12,6 +12,7 @@ jest.mock("@/lib/prisma", () => ({
   },
 }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({
+  ...jest.requireActual("@/lib/security/connected-account-secrets"),
   encryptConnectedAccountSecrets: ({ accessToken }: { accessToken: string }) => ({
     accessToken: `encrypted:${accessToken}`,
   }),

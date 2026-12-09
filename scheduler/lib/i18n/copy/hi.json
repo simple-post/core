@@ -1663,5 +1663,8 @@
   "Paid Partnership": "सशुल्क साझेदारी",
   "Use your Instagram login, with or without a Facebook Page.": "अपने Instagram लॉगिन का इस्तेमाल करें, चाहे आपके पास Facebook पेज हो या नहीं।",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Instagram Reels में सशुल्क साझेदारी का लेबल जोड़ने के लिए लिंक किए गए Facebook पेज का इस्तेमाल करें।",
-  "Apply Instagram’s label to a single Reel.": "एक Reel पर Instagram का लेबल लगाएँ।"
+  "Apply Instagram’s label to a single Reel.": "एक Reel पर Instagram का लेबल लगाएँ।",
+  "Switch to Facebook Login": "Facebook लॉगिन पर स्विच करें",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "शेड्यूल की गई पोस्ट इस खाते से जुड़ी रहेंगी ({{count, number}})।",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook लॉगिन से आप पोस्ट प्रकाशित कर सकते हैं। Instagram इनबॉक्स और विस्तृत इनसाइट के लिए सीधे Instagram से लॉगिन करना ज़रूरी है।"
 }

@@ -1811,5 +1811,8 @@
   "Paid Partnership": "شراكة مدفوعة",
   "Use your Instagram login, with or without a Facebook Page.": "سجّل الدخول باستخدام Instagram، سواء كانت لديك صفحة على فيسبوك أم لا.",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "استخدم صفحة فيسبوك مرتبطة لإضافة تصنيف الشراكة المدفوعة إلى مقاطع ريلز على Instagram.",
-  "Apply Instagram’s label to a single Reel.": "أضف تصنيف Instagram إلى مقطع ريلز واحد."
+  "Apply Instagram’s label to a single Reel.": "أضف تصنيف Instagram إلى مقطع ريلز واحد.",
+  "Switch to Facebook Login": "التبديل إلى تسجيل الدخول عبر فيسبوك",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "ستظل المنشورات المجدولة مرتبطة بهذا الحساب ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "يدعم تسجيل الدخول عبر فيسبوك النشر. يتطلب صندوق وارد Instagram والإحصاءات المفصّلة تسجيل الدخول مباشرةً عبر Instagram."
 }

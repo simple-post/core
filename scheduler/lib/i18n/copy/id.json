@@ -1626,5 +1626,8 @@
   "Paid Partnership": "Kemitraan berbayar",
   "Use your Instagram login, with or without a Facebook Page.": "Masuk dengan akun Instagram Anda, dengan atau tanpa Halaman Facebook.",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Gunakan Halaman Facebook yang tertaut untuk menambahkan label Kemitraan Berbayar pada Reels Instagram.",
-  "Apply Instagram’s label to a single Reel.": "Tambahkan label Instagram pada satu Reel."
+  "Apply Instagram’s label to a single Reel.": "Tambahkan label Instagram pada satu Reel.",
+  "Switch to Facebook Login": "Beralih ke Login Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Postingan terjadwal akan tetap tertaut ke akun ini ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Login Facebook mendukung penerbitan postingan. Kotak masuk Instagram dan insight terperinci memerlukan login langsung dengan Instagram."
 }

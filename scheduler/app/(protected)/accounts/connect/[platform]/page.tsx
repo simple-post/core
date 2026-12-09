@@ -18,6 +18,7 @@ import { getPlatformById, isSocialPlatformEnabled } from "@/lib/config";
 import { platformHelpPath } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 type PendingAccount = {
   id: string;
@@ -31,6 +32,7 @@ type PendingConnection = {
   platform: string;
   accounts: PendingAccount[];
   instagramViaFacebook?: boolean;
+  scheduledPostCount?: number;
 };
 
 function pendingError(status: number, fallback: MessageKey): MessageKey {
@@ -42,11 +44,13 @@ function pendingError(status: number, fallback: MessageKey): MessageKey {
 
 export default function ConnectAccountPickerPage() {
   const { t } = useUiTranslation();
+  const { copy } = useUiCopy();
   const router = useRouter();
   const params = useParams<{ platform: string }>();
   const searchParams = useSearchParams();
   const pendingId = searchParams.get("pendingId");
   const workspace = searchParams.get("workspace");
+  const accountsHref = workspace ? `/accounts?workspace=${encodeURIComponent(workspace)}` : "/accounts";
   const platformId = params.platform;
 
   const [pending, setPending] = useState<PendingConnection | null>(null);
@@ -161,7 +165,7 @@ export default function ConnectAccountPickerPage() {
             <AlertDescription>{t(error ?? "pendingConnectionMissing")}</AlertDescription>
           </Alert>
           <HelpLink path={platformHelpPath(platformId)}>{t("connectionHelp")}</HelpLink>
-          <Link href="/accounts">
+          <Link href={accountsHref}>
             <Button variant="outline">{t("backToAccounts")}</Button>
           </Link>
         </div>
@@ -169,13 +173,17 @@ export default function ConnectAccountPickerPage() {
     );
   }
 
+  const scheduledPostCount = pending.scheduledPostCount;
+  const switchingLogin = scheduledPostCount !== undefined;
+  const switchLabel = copy("Switch to Facebook Login");
+
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
       <main className="max-w-5xl mx-auto px-[clamp(18px,4vw,48px)] py-6 space-y-5">
         <div className="space-y-3">
-          <BackLink href="/accounts" label={t("backToAccounts")} />
+          <BackLink href={accountsHref} label={t("backToAccounts")} />
           <HelpLink path={platformHelpPath(platformId)}>{t("connectionRequirements")}</HelpLink>
           <div className="flex items-center gap-3">
             <div className="section-kicker !mb-0">
@@ -184,19 +192,36 @@ export default function ConnectAccountPickerPage() {
             </div>
             <span className="h-3 w-px bg-border" />
             <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
-              <span className="text-primary">{t("availableAccounts")}</span>
+              <span className="text-primary">{switchingLogin ? switchLabel : t("availableAccounts")}</span>
             </h1>
           </div>
         </div>
 
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
-            {t("selectAll")}
-          </Button>
-          <Button variant="outline" size="sm" onClick={clearAll} disabled={selectedIds.length === 0}>
-            {t("clearSelection")}
-          </Button>
-        </div>
+        {switchingLogin ? (
+          <div className="space-y-2 text-sm text-muted-foreground">
+            {scheduledPostCount > 0 && (
+              <p>
+                {copy("Scheduled posts will stay linked to this account ({{count, number}}).", {
+                  count: scheduledPostCount,
+                })}
+              </p>
+            )}
+            <p>
+              {copy(
+                "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.",
+              )}
+            </p>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
+              {t("selectAll")}
+            </Button>
+            <Button variant="outline" size="sm" onClick={clearAll} disabled={selectedIds.length === 0}>
+              {t("clearSelection")}
+            </Button>
+          </div>
+        )}
 
         <div className="grid gap-2">
           {pending.accounts.map((account) => {
@@ -243,17 +268,15 @@ export default function ConnectAccountPickerPage() {
         </div>
 
         <div className="flex gap-3 pt-2">
-          <Button
-            variant="outline"
-            onClick={() =>
-              router.push(workspace ? `/accounts?workspace=${encodeURIComponent(workspace)}` : "/accounts")
-            }
-            disabled={submitting}
-            className="flex-1">
+          <Button variant="outline" onClick={() => router.push(accountsHref)} disabled={submitting} className="flex-1">
             {t("cancel")}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting || selectedIds.length === 0} className="flex-1">
-            {submitting ? t("connecting") : t("connectSelectedCount", { count: selectedIds.length })}
+            {submitting
+              ? t("connecting")
+              : switchingLogin
+                ? switchLabel
+                : t("connectSelectedCount", { count: selectedIds.length })}
           </Button>
         </div>
       </main>

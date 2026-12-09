@@ -1663,5 +1663,8 @@
   "Paid Partnership": "Платено партньорство",
   "Use your Instagram login, with or without a Facebook Page.": "Влезте с профила си в Instagram, със или без Facebook страница.",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Използвайте свързана Facebook страница, за да добавите етикета за платено партньорство към Instagram Reels.",
-  "Apply Instagram’s label to a single Reel.": "Добавете етикета на Instagram към един Reel."
+  "Apply Instagram’s label to a single Reel.": "Добавете етикета на Instagram към един Reel.",
+  "Switch to Facebook Login": "Преминаване към вход през Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Насрочените публикации ще останат свързани с този профил ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Входът през Facebook позволява публикуване. За входящата кутия на Instagram и подробните статистики е нужен директен вход през Instagram."
 }

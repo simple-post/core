@@ -1626,5 +1626,8 @@
   "Paid Partnership": "付费合作",
   "Use your Instagram login, with or without a Facebook Page.": "无论有没有 Facebook 公共主页，都可以使用 Instagram 登录。",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "使用已关联的 Facebook 公共主页为 Instagram Reels 添加付费合作标签。",
-  "Apply Instagram’s label to a single Reel.": "为单条 Reel 添加 Instagram 标签。"
+  "Apply Instagram’s label to a single Reel.": "为单条 Reel 添加 Instagram 标签。",
+  "Switch to Facebook Login": "切换为 Facebook 登录",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "已排期的帖子将继续关联此帐号（{{count, number}} 条）。",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook 登录支持发布内容。使用 Instagram 收件箱和详细数据分析需要直接通过 Instagram 登录。"
 }

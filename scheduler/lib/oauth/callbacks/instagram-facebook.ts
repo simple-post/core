@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
 
-import { INSTAGRAM_FACEBOOK_SCOPES } from "@/lib/accounts/instagram-facebook";
+import { INSTAGRAM_FACEBOOK_SCOPES, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import type { CallbackContext } from "@/lib/oauth/types";
 import { prisma } from "@/lib/prisma";
-import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import {
+  decryptConnectedAccountSecrets,
+  decryptTokenMetadata,
+  encryptConnectedAccountSecrets,
+} from "@/lib/security/connected-account-secrets";
+
+import { fetchDirectInstagramProfileIds } from "./instagram";
 
 const FACEBOOK_GRAPH = "https://graph.facebook.com/v25.0";
 const PAGE_TASKS = new Set([
@@ -71,12 +77,13 @@ export async function handleInstagramFacebookCallback(
           workspaceId: ctx.workspaceId ?? null,
           platform: "instagram",
         },
-        select: { platformAccountId: true },
+        select: { platformAccountId: true, accessToken: true, tokenMetadata: true, updatedAt: true },
       })
     : null;
   if (ctx.reconnectAccountId && !reconnect)
     throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
 
+  const switchingLogin = reconnect && !usesInstagramFacebookLogin(decryptTokenMetadata(reconnect.tokenMetadata));
   const accounts = new Map<
     string,
     { id: string; username?: string; name?: string; profilePicture?: string; accessToken: string }
@@ -96,7 +103,7 @@ export async function handleInstagramFacebookCallback(
     for (const pageAccount of page.data ?? []) {
       const ig = pageAccount.instagram_business_account;
       if (!ig?.id || !pageAccount.access_token || !pageAccount.tasks?.some((task) => PAGE_TASKS.has(task))) continue;
-      if (reconnect && reconnect.platformAccountId !== ig.id) continue;
+      if (reconnect && !switchingLogin && reconnect.platformAccountId !== ig.id) continue;
       accounts.set(ig.id, {
         id: ig.id,
         username: ig.username,
@@ -105,14 +112,31 @@ export async function handleInstagramFacebookCallback(
         accessToken: encryptConnectedAccountSecrets({ accessToken: pageAccount.access_token }).accessToken,
       });
     }
-    if (!page.paging?.next || (reconnect && accounts.size > 0)) break;
+    if (!page.paging?.next || (reconnect && accounts.has(reconnect.platformAccountId))) break;
     const after = page.paging.cursors?.after;
     if (!after || after === endpoint.searchParams.get("after")) break;
     endpoint.searchParams.set("after", after);
   }
 
-  if (accounts.size === 0) {
-    if (reconnect) throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
+  let eligibleAccounts = [...accounts.values()];
+  if (reconnect) {
+    const exactMatch = accounts.get(reconnect.platformAccountId);
+    if (exactMatch) {
+      eligibleAccounts = [exactMatch];
+    } else {
+      // Direct login can return both Graph identifiers for the same profile.
+      // An authenticated lookup can prove a match even when the stored ID differs.
+      const ids =
+        switchingLogin && reconnect.accessToken && accounts.size > 0
+          ? await fetchDirectInstagramProfileIds(
+              decryptConnectedAccountSecrets({ ...reconnect, refreshToken: null }).accessToken,
+            ).catch(() => [])
+          : [];
+      eligibleAccounts = eligibleAccounts.filter((account) => ids.includes(account.id));
+      if (eligibleAccounts.length !== 1)
+        throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
+    }
+  } else if (accounts.size === 0) {
     accountsUrl.searchParams.set("instagramFacebook", "noLinkedAccount");
     return NextResponse.redirect(accountsUrl);
   }
@@ -122,12 +146,18 @@ export async function handleInstagramFacebookCallback(
       userId: ctx.userId,
       platform: "instagram",
       data: {
-        accounts: [...accounts.values()],
+        accounts: eligibleAccounts,
         scope: INSTAGRAM_FACEBOOK_SCOPES.join(","),
         instagramViaFacebook: true,
         ...(ctx.source && { source: ctx.source }),
         ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),
         ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),
+        ...(switchingLogin && {
+          instagramLoginSwitch: {
+            platformAccountId: reconnect.platformAccountId,
+            updatedAt: reconnect.updatedAt.toISOString(),
+          },
+        }),
       },
       expiresAt: new Date(Date.now() + 30 * 60 * 1000),
     },

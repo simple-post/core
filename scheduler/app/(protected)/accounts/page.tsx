@@ -506,14 +506,27 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                   credentialStatus={account.credentialStatus}
                   actions={
                     readOnly ? undefined : (
-                      <AccountCardActions
-                        reconnect={() =>
-                          pilotConnection || account.instagramViaFacebook
-                            ? handleConnect(account.platform, accountsHref, account.id)
-                            : handleConnect(account.platform)
-                        }
-                        disconnect={() => handleDisconnectClick(account)}
-                      />
+                      <>
+                        {INSTAGRAM_FACEBOOK_ENABLED &&
+                          account.platform === "instagram" &&
+                          !account.instagramViaFacebook && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={Boolean(connectingPlatform)}
+                              onClick={() => handleConnect("instagram", accountsHref, account.id, true)}>
+                              {copy("Switch to Facebook Login")}
+                            </Button>
+                          )}
+                        <AccountCardActions
+                          reconnect={() =>
+                            pilotConnection || account.instagramViaFacebook
+                              ? handleConnect(account.platform, accountsHref, account.id)
+                              : handleConnect(account.platform)
+                          }
+                          disconnect={() => handleDisconnectClick(account)}
+                        />
+                      </>
                     )
                   }
                 />

@@ -1626,5 +1626,8 @@
   "Paid Partnership": "유료 파트너십",
   "Use your Instagram login, with or without a Facebook Page.": "Facebook 페이지 유무와 관계없이 Instagram으로 로그인하세요.",
   "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "연결된 Facebook 페이지를 사용하면 Instagram 릴스에 유료 파트너십 레이블을 추가할 수 있어요.",
-  "Apply Instagram’s label to a single Reel.": "릴스 한 개에 Instagram 레이블을 적용합니다."
+  "Apply Instagram’s label to a single Reel.": "릴스 한 개에 Instagram 레이블을 적용합니다.",
+  "Switch to Facebook Login": "Facebook 로그인으로 전환",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "예약된 게시물 {{count, number}}개는 이 계정에 계속 연결됩니다.",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook 로그인으로 게시물을 발행할 수 있습니다. Instagram 받은편지함과 상세 인사이트를 이용하려면 Instagram으로 직접 로그인해야 합니다."
 }

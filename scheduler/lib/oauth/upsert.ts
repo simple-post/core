@@ -66,7 +66,11 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
     throw new OAuthCallbackError("invalid_state", "Workspace is unavailable.");
 
   if (data.previousIdentity && !(await client.connectedAccount.findFirst({ where: identity, select: { id: true } }))) {
-    const previous = { ...identity, platformAccountId: data.previousIdentity.platformAccountId };
+    const previous = {
+      ...identity,
+      platformAccountId: data.previousIdentity.platformAccountId,
+      ...(data.reconnectAccountId && { id: data.reconnectAccountId }),
+    };
     const legacyAccount = await client.connectedAccount.findFirst({ where: previous, select: { id: true } });
     if (!legacyAccount)
       throw new OAuthCallbackError("profile_fetch_failed", "Legacy account changed. Please connect again.");

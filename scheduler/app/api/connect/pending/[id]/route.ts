@@ -1,15 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
+import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
+import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
-import { handleApiError, BadRequestError, NotFoundError, GoneError } from "@/lib/utils/errors";
+import { handleApiError, BadRequestError, ConflictError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 type PendingAccount = {
@@ -27,6 +29,7 @@ type PendingData = {
   workspaceId?: string;
   reconnectAccountId?: string;
   instagramViaFacebook?: boolean;
+  instagramLoginSwitch?: { platformAccountId: string; updatedAt: string };
 };
 
 function sanitizeAccounts(accounts: PendingAccount[]) {
@@ -73,20 +76,35 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     const reconnect = data.reconnectAccountId
       ? await prisma.connectedAccount.findFirst({
-          where: { id: data.reconnectAccountId, userId: session.user.id, workspaceId: data.workspaceId ?? null },
+          where: {
+            id: data.reconnectAccountId,
+            userId: session.user.id,
+            workspaceId: data.workspaceId ?? null,
+            platform: pending.platform,
+          },
           select: { platformAccountId: true },
         })
       : null;
-    const accounts = data.reconnectAccountId
-      ? data.accounts.filter((account) => account.id === reconnect?.platformAccountId)
-      : data.accounts;
-    if (data.reconnectAccountId && accounts.length === 0)
-      throw new GoneError(serverMessage("Pending connection expired"));
+    let accounts = data.accounts;
+    let scheduledPostCount: number | undefined;
+    if (data.reconnectAccountId) {
+      if (!reconnect) throw new GoneError(serverMessage("Pending connection expired"));
+      if (data.instagramLoginSwitch) {
+        if (reconnect.platformAccountId !== data.instagramLoginSwitch.platformAccountId)
+          throw new GoneError(serverMessage("Pending connection expired"));
+        const impact = await getReconnectImpact(session.user.id, [data.reconnectAccountId]);
+        scheduledPostCount = impact.get(data.reconnectAccountId) ?? 0;
+      } else {
+        accounts = accounts.filter((account) => account.id === reconnect.platformAccountId);
+      }
+      if (accounts.length === 0) throw new GoneError(serverMessage("Pending connection expired"));
+    }
     return NextResponse.json({
       id: pending.id,
       platform: pending.platform,
       accounts: sanitizeAccounts(accounts),
       ...(data.instagramViaFacebook && { instagramViaFacebook: true }),
+      ...(scheduledPostCount !== undefined && { scheduledPostCount }),
     });
   } catch (error) {
     return handleApiError(error, _req);
@@ -159,6 +177,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             reconnectAccountId: data.reconnectAccountId,
             platform: pending.platform,
             platformAccountId: account.id,
+            ...(data.instagramLoginSwitch &&
+              data.instagramLoginSwitch.platformAccountId !== account.id && {
+                previousIdentity: {
+                  platformAccountId: data.instagramLoginSwitch.platformAccountId,
+                  updatedAt: new Date(data.instagramLoginSwitch.updatedAt),
+                },
+              }),
             accessToken: data.instagramViaFacebook
               ? decryptConnectedAccountSecrets({
                   accessToken: account.accessToken,
@@ -197,6 +222,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await recordFunnelEvent(measurementUserId, "social_connection_failed", {
         properties: { platform: measurementPlatform, source, reason: measurementFailure(error) },
       });
+    if (error instanceof OAuthCallbackError && error.code === "reconnect_account_mismatch")
+      return handleApiError(new ConflictError(error.message), req);
+    if (error instanceof OAuthCallbackError && error.code === "profile_fetch_failed")
+      return handleApiError(new GoneError(serverMessage("Pending connection expired")), req);
     return handleApiError(error, req);
   }
 }

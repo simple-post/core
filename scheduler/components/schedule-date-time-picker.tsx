@@ -209,6 +209,12 @@ function SchedulePickerContent({
   const [timeOpen, setTimeOpen] = useState(false);
   const activeTimeRef = useRef<HTMLButtonElement>(null);
 
+  const timeInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const input = timeInputRef.current;
+    if (input && input.value !== scheduledTime) input.value = scheduledTime;
+  }, [scheduledDate, scheduledTime]);
+
   const commitDateTime = (dateTime: Date, closeAfterCommit = false) => {
     onScheduledDateChange(formatDateValue(dateTime));
     onScheduledTimeChange(formatTimeValue(dateTime));
@@ -289,13 +295,18 @@ function SchedulePickerContent({
             <PopoverAnchor asChild>
               <div className="flex w-44 items-center rounded-lg border border-border bg-input/60 pe-1.5 transition-colors focus-within:border-primary/40 focus-within:ring-[3px] focus-within:ring-primary/20">
                 <input
+                  ref={timeInputRef}
                   type="time"
                   aria-label={copy("Time")}
                   step={60}
-                  value={scheduledTime}
+                  // Keep native digit entry intact while a partially typed time is in the past.
+                  defaultValue={scheduledTime}
                   min={minTime}
                   onChange={(event) => {
-                    if (event.target.value) commitTime(event.target.value);
+                    if (event.currentTarget.value) commitTime(event.currentTarget.value);
+                  }}
+                  onBlur={(event) => {
+                    if (event.currentTarget.value !== scheduledTime) event.currentTarget.value = scheduledTime;
                   }}
                   className="w-full min-w-0 flex-1 bg-transparent px-3 py-2 text-base font-medium tabular-nums text-foreground outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
                 />

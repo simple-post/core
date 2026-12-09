@@ -922,6 +922,37 @@ describe("post analytics", () => {
     );
   });
 
+  it("starts no OAuth refresh when reloading the account's secrets outlasts the deadline", async () => {
+    await createPost("slow-secrets", new Date(Date.now() - HOUR), {
+      bsky1: { platform: "bluesky", postId: "at://slow" },
+    });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["slow-secrets"] });
+    const row = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "slow-secrets" } });
+    fakeClock(Date.now());
+    const deadline = Date.now() + 60_000;
+    try {
+      // The first lookup loads the account; the second reloads its secrets under the
+      // account lock and only completes after the deadline.
+      const findUnique = prisma.connectedAccount.findUnique.bind(prisma.connectedAccount);
+      let lookups = 0;
+      jest.spyOn(prisma.connectedAccount, "findUnique").mockImplementation(((args: never) => {
+        lookups += 1;
+        const result = findUnique(args);
+        if (lookups === 2) jest.setSystemTime(deadline + 1);
+        return result;
+      }) as never);
+
+      await refreshPostAnalytics({ rowIds: [row.id], deadline });
+
+      expect(lookups).toBe(2);
+      expect(refreshConnectedAccountIfNeeded).not.toHaveBeenCalled();
+      expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    } finally {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    }
+  });
+
   it("keeps a retry's X reservation when an abandoned read answers late", async () => {
     process.env.X_ANALYTICS_DAILY_POST_READS = "1";
     await createPost("x-late", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "801" } });
@@ -1115,6 +1146,49 @@ describe("post analytics", () => {
       jest.clearAllMocks();
       await refreshAnalyticsForUser(userId, { postIds: ["x-mid-3", "x-mid-4"], accounts: false });
       expect(postProviderCalls().flatMap((call) => call.targets)).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reserves each post in a request sent after UTC midnight for the new day", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "2";
+    const midnight = startOfUtcDay(new Date()).getTime() + 2 * 24 * HOUR;
+    fakeClock(midnight - 2000);
+    try {
+      await createPost("x-recent", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "861" } });
+      await createPost("x-older", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "862" } });
+      await createPost("x-next-day", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "863" } });
+      // The recent post is read privately before midnight, then retried publicly after it;
+      // the older post's request follows the retry.
+      mockedPostAnalytics.mockImplementationOnce(async ({ platform, targets, options }) => {
+        const gate = (options?.x as { beforeAnalyticsRead: (ids: string[]) => Promise<string[]> }).beforeAnalyticsRead;
+        const sent = await gate(["861"]);
+        jest.setSystemTime(midnight + 1000);
+        sent.push(...(await gate(["861"])), ...(await gate(["862"])));
+        return {
+          platform,
+          results: targets.map((target) => ({
+            platform,
+            postId: target.postId,
+            status: sent.includes(target.postId) ? ("ok" as const) : ("pending" as const),
+            metrics: {},
+            fetchedAt: new Date().toISOString(),
+          })),
+        };
+      });
+
+      await refreshAnalyticsForUser(userId, { postIds: ["x-recent", "x-older"], accounts: false });
+
+      for (const postId of ["x-recent", "x-older"]) {
+        const row = await prisma.postAnalytics.findFirstOrThrow({ where: { postId } });
+        expect(row.xReadReservedAt!.getTime()).toBeGreaterThanOrEqual(midnight);
+      }
+      // Both posts were read on the new day, which used up its two reads.
+      jest.clearAllMocks();
+      respondWith({ "863": { likes: 1 } });
+      await refreshAnalyticsForUser(userId, { postIds: ["x-next-day"], accounts: false });
+      expect(mockedPostAnalytics).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }

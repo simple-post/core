@@ -37,7 +37,13 @@ export async function beforeDeadline<T>(work: Promise<T>, deadline: number | und
   }
 }
 
-/** An AbortSignal that fires at `deadline`, for provider SDK calls (none without a deadline). */
+/**
+ * An AbortSignal that fires at `deadline`, for provider SDK calls (none without a deadline).
+ * Already aborted when the deadline has passed: a zero timeout only fires on a later tick,
+ * and fast work could start in between.
+ */
 export function deadlineSignal(deadline: number | undefined): AbortSignal | undefined {
-  return deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+  if (deadline === undefined) return undefined;
+  const remaining = deadline - Date.now();
+  return remaining <= 0 ? AbortSignal.abort(new DeadlineExceededError()) : AbortSignal.timeout(remaining);
 }

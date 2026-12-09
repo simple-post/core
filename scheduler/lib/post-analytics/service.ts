@@ -424,7 +424,8 @@ async function refreshAccountRows(
 
   // Rows whose X read this call reserved; released again if no billed read happens.
   const xReservations: ClaimedRow[] = [];
-  let xBudgetDay = 0;
+  // The UTC day each row's read is reserved for, by row id.
+  const xReservedDay = new Map<string, number>();
   if (platform === "x") {
     // Reserved right before the request, so each read is charged to the UTC day it is sent.
     const budget = await reserveXReads(account.userId, rows, deadline);
@@ -432,7 +433,7 @@ async function refreshAccountRows(
     if (budget.allowed.length === 0) return [];
     rows = budget.allowed;
     xReservations.push(...budget.reserved);
-    xBudgetDay = budget.dayStart.getTime();
+    for (const row of budget.allowed) xReservedDay.set(row.id, budget.dayStart.getTime());
     if (pastDeadline(deadline)) {
       await releaseXReservations(xReservations);
       throw new DeadlineExceededError();
@@ -441,17 +442,23 @@ async function refreshAccountRows(
 
   const options = meterXRequests(buildPostOptions(credentials.account), credentials.account.userId);
   if (platform === "x" && options.x) {
-    // X sends up to three requests per batch. One sent after UTC midnight belongs to the
-    // new day's budget, so it is reserved again (or deferred) before it goes out.
+    // X sends up to three requests per batch. A post in a request sent after UTC midnight
+    // is read on the new day, so it is reserved again (or deferred) unless this call has
+    // already reserved it for that day. Checked per post: each request reads different posts.
     const rowsByPostId = new Map(rows.map((row) => [row.platformPostId, row]));
     (options.x as { beforeAnalyticsRead?: XReadGate }).beforeAnalyticsRead = async (postIds) => {
-      if (startOfUtcDay(new Date()).getTime() === xBudgetDay) return postIds;
-      const pending = postIds.flatMap((postId) => rowsByPostId.get(postId) ?? []);
-      const budget = await reserveXReads(account.userId, pending, deadline);
-      if (budget.deferred.length > 0) await deferUntilTomorrow(budget.deferred);
-      xReservations.push(...budget.reserved);
-      xBudgetDay = budget.dayStart.getTime();
-      return budget.allowed.map((row) => row.platformPostId);
+      const today = startOfUtcDay(new Date()).getTime();
+      const requested = postIds.flatMap((postId) => rowsByPostId.get(postId) ?? []);
+      const stale = requested.filter((row) => xReservedDay.get(row.id) !== today);
+      if (stale.length > 0) {
+        const budget = await reserveXReads(account.userId, stale, deadline);
+        if (budget.deferred.length > 0) await deferUntilTomorrow(budget.deferred);
+        xReservations.push(...budget.reserved);
+        for (const row of stale) xReservedDay.delete(row.id);
+        for (const row of budget.allowed) xReservedDay.set(row.id, budget.dayStart.getTime());
+      }
+      const current = startOfUtcDay(new Date()).getTime();
+      return requested.filter((row) => xReservedDay.get(row.id) === current).map((row) => row.platformPostId);
     };
   }
 
@@ -629,8 +636,9 @@ async function freshCredentials(
     // by then, so no OAuth refresh may start either.
     if (pastDeadline(deadline)) throw new DeadlineExceededError();
     const fresh = await reloadAccountSecrets(account);
-    // Reloading secrets and waiting for the credential lock can take the remaining time:
-    // the token request itself is checked against the deadline too.
+    if (pastDeadline(deadline)) throw new DeadlineExceededError();
+    // Waiting for the credential lock can take the remaining time too: the token request
+    // itself is checked against the deadline.
     const signal = deadlineSignal(deadline);
     try {
       const refreshResult = await refreshConnectedAccountIfNeeded(fresh, { reason, signal });

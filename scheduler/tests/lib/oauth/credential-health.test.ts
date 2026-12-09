@@ -149,6 +149,35 @@ it.each(["instagram", "threads"])(
 );
 
 describe("connected account credential health", () => {
+  it("uses a Page-linked Instagram token with no recorded expiry without asking the user to reconnect", async () => {
+    const linked = account({
+      platform: "instagram",
+      expiresAt: null,
+      tokenMetadata: { instagramLogin: "facebook" },
+    });
+
+    const result = await refreshConnectedAccountIfNeeded(linked);
+
+    expect(result).toMatchObject({
+      account: linked,
+      refreshed: false,
+      status: { state: "non_expiring", severity: "ok", action: "none", canRefresh: false },
+    });
+    expect(result.error).toBeUndefined();
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([{ credentialRefreshBlockedAt: now, expiresAt: null }, { expiresAt: new Date(now.getTime() - 1) }])(
+    "requires reconnect for blocked or expired Page-linked Instagram credentials (%j)",
+    (overrides) => {
+      const status = getConnectedAccountCredentialStatus(
+        account({ platform: "instagram", tokenMetadata: { instagramLogin: "facebook" }, ...overrides }),
+      );
+      expect(status).toMatchObject({ state: "reauth_required", severity: "error", action: "reconnect" });
+    },
+  );
+
   it.each([
     [400, { error: "invalid_grant" }],
     [200, { error: "invalid_grant" }],

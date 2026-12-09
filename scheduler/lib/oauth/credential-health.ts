@@ -174,8 +174,14 @@ export function getRefreshTokenExpiresAt(data: Record<string, unknown>, now: Dat
   );
 }
 
-function isNonExpiringPlatform(platform: string): boolean {
-  return platform === "telegram" || platform === "facebook" || platform === "forem";
+function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
+  const platform = account.platform.toLowerCase();
+  return (
+    platform === "telegram" ||
+    platform === "facebook" ||
+    platform === "forem" ||
+    (platform === "instagram" && Boolean(account.accessToken) && usesInstagramFacebookLogin(account.tokenMetadata))
+  );
 }
 
 function getXClientId(): string {
@@ -389,7 +395,7 @@ export function getConnectedAccountCredentialStatus(
   }
 
   if (!account.expiresAt) {
-    if (isNonExpiringPlatform(platform)) {
+    if (usesCredentialsWithoutKnownExpiry(account)) {
       return status(
         account,
         "non_expiring",
@@ -1010,7 +1016,7 @@ function shouldRefreshAccount(
     return true;
   }
   if (!account.expiresAt) {
-    return !isNonExpiringPlatform(account.platform.toLowerCase());
+    return !usesCredentialsWithoutKnownExpiry(account);
   }
   return account.expiresAt.getTime() <= options.now.getTime() + options.minValidityMs;
 }

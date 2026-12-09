@@ -184,7 +184,9 @@ diff --git a/dist/narration.js b/dist/narration.js
 index 1910c72..3cbb712 100644
 --- a/dist/narration.js
 +++ b/dist/narration.js
-@@ -5,7 +5,7 @@ export const speechModel = "gpt-realtime-2.1-mini";
+@@ -4,8 +4,8 @@
+-export const speechModel = "gpt-realtime-2.1-mini";
++export const speechModel = "gpt-realtime-2.1";
  export async function generateNarration(input, connect = (key) => new WebSocket("wss://api.openai.com/v1/realtime?model=" + speechModel, {
      headers: { Authorization: "Bearer " + key },
      handshakeTimeout: 15000,
@@ -214,7 +216,8 @@ index ffecba1..36a3b3f 100644
 +++ b/dist/narration.d.ts
 @@ -2,5 +2,5 @@ import WebSocket from "ws";
  import { type Speech } from "@simple-post/video-core";
- export declare const speechModel = "gpt-realtime-2.1-mini";
+-export declare const speechModel = "gpt-realtime-2.1-mini";
++export declare const speechModel = "gpt-realtime-2.1";
  type Connect = (key: string) => WebSocket;
 -export declare function generateNarration(input: Speech, connect?: Connect): Promise<Buffer>;
 +export declare function generateNarration(input: Speech, connect?: Connect, maxSeconds?: number): Promise<Buffer>;

@@ -115,7 +115,9 @@ const previewVideo = {
 };
 const previewPhoto = await sharp({
   create: { width: 96, height: 128, channels: 3, background: "#39799c" },
-}).png().toBuffer();
+})
+  .png()
+  .toBuffer();
 const previewVoiceover = Buffer.alloc(44 + 12_000);
 previewVoiceover.write("RIFF", 0);
 previewVoiceover.writeUInt32LE(previewVoiceover.length - 8, 4);
@@ -266,7 +268,7 @@ window.addEventListener('message', async event => {
  else if(req.method==='tools/call') {
    const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
    if(name==='get_photo_video_voiceover_access') {
-     send({content:[],_meta:{monthlyMinutes:query.has('paid-voiceover')?180:0}});
+     send({content:[],_meta:{monthlyMinutes:query.has('paid-voiceover')?90:0}});
      return;
    }
    if(name==='generate_photo_video_voiceover') {
@@ -438,7 +440,11 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    channel: process.env.CI && process.platform === "linux" ? "chrome" : undefined,
+    headless: true,
+    args: process.platform === "linux" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [],
+  });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: "America/Los_Angeles" });
   await page.clock.setFixedTime(new Date("2026-09-29T12:00:00Z"));
   const errors = [];
@@ -1200,7 +1206,7 @@ try {
     .poll(() => ui.locator(".sv-timeline img").evaluateAll((images) => images.map((image) => image.naturalWidth)))
     .toEqual([96, 96]);
   await ui.getByRole("button", { name: "Full cut", exact: true }).click();
-  await expect(ui.getByText("Ready to play", { exact: true })).toBeVisible();
+  await expect(ui.getByText("Ready to play", { exact: true })).toBeVisible({ timeout: 30_000 });
   await ui.getByRole("button", { name: "Shot", exact: true }).click();
   await expect(ui.getByRole("img", { name: "Live shot preview" })).toBeVisible();
 
@@ -1211,7 +1217,10 @@ try {
     .toBe(4);
   await ui.getByLabel("Parallax direction").selectOption("left");
   await ui.getByRole("button", { name: "Text overlay", exact: true }).click();
-  await expect(ui.getByRole("button", { name: "Camera motion", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(ui.getByRole("button", { name: "Camera motion", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
   await ui.getByRole("textbox", { name: "Text overlay", exact: true }).fill("Two photos in one video");
   await ui.getByLabel("Text style").selectOption("title");
   for (const track of ["music", "voiceover"]) {
@@ -1229,9 +1238,9 @@ try {
   );
   assert.deepEqual(uploadedAudio, ["music.wav", "voiceover.wav"]);
   await schedule.click();
-  await expect.poll(() => page.evaluate(() => window.links.at(-1)?.url)).toContain(
-    "/schedule?fromVideo=df86122a-4f46-464b-af40-e834f88edb71&revision=1",
-  );
+  await expect
+    .poll(() => page.evaluate(() => window.links.at(-1)?.url))
+    .toContain("/schedule?fromVideo=df86122a-4f46-464b-af40-e834f88edb71&revision=1");
   await expect
     .poll(() =>
       page.evaluate(
@@ -1261,21 +1270,27 @@ try {
   await page.goto(`${base}/?photo-video&paid-voiceover`);
   await ui.getByRole("button", { name: "Voiceover", exact: true }).click();
   await ui.getByText("Generate AI voiceover", { exact: true }).click();
-  await expect(ui.getByText("Up to 180 minutes per calendar month.", { exact: false })).toBeVisible();
+  await expect(ui.getByText("Up to 90 minutes per calendar month.", { exact: false })).toBeVisible();
   await ui.getByRole("textbox", { name: "Script", exact: true }).fill("A sunny morning.");
   await ui.getByRole("combobox", { name: /^Voice/ }).selectOption("cedar");
   await ui.getByRole("button", { name: "Generate voiceover", exact: true }).click();
   await expect(ui.getByText("AI voiceover", { exact: true })).toBeVisible();
-  await expect.poll(() =>
-    ui.locator('audio[aria-label="Voiceover source"]').evaluate((audio) => audio.duration),
-  ).toBe(0.25);
+  await expect
+    .poll(() => ui.locator('audio[aria-label="Voiceover source"]').evaluate((audio) => audio.duration))
+    .toBe(0.25);
   await ui.getByRole("button", { name: "Full cut", exact: true }).click();
-  await expect(ui.getByText("Ready to play", { exact: true })).toBeVisible();
+  await expect(ui.getByText("Ready to play", { exact: true })).toBeVisible({ timeout: 30_000 });
   await ui.getByRole("button", { name: "Schedule", exact: true }).click();
-  await expect.poll(() =>
-    page.evaluate(() => window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.project.voiceover?.assetId),
-  ).toBe("generated-voiceover");
-  const speech = await page.evaluate(() => window.calls.find(({ name }) => name === "generate_photo_video_voiceover")?.args.speech);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.project.voiceover?.assetId,
+      ),
+    )
+    .toBe("generated-voiceover");
+  const speech = await page.evaluate(
+    () => window.calls.find(({ name }) => name === "generate_photo_video_voiceover")?.args.speech,
+  );
   assert.deepEqual(speech, { text: "A sunny morning.", voice: "cedar" });
 
   await page.goto(`${base}/?video-access&clipboard&slow-photo-import&slow-preview-assets`);

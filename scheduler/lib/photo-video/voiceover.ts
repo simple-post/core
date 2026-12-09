@@ -5,7 +5,7 @@ import { type BillingStatus, getBillingStatus, lockUserForQuota } from "@/lib/bi
 import { prisma } from "@/lib/prisma";
 import { ApiError, BadRequestError, PaymentRequiredError } from "@/lib/utils/errors";
 
-const monthlyMinutes = { basic: 60, advanced: 180, pro: 360 } satisfies Record<PlanKey, number>;
+const monthlyMinutes = { basic: 30, advanced: 90, pro: 180 } satisfies Record<PlanKey, number>;
 
 export type VoiceoverAccess = { monthlyMinutes: number };
 

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { generateNarration } from "@simple-post/video/narration";
+import { generateNarration, speechModel } from "@simple-post/video/narration";
 
 import { createDepthWorker } from "./server.mjs";
 
@@ -137,7 +137,8 @@ test("the private voiceover endpoint validates access and sends scripts to the n
   assert.deepEqual(scripts, [{ script: { text: "A sunny morning.", voice: "cedar" }, maxSeconds: 7 }]);
 });
 
-test("the narration provider connection stops at the remaining audio allowance", async (t) => {
+test("the full Realtime narrator stops at the remaining audio allowance", async (t) => {
+  assert.equal(speechModel, "gpt-realtime-2.1");
   const originalKey = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY = "test-placeholder";
   t.after(() => {

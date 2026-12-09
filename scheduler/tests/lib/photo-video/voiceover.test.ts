@@ -50,9 +50,9 @@ afterEach(() => {
 });
 
 it.each([
-  ["basic", 60],
-  ["advanced", 180],
-  ["pro", 360],
+  ["basic", 30],
+  ["advanced", 90],
+  ["pro", 180],
 ])("uses the %s plan's allowance on both editor surfaces", async (plan, monthlyMinutes) => {
   jest.mocked(getBillingStatus).mockResolvedValue(billing(plan));
   const wav = mockWav(20.25);
@@ -82,7 +82,7 @@ it.each([
 });
 
 it("lets customers use their last seconds and caps the worker at that reservation", async () => {
-  usage.aggregate.mockResolvedValue({ _sum: { seconds: 60 * 60 - 7 } });
+  usage.aggregate.mockResolvedValue({ _sum: { seconds: 30 * 60 - 7 } });
   const wav = mockWav(5.5);
   await expect(generateVideoVoiceover("owner", script)).resolves.toEqual({ id: "generation-id", wav });
   expect(usage.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ seconds: 7 }) }));

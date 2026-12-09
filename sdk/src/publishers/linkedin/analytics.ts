@@ -46,12 +46,19 @@ function permissionError(error: unknown): never {
   throw error;
 }
 
-async function readCount(accessToken: string, version: string, entity: string, queryType: string): Promise<number> {
+async function readCount(
+  accessToken: string,
+  version: string,
+  entity: string,
+  queryType: string,
+  signal?: AbortSignal,
+): Promise<number> {
   // Rest.li parameters are pre-encoded; axios must not encode them again.
   const url = `${REST_BASE}/memberCreatorPostAnalytics?q=entity&entity=${entity}&queryType=${queryType}&aggregation=TOTAL`;
   const response = await axios.get<{ elements?: Array<{ count?: unknown }> }>(url, {
     headers: headers(accessToken, version),
     timeout: REQUEST_TIMEOUT_MS,
+    signal,
   });
   return (response.data?.elements ?? []).reduce((sum, element) => sum + (toFiniteNumber(element.count) ?? 0), 0);
 }
@@ -60,6 +67,7 @@ export async function fetchLinkedInPostAnalytics(
   accessToken: string,
   version: string,
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const results: PostAnalytics[] = [];
   for (const target of targets) {
@@ -76,7 +84,8 @@ export async function fetchLinkedInPostAnalytics(
     const platformMetrics: Record<string, number> = {};
     try {
       for (const [queryType, metric] of QUERY_TYPES) {
-        const count = await readCount(accessToken, version, entity, queryType);
+        signal?.throwIfAborted();
+        const count = await readCount(accessToken, version, entity, queryType, signal);
         metrics[metric] = count;
         platformMetrics[queryType] = count;
       }
@@ -102,11 +111,15 @@ export async function fetchLinkedInPostAnalytics(
   return results;
 }
 
-export async function fetchLinkedInAccountAnalytics(accessToken: string, version: string): Promise<AccountAnalytics> {
+export async function fetchLinkedInAccountAnalytics(
+  accessToken: string,
+  version: string,
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
   try {
     const response = await axios.get<{ elements?: Array<{ memberFollowersCount?: unknown }> }>(
       `${REST_BASE}/memberFollowersCount?q=me`,
-      { headers: headers(accessToken, version), timeout: REQUEST_TIMEOUT_MS },
+      { headers: headers(accessToken, version), timeout: REQUEST_TIMEOUT_MS, signal },
     );
     const followers = toFiniteNumber(response.data?.elements?.[0]?.memberFollowersCount);
     return {

@@ -36,3 +36,8 @@ export async function beforeDeadline<T>(work: Promise<T>, deadline: number | und
     work.catch(() => undefined);
   }
 }
+
+/** An AbortSignal that fires at `deadline`, for provider SDK calls (none without a deadline). */
+export function deadlineSignal(deadline: number | undefined): AbortSignal | undefined {
+  return deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+}

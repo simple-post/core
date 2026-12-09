@@ -768,7 +768,13 @@ export class XPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    // A token refresh is a request too.
+    signal?.throwIfAborted();
     await this.ensureValidToken();
     return fetchXPostAnalytics(
       this.getCurrentAccessToken(),
@@ -776,12 +782,17 @@ export class XPublisher extends Publisher {
       this.cachedUsername,
       new Date(),
       this.onApiRequest,
+      signal,
     );
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    signal?.throwIfAborted();
     await this.ensureValidToken();
-    return fetchXAccountAnalytics(this.getCurrentAccessToken(), this.onApiRequest);
+    return fetchXAccountAnalytics(this.getCurrentAccessToken(), this.onApiRequest, signal);
   }
 
   protected getRefreshedAnalyticsCredentials(): RefreshedAnalyticsCredentials | undefined {

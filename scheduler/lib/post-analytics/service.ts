@@ -28,7 +28,7 @@ import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account
 import type { ConnectedAccount } from "@/types";
 
 import { backgroundRefreshPlatforms, startOfUtcDay, xDailyPostReadLimit } from "./config";
-import { beforeDeadline, DeadlineExceededError, pastDeadline } from "./deadline";
+import { beforeDeadline, DeadlineExceededError, deadlineSignal, pastDeadline } from "./deadline";
 import { ACCOUNT_ANALYTICS_TTL_MS, canForceRefresh, isStale, nextRefreshAt, snapshotIntervalMs } from "./freshness";
 import { analyticsAccountReadiness, PAUSED_ANALYTICS_PLATFORMS } from "./permissions";
 import { analyticsSeedsForPost, analyticsTargetFor, type AnalyticsSourcePost } from "./targets";
@@ -402,18 +402,6 @@ async function refreshAccountRows(
     return results;
   }
 
-  // Rows whose X read this call reserved; released again if no billed read happens.
-  let xReservations: ClaimedRow[] = [];
-  if (platform === "x") {
-    if (pastDeadline(deadline)) throw new DeadlineExceededError();
-    // Reserves the reads before any provider call; see applyXDailyBudget.
-    const { allowed, deferred, reserved } = await applyXDailyBudget(account.userId, rows);
-    if (deferred.length > 0) await deferUntilTomorrow(deferred);
-    if (allowed.length === 0) return [];
-    rows = allowed;
-    xReservations = reserved;
-  }
-
   const posts = await prisma.post.findMany({
     where: { id: { in: [...new Set(rows.map((row) => row.postId))] } },
     select: { id: true, accountResults: true, media: { select: { type: true } } },
@@ -422,26 +410,44 @@ async function refreshAccountRows(
 
   // The account lock only covers the credential refresh. Provider reads can take a
   // while (one request per post on several platforms) and must not hold up publishing.
-  const credentials = await freshCredentials(account, reason);
+  const credentials = await freshCredentials(account, reason, deadline);
   if ("error" in credentials) {
-    await releaseXReservations(xReservations);
     const results = rows.map((row) =>
       failure(platform, row.platformPostId, "credentials_error", credentials.error, now()),
     );
     await storeResults(rows, results);
     return results;
   }
-  // Waiting for the lock behind a publish can outlast the caller's deadline. The caller
-  // has moved on by then, so no provider call may start.
-  if (pastDeadline(deadline)) {
-    await releaseXReservations(xReservations);
-    throw new DeadlineExceededError();
+  // A credential refresh can outlast the caller's deadline. The caller has moved on by
+  // then, so no provider call may start.
+  if (pastDeadline(deadline)) throw new DeadlineExceededError();
+
+  // Rows whose X read this call reserved; released again if no billed read happens.
+  let xReservations: ClaimedRow[] = [];
+  if (platform === "x") {
+    // Reserved right before the request, so each read is charged to the UTC day it is sent.
+    const { allowed, deferred, reserved } = await reserveXReads(account.userId, rows);
+    if (deferred.length > 0) await deferUntilTomorrow(deferred);
+    if (allowed.length === 0) return [];
+    rows = allowed;
+    xReservations = reserved;
+    if (pastDeadline(deadline)) {
+      await releaseXReservations(xReservations);
+      throw new DeadlineExceededError();
+    }
   }
+
+  // Cancels requests still running at the deadline and stops the SDK from starting more.
+  const signal = deadlineSignal(deadline);
   const response = await getPostAnalytics({
     platform,
     targets: rows.map((row) => analyticsTargetFor(row, postsById.get(row.postId))),
     options: meterXRequests(buildPostOptions(credentials.account), credentials.account.userId),
+    signal,
   });
+  // Cancelled reads come back as errors; report them as the timeout they are. X keeps the
+  // reservation: a cancelled request may still have reached X.
+  if (signal?.aborted) throw new DeadlineExceededError();
   if (response.refreshedCredentials) {
     // Should not happen (no refresh material is passed), but never lose rotated tokens.
     await withAccountLock(account.id, () =>
@@ -477,11 +483,7 @@ const X_UNBILLED_STATUSES = new Set<string>(["credentials_error", "missing_permi
  * under a per-user PostgreSQL advisory lock, so concurrent refreshes on any
  * number of scheduler replicas cannot both spend the same remaining budget.
  */
-async function applyXDailyBudget(
-  userId: string,
-  rows: ClaimedRow[],
-): Promise<{ allowed: ClaimedRow[]; deferred: ClaimedRow[]; reserved: ClaimedRow[] }> {
-  const dayStart = startOfUtcDay(new Date());
+async function applyXDailyBudget(userId: string, rows: ClaimedRow[], dayStart: Date): Promise<XBudget> {
   const billedToday = (row: ClaimedRow) => Boolean(row.xReadReservedAt && row.xReadReservedAt >= dayStart);
   const readToday = rows.filter((row) => billedToday(row));
   const unread = rows.filter((row) => !billedToday(row));
@@ -514,13 +516,43 @@ async function applyXDailyBudget(
   };
 }
 
-/** Returns budget reserved for X reads that were not sent or that X did not bill. */
+interface XBudget {
+  allowed: ClaimedRow[];
+  deferred: ClaimedRow[];
+  reserved: ClaimedRow[];
+}
+
+/**
+ * Applies the daily X budget for the current UTC day. A reservation that
+ * completes after UTC midnight belongs to a day that has ended, so it is
+ * returned and the budget is applied again for the new day.
+ */
+async function reserveXReads(userId: string, rows: ClaimedRow[]): Promise<XBudget> {
+  for (;;) {
+    const dayStart = startOfUtcDay(new Date());
+    const budget = await applyXDailyBudget(userId, rows, dayStart);
+    if (startOfUtcDay(new Date()).getTime() === dayStart.getTime()) return budget;
+    await releaseXReservations(budget.reserved);
+  }
+}
+
+/**
+ * Returns budget reserved for X reads that were not sent or that X did not
+ * bill. Only while this worker still holds the rows' lease: once a timeout
+ * cleared it, a retry may already be relying on the reservation (a post read
+ * today is free to read again), so a late answer must leave it alone.
+ */
 async function releaseXReservations(rows: ClaimedRow[]): Promise<void> {
-  if (rows.length === 0) return;
-  await prisma.postAnalytics.updateMany({
-    where: { id: { in: rows.map((row) => row.id) } },
-    data: { xReadReservedAt: null },
-  });
+  const byLease = new Map<string, string[]>();
+  for (const row of rows) {
+    if (row.leaseToken) byLease.set(row.leaseToken, [...(byLease.get(row.leaseToken) ?? []), row.id]);
+  }
+  for (const [leaseToken, ids] of byLease) {
+    await prisma.postAnalytics.updateMany({
+      where: { id: { in: ids }, leaseToken },
+      data: { xReadReservedAt: null },
+    });
+  }
 }
 
 async function deferUntilTomorrow(rows: ClaimedRow[]): Promise<void> {
@@ -544,8 +576,12 @@ async function deferUntilTomorrow(rows: ClaimedRow[]): Promise<void> {
 async function freshCredentials(
   account: ConnectedAccount,
   reason: "manual" | "background",
+  deadline: number | undefined,
 ): Promise<{ account: ConnectedAccount } | { error: string }> {
   return withAccountLock(account.id, async () => {
+    // A publish can hold the lock past the caller's deadline. The caller has moved on
+    // by then, so no OAuth refresh may start either.
+    if (pastDeadline(deadline)) throw new DeadlineExceededError();
     const fresh = await reloadAccountSecrets(account);
     const refreshResult = await refreshConnectedAccountIfNeeded(fresh, { reason });
     return refreshResult.error ? { error: refreshResult.error } : { account: refreshResult.account };
@@ -725,7 +761,7 @@ async function readAccountAnalytics(
   const platform = mapPlatformName(account.platform) as Platform;
   // Like post reads, the account lock only covers the credential refresh. The provider
   // lookup runs outside it so a slow platform never holds up publishing to the account.
-  const credentials = await freshCredentials(account, reason);
+  const credentials = await freshCredentials(account, reason, deadline);
   if ("error" in credentials) {
     return {
       platform,
@@ -737,10 +773,14 @@ async function readAccountAnalytics(
   }
   // As for post reads: no lookup may start once the caller gave up waiting.
   if (pastDeadline(deadline)) throw new DeadlineExceededError();
+  const signal = deadlineSignal(deadline);
   const result = await getAccountAnalytics({
     platform,
     options: meterXRequests(buildPostOptions(credentials.account), credentials.account.userId),
+    signal,
   });
+  // A cancelled lookup is not a result; nothing is stored and the account stays due.
+  if (signal?.aborted) throw new DeadlineExceededError();
   if (result.refreshedCredentials) {
     // Should not happen (no refresh material is passed), but never lose rotated tokens.
     await withAccountLock(account.id, () =>

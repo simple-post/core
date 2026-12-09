@@ -12,11 +12,13 @@ export async function fetchTelegramAccountAnalytics(
   client: AxiosInstance,
   chatId: string,
   redact: (text: string) => string,
+  signal?: AbortSignal,
 ): Promise<AccountAnalytics> {
   try {
     const response = await client.get<{ ok?: boolean; result?: number }>("/getChatMemberCount", {
       params: { chat_id: chatId },
       timeout: 15_000,
+      signal,
     });
     const followers = response.data?.result;
     return {

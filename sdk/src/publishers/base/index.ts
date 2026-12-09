@@ -303,6 +303,7 @@ export abstract class Publisher {
   async getPostAnalytics(
     targets: AnalyticsTarget[],
     options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
   ): Promise<PostAnalyticsResponse> {
     const platform = this.requirePlatform();
     const capability = getAnalyticsCapability(platform);
@@ -320,7 +321,8 @@ export abstract class Publisher {
     const batches = chunk(targets, capability.batchSize);
     const batchResults = await mapWithConcurrency(batches, ANALYTICS_CONCURRENCY, async (batch) => {
       try {
-        const results = await this.fetchPostAnalytics(batch, options);
+        signal?.throwIfAborted();
+        const results = await this.fetchPostAnalytics(batch, options, signal);
         // Guarantee one result per requested target, in request order.
         return batch.map(
           (target) =>
@@ -341,7 +343,10 @@ export abstract class Publisher {
   }
 
   /** Reads account-level analytics (followers, …). Never throws. */
-  async getAccountAnalytics(options?: PostOptionsWithCredentials): Promise<AccountAnalyticsResponse> {
+  async getAccountAnalytics(
+    options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalyticsResponse> {
     const platform = this.requirePlatform();
     const capability = getAnalyticsCapability(platform);
     options = (options ?? this.initialOptions) as PostOptionsWithCredentials | undefined;
@@ -349,7 +354,8 @@ export abstract class Publisher {
 
     if (capability.account) {
       try {
-        result = await this.fetchAccountAnalytics(options);
+        signal?.throwIfAborted();
+        result = await this.fetchAccountAnalytics(options, signal);
       } catch (error) {
         const { status, message } = classifyAnalyticsError(error, this.logger.name);
         result = { platform, status, metrics: {}, message, fetchedAt: new Date().toISOString() };
@@ -368,15 +374,23 @@ export abstract class Publisher {
     return { ...result, ...(refreshedCredentials ? { refreshedCredentials } : {}) };
   }
 
-  /** Reads one batch (at most `batchSize` targets). May throw; errors apply to the whole batch. */
+  /**
+   * Reads one batch (at most `batchSize` targets). May throw; errors apply to
+   * the whole batch. Implementations pass `signal` to every request and start
+   * no request once it is aborted.
+   */
   protected async fetchPostAnalytics(
     _targets: AnalyticsTarget[],
     _options?: PostOptionsWithCredentials,
+    _signal?: AbortSignal,
   ): Promise<PostAnalytics[]> {
     throw new AnalyticsError("unsupported", `${this.logger.name} does not provide post analytics.`);
   }
 
-  protected async fetchAccountAnalytics(_options?: PostOptionsWithCredentials): Promise<AccountAnalytics> {
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    _signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
     throw new AnalyticsError("unsupported", `${this.logger.name} does not provide account analytics.`);
   }
 

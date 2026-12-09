@@ -31,7 +31,12 @@ export function isFacebookVideoId(postId: string): boolean {
   return !postId.includes("_");
 }
 
-async function readPost(client: AxiosInstance, token: string, target: AnalyticsTarget): Promise<PostAnalytics> {
+async function readPost(
+  client: AxiosInstance,
+  token: string,
+  target: AnalyticsTarget,
+  signal?: AbortSignal,
+): Promise<PostAnalytics> {
   const fields = await client.get<Record<string, unknown>>(`/${target.postId}`, {
     params: {
       access_token: token,
@@ -39,10 +44,11 @@ async function readPost(client: AxiosInstance, token: string, target: AnalyticsT
         "created_time,permalink_url,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)",
     },
     timeout: 20_000,
+    signal,
   });
   const post = fields.data ?? {};
   const insights = await optionalInsights("Facebook", () =>
-    readMetaInsights(client, `/${target.postId}/insights`, POST_METRICS, { access_token: token }),
+    readMetaInsights(client, `/${target.postId}/insights`, POST_METRICS, { access_token: token }, signal),
   );
 
   const metrics: PostMetrics = {};
@@ -65,17 +71,23 @@ async function readPost(client: AxiosInstance, token: string, target: AnalyticsT
   });
 }
 
-async function readVideo(client: AxiosInstance, token: string, target: AnalyticsTarget): Promise<PostAnalytics> {
+async function readVideo(
+  client: AxiosInstance,
+  token: string,
+  target: AnalyticsTarget,
+  signal?: AbortSignal,
+): Promise<PostAnalytics> {
   const fields = await client.get<Record<string, unknown>>(`/${target.postId}`, {
     params: {
       access_token: token,
       fields: "created_time,permalink_url,likes.summary(true).limit(0),comments.summary(true).limit(0)",
     },
     timeout: 20_000,
+    signal,
   });
   const video = fields.data ?? {};
   const insights = await optionalInsights("Facebook", () =>
-    readMetaInsights(client, `/${target.postId}/video_insights`, VIDEO_METRICS, { access_token: token }),
+    readMetaInsights(client, `/${target.postId}/video_insights`, VIDEO_METRICS, { access_token: token }, signal),
   );
   const value = (name: string) => insightTotal(insights.values.get(name));
   const socialActions = insights.values.get("post_video_social_actions");
@@ -108,14 +120,16 @@ export async function fetchFacebookPostAnalytics(
   client: AxiosInstance,
   pageAccessToken: string,
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const results: PostAnalytics[] = [];
   for (const target of targets) {
+    signal?.throwIfAborted();
     try {
       results.push(
         isFacebookVideoId(target.postId)
-          ? await readVideo(client, pageAccessToken, target)
-          : await readPost(client, pageAccessToken, target),
+          ? await readVideo(client, pageAccessToken, target, signal)
+          : await readPost(client, pageAccessToken, target, signal),
       );
     } catch (error) {
       const code = (error as { response?: { data?: { error?: { code?: unknown } } } })?.response?.data?.error?.code;
@@ -138,10 +152,12 @@ export async function fetchFacebookAccountAnalytics(
   client: AxiosInstance,
   pageId: string,
   pageAccessToken: string,
+  signal?: AbortSignal,
 ): Promise<AccountAnalytics> {
   const response = await client.get<Record<string, unknown>>(`/${pageId}`, {
     params: { access_token: pageAccessToken, fields: "followers_count,fan_count" },
     timeout: 20_000,
+    signal,
   });
   const page = response.data ?? {};
   const followers = toFiniteNumber(page.followers_count) ?? toFiniteNumber(page.fan_count);

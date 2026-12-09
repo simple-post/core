@@ -464,6 +464,47 @@ describe("Threads analytics", () => {
   });
 });
 
+describe("cancelled analytics reads", () => {
+  it("starts no further batch once the read is cancelled", async () => {
+    const api = client();
+    const controller = new AbortController();
+    // The caller gives up while the first responses are on their way.
+    api.get.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+      return { data: { data: [{ name: "views", values: [{ value: 1 }] }] } };
+    });
+    const options = { threads: { credentials: { accessToken: "token", userId: "u" } } };
+    const targets = ["t1", "t2", "t3", "t4"].map((postId) => ({ postId }));
+
+    const { results } = await new ThreadsPublisher(options).getPostAnalytics(targets, undefined, controller.signal);
+
+    // Three batches were already running; the fourth never starts.
+    expect(api.get).toHaveBeenCalledTimes(3);
+    expect(api.get.mock.calls[0][1]).toEqual(expect.objectContaining({ signal: controller.signal }));
+    expect(results.at(-1)?.status).toBe("error");
+  });
+
+  it("stops a request loop inside one read", async () => {
+    const controller = new AbortController();
+    mocked.get.mockImplementation(async () => {
+      controller.abort();
+      return { data: { elements: [{ count: 1 }] } };
+    });
+    const options = { linkedin: { credentials: { accessToken: "token", memberId: "m" } } };
+
+    const { results } = await new LinkedInPublisher(options).getPostAnalytics(
+      [{ postId: "urn:li:share:1" }],
+      undefined,
+      controller.signal,
+    );
+
+    // LinkedIn needs one request per metric; only the first one went out.
+    expect(mocked.get).toHaveBeenCalledTimes(1);
+    expect(results[0].status).toBe("error");
+  });
+});
+
 describe("Meta deleted objects", () => {
   it("reports a deleted Threads post as not found instead of an empty ok read", async () => {
     const api = client();

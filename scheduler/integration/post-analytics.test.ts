@@ -12,9 +12,15 @@ import {
   listPostAnalyticsTool,
 } from "@/lib/mcp/tools/analytics";
 import { requireAuth } from "@/lib/middleware/auth";
+import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
+import { startOfUtcDay } from "@/lib/post-analytics/config";
 import { getAnalyticsSummary, listPostAnalytics } from "@/lib/post-analytics/query";
-import { ensureAnalyticsRowsForUser, refreshAnalyticsForUser } from "@/lib/post-analytics/service";
+import {
+  ensureAnalyticsRowsForUser,
+  refreshAnalyticsForUser,
+  refreshPostAnalytics,
+} from "@/lib/post-analytics/service";
 import { withAccountLock } from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
@@ -29,6 +35,10 @@ jest.mock("@simple-post/sdk", () => ({
 jest.mock("@/lib/middleware/auth", () => {
   const authenticate = jest.fn();
   return { requireAuth: authenticate, requireReadAuth: authenticate };
+});
+jest.mock("@/lib/oauth/credential-health", () => {
+  const actual = jest.requireActual("@/lib/oauth/credential-health");
+  return { ...actual, refreshConnectedAccountIfNeeded: jest.fn(actual.refreshConnectedAccountIfNeeded) };
 });
 jest.mock("@/lib/post-analytics/access", () => ({
   ...jest.requireActual("@/lib/post-analytics/access"),
@@ -110,6 +120,29 @@ function postProviderCalls() {
 const accountProviderCalls = () => mockedAccountAnalytics.mock.calls.map(([call]) => remoteAccount(call.options));
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Fakes only the clock (Date); timers, PostgreSQL and the account lock keep running normally. */
+function fakeClock(now: number) {
+  jest.useFakeTimers({
+    now,
+    doNotFake: [
+      "hrtime",
+      "nextTick",
+      "performance",
+      "queueMicrotask",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "requestIdleCallback",
+      "cancelIdleCallback",
+      "setImmediate",
+      "clearImmediate",
+      "setInterval",
+      "clearInterval",
+      "setTimeout",
+      "clearTimeout",
+    ],
+  });
+}
 
 async function waitFor(condition: () => boolean, timeoutMs = 5000): Promise<void> {
   const until = Date.now() + timeoutMs;
@@ -657,6 +690,9 @@ describe("post analytics", () => {
 
       const result = await job;
       expect(Date.now() - started).toBeLessThan(2500);
+      // The hanging requests are cancelled at the deadline.
+      await waitFor(() => Boolean(mockedPostAnalytics.mock.calls[0][0].signal?.aborted), 500);
+      await waitFor(() => Boolean(mockedAccountAnalytics.mock.calls[0][0].signal?.aborted), 500);
       expect(result.posts).toEqual(expect.objectContaining({ refreshed: 0, failed: 1 }));
       expect(result.accounts).toBe(0);
       const row = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "slow" } });
@@ -835,11 +871,11 @@ describe("post analytics", () => {
 
   it("starts no provider call after a publish held the account past the deadline", async () => {
     process.env.POST_ANALYTICS_BACKGROUND_PLATFORMS = "bluesky,x";
-    await createPost("queued", new Date(Date.now() - HOUR), {
-      bsky1: { platform: "bluesky", postId: "at://queued" },
+    await createPost("held-read", new Date(Date.now() - HOUR), {
+      bsky1: { platform: "bluesky", postId: "at://held-read" },
       x1: { platform: "x", postId: "705" },
     });
-    respondWith({ "at://queued": { likes: 3 }, "705": { likes: 3 } });
+    respondWith({ "at://held-read": { likes: 3 }, "705": { likes: 3 } });
     let finishPublishing!: () => void;
     const publishFinished = new Promise<void>((resolve) => (finishPublishing = resolve));
     const publishes = ["bsky1", "x1"].map((accountId) => withAccountLock(accountId, () => publishFinished));
@@ -854,12 +890,117 @@ describe("post analytics", () => {
     await Promise.all(publishes);
     await delay(200);
 
-    // The reads queued behind the publishes were abandoned; they must not reach the platforms now.
+    // The reads queued behind the publishes were abandoned; they must not reach the platforms now,
+    // not even for an OAuth refresh.
     expect(mockedPostAnalytics).not.toHaveBeenCalled();
     expect(mockedAccountAnalytics).not.toHaveBeenCalled();
+    expect(refreshConnectedAccountIfNeeded).not.toHaveBeenCalled();
     // The X read never went out, so it does not count against the daily limit.
-    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "queued", platform: "x" } })).toEqual(
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "held-read", platform: "x" } })).toEqual(
       expect.objectContaining({ xReadReservedAt: null }),
     );
+  });
+
+  it("keeps a retry's X reservation when an abandoned read answers late", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    await createPost("x-late", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "801" } });
+    await createPost("x-next", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "802" } });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["x-late", "x-next"] });
+    respondWith({ "801": { likes: 8 }, "802": { likes: 9 } });
+    let answerLate!: () => void;
+    const lateAnswer = new Promise<void>((resolve) => (answerLate = resolve));
+    mockedPostAnalytics.mockImplementationOnce(async ({ platform, targets }) => {
+      await lateAnswer;
+      return {
+        platform,
+        results: targets.map((target) => ({
+          platform,
+          postId: target.postId,
+          status: "missing_permission" as const,
+          metrics: {},
+          fetchedAt: new Date().toISOString(),
+        })),
+      };
+    });
+
+    // A background read times out while X still has the request…
+    const late = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-late" } });
+    await refreshPostAnalytics({ rowIds: [late.id], deadline: Date.now() + 300 });
+    // …a forced retry then reads the post, free because it was already read today…
+    await refreshAnalyticsForUser(userId, { postIds: ["x-late"], force: true, accounts: false });
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-late" } })).toEqual(
+      expect.objectContaining({ status: "ok", likes: 8 }),
+    );
+    // …and the abandoned read answers last.
+    answerLate();
+    await delay(100);
+
+    const reread = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-late" } });
+    expect(reread.xReadReservedAt).not.toBeNull();
+    jest.clearAllMocks();
+    await refreshAnalyticsForUser(userId, { postIds: ["x-next"], accounts: false });
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+  });
+
+  it("charges an X read held behind a publish to the UTC day it is sent", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    const midnight = startOfUtcDay(new Date()).getTime() + 2 * 24 * HOUR;
+    fakeClock(midnight - 2000);
+    try {
+      await createPost("x-day-1", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "811" } });
+      await createPost("x-day-2", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "812" } });
+      await ensureAnalyticsRowsForUser(userId, { postIds: ["x-day-1", "x-day-2"] });
+      respondWith({ "811": { likes: 1 }, "812": { likes: 2 } });
+
+      // The read waits for a publish to the account while the clock passes UTC midnight.
+      let finishPublishing!: () => void;
+      const publishing = withAccountLock("x1", () => new Promise<void>((resolve) => (finishPublishing = resolve)));
+      const refresh = refreshAnalyticsForUser(userId, { postIds: ["x-day-1"], accounts: false });
+      await delay(300);
+      jest.setSystemTime(midnight + 1000);
+      finishPublishing();
+      await publishing;
+      await refresh;
+
+      expect(mockedPostAnalytics).toHaveBeenCalledTimes(1);
+      const sent = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-day-1" } });
+      expect(sent.xReadReservedAt!.getTime()).toBeGreaterThanOrEqual(midnight);
+      // That read spent the new day's only read.
+      jest.clearAllMocks();
+      await refreshAnalyticsForUser(userId, { postIds: ["x-day-2"], accounts: false });
+      expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("reserves again for the new day when a reservation completes after UTC midnight", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    const midnight = startOfUtcDay(new Date()).getTime() + 2 * 24 * HOUR;
+    fakeClock(midnight - 2000);
+    const transaction = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
+    const reservation = jest.spyOn(prisma, "$transaction").mockImplementation((async (...args: unknown[]) => {
+      const result = await transaction(...args);
+      // The budget transaction commits just as the UTC day ends.
+      if (typeof args[0] === "function" && Date.now() < midnight) jest.setSystemTime(midnight + 1000);
+      return result;
+    }) as never);
+    try {
+      await createPost("x-edge-1", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "821" } });
+      await createPost("x-edge-2", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "822" } });
+      respondWith({ "821": { likes: 1 }, "822": { likes: 2 } });
+
+      await refreshAnalyticsForUser(userId, { postIds: ["x-edge-1"], accounts: false });
+
+      const sent = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-edge-1" } });
+      expect(sent).toEqual(expect.objectContaining({ status: "ok" }));
+      expect(sent.xReadReservedAt!.getTime()).toBeGreaterThanOrEqual(midnight);
+      jest.clearAllMocks();
+      await refreshAnalyticsForUser(userId, { postIds: ["x-edge-2"], accounts: false });
+      expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    } finally {
+      reservation.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });

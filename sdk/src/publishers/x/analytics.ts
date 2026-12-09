@@ -105,7 +105,9 @@ async function lookup(
   ids: string[],
   includePrivate: boolean,
   meter?: XReadMeter,
+  signal?: AbortSignal,
 ): Promise<XPostLookup> {
+  signal?.throwIfAborted();
   const fields = ["public_metrics", "created_at", ...(includePrivate ? ["non_public_metrics", "organic_metrics"] : [])];
   const response = await meteredRead(
     meter,
@@ -114,6 +116,7 @@ async function lookup(
         timeout: REQUEST_TIMEOUT_MS,
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { ids: ids.join(","), "tweet.fields": fields.join(",") },
+        signal,
       }),
     (value) => value.data?.data?.length ?? 0,
   );
@@ -131,6 +134,7 @@ export async function fetchXPostAnalytics(
   username: string | undefined,
   now: Date = new Date(),
   meter?: XReadMeter,
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const recent: string[] = [];
   const older: string[] = [];
@@ -150,16 +154,16 @@ export async function fetchXPostAnalytics(
   };
 
   if (recent.length > 0) {
-    const response = await lookup(accessToken, recent, true, meter);
+    const response = await lookup(accessToken, recent, true, meter, signal);
     collect(response);
     // A post can fail private metrics (e.g. it is a reply in someone else's conversation); retry those publicly.
     const retry = recent.filter((id) => !posts.has(id) && missing.has(id));
     if (retry.length > 0) {
       for (const id of retry) missing.delete(id);
-      collect(await lookup(accessToken, retry, false, meter));
+      collect(await lookup(accessToken, retry, false, meter, signal));
     }
   }
-  if (older.length > 0) collect(await lookup(accessToken, older, false, meter));
+  if (older.length > 0) collect(await lookup(accessToken, older, false, meter, signal));
 
   return targets.map((target) => {
     const post = posts.get(target.postId);
@@ -178,7 +182,11 @@ export async function fetchXPostAnalytics(
   });
 }
 
-export async function fetchXAccountAnalytics(accessToken: string, meter?: XReadMeter): Promise<AccountAnalytics> {
+export async function fetchXAccountAnalytics(
+  accessToken: string,
+  meter?: XReadMeter,
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
   const response = await meteredRead(
     meter,
     () =>
@@ -186,6 +194,7 @@ export async function fetchXAccountAnalytics(accessToken: string, meter?: XReadM
         timeout: REQUEST_TIMEOUT_MS,
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { "user.fields": "public_metrics" },
+        signal,
       }),
     (value) => (value.data?.data ? 1 : 0),
   );

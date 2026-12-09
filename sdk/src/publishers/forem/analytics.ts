@@ -39,15 +39,18 @@ function requestConfig(apiKey: string) {
 export async function fetchForemPostAnalytics(
   credentials: { instanceUrl: string; apiKey: string },
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const instanceUrl = normalizeForemInstanceUrl(credentials.instanceUrl);
   const wanted = new Set(targets.map((target) => target.postId));
   const articles = new Map<string, ForemArticle>();
 
   for (let page = 1; page <= MAX_PAGES; page += 1) {
+    signal?.throwIfAborted();
     const response = await axios.get<ForemArticle[]>(`${instanceUrl}/api/articles/me/all`, {
       ...requestConfig(credentials.apiKey),
       params: { per_page: PAGE_SIZE, page },
+      signal,
     });
     const batch = Array.isArray(response.data) ? response.data : [];
     for (const article of batch) {
@@ -76,15 +79,15 @@ export async function fetchForemPostAnalytics(
   });
 }
 
-export async function fetchForemAccountAnalytics(credentials: {
-  instanceUrl: string;
-  apiKey: string;
-}): Promise<AccountAnalytics> {
+export async function fetchForemAccountAnalytics(
+  credentials: { instanceUrl: string; apiKey: string },
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
   const instanceUrl = normalizeForemInstanceUrl(credentials.instanceUrl);
-  const response = await axios.get<Record<string, unknown>>(
-    `${instanceUrl}/api/users/me`,
-    requestConfig(credentials.apiKey),
-  );
+  const response = await axios.get<Record<string, unknown>>(`${instanceUrl}/api/users/me`, {
+    ...requestConfig(credentials.apiKey),
+    signal,
+  });
   const user = response.data ?? {};
   const followers = toFiniteNumber(user.followers_count);
   return {

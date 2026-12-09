@@ -108,15 +108,16 @@ Refreshes happen:
 2. **In the background** — after each scheduled-post dispatch run, a small
    bounded batch of due rows (100 posts, 20 accounts) is refreshed. Dispatch
    waits at most 20 seconds for the whole run, seeding and slow provider calls
-   included. Work still running then starts no new provider call and is
-   retried by a later run. X is excluded by default because every post read
+   included. Requests still running then are cancelled, no new one (or OAuth
+   refresh) starts, and a later run retries the rest. X is excluded by default because every post read
    is billed.
 
 Provider reads never hold the per-account publishing lock; only credential
 refreshes do.
 
 X reads are additionally capped per user per UTC day (posts already read that
-day are free to re-read). The cap is enforced in PostgreSQL, so it holds
+day are free to re-read). Each read is reserved right before it is sent and
+charged to that UTC day. The cap is enforced in PostgreSQL, so it holds
 across scheduler replicas.
 
 ### Configuration

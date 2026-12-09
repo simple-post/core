@@ -1656,12 +1656,12 @@
   "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube bu tarihler için henüz kanal metriklerini bildirmedi.",
   "Choose how to connect your Instagram professional account.": "Profesyonel Instagram hesabınızı nasıl bağlayacağınızı seçin.",
   "Connect Instagram": "Instagram’ı bağla",
-  "Connect directly with Instagram": "Doğrudan Instagram ile bağlan",
-  "Connect through a Facebook Page": "Bir Facebook Sayfası üzerinden bağlan",
+  "Connect with Instagram": "Instagram ile bağlan",
+  "Connect through Facebook": "Facebook üzerinden bağlan",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook, Instagram’da paylaşım yapmak için gerekli izinleri vermedi. Hesabı yeniden bağlayıp istenen erişime izin verin.",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Uygun bir Instagram hesabı bulunamadı. Hesabı paylaşım yapabildiğiniz bir Facebook Sayfasına bağlayın veya doğrudan Instagram ile bağlanın.",
   "Paid Partnership": "Ücretli ortaklık",
   "Use your Instagram login, with or without a Facebook Page.": "Facebook Sayfanız olsa da olmasa da Instagram ile giriş yapın.",
-  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "Bağlı bir Instagram hesabı seçin ve Reels videolarına Ücretli Ortaklık etiketi ekleyin.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Instagram Reels videolarına Ücretli Ortaklık etiketi eklemek için bağlı bir Facebook Sayfası kullanın.",
   "Apply Instagram’s label to a single Reel.": "Instagram etiketini tek bir Reels videosuna ekleyin."
 }

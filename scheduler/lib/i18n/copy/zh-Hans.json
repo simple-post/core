@@ -1619,12 +1619,12 @@
   "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube 尚未报告这些日期的频道指标。",
   "Choose how to connect your Instagram professional account.": "选择连接 Instagram 专业账号的方式。",
   "Connect Instagram": "连接 Instagram",
-  "Connect directly with Instagram": "直接通过 Instagram 连接",
-  "Connect through a Facebook Page": "通过 Facebook 公共主页连接",
+  "Connect with Instagram": "通过 Instagram 连接",
+  "Connect through Facebook": "通过 Facebook 连接",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook 未授予在 Instagram 上发布所需的权限。请重新连接并授予所请求的权限。",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "未找到符合条件的 Instagram 账号。请将其关联到你有权发布内容的 Facebook 公共主页，或直接通过 Instagram 连接。",
   "Paid Partnership": "付费合作",
   "Use your Instagram login, with or without a Facebook Page.": "无论有没有 Facebook 公共主页，都可以使用 Instagram 登录。",
-  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "选择已关联的 Instagram 帐号，即可为 Reels 添加付费合作标签。",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "使用已关联的 Facebook 公共主页为 Instagram Reels 添加付费合作标签。",
   "Apply Instagram’s label to a single Reel.": "为单条 Reel 添加 Instagram 标签。"
 }

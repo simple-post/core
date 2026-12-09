@@ -1619,12 +1619,12 @@
   "YouTube hasn’t reported channel metrics for these dates yet.": "これらの日付のチャンネル指標は、YouTube からまだ報告されていません。",
   "Choose how to connect your Instagram professional account.": "Instagramのプロアカウントを連携する方法を選択してください。",
   "Connect Instagram": "Instagramを連携",
-  "Connect directly with Instagram": "Instagramと直接連携",
-  "Connect through a Facebook Page": "Facebookページを経由して連携",
+  "Connect with Instagram": "Instagramで連携",
+  "Connect through Facebook": "Facebook経由で連携",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "FacebookからInstagramへの投稿に必要な権限が付与されませんでした。再度連携して、要求されたアクセスを許可してください。",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "対象となるInstagramアカウントが見つかりませんでした。投稿できるFacebookページにリンクするか、Instagramと直接連携してください。",
   "Paid Partnership": "タイアップ投稿",
   "Use your Instagram login, with or without a Facebook Page.": "Facebookページの有無にかかわらず、Instagramでログインできます。",
-  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "リンク済みのInstagramアカウントを選び、リールにタイアップ投稿ラベルを追加できます。",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "リンク済みのFacebookページを使うと、Instagramのリールにタイアップ投稿ラベルを追加できます。",
   "Apply Instagram’s label to a single Reel.": "1本のリールにInstagramのラベルを追加します。"
 }

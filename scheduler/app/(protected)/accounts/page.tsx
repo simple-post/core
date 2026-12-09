@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
@@ -17,10 +17,18 @@ import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
+import { AccountPlatformChoices } from "@/components/visual/account-platform-picker";
 import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -111,14 +119,14 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const connectTelegramMutation = useConnectTelegram(workspaceId);
   const connectForemMutation = useConnectForem(workspaceId);
 
-  const [showConnectOptions, setShowConnectOptions] = useState(false);
+  const [connectStep, setConnectStep] = useState<"platform" | "instagram" | null>(null);
+  const directInstagramButton = useRef<HTMLButtonElement>(null);
   const [connectingPlatform, setConnectingPlatform] = useState<{
     platform: string;
     accountId?: string;
     pilot: boolean;
     instagramViaFacebook?: boolean;
   } | null>(null);
-  const [chooseInstagramLogin, setChooseInstagramLogin] = useState(false);
   const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
   const [accountToDisconnect, setAccountToDisconnect] = useState<ConnectedAccount | null>(null);
   const [showTelegramDialog, setShowTelegramDialog] = useState(false);
@@ -179,9 +187,13 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     )
       return;
     onboardingConnection.current = true;
-    setShowConnectOptions(true);
+    setConnectStep("platform");
     router.replace(connectionReturn, { scroll: false });
   }, [connectionReturn, readOnly, router, searchParams]);
+
+  useEffect(() => {
+    if (connectStep === "instagram") directInstagramButton.current?.focus();
+  }, [connectStep]);
 
   useEffect(() => {
     function restorePicker(event: PageTransitionEvent) {
@@ -236,7 +248,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
 
       if (platformConfig?.connectionType === "manual") {
-        setShowConnectOptions(false);
         if (platform === "forem") {
           setShowForemDialog(true);
           setForemError("");
@@ -375,9 +386,6 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     router.replace(accountsHref, { scroll: false });
   }, [accounts, accountsHref, loading, readOnly, router, searchParams]);
 
-  const hasNoAccounts = !loading && !isError && accounts.length === 0;
-  const showPlatformChoices = !readOnly && (showConnectOptions || hasNoAccounts);
-
   const instagramReconnectId =
     connectionError === "oauthReconnectAccountMismatch" ? searchParams.get("instagramReconnect") : null;
   const instagramReconnectAccount = accounts.find(
@@ -450,105 +458,158 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             <AlertDescription>{t("handoffComplete")}</AlertDescription>
           </Alert>
         )}
-        <AccountsSection
-          platforms={SOCIAL_PLATFORMS}
-          showPicker={showPlatformChoices}
-          onConnect={(platform) =>
-            platform === "instagram" && INSTAGRAM_FACEBOOK_ENABLED
-              ? setChooseInstagramLogin(true)
-              : handleConnect(platform)
-          }
-          onTogglePicker={readOnly || hasNoAccounts ? undefined : () => setShowConnectOptions((visible) => !visible)}
-          connectingPlatform={connectingPlatform?.platform}
-          loading={loading}
-          failed={isError}
-          empty={accounts.length === 0 || isError}>
-          {accounts.map((account: ConnectedAccount) => {
-            const platformConfig = getPlatformById(account.platform);
-            if (!platformConfig) return null;
-            return (
-              <AccountCardView
-                key={account.id}
-                avatar={
-                  <AccountAvatar
-                    accountId={account.id}
-                    avatarVersion={account.updatedAt}
-                    profilePicture={account.profilePicture}
-                    platform={platformConfig.id}
-                    size="lg"
-                  />
-                }
-                name={getAccountDisplayName(account)}
-                platform={account.platform}
-                connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
-                email={account.email}
-                credentialStatus={account.credentialStatus}
-                actions={
-                  readOnly ? undefined : (
-                    <AccountCardActions
-                      reconnect={() =>
-                        pilotConnection || account.instagramViaFacebook
-                          ? handleConnect(account.platform, accountsHref, account.id)
-                          : handleConnect(account.platform)
-                      }
-                      disconnect={() => handleDisconnectClick(account)}
+        <Dialog open={connectStep !== null} onOpenChange={(open) => setConnectStep(open ? "platform" : null)}>
+          <AccountsSection
+            platforms={SOCIAL_PLATFORMS}
+            showPicker={false}
+            onConnect={handleConnect}
+            action={
+              !readOnly && (
+                <DialogTrigger asChild>
+                  <Button size="sm" className="gap-2">
+                    <Plus className="size-4" />
+                    {t("connectAccount")}
+                  </Button>
+                </DialogTrigger>
+              )
+            }
+            emptyAction={
+              !readOnly && (
+                <Button onClick={() => setConnectStep("platform")}>
+                  <Plus className="size-4" />
+                  {t("connectFirstAccount")}
+                </Button>
+              )
+            }
+            loading={loading}
+            failed={isError}
+            empty={accounts.length === 0 || isError}>
+            {accounts.map((account: ConnectedAccount) => {
+              const platformConfig = getPlatformById(account.platform);
+              if (!platformConfig) return null;
+              return (
+                <AccountCardView
+                  key={account.id}
+                  avatar={
+                    <AccountAvatar
+                      accountId={account.id}
+                      avatarVersion={account.updatedAt}
+                      profilePicture={account.profilePicture}
+                      platform={platformConfig.id}
+                      size="lg"
                     />
-                  )
-                }
-              />
-            );
-          })}
-        </AccountsSection>
+                  }
+                  name={getAccountDisplayName(account)}
+                  platform={account.platform}
+                  connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
+                  email={account.email}
+                  credentialStatus={account.credentialStatus}
+                  actions={
+                    readOnly ? undefined : (
+                      <AccountCardActions
+                        reconnect={() =>
+                          pilotConnection || account.instagramViaFacebook
+                            ? handleConnect(account.platform, accountsHref, account.id)
+                            : handleConnect(account.platform)
+                        }
+                        disconnect={() => handleDisconnectClick(account)}
+                      />
+                    )
+                  }
+                />
+              );
+            })}
+          </AccountsSection>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+            {connectStep === "instagram" ? (
+              <>
+                <DialogHeader className="pe-5 text-start">
+                  <DialogTitle>{copy("Connect Instagram")}</DialogTitle>
+                  <DialogDescription>
+                    {copy("Choose how to connect your Instagram professional account.")}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {[
+                    {
+                      platform: "instagram",
+                      title: copy("Connect with Instagram"),
+                      description: copy("Use your Instagram login, with or without a Facebook Page."),
+                    },
+                    {
+                      platform: "facebook",
+                      title: copy("Connect through Facebook"),
+                      description: copy(
+                        "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.",
+                      ),
+                    },
+                  ].map(({ platform, title, description }) => (
+                    <button
+                      key={platform}
+                      type="button"
+                      ref={platform === "instagram" ? directInstagramButton : undefined}
+                      aria-labelledby={`instagram-login-${platform}-title`}
+                      aria-describedby={`instagram-login-${platform}-description`}
+                      className="group flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-background p-4 text-start transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                      onClick={() => {
+                        setConnectStep(null);
+                        handleConnect("instagram", undefined, undefined, platform === "facebook");
+                      }}>
+                      <span className="flex w-full items-center justify-between gap-3" aria-hidden="true">
+                        <span className="flex items-center">
+                          <PlatformIconBadge
+                            platform="instagram"
+                            className="size-10 border-0"
+                            iconClassName="text-xl"
+                          />
+                          {platform === "facebook" && (
+                            <PlatformIconBadge
+                              platform="facebook"
+                              className="-ms-1.5 size-10 border-0 ring-2 ring-background"
+                              iconClassName="text-xl"
+                            />
+                          )}
+                        </span>
+                        <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground rtl:rotate-180" />
+                      </span>
+                      <span className="space-y-1">
+                        <span id={`instagram-login-${platform}-title`} className="block text-sm font-semibold">
+                          {title}
+                        </span>
+                        <span
+                          id={`instagram-login-${platform}-description`}
+                          className="block text-sm leading-relaxed text-muted-foreground">
+                          {description}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <DialogHeader className="pe-5 text-start">
+                  <DialogTitle>{t("newAccount")}</DialogTitle>
+                  <DialogDescription>{t("pickPlatformToConnect")}</DialogDescription>
+                </DialogHeader>
+                <HelpLink path="/accounts#platform-requirements">{t("checkPlatformRequirements")}</HelpLink>
+                <AccountPlatformChoices
+                  platforms={SOCIAL_PLATFORMS}
+                  connectingPlatform={connectingPlatform?.platform}
+                  onSelect={(platform) => {
+                    if (platform === "instagram" && INSTAGRAM_FACEBOOK_ENABLED) {
+                      setConnectStep("instagram");
+                      return;
+                    }
+                    setConnectStep(null);
+                    handleConnect(platform);
+                  }}
+                />
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       </main>
-
-      <Dialog open={chooseInstagramLogin} onOpenChange={setChooseInstagramLogin}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader className="pe-5 text-start">
-            <DialogTitle>{copy("Connect Instagram")}</DialogTitle>
-            <DialogDescription>{copy("Choose how to connect your Instagram professional account.")}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {[
-              {
-                platform: "instagram",
-                title: copy("Connect directly with Instagram"),
-                description: copy("Use your Instagram login, with or without a Facebook Page."),
-              },
-              {
-                platform: "facebook",
-                title: copy("Connect through a Facebook Page"),
-                description: copy("Choose a linked Instagram account and add the Paid Partnership label to Reels."),
-              },
-            ].map(({ platform, title, description }) => (
-              <button
-                key={platform}
-                type="button"
-                aria-labelledby={`instagram-login-${platform}-title`}
-                aria-describedby={`instagram-login-${platform}-description`}
-                className="group flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-background p-4 text-start transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
-                onClick={() => {
-                  setChooseInstagramLogin(false);
-                  handleConnect("instagram", undefined, undefined, platform === "facebook");
-                }}>
-                <span className="flex w-full items-center justify-between gap-3" aria-hidden="true">
-                  <PlatformIconBadge platform={platform} className="size-10 border-0" iconClassName="text-xl" />
-                  <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground rtl:rotate-180" />
-                </span>
-                <span className="space-y-1">
-                  <span id={`instagram-login-${platform}-title`} className="block text-sm font-semibold">
-                    {title}
-                  </span>
-                  <span
-                    id={`instagram-login-${platform}-description`}
-                    className="block text-sm leading-relaxed text-muted-foreground">
-                    {description}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
 
       <InstagramReconnectDialog
         open={Boolean(instagramReconnectId && !connectingPlatform)}

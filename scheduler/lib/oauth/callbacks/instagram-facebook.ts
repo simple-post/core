@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
 
-import {
-  INSTAGRAM_FACEBOOK_ENABLED,
-  INSTAGRAM_FACEBOOK_SCOPES,
-  usesInstagramFacebookLogin,
-} from "@/lib/accounts/instagram-facebook";
+import { INSTAGRAM_FACEBOOK_SCOPES, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import type { CallbackContext } from "@/lib/oauth/types";
@@ -65,7 +62,7 @@ export async function handleInstagramFacebookCallback(
     throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
 
   const alreadyUsesFacebook = usesInstagramFacebookLogin(decryptTokenMetadata(reconnect?.tokenMetadata ?? null));
-  if (!INSTAGRAM_FACEBOOK_ENABLED && !alreadyUsesFacebook)
+  if (!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook)
     throw new OAuthCallbackError("invalid_state", "New Instagram connections through Facebook Login are disabled.");
 
   const switchingLogin = reconnect && !alreadyUsesFacebook;

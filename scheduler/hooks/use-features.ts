@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-type UiFeature = Feature | "PARTNER_CONNECTION";
+type UiFeature = Feature | "PARTNER_CONNECTION" | "INSTAGRAM_FACEBOOK_LOGIN";
 
 export function useFeatures() {
   const { copy } = useUiCopy();

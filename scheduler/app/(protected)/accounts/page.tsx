@@ -35,7 +35,6 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
 import { useConnectForem, useDisconnectAccount, useConnectTelegram } from "@/hooks/use-mutations";
-import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { PILOT_CONNECTION_FEATURES, recoveryReturnPath, resumeRecoveryHref } from "@/lib/accounts/reconnect-navigation";
 import { SOCIAL_PLATFORMS, getPlatformById, getAccountDisplayName } from "@/lib/config";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -101,6 +100,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const { locale, t } = useUiTranslation();
   const readOnly = useWorkspaceReadOnly() || !canManage;
   const { hasFeature, isPending: featuresPending } = useFeatures();
+  const instagramFacebookEnabled = hasFeature("INSTAGRAM_FACEBOOK_LOGIN");
   const pilotConnection = Boolean(workspaceId) || PILOT_CONNECTION_FEATURES.some((feature) => hasFeature(feature));
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -488,7 +488,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
               const platformConfig = getPlatformById(account.platform);
               if (!platformConfig) return null;
               const canSwitchToFacebook =
-                INSTAGRAM_FACEBOOK_ENABLED && account.platform === "instagram" && !account.instagramViaFacebook;
+                instagramFacebookEnabled && account.platform === "instagram" && !account.instagramViaFacebook;
               const accountActions = (
                 <AccountCardActions
                   reconnect={() =>
@@ -633,7 +633,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                     platforms={SOCIAL_PLATFORMS}
                     connectingPlatform={connectingPlatform?.platform}
                     onSelect={(platform) => {
-                      if (platform === "instagram" && INSTAGRAM_FACEBOOK_ENABLED) {
+                      if (platform === "instagram" && instagramFacebookEnabled) {
                         setConnectStep("instagram");
                         return;
                       }

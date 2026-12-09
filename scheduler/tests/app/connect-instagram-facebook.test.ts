@@ -11,11 +11,8 @@ import { prisma } from "@/lib/prisma";
 
 let mockAllowNewFacebookConnections = true;
 
-jest.mock("@/lib/accounts/instagram-facebook", () => ({
-  ...jest.requireActual("@/lib/accounts/instagram-facebook"),
-  get INSTAGRAM_FACEBOOK_ENABLED() {
-    return mockAllowNewFacebookConnections;
-  },
+jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
+  allowsNewInstagramFacebookConnections: () => mockAllowNewFacebookConnections,
 }));
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn() }));

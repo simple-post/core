@@ -1,10 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 
-import {
-  getVerifiedInstagramProfileIds,
-  INSTAGRAM_FACEBOOK_ENABLED,
-  usesInstagramFacebookLogin,
-} from "@/lib/accounts/instagram-facebook";
+import { getVerifiedInstagramProfileIds, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { assertCanConnectAccount, lockUserForQuota } from "@/lib/billing/subscriptions";
 import {
   acquireConnectedAccountCredentialLock,
@@ -46,7 +43,9 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
   const client = tx;
 
   const requiresExistingFacebookLogin =
-    data.platform === "instagram" && usesInstagramFacebookLogin(data.tokenMetadata) && !INSTAGRAM_FACEBOOK_ENABLED;
+    data.platform === "instagram" &&
+    usesInstagramFacebookLogin(data.tokenMetadata) &&
+    !allowsNewInstagramFacebookConnections();
   if (requiresExistingFacebookLogin && (!data.reconnectAccountId || data.previousIdentity))
     throw new OAuthCallbackError("invalid_state", "New Instagram connections through Facebook Login are disabled.");
 

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { INSTAGRAM_FACEBOOK_ENABLED, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
@@ -36,7 +37,7 @@ function assertPendingFacebookLoginAllowed(data: PendingData, platform: string) 
   if (
     data.instagramViaFacebook &&
     (platform !== "instagram" ||
-      (!INSTAGRAM_FACEBOOK_ENABLED && (!data.reconnectAccountId || data.instagramLoginSwitch)))
+      (!allowsNewInstagramFacebookConnections() && (!data.reconnectAccountId || data.instagramLoginSwitch)))
   )
     throw new BadRequestError("New Instagram connections through Facebook Login are disabled.");
 }
@@ -99,7 +100,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       if (!reconnect) throw new GoneError(serverMessage("Pending connection expired"));
       if (
         data.instagramViaFacebook &&
-        !INSTAGRAM_FACEBOOK_ENABLED &&
+        !allowsNewInstagramFacebookConnections() &&
         !usesInstagramFacebookLogin(decryptTokenMetadata(reconnect.tokenMetadata))
       )
         throw new GoneError(serverMessage("Pending connection expired"));

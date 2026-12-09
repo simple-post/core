@@ -1,11 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { handoffSource } from "@/lib/accounts/assistant-handoff";
-import {
-  INSTAGRAM_FACEBOOK_ENABLED,
-  INSTAGRAM_FACEBOOK_SCOPES,
-  usesInstagramFacebookLogin,
-} from "@/lib/accounts/instagram-facebook";
+import { INSTAGRAM_FACEBOOK_SCOPES, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
@@ -87,7 +84,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
 
     if (requestedFacebookLogin || alreadyUsesFacebook) {
-      if ((!INSTAGRAM_FACEBOOK_ENABLED && !alreadyUsesFacebook) || inboxAccountId)
+      if ((!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook) || inboxAccountId)
         throw new BadRequestError("This authorization is unavailable for Instagram with Facebook Login.");
       if (requestedReconnectId && !instagramReconnect)
         throw new BadRequestError("The connection to reconnect is unavailable.");

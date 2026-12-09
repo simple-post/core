@@ -6,9 +6,6 @@ export const INSTAGRAM_FACEBOOK_SCOPES = [
   "business_management",
 ];
 
-// This flag allows new Page connections and switches. Existing Page accounts remain usable.
-export const INSTAGRAM_FACEBOOK_ENABLED = process.env.NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN === "true";
-
 export function usesInstagramFacebookLogin(metadata: unknown): boolean {
   return (
     !!metadata && typeof metadata === "object" && "instagramLogin" in metadata && metadata.instagramLogin === "facebook"

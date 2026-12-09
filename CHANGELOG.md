@@ -22,7 +22,7 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Release notes
 
-- Post analytics add database migrations (`20261121120000_post_analytics`, `20261208120000_post_analytics_x_read_reservations`). Analytics OAuth scopes are opt-in per platform (`OAUTH_ANALYTICS_SCOPES` / `SIMPLEPOST_ANALYTICS_SCOPES`) until the platforms approve them; existing users must reconnect to grant them. See `docs/post-analytics/platform-permissions.md`.
+- Post analytics add database migrations (`20261121120000_post_analytics`, `20261209120000_post_analytics_x_read_reservations`). Analytics OAuth scopes are opt-in per platform (`OAUTH_ANALYTICS_SCOPES` / `SIMPLEPOST_ANALYTICS_SCOPES`) until the platforms approve them; existing users must reconnect to grant them. See `docs/post-analytics/platform-permissions.md`.
 - These additions are pending an SDK minor release and deployment of hosted consumers. Marketing and public documentation must retain the current rich-text limitation until the hosted publishing path is verified. No package release or deployment is triggered by this change.
 
 ## [1.4.0] - 2026-09-24

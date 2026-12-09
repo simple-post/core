@@ -123,6 +123,24 @@ describe("X analytics", () => {
     ).toEqual({ views: 900, likes: 9, comments: 2, shares: 3, quotes: 1, clicks: 7, profileVisits: 4 });
   });
 
+  it("asks the caller before each request and skips posts it withholds", async () => {
+    const recent = xId(new Date(Date.now() - 2 * 86_400_000));
+    const old = xId(new Date(Date.now() - 400 * 86_400_000));
+    mocked.get.mockResolvedValue({ data: { data: [{ id: recent, public_metrics: { like_count: 5 } }] } });
+    // The caller's budget allows the first request but not the later one.
+    const beforeAnalyticsRead = jest.fn(async (postIds: string[]) => postIds.filter((id) => id !== old));
+
+    const { results } = await new XPublisher({ x: { ...options.x, beforeAnalyticsRead } }).getPostAnalytics([
+      { postId: recent },
+      { postId: old },
+    ]);
+
+    expect(beforeAnalyticsRead.mock.calls).toEqual([[[recent]], [[old]]]);
+    expect(mocked.get).toHaveBeenCalledTimes(1);
+    expect(results[0]).toEqual(expect.objectContaining({ status: "ok" }));
+    expect(results[1]).toEqual(expect.objectContaining({ status: "pending" }));
+  });
+
   it("requests private metrics only for posts younger than 30 days", async () => {
     const recent = xId(new Date(Date.now() - 2 * 86_400_000));
     const old = xId(new Date(Date.now() - 400 * 86_400_000));

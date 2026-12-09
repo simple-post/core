@@ -121,6 +121,27 @@ const accountProviderCalls = () => mockedAccountAnalytics.mock.calls.map(([call]
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Holds the user's X budget lock (as a refresh on another replica would) until released. */
+async function holdXBudgetLock(): Promise<() => Promise<void>> {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let locked!: () => void;
+  const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+  const holder = prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`x-analytics-budget:${userId}`}, 0))::text`;
+      locked();
+      await released;
+    },
+    { timeout: 20_000 },
+  );
+  await lockTaken;
+  return async () => {
+    release();
+    await holder;
+  };
+}
+
 /** Fakes only the clock (Date); timers, PostgreSQL and the account lock keep running normally. */
 function fakeClock(now: number) {
   jest.useFakeTimers({
@@ -1000,6 +1021,101 @@ describe("post analytics", () => {
       expect(mockedPostAnalytics).not.toHaveBeenCalled();
     } finally {
       reservation.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("reserves and reads only rows whose lease the worker still holds", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    await createPost("x-lost", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "831" } });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["x-lost"] });
+    respondWith({ "831": { likes: 1 } });
+    const releaseBudgetLock = await holdXBudgetLock();
+
+    // While the refresh waits for the budget lock, its lease expires and another worker claims the row.
+    const refresh = refreshAnalyticsForUser(userId, { postIds: ["x-lost"], accounts: false });
+    await delay(300);
+    await prisma.postAnalytics.updateMany({
+      where: { postId: "x-lost" },
+      data: { leaseToken: "other-worker", leaseUntil: new Date(Date.now() + 60_000) },
+    });
+    await releaseBudgetLock();
+    await refresh;
+
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    expect(await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-lost" } })).toEqual(
+      expect.objectContaining({ xReadReservedAt: null, leaseToken: "other-worker", message: null }),
+    );
+  });
+
+  it("reserves nothing when the deadline passes while waiting for the X budget lock", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "1";
+    await createPost("x-wait", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "841" } });
+    await createPost("x-after", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "842" } });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["x-wait", "x-after"] });
+    respondWith({ "841": { likes: 1 }, "842": { likes: 2 } });
+    const releaseBudgetLock = await holdXBudgetLock();
+
+    const waiting = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-wait" } });
+    await refreshPostAnalytics({ rowIds: [waiting.id], deadline: Date.now() + 300 });
+    await releaseBudgetLock();
+    await delay(200);
+
+    // The abandoned worker sent nothing, so the day's only read is still available.
+    expect(mockedPostAnalytics).not.toHaveBeenCalled();
+    const after = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-wait" } });
+    expect(after.xReadReservedAt).toBeNull();
+    await refreshAnalyticsForUser(userId, { postIds: ["x-after"], accounts: false });
+    expect(postProviderCalls().map((call) => call.targets)).toEqual([["842"]]);
+  });
+
+  it("charges an X request sent after UTC midnight to the new day", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "2";
+    const midnight = startOfUtcDay(new Date()).getTime() + 2 * 24 * HOUR;
+    fakeClock(midnight - 2000);
+    try {
+      for (const [index, postId] of ["x-mid-1", "x-mid-2", "x-mid-3", "x-mid-4"].entries())
+        await createPost(postId, new Date(Date.now() - HOUR), { x1: { platform: "x", postId: `85${index}` } });
+      // The SDK sends a batch's recent and older posts in separate requests; the second one
+      // goes out after UTC midnight.
+      const requests: string[][] = [];
+      mockedPostAnalytics.mockImplementationOnce(async ({ platform, targets, options }) => {
+        const gate =
+          (options?.x as { beforeAnalyticsRead?: (ids: string[]) => Promise<string[]> } | undefined)
+            ?.beforeAnalyticsRead ?? (async (ids: string[]) => ids);
+        const [first, ...later] = targets.map((target) => target.postId);
+        const sent = await gate([first]);
+        jest.setSystemTime(midnight + 1000);
+        sent.push(...(await gate(later)));
+        requests.push([first], later);
+        return {
+          platform,
+          results: targets.map((target) => ({
+            platform,
+            postId: target.postId,
+            status: sent.includes(target.postId) ? ("ok" as const) : ("pending" as const),
+            metrics: sent.includes(target.postId) ? { likes: 1 } : {},
+            fetchedAt: new Date().toISOString(),
+          })),
+        };
+      });
+
+      await refreshAnalyticsForUser(userId, { postIds: ["x-mid-1", "x-mid-2"], accounts: false });
+
+      const reservedAt = async (platformPostId: string) => {
+        const row = await prisma.postAnalytics.findFirstOrThrow({ where: { platformPostId } });
+        return row.xReadReservedAt!.getTime();
+      };
+      const [first, second] = [await reservedAt(requests[0][0]), await reservedAt(requests[1][0])];
+      expect(first).toBeLessThan(midnight);
+      expect(second).toBeGreaterThanOrEqual(midnight);
+
+      // The new day has one read left, not two.
+      respondWith({ "852": { likes: 1 }, "853": { likes: 1 } });
+      jest.clearAllMocks();
+      await refreshAnalyticsForUser(userId, { postIds: ["x-mid-3", "x-mid-4"], accounts: false });
+      expect(postProviderCalls().flatMap((call) => call.targets)).toHaveLength(1);
+    } finally {
       jest.useRealTimers();
     }
   });

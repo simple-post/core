@@ -423,18 +423,36 @@ async function refreshAccountRows(
   if (pastDeadline(deadline)) throw new DeadlineExceededError();
 
   // Rows whose X read this call reserved; released again if no billed read happens.
-  let xReservations: ClaimedRow[] = [];
+  const xReservations: ClaimedRow[] = [];
+  let xBudgetDay = 0;
   if (platform === "x") {
     // Reserved right before the request, so each read is charged to the UTC day it is sent.
-    const { allowed, deferred, reserved } = await reserveXReads(account.userId, rows);
-    if (deferred.length > 0) await deferUntilTomorrow(deferred);
-    if (allowed.length === 0) return [];
-    rows = allowed;
-    xReservations = reserved;
+    const budget = await reserveXReads(account.userId, rows, deadline);
+    if (budget.deferred.length > 0) await deferUntilTomorrow(budget.deferred);
+    if (budget.allowed.length === 0) return [];
+    rows = budget.allowed;
+    xReservations.push(...budget.reserved);
+    xBudgetDay = budget.dayStart.getTime();
     if (pastDeadline(deadline)) {
       await releaseXReservations(xReservations);
       throw new DeadlineExceededError();
     }
+  }
+
+  const options = meterXRequests(buildPostOptions(credentials.account), credentials.account.userId);
+  if (platform === "x" && options.x) {
+    // X sends up to three requests per batch. One sent after UTC midnight belongs to the
+    // new day's budget, so it is reserved again (or deferred) before it goes out.
+    const rowsByPostId = new Map(rows.map((row) => [row.platformPostId, row]));
+    (options.x as { beforeAnalyticsRead?: XReadGate }).beforeAnalyticsRead = async (postIds) => {
+      if (startOfUtcDay(new Date()).getTime() === xBudgetDay) return postIds;
+      const pending = postIds.flatMap((postId) => rowsByPostId.get(postId) ?? []);
+      const budget = await reserveXReads(account.userId, pending, deadline);
+      if (budget.deferred.length > 0) await deferUntilTomorrow(budget.deferred);
+      xReservations.push(...budget.reserved);
+      xBudgetDay = budget.dayStart.getTime();
+      return budget.allowed.map((row) => row.platformPostId);
+    };
   }
 
   // Cancels requests still running at the deadline and stops the SDK from starting more.
@@ -442,7 +460,7 @@ async function refreshAccountRows(
   const response = await getPostAnalytics({
     platform,
     targets: rows.map((row) => analyticsTargetFor(row, postsById.get(row.postId))),
-    options: meterXRequests(buildPostOptions(credentials.account), credentials.account.userId),
+    options,
     signal,
   });
   // Cancelled reads come back as errors; report them as the timeout they are. X keeps the
@@ -483,43 +501,66 @@ const X_UNBILLED_STATUSES = new Set<string>(["credentials_error", "missing_permi
  * under a per-user PostgreSQL advisory lock, so concurrent refreshes on any
  * number of scheduler replicas cannot both spend the same remaining budget.
  */
-async function applyXDailyBudget(userId: string, rows: ClaimedRow[], dayStart: Date): Promise<XBudget> {
+async function applyXDailyBudget(
+  userId: string,
+  rows: ClaimedRow[],
+  dayStart: Date,
+  deadline: number | undefined,
+): Promise<XBudget> {
   const billedToday = (row: ClaimedRow) => Boolean(row.xReadReservedAt && row.xReadReservedAt >= dayStart);
-  const readToday = rows.filter((row) => billedToday(row));
-  const unread = rows.filter((row) => !billedToday(row));
-  if (unread.length === 0) return { allowed: rows, deferred: [], reserved: [] };
+  const leaseToken = rows[0]?.leaseToken;
+  if (!leaseToken) return { allowed: [], deferred: [], reserved: [], dayStart };
 
-  const reserved = await prisma.$transaction(
+  const { owned, reservedIds } = await prisma.$transaction(
     async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`x-analytics-budget:${userId}`}, 0))::text`,
       );
+      // Waiting for the budget lock can outlast the caller's deadline; reserve nothing then.
+      if (pastDeadline(deadline)) throw new DeadlineExceededError();
+      // A row whose lease was lost meanwhile (a timeout cleanup ran) is no longer ours to read.
+      const leased = await tx.postAnalytics.findMany({
+        where: { id: { in: rows.map((row) => row.id) }, leaseToken },
+        select: { id: true },
+      });
+      const ownedIds = new Set(leased.map((row) => row.id));
+      const unread = rows.filter((row) => ownedIds.has(row.id) && !billedToday(row));
+      if (unread.length === 0) return { owned: ownedIds, reservedIds: new Set<string>() };
       const used = await tx.postAnalytics.count({
         where: { userId, platform: "x", xReadReservedAt: { gte: dayStart } },
       });
       const granted = unread.slice(0, Math.max(0, xDailyPostReadLimit() - used));
-      if (granted.length > 0) {
-        await tx.postAnalytics.updateMany({
-          where: { id: { in: granted.map((row) => row.id) } },
-          data: { xReadReservedAt: new Date() },
-        });
-      }
-      return granted;
+      const updated =
+        granted.length === 0
+          ? []
+          : await tx.postAnalytics.updateManyAndReturn({
+              where: { id: { in: granted.map((row) => row.id) }, leaseToken },
+              data: { xReadReservedAt: new Date() },
+              select: { id: true },
+            });
+      return { owned: ownedIds, reservedIds: new Set(updated.map((row) => row.id)) };
     },
     { maxWait: 10_000, timeout: 15_000 },
   );
-  const reservedIds = new Set(reserved.map((row) => row.id));
+  const mine = rows.filter((row) => owned.has(row.id));
+  const reserved = mine.filter((row) => reservedIds.has(row.id));
   return {
-    allowed: [...readToday, ...reserved],
-    deferred: unread.filter((row) => !reservedIds.has(row.id)),
+    allowed: [...mine.filter((row) => billedToday(row)), ...reserved],
+    deferred: mine.filter((row) => !billedToday(row) && !reservedIds.has(row.id)),
     reserved,
+    dayStart,
   };
 }
+
+/** See the SDK's XOptionsWithCredentials.beforeAnalyticsRead. */
+type XReadGate = (postIds: string[]) => Promise<string[]>;
 
 interface XBudget {
   allowed: ClaimedRow[];
   deferred: ClaimedRow[];
   reserved: ClaimedRow[];
+  /** The UTC day the reservations count against. */
+  dayStart: Date;
 }
 
 /**
@@ -527,10 +568,10 @@ interface XBudget {
  * completes after UTC midnight belongs to a day that has ended, so it is
  * returned and the budget is applied again for the new day.
  */
-async function reserveXReads(userId: string, rows: ClaimedRow[]): Promise<XBudget> {
+async function reserveXReads(userId: string, rows: ClaimedRow[], deadline: number | undefined): Promise<XBudget> {
   for (;;) {
     const dayStart = startOfUtcDay(new Date());
-    const budget = await applyXDailyBudget(userId, rows, dayStart);
+    const budget = await applyXDailyBudget(userId, rows, dayStart, deadline);
     if (startOfUtcDay(new Date()).getTime() === dayStart.getTime()) return budget;
     await releaseXReservations(budget.reserved);
   }
@@ -542,6 +583,10 @@ async function reserveXReads(userId: string, rows: ClaimedRow[]): Promise<XBudge
  * cleared it, a retry may already be relying on the reservation (a post read
  * today is free to read again), so a late answer must leave it alone.
  */
+function leaseTokens(rows: ClaimedRow[]): string[] {
+  return [...new Set(rows.flatMap((row) => (row.leaseToken ? [row.leaseToken] : [])))];
+}
+
 async function releaseXReservations(rows: ClaimedRow[]): Promise<void> {
   const byLease = new Map<string, string[]>();
   for (const row of rows) {
@@ -558,8 +603,9 @@ async function releaseXReservations(rows: ClaimedRow[]): Promise<void> {
 async function deferUntilTomorrow(rows: ClaimedRow[]): Promise<void> {
   const tomorrow = new Date(startOfUtcDay(new Date()).getTime() + 24 * 60 * 60_000);
   const limit = xDailyPostReadLimit();
+  // Only rows this worker still holds; another worker's lease (or a stored timeout) wins.
   await prisma.postAnalytics.updateMany({
-    where: { id: { in: rows.map((row) => row.id) } },
+    where: { id: { in: rows.map((row) => row.id) }, leaseToken: { in: leaseTokens(rows) } },
     data: {
       nextRefreshAt: tomorrow,
       leaseToken: null,
@@ -583,8 +629,16 @@ async function freshCredentials(
     // by then, so no OAuth refresh may start either.
     if (pastDeadline(deadline)) throw new DeadlineExceededError();
     const fresh = await reloadAccountSecrets(account);
-    const refreshResult = await refreshConnectedAccountIfNeeded(fresh, { reason });
-    return refreshResult.error ? { error: refreshResult.error } : { account: refreshResult.account };
+    // Reloading secrets and waiting for the credential lock can take the remaining time:
+    // the token request itself is checked against the deadline too.
+    const signal = deadlineSignal(deadline);
+    try {
+      const refreshResult = await refreshConnectedAccountIfNeeded(fresh, { reason, signal });
+      return refreshResult.error ? { error: refreshResult.error } : { account: refreshResult.account };
+    } catch (error) {
+      if (signal?.aborted) throw new DeadlineExceededError();
+      throw error;
+    }
   });
 }
 

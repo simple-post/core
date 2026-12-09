@@ -108,6 +108,8 @@ export class XPublisher extends Publisher {
 
   private readonly onApiRequest?: XOptionsWithCredentials["onApiRequest"];
 
+  private readonly beforeAnalyticsRead?: XOptionsWithCredentials["beforeAnalyticsRead"];
+
   constructor(options?: PostOptionsWithCredentials) {
     super("X", options, "x");
 
@@ -117,6 +119,7 @@ export class XPublisher extends Publisher {
 
     this.credentials = options.x.credentials;
     this.onApiRequest = options.x.onApiRequest;
+    this.beforeAnalyticsRead = options.x.beforeAnalyticsRead;
     this.cachedUserId = this.credentials.userId;
     this.cachedUsername = this.credentials.username?.replace(/^@/, "");
 
@@ -776,14 +779,11 @@ export class XPublisher extends Publisher {
     // A token refresh is a request too.
     signal?.throwIfAborted();
     await this.ensureValidToken();
-    return fetchXPostAnalytics(
-      this.getCurrentAccessToken(),
-      targets,
-      this.cachedUsername,
-      new Date(),
-      this.onApiRequest,
+    return fetchXPostAnalytics(this.getCurrentAccessToken(), targets, this.cachedUsername, new Date(), {
+      meter: this.onApiRequest,
       signal,
-    );
+      beforeRead: this.beforeAnalyticsRead,
+    });
   }
 
   protected async fetchAccountAnalytics(

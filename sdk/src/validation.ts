@@ -49,15 +49,17 @@ export function validateContentForPlatform(
   const placement = (options?.[platform] as { placement?: unknown } | undefined)?.placement;
   if (platform === "instagram" && options?.instagram?.paidPartnership) {
     const credentials = options.instagram.credentials;
-    const message =
-      credentials && credentials.graphApi !== "facebook"
-        ? "Paid Partnership publishing requires Instagram connected through a Facebook Page."
-        : placement === "story" ||
-            placement === "both" ||
-            content.media?.length !== 1 ||
-            content.media[0].type !== "video"
-          ? "The Paid Partnership option requires a single Instagram Reel."
-          : undefined;
+    let message: string | undefined;
+    if (credentials && credentials.graphApi !== "facebook") {
+      message = "Paid Partnership publishing requires Instagram connected through a Facebook Page.";
+    } else if (
+      placement === "story" ||
+      placement === "both" ||
+      content.media?.length !== 1 ||
+      content.media[0].type !== "video"
+    ) {
+      message = "The Paid Partnership option requires a single Instagram Reel.";
+    }
     if (message) {
       return {
         isValid: false,

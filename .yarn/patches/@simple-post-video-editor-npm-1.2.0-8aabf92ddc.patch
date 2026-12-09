@@ -342,7 +342,7 @@ index d559caf..c265926 100644
 +                                }), children: [_jsx("option", { value: "top", children: "Top" }), _jsx("option", { value: "bottom", children: "Bottom" })] })] })] })] }));
  }
 diff --git a/dist/browser-renderer.js b/dist/browser-renderer.js
-index 44f3277..c0157e7 100644
+index 44f3277..54e7c8e 100644
 --- a/dist/browser-renderer.js
 +++ b/dist/browser-renderer.js
 @@ -1,4 +1,4 @@
@@ -402,7 +402,32 @@ index 44f3277..c0157e7 100644
              }
          },
      };
-@@ -130,20 +146,28 @@ export async function renderInBrowser(input, profile, signal, onProgress, assets
+@@ -76,12 +92,18 @@ async function mixAudio(project, assets, signal) {
+     for (const track of [project.music, project.voiceover]) {
+         if (!track)
+             continue;
+-        const response = await fetch(assetUrl(assets, track.assetId), { signal });
+-        if (!response.ok)
+-            throw Error("Could not load the audio file for browser export.");
+-        const buffer = await audio
+-            .decodeAudioData(await response.arrayBuffer())
+-            .catch(() => {
++        const file = assets[track.assetId]?.file;
++        let bytes;
++        if (file) {
++            bytes = await file.arrayBuffer();
++        }
++        else {
++            const response = await fetch(assetUrl(assets, track.assetId), { signal });
++            if (!response.ok)
++                throw Error("Could not load the audio file for browser export.");
++            bytes = await response.arrayBuffer();
++        }
++        const buffer = await audio.decodeAudioData(bytes).catch(() => {
+             throw Error("This browser could not decode the audio file. Try a WAV or MP3.");
+         });
+         signal.throwIfAborted();
+@@ -130,20 +152,28 @@ export async function renderInBrowser(input, profile, signal, onProgress, assets
      signal.throwIfAborted();
      const project = videoProjectSchema.parse(input);
      const frames = totalFrames(project);
@@ -438,15 +463,23 @@ index 44f3277..c0157e7 100644
      signal.throwIfAborted();
      if (!prepareDepth && project.shots.some((shot) => shot.direction !== "still"))
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 88759d3..80b618e 100644
+index 88759d3..af1d82a 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -1,3 +1,4 @@
+@@ -1,9 +1,12 @@
 +import { type ReactNode } from "react";
  import { type VideoProject, type Profile, type Speech } from "@simple-post/video-core";
  export type EditorAsset = {
      id: string;
-@@ -16,11 +17,21 @@ export type VideoResult = {
+     name: string;
+     url: string;
+     thumbnailUrl?: string;
++    /** Optional bytes for local audio editing when the browser cannot fetch its URL. */
++    file?: Blob;
+ };
+ export type VideoResult = {
+     url: string;
+@@ -16,11 +19,21 @@ export type VideoResult = {
  export type RenderVideo = (project: VideoProject, profile: Profile, signal: AbortSignal, onProgress: (message: string) => void) => Promise<VideoResult>;
  export type RenderEngine = "browser" | "backend";
  export type RenderMode = RenderEngine | "both";
@@ -468,24 +501,25 @@ index 88759d3..80b618e 100644
      narrate?(input: Speech): Promise<EditorAsset>;
  }
  export type EditorTheme = "simple-post" | "simple-photo";
-@@ -29,6 +40,8 @@ export interface VideoEditorProps {
+@@ -29,6 +42,9 @@ export interface VideoEditorProps {
      renderMode?: RenderMode;
      defaultRenderEngine?: RenderEngine;
      musicLibrary?: readonly EditorAsset[];
 +    /** A host can show import progress or a retry in the empty preview. */
 +    emptyPhotoState?: ReactNode;
++    narrationLimit?: number;
      value: VideoProject;
      assets: Readonly<Record<string, EditorAsset>>;
      onChange: (project: VideoProject) => void;
-@@ -41,4 +54,5 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
+@@ -41,4 +57,5 @@ export declare function VideoPlayer({ video, poster, autoPlay, muted, }: {
      autoPlay?: boolean;
      muted?: boolean;
  }): import("react").JSX.Element | null;
 -export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
-+export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, emptyPhotoState, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
++export declare function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary, emptyPhotoState, narrationLimit, theme, renderMode, defaultRenderEngine, }: VideoEditorProps): import("react").JSX.Element;
 +export {};
 diff --git a/dist/index.js b/dist/index.js
-index 3f5b4f4..09d5f91 100644
+index 3f5b4f4..57604b2 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1,18 +1,28 @@
@@ -511,7 +545,7 @@ index 3f5b4f4..09d5f91 100644
 +function SettingsSection({ id, title, expanded, toggle, children, }) {
 +    return (_jsxs("div", { className: "sv-settings-section", children: [_jsx("h3", { children: _jsxs("button", { type: "button", id: id + "-toggle", "aria-controls": id, "aria-expanded": expanded, onClick: toggle, children: [title, _jsx(ChevronDown, { "aria-hidden": "true" })] }) }), _jsx("section", { id: id, "aria-labelledby": id + "-toggle", className: "sv-inspect sv-settings-body", hidden: !expanded, children: children })] }));
 +}
-+export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], emptyPhotoState, theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
++export function VideoEditor({ value, assets, onChange, host, onExport, musicLibrary = [], emptyPhotoState, narrationLimit, theme = "simple-post", renderMode = "backend", defaultRenderEngine = "backend", }) {
 +    const canImportPhotos = Boolean(host.importPhotos || host.upload);
 +    const supportsAudioUpload = Boolean(host.uploadAudio || host.upload);
      const nameId = useId();
@@ -657,7 +691,7 @@ index 3f5b4f4..09d5f91 100644
                                                      drag.current = s.id;
                                                  }, onDragOver: (e) => e.preventDefault(), onDrop: (e) => {
                                                      e.preventDefault();
-@@ -341,18 +368,21 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
+@@ -341,18 +368,23 @@ export function VideoEditor({ value, assets, onChange, host, onExport, musicLibr
                                                  }, onClick: () => {
                                                      select(s.id);
                                                      setMode("photo");
@@ -690,7 +724,9 @@ index 3f5b4f4..09d5f91 100644
 +                                                    pan: shot.pan,
 +                                                    fit: shot.fit,
 +                                                })),
-+                                            }) }) }), _jsx(SettingsSection, { title: "Text overlay", ...settingsProps("text"), children: _jsx(ShotText, { shot: shot, patch: patch }) })] })), (supportsAudioUpload || musicLibrary.length > 0 || value.music) && (_jsx(SettingsSection, { title: "Music", ...settingsProps("music"), children: trackControls("music", "Music") })), (supportsAudioUpload || host.narrate || value.voiceover) && (_jsxs(SettingsSection, { title: "Voiceover", ...settingsProps("voiceover"), children: [trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsx("p", { children: "Uses your OpenAI API key. The voice is AI-generated." }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] }))] })] })] }));
++                                            }) }) }), _jsx(SettingsSection, { title: "Text overlay", ...settingsProps("text"), children: _jsx(ShotText, { shot: shot, patch: patch }) })] })), (supportsAudioUpload || musicLibrary.length > 0 || value.music) && (_jsx(SettingsSection, { title: "Music", ...settingsProps("music"), children: trackControls("music", "Music") })), (supportsAudioUpload || host.narrate || value.voiceover) && (_jsxs(SettingsSection, { title: "Voiceover", ...settingsProps("voiceover"), children: [trackControls("voiceover", "Voiceover"), host.narrate && (_jsxs("details", { className: "sv-inspect", children: [_jsx("summary", { children: "Generate AI voiceover" }), _jsxs("label", { children: ["Script", _jsx("textarea", { value: script, maxLength: 2000, onChange: (e) => setScript(e.target.value) })] }), _jsxs("label", { children: ["Voice", _jsx("select", { value: voice, onChange: (e) => setVoice(e.target.value), children: voices.map((v) => (_jsx("option", { children: v }, v))) })] }), _jsxs("p", { children: [narrationLimit
++                                                        ? `Up to ${narrationLimit} generations per calendar month.`
++                                                        : "Uses your OpenAI API key.", " ", "The voice is AI-generated."] }), _jsx("button", { disabled: uploading || !script.trim(), onClick: () => void speak(), children: uploading ? "Working…" : "Generate voiceover" })] }))] }))] })] })] }));
  }
 diff --git a/dist/useLiveShot.d.ts b/dist/useLiveShot.d.ts
 index 7cc7cf0..84e2e99 100644

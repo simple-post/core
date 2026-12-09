@@ -75,6 +75,7 @@ model User {
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
   photoVideoProjects           PhotoVideoProject[]
+  videoVoiceoverGenerations    VideoVoiceoverGeneration[]
   postAnalytics                PostAnalytics[]
   accountAnalyticsSnapshots    AccountAnalyticsSnapshot[]
   activationMilestone          ActivationMilestone?
@@ -895,6 +896,19 @@ model PhotoVideoProject {
   @@index([renderState, leaseUntil])
   @@index([expiresAt])
   @@map("photo_video_project")
+}
+
+// A generation is reserved before calling the speech provider.
+model VideoVoiceoverGeneration {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  url       String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("video_voiceover_generation")
 }
 
 // One actual browser exposure, deduplicated using a hash of its signed assignment.

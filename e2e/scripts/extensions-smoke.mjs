@@ -116,6 +116,19 @@ const previewVideo = {
 const previewPhoto = await sharp({
   create: { width: 96, height: 128, channels: 3, background: "#39799c" },
 }).png().toBuffer();
+const previewVoiceover = Buffer.alloc(44 + 12_000);
+previewVoiceover.write("RIFF", 0);
+previewVoiceover.writeUInt32LE(previewVoiceover.length - 8, 4);
+previewVoiceover.write("WAVEfmt ", 8);
+previewVoiceover.writeUInt32LE(16, 16);
+previewVoiceover.writeUInt16LE(1, 20);
+previewVoiceover.writeUInt16LE(1, 22);
+previewVoiceover.writeUInt32LE(24_000, 24);
+previewVoiceover.writeUInt32LE(48_000, 28);
+previewVoiceover.writeUInt16LE(2, 32);
+previewVoiceover.writeUInt16LE(16, 34);
+previewVoiceover.write("data", 36);
+previewVoiceover.writeUInt32LE(previewVoiceover.length - 44, 40);
 const fixture = `
 const launch = ${JSON.stringify(workspace)};
 if (location.search.includes('week') || location.search.includes('month')) {
@@ -252,7 +265,19 @@ window.addEventListener('message', async event => {
  }
  else if(req.method==='tools/call') {
    const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
+   if(name==='get_photo_video_voiceover_access') {
+     send({content:[],_meta:{limit:query.has('paid-voiceover')?180:0}});
+     return;
+   }
+   if(name==='generate_photo_video_voiceover') {
+     send({content:[],_meta:{id:'generated-voiceover',name:'AI voiceover',url:location.origin.replace('127.0.0.1','localhost')+'/fixture-voiceover.wav'}});
+     return;
+   }
    if(name==='read_photo_video_asset') {
+     if(args.assetId==='generated-voiceover') {
+       send({content:[],_meta:{type:'audio/wav',base64:${JSON.stringify(previewVoiceover.toString("base64"))},next:null}});
+       return;
+     }
      await previewReady;
      const bytes=atob(videoPhoto);
      const next=args.offset===0?32:null;
@@ -347,6 +372,8 @@ const server = createServer(async (req, res) => {
     if (req.url === previewVideoPath) {
       res.setHeader("content-type", "video/webm");
       res.end(await readFile(path.resolve(root, "../sdk/tests/fixtures/slow.webm")));
+    } else if (req.url === "/fixture-voiceover.wav") {
+      res.writeHead(200, { "content-type": "audio/wav" }).end(previewVoiceover);
     } else if (req.url.startsWith("/fixture-photo?")) {
       res.writeHead(200, { "content-type": "image/png" }).end(previewPhoto);
     } else if (req.url === "/fixture-upload" && req.method === "PUT") {
@@ -1196,6 +1223,7 @@ try {
     });
     await expect(ui.getByText(`${track}.wav`, { exact: true })).toBeVisible();
   }
+  await expect(ui.getByText("Generate AI voiceover", { exact: true })).toHaveCount(0);
   const uploadedAudio = await page.evaluate(() =>
     window.calls.filter(({ name }) => name === "prepare_photo_video_upload").map(({ args }) => args.file?.file_id),
   );
@@ -1229,6 +1257,26 @@ try {
   await expect(ui.getByRole("button", { name: "Download MP4", exact: true })).toBeVisible();
   await expect(schedule).toBeEnabled();
   assert.equal(await page.evaluate(() => window.calls.filter(({ name }) => name === "render_photo_video").length), 1);
+
+  await page.goto(`${base}/?photo-video&paid-voiceover`);
+  await ui.getByRole("button", { name: "Voiceover", exact: true }).click();
+  await ui.getByText("Generate AI voiceover", { exact: true }).click();
+  await expect(ui.getByText("Up to 180 generations per calendar month.", { exact: false })).toBeVisible();
+  await ui.getByRole("textbox", { name: "Script", exact: true }).fill("A sunny morning.");
+  await ui.getByRole("combobox", { name: /^Voice/ }).selectOption("cedar");
+  await ui.getByRole("button", { name: "Generate voiceover", exact: true }).click();
+  await expect(ui.getByText("AI voiceover", { exact: true })).toBeVisible();
+  await expect.poll(() =>
+    ui.locator('audio[aria-label="Voiceover source"]').evaluate((audio) => audio.duration),
+  ).toBe(0.25);
+  await ui.getByRole("button", { name: "Full cut", exact: true }).click();
+  await expect(ui.getByText("Ready to play", { exact: true })).toBeVisible();
+  await ui.getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect.poll(() =>
+    page.evaluate(() => window.calls.find(({ name }) => name === "save_photo_video_editor")?.args.project.voiceover?.assetId),
+  ).toBe("generated-voiceover");
+  const speech = await page.evaluate(() => window.calls.find(({ name }) => name === "generate_photo_video_voiceover")?.args.speech);
+  assert.deepEqual(speech, { text: "A sunny morning.", voice: "cedar" });
 
   await page.goto(`${base}/?video-access&clipboard&slow-photo-import&slow-preview-assets`);
   await ui.getByRole("button", { name: "Create video", exact: true }).click();

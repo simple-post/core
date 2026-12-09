@@ -97,3 +97,36 @@ test("the render endpoint accepts a parallax cut with audio and bounds inputs be
   assert.equal(await successful.text(), "fixture-mp4");
   assert.equal(calls, 1);
 });
+
+test("the private voiceover endpoint validates access and sends scripts to the narration backend", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "video-voiceover-worker-"));
+  const scripts = [];
+  const wav = Buffer.alloc(64);
+  const server = await createDepthWorker({
+    token: "test-token",
+    directory,
+    narrate: async (script) => {
+      scripts.push(script);
+      return wav;
+    },
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port + "/v1/voiceover";
+  const headers = { authorization: "Bearer test-token", "content-type": "application/json" };
+  const submit = (body) => fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(url, { headers })).status, 204);
+  assert.equal((await submit({ text: "Hello", voice: "unsupported" })).status, 400);
+  assert.equal((await submit({ text: "a".repeat(17_000), voice: "marin" })).status, 413);
+  assert.equal(scripts.length, 0);
+  const answer = await submit({ text: "A sunny morning.", voice: "cedar" });
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers.get("content-type"), "audio/wav");
+  assert.deepEqual(Buffer.from(await answer.arrayBuffer()), wav);
+  assert.deepEqual(scripts, [{ text: "A sunny morning.", voice: "cedar" }]);
+});

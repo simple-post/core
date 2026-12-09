@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { speechSchema } from "@simple-post/video-core";
+import { generateNarration } from "@simple-post/video/narration";
 import { DEPTH_VERSION, preparePhotoDepth } from "@simple-post/video/renderer";
 
 import { createRenderHandler } from "./render.mjs";
@@ -60,7 +62,28 @@ async function photoBytes(request) {
   return bytes;
 }
 
-export async function createDepthWorker({ token, directory, estimate = preparePhotoDepth, render }) {
+async function readSpeech(request) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 16_384) throw new RequestError(413, "Voiceover script is too large.");
+    chunks.push(chunk);
+  }
+  try {
+    return speechSchema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+  } catch {
+    throw new RequestError(400, "Use a script of up to 2,000 characters and choose a supported voice.");
+  }
+}
+
+export async function createDepthWorker({
+  token,
+  directory,
+  estimate = preparePhotoDepth,
+  render,
+  narrate = process.env.OPENAI_API_KEY?.trim() ? generateNarration : undefined,
+}) {
   if (!token) throw Error("Set VIDEO_DEPTH_TOKEN.");
   const expected = Buffer.from("Bearer " + token);
   const cache = join(directory, "maps");
@@ -115,6 +138,27 @@ export async function createDepthWorker({ token, directory, estimate = preparePh
       return;
     }
     try {
+      if (request.url === "/v1/voiceover") {
+        if (!narrate) throw new RequestError(503, "AI voiceover is currently unavailable.");
+        if (request.method === "GET") {
+          response.writeHead(204).end();
+          return;
+        }
+        if (request.method !== "POST") throw new RequestError(405, "Use GET or POST.");
+        const speech = await readSpeech(request);
+        const wav = await narrate(speech).catch(() => {
+          throw new RequestError(502, "Could not generate the voiceover.");
+        });
+        // The narration engine returns 24 kHz mono 16-bit PCM.
+        if (wav.length > 44 + 24_000 * 2 * 60)
+          throw new RequestError(422, "Shorten the script to fit a 60-second voiceover.");
+        response.writeHead(200, {
+          "Content-Type": "audio/wav",
+          "Content-Length": wav.length,
+          "X-Content-Type-Options": "nosniff",
+        }).end(wav);
+        return;
+      }
       if (request.method === "POST" && request.url === "/v1/render") {
         await renderVideo(request, response);
         return;

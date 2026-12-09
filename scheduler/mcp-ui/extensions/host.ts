@@ -40,13 +40,11 @@ export async function callTool<T>(
   name: string,
   arguments_: Record<string, unknown> = {},
   payload: "structuredContent" | "_meta" = "structuredContent",
+  timeout?: number,
 ): Promise<T> {
   const copy = widgetCopy(app);
-  const result = await app.callServerTool({
-    name,
-    arguments: arguments_,
-    _meta: { "openai/locale": widgetLocale(app) },
-  });
+  const request = { name, arguments: arguments_, _meta: { "openai/locale": widgetLocale(app) } };
+  const result = await (timeout === undefined ? app.callServerTool(request) : app.callServerTool(request, { timeout }));
   if (result.isError || !result[payload]) {
     const item = result.content.find((content) => content.type === "text");
     throw new Error(

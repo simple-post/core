@@ -7,10 +7,13 @@ import {
   renderInBrowser,
   type EditorAsset,
   type RenderVideo,
+  type VideoHost,
   type VideoEditorProps,
 } from "@simple-post/video-editor";
 import "@simple-post/video-editor/style.css";
 import "./browser-video-editor.css";
+
+import type { VoiceoverAccess } from "@/lib/photo-video/voiceover";
 
 export function SimplePostVideoEditor(props: VideoEditorProps) {
   return (
@@ -29,22 +32,52 @@ export function BrowserVideoEditor({
   ...props
 }: Omit<VideoEditorProps, "renderMode"> & { renderRef?: Ref<RenderVideo> }) {
   const [audio, setAudio] = useState<Record<string, EditorAsset>>({});
+  const [narrationLimit, setNarrationLimit] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/v1/video/voiceover", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const access: VoiceoverAccess = await response.json();
+        if (!controller.signal.aborted) setNarrationLimit(access.limit);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
   const audioUrls = useMemo(() => new Set<string>(), []);
   const sources = useMemo(() => ({ ...assets, ...audio }), [assets, audio]);
-  const browserHost = useMemo(
-    () => ({
+  const browserHost = useMemo<VideoHost>(() => {
+    function addAudio(file: Blob, name: string) {
+      const id = "audio-" + crypto.randomUUID();
+      const url = URL.createObjectURL(file);
+      const asset = { id, name, url };
+      audioUrls.add(url);
+      setAudio((current) => ({ ...current, [id]: asset }));
+      return asset;
+    }
+
+    return {
       ...host,
-      async uploadAudio(file: File) {
-        const id = "audio-" + crypto.randomUUID();
-        const url = URL.createObjectURL(file);
-        const asset = { id, name: file.name, url };
-        audioUrls.add(url);
-        setAudio((current) => ({ ...current, [id]: asset }));
-        return asset;
+      async uploadAudio(file) {
+        return addAudio(file, file.name);
       },
-    }),
-    [host, audioUrls],
-  );
+      ...(narrationLimit > 0 && {
+        async narrate(speech) {
+          const response = await fetch("/api/v1/video/voiceover", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(speech),
+          });
+          if (!response.ok) {
+            const problem = await response.json().catch(() => null);
+            throw new Error(problem?.error || "Could not generate the voiceover.");
+          }
+          return addAudio(await response.blob(), "AI voiceover");
+        },
+      }),
+    };
+  }, [host, audioUrls, narrationLimit]);
 
   useImperativeHandle(
     renderRef,
@@ -64,6 +97,7 @@ export function BrowserVideoEditor({
     <SimplePostVideoEditor
       {...props}
       host={browserHost}
+      narrationLimit={narrationLimit || undefined}
       renderMode="browser"
       value={value}
       assets={sources}

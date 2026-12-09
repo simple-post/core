@@ -14,6 +14,7 @@ import { useMcpToolData } from "../use-mcp-tool-data";
 import { attachSelection, callTool, hostFileUpload } from "./host";
 
 import type { PhotoVideoView } from "../../lib/photo-video/service";
+import type { VoiceoverAccess } from "../../lib/photo-video/voiceover";
 
 import "./design-system.css";
 
@@ -48,8 +49,9 @@ async function uploadMedia(app: App, file: File) {
   return publicUrl;
 }
 
-async function previewUrl(blob: Blob) {
-  if (!blob.type.startsWith("image/")) return URL.createObjectURL(blob);
+type PreviewMedia = Pick<EditorAsset, "url" | "file">;
+
+async function inlinePhotoUrl(blob: Blob) {
   // The host can allow data: images while blocking blob: in img-src.
   // Inline photo and depth textures work without expanding the host's CSP.
   return new Promise<string>((resolve, reject) => {
@@ -60,7 +62,12 @@ async function previewUrl(blob: Blob) {
   });
 }
 
-async function downloadPreviewAsset(app: App, videoId: string, assetId: string, signal: AbortSignal) {
+async function downloadPreviewAsset(
+  app: App,
+  videoId: string,
+  asset: Pick<EditorAsset, "id" | "url">,
+  signal: AbortSignal,
+): Promise<PreviewMedia> {
   const chunks: BlobPart[] = [];
   let offset = 0;
   for (;;) {
@@ -68,13 +75,19 @@ async function downloadPreviewAsset(app: App, videoId: string, assetId: string, 
     const chunk = await callTool<{ type: string; base64: string; next: number | null }>(
       app,
       "read_photo_video_asset",
-      { videoId, assetId, offset },
+      { videoId, assetId: asset.id, offset },
       "_meta",
     );
     signal.throwIfAborted();
     const bytes = Uint8Array.from(atob(chunk.base64), (character) => character.codePointAt(0)!);
     chunks.push(bytes);
-    if (chunk.next === null) return previewUrl(new Blob(chunks, { type: chunk.type }));
+    if (chunk.next === null) {
+      const file = new Blob(chunks, { type: chunk.type });
+      if (chunk.type.startsWith("image/")) return { url: await inlinePhotoUrl(file) };
+      // The audio element can play the managed HTTPS source. The mixer uses
+      // the authenticated bytes directly, so it does not depend on frame CORS.
+      return { url: asset.url, file };
+    }
     if (chunk.next !== offset + bytes.length || bytes.length === 0 || chunk.next >= 8 * 1024 * 1024) {
       throw new Error("Could not load preview media.");
     }
@@ -127,10 +140,11 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   const refreshing = useRef(false);
   const depths = useMemo(() => new Map<string, Promise<string>>(), []);
   const [audioUploads, setAudioUploads] = useState<Record<string, EditorAsset>>({});
-  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
+  const [previewMedia, setPreviewMedia] = useState<Record<string, PreviewMedia>>({});
   const [previewFailures, setPreviewFailures] = useState<Set<string>>(new Set());
   const [previewAttempt, retryPreview] = useState(0);
-  const previews = useMemo(() => new Map<string, Promise<string>>(), []);
+  const [narrationLimit, setNarrationLimit] = useState(0);
+  const previews = useMemo(() => new Map<string, Promise<PreviewMedia>>(), []);
   const previewAbort = useRef<AbortController | null>(null);
   const scheduleAbort = useRef<AbortController | null>(null);
   const [scheduleProgress, setScheduleProgress] = useState<string>();
@@ -143,17 +157,29 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     () =>
       Object.fromEntries(
         Object.entries(assets).flatMap(([id, asset]) => {
-          const url = previewUrls[asset.url];
-          return url ? [[id, { ...asset, url }]] : [];
+          const preview = previewMedia[asset.url];
+          return preview ? [[id, { ...asset, ...preview }]] : [];
         }),
       ),
-    [assets, previewUrls],
+    [assets, previewMedia],
   );
   const photosReady = value.shots.every(({ assetId }) => !!editorAssets[assetId]);
   const photoFailed = value.shots.some(({ assetId }) => previewFailures.has(assets[assetId]?.url));
   const changedRemotely = manual && stored.revision !== manual.revision;
 
   useEffect(() => () => scheduleAbort.current?.abort(), []);
+
+  useEffect(() => {
+    let disposed = false;
+    void callTool<VoiceoverAccess>(app, "get_photo_video_voiceover_access", {}, "_meta")
+      .then(({ limit }) => {
+        if (!disposed) setNarrationLimit(limit);
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
+  }, [app]);
 
   useEffect(() => {
     void attachSelection(app, { kind: "photo_video", videoId: stored.id, revision: stored.revision }).catch(() => {});
@@ -168,14 +194,6 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     previewAbort.current = controller;
     return () => {
       controller.abort();
-      for (const preview of previews.values()) {
-        void preview.then(
-          (url) => {
-            if (url.startsWith("blob:")) URL.revokeObjectURL(url);
-          },
-          () => {},
-        );
-      }
       previews.clear();
     };
   }, [previews]);
@@ -185,11 +203,11 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     if (!signal) return;
     for (const asset of stored.assets) {
       if (previews.has(asset.url)) continue;
-      const preview = downloadPreviewAsset(app, initial.id, asset.id, signal);
+      const preview = downloadPreviewAsset(app, initial.id, asset, signal);
       previews.set(asset.url, preview);
       void preview.then(
-        (url) => {
-          if (!signal.aborted) setPreviewUrls((previous) => ({ ...previous, [asset.url]: url }));
+        (media) => {
+          if (!signal.aborted) setPreviewMedia((previous) => ({ ...previous, [asset.url]: media }));
         },
         () => {
           if (!signal.aborted) setPreviewFailures((previous) => new Set([...previous, asset.url]));
@@ -352,15 +370,33 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
           url,
           name: file.name.slice(0, 180),
         };
-        let previewUrl = url;
-        if (previewAbort.current && !previewAbort.current.signal.aborted) {
-          previewUrl = URL.createObjectURL(file);
-          previews.set(url, Promise.resolve(previewUrl));
-          setPreviewUrls((previous) => ({ ...previous, [url]: previewUrl }));
-        }
+        const media = { url, file };
+        previews.set(url, Promise.resolve(media));
+        setPreviewMedia((previous) => ({ ...previous, [url]: media }));
         setAudioUploads((previous) => ({ ...previous, [asset.id]: asset }));
-        return { ...asset, url: previewUrl };
+        return { ...asset, ...media };
       },
+      ...(narrationLimit > 0 && {
+        async narrate(speech) {
+          const signal = previewAbort.current?.signal;
+          if (!signal) throw new Error("Open a video before generating a voiceover.");
+          const asset = await callTool<EditorAsset>(
+            app,
+            "generate_photo_video_voiceover",
+            { videoId: initial.id, speech },
+            "_meta",
+            150_000,
+          );
+          signal.throwIfAborted();
+          const preview = downloadPreviewAsset(app, initial.id, asset, signal);
+          previews.set(asset.url, preview);
+          const media = await preview;
+          signal.throwIfAborted();
+          setPreviewMedia((previous) => ({ ...previous, [asset.url]: media }));
+          setAudioUploads((previous) => ({ ...previous, [asset.id]: asset }));
+          return { ...asset, ...media };
+        },
+      }),
       async render(project, profile, signal, progress) {
         const { generate, stored, assets } = runtime.current;
         if (profile === "export") {
@@ -386,8 +422,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
                 const asset = assets[id];
                 const pending = asset && previews.get(asset.url);
                 if (!pending) throw new Error("A photo or audio file is still loading. Try the preview again.");
-                const url = await pending;
-                return [id, { ...asset, url }];
+                return [id, { ...asset, ...(await pending) }];
               }),
           ),
         );
@@ -395,7 +430,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
         return renderInBrowser(project, profile, signal, progress, playableAssets, prepareDepth);
       },
     };
-  }, [app, depths, initial.id, previews]);
+  }, [app, depths, initial.id, narrationLimit, previews]);
   const playable = manual ? null : stored.video;
   const ready = stored.assets.length > 0;
   const showingPhotos = ready && photosReady;
@@ -465,13 +500,14 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
         value={showingPhotos ? value : { ...value, shots: [] }}
         assets={editorAssets}
         host={host}
-        onChange={(project) =>
-          setManual((current) => ({ project, revision: current?.revision ?? stored.revision }))
-        }
+        narrationLimit={narrationLimit || undefined}
+        onChange={(project) => setManual((current) => ({ project, revision: current?.revision ?? stored.revision }))}
         emptyPhotoState={
           showingPhotos ? undefined : photoFailed || stored.status === "import_failed" ? (
             <div className="space-y-3 px-4 text-center">
-              <p role="alert">{photoFailed ? "Could not load photos for the preview." : "Could not import the photos."}</p>
+              <p role="alert">
+                {photoFailed ? "Could not load photos for the preview." : "Could not import the photos."}
+              </p>
               {photoFailed && (
                 <Button type="button" size="sm" variant="outline" onClick={retryPhotos}>
                   Retry preview

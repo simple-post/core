@@ -1,12 +1,14 @@
 import { after } from "next/server";
 
 import { type CallToolResult, type McpServer } from "@modelcontextprotocol/server";
+import { speechSchema } from "@simple-post/video-core";
 import { z } from "zod";
 
 import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { assetSchema, filesSchema, photoBytes, photoLimit, settingsSchema } from "@/lib/photo-video/project";
 import {
   createPhotoVideo,
+  generateHostedPhotoVideoVoiceover,
   importPhotoVideoAudio,
   preparePhotoVideoDepth,
   preparePhotoVideoUpload,
@@ -17,6 +19,7 @@ import {
   updatePhotoVideo,
   type PhotoVideoView,
 } from "@/lib/photo-video/service";
+import { videoVoiceoverAccess } from "@/lib/photo-video/voiceover";
 import { BadRequestError, ForbiddenError } from "@/lib/utils/errors";
 
 import { registerMeasuredTool } from "../registration";
@@ -214,6 +217,42 @@ export function registerPhotoVideoTools(
           );
         },
         (upload) => ({ _meta: upload, content: [{ type: "text", text: "Media is ready." }] }),
+      ),
+  );
+
+  registerMeasuredTool(
+    context,
+    server,
+    "get_photo_video_voiceover_access",
+    {
+      title: "Check AI voiceover availability",
+      description: "Check whether the signed-in customer can generate voiceovers and read their monthly limit.",
+      annotations: read,
+      _meta: appMeta,
+      inputSchema: z.object({}).shape,
+    },
+    () =>
+      guard(
+        () => videoVoiceoverAccess(context.userId),
+        (access) => ({ _meta: access, content: [{ type: "text", text: "Voiceover availability checked." }] }),
+      ),
+  );
+
+  registerMeasuredTool(
+    context,
+    server,
+    "generate_photo_video_voiceover",
+    {
+      title: "Generate an AI voiceover",
+      description: "Narrate a script into an audio track for the selected photo video. Uses one paid-plan generation.",
+      annotations: { ...write, openWorldHint: true, idempotentHint: false },
+      _meta: appMeta,
+      inputSchema: input.extend({ speech: speechSchema }).shape,
+    },
+    ({ videoId, speech }) =>
+      guard(
+        () => generateHostedPhotoVideoVoiceover(context.userId, videoId, speech),
+        (asset) => ({ _meta: asset, content: [{ type: "text", text: "AI voiceover is ready." }] }),
       ),
   );
 

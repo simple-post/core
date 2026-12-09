@@ -1215,6 +1215,7 @@ __metadata:
   resolution: "simple-post-video-depth-worker@workspace:."
   dependencies:
     "@simple-post/video": "patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch"
+    "@simple-post/video-core": "npm:1.1.1"
   languageName: unknown
   linkType: soft
 

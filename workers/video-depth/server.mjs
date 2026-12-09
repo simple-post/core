@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEPTH_VERSION, preparePhotoDepth } from "@simple-post/video/renderer";
 
+import { createRenderHandler } from "./render.mjs";
+
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 const CACHE_ENTRIES = 2000;
@@ -58,12 +60,13 @@ async function photoBytes(request) {
   return bytes;
 }
 
-export async function createDepthWorker({ token, directory, estimate = preparePhotoDepth }) {
+export async function createDepthWorker({ token, directory, estimate = preparePhotoDepth, render }) {
   if (!token) throw Error("Set VIDEO_DEPTH_TOKEN.");
   const expected = Buffer.from("Bearer " + token);
   const cache = join(directory, "maps");
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const active = new Map();
+  const renderVideo = createRenderHandler(directory, render);
 
   async function cacheResult(key, photo) {
     const work = await mkdtemp(join(directory, "depth-"));
@@ -112,6 +115,10 @@ export async function createDepthWorker({ token, directory, estimate = preparePh
       return;
     }
     try {
+      if (request.method === "POST" && request.url === "/v1/render") {
+        await renderVideo(request, response);
+        return;
+      }
       if (request.method !== "POST" || request.url !== "/v1/depth") throw new RequestError(404, "Unknown route.");
       const photo = await photoBytes(request);
       const key = createHash("sha256").update(DEPTH_VERSION).update(photo).digest("hex");

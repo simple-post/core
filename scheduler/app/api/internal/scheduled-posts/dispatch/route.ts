@@ -6,6 +6,7 @@ import { relayOpenAiMilestones } from "@/lib/analytics/openai-ads";
 import { env } from "@/lib/env";
 import { createLogger, serializeError } from "@/lib/logger";
 import { maintainConnections } from "@/lib/partner/connection";
+import { runPhotoVideoQueue } from "@/lib/photo-video/service";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { runBackgroundInboxRefresh } from "@/lib/social/activity";
@@ -78,6 +79,7 @@ export async function POST(req: NextRequest) {
       } catch (error) {
         log.warn({ err: serializeError(error) }, "Background social inbox refresh failed");
       }
+      await runPhotoVideoQueue().catch(() => log.warn("Photo video queue will retry"));
     });
     return NextResponse.json(result, { status: 200 });
   } catch (error) {

@@ -293,7 +293,7 @@ export default async function DataDeletionPage() {
                         components={{
                           part1: (
                             <a
-                              href="https://myaccount.google.com/connections?filters=3,4&hl=en"
+                              href="https://security.google.com/settings/security/permissions"
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-primary hover:underline font-medium"

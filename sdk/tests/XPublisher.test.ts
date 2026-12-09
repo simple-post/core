@@ -7,7 +7,7 @@ import { XPublisher } from "../src/publishers/x";
 import { X_MAX_IMAGE_SIZE_BYTES } from "../src/publishers/x/validation";
 import { PostError, PostErrorType } from "../src/types";
 
-import type { Content, PostOptionsWithCredentials } from "../src/types/post";
+import type { Content, PostOptionsWithCredentials, XApiRequest } from "../src/types/post";
 
 // Mock dependencies
 jest.mock("twitter-api-v2");
@@ -119,6 +119,42 @@ describe("XPublisher", () => {
         reply: undefined,
       });
       expect(result).toEqual({ id: "tweet_id_123", error: PostErrorType.NO_ERROR });
+    });
+
+    it("records the outbound URL category without letting tracking block publication", async () => {
+      const onApiRequest = jest.fn(async (_request: XApiRequest) => {
+        throw new Error("Observation failed");
+      });
+      const observedOptions = { ...options, x: { ...options.x!, onApiRequest } };
+      mockV2Client.tweet.mockResolvedValue({ data: { id: "tweet_id" } });
+
+      await expect(publisher.postContent({ text: "Read example.com" }, observedOptions)).resolves.toMatchObject({
+        id: "tweet_id",
+      });
+      await publisher.postContent({ text: "No link here" }, observedOptions);
+      await expect(publisher.postContent({ text: "$X and $X" }, observedOptions)).rejects.toMatchObject({
+        errorType: PostErrorType.INVALID_CONTENT,
+      });
+      expect(onApiRequest.mock.calls).toEqual([
+        [{ endpoint: "post_create", hasUrl: true, outcome: "accepted" }],
+        [{ endpoint: "post_create", hasUrl: false, outcome: "accepted" }],
+      ]);
+      expect(mockV2Client.tweet).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports requests X rejects separately from accepted ones", async () => {
+      const onApiRequest = jest.fn();
+      const observedOptions = { ...options, x: { ...options.x!, onApiRequest } };
+      mockV2Client.tweet
+        .mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { code: 403, data: { detail: "Forbidden" } }))
+        .mockRejectedValueOnce(new Error("socket hang up"));
+
+      await expect(publisher.postContent({ text: "Hello" }, observedOptions)).rejects.toBeDefined();
+      await expect(publisher.postContent({ text: "Hello" }, observedOptions)).rejects.toBeDefined();
+      expect(onApiRequest.mock.calls.filter(([request]) => request.endpoint === "post_create")).toEqual([
+        [{ endpoint: "post_create", hasUrl: false, outcome: "rejected" }],
+        [{ endpoint: "post_create", hasUrl: false, outcome: "unknown" }],
+      ]);
     });
 
     it("rejects repeated cashtags before contacting X", async () => {
@@ -1123,6 +1159,34 @@ describe("XPublisher", () => {
         message: "Failed to refresh X access token",
         details: { error: "invalid_grant" },
       });
+    });
+  });
+
+  describe("request metering", () => {
+    it("reports the user lookup and the repost it needs", async () => {
+      const onApiRequest = jest.fn();
+      const base = validCredentialsOptions();
+      publisher = new XPublisher({ x: { ...base.x!, onApiRequest } });
+      mockedAxios.get.mockResolvedValueOnce({ data: { data: { id: "user_1", username: "simplepost" } } });
+      mockedAxios.post.mockResolvedValueOnce({ data: { data: { retweeted: true } } });
+
+      await expect(publisher.repostContent({ postId: "123" })).resolves.toMatchObject({ id: "123" });
+      expect(onApiRequest.mock.calls).toEqual([
+        [{ endpoint: "user_lookup", outcome: "accepted" }],
+        [{ endpoint: "repost", outcome: "accepted" }],
+      ]);
+    });
+
+    it("reports a rejected repost as rejected", async () => {
+      const onApiRequest = jest.fn();
+      const base = validCredentialsOptions();
+      publisher = new XPublisher({
+        x: { ...base.x!, credentials: { ...base.x!.credentials, userId: "user_1" }, onApiRequest },
+      });
+      mockedAxios.post.mockRejectedValueOnce(Object.assign(new Error("Too many"), { response: { status: 429 } }));
+
+      await expect(publisher.repostContent({ postId: "123" })).rejects.toBeInstanceOf(PostError);
+      expect(onApiRequest.mock.calls).toEqual([[{ endpoint: "repost", outcome: "rejected" }]]);
     });
   });
 });

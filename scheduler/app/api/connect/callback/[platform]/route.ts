@@ -4,7 +4,7 @@ import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
-import { hasFeature, requireSocialInbox } from "@/lib/features";
+import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger, serializeError } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
 import {
@@ -154,10 +154,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     await workspaceConnections(userId, stateData.workspaceId ?? null, true);
     const { pilotScopes } = stateData;
-    if (pilotScopes?.analytics && !(await hasFeature(userId, "POST_ANALYTICS"))) {
+    if (pilotScopes?.analytics && !(await hasPlatformFeature(userId, "POST_ANALYTICS", platform))) {
       return NextResponse.redirect(errorRedirect("invalid_state"));
     }
-    if (stateData.inboxAccountId || pilotScopes?.inbox) await requireSocialInbox(userId);
+    if (
+      (stateData.inboxAccountId || pilotScopes?.inbox) &&
+      !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))
+    ) {
+      return NextResponse.redirect(errorRedirect("invalid_state"));
+    }
 
     let inboxIdentity: string | undefined;
     const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];

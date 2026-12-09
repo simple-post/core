@@ -21,6 +21,7 @@ router.post("/posts", async (req: Request, res: Response): Promise<void> => {
     for (const target of parsed.data.targets) {
       const account = getAccountById(target.accountId);
       if (!account) throw new BadRequestError(`Account not found: ${target.accountId}`);
+      if (account.platform === "youtube") continue;
       const group = byAccount.get(account.id) ?? { account, targets: [] };
       group.targets.push(target);
       byAccount.set(account.id, group);
@@ -53,6 +54,7 @@ router.get("/accounts", async (req: Request, res: Response): Promise<void> => {
 
     const results = [];
     for (const account of accounts as ConfiguredAccount[]) {
+      if (account.platform === "youtube") continue;
       const { refreshedCredentials: _refreshed, ...result } = await getAccountAnalytics({
         platform: account.platform,
         options: buildPostOptions(account),

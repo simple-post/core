@@ -7,7 +7,7 @@ import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { authenticateMcpToken } from "@/lib/mcp/oauth";
 import { canRefreshAnalytics } from "@/lib/post-analytics/access";
-import { getAccountsAnalytics } from "@/lib/post-analytics/query";
+import { getAccountsAnalytics, getPostAnalyticsView } from "@/lib/post-analytics/query";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { prisma } from "@/lib/prisma";
 import { getSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/activity";
@@ -60,9 +60,20 @@ jest.mock("@/lib/post-analytics/access", () => ({
 jest.mock("@/lib/post-analytics/query", () => ({
   ...jest.requireActual("@/lib/post-analytics/query"),
   getAccountsAnalytics: jest.fn(),
+  getPostAnalyticsView: jest.fn(),
 }));
-jest.mock("@/lib/post-analytics/service", () => ({ refreshAnalyticsForUser: jest.fn() }));
-jest.mock("@/lib/prisma", () => ({ prisma: { teamMember: { findUnique: jest.fn() } } }));
+jest.mock("@/lib/post-analytics/service", () => ({
+  ensureAnalyticsRowsForUser: jest.fn(),
+  refreshAnalyticsForUser: jest.fn(),
+}));
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    teamMember: { findUnique: jest.fn() },
+    userFeature: { findUnique: jest.fn() },
+    connectedAccount: { findFirst: jest.fn() },
+    post: { findMany: jest.fn() },
+  },
+}));
 jest.mock("@/lib/social/activity", () => ({
   getSocialInbox: jest.fn(),
   sendSocialLike: jest.fn(),
@@ -79,6 +90,7 @@ jest.mock("@/lib/mcp/review-logging", () => ({ shouldLogReviewMcpExchange: () =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue(null);
   jest
     .mocked(hasFeature)
     .mockImplementation(
@@ -122,7 +134,7 @@ function modernRequest(method: string, params: Record<string, unknown> = {}): Ne
   });
 }
 
-function legacyRequest(method: string): NextRequest {
+function legacyRequest(method: string, params: Record<string, unknown> = {}): NextRequest {
   return new NextRequest("https://app.simplepost.social/mcp", {
     method: "POST",
     headers: {
@@ -131,7 +143,7 @@ function legacyRequest(method: string): NextRequest {
       "content-type": "application/json",
       "mcp-protocol-version": "2025-11-25",
     },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: {} }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
 }
 
@@ -144,6 +156,12 @@ it("returns the browser workflow to remote clients at discovery", async () => {
   const { result } = await response.json();
   expect(result.instructions).toContain("Options → Mark as paid partnership");
   expect(result.instructions).toContain("call record_threads_schedule");
+  expect(result.instructions).toContain("available only in the signed-in SimplePost app");
+  expect(result.instructions).toContain("Chat agents can’t access YouTube analytics");
+  expect(result.instructions).toContain(
+    "Skip analytics and publishing-history lookups for YouTube-only metrics requests",
+  );
+  expect(result.instructions).toContain("/analytics?platform=youtube");
 });
 
 it.each([modernRequest, legacyRequest])(
@@ -379,13 +397,68 @@ it("keeps personal analytics available and rejects a team ID for users outside t
   jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
   const personal = await callTool("get_account_analytics", { refresh: "none" });
   expect(personal.structuredContent).toMatchObject({ accounts: [] });
-  expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null);
+  expect(getAccountsAnalytics).toHaveBeenCalledWith(actor.id, null, expect.not.arrayContaining(["youtube"]));
 
   const team = await callTool("get_account_analytics", { workspaceId: "team-a" });
   expect(team).toMatchObject({ isError: true });
   expect(team._meta).not.toHaveProperty("mcp/www_authenticate");
   expect(prisma.teamMember.findUnique).not.toHaveBeenCalled();
   expect(getAccountsAnalytics).toHaveBeenCalledTimes(1);
+});
+
+it("returns the web dashboard link and no results for a direct YouTube analytics request", async () => {
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+  const result = await callTool("get_account_analytics", { platforms: ["youtube"], refresh: "none" });
+  expect(result.structuredContent).toMatchObject({
+    kind: "account_analytics",
+    accounts: [],
+    youtubeAnalytics: {
+      availability: "app_only",
+      message: expect.stringContaining("Chat agents can’t access YouTube analytics"),
+      url: expect.stringContaining("/analytics?platform=youtube"),
+    },
+  });
+  expect(JSON.stringify(result.content)).toContain("/analytics?platform=youtube");
+  expect(getAccountsAnalytics).toHaveBeenCalledWith("user", null, []);
+});
+
+it("adds a workspace-specific handoff when the agent requests analytics without a platform filter", async () => {
+  enableWorkspaceTools(personalScopes);
+  jest.mocked(prisma.teamMember.findUnique).mockResolvedValue({
+    role: "Viewer",
+    workspace: { creatorId: "owner" },
+  } as never);
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "youtube-account" } as never);
+  jest.mocked(getAccountsAnalytics).mockResolvedValue([]);
+
+  const result = await callTool("get_account_analytics", { workspaceId: "team-a", refresh: "none" });
+  expect(result.structuredContent).toMatchObject({
+    accounts: [],
+    youtubeAnalytics: {
+      availability: "app_only",
+      url: expect.stringContaining("/analytics?platform=youtube&workspace=team-a"),
+    },
+  });
+  expect(JSON.stringify(result.content)).toContain("Chat agents can’t access YouTube analytics");
+  expect(prisma.connectedAccount.findFirst).toHaveBeenCalledWith({
+    where: { userId: "owner", workspaceId: "team-a", platform: "youtube" },
+    select: { id: true },
+  });
+});
+
+it("hands off YouTube-only post IDs without giving the agent empty metric rows", async () => {
+  jest.mocked(getPostAnalyticsView).mockResolvedValue({ postId: "video-delivery", accounts: [] } as never);
+  jest.mocked(prisma.post.findMany).mockResolvedValue([{ id: "video-delivery" }] as never);
+
+  const result = await callTool("get_post_analytics", { postIds: ["video-delivery"], refresh: "none" });
+  expect(result.structuredContent).toMatchObject({
+    kind: "post_analytics",
+    posts: [],
+    notFound: [],
+    youtubeAnalytics: { availability: "app_only" },
+  });
+  expect(JSON.stringify(result.content)).toContain("Open YouTube analytics in SimplePost");
+  expect(JSON.stringify(result.content)).not.toContain("n/a");
 });
 
 it("uses the account-read grant for both Personal and team analytics", async () => {
@@ -401,8 +474,8 @@ it("uses the account-read grant for both Personal and team analytics", async () 
       structuredContent: { accounts: [] },
     });
   }
-  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(1, actor.id, null);
-  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(2, "owner", "team-a");
+  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(1, actor.id, null, expect.not.arrayContaining(["youtube"]));
+  expect(getAccountsAnalytics).toHaveBeenNthCalledWith(2, "owner", "team-a", expect.not.arrayContaining(["youtube"]));
 });
 
 it("reads only the selected workspace's analytics and inbox, and denies non-members and viewer writes", async () => {
@@ -419,12 +492,13 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
   expect(await callTool("get_account_analytics", { workspaceId: "team-a", refresh: "force" })).toMatchObject({
     structuredContent: { accounts: [] },
   });
-  expect(getAccountsAnalytics).toHaveBeenCalledWith("owner", "team-a");
+  expect(getAccountsAnalytics).toHaveBeenCalledWith("owner", "team-a", expect.not.arrayContaining(["youtube"]));
   expect(
     await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
   ).toMatchObject({ structuredContent: { canManage: false } });
   expect(getSocialInbox).toHaveBeenCalledWith("owner", {
     workspaceId: "team-a",
+    actorId: actor.id,
     platforms: ["instagram"],
     needsReply: true,
   });
@@ -508,4 +582,100 @@ it("blocks provider refresh when the workspace owner's plan is inactive", async 
   jest.mocked(canRefreshAnalytics).mockResolvedValue(false);
   expect(await callTool("refresh_analytics", { workspaceId: "team-a" })).toMatchObject({ isError: true });
   expect(refreshAnalyticsForUser).not.toHaveBeenCalled();
+});
+
+it.each([modernRequest, legacyRequest])("offers video tools without publishing access", async (request) => {
+  const priorEnv = process.env;
+  process.env = {
+    ...priorEnv,
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  };
+  try {
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.VIDEO_EDITOR);
+    jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    const response = await POST(request("tools/list"));
+    const { result } = await response.json();
+    expect(response.status).toBe(200);
+    expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual([
+      "create_photo_video",
+      "get_photo_video",
+      "show_photo_video_editor",
+      "prepare_photo_video_depth",
+      "read_photo_video_asset",
+      "prepare_photo_video_upload",
+      "update_photo_video",
+      "save_photo_video_editor",
+      "render_photo_video",
+    ]);
+    expect(result.tools).toContainEqual(
+      expect.objectContaining({
+        name: "read_photo_video_asset",
+        _meta: expect.objectContaining({ ui: { visibility: ["app"] } }),
+      }),
+    );
+    const create = result.tools[0];
+    expect(create._meta.ui.resourceUri).toBe("ui://simplepost/photo-video-v2.html");
+    expect(create._meta["openai/fileParams"]).toEqual(["files"]);
+    expect(create.inputSchema.properties.files.items).toMatchObject({
+      required: ["download_url", "file_id"],
+      properties: { mime_type: { type: "string" }, file_name: { type: "string" } },
+    });
+    const read = await POST(request("resources/list"));
+    const resources = await read.json();
+    expect(resources.result.resources).toEqual([
+      expect.objectContaining({ uri: "ui://simplepost/photo-video-v2.html" }),
+      expect.objectContaining({ uri: "ui://simplepost/photo-video-v1.html" }),
+    ]);
+    expect(await callTool("show_photo_video_editor", {})).toMatchObject({
+      structuredContent: { kind: "photo_video_start" },
+    });
+  } finally {
+    process.env = priorEnv;
+  }
+});
+
+it.each([modernRequest, legacyRequest])("keeps hosted video private when the worker is enabled", async (request) => {
+  const priorEnv = process.env;
+  process.env = {
+    ...priorEnv,
+    GLOBAL_FEATURES: "VIDEO_EDITOR",
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  };
+  try {
+    const tools = await POST(request("tools/list"));
+    expectToolSurface(await tools.json());
+
+    // The catalog's extension-enabled reviewer can discover the widget tools,
+    // but neither the reviewer nor a model using its catalog can use the pilot.
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.PLUGIN_EXTENSIONS);
+    const scan = await POST(request("tools/list"));
+    const { result } = await scan.json();
+    for (const name of ["create_photo_video", "read_photo_video_asset", "render_photo_video"]) {
+      expect(result.tools).toContainEqual(
+        expect.objectContaining({
+          name,
+          _meta: expect.objectContaining({ ui: expect.objectContaining({ visibility: ["app"] }) }),
+        }),
+      );
+    }
+    const opening = await POST(request("tools/call", { name: "show_photo_video_editor", arguments: {} }));
+    const deniedOpening = await opening.json();
+    expect(deniedOpening.result).toMatchObject({ isError: true });
+
+    const read = await POST(request("resources/list"));
+    const resources = await read.json();
+    expect(resources.result.resources).toContainEqual(
+      expect.objectContaining({ uri: "ui://simplepost/photo-video-v2.html" }),
+    );
+
+    jest.mocked(assertActiveSubscription).mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    const denied = await POST(request("tools/list"));
+    expect(denied.status).toBe(402);
+  } finally {
+    process.env = priorEnv;
+  }
 });

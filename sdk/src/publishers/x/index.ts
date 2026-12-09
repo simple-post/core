@@ -1,9 +1,10 @@
 import fs from "node:fs";
 
 import axios from "axios";
+import twitterText from "twitter-text";
 import { EUploadMimeType, TwitterApi } from "twitter-api-v2";
 
-import { fetchXAccountAnalytics, fetchXPostAnalytics } from "./analytics";
+import { fetchXAccountAnalytics, fetchXPostAnalytics, meterXRequest, xRequestOutcome } from "./analytics";
 import {
   X_CASHTAG_LIMIT_MESSAGE,
   X_MAX_GIF_SIZE_BYTES,
@@ -28,7 +29,9 @@ import type {
   PostOptionsWithCredentials,
   QuoteTarget,
   RepostTarget,
+  XApiRequest,
   XCredentials,
+  XOptionsWithCredentials,
 } from "../../types/post";
 import type { PlatformValidationRules, ValidationResult } from "../../types/validation";
 import type { SendTweetV2Params } from "twitter-api-v2";
@@ -103,6 +106,8 @@ export class XPublisher extends Publisher {
 
   private authenticatedUserLookupAttempted = false;
 
+  private readonly onApiRequest?: XOptionsWithCredentials["onApiRequest"];
+
   constructor(options?: PostOptionsWithCredentials) {
     super("X", options, "x");
 
@@ -111,6 +116,7 @@ export class XPublisher extends Publisher {
     }
 
     this.credentials = options.x.credentials;
+    this.onApiRequest = options.x.onApiRequest;
     this.cachedUserId = this.credentials.userId;
     this.cachedUsername = this.credentials.username?.replace(/^@/, "");
 
@@ -177,18 +183,36 @@ export class XPublisher extends Publisher {
     };
   }
 
+  /** Runs one billable request and reports it after X answers, so rejected requests stay separate. */
+  private async metered<T>(
+    request: Omit<XApiRequest, "outcome">,
+    run: () => Promise<T>,
+    meter: XOptionsWithCredentials["onApiRequest"] = this.onApiRequest,
+  ): Promise<T> {
+    try {
+      const value = await run();
+      await meterXRequest(meter, { ...request, outcome: "accepted" });
+      return value;
+    } catch (error) {
+      await meterXRequest(meter, { ...request, outcome: xRequestOutcome(error) });
+      throw error;
+    }
+  }
+
   private async resolveAuthenticatedUser(): Promise<XAuthenticatedUser> {
     const accessToken = this.getCurrentAccessToken();
     this.authenticatedUserLookupAttempted = true;
-    const response = await axios.get<{ data?: XAuthenticatedUser }>("https://api.x.com/2/users/me", {
-      timeout: 30_000,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-      params: {
-        "user.fields": "username,subscription_type",
-      },
-    });
+    const response = await this.metered({ endpoint: "user_lookup" }, () =>
+      axios.get<{ data?: XAuthenticatedUser }>("https://api.x.com/2/users/me", {
+        timeout: 30_000,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        params: {
+          "user.fields": "username,subscription_type",
+        },
+      }),
+    );
     const user = response.data?.data;
     if (!user?.id) {
       throw new PostError(PostErrorType.API_ERROR, "X API did not return the authenticated user profile.");
@@ -570,14 +594,20 @@ export class XPublisher extends Publisher {
       // Post the tweet
       // twitter-api-v2 still types the former four-attachment limit. Validation
       // enforces X's combined limit; the client sends the complete array as JSON.
-      const { data: createdTweet } = await this.client.v2.tweet(content.text || "", {
-        media:
-          mediaIds.length > 0
-            ? { media_ids: mediaIds as NonNullable<SendTweetV2Params["media"]>["media_ids"] }
-            : undefined,
-        reply: replyToId ? { in_reply_to_tweet_id: replyToId } : undefined,
-        ...(quoteTarget ? { quote_tweet_id: quoteTarget.postId } : {}),
-      });
+      const text = content.text || "";
+      const { data: createdTweet } = await this.metered(
+        { endpoint: "post_create", hasUrl: twitterText.extractUrls(text).length > 0 },
+        () =>
+          this.client.v2.tweet(text, {
+            media:
+              mediaIds.length > 0
+                ? { media_ids: mediaIds as NonNullable<SendTweetV2Params["media"]>["media_ids"] }
+                : undefined,
+            reply: replyToId ? { in_reply_to_tweet_id: replyToId } : undefined,
+            ...(quoteTarget ? { quote_tweet_id: quoteTarget.postId } : {}),
+          }),
+        options?.x?.onApiRequest ?? this.onApiRequest,
+      );
 
       const result: PostResult = {
         id: createdTweet.id,
@@ -700,16 +730,18 @@ export class XPublisher extends Publisher {
     try {
       const userId = await this.resolveUserId();
 
-      await axios.post(
-        `https://api.x.com/2/users/${userId}/retweets`,
-        { tweet_id: target.postId },
-        {
-          timeout: 30_000,
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
+      await this.metered({ endpoint: "repost" }, () =>
+        axios.post(
+          `https://api.x.com/2/users/${userId}/retweets`,
+          { tweet_id: target.postId },
+          {
+            timeout: 30_000,
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              "Content-Type": "application/json",
+            },
           },
-        },
+        ),
       );
 
       const result: RepostResult = {
@@ -738,12 +770,18 @@ export class XPublisher extends Publisher {
 
   protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
     await this.ensureValidToken();
-    return fetchXPostAnalytics(this.getCurrentAccessToken(), targets, this.cachedUsername);
+    return fetchXPostAnalytics(
+      this.getCurrentAccessToken(),
+      targets,
+      this.cachedUsername,
+      new Date(),
+      this.onApiRequest,
+    );
   }
 
   protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
     await this.ensureValidToken();
-    return fetchXAccountAnalytics(this.getCurrentAccessToken());
+    return fetchXAccountAnalytics(this.getCurrentAccessToken(), this.onApiRequest);
   }
 
   protected getRefreshedAnalyticsCredentials(): RefreshedAnalyticsCredentials | undefined {

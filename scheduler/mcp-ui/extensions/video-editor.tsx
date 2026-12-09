@@ -4,9 +4,8 @@ import { type App } from "@modelcontextprotocol/ext-apps";
 import { createShot, FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
 import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from "@simple-post/video-editor";
 
-import { Button } from "../../components/ui/button";
-
 import { BrowserVideoEditor } from "../../components/browser-video-editor";
+import { Button } from "../../components/ui/button";
 
 import type { EditorContent } from "./types";
 
@@ -29,12 +28,7 @@ export function PostVideoEditor({
     schemaVersion: 1,
     name: "Photo video",
     aspectRatio: "9:16",
-    shots: photos.map((_, index) => ({
-      ...createShot(`shot-${index}`, `photo-${index}`),
-      direction: "still",
-      zoom: { direction: "in", amount: 0.1 },
-      caption: "",
-    })),
+    shots: photos.map((_, index) => createShot(`shot-${index}`, `photo-${index}`)),
   }));
   const [video, setVideo] = useState<VideoResult>();
   const [saving, setSaving] = useState(false);

@@ -22,6 +22,10 @@ Use SimplePost to turn an explicit posting request into a reliable result across
 
 Do not mix payload shapes between interfaces. MCP, the hosted API, and connected CLI accounts target `accountIds`; direct SDK and local CLI publishing use platform options and locally managed credentials.
 
+## Create a video from photos
+
+When the connected SimplePost server offers Simple Video, use its photo video tools to create, edit, and export an MP4. This workflow works with a free SimplePost connection after the publishing trial ends. Return the download and offer the SimplePost composer link. Only start a posting workflow if the user requests it. Follow the [MCP photo video workflow](references/mcp.md#create-and-export-a-photo-video).
+
 ## Posting workflow
 
 When the user requires Threads' native Paid Partnership label, follow **Threads Paid Partnership label** in the [MCP workflow](references/mcp.md) before choosing how to publish or schedule. SimplePost can save a draft for this workflow.

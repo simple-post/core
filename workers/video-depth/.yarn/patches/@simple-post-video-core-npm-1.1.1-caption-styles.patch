@@ -1,0 +1,95 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 7cfcc0b..b52f0d7 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -26,6 +26,17 @@ export declare const speechSchema: z.ZodObject<{
+     }>;
+ }, z.core.$strict>;
+ export type Speech = z.infer<typeof speechSchema>;
++export declare const captionStyles: readonly ["band", "outline", "card", "title"];
++export type CaptionStyle = (typeof captionStyles)[number];
++export type CaptionAppearance = {
++    color: string;
++    background?: string;
++    inset?: boolean;
++    stroke?: string;
++    serif?: boolean;
++    scale: number;
++};
++export declare const captionAppearance: Readonly<Record<CaptionStyle, CaptionAppearance>>;
+ export declare const shotSchema: z.ZodObject<{
+     id: z.ZodString;
+     assetId: z.ZodString;
+@@ -65,6 +76,12 @@ export declare const shotSchema: z.ZodObject<{
+         y: z.ZodNumber;
+     }, z.core.$strict>>;
+     caption: z.ZodString;
++    captionStyle: z.ZodOptional<z.ZodEnum<{
++        band: "band";
++        card: "card";
++        outline: "outline";
++        title: "title";
++    }>>;
+     captionPosition: z.ZodEnum<{
+         bottom: "bottom";
+         top: "top";
+@@ -128,6 +145,12 @@ export declare const videoProjectSchema: z.ZodObject<{
+             y: z.ZodNumber;
+         }, z.core.$strict>>;
+         caption: z.ZodString;
++        captionStyle: z.ZodOptional<z.ZodEnum<{
++            band: "band";
++            card: "card";
++            outline: "outline";
++            title: "title";
++        }>>;
+         captionPosition: z.ZodEnum<{
+             bottom: "bottom";
+             top: "top";
+@@ -173,6 +196,7 @@ export declare function shotAtFrame(project: VideoProject, frame: number): {
+             y: number;
+         } | undefined;
+         caption: string;
++        captionStyle?: "band" | "card" | "outline" | "title" | undefined;
+         captionPosition: "bottom" | "top";
+     };
+     start: number;
+@@ -229,6 +253,12 @@ export declare const projectFileSchema: z.ZodObject<{
+                 y: z.ZodNumber;
+             }, z.core.$strict>>;
+             caption: z.ZodString;
++            captionStyle: z.ZodOptional<z.ZodEnum<{
++                band: "band";
++                card: "card";
++                outline: "outline";
++                title: "title";
++            }>>;
+             captionPosition: z.ZodEnum<{
+                 bottom: "bottom";
+                 top: "top";
+diff --git a/dist/index.js b/dist/index.js
+index d811977..3a9d975 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -31,6 +31,13 @@ export const speechSchema = z.strictObject({
+     text: z.string().trim().min(1).max(2000),
+     voice: z.enum(voices),
+ });
++export const captionStyles = ["band", "outline", "card", "title"];
++export const captionAppearance = {
++    band: { color: "#ffffff", background: "#00000099", scale: 0.0602 },
++    outline: { color: "#ffffff", stroke: "#111111", scale: 0.0602 },
++    card: { color: "#1d170f", background: "#fff1d8", inset: true, scale: 0.055 },
++    title: { color: "#fff4df", stroke: "#251911", serif: true, scale: 0.076 },
++};
+ const motionAmount = z.number().min(0.01).max(0.5);
+ export const shotSchema = z.strictObject({
+     id: assetId,
+@@ -53,6 +60,7 @@ export const shotSchema = z.strictObject({
+     fit: z.enum(["cover", "contain"]),
+     cropPosition: cropPositionSchema.optional(),
+     caption: z.string().max(300),
++    captionStyle: z.enum(captionStyles).optional(),
+     captionPosition: z.enum(["top", "bottom"]),
+ });
+ export function createShot(id, assetId) {

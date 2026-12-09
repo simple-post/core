@@ -100,6 +100,25 @@ it("requires a live grant and rejects another user's item before making provider
   expect(likeSocialItem).not.toHaveBeenCalled();
 });
 
+it("enforces platform grants for cached items, refreshes and direct inbox actions", async () => {
+  const unrestricted = await getSocialInbox(userId);
+  expect(unrestricted.items.map(({ id }) => id)).toContain(itemId);
+  await prisma.userFeature.update({
+    where: { userId_feature: { userId, feature: "SOCIAL_INBOX" } },
+    data: { restrictPlatforms: true, platforms: ["threads"] },
+  });
+  const inbox = await getSocialInbox(userId, { platform: "x", accountId });
+  expect(inbox.items).toEqual([]);
+  expect(inbox.accounts).toEqual([]);
+  await refreshSocialInbox(userId, { platform: "x" });
+  await runBackgroundInboxRefresh();
+  await expect(sendSocialReply(userId, input)).rejects.toThrow("Social inbox item not found");
+  await expect(sendSocialLike(userId, itemId)).rejects.toThrow("Social inbox item not found");
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+  expect(replyToSocialComment).not.toHaveBeenCalled();
+  expect(likeSocialItem).not.toHaveBeenCalled();
+});
+
 it("deduplicates concurrent writes and removes a confirmed reply from Needs reply", async () => {
   const results = await Promise.all(Array.from({ length: 6 }, () => sendSocialReply(userId, input)));
   expect(results.some((result) => result.status === "sent")).toBe(true);

@@ -256,7 +256,12 @@ export class InstagramPublisher extends Publisher {
 
   private failureMessage(error: unknown): string {
     const err = error as InstagramPublishErrorLike | undefined;
-    return this.redact(err?.response?.data?.error?.message || err?.message || "Unknown error");
+    const providerError = err?.response?.data?.error;
+    // Meta can return a generic application-limit message for this spam check.
+    if (providerError?.error_subcode === 2_207_051) {
+      return "Instagram flagged this publishing action as suspected spam.";
+    }
+    return this.redact(providerError?.message || err?.message || "Unknown error");
   }
 
   /**

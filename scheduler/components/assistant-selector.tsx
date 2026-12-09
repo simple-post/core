@@ -44,7 +44,7 @@ const connectors = [
     name: "Claude",
     label: "claudeConnector",
     Icon: ClaudeIcon,
-    directoryUrl: "https://claude.ai/directory/simplepost",
+    directoryUrl: "https://simplepost.social/ai/claude",
     setupUrl: "https://claude.ai/",
   },
 ] as const;

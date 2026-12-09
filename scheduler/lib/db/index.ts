@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
@@ -210,15 +211,16 @@ export class PostsModel {
     };
   }
 
-  async getPastPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
-    return this.getPublishedPosts(options);
+  async getPastPosts(options: PaginationOptions = {}, web = false): Promise<PaginatedResult<PostSnapshot>> {
+    return this.getPublishedPosts(options, web);
   }
 
-  async getPublishedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
+  async getPublishedPosts(options: PaginationOptions = {}, web = false): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
 
     const analyticsEnabled = await hasFeature(this.userId, "POST_ANALYTICS");
+    const platforms = analyticsEnabled ? await analyticsPlatforms(this.userId, this.userId, web) : undefined;
     const where = {
       userId: this.userId,
       workspaceReviewId: null,
@@ -231,7 +233,10 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
-          analytics: analyticsEnabled && { select: POST_ANALYTICS_BADGE_SELECT },
+          analytics: analyticsEnabled && {
+            where: { platform: { in: platforms } },
+            select: POST_ANALYTICS_BADGE_SELECT,
+          },
         },
         orderBy: [
           {

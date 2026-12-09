@@ -4,9 +4,10 @@ import { fetchThreadsAccountAnalytics, fetchThreadsPostAnalytics } from "./analy
 import { THREADS_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
+import { THREADS_VIDEO_PROCESSING, type ThreadsVideoProcessing } from "../../types/threads-processing";
 import { resolveMediaUrl } from "../../utils";
 import { S3MediaUploader } from "../../utils/s3";
-import { isTransientError, withTransientRetry } from "../../utils/transient-retry";
+import { isTransientError, retryAfterMs, withTransientRetry } from "../../utils/transient-retry";
 import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
@@ -25,9 +26,12 @@ import type { AxiosInstance } from "axios";
 
 const THREADS_API_VERSION = "v1.0";
 const PROCESSING_POLL_INTERVAL = 2000;
-// Video containers can take a while to finish processing. Poll for up to two
-// minutes; neither a status read nor a poll sleep outlives this deadline.
 const PROCESSING_DEADLINE_MS = 2 * 60_000;
+const VIDEO_FAST_POLL_INTERVAL_MS = 30_000;
+const VIDEO_FAST_POLL_WINDOW_MS = 2 * 60_000;
+const VIDEO_POLL_INTERVAL_MS = 60_000;
+const VIDEO_PROCESSING_DEADLINE_MS = 5 * VIDEO_POLL_INTERVAL_MS;
+const SCHEDULED_VIDEO_PROCESSING_DEADLINE_MS = 30 * VIDEO_POLL_INTERVAL_MS;
 const PROACTIVE_REFRESH_DAYS = 7;
 // Retry only an explicit missing-container rejection, always using the same ID.
 const PUBLISH_PROPAGATION_DELAYS = [5000, 10_000, 20_000];
@@ -64,6 +68,9 @@ const DIAGNOSTIC_FIELDS = new Set([
   "response",
   "data",
   "status",
+  "error_message",
+  "processingDeadlineAt",
+  "nextCheckAt",
   "code",
   "error_subcode",
   "subcode",
@@ -247,57 +254,100 @@ export class ThreadsPublisher extends Publisher {
    * permanent failures (auth, quota, invalid requests) propagate immediately,
    * and terminal processing states fail fast. Nothing is created again here.
    */
-  private async waitForMediaReady(containerId: string): Promise<void> {
-    const deadline = Date.now() + PROCESSING_DEADLINE_MS;
-    const sleep = () =>
-      new Promise((resolve) =>
-        setTimeout(resolve, Math.min(PROCESSING_POLL_INTERVAL, Math.max(0, deadline - Date.now()))),
-      );
-    while (Date.now() < deadline) {
-      let response: { data?: { status?: string } };
+  private async waitForMediaReady(
+    containerId: string,
+    isVideo: boolean,
+    processing?: { resume?: ThreadsVideoProcessing },
+    inlineUntil = Date.now(),
+  ): Promise<void> {
+    const managed = isVideo ? processing : undefined;
+    const resume = managed?.resume;
+    const defaultWindowMs = isVideo ? VIDEO_PROCESSING_DEADLINE_MS : PROCESSING_DEADLINE_MS;
+    const windowMs = managed ? SCHEDULED_VIDEO_PROCESSING_DEADLINE_MS : defaultWindowMs;
+    const deadline = resume?.processingDeadlineAt ?? Date.now() + windowMs;
+    const fastPollUntil = deadline - windowMs + VIDEO_FAST_POLL_WINDOW_MS;
+    let status = resume?.status;
+    let errorMessage: string | undefined;
+    const pending = (nextCheckAt: number) =>
+      new PostError(PostErrorType.PREPARATION_ERROR, "Threads is still processing the video.", {
+        code: THREADS_VIDEO_PROCESSING,
+        status,
+        error_message: errorMessage,
+        processingDeadlineAt: deadline,
+        nextCheckAt,
+      });
+    if (resume && Date.now() < resume.nextCheckAt) throw pending(resume.nextCheckAt);
+
+    // A scheduled continuation may run slightly after its requested time.
+    // Give that final status read its own bounded request budget.
+    do {
+      const readStartedAt = Date.now();
+      const readDeadline = managed ? readStartedAt + 30_000 : deadline;
+      const videoInterval = readStartedAt < fastPollUntil ? VIDEO_FAST_POLL_INTERVAL_MS : VIDEO_POLL_INTERVAL_MS;
+      const interval = isVideo ? videoInterval : PROCESSING_POLL_INTERVAL;
+      let data: { status?: string; error_message?: string } | undefined;
       try {
-        response = await withTransientRetry(
+        const response = await withTransientRetry(
           () =>
             this.withTokenRefresh(() => {
-              if (Date.now() >= deadline) {
+              const remaining = readDeadline - Date.now();
+              if (remaining <= 0) {
                 throw new PostError(PostErrorType.PREPARATION_ERROR, "Threads media processing timed out.");
               }
-              return this.client.get(`/${containerId}`, {
+              return this.client.get<{ status?: string; error_message?: string }>(`/${containerId}`, {
                 params: {
-                  fields: "status",
+                  fields: "status,error_message",
                   access_token: this.accessToken,
                 },
-                // Recomputed per attempt so the read after a token refresh is bounded too.
-                timeout: Math.min(30_000, deadline - Date.now()),
+                timeout: Math.min(30_000, remaining),
               });
             }),
-          { deadline, shouldRetry: (error) => this.retryPreparation(error) },
+          { deadline: readDeadline, shouldRetry: (error) => this.retryPreparation(error) },
         );
+        data = response.data;
+        status = typeof data?.status === "string" ? data.status.slice(0, 100) : undefined;
+        errorMessage = typeof data?.error_message === "string" ? data.error_message.slice(0, 250) : undefined;
       } catch (error: unknown) {
-        if (!this.isContainerNotVisibleYet(error)) throw error;
-        this.logger.warn(`Threads container ${containerId} is not queryable yet; polling again.`);
-        await sleep();
-        continue;
+        if (this.isContainerNotVisibleYet(error)) {
+          this.logger.warn(`Threads container ${containerId} is not queryable yet; polling again.`);
+          status = "NOT_VISIBLE";
+          errorMessage = undefined;
+        } else {
+          const nextCheckAt = Math.max(readStartedAt + interval, Date.now() + (retryAfterMs(error) ?? 0));
+          if (!managed || !isTransientError(error) || nextCheckAt > deadline) throw error;
+          status = "STATUS_UNAVAILABLE";
+          throw pending(nextCheckAt);
+        }
       }
 
-      const status = response.data?.status;
-      if (status === "FINISHED" || status === "READY") {
-        return;
+      if (status === "FINISHED" || status === "READY") return;
+      if (status === "PUBLISHED") {
+        throw new PostError(
+          PostErrorType.API_ERROR,
+          "Threads reports that this container was already published. Check the Threads account before retrying.",
+          { status },
+        );
       }
 
       if (status === "ERROR" || status === "EXPIRED") {
         throw new PostError(
           PostErrorType.PREPARATION_ERROR,
-          `Threads media container ${containerId} creation failed.`,
-          response.data,
+          `Threads media container ${containerId} creation failed.${errorMessage ? ` ${errorMessage}` : ""}`,
+          { status, error_message: errorMessage },
         );
       }
-      // "IN_PROGRESS", "PUBLISHED", or no status — keep polling.
+      if (Date.now() >= deadline) break;
+      const nextCheckAt = Math.min(readStartedAt + interval, deadline);
+      // The scheduler runs on a minute tick. Keep the early half-minute
+      // checks in this call, then release the worker between later reads.
+      if (managed && nextCheckAt > Math.min(fastPollUntil, inlineUntil)) throw pending(nextCheckAt);
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, nextCheckAt - Date.now())));
+    } while (Date.now() < deadline);
 
-      await sleep();
-    }
-
-    throw new PostError(PostErrorType.PREPARATION_ERROR, "Threads media processing timed out.");
+    throw new PostError(PostErrorType.PREPARATION_ERROR, "Threads media processing timed out.", {
+      status,
+      error_message: errorMessage,
+    });
   }
 
   /** Container creation is not publication; a lost response leaves at most an orphaned container that expires. */
@@ -450,6 +500,20 @@ export class ThreadsPublisher extends Publisher {
         threadsUserId = this.userId;
       }
 
+      const processing = options?.threads?.videoProcessing;
+      const resume = processing?.resume;
+      // Bound the inline wait across the whole carousel, not per child.
+      const inlineUntil = Date.now() + VIDEO_FAST_POLL_WINDOW_MS;
+      const hasVideo = content.media?.some((item) => item.type === "video") ?? false;
+      const children = context.childContainerIds;
+      if (resume) children.push(...resume.childContainerIds);
+      if (resume?.stage === "wait_child") {
+        context.childIndex = children.length - 1;
+        context.stage = "wait_child";
+        await this.waitForMediaReady(children[context.childIndex], true, processing, inlineUntil);
+        delete context.childIndex;
+      }
+
       const basePayload: Record<string, unknown> = {
         access_token: this.accessToken,
       };
@@ -466,9 +530,8 @@ export class ThreadsPublisher extends Publisher {
         basePayload.quote_post_id = quoteTarget.postId;
       }
 
-      if ((content.media?.length ?? 0) > 1) {
-        const children = context.childContainerIds;
-        for (const item of content.media!) {
+      if (resume?.stage !== "wait_parent" && (content.media?.length ?? 0) > 1) {
+        for (const item of content.media!.slice(children.length)) {
           context.childIndex = children.length;
           context.stage = "resolve_media";
           const resolved = await this.resolveMedia(item);
@@ -484,12 +547,12 @@ export class ThreadsPublisher extends Publisher {
           }
           children.push(childId);
           context.stage = "wait_child";
-          await this.waitForMediaReady(childId);
+          await this.waitForMediaReady(childId, resolved.type === "VIDEO", processing && {}, inlineUntil);
         }
         delete context.childIndex;
         basePayload.media_type = "CAROUSEL";
         basePayload.children = children.join(",");
-      } else if (media) {
+      } else if (resume?.stage !== "wait_parent" && media) {
         context.stage = "resolve_media";
         const resolvedMedia = await this.resolveMedia(media);
         basePayload.media_type = resolvedMedia.type;
@@ -503,15 +566,17 @@ export class ThreadsPublisher extends Publisher {
         basePayload.media_type = "TEXT";
       }
 
-      context.stage = "create_parent";
-      const createResponse = await this.createContainer(threadsUserId, basePayload);
-      const creationId = String(createResponse.data?.id || createResponse.data?.creation_id || "");
-
+      const resumedParent = resume?.stage === "wait_parent" ? resume.parentContainerId : undefined;
+      let creationId = resumedParent;
       if (!creationId) {
-        throw new PostError(PostErrorType.PREPARATION_ERROR, "Threads API did not return a creation id.");
+        context.stage = "create_parent";
+        const createResponse = await this.createContainer(threadsUserId, basePayload);
+        creationId = String(createResponse.data?.id || createResponse.data?.creation_id || "");
+        if (!creationId) {
+          throw new PostError(PostErrorType.PREPARATION_ERROR, "Threads API did not return a creation id.");
+        }
+        this.logger.info(`Threads container created — creationId: ${creationId}, userId: ${threadsUserId}`);
       }
-
-      this.logger.info(`Threads container created — creationId: ${creationId}, userId: ${threadsUserId}`);
 
       // Threads recommends waiting until the container reports FINISHED before
       // publishing. Skipping this for text/image replies caused intermittent
@@ -519,7 +584,7 @@ export class ThreadsPublisher extends Publisher {
       // because the container had not yet propagated server-side.
       context.parentContainerId = creationId;
       context.stage = "wait_parent";
-      await this.waitForMediaReady(creationId);
+      await this.waitForMediaReady(creationId, hasVideo, resumedParent ? processing : processing && {}, inlineUntil);
 
       context.stage = "publish";
       const publishResponse = await this.publishContainer(threadsUserId, creationId);
@@ -600,7 +665,8 @@ export class ThreadsPublisher extends Publisher {
       // types (credentials, validation, rate limit, publish rejection) are kept.
       // Once the publish request is out, an unknown failure stays an uncertain API_ERROR.
       let errorType = failure instanceof PostError ? failure.errorType : PostErrorType.API_ERROR;
-      if (errorType === PostErrorType.API_ERROR && context.stage !== "publish") {
+      const alreadyPublished = (safeDetails as { status?: string } | undefined)?.status === "PUBLISHED";
+      if (errorType === PostErrorType.API_ERROR && context.stage !== "publish" && !alreadyPublished) {
         errorType = PostErrorType.PREPARATION_ERROR;
       }
       const enriched = new PostError(errorType, this.sanitizeDiagnostic(message) as string, details);

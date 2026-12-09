@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { PlanSelection } from "@/components/billing/plan-selection";
 import { TrialExpiredDialog } from "@/components/billing/trial-expired-dialog";
@@ -10,6 +10,7 @@ import { Navbar } from "@/components/navbar";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceIndex } from "@/components/workspaces/switcher";
 import { useBillingStatus } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { trackOnce } from "@/lib/analytics/plausible";
 import { useSession } from "@/lib/auth/auth-client";
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
@@ -35,7 +36,12 @@ function ReadOnlyRedirect({ href }: { href: string }) {
 export function SubscriptionGate({ children }: { children: ReactNode }) {
   const { copy } = useUiCopy();
   const pathname = usePathname();
+  const params = useSearchParams();
+  const videoHandoff = pathname === "/schedule" && !!params.get("fromVideo");
   const { current, requested, pending } = useWorkspaceIndex();
+  const { hasFeature, isPending: featuresPending } = useFeatures();
+  const videoRequested = !requested && pathname === "/schedule" && params.get("createVideo") === "1";
+  const startVideo = videoRequested && hasFeature("VIDEO_EDITOR");
   const teamRoute =
     current &&
     (pathname === "/" ||
@@ -58,11 +64,11 @@ export function SubscriptionGate({ children }: { children: ReactNode }) {
 
   const selfHosted = billing?.selfHosted === true;
 
-  if (teamRoute || UNGATED_PATHS.has(pathname)) {
+  if (teamRoute || videoHandoff || startVideo || UNGATED_PATHS.has(pathname)) {
     return <SelfHostedContext.Provider value={selfHosted}>{children}</SelfHostedContext.Provider>;
   }
 
-  if (isPending || (requested && pending)) {
+  if (isPending || (requested && pending) || (videoRequested && featuresPending)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-muted-foreground">{copy("Loading...")}</div>

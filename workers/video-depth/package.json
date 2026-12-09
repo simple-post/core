@@ -10,7 +10,10 @@
     "start": "node server.mjs",
     "test": "node --test"
   },
+  "resolutions": {
+    "@simple-post/video-core@npm:1.1.1": "patch:@simple-post/video-core@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-core-npm-1.1.1-caption-styles.patch"
+  },
   "dependencies": {
-    "@simple-post/video": "1.1.1"
+    "@simple-post/video": "patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch"
   }
 }

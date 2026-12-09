@@ -993,6 +993,26 @@ describe("InstagramPublisher", () => {
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
     });
 
+    it("explains Instagram's suspected-spam subcode without retrying an uncertain publish", async () => {
+      const providerError = {
+        code: 4,
+        error_subcode: 2_207_051,
+        message: "Application request limit reached",
+        is_transient: false,
+      };
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "container_1" } })
+        .mockRejectedValueOnce({ response: { status: 403, data: { error: providerError } } });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { status_code: "FINISHED" } });
+
+      await expect(publisher.postContent(video, options)).rejects.toMatchObject({
+        errorType: PostErrorType.API_ERROR,
+        message: "Failed to publish post: Instagram flagged this publishing action as suspected spam.",
+        details: { phase: "publish", containerId: "container_1", httpStatus: 403, error: providerError },
+      });
+      expect(calls("/media_publish")).toHaveLength(1);
+    });
+
     it("keeps a transient failure of the final publish as an uncertain API error", async () => {
       mockAxiosInstance.post
         .mockResolvedValueOnce({ data: { id: "container_1" } })

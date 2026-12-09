@@ -114,12 +114,12 @@ day are free to re-read).
 
 ### Configuration
 
-| Variable                              | Default                                     | Meaning                                                                                          |
-| ------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `OAUTH_ANALYTICS_SCOPES`              | `facebook,instagram,threads,tiktok,youtube` | Platforms (or `all`) whose analytics OAuth scopes are requested for users with `POST_ANALYTICS`. |
-| `POST_ANALYTICS_BACKGROUND_REFRESH`   | `true`                                      | Refresh due analytics after scheduled dispatch.                                                  |
-| `POST_ANALYTICS_BACKGROUND_PLATFORMS` | all except `x`                              | `all` or a platform list for the background refresh.                                             |
-| `X_ANALYTICS_DAILY_POST_READS`        | `300`                                       | Distinct X posts read per user per day; `0` disables X analytics.                                |
+| Variable                              | Default                             | Meaning                                                                                          |
+| ------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `OAUTH_ANALYTICS_SCOPES`              | `facebook,instagram,threads,tiktok` | Platforms (or `all`) whose analytics OAuth scopes are requested for users with `POST_ANALYTICS`. |
+| `POST_ANALYTICS_BACKGROUND_REFRESH`   | `true`                              | Refresh due analytics after scheduled dispatch.                                                  |
+| `POST_ANALYTICS_BACKGROUND_PLATFORMS` | all except `x`                      | `all` or a platform list for the background refresh.                                             |
+| `X_ANALYTICS_DAILY_POST_READS`        | `300`                               | Distinct X posts read per user per day; `0` disables X analytics.                                |
 
 Hosted production omits TikTok from the default OAuth analytics scope list
 until TikTok approves the extended scopes. TikTok connections still request
@@ -199,3 +199,15 @@ const { results } = await getPostAnalytics({
 });
 console.log(results[0].status, results[0].metrics.likes);
 ```
+
+### Per-user platform access
+
+Open `/admin/platform-access` as a SimplePost admin, find the user by email,
+and choose **Grant selected platforms** independently for Analytics and Social
+inbox. For example, select only Threads in both groups. Existing grants retain
+all their previous platforms until edited. Connections and saved metrics are
+retained. When a user needs an extra provider permission for a newly allowed
+platform, reconnect the account to grant it.
+
+YouTube analytics are dashboard-only even for users granted YouTube. The
+public API, CLI and MCP omit YouTube metrics from totals and results.

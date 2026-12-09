@@ -12,23 +12,40 @@ import { UiCopy } from "@/components/ui-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { PostingMode } from "@/types";
 
-export function ComposerHeading({ edit = false }: { edit?: boolean }) {
+export function ComposerHeading({ edit = false, actions }: { edit?: boolean; actions?: ReactNode }) {
   const { copy } = useUiCopy();
   return (
-    <div className="flex items-center gap-3">
-      <div className="section-kicker !mb-0">
-        <span className="section-kicker-dot" />
-        <span className="section-kicker-label">{copy("Compose")}</span>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="flex items-center gap-3">
+        <div className="section-kicker !mb-0">
+          <span className="section-kicker-dot" />
+          <span className="section-kicker-label">{copy("Compose")}</span>
+        </div>
+        <span className="h-3 w-px bg-border" />
+        <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
+          {edit ? (
+            copy("Edit post")
+          ) : (
+            <UiCopy source="Create a <part1>post</part1>" components={{ part1: <span className="text-primary" /> }} />
+          )}
+        </h1>
       </div>
-      <span className="h-3 w-px bg-border" />
-      <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
-        {edit ? (
-          copy("Edit post")
-        ) : (
-          <UiCopy source="Create a <part1>post</part1>" components={{ part1: <span className="text-primary" /> }} />
-        )}
-      </h1>
+      {actions && <div className="ms-auto flex items-center gap-1">{actions}</div>}
     </div>
+  );
+}
+
+export function ComposerClearButton({ enabled, onClick }: { enabled?: boolean; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={!enabled}
+      className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
+      onClick={onClick}>
+      <UiCopy source="<part1></part1>Clear all" components={{ part1: <Trash2 className="h-3.5 w-3.5" /> }} />
+    </Button>
   );
 }
 
@@ -42,6 +59,7 @@ export function ComposerDestinationNotice() {
 }
 
 export function PostComposer({
+  header,
   destinations,
   content,
   mediaOptions,
@@ -63,6 +81,7 @@ export function PostComposer({
   validating,
   submitLabel,
 }: {
+  header?: ReactNode;
   destinations: ReactNode;
   content: ReactNode;
   mediaOptions?: ReactNode;
@@ -88,19 +107,12 @@ export function PostComposer({
   const id = useId();
   return (
     <div className="simplepost-visual">
+      {header}
       <ComposerColumns>
         <form onSubmit={onSubmit} className="space-y-6">
           {onClear && (
             <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={!clearEnabled}
-                className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
-                onClick={onClear}>
-                <UiCopy source="<part1></part1>Clear all" components={{ part1: <Trash2 className="h-3.5 w-3.5" /> }} />
-              </Button>
+              <ComposerClearButton enabled={clearEnabled} onClick={onClear} />
             </div>
           )}
 

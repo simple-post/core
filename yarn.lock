@@ -6011,7 +6011,7 @@ __metadata:
     "@simple-post/preview-react": "file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz"
     "@simple-post/sdk": "workspace:*"
     "@simple-post/video-core": "npm:1.2.0"
-    "@simple-post/video-editor": "npm:1.2.0"
+    "@simple-post/video-editor": "patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch"
     "@tailwindcss/postcss": "npm:^4.1.9"
     "@tanstack/react-query": "npm:^5.90.19"
     "@testing-library/dom": "npm:^10.4.2"
@@ -6166,6 +6166,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@simple-post/video-core@patch:@simple-post/video-core@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-core-npm-1.2.0-caption-styles.patch":
+  version: 1.2.0
+  resolution: "@simple-post/video-core@patch:@simple-post/video-core@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-core-npm-1.2.0-caption-styles.patch::version=1.2.0&hash=3f5d09"
+  dependencies:
+    zod: "npm:4.6.7"
+  checksum: 10c0/633a53242d884fb186dc65a91db3b6fa9cf036a6e8a1b8209379d1c8fedd48055b33b6e0018e3ef8c3740d9db81d6f0fc9ddeb4691ad82ceea2da29c7c980137
+  languageName: node
+  linkType: hard
+
 "@simple-post/video-editor@npm:1.2.0":
   version: 1.2.0
   resolution: "@simple-post/video-editor@npm:1.2.0"
@@ -6178,6 +6187,21 @@ __metadata:
     react: ">=18 <20"
     react-dom: ">=18 <20"
   checksum: 10c0/c3d20ee89f2bdfbebddcdd265e0967cefffe374df2ce939480a025837b3d3a6f3174b69e6c71ac2fe1c6df13b9a65872795f43292919067f0b7cad821d85bada
+  languageName: node
+  linkType: hard
+
+"@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch":
+  version: 1.2.0
+  resolution: "@simple-post/video-editor@patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch::version=1.2.0&hash=69e5c2"
+  dependencies:
+    "@mediabunny/aac-encoder": "npm:1.66.5"
+    "@simple-post/video-core": "npm:1.2.0"
+    lucide-react: "npm:0.454.0"
+    mediabunny: "npm:1.66.5"
+  peerDependencies:
+    react: ">=18 <20"
+    react-dom: ">=18 <20"
+  checksum: 10c0/4e6dce61b20340b0bb54feded3835eb4fdabbde9384ff98f90e617c2ae0b9d008711ad7bf7e1f6a7685836927d3854aa78fa26241f3e1cac075af4b8ff2d0452
   languageName: node
   linkType: hard
 

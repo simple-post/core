@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { Plus } from "lucide-react";
+import { Film, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
@@ -13,6 +13,7 @@ import { WorkspaceSwitcher, useWorkspaceIndex, workspaceHref } from "@/component
 import { useBillingStatus, useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 import { workspaceColorHex } from "@/lib/workspaces/colors";
 
@@ -25,6 +26,7 @@ interface NavbarProps {
 
 export function Navbar({ actions }: NavbarProps) {
   const { locale, t } = useUiTranslation();
+  const { copy } = useUiCopy();
   const { hasFeature } = useFeatures();
   const readOnly = useWorkspaceReadOnly();
   const { data: billing } = useBillingStatus();
@@ -122,6 +124,14 @@ export function Navbar({ actions }: NavbarProps) {
           actions={
             <>
               {!readOnly && actions}
+              {!id && hasFeature("VIDEO_EDITOR") && (
+                <Button asChild size="sm" variant="outline" className="size-11 gap-2 px-0 lg:h-9 xl:w-auto xl:px-3">
+                  <Link href="/schedule?createVideo=1" aria-label={copy("Create video")} title={copy("Create video")}>
+                    <Film aria-hidden="true" />
+                    <span className="hidden xl:inline">{copy("Create video")}</span>
+                  </Link>
+                </Button>
+              )}
               {showCreateCta && (
                 <Button asChild size="sm" className="size-11 gap-2 px-0 lg:h-9 lg:w-auto lg:px-3">
                   <Link href={workspaceHref("/schedule", id)} aria-label={t("createPost")}>

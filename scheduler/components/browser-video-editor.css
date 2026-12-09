@@ -1,3 +1,10 @@
+.post-video-editor .sv-top,
+.post-video-editor .sv-layout {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
 .post-video-editor .sv-top {
   padding: 0.4rem 0.75rem;
 }
@@ -7,13 +14,21 @@
   padding: 0.5rem 0.75rem 0.75rem;
 }
 
-.post-video-editor .sv-monitor {
-  height: clamp(150px, 30dvh, 300px);
+.post-video-editor .sv-monitor:not(:fullscreen) {
+  height: clamp(200px, 44dvh, 520px);
   padding: 0.4rem;
 }
 
 .post-video-editor .sv-viewhead {
   margin-bottom: 0.35rem;
+}
+
+.post-video-editor .sv-status {
+  padding-block: 0.4rem 0.65rem;
+}
+
+.post-video-editor .sv-live-controls {
+  padding-block: 0.15rem;
 }
 
 .post-video-editor .sv-timeline {
@@ -28,9 +43,48 @@
   height: 40px;
 }
 
-@container sv-editor (min-width: 761px) {
-  .post-video-editor .sv-layout aside {
-    max-height: max(260px, calc(94dvh - 12rem));
-    overflow-y: auto;
+@media (min-width: 840px) and (min-height: 510px) {
+  @container sv-editor (min-width: 761px) {
+    .post-video-composer-editor .sv-layout {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .post-video-composer-editor .sv-workbench,
+    .post-video-composer-editor .sv-preview-region {
+      align-self: stretch;
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    .post-video-composer-editor .sv-preview-region,
+    .post-video-composer-editor .sv-monitor:not(:fullscreen) {
+      height: auto;
+      min-height: 0;
+      flex: 1;
+    }
+
+    .post-video-composer-editor .sv-storyboard {
+      flex: none;
+    }
+
+    .post-video-composer-editor .sv-layout aside {
+      align-self: stretch;
+      min-height: 0;
+      overflow: auto;
+    }
+  }
+  .post-video-composer-editor > .post-video-editor,
+  .post-video-composer-editor .sv-editor {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .post-video-composer-editor .sv-layout {
+    min-height: 0;
+    flex: 1;
   }
 }

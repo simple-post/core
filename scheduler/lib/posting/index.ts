@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   buildReplyOverlay,
   extractChainStep,
+  getThreadsVideoProcessing,
   isRepostCapablePlatform,
   isThreadCapable,
   MediaResolver,
@@ -13,6 +14,9 @@ import {
 } from "@simple-post/sdk";
 import { generatePostUrl, mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { publishReasonCode } from "@/lib/analytics/publish-reasons";
+import { meterXRequests } from "@/lib/analytics/x-requests";
 import { env } from "@/lib/env";
 import { postingLogger, serializeError, redact } from "@/lib/logger";
 import {
@@ -48,6 +52,7 @@ import type {
   ThreadChainState,
   ThreadSegment,
   ThreadSegmentResult,
+  ThreadsVideoProcessing,
 } from "@simple-post/sdk";
 import type { Logger } from "pino";
 
@@ -192,6 +197,8 @@ async function postSingleSegment(
   log: Logger,
   quoteTarget?: AccountQuoteTarget,
   tiktokRetryApproved = false,
+  measurementUserId?: string,
+  threadsResume?: ThreadsVideoProcessing,
 ): Promise<PostingResult> {
   const startTime = Date.now();
   try {
@@ -205,6 +212,10 @@ async function postSingleSegment(
     if (platform === "tiktok" && options.tiktok) {
       options.tiktok.beforeUploadInit = () => reserveTikTokUploadInit(account.id, tiktokRetryApproved);
     }
+    if (platform === "threads" && options.threads && preparedMedia.some((item) => item.type === "video")) {
+      options.threads.videoProcessing = { resume: threadsResume };
+    }
+    if (platform === "x" && measurementUserId) meterXRequests(options, measurementUserId);
     const postData: Post = {
       content: {
         text: message,
@@ -300,14 +311,15 @@ async function postSingleSegment(
     });
     const errorMessage = result?.message || errorMsg;
     const durationMs = Date.now() - startTime;
-    log.warn(
+    const waitingForThreads = platform === "threads" && Boolean(getThreadsVideoProcessing(result?.details));
+    log[waitingForThreads ? "info" : "warn"](
       {
         error: errorMsg,
         errorMessage: result?.message,
         details: result?.details ? sanitizeForJson(result.details) : undefined,
         durationMs,
       },
-      "Segment post failed",
+      waitingForThreads ? "Waiting for Threads video processing" : "Segment post failed",
     );
     return {
       accountId: account.id,
@@ -348,6 +360,7 @@ async function postSegmentsToAccount(
   postId: string = randomUUID(),
   tiktokRetryApproved = false,
   previousPlacements?: PlacementResult[],
+  measurementUserId?: string,
 ): Promise<PostingResult> {
   if (account.id === env.QA_PUBLISH_FAILURE_ACCOUNT_ID && segments[0]?.message === QA_PUBLISH_FAILURE_MESSAGE) {
     // Return a terminal result so the caller persists the failure and sends the normal webhook.
@@ -460,7 +473,7 @@ async function postSegmentsToAccount(
             quoteTarget,
           }),
         },
-        async () => {
+        async (previousResult) => {
           return postSingleSegment(
             segment.message,
             preparedMedia,
@@ -470,6 +483,10 @@ async function postSegmentsToAccount(
             segmentLog,
             i === 0 ? quoteTarget : undefined,
             tiktokRetryApproved,
+            measurementUserId,
+            platform === "threads"
+              ? getThreadsVideoProcessing((previousResult as { details?: unknown } | undefined)?.details)
+              : undefined,
           );
         },
         async () => {
@@ -578,7 +595,7 @@ async function postSegmentsToAccount(
     return {
       ...base,
       success: overallSuccess,
-      ...(failed ? { error: failed.error, message: failed.message } : {}),
+      ...(failed ? { error: failed.error, message: failed.message, details: failed.details ?? base.details } : {}),
       threadResults: segmentResults,
     };
   }
@@ -731,8 +748,27 @@ async function postToAccountsInternal(
                 observability?.postId,
                 tiktokRetryApproved,
                 previousResults?.[account.id]?.placementResults,
+                userId,
               ),
           );
+
+          const partial =
+            [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => entry.success) &&
+            (!result.success ||
+              [...(result.threadResults ?? []), ...(result.placementResults ?? [])].some((entry) => !entry.success));
+          if (result.platform !== "threads" || !getThreadsVideoProcessing(result.details)) {
+            // One row per post and account: a retry replaces the earlier result and counts the attempt.
+            await recordFunnelEvent(userId, "publish_destination", {
+              channel: "api",
+              ...(observability?.postId ? { key: `${observability.postId}:${account.id}`, keepLatest: true } : {}),
+              internalAccounts: "flag",
+              properties: {
+                platform: mapPlatformName(result.platform),
+                outcome: partial ? "partial" : result.success ? "succeeded" : "failed",
+                reason: publishReasonCode(result),
+              },
+            });
+          }
 
           // Progress reporting is best-effort. A disconnected streaming client
           // must never turn a successful platform publish into a failed one.
@@ -768,7 +804,7 @@ async function postToAccountsInternal(
           },
           "Platform post succeeded",
         );
-      } else {
+      } else if (result.platform !== "threads" || !getThreadsVideoProcessing(result.details)) {
         const account = accounts.find((candidate) => candidate.id === result.accountId);
         log.error(
           {
@@ -844,7 +880,7 @@ async function repostSingleTarget(
       };
     }
     freshAccount = refreshResult.account;
-    const options = buildPostOptions(freshAccount, accountOptions);
+    const options = meterXRequests(buildPostOptions(freshAccount, accountOptions), freshAccount.userId);
 
     const results = await sdkRepost({
       target,

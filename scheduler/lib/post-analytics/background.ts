@@ -1,5 +1,6 @@
 import { Feature } from "@prisma/client";
 
+import { platformGrantWhere } from "@/lib/feature-platforms";
 import { usersWithFeature } from "@/lib/features";
 import { createLogger, serializeError } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -31,12 +32,14 @@ export async function runBackgroundAnalyticsRefresh(
   if (!backgroundRefreshEnabled()) return { skipped: true, seededPosts: 0, posts: empty, accounts: 0 };
 
   const since = new Date(Date.now() - SEED_WINDOW_MS);
+  const allowedAccounts = { OR: platformGrantWhere("POST_ANALYTICS") };
   let seededPosts = 0;
   try {
     const posts = await prisma.post.findMany({
       where: {
         user: usersWithFeature(Feature.POST_ANALYTICS),
         status: "published",
+        accounts: { some: allowedAccounts },
         publishedAt: { gte: since },
         // Recently updated posts may have published to more accounts on a retry.
         OR: [{ analytics: { none: {} } }, { updatedAt: { gte: new Date(Date.now() - 2 * 24 * 60 * 60_000) } }],
@@ -49,7 +52,7 @@ export async function runBackgroundAnalyticsRefresh(
         publishedAt: true,
         updatedAt: true,
         accountResults: true,
-        accounts: { select: { id: true, platform: true } },
+        accounts: { where: allowedAccounts, select: { id: true, platform: true } },
       },
       take: 200,
     });

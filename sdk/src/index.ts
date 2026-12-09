@@ -290,6 +290,7 @@ export type {
   PostOptionsWithCredentials,
   CommonOptions,
   XOptions,
+  XApiRequest,
   TelegramOptions,
   YouTubeOptions,
   FacebookOptions,
@@ -314,6 +315,7 @@ export type { PostResult, QuoteResult, RepostResult } from "./types";
 export * from "./analytics";
 export { AnalyticsError } from "./utils/analytics";
 export { PostError, PostErrorType } from "./types";
+export { getThreadsVideoProcessing, type ThreadsVideoProcessing } from "./types/threads-processing";
 export type { PlatformValidationRules, ValidationIssue, ValidationResult } from "./types/validation";
 
 // Shared HTTP API contract — request schemas and response types used by

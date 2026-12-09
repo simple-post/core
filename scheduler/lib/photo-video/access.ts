@@ -1,0 +1,30 @@
+import { Feature } from "@prisma/client";
+
+import { hasFeature } from "@/lib/features";
+import { hasMcpScope } from "@/lib/mcp/config";
+
+export const PHOTO_VIDEO_TOOLS = new Set([
+  "create_photo_video",
+  "get_photo_video",
+  "show_photo_video_editor",
+  "prepare_photo_video_depth",
+  "read_photo_video_asset",
+  "prepare_photo_video_upload",
+  "update_photo_video",
+  "save_photo_video_editor",
+  "render_photo_video",
+]);
+
+export function photoVideoEnabled(): boolean {
+  return (
+    process.env.PHOTO_VIDEO_ENABLED === "true" && Boolean(process.env.VIDEO_DEPTH_URL && process.env.VIDEO_DEPTH_TOKEN)
+  );
+}
+
+export function canCreatePhotoVideo(scope: string | null | undefined, videoEditorEnabled?: boolean): boolean {
+  return videoEditorEnabled === true && photoVideoEnabled() && hasMcpScope(scope, "posts:write");
+}
+
+export async function hasPhotoVideoAccess(userId: string): Promise<boolean> {
+  return photoVideoEnabled() && (await hasFeature(userId, Feature.VIDEO_EDITOR));
+}

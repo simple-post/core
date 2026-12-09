@@ -2,6 +2,7 @@ import { Feature, Prisma } from "@prisma/client";
 import {
   ImageFitSchema,
   canFitImageIssue,
+  getThreadsVideoProcessing,
   IMAGE_FIT_HELP,
   AccountIdsSchema,
   AccountOptionsMapSchema,
@@ -11,6 +12,7 @@ import {
 } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { postStepForMode, recordPostStep } from "@/lib/analytics/post-steps";
 import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
 import {
   assertCanCreatePost,
@@ -44,6 +46,8 @@ import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
+
+import { youtubeAnalyticsNoticeSchema } from "../youtube-analytics";
 
 import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
@@ -358,7 +362,7 @@ const managedPostSchema = z.object({
     .nullable()
     .optional()
     .describe(
-      "Cached totals across accounts for posted posts (may be stale). Use get_post_analytics for fresh, per-platform numbers.",
+      "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
     ),
 });
 
@@ -375,6 +379,7 @@ const paginationSchema = z
 
 export const inspectPostsOutputSchema = z.object({
   kind: z.literal("posts"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
   posts: z.array(managedPostSchema),
   pagination: paginationSchema,
@@ -1227,7 +1232,20 @@ function mapPostingResultsForMcp(
     success: r.success,
     error: r.error,
     message: r.message,
-    recovery: recoveryForResult(r, retryScheduled),
+    recovery:
+      retryScheduled && r.platform === "threads" && getThreadsVideoProcessing(r.details)
+        ? {
+            code: "threads_video_processing",
+            title: "Waiting for Threads to process the video",
+            message: "SimplePost will check the same Threads container again automatically.",
+            state: "waiting",
+            automaticRetry: true,
+            canScheduleRetry: false,
+            actions: [],
+            tool: "inspect_posts",
+            instructions: "Inspect this post for the final outcome. The existing post is already queued.",
+          }
+        : recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
     postId: r.postId,
     placementResults: r.placementResults,
@@ -1466,6 +1484,7 @@ export async function createPost(
     }
 
     post = creation.post;
+    await recordPostStep(userId, postStepForMode(postingMode), "chat");
   } catch (createError) {
     // A concurrent call with the same idempotency key won the insert: return
     // the winner's post.

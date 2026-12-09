@@ -156,6 +156,23 @@ export async function POST(req: NextRequest) {
         await recordBillingWebhook(event, synced?.userId, synced?.status);
         break;
       }
+      case "charge.refunded": {
+        const charge = event.data.object as Stripe.Charge;
+        if (!event.livemode || !charge.refunded) break;
+        const customerId = typeof charge.customer === "string" ? charge.customer : charge.customer?.id;
+        try {
+          const owner = customerId
+            ? await prisma.user.findFirst({ where: { stripeCustomerId: customerId }, select: { id: true } })
+            : null;
+          await recordBillingWebhook(event, owner?.id);
+        } catch {
+          log.warn(
+            { errorCode: "funnel_capture_failed", kind: "refund_recorded" },
+            "Optional refund observation failed",
+          );
+        }
+        break;
+      }
       case "invoice.paid":
       case "invoice.payment_action_required":
       case "invoice.payment_attempt_required":

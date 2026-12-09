@@ -1,6 +1,6 @@
 # Simple Video depth worker
 
-This private Node.js service runs Simple Video’s depth estimator on the CPU. It accepts a photo and returns its aligned grayscale PNG. Photo animation and MP4 encoding run in the product browser.
+This private Node.js service runs Simple Video’s depth estimator on the CPU. It returns aligned grayscale PNGs for editing and renders MP4 exports for the standalone MCP editor.
 
 With Node 24, run `corepack enable` and `yarn install --immutable` in this directory. Set `VIDEO_DEPTH_TOKEN` to a shared secret and run `yarn start`. The process binds to loopback on port 4300 by default. From a container, keep port 4300 on the private application network and set the service URL and secret in both product servers. Keep `/cache` writable and persistent so weights and depth maps survive startup. The first inference downloads the pinned ONNX weights into `SIMPLE_VIDEO_HOME`. Start with 2 CPUs and 4 GiB RAM.
 
@@ -10,3 +10,9 @@ With Node 24, run `corepack enable` and `yarn install --immutable` in this direc
 - The worker accepts bytes exclusively. Each product verifies asset access before forwarding a photo. Send the same aligned photo to the browser. Map lookups expire after seven days. The worker prunes expired maps and limits the cache to 2,000 entries when it writes a new result. Intermediate photos are removed after the request.
 
 Run `yarn test` to verify the API and cache with local fixtures.
+
+## Hosted MP4 export
+
+The same private service accepts authenticated `POST /v1/render` requests from the scheduler. The request contains a video project, normalized JPEGs, and optional MP3, WAV or M4A tracks keyed by asset ID. The worker explicitly selects Simple Video’s CPU parallax renderer with the same depth model as the editor. It renders cuts up to 30 seconds, limits concurrent exports to one and streams a validated H.264/AAC MP4. Its Docker image includes FFmpeg and the caption font. Keep the service on the private network and allow enough scratch space for one render.
+
+If the worker is busy, the scheduler keeps the project queued. The scheduler retries queued or interrupted jobs through its existing scheduled dispatch. Run the tests with `yarn test`.

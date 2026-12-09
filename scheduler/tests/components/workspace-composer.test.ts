@@ -150,3 +150,55 @@ it("applies the shared message to every account that does not customize it", asy
     ["x1", "Updated for everyone"],
   ]);
 });
+
+it("offers Instagram's Paid Partnership label on a workspace Reel and keeps it when saving", async () => {
+  const instagram = {
+    id: "ig1",
+    platform: "instagram",
+    platformAccountId: "pig1",
+    displayName: "Brand IG",
+    username: "brandig",
+    instagramViaFacebook: true,
+  };
+  mockUseAccounts.mockReturnValue({ data: [...accounts, instagram], isLoading: false });
+  const reel: Item = {
+    ...post,
+    variants: [
+      {
+        platform: "instagram",
+        caption: "Reel",
+        accountId: "ig1",
+        destination: { label: "Brand IG", platformAccountId: "pig1" },
+        fileIds: ["vid"],
+        options: { paidPartnership: true },
+      },
+    ],
+  };
+  const files = [{ id: "vid", filename: "reel.mp4", mime: "video/mp4", size: 10 }];
+  const run = jest.fn(async () => true);
+  const { container } = render(
+    createElement(QueryClientProvider, {
+      client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      children: createElement(TooltipProvider, {
+        children: createElement(PostDraftProvider, {
+          workspaceId: workspace.id,
+          initialDraft: workspaceDraftFromPost(workspace.id, files, reel),
+          children: createElement(WorkspacePostForm, {
+            workspace: { ...workspace, files, posts: [reel] },
+            post: reel,
+            busy: false,
+            run,
+            close: jest.fn(),
+          }),
+        }),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("checkbox", { name: "Paid Partnership" }).getAttribute("aria-checked")).toBe("true");
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
+  expect(command.variants[0].options).toEqual({ paidPartnership: true });
+});

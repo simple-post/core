@@ -179,7 +179,7 @@ export function useSharedComposer({
         return null;
       }
       // Team media lives in the private workspace library, which Personal validation cannot read.
-      if (!serverChecks) return localValidation;
+      if (!serverChecks) return null;
 
       setValidationLoading(true);
       try {
@@ -215,7 +215,7 @@ export function useSharedComposer({
         setValidationLoading(false);
       }
     },
-    [accountOptions, copy, enabledOverrides, localValidation, media, message, selectedAccountIds, serverChecks, thread],
+    [accountOptions, copy, enabledOverrides, media, message, selectedAccountIds, serverChecks, thread],
   );
 
   // Local validation cannot decode remote image bytes, so it cannot know the

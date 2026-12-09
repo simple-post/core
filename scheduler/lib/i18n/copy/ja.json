@@ -1623,5 +1623,8 @@
   "Connect through a Facebook Page": "Facebookページを経由して連携",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "FacebookからInstagramへの投稿に必要な権限が付与されませんでした。再度連携して、要求されたアクセスを許可してください。",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "対象となるInstagramアカウントが見つかりませんでした。投稿できるFacebookページにリンクするか、Instagramと直接連携してください。",
-  "Paid Partnership": "タイアップ投稿"
+  "Paid Partnership": "タイアップ投稿",
+  "Use your Instagram login, with or without a Facebook Page.": "Facebookページの有無にかかわらず、Instagramでログインできます。",
+  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "リンク済みのInstagramアカウントを選び、リールにタイアップ投稿ラベルを追加できます。",
+  "Apply Instagram’s label to a single Reel.": "1本のリールにInstagramのラベルを追加します。"
 }

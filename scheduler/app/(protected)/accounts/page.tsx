@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
@@ -13,6 +14,7 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
+import { PlatformIconBadge } from "@/components/platform-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -500,26 +502,51 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       </main>
 
       <Dialog open={chooseInstagramLogin} onOpenChange={setChooseInstagramLogin}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader className="pe-5 text-start">
             <DialogTitle>{copy("Connect Instagram")}</DialogTitle>
             <DialogDescription>{copy("Choose how to connect your Instagram professional account.")}</DialogDescription>
           </DialogHeader>
-          <Button
-            onClick={() => {
-              setChooseInstagramLogin(false);
-              handleConnect("instagram");
-            }}>
-            {copy("Connect directly with Instagram")}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setChooseInstagramLogin(false);
-              handleConnect("instagram", undefined, undefined, true);
-            }}>
-            {copy("Connect through a Facebook Page")}
-          </Button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              {
+                platform: "instagram",
+                title: copy("Connect directly with Instagram"),
+                description: copy("Use your Instagram login, with or without a Facebook Page."),
+              },
+              {
+                platform: "facebook",
+                title: copy("Connect through a Facebook Page"),
+                description: copy("Choose a linked Instagram account and add the Paid Partnership label to Reels."),
+              },
+            ].map(({ platform, title, description }) => (
+              <button
+                key={platform}
+                type="button"
+                aria-labelledby={`instagram-login-${platform}-title`}
+                aria-describedby={`instagram-login-${platform}-description`}
+                className="group flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-background p-4 text-start transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+                onClick={() => {
+                  setChooseInstagramLogin(false);
+                  handleConnect("instagram", undefined, undefined, platform === "facebook");
+                }}>
+                <span className="flex w-full items-center justify-between gap-3" aria-hidden="true">
+                  <PlatformIconBadge platform={platform} className="size-10 border-0" iconClassName="text-xl" />
+                  <ArrowRight className="size-4 text-muted-foreground group-hover:text-foreground rtl:rotate-180" />
+                </span>
+                <span className="space-y-1">
+                  <span id={`instagram-login-${platform}-title`} className="block text-sm font-semibold">
+                    {title}
+                  </span>
+                  <span
+                    id={`instagram-login-${platform}-description`}
+                    className="block text-sm leading-relaxed text-muted-foreground">
+                    {description}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
         </DialogContent>
       </Dialog>
 

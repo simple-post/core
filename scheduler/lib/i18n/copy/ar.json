@@ -1808,5 +1808,8 @@
   "Connect through a Facebook Page": "الربط عبر صفحة على Facebook",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "لم يمنح Facebook الأذونات المطلوبة للنشر على Instagram. أعد الربط واسمح بالوصول المطلوب.",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "لم يُعثر على حساب Instagram مؤهل. اربطه بصفحة على Facebook يمكنك النشر فيها، أو اربطه مباشرةً مع Instagram.",
-  "Paid Partnership": "شراكة مدفوعة"
+  "Paid Partnership": "شراكة مدفوعة",
+  "Use your Instagram login, with or without a Facebook Page.": "سجّل الدخول باستخدام Instagram، سواء كانت لديك صفحة على فيسبوك أم لا.",
+  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "اختر حساب Instagram مرتبطًا وأضف تصنيف الشراكة المدفوعة إلى مقاطع ريلز.",
+  "Apply Instagram’s label to a single Reel.": "أضف تصنيف Instagram إلى مقطع ريلز واحد."
 }

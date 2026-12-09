@@ -1660,5 +1660,8 @@
   "Connect through a Facebook Page": "Bir Facebook Sayfası üzerinden bağlan",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook, Instagram’da paylaşım yapmak için gerekli izinleri vermedi. Hesabı yeniden bağlayıp istenen erişime izin verin.",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Uygun bir Instagram hesabı bulunamadı. Hesabı paylaşım yapabildiğiniz bir Facebook Sayfasına bağlayın veya doğrudan Instagram ile bağlanın.",
-  "Paid Partnership": "Ücretli ortaklık"
+  "Paid Partnership": "Ücretli ortaklık",
+  "Use your Instagram login, with or without a Facebook Page.": "Facebook Sayfanız olsa da olmasa da Instagram ile giriş yapın.",
+  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "Bağlı bir Instagram hesabı seçin ve Reels videolarına Ücretli Ortaklık etiketi ekleyin.",
+  "Apply Instagram’s label to a single Reel.": "Instagram etiketini tek bir Reels videosuna ekleyin."
 }

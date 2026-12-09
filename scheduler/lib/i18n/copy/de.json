@@ -1660,5 +1660,8 @@
   "Connect through a Facebook Page": "Über eine Facebook-Seite verbinden",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook hat die nötigen Berechtigungen zum Veröffentlichen auf Instagram nicht erteilt. Verbinde das Konto erneut und erlaube den angeforderten Zugriff.",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Es wurde kein berechtigtes Instagram-Konto gefunden. Verknüpfe es mit einer Facebook-Seite, auf der du veröffentlichen kannst, oder verbinde es direkt mit Instagram.",
-  "Paid Partnership": "Bezahlte Partnerschaft"
+  "Paid Partnership": "Bezahlte Partnerschaft",
+  "Use your Instagram login, with or without a Facebook Page.": "Melde dich mit Instagram an, mit oder ohne Facebook-Seite.",
+  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "Wähle ein verknüpftes Instagram-Konto und füge Reels die Kennzeichnung „Bezahlte Partnerschaft“ hinzu.",
+  "Apply Instagram’s label to a single Reel.": "Füge einem einzelnen Reel die Instagram-Kennzeichnung hinzu."
 }

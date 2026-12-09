@@ -47,6 +47,7 @@ export function VideoPlacement({
       {destinations.map((account) => {
         const instagram = account.platform === "instagram";
         const controlId = `video-placement-${account.id}`;
+        const partnershipId = `paid-partnership-${account.id}`;
         const value = options[account.id]?.placement;
         return (
           <div
@@ -78,8 +79,11 @@ export function VideoPlacement({
             {INSTAGRAM_FACEBOOK_ENABLED &&
               instagram &&
               (account.instagramViaFacebook || options[account.id]?.paidPartnership === true) && (
-                <Label className="flex items-center gap-2 basis-full">
+                <div className="flex basis-full items-start gap-3 border-t border-border pt-3 pb-1">
                   <Checkbox
+                    id={partnershipId}
+                    aria-describedby={`${partnershipId}-description`}
+                    className="mt-0.5"
                     checked={options[account.id]?.paidPartnership === true}
                     disabled={
                       disabled ||
@@ -91,8 +95,13 @@ export function VideoPlacement({
                       )
                     }
                   />
-                  {copy("Paid Partnership")}
-                </Label>
+                  <div className="space-y-1">
+                    <Label htmlFor={partnershipId}>{copy("Paid Partnership")}</Label>
+                    <p id={`${partnershipId}-description`} className="text-xs text-muted-foreground">
+                      {copy("Apply Instagram’s label to a single Reel.")}
+                    </p>
+                  </div>
+                </div>
               )}
           </div>
         );

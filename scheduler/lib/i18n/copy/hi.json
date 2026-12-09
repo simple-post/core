@@ -1660,5 +1660,8 @@
   "Connect through a Facebook Page": "Facebook पेज के ज़रिए जोड़ें",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook ने Instagram पर पोस्ट करने की ज़रूरी अनुमतियाँ नहीं दीं। खाता फिर से जोड़ें और माँगी गई अनुमति दें।",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "कोई योग्य Instagram खाता नहीं मिला। उसे ऐसे Facebook पेज से लिंक करें जहाँ आप पोस्ट कर सकते हैं, या सीधे Instagram से जोड़ें।",
-  "Paid Partnership": "सशुल्क साझेदारी"
+  "Paid Partnership": "सशुल्क साझेदारी",
+  "Use your Instagram login, with or without a Facebook Page.": "अपने Instagram लॉगिन का इस्तेमाल करें, चाहे आपके पास Facebook पेज हो या नहीं।",
+  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "लिंक किया गया Instagram खाता चुनें और Reels में सशुल्क साझेदारी का लेबल जोड़ें।",
+  "Apply Instagram’s label to a single Reel.": "एक Reel पर Instagram का लेबल लगाएँ।"
 }

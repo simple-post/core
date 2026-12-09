@@ -1660,5 +1660,8 @@
   "Connect through a Facebook Page": "Свързване чрез страница във Facebook",
   "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook не предостави необходимите разрешения за публикуване в Instagram. Свържете акаунта отново и разрешете искания достъп.",
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Няма подходящ акаунт в Instagram. Свържете го със страница във Facebook, в която можете да публикувате, или се свържете директно с Instagram.",
-  "Paid Partnership": "Платено партньорство"
+  "Paid Partnership": "Платено партньорство",
+  "Use your Instagram login, with or without a Facebook Page.": "Влезте с профила си в Instagram, със или без Facebook страница.",
+  "Choose a linked Instagram account and add the Paid Partnership label to Reels.": "Изберете свързан профил в Instagram и добавете етикета за платено партньорство към Reels.",
+  "Apply Instagram’s label to a single Reel.": "Добавете етикета на Instagram към един Reel."
 }

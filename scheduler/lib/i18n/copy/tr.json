@@ -1636,5 +1636,16 @@
   "Opening video editor…": "Video düzenleyicisi açılıyor…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOS uygulamasını kullanamıyorsanız SimplePost’a kayıtlı adresinizden <part1></part1> adresine “Veri Silme Talebi” konulu bir e-posta gönderin. Hesabın size ait olduğunu doğrulamanızı isteyebiliriz.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePost iOS uygulamasında Hesap ayarları’nı açıp Hesabı sil’i seçin. Silinecekleri gözden geçirin ve talebinizi onaylayın. İşleme başlanmadan önce aynı ekrandan talebi iptal edebilirsiniz.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS uygulamasında kullanılan hesaplar için bu paylaşımı kapatıyoruz. Bu, daha sonra aynı hesabı web’de kullanmanız durumunda da geçerlidir."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePost iOS uygulamasında kullanılan hesaplar için bu paylaşımı kapatıyoruz. Bu, daha sonra aynı hesabı web’de kullanmanız durumunda da geçerlidir.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · Pasifik saati · Kaynak: YouTube",
+  "Average view duration": "Ortalama izlenme süresi",
+  "Channel": "Kanal",
+  "Channel analytics are unavailable right now.": "Kanal analizleri şu anda kullanılamıyor.",
+  "Connect a YouTube channel to see its analytics.": "Analizleri görmek için bir YouTube kanalı bağla.",
+  "Loading channel analytics…": "Kanal analizleri yükleniyor…",
+  "Source: YouTube": "Kaynak: YouTube",
+  "Subscribers gained": "Kazanılan aboneler",
+  "Subscribers lost": "Kaybedilen aboneler",
+  "YouTube channel analytics": "YouTube kanal analizleri",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube bu tarihler için henüz kanal metriklerini bildirmedi."
 }

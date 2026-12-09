@@ -1636,5 +1636,16 @@
   "Opening video editor…": "Отваря се видео редакторът…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Ако не можете да използвате приложението за iOS, изпратете имейл от регистрирания си адрес в SimplePost до <part1></part1> с тема „Заявка за изтриване на данни“. Може да поискаме да потвърдите, че акаунтът е ваш.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "В приложението SimplePost за iOS отворете настройките на акаунта и изберете „Изтриване на акаунта“. Прегледайте какво ще бъде изтрито и потвърдете заявката. Можете да я отмените от същия екран, преди да започне обработката.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Спираме това споделяне за акаунти, използвани в приложението SimplePost за iOS. Това важи и когато по-късно използвате същия акаунт в уеб версията."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Спираме това споделяне за акаунти, използвани в приложението SimplePost за iOS. Това важи и когато по-късно използвате същия акаунт в уеб версията.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · тихоокеанско време · Източник: YouTube",
+  "Average view duration": "Средна продължителност на гледане",
+  "Channel": "Канал",
+  "Channel analytics are unavailable right now.": "Анализите за канала в момента не са налични.",
+  "Connect a YouTube channel to see its analytics.": "Свържете канал в YouTube, за да видите анализите му.",
+  "Loading channel analytics…": "Зареждане на анализите за канала…",
+  "Source: YouTube": "Източник: YouTube",
+  "Subscribers gained": "Спечелени абонати",
+  "Subscribers lost": "Загубени абонати",
+  "YouTube channel analytics": "Анализи за канала в YouTube",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube все още не е отчел показатели за канала за тези дати."
 }

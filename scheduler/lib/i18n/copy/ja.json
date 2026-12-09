@@ -1599,5 +1599,16 @@
   "Opening video editor…": "動画エディターを開いています…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "iOSアプリを利用できない場合は、SimplePostに登録したアドレスから<part1></part1>へ、件名を「データ削除リクエスト」としてメールを送信してください。アカウント所有者であることの確認をお願いする場合があります。",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "SimplePostのiOSアプリで「アカウント設定」を開き、「アカウントを削除」を選びます。削除される内容を確認して申請を確定してください。処理が始まる前なら同じ画面から取り消せます。",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePostのiOSアプリで使用したアカウントでは、この共有を無効にします。同じアカウントを後でウェブで使用した場合も適用されます。"
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "SimplePostのiOSアプリで使用したアカウントでは、この共有を無効にします。同じアカウントを後でウェブで使用した場合も適用されます。",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · 太平洋時間 · ソース：YouTube",
+  "Average view duration": "平均視聴時間",
+  "Channel": "チャンネル",
+  "Channel analytics are unavailable right now.": "チャンネル分析は現在利用できません。",
+  "Connect a YouTube channel to see its analytics.": "YouTube チャンネルを接続すると、分析を確認できます。",
+  "Loading channel analytics…": "チャンネル分析を読み込み中…",
+  "Source: YouTube": "ソース：YouTube",
+  "Subscribers gained": "登録者の増加",
+  "Subscribers lost": "登録者の減少",
+  "YouTube channel analytics": "YouTube チャンネル分析",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "これらの日付のチャンネル指標は、YouTube からまだ報告されていません。"
 }

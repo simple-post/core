@@ -1784,5 +1784,16 @@
   "Opening video editor…": "جارٍ فتح محرر الفيديو…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "إذا تعذّر عليك استخدام تطبيق iOS، فأرسل رسالة من عنوانك المسجّل في SimplePost إلى <part1></part1> بعنوان «طلب حذف البيانات». قد نطلب منك إثبات ملكية الحساب.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "في تطبيق SimplePost لنظام iOS، افتح إعدادات الحساب واختر حذف الحساب. راجع البيانات التي ستُحذف ثم أكّد الطلب. يمكنك إلغاء الطلب من الشاشة نفسها قبل بدء المعالجة.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "نوقف هذه المشاركة للحسابات المستخدمة في تطبيق SimplePost لنظام iOS. وينطبق ذلك أيضًا إذا استخدمت الحساب نفسه على الويب لاحقًا."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "نوقف هذه المشاركة للحسابات المستخدمة في تطبيق SimplePost لنظام iOS. وينطبق ذلك أيضًا إذا استخدمت الحساب نفسه على الويب لاحقًا.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · توقيت المحيط الهادئ · المصدر: YouTube",
+  "Average view duration": "متوسط مدة المشاهدة",
+  "Channel": "القناة",
+  "Channel analytics are unavailable right now.": "تحليلات القناة غير متاحة حاليًا.",
+  "Connect a YouTube channel to see its analytics.": "اربط قناة YouTube لعرض تحليلاتها.",
+  "Loading channel analytics…": "جارٍ تحميل تحليلات القناة…",
+  "Source: YouTube": "المصدر: YouTube",
+  "Subscribers gained": "المشتركون الجدد",
+  "Subscribers lost": "المشتركون المفقودون",
+  "YouTube channel analytics": "تحليلات قناة YouTube",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "لم تُبلغ YouTube بعد عن مقاييس القناة لهذه التواريخ."
 }

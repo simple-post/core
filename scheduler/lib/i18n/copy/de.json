@@ -1636,5 +1636,16 @@
   "Opening video editor…": "Videoeditor wird geöffnet…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "Wenn du die iOS-App nicht nutzen kannst, sende von deiner bei SimplePost registrierten E-Mail-Adresse eine Nachricht mit dem Betreff „Antrag auf Datenlöschung“ an <part1></part1>. Wir können dich bitten, die Inhaberschaft des Kontos zu bestätigen.",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "Öffne in der SimplePost-App für iOS die Kontoeinstellungen und wähle „Konto löschen“. Prüfe, welche Daten gelöscht werden, und bestätige deinen Antrag. Bis zum Beginn der Bearbeitung kannst du ihn auf demselben Bildschirm zurückziehen.",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Für Konten, die in der SimplePost-App für iOS verwendet werden, deaktivieren wir diese Datenweitergabe. Das gilt auch, wenn du dasselbe Konto später im Web nutzt."
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "Für Konten, die in der SimplePost-App für iOS verwendet werden, deaktivieren wir diese Datenweitergabe. Das gilt auch, wenn du dasselbe Konto später im Web nutzt.",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · Pazifische Zeit · Quelle: YouTube",
+  "Average view duration": "Durchschnittliche Wiedergabedauer",
+  "Channel": "Kanal",
+  "Channel analytics are unavailable right now.": "Kanalanalysen sind derzeit nicht verfügbar.",
+  "Connect a YouTube channel to see its analytics.": "Verbinde einen YouTube-Kanal, um seine Analysen zu sehen.",
+  "Loading channel analytics…": "Kanalanalysen werden geladen …",
+  "Source: YouTube": "Quelle: YouTube",
+  "Subscribers gained": "Neue Abonnenten",
+  "Subscribers lost": "Verlorene Abonnenten",
+  "YouTube channel analytics": "YouTube-Kanalanalysen",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube hat für diesen Zeitraum noch keine Kanalmetriken gemeldet."
 }

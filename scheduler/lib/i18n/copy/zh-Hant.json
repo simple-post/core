@@ -1602,5 +1602,16 @@
   "Opening video editor…": "正在開啟影片編輯器…",
   "If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject \"Data Deletion Request\". We may ask you to verify account ownership.": "如果無法使用 iOS 應用程式，請用你在 SimplePost 登記的電子郵件地址寄信至 <part1></part1>，主旨為「資料刪除申請」。我們可能會要求你驗證帳號的所有權。",
   "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.": "在 SimplePost iOS 應用程式中開啟帳號設定，選擇刪除帳號。查看將刪除的內容，然後確認申請。開始處理前，你可以在同一畫面取消申請。",
-  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "對於在 SimplePost iOS 應用程式中使用過的帳號，我們會關閉這類資料分享。之後在網頁版使用同一帳號時，這項設定仍然適用。"
+  "We disable this sharing for accounts used in the SimplePost iOS app. This also applies when you later use the same account on the web.": "對於在 SimplePost iOS 應用程式中使用過的帳號，我們會關閉這類資料分享。之後在網頁版使用同一帳號時，這項設定仍然適用。",
+  "{{range}} · Pacific time · Source: YouTube": "{{range}} · 太平洋時間 · 來源：YouTube",
+  "Average view duration": "平均觀看時間長度",
+  "Channel": "頻道",
+  "Channel analytics are unavailable right now.": "目前無法使用頻道分析。",
+  "Connect a YouTube channel to see its analytics.": "連結 YouTube 頻道即可查看其分析。",
+  "Loading channel analytics…": "正在載入頻道分析…",
+  "Source: YouTube": "來源：YouTube",
+  "Subscribers gained": "新增訂閱者",
+  "Subscribers lost": "流失訂閱者",
+  "YouTube channel analytics": "YouTube 頻道分析",
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube 尚未回報這些日期的頻道指標。"
 }

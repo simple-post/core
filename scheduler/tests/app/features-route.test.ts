@@ -31,9 +31,11 @@ it("exposes the runtime Instagram login setting only to browser sessions", async
   });
   const url = "https://app.test/api/v1/features";
   try {
-    expect(await (await GET(new NextRequest(url))).json()).toEqual({ features: [] });
+    const disabled = await GET(new NextRequest(url));
+    expect(await disabled.json()).toEqual({ features: [] });
     process.env.NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN = "true";
-    expect(await (await GET(new NextRequest(url))).json()).toEqual({ features: ["INSTAGRAM_FACEBOOK_LOGIN"] });
+    const enabled = await GET(new NextRequest(url));
+    expect(await enabled.json()).toEqual({ features: ["INSTAGRAM_FACEBOOK_LOGIN"] });
     const bearer = await GET(new NextRequest(url, { headers: { authorization: "Bearer test" } }));
     expect(await bearer.json()).toEqual({ features: [] });
   } finally {

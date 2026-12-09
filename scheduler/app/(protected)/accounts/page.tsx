@@ -520,7 +520,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
               );
             })}
           </AccountsSection>
-          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+          <DialogContent
+            className={
+              connectStep === "instagram"
+                ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+                : "max-w-2xl max-h-[85vh] overflow-y-auto"
+            }>
             {connectStep === "instagram" ? (
               <>
                 <DialogHeader className="pe-5 text-start">
@@ -588,23 +593,32 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
               </>
             ) : (
               <>
-                <DialogHeader className="pe-5 text-start">
-                  <DialogTitle>{t("newAccount")}</DialogTitle>
+                <DialogHeader>
+                  <div className="section-kicker">
+                    <span className="section-kicker-dot" />
+                    <span className="section-kicker-label">{t("connect")}</span>
+                  </div>
+                  <DialogTitle className="text-xl tracking-tight">{t("newAccount")}</DialogTitle>
                   <DialogDescription>{t("pickPlatformToConnect")}</DialogDescription>
                 </DialogHeader>
                 <HelpLink path="/accounts#platform-requirements">{t("checkPlatformRequirements")}</HelpLink>
-                <AccountPlatformChoices
-                  platforms={SOCIAL_PLATFORMS}
-                  connectingPlatform={connectingPlatform?.platform}
-                  onSelect={(platform) => {
-                    if (platform === "instagram" && INSTAGRAM_FACEBOOK_ENABLED) {
-                      setConnectStep("instagram");
-                      return;
-                    }
-                    setConnectStep(null);
-                    handleConnect(platform);
-                  }}
-                />
+                <span className="sr-only" role="status">
+                  {connectingPlatform ? t("connecting") : ""}
+                </span>
+                <div className="mt-4">
+                  <AccountPlatformChoices
+                    platforms={SOCIAL_PLATFORMS}
+                    connectingPlatform={connectingPlatform?.platform}
+                    onSelect={(platform) => {
+                      if (platform === "instagram" && INSTAGRAM_FACEBOOK_ENABLED) {
+                        setConnectStep("instagram");
+                        return;
+                      }
+                      setConnectStep(null);
+                      handleConnect(platform);
+                    }}
+                  />
+                </div>
               </>
             )}
           </DialogContent>

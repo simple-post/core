@@ -180,3 +180,45 @@ index 7e58ffd..329f0f5 100644
          });
          const { rename } = await import("node:fs/promises");
          await rename(temporary, output);
+diff --git a/dist/narration.js b/dist/narration.js
+index 1910c72..3cbb712 100644
+--- a/dist/narration.js
++++ b/dist/narration.js
+@@ -4,8 +4,8 @@
+-export const speechModel = "gpt-realtime-2.1-mini";
++export const speechModel = "gpt-realtime-2.1";
+ export async function generateNarration(input, connect = (key) => new WebSocket("wss://api.openai.com/v1/realtime?model=" + speechModel, {
+     headers: { Authorization: "Bearer " + key },
+     handshakeTimeout: 15000,
+-})) {
++}), maxSeconds = 180) {
+     const { text, voice } = speechSchema.parse(input);
+     await loadSavedKey();
+     const key = process.env.OPENAI_API_KEY;
+@@ -57,8 +57,12 @@ export async function generateNarration(input, connect = (key) => new WebSocket(
+                 if (event.type === "response.output_audio.delta") {
+                     const pcm = Buffer.from(event.delta, "base64");
+                     bytes += pcm.length;
+-                    if (bytes > 24_000 * 2 * 180)
+-                        return fail("Narration exceeded the maximum video duration.");
++                    if (bytes > 24_000 * 2 * maxSeconds) {
++                        clearTimeout(timer);
++                        reject(new RangeError("Narration exceeded the maximum video duration."));
++                        socket.terminate();
++                        return;
++                    }
+                     chunks.push(pcm);
+                 }
+                 if (event.type === "response.done") {
+diff --git a/dist/narration.d.ts b/dist/narration.d.ts
+index ffecba1..36a3b3f 100644
+--- a/dist/narration.d.ts
++++ b/dist/narration.d.ts
+@@ -2,5 +2,5 @@ import WebSocket from "ws";
+ import { type Speech } from "@simple-post/video-core";
+-export declare const speechModel = "gpt-realtime-2.1-mini";
++export declare const speechModel = "gpt-realtime-2.1";
+ type Connect = (key: string) => WebSocket;
+-export declare function generateNarration(input: Speech, connect?: Connect): Promise<Buffer>;
++export declare function generateNarration(input: Speech, connect?: Connect, maxSeconds?: number): Promise<Buffer>;
+ export {};

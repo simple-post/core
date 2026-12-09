@@ -10,7 +10,7 @@ import {
   getPresignedUploadUrl,
   uploadFromBuffer,
 } from "@simple-post/sdk";
-import { FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
+import { FPS, totalFrames, type Speech, type VideoProject } from "@simple-post/video-core";
 import sharp from "sharp";
 import { type z } from "zod";
 
@@ -35,6 +35,7 @@ import {
   photoBytes,
   type settingsSchema,
 } from "./project";
+import { generateVideoVoiceover } from "./voiceover";
 
 const log = createLogger("photo-video");
 const day = 24 * 60 * 60 * 1000;
@@ -121,6 +122,14 @@ export async function importPhotoVideoAudio(userId: string, videoId: string, url
   } finally {
     await unlink(file).catch(() => undefined);
   }
+}
+
+export async function generateHostedPhotoVideoVoiceover(userId: string, projectId: string, speech: Speech) {
+  await getRecord(userId, projectId);
+  const { id, wav } = await generateVideoVoiceover(userId, speech, projectId);
+  const url = await scratchUpload(userId, wav, "photo-video-voiceover.wav", "audio/wav");
+  await prisma.videoVoiceoverGeneration.update({ where: { id }, data: { url } });
+  return { id, url, name: "AI voiceover" };
 }
 
 async function ingestPhoto(userId: string, id: string, input: UploadMediaInput) {
@@ -225,7 +234,15 @@ const previewChunkBytes = 256 * 1024;
 
 export async function readPhotoVideoAsset(userId: string, id: string, assetId: string, offset: number) {
   const { assets } = await readPhotoVideo(userId, id);
-  const asset = assets.find((item) => item.id === assetId);
+  let asset = assets.find((item) => item.id === assetId);
+  if (!asset) {
+    // Voiceover is available for preview before its track is saved into the cut.
+    const generation = await prisma.videoVoiceoverGeneration.findFirst({
+      where: { id: assetId, userId, projectId: id },
+      select: { url: true },
+    });
+    if (generation?.url) asset = { id: assetId, name: "AI voiceover", url: generation.url, kind: "audio" };
+  }
   if (!asset || !getOwnedStorageKeyFromUrl(asset.url, userId)) throw new NotFoundError("Media unavailable.");
   const maxBytes = asset.kind === "audio" ? photoBytes : normalizedPhotoBytes;
   const response = await fetch(asset.url, {

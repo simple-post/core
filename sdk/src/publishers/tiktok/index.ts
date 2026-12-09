@@ -734,11 +734,18 @@ export class TikTokPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchTikTokPostAnalytics(this.client, targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchTikTokPostAnalytics(this.client, targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchTikTokAccountAnalytics(this.client);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchTikTokAccountAnalytics(this.client, signal);
   }
 }

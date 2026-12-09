@@ -1004,6 +1004,8 @@ model PostAnalytics {
   engagements             Int?
   platformMetrics         Json?
   fetchedAt               DateTime?
+  // When this post's last billed X read was reserved; counts against the daily X budget.
+  xReadReservedAt         DateTime?
   nextRefreshAt           DateTime                @default(now())
   failureCount            Int                     @default(0)
   leaseToken              String?
@@ -1013,6 +1015,7 @@ model PostAnalytics {
   snapshots               PostAnalyticsSnapshot[]
 
   @@unique([postId, accountId])
+  @@index([userId, xReadReservedAt])
   @@index([userId, publishedAt])
   @@index([userId, platform, publishedAt])
   @@index([nextRefreshAt])

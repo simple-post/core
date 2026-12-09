@@ -36,7 +36,10 @@ export async function analyticsPosts(req: NextRequest, web: boolean) {
       ? refreshAnalyticsForUser(userId, {
           workspaceId,
           since,
+          // Refresh only what the report shows (granted platforms, selected accounts): a
+          // Bluesky-only request must not spend X quota.
           platforms: intersectPlatforms(allowedPlatforms, query.platform?.length ? query.platform : undefined),
+          accountIds: query.accountId,
           force: query.refresh === "force",
           accounts: false,
         })

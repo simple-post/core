@@ -46,13 +46,16 @@ function rethrow(error: unknown): never {
 export async function fetchPinterestPostAnalytics(
   client: AxiosInstance,
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const results: PostAnalytics[] = [];
   for (const target of targets) {
+    signal?.throwIfAborted();
     try {
       const response = await client.get<Record<string, unknown>>(`/pins/${encodeURIComponent(target.postId)}`, {
         params: { pin_metrics: true },
         timeout: REQUEST_TIMEOUT_MS,
+        signal,
       });
       const pin = response.data ?? {};
       const pinMetrics = object(pin.pin_metrics);
@@ -82,9 +85,15 @@ export async function fetchPinterestPostAnalytics(
   return results;
 }
 
-export async function fetchPinterestAccountAnalytics(client: AxiosInstance): Promise<AccountAnalytics> {
+export async function fetchPinterestAccountAnalytics(
+  client: AxiosInstance,
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
   try {
-    const response = await client.get<Record<string, unknown>>("/user_account", { timeout: REQUEST_TIMEOUT_MS });
+    const response = await client.get<Record<string, unknown>>("/user_account", {
+      timeout: REQUEST_TIMEOUT_MS,
+      signal,
+    });
     const account = response.data ?? {};
     const value = (name: string) => toFiniteNumber(account[name]);
     return {

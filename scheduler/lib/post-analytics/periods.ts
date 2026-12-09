@@ -65,17 +65,28 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
 function zonedParts(instant: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(instant);
+  const parts = formatterFor(timeZone).formatToParts(instant);
   const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return {
     year: Number(value.year),
@@ -92,18 +103,50 @@ export function calendarDateFor(instant: Date, timeZone: string): CalendarDate {
   return { year, month, day };
 }
 
-/** The instant at which the given local calendar date starts in `timeZone`. */
+/** Local wall-clock time of an instant, expressed as if it were UTC (whole seconds). */
+function wallClock(instant: number, timeZone: string): number {
+  const parts = zonedParts(new Date(instant), timeZone);
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+}
+
+/** UTC offset of `timeZone` at a whole-second instant. */
+function offsetAt(instant: number, timeZone: string): number {
+  return wallClock(instant, timeZone) - instant;
+}
+
+/**
+ * First whole-second instant in (low, high] for which `reached` holds, given
+ * that it does not hold at `low` and does at `high` (and flips only once).
+ */
+function firstInstant(low: number, high: number, reached: (instant: number) => boolean): number {
+  while (high - low > 1000) {
+    const middle = low + Math.floor((high - low) / 2000) * 1000;
+    if (reached(middle)) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
+/**
+ * The first instant of the given local calendar date in `timeZone`. Usually
+ * local midnight; when a DST change skips midnight (e.g. Asia/Beirut), the day
+ * starts at the first instant that exists, and when midnight occurs twice, at
+ * the first of them.
+ */
 export function startOfLocalDay(date: CalendarDate, timeZone: string): Date {
   const target = Date.UTC(date.year, date.month - 1, date.day);
   let guess = target;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const actual = zonedParts(new Date(guess), timeZone);
-    const actualAsUtc = Date.UTC(actual.year, actual.month - 1, actual.day, actual.hour, actual.minute, actual.second);
-    const difference = target - actualAsUtc;
+    const difference = target - wallClock(guess, timeZone);
     if (difference === 0) break;
     guess += difference;
   }
-  return new Date(guess);
+  // Midnight exists and the previous second belongs to the day before: done.
+  if (wallClock(guess, timeZone) === target && wallClock(guess - 1000, timeZone) < target) return new Date(guess);
+  // UTC offsets lie within -12h..+14h, so the local day starts inside this window.
+  return new Date(
+    firstInstant(target - 15 * HOUR, target + 13 * HOUR, (instant) => wallClock(instant, timeZone) >= target),
+  );
 }
 
 export function addDays(date: CalendarDate, days: number): CalendarDate {
@@ -130,13 +173,21 @@ export function formatCalendarDate(date: CalendarDate): string {
   return `${String(date.year).padStart(4, "0")}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
 }
 
-/** Parses YYYY-MM-DD (local midnight in timeZone) or a full ISO datetime. */
-export function parseBoundary(value: string, timeZone: string): Date {
+function parseDateOnly(value: string): CalendarDate | null {
   const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (dateOnly) {
-    const [, year, month, day] = dateOnly.map(Number);
-    return startOfLocalDay({ year, month, day }, timeZone);
-  }
+  if (!dateOnly) return null;
+  const [, year, month, day] = dateOnly.map(Number);
+  return { year, month, day };
+}
+
+/**
+ * Parses YYYY-MM-DD (local midnight in timeZone) or a full ISO datetime. With
+ * `inclusiveEnd`, a date-only value means the end of that local day, i.e. the
+ * next local midnight (days are 23 or 25 hours long across DST changes).
+ */
+export function parseBoundary(value: string, timeZone: string, options: { inclusiveEnd?: boolean } = {}): Date {
+  const date = parseDateOnly(value);
+  if (date) return startOfLocalDay(options.inclusiveEnd ? addDays(date, 1) : date, timeZone);
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) throw new Error(`Invalid date: ${value}`);
   return parsed;
@@ -261,11 +312,8 @@ export function resolvePeriod(params: {
     }
     case "custom": {
       start = params.from ? parseBoundary(params.from, timeZone) : new Date(now.getTime() - 30 * DAY);
-      if (params.to) {
-        end = parseBoundary(params.to, timeZone);
-        // A date-only "to" is inclusive of that whole day.
-        if (/^\d{4}-\d{2}-\d{2}$/.test(params.to)) end = new Date(end.getTime() + DAY);
-      }
+      // A date-only "to" is inclusive of that whole local day.
+      if (params.to) end = parseBoundary(params.to, timeZone, { inclusiveEnd: true });
       if (end.getTime() <= start.getTime()) throw new Error("The period end must be after its start.");
       break;
     }
@@ -299,8 +347,16 @@ export function bucketStart(instant: Date, granularity: AnalyticsGranularity, ti
   const date = calendarDateFor(instant, timeZone);
   switch (granularity) {
     case "hour": {
+      // Truncate to the start of the local hour. Counting hours from local midnight would
+      // be off by one after a DST change and merge the repeated hour of a fall-back night.
       const parts = zonedParts(instant, timeZone);
-      return new Date(startOfLocalDay(date, timeZone).getTime() + parts.hour * HOUR);
+      const at = instant.getTime() - instant.getUTCMilliseconds();
+      const hourStart = at - parts.second * 1000 - parts.minute * 60_000;
+      // A DST change inside the hour (half-hour shifts, e.g. Australia/Lord_Howe) puts the
+      // wall-clock hour start on the other side of it; that bucket starts at the change.
+      const offset = offsetAt(at, timeZone);
+      if (offsetAt(hourStart, timeZone) === offset) return new Date(hourStart);
+      return new Date(firstInstant(hourStart, at, (candidate) => offsetAt(candidate, timeZone) === offset));
     }
     case "day": {
       return startOfLocalDay(date, timeZone);

@@ -5,9 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { AlertTriangle } from "lucide-react";
@@ -21,18 +19,12 @@ import {
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { HelpLink } from "@/components/help-link";
 import { PreviewImport } from "@/components/preview-import";
-import { ComposerRepost } from "@/components/visual/composer-repost";
-import { ComposerValidation } from "@/components/visual/composer-validation";
 import {
   ComposerClearButton,
   ComposerDestinationNotice,
   ComposerHeading,
   PostComposer,
 } from "@/components/visual/post-composer";
-import { VideoPlacement } from "@/features/platform-options/video-placement";
-import { PlatformPostPreview } from "@/features/platform-preview";
-import { useAccounts } from "@/hooks/use-accounts";
-import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
 import { useRepostSettings } from "@/hooks/use-repost-settings";
@@ -41,7 +33,6 @@ import { getAccountDisplayName } from "@/lib/config";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
-import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import {
   failPendingPostingResults,
@@ -53,9 +44,6 @@ import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { isScheduledTimeError, isTrialSubmissionError } from "@/lib/utils/api-response-error";
-import { hasImageContent } from "@/lib/validation/image-content";
-import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
-import type { ValidationResultByPlatform } from "@/lib/validation/post-validation";
 import {
   getDraftScheduledFor,
   getLocalScheduledDateTimeError,
@@ -63,18 +51,11 @@ import {
 } from "@/lib/validations/scheduled-time";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
-import { AccountSelector } from "./account-selector";
-import { WebImageFitReview } from "./image-fit-review";
-import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
-import { TikTokSettings } from "./tiktok-settings";
-
-type ValidationResponse = ValidationResultByPlatform;
-
-const REPOST_CAPABLE_PLATFORM_IDS = new Set<string>([...REPOST_CAPABLE_PLATFORMS, "twitter"]);
+import { useSharedComposer } from "./use-shared-composer";
 
 function normalizeDelayHours(value: number) {
   if (!Number.isFinite(value)) return 12;
@@ -118,9 +99,6 @@ export function CreatePostForm() {
   }
 
   const submitPostMutation = useSubmitPost();
-  const { hasFeature } = useFeatures();
-  const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
-  const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: defaultRepostSettings } = useRepostSettings();
 
   const {
@@ -131,18 +109,12 @@ export function CreatePostForm() {
     scheduledDate,
     scheduledTime,
     accountOptions,
-    accountOverrides,
     repostSettings,
     thread,
     quotePostId,
     hasDraftContent,
     isHydrated,
     storageError,
-    setMessage,
-    setMedia,
-    setAccountOptions,
-    setAccountOverrideMedia,
-    setAccountOverrideThread,
     setSelectedAccountIds,
     applyDefaultAccountIds,
     setRepostSettings,
@@ -150,10 +122,6 @@ export function CreatePostForm() {
     setPostingMode,
     setScheduledDate,
     setScheduledTime,
-    addThreadSegment,
-    removeThreadSegment,
-    updateThreadSegmentMessage,
-    updateThreadSegmentMedia,
     resetDraft,
     saveRecoveryDraft,
     clearRecoveryDraft,
@@ -167,72 +135,26 @@ export function CreatePostForm() {
   const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
   const [postingSucceeded, setPostingSucceeded] = useState(false);
-  const [serverValidation, setServerValidation] = useState<ValidationResponse | null>(null);
-  const [showImageFit, setShowImageFit] = useState(false);
-  const [validationLoading, setValidationLoading] = useState(false);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const [tiktokConsent, setTikTokConsent] = useState(false);
-  const [contentTouched, setContentTouched] = useState(false);
-  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [trialSubmissionError, setTrialSubmissionError] = useState<string | null>(null);
 
-  const enabledOverrides = useMemo<AccountOverridesMap>(() => {
-    if (selectedAccountIds.length === 0) {
-      return {};
-    }
-
-    return selectedAccountIds.reduce((acc, accountId) => {
-      const override = accountOverrides[accountId];
-      if (override?.enabled) {
-        acc[accountId] = {
-          message: override.message,
-          media: override.media,
-          ...(override.thread ? { thread: override.thread } : {}),
-        };
-      }
-      return acc;
-    }, {} as AccountOverridesMap);
-  }, [accountOverrides, selectedAccountIds]);
-  const shouldPreflightImages = useMemo(
-    () =>
-      hasImageContent({
-        media,
-        accountOptions,
-        accountOverrides: enabledOverrides,
-        thread,
-      }),
-    [accountOptions, enabledOverrides, media, thread],
-  );
-
-  const selectedAccounts = useMemo(
-    () => accounts.filter((account) => selectedAccountIds.includes(account.id)),
-    [accounts, selectedAccountIds],
-  );
-  const previewAccounts = useMemo(
-    () =>
-      selectedAccountIds.flatMap((accountId) => {
-        const account = accounts.find((candidate) => candidate.id === accountId);
-        return account ? [account] : [];
-      }),
-    [accounts, selectedAccountIds],
-  );
-  const selectedTikTokAccounts = useMemo(
-    () => selectedAccounts.filter((account) => account.platform.toLowerCase() === "tiktok"),
-    [selectedAccounts],
-  );
-  const hasSelectedRepostCapableAccount = useMemo(
-    () => selectedAccounts.some((account) => REPOST_CAPABLE_PLATFORM_IDS.has(account.platform.toLowerCase())),
-    [selectedAccounts],
-  );
-  const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
-  const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
-
-  useEffect(() => {
-    if (!tiktokConsentRequired) {
-      setTikTokConsent(false);
-    }
-  }, [tiktokConsentRequired]);
+  const composer = useSharedComposer({
+    postingMode,
+    requireTikTokConsent: postingMode !== "draft",
+    tiktokConsentId: "tiktok-consent-create",
+    advancedHref: (accountId) => `/schedule/advanced/${accountId}`,
+    onSelectionChange: saveDestinationSelection,
+    onScheduleVideo: () => setPostingMode("schedule"),
+  });
+  const {
+    accounts,
+    accountsLoading,
+    selectedAccounts,
+    enabledOverrides,
+    imageFittingEnabled,
+    shouldPreflightImages,
+    runBackendValidation,
+  } = composer;
 
   // Calendar click-through: /schedule?slot=YYYY-MM-DDTHH:mm preselects
   // schedule mode at that slot's time. Applied only after the stored draft
@@ -330,204 +252,6 @@ export function CreatePostForm() {
     defaultRepostAppliedRef.current = true;
   }, [defaultRepostSettings, hasDraftContent, setRepostSettings]);
 
-  const localValidation = useMemo<ValidationResponse | null>(() => {
-    if (selectedAccountIds.length === 0 || selectedAccounts.length !== selectedAccountIds.length) {
-      return null;
-    }
-
-    return validatePostForResolvedAccounts({
-      message,
-      media,
-      accounts: selectedAccounts,
-      accountOptions,
-      accountOverrides: enabledOverrides,
-      thread: thread.length > 0 ? thread : undefined,
-    });
-  }, [accountOptions, enabledOverrides, media, message, selectedAccountIds, selectedAccounts, thread]);
-
-  useEffect(() => {
-    setServerValidation(null);
-    setValidationError(null);
-  }, [localValidation]);
-
-  const validation = serverValidation ?? localValidation;
-
-  const runBackendValidation = useCallback(
-    async (signal?: AbortSignal, mediaPreflight = false): Promise<ValidationResponse | null> => {
-      if (selectedAccountIds.length === 0) {
-        setServerValidation(null);
-        setValidationError(null);
-        return null;
-      }
-
-      setValidationLoading(true);
-      try {
-        const response = await fetch(`/api/v1/validation${mediaPreflight ? "?mediaPreflight=1" : ""}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message,
-            media,
-            accountIds: selectedAccountIds,
-            accountOptions,
-            accountOverrides: enabledOverrides,
-            thread: thread.length > 0 ? thread : undefined,
-          }),
-          signal,
-        });
-
-        if (!response.ok) {
-          const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || copy("Validation failed"));
-        }
-
-        const data = (await response.json()) as ValidationResponse;
-        setServerValidation(data);
-        setValidationError(null);
-        return data;
-      } catch (error) {
-        if (signal?.aborted) {
-          return null;
-        }
-        setValidationError(error instanceof Error ? error.message : copy("Validation failed"));
-        setServerValidation(null);
-        return null;
-      } finally {
-        setValidationLoading(false);
-      }
-    },
-    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread, copy],
-  );
-
-  // Local validation cannot decode remote image bytes, so it cannot know the
-  // real format or dimensions. Debounce the authoritative server preflight as
-  // the post changes, before the user can schedule an invalid image.
-  useEffect(() => {
-    if (
-      (postingMode === "draft" && !imageFittingEnabled) ||
-      !shouldPreflightImages ||
-      selectedAccountIds.length === 0 ||
-      selectedAccounts.length !== selectedAccountIds.length
-    ) {
-      setValidationLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setValidationLoading(true);
-    const timeout = window.setTimeout(() => void runBackendValidation(controller.signal, true), 500);
-    return () => {
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [
-    imageFittingEnabled,
-    postingMode,
-    runBackendValidation,
-    selectedAccountIds.length,
-    selectedAccounts.length,
-    shouldPreflightImages,
-  ]);
-
-  const maxTextLength = useMemo(
-    () =>
-      getMaxTextLength(
-        (validation?.results ?? []).filter((result) => result.usesCommonContent),
-        media,
-      ),
-    [validation, media],
-  );
-
-  const charCounter = useMemo(
-    () =>
-      getMainFieldCharCounterState({
-        message,
-        maxTextLength,
-        validationResults: validation?.results ?? [],
-        requireXCommonContent: true,
-      }),
-    [maxTextLength, message, validation?.results],
-  );
-
-  const hasComposedContent = useMemo(
-    () =>
-      message.trim().length > 0 ||
-      media.length > 0 ||
-      thread.some((segment) => segment.message.trim().length > 0 || (segment.media?.length ?? 0) > 0) ||
-      Object.values(enabledOverrides).some(
-        (override) =>
-          (override.message ?? "").trim().length > 0 ||
-          (override.media?.length ?? 0) > 0 ||
-          (override.thread ?? []).some((segment) => segment.message.trim().length > 0),
-      ),
-    [enabledOverrides, media.length, message, thread],
-  );
-  const shouldShowValidationFeedback =
-    (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) &&
-    (submitAttempted || contentTouched || hasComposedContent);
-  const visibleValidationErrors = shouldShowValidationFeedback
-    ? (validation?.summary.errors ?? []).filter((issue) => postingMode !== "draft" || canFitImageIssue(issue))
-    : [];
-  const visibleValidationWarnings = shouldShowValidationFeedback
-    ? (validation?.summary.warnings ?? []).filter((issue) => postingMode !== "draft" || canFitImageIssue(issue))
-    : [];
-  const canOfferImageFitting =
-    imageFittingEnabled &&
-    [...visibleValidationErrors, ...visibleValidationWarnings].some((issue) => canFitImageIssue(issue));
-  const draftImageFittingRequired =
-    postingMode === "draft" &&
-    imageFittingEnabled &&
-    (validation?.summary.errors ?? []).some((issue) => canFitImageIssue(issue));
-
-  const handleMessageChange = useCallback(
-    (value: string) => {
-      setContentTouched(true);
-      setMessage(value);
-    },
-    [setMessage],
-  );
-
-  const handleMediaChange = useCallback(
-    (nextMedia: MediaFile[]) => {
-      if (nextMedia.length > 0 || media.length > 0) {
-        setContentTouched(true);
-      }
-      setMedia(nextMedia);
-    },
-    [media.length, setMedia],
-  );
-
-  const handleAddThreadSegment = useCallback(() => {
-    setContentTouched(true);
-    addThreadSegment();
-  }, [addThreadSegment]);
-
-  const handleRemoveThreadSegment = useCallback(
-    (index: number) => {
-      setContentTouched(true);
-      removeThreadSegment(index);
-    },
-    [removeThreadSegment],
-  );
-
-  const handleThreadSegmentMessageChange = useCallback(
-    (index: number, value: string) => {
-      setContentTouched(true);
-      updateThreadSegmentMessage(index, value);
-    },
-    [updateThreadSegmentMessage],
-  );
-
-  const handleThreadSegmentMediaChange = useCallback(
-    (index: number, nextMedia: MediaFile[]) => {
-      if (nextMedia.length > 0 || (thread[index]?.media?.length ?? 0) > 0) {
-        setContentTouched(true);
-      }
-      updateThreadSegmentMedia(index, nextMedia);
-    },
-    [thread, updateThreadSegmentMedia],
-  );
-
   const resetDraftToDefaults = useCallback(() => {
     resetDraft();
     if (defaultRepostSettings) {
@@ -542,7 +266,7 @@ export function CreatePostForm() {
     e.preventDefault();
     setSubmittedPostId(undefined);
     setOutcomeUncertain(false);
-    setSubmitAttempted(true);
+    composer.setSubmitAttempted(true);
 
     if (selectedAccountIds.length === 0) {
       return;
@@ -721,13 +445,7 @@ export function CreatePostForm() {
   );
 
   const isFormValid =
-    selectedAccountIds.length > 0 &&
-    !accountsLoading &&
-    selectedAccounts.length === selectedAccountIds.length &&
-    (postingMode === "draft" ? !draftImageFittingRequired : (validation?.summary.isValid ?? false)) &&
-    (postingMode !== "draft" || !imageFittingEnabled || !shouldPreflightImages || !validationLoading) &&
-    (postingMode === "draft" || !validationLoading) &&
-    (!tiktokConsentRequired || tiktokConsent) &&
+    composer.isContentValid &&
     !trialAllowance.blocked &&
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
 
@@ -739,7 +457,7 @@ export function CreatePostForm() {
       onCancel={() => router.push("/")}
       disabled={!isFormValid}
       submitting={submitPostMutation.isPending}
-      validating={validationLoading}
+      validating={composer.validationLoading}
       header={
         <>
           <div className="mb-6 animate-reveal">
@@ -750,8 +468,7 @@ export function CreatePostForm() {
                   <ComposerClearButton
                     enabled={hasDraftContent}
                     onClick={() => {
-                      setContentTouched(false);
-                      setSubmitAttempted(false);
+                      composer.resetFeedback();
                       resetDraftToDefaults();
                       toast.success(copy("Draft cleared"));
                     }}
@@ -774,51 +491,13 @@ export function CreatePostForm() {
           />
         ) : null
       }
-      destinations={
-        <AccountSelector
-          selectedAccountIds={selectedAccountIds}
-          onSelectionChange={(ids) => {
-            setSelectedAccountIds(ids);
-            saveDestinationSelection(ids);
-          }}
-          title={copy("Post to")}
-          showAdvancedButton
-          getAdvancedHref={(accountId) => `/schedule/advanced/${accountId}`}
-          layout="row"
-        />
-      }
+      destinations={composer.sections.destinations}
       content={
         <div className="space-y-4">
-          <PostContentEditor
-            id="message"
-            message={message}
-            onMessageChange={handleMessageChange}
-            media={media}
-            onMediaChange={handleMediaChange}
-            onScheduleVideo={() => setPostingMode("schedule")}
-            maxTextLength={maxTextLength}
-            charCounter={charCounter}
-            onPasteMedia={() => setContentTouched(true)}
-            thread={{
-              segments: thread,
-              onAdd: handleAddThreadSegment,
-              onRemove: handleRemoveThreadSegment,
-              onMessageChange: handleThreadSegmentMessageChange,
-              onMediaChange: handleThreadSegmentMediaChange,
-              maxThreadSegments: trialAllowance.maxThreadSegments,
-            }}
-          />
+          {composer.sections.content({ maxThreadSegments: trialAllowance.maxThreadSegments })}
         </div>
       }
-      mediaOptions={
-        <VideoPlacement
-          accounts={selectedAccounts}
-          media={media}
-          overrides={enabledOverrides}
-          options={accountOptions}
-          onChange={setAccountOptions}
-        />
-      }
+      mediaOptions={composer.sections.mediaOptions}
       schedule={
         <div className="space-y-2">
           <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
@@ -836,26 +515,7 @@ export function CreatePostForm() {
           ) : null}
         </div>
       }
-      platformOptions={
-        <>
-          {hasSelectedRepostCapableAccount ? (
-            <ComposerRepost settings={repostSettings} onChange={setRepostSettings} />
-          ) : null}
-
-          {hasSelectedTikTok ? (
-            <TikTokSettings
-              accounts={selectedTikTokAccounts}
-              accountOptions={accountOptions}
-              onAccountOptionsChange={setAccountOptions}
-              consent={
-                tiktokConsentRequired
-                  ? { id: "tiktok-consent-create", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
-                  : undefined
-              }
-            />
-          ) : null}
-        </>
-      }
+      platformOptions={composer.sections.platformOptions}
       feedback={
         <div className="space-y-3">
           {storageError && (
@@ -882,48 +542,10 @@ export function CreatePostForm() {
             </div>
           ) : null}
 
-          {imageFittingEnabled && showImageFit && (
-            <WebImageFitReview
-              content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
-              accountIds={selectedAccountIds}
-              message={message}
-              onClose={() => setShowImageFit(false)}
-              onApply={(fitted) => {
-                setMedia(fitted.media);
-                if (fitted.accountOptions) setAccountOptions(fitted.accountOptions);
-                for (const [id, override] of Object.entries(fitted.accountOverrides ?? {})) {
-                  if (override.media) setAccountOverrideMedia(id, override.media);
-                  if (override.thread) setAccountOverrideThread(id, override.thread);
-                }
-                for (const [index, segment] of (fitted.thread ?? []).entries())
-                  updateThreadSegmentMedia(index, segment.media ?? []);
-                setShowImageFit(false);
-                setServerValidation(null);
-                setContentTouched(true);
-              }}
-            />
-          )}
-
-          <ComposerValidation
-            errors={visibleValidationErrors}
-            warnings={visibleValidationWarnings}
-            accounts={validation?.accounts}
-            failure={shouldShowValidationFeedback ? validationError : undefined}
-            onFitImages={canOfferImageFitting ? () => setShowImageFit(true) : undefined}
-          />
+          {composer.sections.validationFeedback}
         </div>
       }
-      preview={
-        <PlatformPostPreview
-          message={message}
-          media={media}
-          selectedAccounts={previewAccounts}
-          accountOptions={accountOptions}
-          accountOverrides={accountOverrides}
-          thread={thread}
-          previewDate={scheduledForPreview}
-        />
-      }>
+      preview={composer.sections.preview(scheduledForPreview)}>
       <PostLinksModal
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}

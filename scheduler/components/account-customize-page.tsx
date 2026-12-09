@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { UiCopy } from "@/components/ui-copy";
+import { useComposerUploads } from "@/components/workspaces/uploads";
 import { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -62,9 +63,9 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
   const { copy } = useUiCopy();
   const params = useParams<{ accountId: string }>();
   const accountId = params.accountId;
-  const { data: accounts = [], isLoading } = useAccounts();
 
   const {
+    workspaceId,
     message,
     media,
     thread,
@@ -82,6 +83,9 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
     setAccountOverrideMedia,
     setAccountOverrideThread,
   } = usePostDraft();
+  // A team post customizes the workspace's accounts and keeps its files in the workspace library.
+  const { data: accounts = [], isLoading } = useAccounts(workspaceId);
+  const uploads = useComposerUploads(workspaceId);
 
   const account = accounts.find((acc) => acc.id === accountId);
   const platformConfig = account ? getPlatformById(account.platform) : null;
@@ -100,7 +104,8 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
   const trialAllowance = useTrialPostAllowance({
     platforms: account ? [account.platform] : [],
     threadSegments: effectiveThread.length + 1,
-    isDraft: postingMode === "draft",
+    // Team posts are saved as drafts; the owner's plan applies when the approved post is scheduled.
+    isDraft: !!workspaceId || postingMode === "draft",
   });
 
   // The same character budget the composer shows, for this account's platform only.
@@ -238,6 +243,7 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
                   onMediaChange={(items) => setAccountOverrideMedia(accountId, items)}
                   maxTextLength={maxTextLength}
                   charCounter={charCounter}
+                  uploadProps={uploads && { storeFile: uploads.storeFile, maxFileSize: uploads.maxFileSize }}
                   thread={
                     supportsThreads
                       ? {
@@ -265,6 +271,8 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
             </div>
 
             <AccountOptionsComponent
+              workspaceId={workspaceId ?? undefined}
+              storeThumbnail={uploads?.storeThumbnail}
               selectedAccountIds={[accountId]}
               options={accountOptions}
               onOptionsChange={setAccountOptions}

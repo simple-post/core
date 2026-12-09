@@ -23,6 +23,17 @@ export interface DraftRepostSettings {
   delayHours: number;
 }
 
+/** Team workspace planning fields. Personal drafts leave this null. */
+export interface WorkspacePlanning {
+  title: string;
+  /** Undefined means the current member, the default for a new post. */
+  ownerId?: string | null;
+  /** Local "YYYY-MM-DDTHH:mm", or empty for no deadline. */
+  dueAt: string;
+  /** The saved revision an edit started from, so concurrent changes are reported. */
+  baseRevision?: number;
+}
+
 export interface PostDraftState {
   message: string;
   media: MediaFile[];
@@ -35,6 +46,7 @@ export interface PostDraftState {
   repostSettings: DraftRepostSettings;
   thread: ThreadSegment[];
   quotePostId: string | null;
+  planning?: WorkspacePlanning | null;
 }
 
 type ImportedDraft = Pick<
@@ -42,6 +54,8 @@ type ImportedDraft = Pick<
   "message" | "media" | "selectedAccountIds" | "postingMode" | "scheduledDate" | "scheduledTime"
 >;
 interface PostDraftContextValue extends PostDraftState {
+  /** The team workspace this draft belongs to, or null for Personal. */
+  workspaceId: string | null;
   hasDraftContent: boolean;
   /** True once the draft has been loaded from localStorage; writes before that are dropped. */
   isHydrated: boolean;
@@ -63,6 +77,7 @@ interface PostDraftContextValue extends PostDraftState {
   setAccountOverrideThread: (accountId: string, thread: ThreadSegment[] | undefined) => void;
   setThread: (value: ThreadSegment[]) => void;
   setQuotePostId: (value: string | null) => void;
+  setPlanning: (value: WorkspacePlanning) => void;
   addThreadSegment: () => void;
   removeThreadSegment: (index: number) => void;
   updateThreadSegmentMessage: (index: number, message: string) => void;
@@ -88,6 +103,7 @@ const DEFAULT_DRAFT: PostDraftState = {
   },
   thread: [],
   quotePostId: null,
+  planning: null,
 };
 
 const DRAFT_STORAGE_KEY_PREFIX = "simplepost:create-post-draft:v1";
@@ -221,6 +237,17 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
     repostSettings: normalizeRepostSettings(candidate.repostSettings),
     thread: normalizeThread(candidate.thread),
     quotePostId: typeof candidate.quotePostId === "string" ? candidate.quotePostId : null,
+    planning: normalizePlanning(candidate.planning),
+  };
+}
+
+function normalizePlanning(value: unknown): WorkspacePlanning | null {
+  if (!isRecord(value)) return null;
+  return {
+    title: typeof value.title === "string" ? value.title : "",
+    ...(typeof value.ownerId === "string" || value.ownerId === null ? { ownerId: value.ownerId } : {}),
+    dueAt: typeof value.dueAt === "string" ? value.dueAt : "",
+    ...(typeof value.baseRevision === "number" ? { baseRevision: value.baseRevision } : {}),
   };
 }
 
@@ -235,7 +262,10 @@ function hasPersistableDraft(draft: PostDraftState, defaultAccountIds?: string[]
     Object.keys(draft.accountOptions).length > 0 ||
     Object.keys(draft.accountOverrides).length > 0 ||
     draft.thread.length > 0 ||
-    draft.quotePostId !== null
+    draft.quotePostId !== null ||
+    !!draft.planning?.title ||
+    !!draft.planning?.dueAt ||
+    draft.planning?.ownerId !== undefined
   );
 }
 
@@ -282,20 +312,26 @@ function storageErrorCopy(message: string | null, copy: SourceCopy): string | nu
 /**
  * Holds the composer's draft across the composer and its per-account pages.
  *
- * Without `initialDraft` this is the new-post draft, persisted per user in
- * localStorage. With it, the draft is an in-memory copy of an existing post
- * being edited or duplicated, so it never touches the new-post draft.
+ * Without `initialDraft` this is the new-post draft, persisted per user (and
+ * per team workspace) in localStorage. With it, the draft is an in-memory copy
+ * of an existing post being edited or duplicated, so it never touches the
+ * new-post draft.
  */
 export function PostDraftProvider({
   children,
   initialDraft,
+  workspaceId = null,
 }: {
   children: React.ReactNode;
   initialDraft?: PostDraftState;
+  workspaceId?: string | null;
 }) {
   const { copy } = useUiCopy();
   const { data: session } = useSession();
-  const storageKey = !initialDraft && session?.user?.id ? `${DRAFT_STORAGE_KEY_PREFIX}:${session.user.id}` : null;
+  const storageKey =
+    !initialDraft && session?.user?.id
+      ? `${DRAFT_STORAGE_KEY_PREFIX}:${session.user.id}${workspaceId ? `:workspace:${workspaceId}` : ""}`
+      : null;
   const [initial] = useState(() => initialDraft ?? DEFAULT_DRAFT);
   const hydratedStorageKeyRef = useRef<string | null>(null);
   const draftRef = useRef<PostDraftState>(initial);
@@ -314,6 +350,7 @@ export function PostDraftProvider({
   const [repostSettings, setRepostSettingsState] = useState<DraftRepostSettings>(initial.repostSettings);
   const [thread, setThreadState] = useState<ThreadSegment[]>(initial.thread);
   const [quotePostId, setQuotePostIdState] = useState<string | null>(initial.quotePostId);
+  const [planning, setPlanningState] = useState<WorkspacePlanning | null>(initial.planning ?? null);
 
   const setDraftState = useCallback((draft: PostDraftState) => {
     draftRef.current = draft;
@@ -328,6 +365,7 @@ export function PostDraftProvider({
     setRepostSettingsState(draft.repostSettings);
     setThreadState(draft.thread);
     setQuotePostIdState(draft.quotePostId);
+    setPlanningState(draft.planning ?? null);
   }, []);
 
   const persistDraft = useCallback(
@@ -392,6 +430,7 @@ export function PostDraftProvider({
   );
   const setThread = useCallback((value: ThreadSegment[]) => updateDraft({ thread: value }), [updateDraft]);
   const setQuotePostId = useCallback((value: string | null) => updateDraft({ quotePostId: value }), [updateDraft]);
+  const setPlanning = useCallback((value: WorkspacePlanning) => updateDraft({ planning: value }), [updateDraft]);
 
   const draft = useMemo<PostDraftState>(
     () => ({
@@ -406,6 +445,7 @@ export function PostDraftProvider({
       repostSettings,
       thread,
       quotePostId,
+      planning,
     }),
     [
       accountOptions,
@@ -419,6 +459,7 @@ export function PostDraftProvider({
       selectedAccountIds,
       thread,
       quotePostId,
+      planning,
     ],
   );
 
@@ -628,6 +669,7 @@ export function PostDraftProvider({
   );
   const value = useMemo<PostDraftContextValue>(
     () => ({
+      workspaceId,
       hasDraftContent,
       isHydrated,
       storageError: storageErrorCopy(storageError, copy),
@@ -642,6 +684,7 @@ export function PostDraftProvider({
       repostSettings,
       thread,
       quotePostId,
+      planning,
       setMessage,
       setMedia,
       setSelectedAccountIds,
@@ -654,6 +697,7 @@ export function PostDraftProvider({
       setRepostSettings,
       setThread,
       setQuotePostId,
+      setPlanning,
       updateAccountOverride,
       setAccountOverrideEnabled,
       setAccountOverrideMessage,
@@ -669,6 +713,7 @@ export function PostDraftProvider({
       clearRecoveryDraft,
     }),
     [
+      workspaceId,
       copy,
       accountOptions,
       accountOverrides,
@@ -684,6 +729,7 @@ export function PostDraftProvider({
       storageError,
       thread,
       quotePostId,
+      planning,
       setMessage,
       setMedia,
       setSelectedAccountIds,
@@ -696,6 +742,7 @@ export function PostDraftProvider({
       setRepostSettings,
       setThread,
       setQuotePostId,
+      setPlanning,
       updateAccountOverride,
       setAccountOverrideEnabled,
       setAccountOverrideMedia,

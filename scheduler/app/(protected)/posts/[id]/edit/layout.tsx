@@ -5,12 +5,15 @@ import { use } from "react";
 
 import { buildExistingPostDraft, getExistingPostMode } from "@/components/edit-post-draft";
 import { PostDraftProvider } from "@/components/post-draft-context";
+import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
+import { useTeamWorkspace } from "@/components/workspaces/use-team-workspace";
 import { usePost } from "@/hooks/use-posts";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 
 /**
  * Keeps the edited post's draft above the composer and its customize pages,
- * so moving between them keeps unsaved changes.
+ * so moving between them keeps unsaved changes. Personal and team posts use
+ * the same draft; a team post is converted from its saved variants.
  */
 export default function EditPostLayout({
   children,
@@ -21,7 +24,13 @@ export default function EditPostLayout({
 }) {
   const { id } = use(params);
   const workspace = useWorkspaceScope().id;
-  return workspace ? children : <PersonalEditLayout id={id}>{children}</PersonalEditLayout>;
+  return workspace ? (
+    <WorkspaceEditLayout key={workspace} id={id} workspace={workspace}>
+      {children}
+    </WorkspaceEditLayout>
+  ) : (
+    <PersonalEditLayout id={id}>{children}</PersonalEditLayout>
+  );
 }
 function PersonalEditLayout({ children, id }: { children: React.ReactNode; id: string }) {
   const { data: post } = usePost(id);
@@ -30,6 +39,30 @@ function PersonalEditLayout({ children, id }: { children: React.ReactNode; id: s
 
   return (
     <PostDraftProvider key={post.id} initialDraft={buildExistingPostDraft(post, getExistingPostMode(post))}>
+      {children}
+    </PostDraftProvider>
+  );
+}
+function WorkspaceEditLayout({
+  children,
+  id,
+  workspace,
+}: {
+  children: React.ReactNode;
+  id: string;
+  workspace: string;
+}) {
+  const { data } = useTeamWorkspace(workspace).query;
+  const post = data?.posts.find((item) => item.id === id);
+
+  if (!data || !post) return children;
+
+  // The provider reads the initial draft once, so later refetches keep unsaved edits.
+  return (
+    <PostDraftProvider
+      key={post.id}
+      workspaceId={workspace}
+      initialDraft={workspaceDraftFromPost(workspace, data.files, post)}>
       {children}
     </PostDraftProvider>
   );

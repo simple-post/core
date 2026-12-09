@@ -1,35 +1,11 @@
 import { PlatformPostPreview } from "@/features/platform-preview/platform-post-preview";
 import type { Variant } from "@/lib/workspaces/contracts";
-import type { MediaFile, ThreadSegment } from "@/types";
 
+import { variantMedia, workspaceFileUrl, workspaceThread } from "./media";
 import { variantKey, type FileInfo, type Workspace } from "./types";
 
-export function workspaceFileUrl(workspaceId: string, file: Pick<FileInfo, "id" | "url">) {
-  return file.url ?? `/api/v1/workspaces/${workspaceId}/files/${file.id}`;
-}
+export { variantMedia, workspaceFileUrl, workspaceMedia, workspaceThread } from "./media";
 
-export function workspaceMedia(workspaceId: string, file: FileInfo, size = file.size ?? 0): MediaFile {
-  return {
-    id: file.id,
-    filename: file.filename,
-    contentType: file.mime,
-    type: file.mime.startsWith("video/") ? "video" : "image",
-    url: workspaceFileUrl(workspaceId, file),
-    size,
-  };
-}
-export function variantMedia(id: string, files: FileInfo[], variant?: Pick<Variant, "fileIds">) {
-  return (variant?.fileIds ?? []).flatMap((key) => {
-    const file = files.find((f) => f.id === key);
-    return file ? [workspaceMedia(id, file)] : [];
-  });
-}
-export function workspaceThread(id: string, files: FileInfo[], variant: Variant): ThreadSegment[] {
-  return (variant.thread ?? []).map((segment) => ({
-    message: segment.message,
-    media: variantMedia(id, files, segment),
-  }));
-}
 export function WorkspacePreview({
   workspace,
   variants,

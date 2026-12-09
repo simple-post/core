@@ -3,25 +3,23 @@ import { useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { BackLink } from "@/components/back-link";
 import { Navbar } from "@/components/navbar";
-import { PostContentEditor } from "@/components/post-content-editor";
 import { PostsDashboard } from "@/components/posts-dashboard";
-import { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { PlannerCalendar } from "./calendar";
 import { PostDetail } from "./detail";
-import { PostEditor } from "./editor";
 import { TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
-import { workspaceHref, useWorkspaceIndex } from "./switcher";
+import { workspaceHref } from "./switcher";
 import { TeamPosts } from "./team-posts";
-import { json, request, type Run, type FileInfo, type Workspace } from "./types";
+import { json, request, type Run } from "./types";
+import { teamWorkspacePath, useTeamWorkspace } from "./use-team-workspace";
+import { WorkspacePostForm } from "./workspace-post-form";
 
 export function TeamScreen({
   id,
@@ -38,14 +36,8 @@ export function TeamScreen({
   const router = useRouter();
   const params = useSearchParams();
   const { data: session } = useSession();
-  const { current, refresh, pending, indexError } = useWorkspaceIndex();
-  const path = "/api/v1/workspaces/" + encodeURIComponent(id);
-  const query = useQuery({
-    queryKey: ["team-workspace", session?.user.id, id],
-    enabled: !!current,
-    staleTime: 0,
-    queryFn: () => request<Workspace>(copy, path),
-  });
+  const { current, refresh, pending, indexError, query } = useTeamWorkspace(id);
+  const path = teamWorkspacePath(id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -169,24 +161,15 @@ export function TeamScreen({
             />
           </fieldset>
         ) : canEdit && (view === "compose" || view === "edit") ? (
-          <fieldset disabled={busy}>
-            <PostEditor
-              key={`${item?.id ?? "draft"}:${reload}`}
-              workspace={w}
-              post={item}
-              plannedDay={plannedDay}
-              ContentEditor={PostContentEditor}
-              renderAccountOptions={(props) => <AccountOptionsComponent {...props} />}
-              uploadFile={(file) =>
-                request<FileInfo>(copy, `${path}/files?name=${encodeURIComponent(file.name)}`, {
-                  method: "POST",
-                  body: file,
-                })
-              }
-              run={run}
-              close={() => router.push(item ? postHref(item.id) : href("/"))}
-            />
-          </fieldset>
+          <WorkspacePostForm
+            key={`${item?.id ?? "draft"}:${reload}`}
+            workspace={w}
+            post={item}
+            plannedDay={plannedDay}
+            busy={busy}
+            run={run}
+            close={() => router.push(item ? postHref(item.id) : href("/"))}
+          />
         ) : (
           <p>{copy("Workspace unavailable.")}</p>
         )

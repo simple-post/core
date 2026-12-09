@@ -487,6 +487,18 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             {accounts.map((account: ConnectedAccount) => {
               const platformConfig = getPlatformById(account.platform);
               if (!platformConfig) return null;
+              const canSwitchToFacebook =
+                INSTAGRAM_FACEBOOK_ENABLED && account.platform === "instagram" && !account.instagramViaFacebook;
+              const accountActions = (
+                <AccountCardActions
+                  reconnect={() =>
+                    pilotConnection || account.instagramViaFacebook
+                      ? handleConnect(account.platform, accountsHref, account.id)
+                      : handleConnect(account.platform)
+                  }
+                  disconnect={() => handleDisconnectClick(account)}
+                />
+              );
               return (
                 <AccountCardView
                   key={account.id}
@@ -505,29 +517,22 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                   email={account.email}
                   credentialStatus={account.credentialStatus}
                   actions={
-                    readOnly ? undefined : (
-                      <>
-                        {INSTAGRAM_FACEBOOK_ENABLED &&
-                          account.platform === "instagram" &&
-                          !account.instagramViaFacebook && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={Boolean(connectingPlatform)}
-                              onClick={() => handleConnect("instagram", accountsHref, account.id, true)}>
-                              {copy("Switch to Facebook Login")}
-                            </Button>
-                          )}
-                        <AccountCardActions
-                          reconnect={() =>
-                            pilotConnection || account.instagramViaFacebook
-                              ? handleConnect(account.platform, accountsHref, account.id)
-                              : handleConnect(account.platform)
-                          }
-                          disconnect={() => handleDisconnectClick(account)}
-                        />
-                      </>
-                    )
+                    !readOnly &&
+                    (canSwitchToFacebook ? (
+                      <div className="flex flex-col items-start gap-1 sm:items-end">
+                        <div className="flex gap-2">{accountActions}</div>
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="h-auto min-h-7 rounded-sm px-0 py-1 text-xs font-normal text-muted-foreground hover:text-foreground"
+                          disabled={Boolean(connectingPlatform)}
+                          onClick={() => handleConnect("instagram", accountsHref, account.id, true)}>
+                          {copy("Switch to Facebook Login")}
+                        </Button>
+                      </div>
+                    ) : (
+                      accountActions
+                    ))
                   }
                 />
               );

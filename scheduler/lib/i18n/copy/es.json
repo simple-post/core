@@ -1690,5 +1690,18 @@
   "Subscribers gained": "Suscriptores ganados",
   "Subscribers lost": "Suscriptores perdidos",
   "YouTube channel analytics": "Analíticas del canal de YouTube",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube aún no ha informado de las métricas del canal para estas fechas."
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube aún no ha informado de las métricas del canal para estas fechas.",
+  "Choose how to connect your Instagram professional account.": "Elige cómo conectar tu cuenta profesional de Instagram.",
+  "Connect Instagram": "Conectar Instagram",
+  "Connect with Instagram": "Conectar con Instagram",
+  "Connect through Facebook": "Conectar a través de Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook no concedió los permisos necesarios para publicar en Instagram. Vuelve a conectar la cuenta y concede el acceso solicitado.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "No se encontró ninguna cuenta de Instagram apta. Vincúlala a una página de Facebook en la que puedas publicar o conéctala directamente con Instagram.",
+  "Paid Partnership": "Colaboración pagada",
+  "Use your Instagram login, with or without a Facebook Page.": "Inicia sesión con Instagram, con o sin una página de Facebook.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Usa una página de Facebook vinculada para añadir la etiqueta de colaboración pagada a los reels de Instagram.",
+  "Apply Instagram’s label to a single Reel.": "Añade la etiqueta de Instagram a un solo reel.",
+  "Switch to Facebook Login": "Cambiar al inicio de sesión con Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Las publicaciones programadas seguirán vinculadas a esta cuenta ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "El inicio de sesión con Facebook permite publicar. La bandeja de entrada de Instagram y las estadísticas detalladas requieren iniciar sesión directamente con Instagram."
 }

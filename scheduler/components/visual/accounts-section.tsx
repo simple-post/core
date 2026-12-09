@@ -26,6 +26,7 @@ export function AccountsSection({
   failed,
   onRetry,
   empty,
+  emptyAction,
   onOpenLink,
   children,
 }: {
@@ -39,6 +40,7 @@ export function AccountsSection({
   failed: boolean;
   onRetry?: () => void;
   empty: boolean;
+  emptyAction?: ReactNode;
   onOpenLink?: (url: string) => void;
   children: ReactNode;
 }) {
@@ -101,7 +103,7 @@ export function AccountsSection({
           ))}
         </div>
       ) : empty ? (
-        !failed && !showPicker && <ConnectAccountsEmpty action={undefined} />
+        !failed && !showPicker && <ConnectAccountsEmpty action={emptyAction} />
       ) : (
         <div className="space-y-3 animate-reveal animate-reveal-delay-1">{children}</div>
       )}

@@ -22,6 +22,27 @@ it("returns only the authenticated user's grants with no shared caching", async 
   expect(getUserFeatures).toHaveBeenCalledWith("owner");
 });
 
+it("exposes the runtime Instagram login setting only to browser sessions", async () => {
+  jest.mocked(requireReadAuth).mockResolvedValue({ user: { id: "owner" } } as never);
+  jest.mocked(getUserFeatures).mockResolvedValue([]);
+  const runtime = jest.replaceProperty(process, "env", {
+    ...process.env,
+    NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN: "false",
+  });
+  const url = "https://app.test/api/v1/features";
+  try {
+    const disabled = await GET(new NextRequest(url));
+    expect(await disabled.json()).toEqual({ features: [] });
+    process.env.NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN = "true";
+    const enabled = await GET(new NextRequest(url));
+    expect(await enabled.json()).toEqual({ features: ["INSTAGRAM_FACEBOOK_LOGIN"] });
+    const bearer = await GET(new NextRequest(url, { headers: { authorization: "Bearer test" } }));
+    expect(await bearer.json()).toEqual({ features: [] });
+  } finally {
+    runtime.restore();
+  }
+});
+
 it("requires authentication before querying grants", async () => {
   jest.mocked(requireReadAuth).mockRejectedValue(new UnauthorizedError());
   const response = await GET(new NextRequest("https://app.test/api/v1/features"));

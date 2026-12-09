@@ -1616,5 +1616,18 @@
   "Subscribers gained": "新增訂閱者",
   "Subscribers lost": "流失訂閱者",
   "YouTube channel analytics": "YouTube 頻道分析",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube 尚未回報這些日期的頻道指標。"
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube 尚未回報這些日期的頻道指標。",
+  "Choose how to connect your Instagram professional account.": "選擇連結 Instagram 專業帳號的方式。",
+  "Connect Instagram": "連結 Instagram",
+  "Connect with Instagram": "透過 Instagram 連結",
+  "Connect through Facebook": "透過 Facebook 連結",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook 未授予在 Instagram 發佈內容所需的權限。請重新連結並允許所要求的存取權限。",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "找不到符合資格的 Instagram 帳號。請將帳號連結至你有權發佈內容的 Facebook 粉絲專頁，或直接透過 Instagram 連結。",
+  "Paid Partnership": "付費合作",
+  "Use your Instagram login, with or without a Facebook Page.": "無論有沒有 Facebook 粉絲專頁，都可以使用 Instagram 登入。",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "使用已連結的 Facebook 粉絲專頁，為 Instagram Reels 加上付費合作標籤。",
+  "Apply Instagram’s label to a single Reel.": "為單則 Reel 加上 Instagram 標籤。",
+  "Switch to Facebook Login": "切換為 Facebook 登入",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "已排程的貼文會繼續連結到此帳號（{{count, number}} 則）。",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook 登入支援發佈內容。使用 Instagram 收件匣和詳細洞察報告需要直接透過 Instagram 登入。"
 }

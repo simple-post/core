@@ -195,13 +195,16 @@ test("selecting Threads shows the loading dialog before handing off", async ({ p
   );
 
   await page.goto("https://handoff.test/accounts");
-  await page.getByRole("button", { name: /^Threads\b/ }).click();
+  const picker = page.getByRole("dialog", { name: "New account" });
+  await page.getByRole("button", { name: "Connect account", exact: true }).click();
+  await picker.getByRole("button", { name: /^Threads\b/ }).click();
   await expect(page.getByRole("heading", { name: "Threads authorization" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("connection-dialog-seen"))).toBe("true");
 
   await page.goBack();
-  await expect(page.getByRole("button", { name: /^Threads\b/ })).toBeEnabled();
   await expect(page.getByRole("dialog", { name: "Opening Threads" })).toBeHidden();
+  await page.getByRole("button", { name: "Connect account", exact: true }).click();
+  await expect(picker.getByRole("button", { name: /^Threads\b/ })).toBeEnabled();
 });
 
 for (const pilot of [false, true]) {

@@ -206,6 +206,7 @@ export interface ConnectedAccount {
   refreshToken: string | null;
   tokenMetadata?: Prisma.JsonValue | null;
   previewOnly?: boolean;
+  instagramViaFacebook?: boolean;
   credentialRefreshRetryAt?: Date | null;
   credentialRefreshBlockedAt?: Date | null;
   tokenType: string | null;

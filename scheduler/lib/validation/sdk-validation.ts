@@ -9,6 +9,7 @@ import { hydrateRemoteMediaSizesForAccounts } from "@simple-post/sdk";
 import { getDisplayMessage } from "@simple-post/sdk/validation";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
@@ -72,6 +73,7 @@ export async function validatePostForAccounts(params: {
       refreshToken: null,
       tokenMetadata: { previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata) },
       previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata),
+      instagramViaFacebook: account.platform === "instagram" && usesInstagramFacebookLogin(tokenMetadata),
     };
   });
 

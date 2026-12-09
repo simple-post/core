@@ -1801,5 +1801,18 @@
   "Subscribers gained": "المشتركون الجدد",
   "Subscribers lost": "المشتركون المفقودون",
   "YouTube channel analytics": "تحليلات قناة YouTube",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "لم تُبلغ YouTube بعد عن مقاييس القناة لهذه التواريخ."
+  "YouTube hasn’t reported channel metrics for these dates yet.": "لم تُبلغ YouTube بعد عن مقاييس القناة لهذه التواريخ.",
+  "Choose how to connect your Instagram professional account.": "اختر طريقة ربط حسابك الاحترافي على Instagram.",
+  "Connect Instagram": "ربط Instagram",
+  "Connect with Instagram": "الربط مع Instagram",
+  "Connect through Facebook": "الربط عبر فيسبوك",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "لم يمنح Facebook الأذونات المطلوبة للنشر على Instagram. أعد الربط واسمح بالوصول المطلوب.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "لم يُعثر على حساب Instagram مؤهل. اربطه بصفحة على Facebook يمكنك النشر فيها، أو اربطه مباشرةً مع Instagram.",
+  "Paid Partnership": "شراكة مدفوعة",
+  "Use your Instagram login, with or without a Facebook Page.": "سجّل الدخول باستخدام Instagram، سواء كانت لديك صفحة على فيسبوك أم لا.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "استخدم صفحة فيسبوك مرتبطة لإضافة تصنيف الشراكة المدفوعة إلى مقاطع ريلز على Instagram.",
+  "Apply Instagram’s label to a single Reel.": "أضف تصنيف Instagram إلى مقطع ريلز واحد.",
+  "Switch to Facebook Login": "التبديل إلى تسجيل الدخول عبر فيسبوك",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "ستظل المنشورات المجدولة مرتبطة بهذا الحساب ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "يدعم تسجيل الدخول عبر فيسبوك النشر. يتطلب صندوق وارد Instagram والإحصاءات المفصّلة تسجيل الدخول مباشرةً عبر Instagram."
 }

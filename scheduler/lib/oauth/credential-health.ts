@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "@simple-post/sdk";
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { createLogger, serializeError } from "@/lib/logger";
 import { addBlueskyClientAuthentication, getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 import {
@@ -173,8 +174,14 @@ export function getRefreshTokenExpiresAt(data: Record<string, unknown>, now: Dat
   );
 }
 
-function isNonExpiringPlatform(platform: string): boolean {
-  return platform === "telegram" || platform === "facebook" || platform === "forem";
+function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
+  const platform = account.platform.toLowerCase();
+  return (
+    platform === "telegram" ||
+    platform === "facebook" ||
+    platform === "forem" ||
+    (platform === "instagram" && Boolean(account.accessToken) && usesInstagramFacebookLogin(account.tokenMetadata))
+  );
 }
 
 function getXClientId(): string {
@@ -213,6 +220,9 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
     }
     case "instagram":
     case "threads": {
+      if (platform === "instagram" && usesInstagramFacebookLogin(metadata)) {
+        return { supported: false, ready: false, reason: "reconnect through Facebook to renew access" };
+      }
       return account.accessToken
         ? { supported: true, ready: true }
         : { supported: true, ready: false, reason: "no access token is stored" };
@@ -385,7 +395,7 @@ export function getConnectedAccountCredentialStatus(
   }
 
   if (!account.expiresAt) {
-    if (isNonExpiringPlatform(platform)) {
+    if (usesCredentialsWithoutKnownExpiry(account)) {
       return status(
         account,
         "non_expiring",
@@ -1006,7 +1016,7 @@ function shouldRefreshAccount(
     return true;
   }
   if (!account.expiresAt) {
-    return !isNonExpiringPlatform(account.platform.toLowerCase());
+    return !usesCredentialsWithoutKnownExpiry(account);
   }
   return account.expiresAt.getTime() <= options.now.getTime() + options.minValidityMs;
 }

@@ -1616,5 +1616,18 @@
   "Subscribers gained": "Subscriber bertambah",
   "Subscribers lost": "Subscriber berkurang",
   "YouTube channel analytics": "Analitik kanal YouTube",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube belum melaporkan metrik kanal untuk tanggal ini."
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube belum melaporkan metrik kanal untuk tanggal ini.",
+  "Choose how to connect your Instagram professional account.": "Pilih cara menghubungkan akun profesional Instagram Anda.",
+  "Connect Instagram": "Hubungkan Instagram",
+  "Connect with Instagram": "Hubungkan dengan Instagram",
+  "Connect through Facebook": "Hubungkan melalui Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook tidak memberikan izin yang diperlukan untuk memublikasikan di Instagram. Hubungkan kembali akun dan izinkan akses yang diminta.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Tidak ada akun Instagram yang memenuhi syarat. Tautkan ke Halaman Facebook tempat Anda dapat memublikasikan, atau hubungkan langsung melalui Instagram.",
+  "Paid Partnership": "Kemitraan berbayar",
+  "Use your Instagram login, with or without a Facebook Page.": "Masuk dengan akun Instagram Anda, dengan atau tanpa Halaman Facebook.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Gunakan Halaman Facebook yang tertaut untuk menambahkan label Kemitraan Berbayar pada Reels Instagram.",
+  "Apply Instagram’s label to a single Reel.": "Tambahkan label Instagram pada satu Reel.",
+  "Switch to Facebook Login": "Beralih ke Login Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Postingan terjadwal akan tetap tertaut ke akun ini ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Login Facebook mendukung penerbitan postingan. Kotak masuk Instagram dan insight terperinci memerlukan login langsung dengan Instagram."
 }

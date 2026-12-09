@@ -170,6 +170,23 @@ describe("connected account credential health", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("starts no token request once the caller gave up while waiting for the credential lock", async () => {
+    const storedAccount = account({ platform: "tiktok", refreshToken: "old-refresh" });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(storedAccount));
+    const controller = new AbortController();
+    // The credential lock is only granted after the caller's deadline.
+    prismaMock.$queryRaw.mockImplementation(async () => {
+      controller.abort();
+      return [];
+    });
+
+    await expect(refreshConnectedAccountIfNeeded(storedAccount, { signal: controller.signal })).rejects.toThrow();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Nothing was attempted, so no failure is recorded on the account.
+    expect(prismaMock.connectedAccount.updateMany).not.toHaveBeenCalled();
+  });
+
   it("requires TikTok reauthorization when the stored refresh lifetime has elapsed", async () => {
     const storedAccount = account({
       platform: "tiktok",

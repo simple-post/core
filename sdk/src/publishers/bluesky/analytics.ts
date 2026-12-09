@@ -29,7 +29,10 @@ function webUrl(post: BlueskyPostView): string | undefined {
   return rkey && actor ? `https://bsky.app/profile/${actor}/post/${rkey}` : undefined;
 }
 
-export async function fetchBlueskyPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
+export async function fetchBlueskyPostAnalytics(
+  targets: AnalyticsTarget[],
+  signal?: AbortSignal,
+): Promise<PostAnalytics[]> {
   const uris = targets.map((target) => blueskyUri(target));
   const requested = [...new Set(uris.flatMap((uri) => (uri ? [uri] : [])))];
   const posts = new Map<string, BlueskyPostView>();
@@ -40,6 +43,7 @@ export async function fetchBlueskyPostAnalytics(targets: AnalyticsTarget[]): Pro
     const response = await axios.get<{ posts?: BlueskyPostView[] }>(`${PUBLIC_APPVIEW}/app.bsky.feed.getPosts`, {
       params,
       timeout: REQUEST_TIMEOUT_MS,
+      signal,
     });
     for (const post of response.data?.posts ?? []) posts.set(post.uri, post);
   }
@@ -73,10 +77,11 @@ export async function fetchBlueskyPostAnalytics(targets: AnalyticsTarget[]): Pro
   });
 }
 
-export async function fetchBlueskyAccountAnalytics(actor: string): Promise<AccountAnalytics> {
+export async function fetchBlueskyAccountAnalytics(actor: string, signal?: AbortSignal): Promise<AccountAnalytics> {
   const response = await axios.get<Record<string, unknown>>(`${PUBLIC_APPVIEW}/app.bsky.actor.getProfile`, {
     params: { actor },
     timeout: REQUEST_TIMEOUT_MS,
+    signal,
   });
   const profile = response.data ?? {};
   const value = (name: string) => toFiniteNumber(profile[name]);

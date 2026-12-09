@@ -61,12 +61,18 @@ async function call<T>(request: () => Promise<{ data: TikTokEnvelope<T> }>): Pro
 }
 
 /** Resolves a publish id to the public video id once TikTok has published it. */
-async function resolvePublicId(client: AxiosInstance, publishId: string): Promise<{ id?: string; status?: string }> {
+async function resolvePublicId(
+  client: AxiosInstance,
+  publishId: string,
+  signal?: AbortSignal,
+): Promise<{ id?: string; status?: string }> {
   const data = await call<{
     status?: string;
     publicaly_available_post_id?: Array<string | number>;
     publicly_available_post_id?: Array<string | number>;
-  }>(() => client.post("/v2/post/publish/status/fetch/", { publish_id: publishId }, { timeout: REQUEST_TIMEOUT_MS }));
+  }>(() =>
+    client.post("/v2/post/publish/status/fetch/", { publish_id: publishId }, { timeout: REQUEST_TIMEOUT_MS, signal }),
+  );
   const ids = data?.publicaly_available_post_id ?? data?.publicly_available_post_id;
   const id = ids?.[0];
   return { id: id === undefined || id === null ? undefined : String(id), status: data?.status };
@@ -75,6 +81,7 @@ async function resolvePublicId(client: AxiosInstance, publishId: string): Promis
 export async function fetchTikTokPostAnalytics(
   client: AxiosInstance,
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const videoIds = new Map<string, string>(); // target post id → public video id
   const unresolved = new Map<string, { status: AnalyticsStatus; message: string }>();
@@ -93,9 +100,11 @@ export async function fetchTikTokPostAnalytics(
       });
       continue;
     }
+    // A cancelled lookup is recorded per target below; stop before starting the next one.
+    signal?.throwIfAborted();
     lookups += 1;
     try {
-      const { id, status } = await resolvePublicId(client, target.postId);
+      const { id, status } = await resolvePublicId(client, target.postId, signal);
       if (id) videoIds.set(target.postId, id);
       else
         unresolved.set(target.postId, {
@@ -114,11 +123,12 @@ export async function fetchTikTokPostAnalytics(
   const videos = new Map<string, Record<string, unknown>>();
   const ids = [...new Set(videoIds.values())];
   if (ids.length > 0) {
+    signal?.throwIfAborted();
     const data = await call<{ videos?: Array<Record<string, unknown>> }>(() =>
       client.post(
         `/v2/video/query/?fields=${VIDEO_FIELDS.join(",")}`,
         { filters: { video_ids: ids } },
-        { timeout: REQUEST_TIMEOUT_MS },
+        { timeout: REQUEST_TIMEOUT_MS, signal },
       ),
     );
     for (const video of data?.videos ?? []) if (video.id !== undefined) videos.set(String(video.id), video);
@@ -152,9 +162,12 @@ export async function fetchTikTokPostAnalytics(
   });
 }
 
-export async function fetchTikTokAccountAnalytics(client: AxiosInstance): Promise<AccountAnalytics> {
+export async function fetchTikTokAccountAnalytics(
+  client: AxiosInstance,
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
   const data = await call<{ user?: Record<string, unknown> }>(() =>
-    client.get(`/v2/user/info/?fields=${USER_STATS_FIELDS.join(",")}`, { timeout: REQUEST_TIMEOUT_MS }),
+    client.get(`/v2/user/info/?fields=${USER_STATS_FIELDS.join(",")}`, { timeout: REQUEST_TIMEOUT_MS, signal }),
   );
   const user = data?.user ?? {};
   const value = (name: string) => toFiniteNumber(user[name]);

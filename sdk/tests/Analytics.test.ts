@@ -123,6 +123,24 @@ describe("X analytics", () => {
     ).toEqual({ views: 900, likes: 9, comments: 2, shares: 3, quotes: 1, clicks: 7, profileVisits: 4 });
   });
 
+  it("asks the caller before each request and skips posts it withholds", async () => {
+    const recent = xId(new Date(Date.now() - 2 * 86_400_000));
+    const old = xId(new Date(Date.now() - 400 * 86_400_000));
+    mocked.get.mockResolvedValue({ data: { data: [{ id: recent, public_metrics: { like_count: 5 } }] } });
+    // The caller's budget allows the first request but not the later one.
+    const beforeAnalyticsRead = jest.fn(async (postIds: string[]) => postIds.filter((id) => id !== old));
+
+    const { results } = await new XPublisher({ x: { ...options.x, beforeAnalyticsRead } }).getPostAnalytics([
+      { postId: recent },
+      { postId: old },
+    ]);
+
+    expect(beforeAnalyticsRead.mock.calls).toEqual([[[recent]], [[old]]]);
+    expect(mocked.get).toHaveBeenCalledTimes(1);
+    expect(results[0]).toEqual(expect.objectContaining({ status: "ok" }));
+    expect(results[1]).toEqual(expect.objectContaining({ status: "pending" }));
+  });
+
   it("requests private metrics only for posts younger than 30 days", async () => {
     const recent = xId(new Date(Date.now() - 2 * 86_400_000));
     const old = xId(new Date(Date.now() - 400 * 86_400_000));
@@ -461,6 +479,47 @@ describe("Threads analytics", () => {
     const options = { threads: { credentials: { accessToken: "token", userId: "u" } } };
     const { results } = await new ThreadsPublisher(options).getPostAnalytics([{ postId: "t1" }]);
     expect(results[0].metrics).toEqual({ views: 1, likes: 2, comments: 3, shares: 4 + 6, quotes: 5 });
+  });
+});
+
+describe("cancelled analytics reads", () => {
+  it("starts no further batch once the read is cancelled", async () => {
+    const api = client();
+    const controller = new AbortController();
+    // The caller gives up while the first responses are on their way.
+    api.get.mockImplementation(async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+      return { data: { data: [{ name: "views", values: [{ value: 1 }] }] } };
+    });
+    const options = { threads: { credentials: { accessToken: "token", userId: "u" } } };
+    const targets = ["t1", "t2", "t3", "t4"].map((postId) => ({ postId }));
+
+    const { results } = await new ThreadsPublisher(options).getPostAnalytics(targets, undefined, controller.signal);
+
+    // Three batches were already running; the fourth never starts.
+    expect(api.get).toHaveBeenCalledTimes(3);
+    expect(api.get.mock.calls[0][1]).toEqual(expect.objectContaining({ signal: controller.signal }));
+    expect(results.at(-1)?.status).toBe("error");
+  });
+
+  it("stops a request loop inside one read", async () => {
+    const controller = new AbortController();
+    mocked.get.mockImplementation(async () => {
+      controller.abort();
+      return { data: { elements: [{ count: 1 }] } };
+    });
+    const options = { linkedin: { credentials: { accessToken: "token", memberId: "m" } } };
+
+    const { results } = await new LinkedInPublisher(options).getPostAnalytics(
+      [{ postId: "urn:li:share:1" }],
+      undefined,
+      controller.signal,
+    );
+
+    // LinkedIn needs one request per metric; only the first one went out.
+    expect(mocked.get).toHaveBeenCalledTimes(1);
+    expect(results[0].status).toBe("error");
   });
 });
 

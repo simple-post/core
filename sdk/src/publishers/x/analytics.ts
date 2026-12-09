@@ -105,7 +105,9 @@ async function lookup(
   ids: string[],
   includePrivate: boolean,
   meter?: XReadMeter,
+  signal?: AbortSignal,
 ): Promise<XPostLookup> {
+  signal?.throwIfAborted();
   const fields = ["public_metrics", "created_at", ...(includePrivate ? ["non_public_metrics", "organic_metrics"] : [])];
   const response = await meteredRead(
     meter,
@@ -114,6 +116,7 @@ async function lookup(
         timeout: REQUEST_TIMEOUT_MS,
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { ids: ids.join(","), "tweet.fields": fields.join(",") },
+        signal,
       }),
     (value) => value.data?.data?.length ?? 0,
   );
@@ -130,8 +133,14 @@ export async function fetchXPostAnalytics(
   targets: AnalyticsTarget[],
   username: string | undefined,
   now: Date = new Date(),
-  meter?: XReadMeter,
+  io: {
+    meter?: XReadMeter;
+    signal?: AbortSignal;
+    /** See XOptionsWithCredentials.beforeAnalyticsRead. */
+    beforeRead?: (postIds: string[]) => Promise<string[]> | string[];
+  } = {},
 ): Promise<PostAnalytics[]> {
+  const { meter, signal, beforeRead } = io;
   const recent: string[] = [];
   const older: string[] = [];
   for (const target of targets) {
@@ -149,19 +158,33 @@ export async function fetchXPostAnalytics(
     }
   };
 
+  // Ids the caller did not allow to be read when their request was about to be sent.
+  const withheld = new Set<string>();
+  const read = async (ids: string[], includePrivate: boolean) => {
+    signal?.throwIfAborted();
+    const allowed = beforeRead ? new Set(await beforeRead(ids)) : undefined;
+    const send = allowed ? ids.filter((id) => allowed.has(id)) : ids;
+    for (const id of ids) if (!send.includes(id)) withheld.add(id);
+    if (send.length > 0) collect(await lookup(accessToken, send, includePrivate, meter, signal));
+  };
+
   if (recent.length > 0) {
-    const response = await lookup(accessToken, recent, true, meter);
-    collect(response);
+    await read(recent, true);
     // A post can fail private metrics (e.g. it is a reply in someone else's conversation); retry those publicly.
     const retry = recent.filter((id) => !posts.has(id) && missing.has(id));
     if (retry.length > 0) {
       for (const id of retry) missing.delete(id);
-      collect(await lookup(accessToken, retry, false, meter));
+      await read(retry, false);
     }
   }
-  if (older.length > 0) collect(await lookup(accessToken, older, false, meter));
+  if (older.length > 0) await read(older, false);
 
   return targets.map((target) => {
+    if (withheld.has(target.postId)) {
+      return postAnalyticsResult("x", target.postId, "pending", {
+        message: "This post was not read: the read budget did not allow it.",
+      });
+    }
     const post = posts.get(target.postId);
     if (!post) {
       return postAnalyticsResult("x", target.postId, "not_found", {
@@ -178,7 +201,11 @@ export async function fetchXPostAnalytics(
   });
 }
 
-export async function fetchXAccountAnalytics(accessToken: string, meter?: XReadMeter): Promise<AccountAnalytics> {
+export async function fetchXAccountAnalytics(
+  accessToken: string,
+  meter?: XReadMeter,
+  signal?: AbortSignal,
+): Promise<AccountAnalytics> {
   const response = await meteredRead(
     meter,
     () =>
@@ -186,6 +213,7 @@ export async function fetchXAccountAnalytics(accessToken: string, meter?: XReadM
         timeout: REQUEST_TIMEOUT_MS,
         headers: { Authorization: `Bearer ${accessToken}` },
         params: { "user.fields": "public_metrics" },
+        signal,
       }),
     (value) => (value.data?.data ? 1 : 0),
   );

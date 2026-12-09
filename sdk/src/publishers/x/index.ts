@@ -108,6 +108,8 @@ export class XPublisher extends Publisher {
 
   private readonly onApiRequest?: XOptionsWithCredentials["onApiRequest"];
 
+  private readonly beforeAnalyticsRead?: XOptionsWithCredentials["beforeAnalyticsRead"];
+
   constructor(options?: PostOptionsWithCredentials) {
     super("X", options, "x");
 
@@ -117,6 +119,7 @@ export class XPublisher extends Publisher {
 
     this.credentials = options.x.credentials;
     this.onApiRequest = options.x.onApiRequest;
+    this.beforeAnalyticsRead = options.x.beforeAnalyticsRead;
     this.cachedUserId = this.credentials.userId;
     this.cachedUsername = this.credentials.username?.replace(/^@/, "");
 
@@ -768,20 +771,28 @@ export class XPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    // A token refresh is a request too.
+    signal?.throwIfAborted();
     await this.ensureValidToken();
-    return fetchXPostAnalytics(
-      this.getCurrentAccessToken(),
-      targets,
-      this.cachedUsername,
-      new Date(),
-      this.onApiRequest,
-    );
+    return fetchXPostAnalytics(this.getCurrentAccessToken(), targets, this.cachedUsername, new Date(), {
+      meter: this.onApiRequest,
+      signal,
+      beforeRead: this.beforeAnalyticsRead,
+    });
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    signal?.throwIfAborted();
     await this.ensureValidToken();
-    return fetchXAccountAnalytics(this.getCurrentAccessToken(), this.onApiRequest);
+    return fetchXAccountAnalytics(this.getCurrentAccessToken(), this.onApiRequest, signal);
   }
 
   protected getRefreshedAnalyticsCredentials(): RefreshedAnalyticsCredentials | undefined {

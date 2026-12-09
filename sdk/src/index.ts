@@ -197,11 +197,18 @@ export interface PostAnalyticsRequest {
   targets: AnalyticsTarget[];
   /** Credentials for the account that published the posts (merged over environment credentials). */
   options?: PostOptions;
+  /**
+   * Cancels the read: no further request starts once it is aborted and
+   * requests in flight are cancelled. Targets not read get an error result.
+   */
+  signal?: AbortSignal;
 }
 
 export interface AccountAnalyticsRequest {
   platform: Platform;
   options?: PostOptions;
+  /** Cancels the lookup (see PostAnalyticsRequest.signal). */
+  signal?: AbortSignal;
 }
 
 function analyticsCredentialFailureMessage(error: unknown): string {
@@ -227,7 +234,7 @@ function analyticsCredentialFailureMessage(error: unknown): string {
 export async function getPostAnalytics(request: PostAnalyticsRequest): Promise<PostAnalyticsResponse> {
   const options = mergeOptions(getCredentialsFromEnv(), request.options);
   try {
-    return await getPublisher(request.platform, options).getPostAnalytics(request.targets, options);
+    return await getPublisher(request.platform, options).getPostAnalytics(request.targets, options, request.signal);
   } catch (error) {
     const fetchedAt = new Date().toISOString();
     return {
@@ -248,7 +255,7 @@ export async function getPostAnalytics(request: PostAnalyticsRequest): Promise<P
 export async function getAccountAnalytics(request: AccountAnalyticsRequest): Promise<AccountAnalyticsResponse> {
   const options = mergeOptions(getCredentialsFromEnv(), request.options);
   try {
-    return await getPublisher(request.platform, options).getAccountAnalytics(options);
+    return await getPublisher(request.platform, options).getAccountAnalytics(options, request.signal);
   } catch (error) {
     return {
       platform: request.platform,

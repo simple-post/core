@@ -34,7 +34,7 @@ export default async function PrivacyPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             {copy("Last updated: {{date}}", {
               date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-                new Date("2026-10-29T12:00:00Z"),
+                new Date("2026-12-09T12:00:00Z"),
               ),
             })}{" "}
           </p>
@@ -94,8 +94,21 @@ export default async function PrivacyPage() {
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               {copy(
-                "When you connect a YouTube account, SimplePost uses YouTube API Services to authenticate your account, read basic channel/account metadata that you authorize, and upload videos that you create, schedule, or publish through the Service.",
-              )}{" "}
+                "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.",
+              )}
+            </p>
+            <p className="text-muted-foreground leading-relaxed mt-4">
+              {copy(
+                "We send your video and publishing settings to YouTube to carry out uploads you submit or schedule. Authorized clients can receive channel details and upload results. The hosted API can also retrieve your channel’s playlists and video details.",
+              )}
+            </p>
+            <p className="text-muted-foreground leading-relaxed mt-4">
+              {copy(
+                "With your permission, SimplePost reads YouTube video and channel metrics such as views, watch time, average view duration, and subscribers gained or lost. We store video metrics for videos published through SimplePost and request channel reports from YouTube on demand.",
+              )}
+            </p>
+            <p className="text-muted-foreground leading-relaxed mt-4">
+              {copy("YouTube analytics are available only in the signed-in SimplePost web app.")}
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               <UiCopy
@@ -103,7 +116,7 @@ export default async function PrivacyPage() {
                 components={{
                   part1: (
                     <a
-                      href="http://www.google.com/policies/privacy"
+                      href="https://www.google.com/policies/privacy"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-primary underline underline-offset-2"
@@ -246,15 +259,21 @@ export default async function PrivacyPage() {
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
               <UiCopy
-                source="To delete stored YouTube data in SimplePost, sign in, open the Accounts page, and disconnect the YouTube account. This deletes the stored YouTube OAuth tokens and account metadata for that connection. You may also request account deletion through the deletion page. To revoke SimplePost's access directly from Google, visit the <part1>Google security settings connections page</part1>."
+                source="To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>."
                 components={{
                   part1: (
                     <a
-                      href="https://myaccount.google.com/connections?filters=3,4&hl=en"
+                      href="https://security.google.com/settings/security/permissions"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-primary underline underline-offset-2"
                     />
+                  ),
+                  part2: <Link href="/deletion" className="text-primary underline underline-offset-2" />,
+                  part3: (
+                    <a href="mailto:support@simplepost.social" className="text-primary underline underline-offset-2">
+                      support@simplepost.social
+                    </a>
                   ),
                 }}
               />

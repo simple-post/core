@@ -523,8 +523,13 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           <DialogContent
             className={
               connectStep === "instagram"
-                ? "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+                ? "max-h-[calc(100dvh-2rem)] overflow-y-auto"
                 : "max-w-2xl max-h-[85vh] overflow-y-auto"
+            }
+            style={
+              connectStep === "instagram"
+                ? { maxWidth: "min(calc(100% - 2rem), 42rem)", transitionProperty: "none" }
+                : undefined
             }>
             {connectStep === "instagram" ? (
               <>

@@ -321,9 +321,10 @@ export async function refreshPostAnalytics(params: {
         outcome.skipped += rows.length;
         continue;
       }
+      const unsentXReservations = new Set<string>();
       try {
         const results = await beforeDeadline(
-          refreshAccountRows(accountId, rows, params.reason ?? "manual", params.deadline),
+          refreshAccountRows(accountId, rows, params.reason ?? "manual", params.deadline, unsentXReservations),
           params.deadline,
         );
         for (const result of results) {
@@ -351,7 +352,7 @@ export async function refreshPostAnalytics(params: {
               new Date().toISOString(),
             ),
           ),
-          { keepFetchedAt: true },
+          { keepFetchedAt: true, unsentXReservations },
         ).catch(() => releaseLease(rows, leaseToken));
         outcome.failed += rows.length;
       }
@@ -379,6 +380,7 @@ async function refreshAccountRows(
   claimedRows: ClaimedRow[],
   reason: "manual" | "background",
   deadline: number | undefined,
+  unsentXReservations: Set<string>,
 ): Promise<SdkPostAnalytics[]> {
   let rows = claimedRows;
   const account = await loadConnectedAccount(accountId);
@@ -428,7 +430,7 @@ async function refreshAccountRows(
   const xReservedDay = new Map<string, number>();
   if (platform === "x") {
     // Reserved right before the request, so each read is charged to the UTC day it is sent.
-    const budget = await reserveXReads(account.userId, rows, deadline);
+    const budget = await reserveXReads(account.userId, rows, deadline, unsentXReservations);
     if (budget.deferred.length > 0) await deferUntilTomorrow(budget.deferred);
     if (budget.allowed.length === 0) return [];
     rows = budget.allowed;
@@ -451,14 +453,18 @@ async function refreshAccountRows(
       const requested = postIds.flatMap((postId) => rowsByPostId.get(postId) ?? []);
       const stale = requested.filter((row) => xReservedDay.get(row.id) !== today);
       if (stale.length > 0) {
-        const budget = await reserveXReads(account.userId, stale, deadline);
+        const budget = await reserveXReads(account.userId, stale, deadline, unsentXReservations);
         if (budget.deferred.length > 0) await deferUntilTomorrow(budget.deferred);
         xReservations.push(...budget.reserved);
         for (const row of stale) xReservedDay.delete(row.id);
         for (const row of budget.allowed) xReservedDay.set(row.id, budget.dayStart.getTime());
       }
+      if (pastDeadline(deadline)) throw new DeadlineExceededError();
       const current = startOfUtcDay(new Date()).getTime();
-      return requested.filter((row) => xReservedDay.get(row.id) === current).map((row) => row.platformPostId);
+      const send = requested.filter((row) => xReservedDay.get(row.id) === current);
+      // Once admitted at the HTTP boundary, an interrupted request may still be billed.
+      for (const row of send) unsentXReservations.delete(row.id);
+      return send.map((row) => row.platformPostId);
     };
   }
 
@@ -470,8 +476,8 @@ async function refreshAccountRows(
     options,
     signal,
   });
-  // Cancelled reads come back as errors; report them as the timeout they are. X keeps the
-  // reservation: a cancelled request may still have reached X.
+  // Report the timeout through lease cleanup, which returns only the X reservations
+  // for requests that never started.
   if (signal?.aborted) throw new DeadlineExceededError();
   if (response.refreshedCredentials) {
     // Should not happen (no refresh material is passed), but never lose rotated tokens.
@@ -482,6 +488,7 @@ async function refreshAccountRows(
 
   await releaseXReservations(
     xReservations.filter((row) => {
+      if (unsentXReservations.has(row.id)) return true;
       const status = resultFor(row, rows, response.results)?.status;
       return status !== undefined && X_UNBILLED_STATUSES.has(status);
     }),
@@ -513,6 +520,7 @@ async function applyXDailyBudget(
   rows: ClaimedRow[],
   dayStart: Date,
   deadline: number | undefined,
+  unsentXReservations: Set<string>,
 ): Promise<XBudget> {
   const billedToday = (row: ClaimedRow) => Boolean(row.xReadReservedAt && row.xReadReservedAt >= dayStart);
   const leaseToken = rows[0]?.leaseToken;
@@ -537,6 +545,10 @@ async function applyXDailyBudget(
         where: { userId, platform: "x", xReadReservedAt: { gte: dayStart } },
       });
       const granted = unread.slice(0, Math.max(0, xDailyPostReadLimit() - used));
+      if (pastDeadline(deadline)) throw new DeadlineExceededError();
+      // Record the writes before awaiting them. Timeout cleanup can run before
+      // this transaction returns, and must clear any unsent reservation with its lease.
+      for (const row of granted) unsentXReservations.add(row.id);
       const updated =
         granted.length === 0
           ? []
@@ -575,10 +587,15 @@ interface XBudget {
  * completes after UTC midnight belongs to a day that has ended, so it is
  * returned and the budget is applied again for the new day.
  */
-async function reserveXReads(userId: string, rows: ClaimedRow[], deadline: number | undefined): Promise<XBudget> {
+async function reserveXReads(
+  userId: string,
+  rows: ClaimedRow[],
+  deadline: number | undefined,
+  unsentXReservations: Set<string>,
+): Promise<XBudget> {
   for (;;) {
     const dayStart = startOfUtcDay(new Date());
-    const budget = await applyXDailyBudget(userId, rows, dayStart, deadline);
+    const budget = await applyXDailyBudget(userId, rows, dayStart, deadline, unsentXReservations);
     if (startOfUtcDay(new Date()).getTime() === dayStart.getTime()) return budget;
     await releaseXReservations(budget.reserved);
   }
@@ -663,7 +680,7 @@ function failure(
 async function storeResults(
   rows: ClaimedRow[],
   results: SdkPostAnalytics[],
-  options: { keepFetchedAt?: boolean } = {},
+  options: { keepFetchedAt?: boolean; unsentXReservations?: ReadonlySet<string> } = {},
 ): Promise<void> {
   const now = new Date();
   for (const row of rows) {
@@ -691,6 +708,7 @@ async function storeResults(
             ? { platformPostId: result.resolvedPostId }
             : {}),
           ...(options.keepFetchedAt ? {} : { fetchedAt: now }),
+          ...(options.unsentXReservations?.has(row.id) ? { xReadReservedAt: null } : {}),
           failureCount,
           nextRefreshAt: nextRefreshAt({ publishedAt: row.publishedAt, status: result.status, failureCount, now }),
           leaseToken: null,

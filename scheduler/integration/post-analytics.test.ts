@@ -87,17 +87,27 @@ async function createPost(
   });
 }
 
+async function startXLookup({ platform, options, targets }: Parameters<typeof getPostAnalytics>[0]) {
+  if (platform !== "x") return;
+  const x = options?.x as { beforeAnalyticsRead?: (ids: string[]) => Promise<string[]> } | undefined;
+  await x?.beforeAnalyticsRead?.(targets.map(({ postId }) => postId));
+}
+
 function respondWith(metrics: Record<string, Record<string, number>>) {
-  mockedPostAnalytics.mockImplementation(async ({ platform, targets }) => ({
-    platform,
-    results: targets.map((target) => ({
+  mockedPostAnalytics.mockImplementation(async (call) => {
+    await startXLookup(call);
+    const { platform, targets } = call;
+    return {
       platform,
-      postId: target.postId,
-      status: metrics[target.postId] ? "ok" : "not_found",
-      metrics: metrics[target.postId] ?? {},
-      fetchedAt: new Date().toISOString(),
-    })),
-  }));
+      results: targets.map((target) => ({
+        platform,
+        postId: target.postId,
+        status: metrics[target.postId] ? "ok" : "not_found",
+        metrics: metrics[target.postId] ?? {},
+        fetchedAt: new Date().toISOString(),
+      })),
+    };
+  });
 }
 
 const request = (url: string) => new NextRequest(new URL(url, "http://localhost"));
@@ -745,16 +755,20 @@ describe("post analytics", () => {
     // The mocked provider module may be shared between registries; count each mock once.
     const providerMocks = [...new Set(replicas.map((replica) => replica.getPostAnalytics))];
     for (const providerMock of providerMocks) {
-      providerMock.mockImplementation(async ({ platform, targets }) => ({
-        platform,
-        results: targets.map((target) => ({
+      providerMock.mockImplementation(async (call) => {
+        await startXLookup(call);
+        const { platform, targets } = call;
+        return {
           platform,
-          postId: target.postId,
-          status: "ok" as const,
-          metrics: { likes: 1 },
-          fetchedAt: new Date().toISOString(),
-        })),
-      }));
+          results: targets.map((target) => ({
+            platform,
+            postId: target.postId,
+            status: "ok" as const,
+            metrics: { likes: 1 },
+            fetchedAt: new Date().toISOString(),
+          })),
+        };
+      });
     }
     // Force the interleaving that overspends a budget checked outside a database lock:
     // every replica reads the remaining budget before any of them reserves. Counts made
@@ -953,6 +967,39 @@ describe("post analytics", () => {
     }
   });
 
+  it("returns X budget for lookups that never start before the deadline", async () => {
+    process.env.X_ANALYTICS_DAILY_POST_READS = "2";
+    await createPost("x-started", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "851" } });
+    await createPost("x-unsent", new Date(Date.now() - 40 * 24 * HOUR), { x1: { platform: "x", postId: "852" } });
+    await createPost("x-after-timeout", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "853" } });
+    await ensureAnalyticsRowsForUser(userId, { postIds: ["x-started", "x-unsent"] });
+    const batch = await prisma.postAnalytics.findMany({ where: { userId }, select: { id: true } });
+
+    let sent: string[] = [];
+    mockedPostAnalytics.mockImplementationOnce(async ({ options, signal }) => {
+      const gate = (options?.x as { beforeAnalyticsRead: (ids: string[]) => Promise<string[]> }).beforeAnalyticsRead;
+      sent = await gate(["851"]);
+      await new Promise<void>((resolve) => {
+        if (signal?.aborted) resolve();
+        else signal?.addEventListener("abort", () => resolve(), { once: true });
+      });
+      signal?.throwIfAborted();
+      return { platform: "x", results: [] };
+    });
+
+    await refreshPostAnalytics({ rowIds: batch.map(({ id }) => id), deadline: Date.now() + 750 });
+    expect(sent).toEqual(["851"]);
+    const started = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-started" } });
+    const unsent = await prisma.postAnalytics.findFirstOrThrow({ where: { postId: "x-unsent" } });
+    expect(started.xReadReservedAt).not.toBeNull();
+    expect(unsent).toMatchObject({ xReadReservedAt: null, leaseToken: null });
+
+    mockedPostAnalytics.mockClear();
+    respondWith({ "853": { likes: 3 } });
+    await refreshAnalyticsForUser(userId, { postIds: ["x-after-timeout"], accounts: false });
+    expect(postProviderCalls().map(({ targets }) => targets)).toEqual([["853"]]);
+  });
+
   it("keeps a retry's X reservation when an abandoned read answers late", async () => {
     process.env.X_ANALYTICS_DAILY_POST_READS = "1";
     await createPost("x-late", new Date(Date.now() - HOUR), { x1: { platform: "x", postId: "801" } });
@@ -961,7 +1008,9 @@ describe("post analytics", () => {
     respondWith({ "801": { likes: 8 }, "802": { likes: 9 } });
     let answerLate!: () => void;
     const lateAnswer = new Promise<void>((resolve) => (answerLate = resolve));
-    mockedPostAnalytics.mockImplementationOnce(async ({ platform, targets }) => {
+    mockedPostAnalytics.mockImplementationOnce(async (call) => {
+      await startXLookup(call);
+      const { platform, targets } = call;
       await lateAnswer;
       return {
         platform,

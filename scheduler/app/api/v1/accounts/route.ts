@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { handleApiError } from "@/lib/utils/errors";
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest) {
         ...safeAccount,
         ...(!canManage && { email: null, scope: null }),
         previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata),
+        ...(account.platform === "instagram" &&
+          usesInstagramFacebookLogin(tokenMetadata) && { instagramViaFacebook: true }),
         credentialStatus,
       };
     });

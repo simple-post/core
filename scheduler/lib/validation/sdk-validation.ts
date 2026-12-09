@@ -10,6 +10,7 @@ import {
 import { getDisplayMessage } from "@simple-post/sdk/validation";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
@@ -74,6 +75,7 @@ export async function validatePostForAccounts(params: {
       refreshToken: null,
       tokenMetadata: { previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata) },
       previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata),
+      instagramViaFacebook: account.platform === "instagram" && usesInstagramFacebookLogin(tokenMetadata),
     };
   });
 

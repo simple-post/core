@@ -1650,5 +1650,18 @@
   "Subscribers gained": "Спечелени абонати",
   "Subscribers lost": "Загубени абонати",
   "YouTube channel analytics": "Анализи за канала в YouTube",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube все още не е отчел показатели за канала за тези дати."
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube все още не е отчел показатели за канала за тези дати.",
+  "Choose how to connect your Instagram professional account.": "Изберете как да свържете професионалния си акаунт в Instagram.",
+  "Connect Instagram": "Свързване с Instagram",
+  "Connect with Instagram": "Свързване с Instagram",
+  "Connect through Facebook": "Свързване през Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook не предостави необходимите разрешения за публикуване в Instagram. Свържете акаунта отново и разрешете искания достъп.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Няма подходящ акаунт в Instagram. Свържете го със страница във Facebook, в която можете да публикувате, или се свържете директно с Instagram.",
+  "Paid Partnership": "Платено партньорство",
+  "Use your Instagram login, with or without a Facebook Page.": "Влезте с профила си в Instagram, със или без Facebook страница.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Използвайте свързана Facebook страница, за да добавите етикета за платено партньорство към Instagram Reels.",
+  "Apply Instagram’s label to a single Reel.": "Добавете етикета на Instagram към един Reel.",
+  "Switch to Facebook Login": "Преминаване към вход през Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Насрочените публикации ще останат свързани с този профил ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Входът през Facebook позволява публикуване. За входящата кутия на Instagram и подробните статистики е нужен директен вход през Instagram."
 }

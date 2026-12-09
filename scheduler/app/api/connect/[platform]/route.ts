@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { handoffSource } from "@/lib/accounts/assistant-handoff";
+import { INSTAGRAM_FACEBOOK_SCOPES, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { PILOT_CONNECTION_FEATURES } from "@/lib/accounts/reconnect-navigation";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
@@ -21,6 +23,7 @@ import { pushBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
 import { getBlueskyRedirectUri } from "@/lib/oauth/bluesky-client";
 import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
+import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { enabledInboxScopes } from "@/lib/social/permissions";
 import { handleApiError, BadRequestError, ForbiddenError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -41,15 +44,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
 
+    const requestedFacebookLogin = request.nextUrl.searchParams.get("method") === "facebook";
+    if (requestedFacebookLogin && platform !== "instagram")
+      throw new BadRequestError("Instagram with Facebook Login is disabled.");
+
+    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
     const config = getPlatformOAuthConfig(platform);
-    if (!config || !config.clientId) {
-      throw new BadRequestError(serverMessage("Platform not supported or not configured"));
-    }
 
     const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
-    const redirectUri =
-      platform === "bluesky" ? getBlueskyRedirectUri() : `${baseURL}/api/connect/callback/${platform}`;
-
     const { workspaceId } = await workspaceConnections(
       session.user.id,
       request.nextUrl.searchParams.get("workspace"),
@@ -62,19 +64,59 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
       const account = await prisma.connectedAccount.findFirst({
         where: { id: inboxAccountId, userId: session.user.id, workspaceId, platform },
-        select: { id: true },
+        select: { id: true, ...(platform === "instagram" && { tokenMetadata: true }) },
       });
+      if (platform === "instagram" && usesInstagramFacebookLogin(decryptTokenMetadata(account?.tokenMetadata ?? null)))
+        throw new BadRequestError("Inbox permissions are unavailable for Instagram with Facebook Login.");
       if (!account || inboxScopes.length === 0)
         throw new BadRequestError("Inbox permissions are unavailable for this connection.");
     }
 
+    const instagramReconnect =
+      platform === "instagram" && requestedReconnectId
+        ? await prisma.connectedAccount.findFirst({
+            where: { id: requestedReconnectId, userId: session.user.id, workspaceId, platform },
+            select: { id: true, tokenMetadata: true },
+          })
+        : null;
+    const alreadyUsesFacebook = usesInstagramFacebookLogin(
+      decryptTokenMetadata(instagramReconnect?.tokenMetadata ?? null),
+    );
+
+    if (requestedFacebookLogin || alreadyUsesFacebook) {
+      if ((!allowsNewInstagramFacebookConnections() && !alreadyUsesFacebook) || inboxAccountId)
+        throw new BadRequestError("This authorization is unavailable for Instagram with Facebook Login.");
+      if (requestedReconnectId && !instagramReconnect)
+        throw new BadRequestError("The connection to reconnect is unavailable.");
+      const facebook = getPlatformOAuthConfig("facebook");
+      if (!facebook?.clientId || !facebook.clientSecret) throw new BadRequestError("Facebook Login is not configured.");
+
+      const state = createOAuthState(session.user.id, "facebook", source, undefined, undefined, {
+        workspaceId: workspaceId ?? undefined,
+        reconnectAccountId: instagramReconnect?.id,
+        instagramViaFacebook: true,
+      });
+      const authorization = new URL(facebook.authUrl);
+      authorization.search = new URLSearchParams({
+        client_id: facebook.clientId,
+        redirect_uri: `${baseURL}/api/connect/callback/facebook`,
+        response_type: "code",
+        scope: INSTAGRAM_FACEBOOK_SCOPES.join(","),
+        auth_type: "rerequest",
+        state,
+      }).toString();
+      return NextResponse.redirect(authorization);
+    }
+
+    if (!config?.clientId) throw new BadRequestError(serverMessage("Platform not supported or not configured"));
+    const redirectUri =
+      platform === "bluesky" ? getBlueskyRedirectUri() : `${baseURL}/api/connect/callback/${platform}`;
     const analyticsScope = withAnalyticsScopes(platform, config.scope);
     const [analytics, inbox] = await Promise.all([
       analyticsScope !== config.scope && hasPlatformFeature(session.user.id, "POST_ANALYTICS", platform),
       Boolean(inboxAccountId) ||
         (inboxScopes.length > 0 && hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)),
     ]);
-    const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
     let reconnectAccountId: string | undefined;
     if (requestedReconnectId) {
       const authorized = Boolean(workspaceId || analytics || inbox);

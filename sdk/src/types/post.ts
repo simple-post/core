@@ -140,6 +140,7 @@ export const FacebookOptionsSchema = z.object({
 
 export const InstagramOptionsSchema = z.object({
   placement: StoryPlacementSchema.optional(),
+  paidPartnership: z.boolean().optional(),
   credentials: z
     .object({
       accessToken: z.string(),

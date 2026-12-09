@@ -1,11 +1,14 @@
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { getVerifiedInstagramProfileIds } from "@/lib/accounts/instagram-facebook";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
+import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 
 import type { Tx } from "./access";
 import type { Snapshot } from "./contracts";
+import type { Prisma } from "@prisma/client";
 
 /** Resolve ownership from membership on the server, never from client-supplied account IDs. */
 export async function workspaceConnections(userId: string, workspaceId: string | null, write = false) {
@@ -29,13 +32,19 @@ export async function requireWorkspaceDestinations(tx: Tx, workspaceId: string, 
     if (!variant.accountId || !variant.destination)
       throw new ConflictError(serverMessage("Choose a connected workspace account for every platform in this post."));
     // Keep a disconnect or identity change from racing the review or delivery write.
-    const [account] = await tx.$queryRaw<{ id: string; platform: string }[]>`
-      SELECT id, platform FROM "connected_account"
+    const [account] = await tx.$queryRaw<
+      { id: string; platform: string; platformAccountId: string; tokenMetadata: Prisma.JsonValue }[]
+    >`
+      SELECT id, platform, "platformAccountId", "tokenMetadata" FROM "connected_account"
       WHERE id = ${variant.accountId} AND "workspaceId" = ${workspaceId} AND "userId" = ${ownerId}
-        AND "platformAccountId" = ${variant.destination.platformAccountId}
       FOR SHARE
     `;
-    if (!account || normalizePlatformId(account.platform) !== variant.platform)
+    const profileId = variant.destination.platformAccountId;
+    const matchesProfile =
+      account?.platformAccountId === profileId ||
+      (account?.platform === "instagram" &&
+        getVerifiedInstagramProfileIds(decryptTokenMetadata(account.tokenMetadata)).includes(profileId));
+    if (!account || normalizePlatformId(account.platform) !== variant.platform || !matchesProfile)
       throw new ConflictError(
         serverMessage("A selected account is unavailable. Choose an account connected to this workspace."),
       );

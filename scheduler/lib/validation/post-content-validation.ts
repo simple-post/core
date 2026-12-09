@@ -8,6 +8,7 @@ import {
 
 import { getPlatformById } from "@/components/visual/platforms";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
 
 import type {
@@ -80,9 +81,31 @@ function getTikTokPrivacyLevel(options: Record<string, unknown>): string | undef
   }
 }
 
-export type ValidationAccount = Pick<ConnectedAccount, "id" | "platform" | "tokenMetadata" | "previewOnly">;
+export type ValidationAccount = Pick<
+  ConnectedAccount,
+  "id" | "platform" | "tokenMetadata" | "previewOnly" | "instagramViaFacebook"
+>;
 
 function validateAccountOptions(account: ValidationAccount, accountOptions?: AccountOptionsMap): ValidationIssue[] {
+  const platform = mapPlatformName(account.platform);
+  if (
+    accountOptions?.[account.id]?.paidPartnership === true &&
+    (platform !== "instagram" || !(account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata)))
+  ) {
+    return [
+      describeDisplayMessage(
+        {
+          platform,
+          severity: "error",
+          code: "instagram_paid_partnership_connection_required",
+          field: "accountOptions.paidPartnership",
+          message: "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+          meta: { accountId: account.id },
+        },
+        "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+      ),
+    ];
+  }
   if (mapPlatformName(account.platform) === "youtube" && accountOptions?.[account.id]?.playlistId) {
     return [
       describeDisplayMessage(

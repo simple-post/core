@@ -1687,5 +1687,18 @@
   "Subscribers gained": "Abonnés gagnés",
   "Subscribers lost": "Abonnés perdus",
   "YouTube channel analytics": "Statistiques de la chaîne YouTube",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube n’a pas encore communiqué les métriques de la chaîne pour ces dates."
+  "YouTube hasn’t reported channel metrics for these dates yet.": "YouTube n’a pas encore communiqué les métriques de la chaîne pour ces dates.",
+  "Choose how to connect your Instagram professional account.": "Choisissez comment connecter votre compte Instagram professionnel.",
+  "Connect Instagram": "Connecter Instagram",
+  "Connect with Instagram": "Se connecter avec Instagram",
+  "Connect through Facebook": "Se connecter via Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "Facebook n’a pas accordé les autorisations nécessaires pour publier sur Instagram. Reconnectez le compte et accordez les accès demandés.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Aucun compte Instagram éligible n’a été trouvé. Associez-le à une Page Facebook sur laquelle vous pouvez publier, ou connectez-le directement à Instagram.",
+  "Paid Partnership": "Partenariat rémunéré",
+  "Use your Instagram login, with or without a Facebook Page.": "Connectez-vous avec Instagram, avec ou sans Page Facebook.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Utilisez une Page Facebook associée pour ajouter la mention « Partenariat rémunéré » aux Reels Instagram.",
+  "Apply Instagram’s label to a single Reel.": "Ajoutez la mention Instagram à un seul Reel.",
+  "Switch to Facebook Login": "Passer à la connexion avec Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "Les publications programmées resteront associées à ce compte ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "La connexion avec Facebook permet de publier. La messagerie Instagram et les statistiques détaillées nécessitent une connexion directe avec Instagram."
 }

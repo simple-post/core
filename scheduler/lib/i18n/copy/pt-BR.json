@@ -1687,5 +1687,18 @@
   "Subscribers gained": "Inscritos ganhos",
   "Subscribers lost": "Inscritos perdidos",
   "YouTube channel analytics": "Análises do canal do YouTube",
-  "YouTube hasn’t reported channel metrics for these dates yet.": "O YouTube ainda não informou as métricas do canal para estas datas."
+  "YouTube hasn’t reported channel metrics for these dates yet.": "O YouTube ainda não informou as métricas do canal para estas datas.",
+  "Choose how to connect your Instagram professional account.": "Escolha como conectar sua conta profissional do Instagram.",
+  "Connect Instagram": "Conectar Instagram",
+  "Connect with Instagram": "Conectar com o Instagram",
+  "Connect through Facebook": "Conectar pelo Facebook",
+  "Facebook did not grant the required Instagram publishing permissions. Connect again and allow the requested access.": "O Facebook não concedeu as permissões necessárias para publicar no Instagram. Conecte a conta novamente e permita o acesso solicitado.",
+  "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Não encontramos uma conta do Instagram qualificada. Vincule-a a uma Página do Facebook em que você possa publicar ou conecte-a diretamente pelo Instagram.",
+  "Paid Partnership": "Parceria paga",
+  "Use your Instagram login, with or without a Facebook Page.": "Entre com o Instagram, com ou sem uma Página do Facebook.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Use uma Página do Facebook vinculada para adicionar o rótulo de parceria paga aos Reels do Instagram.",
+  "Apply Instagram’s label to a single Reel.": "Adicione o rótulo do Instagram a um único Reel.",
+  "Switch to Facebook Login": "Mudar para o login com Facebook",
+  "Scheduled posts will stay linked to this account ({{count, number}}).": "As publicações agendadas continuarão vinculadas a esta conta ({{count, number}}).",
+  "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "O login com Facebook permite publicar. A caixa de entrada do Instagram e as métricas detalhadas exigem login direto com o Instagram."
 }

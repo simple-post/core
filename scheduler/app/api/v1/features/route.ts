@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { getUserFeatures, hasFeature } from "@/lib/features";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { pilot } from "@/lib/partner/protocol";
@@ -29,8 +30,10 @@ async function featuresForRequest(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const features = await featuresForRequest(req);
+    const instagramFacebookLogin = !req.headers.has("authorization") && allowsNewInstagramFacebookConnections();
     return NextResponse.json(
-      { features: await featuresForRequest(req) },
+      { features: instagramFacebookLogin ? [...features, "INSTAGRAM_FACEBOOK_LOGIN"] : features },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {

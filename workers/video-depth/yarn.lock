@@ -760,7 +760,7 @@ __metadata:
 
 "@simple-post/video@patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch":
   version: 1.1.1
-  resolution: "@simple-post/video@patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch::version=1.1.1&hash=4f7c13"
+  resolution: "@simple-post/video@patch:@simple-post/video@npm%3A1.1.1#~/.yarn/patches/@simple-post-video-npm-1.1.1-1108233670.patch::version=1.1.1&hash=555fe0"
   dependencies:
     "@huggingface/transformers": "npm:4.3.0"
     "@napi-rs/keyring": "npm:2.1.2"
@@ -776,7 +776,7 @@ __metadata:
       optional: true
   bin:
     simple-video: bin/run.js
-  checksum: 10c0/85b065d97c2931157d383017a5807e61ded1116a771b63563347feecb01ebfc8cdda69eb12d7460219a2b003321b2b3cc8b42d10291fcbc97dc385a4875a3308
+  checksum: 10c0/cfbd0c61c9da8945ca2734007d88933e2089110a67bb5711dd4225fe4e986d3eb3a9b4582e9ddedf6dc4958649a50b73d4a1766adc5db9a26424f3b616493ab1
   languageName: node
   linkType: hard
 

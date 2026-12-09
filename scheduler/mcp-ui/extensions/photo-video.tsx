@@ -172,8 +172,8 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   useEffect(() => {
     let disposed = false;
     void callTool<VoiceoverAccess>(app, "get_photo_video_voiceover_access", {}, "_meta")
-      .then(({ limit }) => {
-        if (!disposed) setNarrationLimit(limit);
+      .then(({ monthlyMinutes }) => {
+        if (!disposed) setNarrationLimit(monthlyMinutes);
       })
       .catch(() => undefined);
     return () => {

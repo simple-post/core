@@ -266,7 +266,7 @@ window.addEventListener('message', async event => {
  else if(req.method==='tools/call') {
    const {name,arguments:args}=req.params; window.calls.push({name,args}); let result;
    if(name==='get_photo_video_voiceover_access') {
-     send({content:[],_meta:{limit:query.has('paid-voiceover')?180:0}});
+     send({content:[],_meta:{monthlyMinutes:query.has('paid-voiceover')?180:0}});
      return;
    }
    if(name==='generate_photo_video_voiceover') {
@@ -1261,7 +1261,7 @@ try {
   await page.goto(`${base}/?photo-video&paid-voiceover`);
   await ui.getByRole("button", { name: "Voiceover", exact: true }).click();
   await ui.getByText("Generate AI voiceover", { exact: true }).click();
-  await expect(ui.getByText("Up to 180 generations per calendar month.", { exact: false })).toBeVisible();
+  await expect(ui.getByText("Up to 180 minutes per calendar month.", { exact: false })).toBeVisible();
   await ui.getByRole("textbox", { name: "Script", exact: true }).fill("A sunny morning.");
   await ui.getByRole("combobox", { name: /^Voice/ }).selectOption("cedar");
   await ui.getByRole("button", { name: "Generate voiceover", exact: true }).click();

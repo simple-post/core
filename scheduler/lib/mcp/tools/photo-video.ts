@@ -244,7 +244,8 @@ export function registerPhotoVideoTools(
     "generate_photo_video_voiceover",
     {
       title: "Generate an AI voiceover",
-      description: "Narrate a script into an audio track for the selected photo video. Uses one paid-plan generation.",
+      description:
+        "Narrate a script into an audio track for the selected photo video. Uses the paid plan's monthly audio allowance.",
       annotations: { ...write, openWorldHint: true, idempotentHint: false },
       _meta: appMeta,
       inputSchema: input.extend({ speech: speechSchema }).shape,

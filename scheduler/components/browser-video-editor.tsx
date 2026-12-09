@@ -39,7 +39,7 @@ export function BrowserVideoEditor({
       .then(async (response) => {
         if (!response.ok) return;
         const access: VoiceoverAccess = await response.json();
-        if (!controller.signal.aborted) setNarrationLimit(access.limit);
+        if (!controller.signal.aborted) setNarrationLimit(access.monthlyMinutes);
       })
       .catch(() => undefined);
     return () => controller.abort();

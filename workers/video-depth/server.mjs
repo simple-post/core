@@ -82,7 +82,9 @@ export async function createDepthWorker({
   directory,
   estimate = preparePhotoDepth,
   render,
-  narrate = process.env.OPENAI_API_KEY?.trim() ? generateNarration : undefined,
+  narrate = process.env.OPENAI_API_KEY?.trim()
+    ? (speech, maxSeconds) => generateNarration(speech, undefined, maxSeconds)
+    : undefined,
 }) {
   if (!token) throw Error("Set VIDEO_DEPTH_TOKEN.");
   const expected = Buffer.from("Bearer " + token);
@@ -145,13 +147,17 @@ export async function createDepthWorker({
           return;
         }
         if (request.method !== "POST") throw new RequestError(405, "Use GET or POST.");
+        const maxSeconds = Number(request.headers["x-voiceover-max-seconds"]);
+        if (!Number.isInteger(maxSeconds) || maxSeconds < 1 || maxSeconds > 60)
+          throw new RequestError(400, "The voiceover duration limit must be between 1 and 60 seconds.");
+        const tooLong = () => new RequestError(422, "Shorten the script to fit the voiceover duration limit.");
         const speech = await readSpeech(request);
-        const wav = await narrate(speech).catch(() => {
+        const wav = await narrate(speech, maxSeconds).catch((error) => {
+          if (error instanceof RangeError) throw tooLong();
           throw new RequestError(502, "Could not generate the voiceover.");
         });
         // The narration engine returns 24 kHz mono 16-bit PCM.
-        if (wav.length > 44 + 24_000 * 2 * 60)
-          throw new RequestError(422, "Shorten the script to fit a 60-second voiceover.");
+        if (wav.length > 44 + 24_000 * 2 * maxSeconds) throw tooLong();
         response.writeHead(200, {
           "Content-Type": "audio/wav",
           "Content-Length": wav.length,

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { generateNarration } from "@simple-post/video/narration";
+
 import { createDepthWorker } from "./server.mjs";
 
 test("the private API deduplicates identical photos and bounds concurrent depth work", async (t) => {
@@ -105,8 +107,8 @@ test("the private voiceover endpoint validates access and sends scripts to the n
   const server = await createDepthWorker({
     token: "test-token",
     directory,
-    narrate: async (script) => {
-      scripts.push(script);
+    narrate: async (script, maxSeconds) => {
+      scripts.push({ script, maxSeconds });
       return wav;
     },
   });
@@ -117,7 +119,11 @@ test("the private voiceover endpoint validates access and sends scripts to the n
   });
   await once(server, "listening");
   const url = "http://127.0.0.1:" + server.address().port + "/v1/voiceover";
-  const headers = { authorization: "Bearer test-token", "content-type": "application/json" };
+  const headers = {
+    authorization: "Bearer test-token",
+    "content-type": "application/json",
+    "x-voiceover-max-seconds": "7",
+  };
   const submit = (body) => fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
   assert.equal((await fetch(url)).status, 401);
   assert.equal((await fetch(url, { headers })).status, 204);
@@ -128,5 +134,29 @@ test("the private voiceover endpoint validates access and sends scripts to the n
   assert.equal(answer.status, 200);
   assert.equal(answer.headers.get("content-type"), "audio/wav");
   assert.deepEqual(Buffer.from(await answer.arrayBuffer()), wav);
-  assert.deepEqual(scripts, [{ text: "A sunny morning.", voice: "cedar" }]);
+  assert.deepEqual(scripts, [{ script: { text: "A sunny morning.", voice: "cedar" }, maxSeconds: 7 }]);
+});
+
+test("the narration provider connection stops at the remaining audio allowance", async (t) => {
+  const originalKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-placeholder";
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+  });
+  const socket = new EventEmitter();
+  let stopped = false;
+  socket.terminate = () => { stopped = true; };
+  const attached = Promise.withResolvers();
+  const take = generateNarration({ text: "Hello.", voice: "marin" }, () => {
+    attached.resolve();
+    return socket;
+  }, 1);
+  await attached.promise;
+  socket.emit("message", JSON.stringify({
+    type: "response.output_audio.delta",
+    delta: Buffer.alloc(48_002).toString("base64"),
+  }));
+  await assert.rejects(take, RangeError);
+  assert.equal(stopped, true);
 });

@@ -5,14 +5,18 @@ import { type BillingStatus, getBillingStatus, lockUserForQuota } from "@/lib/bi
 import { prisma } from "@/lib/prisma";
 import { ApiError, BadRequestError, PaymentRequiredError } from "@/lib/utils/errors";
 
-const monthlyLimits = { basic: 60, advanced: 180, pro: 360 } satisfies Record<PlanKey, number>;
+const monthlyMinutes = { basic: 60, advanced: 180, pro: 360 } satisfies Record<PlanKey, number>;
 
-export type VoiceoverAccess = { limit: number };
+export type VoiceoverAccess = { monthlyMinutes: number };
 
-function planLimit(billing: BillingStatus) {
+const maxTakeSeconds = 60;
+const pcmBytesPerSecond = 24_000 * 2;
+const wavHeaderBytes = 44;
+
+function planMinutes(billing: BillingStatus) {
   const plan = billing.plan?.key;
   return billing.accessType === "stripe" && billing.subscription?.status === "active" && isPlanKey(plan)
-    ? monthlyLimits[plan]
+    ? monthlyMinutes[plan]
     : 0;
 }
 
@@ -33,56 +37,71 @@ async function workerAvailable(worker: NonNullable<ReturnType<typeof voiceoverWo
 }
 
 export async function videoVoiceoverAccess(userId: string): Promise<VoiceoverAccess> {
-  const limit = planLimit(await getBillingStatus(userId));
+  const minutes = planMinutes(await getBillingStatus(userId));
   const worker = voiceoverWorker();
-  return { limit: limit && worker && (await workerAvailable(worker)) ? limit : 0 };
+  return { monthlyMinutes: minutes && worker && (await workerAvailable(worker)) ? minutes : 0 };
 }
 
 export async function generateVideoVoiceover(userId: string, input: Speech, projectId?: string) {
   const speech = speechSchema.parse(input);
-  if (!planLimit(await getBillingStatus(userId)))
+  if (!planMinutes(await getBillingStatus(userId)))
     throw new PaymentRequiredError("AI voiceover is available on paid plans.");
   const worker = voiceoverWorker();
   // Check availability outside the database lock. In a rolling deploy the
   // worker may start before its OpenAI credentials are configured.
   if (!worker || !(await workerAvailable(worker))) throw new ApiError("AI voiceover is currently unavailable.", 503);
-  const id = await prisma.$transaction(async (tx) => {
+  const reservation = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
-    const limit = planLimit(await getBillingStatus(userId, tx));
-    if (!limit) throw new PaymentRequiredError("AI voiceover is available on paid plans.");
+    const minutes = planMinutes(await getBillingStatus(userId, tx));
+    if (!minutes) throw new PaymentRequiredError("AI voiceover is available on paid plans.");
 
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const used = await tx.videoVoiceoverGeneration.count({
+    const usage = await tx.videoVoiceoverGeneration.aggregate({
       where: { userId, createdAt: { gte: monthStart, lt: monthEnd } },
+      _sum: { seconds: true },
     });
-    if (used >= limit) {
+    const seconds = Math.min(maxTakeSeconds, minutes * 60 - (usage._sum.seconds ?? 0));
+    if (seconds <= 0) {
       throw new ApiError("You reached your AI voiceover limit for this month. You can still upload audio.", 429);
     }
     await tx.videoVoiceoverGeneration.deleteMany({
       where: { userId, createdAt: { lt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)) } },
     });
     const generation = await tx.videoVoiceoverGeneration.create({
-      data: { userId, projectId, createdAt: now },
+      data: { userId, projectId, createdAt: now, seconds },
       select: { id: true },
     });
-    return generation.id;
+    return { id: generation.id, seconds };
   });
 
-  // Release the database lock before contacting the worker. Each provider attempt
-  // consumes a slot because interrupted calls can still incur provider charges.
+  // Reserve the maximum duration for this attempt before releasing the quota
+  // lock. Keep that reservation on failures that could have incurred charges.
   const response = await fetch(worker.url, {
     method: "POST",
-    headers: { authorization: worker.authorization, "content-type": "application/json" },
+    headers: {
+      authorization: worker.authorization,
+      "content-type": "application/json",
+      "x-voiceover-max-seconds": String(reservation.seconds),
+    },
     body: JSON.stringify(speech),
     redirect: "error",
     signal: AbortSignal.timeout(130_000),
   }).catch(() => undefined);
   if (!response?.ok || response.headers.get("content-type") !== "audio/wav") {
     await response?.body?.cancel();
-    if (response?.status === 422) throw new BadRequestError("Shorten the script to fit a 60-second voiceover.");
+    if (response?.status === 422) {
+      throw new BadRequestError(`Shorten the script to fit a ${reservation.seconds}-second voiceover.`);
+    }
     throw new ApiError("Could not generate the voiceover. Try again shortly.", 502);
   }
-  return { id, wav: Buffer.from(await response.arrayBuffer()) };
+  const wav = Buffer.from(await response.arrayBuffer());
+  const audioBytes = wav.length - wavHeaderBytes;
+  const seconds = Math.ceil(audioBytes / pcmBytesPerSecond);
+  if (audioBytes <= 0 || audioBytes % 2 !== 0 || seconds > reservation.seconds) {
+    throw new ApiError("Could not generate the voiceover. Try again shortly.", 502);
+  }
+  await prisma.videoVoiceoverGeneration.update({ where: { id: reservation.id }, data: { seconds } });
+  return { id: reservation.id, wav };
 }

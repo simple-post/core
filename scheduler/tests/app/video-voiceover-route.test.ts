@@ -31,9 +31,9 @@ beforeEach(() => {
 it("returns the web editor's allowance and serves the WAV from the authenticated endpoint", async () => {
   const wav = Buffer.alloc(64);
   jest.mocked(generateVideoVoiceover).mockResolvedValue({ id: "take-1", wav });
-  jest.mocked(videoVoiceoverAccess).mockResolvedValue({ limit: 180 });
+  jest.mocked(videoVoiceoverAccess).mockResolvedValue({ monthlyMinutes: 180 });
   const access = await GET(new NextRequest(url));
-  expect(await access.json()).toEqual({ limit: 180 });
+  expect(await access.json()).toEqual({ monthlyMinutes: 180 });
 
   const audio = await submit(script);
   expect(audio.status).toBe(200);

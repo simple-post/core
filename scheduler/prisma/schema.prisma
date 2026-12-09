@@ -905,6 +905,7 @@ model VideoVoiceoverGeneration {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   projectId String?
   url       String?
+  seconds   Int
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])

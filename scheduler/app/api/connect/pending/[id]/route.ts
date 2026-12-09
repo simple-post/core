@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
+import { INSTAGRAM_FACEBOOK_ENABLED, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
@@ -10,7 +10,7 @@ import { upsertConnectedAccount } from "@/lib/oauth";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
-import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { handleApiError, BadRequestError, ConflictError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -31,6 +31,15 @@ type PendingData = {
   instagramViaFacebook?: boolean;
   instagramLoginSwitch?: { platformAccountId: string; updatedAt: string };
 };
+
+function assertPendingFacebookLoginAllowed(data: PendingData, platform: string) {
+  if (
+    data.instagramViaFacebook &&
+    (platform !== "instagram" ||
+      (!INSTAGRAM_FACEBOOK_ENABLED && (!data.reconnectAccountId || data.instagramLoginSwitch)))
+  )
+    throw new BadRequestError("New Instagram connections through Facebook Login are disabled.");
+}
 
 function sanitizeAccounts(accounts: PendingAccount[]) {
   return accounts.map(({ id, name, username, profilePicture }) => ({
@@ -71,8 +80,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
-    if (data.instagramViaFacebook && (pending.platform !== "instagram" || !INSTAGRAM_FACEBOOK_ENABLED))
-      throw new BadRequestError("Instagram with Facebook Login is disabled.");
+    assertPendingFacebookLoginAllowed(data, pending.platform);
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     const reconnect = data.reconnectAccountId
       ? await prisma.connectedAccount.findFirst({
@@ -82,13 +90,19 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
             workspaceId: data.workspaceId ?? null,
             platform: pending.platform,
           },
-          select: { platformAccountId: true },
+          select: { platformAccountId: true, tokenMetadata: true },
         })
       : null;
     let accounts = data.accounts;
     let scheduledPostCount: number | undefined;
     if (data.reconnectAccountId) {
       if (!reconnect) throw new GoneError(serverMessage("Pending connection expired"));
+      if (
+        data.instagramViaFacebook &&
+        !INSTAGRAM_FACEBOOK_ENABLED &&
+        !usesInstagramFacebookLogin(decryptTokenMetadata(reconnect.tokenMetadata))
+      )
+        throw new GoneError(serverMessage("Pending connection expired"));
       if (data.instagramLoginSwitch) {
         if (reconnect.platformAccountId !== data.instagramLoginSwitch.platformAccountId)
           throw new GoneError(serverMessage("Pending connection expired"));
@@ -153,8 +167,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
-    if (data.instagramViaFacebook && (pending.platform !== "instagram" || !INSTAGRAM_FACEBOOK_ENABLED))
-      throw new BadRequestError("Instagram with Facebook Login is disabled.");
+    assertPendingFacebookLoginAllowed(data, pending.platform);
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     if (data.reconnectAccountId && selectedAccountIds.length !== 1)
       throw new BadRequestError("Select the account to reconnect.");

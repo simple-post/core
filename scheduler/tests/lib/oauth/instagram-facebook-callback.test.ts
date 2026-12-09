@@ -2,6 +2,10 @@ import { INSTAGRAM_FACEBOOK_SCOPES } from "@/lib/accounts/instagram-facebook";
 import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
 import { prisma } from "@/lib/prisma";
 
+jest.mock("@/lib/accounts/instagram-facebook", () => ({
+  ...jest.requireActual("@/lib/accounts/instagram-facebook"),
+  INSTAGRAM_FACEBOOK_ENABLED: true,
+}));
 jest.mock("@/lib/oauth/config", () => ({
   getPlatformOAuthConfig: () => ({ clientId: "fixture-app", clientSecret: "fixture-secret" }),
 }));

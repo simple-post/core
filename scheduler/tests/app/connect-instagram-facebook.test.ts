@@ -7,11 +7,17 @@ import { requireAuth } from "@/lib/middleware/auth";
 import { exchangeCodeForToken, handlePlatformCallback } from "@/lib/oauth";
 import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
 import { createOAuthState, verifyOAuthState } from "@/lib/oauth/state";
+import { prisma } from "@/lib/prisma";
+
+let mockAllowNewFacebookConnections = true;
 
 jest.mock("@/lib/accounts/instagram-facebook", () => ({
   ...jest.requireActual("@/lib/accounts/instagram-facebook"),
-  INSTAGRAM_FACEBOOK_ENABLED: true,
+  get INSTAGRAM_FACEBOOK_ENABLED() {
+    return mockAllowNewFacebookConnections;
+  },
 }));
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn() }));
 jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
@@ -36,6 +42,8 @@ jest.mock("@/lib/oauth", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(prisma.connectedAccount.findFirst).mockReset();
+  mockAllowNewFacebookConnections = true;
   process.env.NEXT_PUBLIC_APP_URL = "https://simplepost.example";
   jest.mocked(requireAuth).mockResolvedValue({ user: { id: "fixture-user" } } as never);
   jest.mocked(exchangeCodeForToken).mockResolvedValue({ access_token: "fixture-access-token" });
@@ -84,4 +92,24 @@ it("dispatches the signed Facebook callback as an Instagram connection", async (
     expect.objectContaining({ userId: "fixture-user", accessToken: "fixture-access-token" }),
   );
   expect(handlePlatformCallback).not.toHaveBeenCalled();
+});
+
+it("lets existing Page-linked accounts reconnect while new Facebook Login connections are disabled", async () => {
+  mockAllowNewFacebookConnections = false;
+  const params = { params: Promise.resolve({ platform: "instagram" }) };
+  const path = "https://simplepost.example/api/connect/instagram";
+  const fresh = await start(new NextRequest(`${path}?method=facebook`), params);
+  expect(fresh.status).toBe(400);
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValueOnce({
+    id: "stored",
+    tokenMetadata: { instagramLogin: "facebook" },
+  } as never);
+  const reconnect = await start(new NextRequest(`${path}?reconnectAccountId=stored`), params);
+  const authorization = new URL(reconnect.headers.get("location")!);
+  expect(authorization.origin).toBe("https://www.facebook.com");
+  expect(verifyOAuthState(authorization.searchParams.get("state")!)).toMatchObject({
+    platform: "facebook",
+    instagramViaFacebook: true,
+    reconnectAccountId: "stored",
+  });
 });

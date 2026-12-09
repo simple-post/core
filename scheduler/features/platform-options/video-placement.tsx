@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getAccountDisplayName } from "@/components/visual/platforms";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
-import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
 
@@ -76,33 +75,31 @@ export function VideoPlacement({
                 </SelectItem>
               </SelectContent>
             </Select>
-            {INSTAGRAM_FACEBOOK_ENABLED &&
-              instagram &&
-              (account.instagramViaFacebook || options[account.id]?.paidPartnership === true) && (
-                <div className="flex basis-full items-start gap-3 border-t border-border pt-3 pb-1">
-                  <Checkbox
-                    id={partnershipId}
-                    aria-describedby={`${partnershipId}-description`}
-                    className="mt-0.5"
-                    checked={options[account.id]?.paidPartnership === true}
-                    disabled={
-                      disabled ||
-                      ((value === "story" || value === "both") && options[account.id]?.paidPartnership !== true)
-                    }
-                    onCheckedChange={(checked) =>
-                      onChange(
-                        mergeAccountOptions(options, account.id, { paidPartnership: checked === true || undefined }),
-                      )
-                    }
-                  />
-                  <div className="space-y-1">
-                    <Label htmlFor={partnershipId}>{copy("Paid Partnership")}</Label>
-                    <p id={`${partnershipId}-description`} className="text-xs text-muted-foreground">
-                      {copy("Apply Instagram’s label to a single Reel.")}
-                    </p>
-                  </div>
+            {instagram && (account.instagramViaFacebook || options[account.id]?.paidPartnership === true) && (
+              <div className="flex basis-full items-start gap-3 border-t border-border pt-3 pb-1">
+                <Checkbox
+                  id={partnershipId}
+                  aria-describedby={`${partnershipId}-description`}
+                  className="mt-0.5"
+                  checked={options[account.id]?.paidPartnership === true}
+                  disabled={
+                    disabled ||
+                    ((value === "story" || value === "both") && options[account.id]?.paidPartnership !== true)
+                  }
+                  onCheckedChange={(checked) =>
+                    onChange(
+                      mergeAccountOptions(options, account.id, { paidPartnership: checked === true || undefined }),
+                    )
+                  }
+                />
+                <div className="space-y-1">
+                  <Label htmlFor={partnershipId}>{copy("Paid Partnership")}</Label>
+                  <p id={`${partnershipId}-description`} className="text-xs text-muted-foreground">
+                    {copy("Apply Instagram’s label to a single Reel.")}
+                  </p>
                 </div>
-              )}
+              </div>
+            )}
           </div>
         );
       })}

@@ -8,7 +8,7 @@ import {
 
 import { getPlatformById } from "@/components/visual/platforms";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
-import { INSTAGRAM_FACEBOOK_ENABLED, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFile } from "@/types";
 
 import type {
@@ -90,9 +90,7 @@ function validateAccountOptions(account: ValidationAccount, accountOptions?: Acc
   const platform = mapPlatformName(account.platform);
   if (
     accountOptions?.[account.id]?.paidPartnership === true &&
-    (!INSTAGRAM_FACEBOOK_ENABLED ||
-      platform !== "instagram" ||
-      !(account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata)))
+    (platform !== "instagram" || !(account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata)))
   ) {
     return [
       describeDisplayMessage(

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { INSTAGRAM_FACEBOOK_SCOPES, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import {
+  INSTAGRAM_FACEBOOK_ENABLED,
+  INSTAGRAM_FACEBOOK_SCOPES,
+  usesInstagramFacebookLogin,
+} from "@/lib/accounts/instagram-facebook";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import type { CallbackContext } from "@/lib/oauth/types";
@@ -46,6 +50,26 @@ export async function handleInstagramFacebookCallback(
   const accountsUrl = new URL("/accounts", ctx.baseURL);
   if (ctx.workspaceId) accountsUrl.searchParams.set("workspace", ctx.workspaceId);
   if (ctx.source) accountsUrl.searchParams.set("source", ctx.source);
+  const reconnect = ctx.reconnectAccountId
+    ? await prisma.connectedAccount.findFirst({
+        where: {
+          id: ctx.reconnectAccountId,
+          userId: ctx.userId,
+          workspaceId: ctx.workspaceId ?? null,
+          platform: "instagram",
+        },
+        select: { platformAccountId: true, accessToken: true, tokenMetadata: true, updatedAt: true },
+      })
+    : null;
+  if (ctx.reconnectAccountId && !reconnect)
+    throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
+
+  const alreadyUsesFacebook = usesInstagramFacebookLogin(decryptTokenMetadata(reconnect?.tokenMetadata ?? null));
+  if (!INSTAGRAM_FACEBOOK_ENABLED && !alreadyUsesFacebook)
+    throw new OAuthCallbackError("invalid_state", "New Instagram connections through Facebook Login are disabled.");
+
+  const switchingLogin = reconnect && !alreadyUsesFacebook;
+
   const facebook = getPlatformOAuthConfig("facebook")!;
   const exchangeUrl = new URL(`${FACEBOOK_GRAPH}/oauth/access_token`);
   exchangeUrl.search = new URLSearchParams({
@@ -69,21 +93,6 @@ export async function handleInstagramFacebookCallback(
     return NextResponse.redirect(accountsUrl);
   }
 
-  const reconnect = ctx.reconnectAccountId
-    ? await prisma.connectedAccount.findFirst({
-        where: {
-          id: ctx.reconnectAccountId,
-          userId: ctx.userId,
-          workspaceId: ctx.workspaceId ?? null,
-          platform: "instagram",
-        },
-        select: { platformAccountId: true, accessToken: true, tokenMetadata: true, updatedAt: true },
-      })
-    : null;
-  if (ctx.reconnectAccountId && !reconnect)
-    throw new OAuthCallbackError("reconnect_account_mismatch", "Choose the same account to reconnect.");
-
-  const switchingLogin = reconnect && !usesInstagramFacebookLogin(decryptTokenMetadata(reconnect.tokenMetadata));
   const accounts = new Map<
     string,
     { id: string; username?: string; name?: string; profilePicture?: string; accessToken: string }

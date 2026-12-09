@@ -58,6 +58,8 @@ test("types a same-day time even when its first hour digit would be in the past"
   await expect(field).toHaveValue("17:53");
   await expect(acceptedTime).toHaveText("17:53");
 
+  await field.click({ position: { x: 8, y: 7 } });
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowUp");
   await expect(acceptedTime).toHaveText("17:54");
 

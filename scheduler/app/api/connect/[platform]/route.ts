@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const requestedFacebookLogin = request.nextUrl.searchParams.get("method") === "facebook";
-    if (requestedFacebookLogin && (platform !== "instagram" || !INSTAGRAM_FACEBOOK_ENABLED))
+    if (requestedFacebookLogin && platform !== "instagram")
       throw new BadRequestError("Instagram with Facebook Login is disabled.");
 
     const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
@@ -82,12 +82,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             select: { id: true, tokenMetadata: true },
           })
         : null;
-    const instagramViaFacebook =
-      requestedFacebookLogin ||
-      usesInstagramFacebookLogin(decryptTokenMetadata(instagramReconnect?.tokenMetadata ?? null));
+    const alreadyUsesFacebook = usesInstagramFacebookLogin(
+      decryptTokenMetadata(instagramReconnect?.tokenMetadata ?? null),
+    );
 
-    if (instagramViaFacebook) {
-      if (!INSTAGRAM_FACEBOOK_ENABLED || inboxAccountId)
+    if (requestedFacebookLogin || alreadyUsesFacebook) {
+      if ((!INSTAGRAM_FACEBOOK_ENABLED && !alreadyUsesFacebook) || inboxAccountId)
         throw new BadRequestError("This authorization is unavailable for Instagram with Facebook Login.");
       if (requestedReconnectId && !instagramReconnect)
         throw new BadRequestError("The connection to reconnect is unavailable.");

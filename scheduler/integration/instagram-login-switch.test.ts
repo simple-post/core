@@ -9,10 +9,16 @@ import {
   decryptConnectedAccountSecrets,
   encryptConnectedAccountSecrets,
 } from "@/lib/security/connected-account-secrets";
+import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
+import { requireWorkspaceDestinations } from "@/lib/workspaces/connections";
+
+let mockAllowNewFacebookConnections = true;
 
 jest.mock("@/lib/accounts/instagram-facebook", () => ({
   ...jest.requireActual("@/lib/accounts/instagram-facebook"),
-  INSTAGRAM_FACEBOOK_ENABLED: true,
+  get INSTAGRAM_FACEBOOK_ENABLED() {
+    return mockAllowNewFacebookConnections;
+  },
 }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test" }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn() }));
@@ -51,8 +57,8 @@ function authorizePage(linkedId: string, directIds?: { id: string; user_id: stri
     .mockResolvedValueOnce(Response.json(directIds ?? { id: "123", user_id: linkedId }));
 }
 
-async function beginSwitch() {
-  const response = await handleInstagramFacebookCallback(context);
+async function beginSwitch(workspaceId?: string) {
+  const response = await handleInstagramFacebookCallback({ ...context, workspaceId });
   const pendingId = new URL(response.headers.get("location")!).searchParams.get("pendingId")!;
   return {
     params: { params: Promise.resolve({ id: pendingId }) },
@@ -62,6 +68,7 @@ async function beginSwitch() {
 
 beforeEach(async () => {
   process.env.SELF_HOSTED = "true";
+  mockAllowNewFacebookConnections = true;
   fetchMock.mockReset();
   global.fetch = fetchMock;
   jest.mocked(requireAuth).mockResolvedValue({ user: { id: userId } } as never);
@@ -184,4 +191,79 @@ it("keeps the scheduled destination when a separate connection already uses the 
   expect(post.accounts.map((account) => decryptConnectedAccountSecrets(account))).toMatchObject([
     { id: accountId, platformAccountId: "123", accessToken: "old-direct-token" },
   ]);
+});
+
+it("cannot complete a pending new switch once the rollout is disabled", async () => {
+  authorizePage("123");
+  const { url, params } = await beginSwitch();
+  mockAllowNewFacebookConnections = false;
+  const picker = await GET(new NextRequest(url), params);
+  const response = await POST(
+    new NextRequest(url, { method: "POST", body: JSON.stringify({ selectedAccountIds: ["123"] }) }),
+    params,
+  );
+  expect(picker.status).toBe(400);
+  expect(response.status).toBe(400);
+  await expect(beginSwitch()).rejects.toMatchObject({ code: "invalid_state" });
+  const account = await prisma.connectedAccount.findUniqueOrThrow({ where: { id: accountId } });
+  expect(decryptConnectedAccountSecrets(account).accessToken).toBe("old-direct-token");
+});
+
+it("keeps the approved workspace destination and scheduled label valid after disabling new connections", async () => {
+  const workspace = await prisma.teamWorkspace.create({
+    data: {
+      name: "Instagram review",
+      icon: "I",
+      description: "",
+      creatorId: userId,
+      members: { create: { userId, role: "Admin", approver: true } },
+    },
+  });
+  await prisma.userFeature.create({ data: { userId, feature: "TEAM_WORKSPACES" } });
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { workspaceId: workspace.id } });
+  const variant = {
+    accountId,
+    platform: "instagram" as const,
+    caption: "Approved caption",
+    destination: { platformAccountId: "123", label: "@test-profile" },
+    fileIds: [],
+    options: {},
+  };
+  const snapshot = { title: "Approved Reel", plannedAt: scheduledFor.toISOString(), variants: [variant] };
+
+  const confirm = async () => {
+    authorizePage("456");
+    const { url, params } = await beginSwitch(workspace.id);
+    const picker = await GET(new NextRequest(url), params);
+    expect(picker.status).toBe(200);
+    const response = await POST(
+      new NextRequest(url, { method: "POST", body: JSON.stringify({ selectedAccountIds: ["456"] }) }),
+      params,
+    );
+    expect(response.status).toBe(200);
+  };
+  await confirm();
+  mockAllowNewFacebookConnections = false;
+  await confirm();
+
+  const stored = await prisma.connectedAccount.findUniqueOrThrow({ where: { id: accountId } });
+  const account = decryptConnectedAccountSecrets(stored);
+  expect(account.tokenMetadata).toMatchObject({ instagramLogin: "facebook", verifiedInstagramProfileIds: ["123"] });
+  await expect(requireWorkspaceDestinations(prisma, workspace.id, userId, snapshot)).resolves.toEqual([
+    { accountId, variant },
+  ]);
+  await expect(
+    requireWorkspaceDestinations(prisma, workspace.id, userId, {
+      ...snapshot,
+      variants: [{ ...variant, destination: { ...variant.destination, platformAccountId: "789" } }],
+    }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+
+  const validation = validatePostForResolvedAccounts({
+    accounts: [account],
+    message: "Paid partnership",
+    media: [{ id: "reel", type: "video", url: "https://example.invalid/reel.mp4", filename: "reel.mp4", size: 1024 }],
+    accountOptions: { [accountId]: { paidPartnership: true } },
+  });
+  expect(validation.summary.errors).toEqual([]);
 });

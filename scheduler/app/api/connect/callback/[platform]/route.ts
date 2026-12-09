@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { INSTAGRAM_FACEBOOK_ENABLED } from "@/lib/accounts/instagram-facebook";
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
@@ -134,7 +133,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.redirect(errorRedirect("platform_mismatch"));
     }
 
-    if (stateData.instagramViaFacebook && (platform !== "facebook" || !INSTAGRAM_FACEBOOK_ENABLED)) {
+    if (stateData.instagramViaFacebook && platform !== "facebook") {
       return NextResponse.redirect(errorRedirect("invalid_state"));
     }
 

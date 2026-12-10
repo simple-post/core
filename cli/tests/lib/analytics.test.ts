@@ -49,9 +49,6 @@ describe("analytics scopes", () => {
     expect(getAccountPlatformConfig("facebook").oauthApp?.scopes).not.toContain("read_insights");
     process.env.SIMPLEPOST_ANALYTICS_SCOPES = "all";
     expect(getAccountPlatformConfig("instagram").oauthApp?.scopes).toContain("instagram_manage_insights");
-    expect(getAccountPlatformConfig("youtube").oauthApp?.scopes).not.toContain(
-      "https://www.googleapis.com/auth/yt-analytics.readonly",
-    );
   });
 });
 

@@ -8,6 +8,7 @@ import { analyticsSummaryQuerySchema, searchParamsToObject } from "@/lib/post-an
 import { ensureAnalyticsRowsForUser, refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession, youtubeUnsupported, assertSupportedAccounts } from "@/lib/youtube/api-access";
 
 import { analyticsPlatforms } from "../platform-access";
 
@@ -23,6 +24,10 @@ export async function analyticsSummary(req: NextRequest, web: boolean) {
     );
     const allowedPlatforms = await analyticsPlatforms(session.user.id, userId, web);
     const query = analyticsSummaryQuerySchema.parse(searchParamsToObject(req.nextUrl.searchParams));
+    if (isExternalRestSession(session)) {
+      if (query.platform?.includes("youtube")) youtubeUnsupported();
+      if (query.accountId) await assertSupportedAccounts(userId, query.accountId);
+    }
     let period;
     try {
       period = resolvePeriod(query);

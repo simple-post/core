@@ -18,6 +18,7 @@ import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-loc
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
+import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
 import { enabledInboxScopes, hasInboxScopes } from "./permissions";
@@ -45,6 +46,7 @@ class InboxReconnectRequiredError extends BadRequestError {}
 export type SocialActivityKind = "comment" | "reply" | "quote";
 
 export interface SocialInboxQuery {
+  excludeYouTube?: boolean;
   actorId?: string;
   workspaceId?: string | null;
   kind?: SocialActivityKind;
@@ -602,7 +604,13 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
   await requireSocialInbox(userId);
   if (actorId !== userId) await requireSocialInbox(actorId);
   const selected = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : undefined;
-  const allowedPlatforms = await scopedFeaturePlatforms("SOCIAL_INBOX", actorId, userId);
+  if (options.excludeYouTube && selected?.includes("youtube")) youtubeUnsupported();
+  const allowedPlatforms = await scopedFeaturePlatforms(
+    "SOCIAL_INBOX",
+    actorId,
+    userId,
+    options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined,
+  );
   const platforms = intersectPlatforms(allowedPlatforms, selected);
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
@@ -849,6 +857,7 @@ export async function refreshSocialInbox(
   userId: string,
   options: {
     reset?: boolean;
+    excludeYouTube?: boolean;
     actorId?: string;
     platform?: string;
     platforms?: string[];
@@ -861,7 +870,14 @@ export async function refreshSocialInbox(
   const now = new Date();
   const workspaceId = options.workspaceId ?? null;
   const selected = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : undefined;
-  const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", actorId, userId, selected);
+  if (options.excludeYouTube && selected?.includes("youtube")) youtubeUnsupported();
+  const platforms = await scopedFeaturePlatforms(
+    "SOCIAL_INBOX",
+    actorId,
+    userId,
+    selected ??
+      (options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined),
+  );
   const connected = await prisma.connectedAccount.findMany({
     where: {
       userId,
@@ -1195,7 +1211,13 @@ function replyReceipt(reply: {
 
 export async function sendSocialReply(
   userId: string,
-  input: { itemId: string; body: string; idempotencyKey: string; workspaceId?: string | null },
+  input: {
+    itemId: string;
+    body: string;
+    idempotencyKey: string;
+    workspaceId?: string | null;
+    excludeYouTube?: boolean;
+  },
 ) {
   await requireSocialInbox(userId);
   const body = input.body.trim();
@@ -1203,6 +1225,7 @@ export async function sendSocialReply(
   if (!/^[a-zA-Z0-9_-]{12,160}$/u.test(input.idempotencyKey)) throw new BadRequestError("Invalid reply key");
   const workspaceId = input.workspaceId ?? null;
   const item = await ownedItem(userId, input.itemId, workspaceId);
+  if (input.excludeYouTube && item.platform === "youtube") youtubeUnsupported();
   const key = { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } };
   let reply = await prisma.socialActivityReply.findUnique({ where: key });
   if (reply && (reply.activityItemId !== item.id || reply.body !== body))
@@ -1289,9 +1312,15 @@ export async function sendSocialReply(
   return replyReceipt(result);
 }
 
-export async function sendSocialLike(userId: string, itemId: string, workspaceId: string | null = null) {
+export async function sendSocialLike(
+  userId: string,
+  itemId: string,
+  workspaceId: string | null = null,
+  excludeYouTube = false,
+) {
   await requireSocialInbox(userId);
   const item = await ownedItem(userId, itemId, workspaceId);
+  if (excludeYouTube && item.platform === "youtube") youtubeUnsupported();
   if (item.liked) return { liked: true, status: "sent" };
   if (!item.canLike) throw new BadRequestError("Likes are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);

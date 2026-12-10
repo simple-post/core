@@ -7,6 +7,7 @@ import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession } from "@/lib/youtube/api-access";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
     const { userId, workspaceId, canManage } = await workspaceConnections(session.user.id, requestedWorkspace);
 
     const locale = localeFromRequestHeaders(req.headers);
-    const connections = await listConnectionSummaries(userId, workspaceId, locale);
+    const connections = await listConnectionSummaries(userId, workspaceId, locale, isExternalRestSession(session));
     const connectedAccounts = connections.map(({ account, credentialStatus }) => {
       const { accessToken: _accessToken, refreshToken: _refreshToken, tokenMetadata, ...safeAccount } = account;
       return {

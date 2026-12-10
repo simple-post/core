@@ -58,22 +58,8 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "x",
   },
   youtube: {
-    connectDescription: "Upload to YouTube with your own Google Cloud OAuth app.",
+    connectDescription: "Legacy local YouTube account.",
     displayName: "YouTube",
-    oauthApp: {
-      authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-      clientSecretRequired: true,
-      developerPortalUrl: "https://console.cloud.google.com/apis/credentials",
-      extraAuthorizationParams: {
-        access_type: "offline",
-        prompt: "consent select_account",
-      },
-      pkce: true,
-      redirectUri: DEFAULT_OAUTH_REDIRECT_URI,
-      scopes: ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly"],
-      tokenAuthMethod: "client_secret_post",
-      tokenUrl: "https://oauth2.googleapis.com/token",
-    },
     platform: "youtube",
   },
   facebook: {
@@ -236,16 +222,27 @@ export function getAccountPlatformConfig(platform: AccountPlatform): AccountPlat
   };
 }
 
+export function assertCliPlatformSupported<T extends string | undefined>(
+  platform: T,
+): asserts platform is Exclude<T, "youtube"> {
+  if (platform === "youtube")
+    throw Object.assign(new Error("YOUTUBE_NOT_SUPPORTED: YouTube is unavailable through the SimplePost CLI."), {
+      code: "YOUTUBE_NOT_SUPPORTED",
+    });
+}
+
 export function getAccountPlatformOptions(): Array<{
   description: string;
   label: string;
   value: AccountPlatform;
 }> {
-  return (Object.values(ACCOUNT_PLATFORM_CONFIGS) as AccountPlatformConfig[]).map((platform) => ({
-    description: platform.connectDescription,
-    label: platform.displayName,
-    value: platform.platform,
-  }));
+  return (Object.values(ACCOUNT_PLATFORM_CONFIGS) as AccountPlatformConfig[])
+    .filter((platform) => platform.platform !== "youtube")
+    .map((platform) => ({
+      description: platform.connectDescription,
+      label: platform.displayName,
+      value: platform.platform,
+    }));
 }
 
 export function getAccountPlatformValues(): AccountPlatform[] {

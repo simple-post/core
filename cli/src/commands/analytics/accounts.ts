@@ -59,12 +59,6 @@ export default class AnalyticsAccountsCommand extends Command {
     for (const [platform, aliases] of Object.entries(parseAccountSelections(flags.account)) as Array<
       [Platform, string[]]
     >) {
-      if (platform === "youtube") {
-        this.warn(
-          "YouTube analytics are available in the SimplePost web app at https://app.simplepost.social/analytics?platform=youtube",
-        );
-        continue;
-      }
       for (const alias of aliases) {
         const resolved = await resolver.resolveAccount(platform, alias);
         const result = await getAccountAnalytics({ platform, options: resolved.postOptions });

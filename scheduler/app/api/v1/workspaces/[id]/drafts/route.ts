@@ -16,6 +16,7 @@ import { authorize, lockWorkspace, membership } from "@/lib/workspaces/access";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { saveFile } from "@/lib/workspaces/files";
 import { runCommand } from "@/lib/workspaces/posts";
+import { assertSupportedAccounts } from "@/lib/youtube/api-access";
 const input = z.object({
   accountIds: z.array(z.string().min(1)).max(50),
   message: z.string().max(100_000),
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const scope = await workspaceConnections(actor.id, workspaceId);
     authorize(await membership(prisma, workspaceId, actor.id), "edit");
     const body = input.parse(await req.json());
+    await assertSupportedAccounts(scope.userId, body.accountIds);
     const id = createHash("sha256")
       .update(JSON.stringify([actor.id, workspaceId, body.idempotencyKey]))
       .digest("hex");

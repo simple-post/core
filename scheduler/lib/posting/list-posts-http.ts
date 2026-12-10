@@ -3,12 +3,16 @@ import { type NextRequest, NextResponse } from "next/server";
 import { PostsModel } from "@/lib/db";
 import { analyticsRequestSession } from "@/lib/post-analytics/http/request-session";
 import { handleApiError } from "@/lib/utils/errors";
+import { externalPostListFilter, isExternalRestSession } from "@/lib/youtube/api-access";
 
 // GET /api/v1/posts - Get all posts (drafts, scheduled, past, and failed) with pagination
 export async function listPosts(req: NextRequest, web: boolean) {
   try {
     const session = await analyticsRequestSession(req, web, {});
-    const repository = new PostsModel(session.user.id);
+    const repository = new PostsModel(
+      session.user.id,
+      isExternalRestSession(session) ? await externalPostListFilter(session.user.id) : undefined,
+    );
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type") || "all";
     const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10));

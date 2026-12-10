@@ -5,6 +5,7 @@ import { sendSocialLike } from "@/lib/social/activity";
 import { inboxItemIdSchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession } from "@/lib/youtube/api-access";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,7 +16,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       true,
     );
     const { id } = await params;
-    return NextResponse.json(await sendSocialLike(userId, inboxItemIdSchema.parse(id), workspaceId));
+    return NextResponse.json(
+      await sendSocialLike(userId, inboxItemIdSchema.parse(id), workspaceId, isExternalRestSession(session)),
+    );
   } catch (error) {
     return handleApiError(error, req);
   }

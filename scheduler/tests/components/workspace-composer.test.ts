@@ -195,7 +195,7 @@ it("offers Instagram's Paid Partnership label on a workspace Reel and keeps it w
     }),
   );
 
-  expect(screen.getByRole("checkbox", { name: "Paid Partnership" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("checkbox", { name: /Paid Partnership/ }).getAttribute("aria-checked")).toBe("true");
   await act(async () => {
     fireEvent.submit(container.querySelector("form")!);
   });

@@ -499,12 +499,14 @@ export class InstagramPublisher extends Publisher {
     // Create containers for each object
     const mediaObjectIds: string[] = [];
     for (const media of content.media!) {
+      const isCarousel = content.media!.length > 1;
+      // A carousel carries the label on its parent container, like its caption.
       const mediaObjectId = await this.createMediaObject(
         media,
-        content.media!.length > 1,
+        isCarousel,
         content.text,
         false,
-        paidPartnership,
+        paidPartnership && !isCarousel,
       );
       // A carousel cannot reference a video child that is still processing.
       if (content.media!.length > 1 && media.type === "video") await this.waitForMediaReady(mediaObjectId);
@@ -523,6 +525,7 @@ export class InstagramPublisher extends Publisher {
               media_type: "CAROUSEL",
               caption: content.text,
               children: mediaObjectIds.join(","),
+              ...(paidPartnership && { is_paid_partnership: true }),
             }),
           { shouldRetry: (error) => this.retryPreparation(error) },
         );

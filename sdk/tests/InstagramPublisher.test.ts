@@ -1161,3 +1161,101 @@ it("publishes the same video as a Reel and a separate Story and returns both out
     ],
   });
 });
+
+describe("Paid Partnership label beyond single Reels", () => {
+  const labeled = (placement?: "post" | "story" | "both"): PostOptionsWithCredentials => ({
+    instagram: {
+      ...(placement && { placement }),
+      paidPartnership: true,
+      credentials: { accessToken: "test", businessAccountId: "business", graphApi: "facebook" },
+    },
+  });
+
+  it("labels a single photo", async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { id: "photo-container" } })
+      .mockResolvedValueOnce({ data: { id: "photo" } });
+    const get = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/photo/" } });
+    mockedAxios.create.mockReturnValue({ post, get } as never);
+    const options = labeled();
+    const publisher = new InstagramPublisher(options);
+
+    await expect(
+      publisher.postContent(
+        { text: "Sponsored photo", media: [{ type: "image", url: "https://example.com/a.jpg" }] },
+        options,
+      ),
+    ).resolves.toMatchObject({ id: "photo" });
+    expect(post.mock.calls[0][1]).toMatchObject({ image_url: expect.any(String), is_paid_partnership: true });
+  });
+
+  it("labels a carousel on its parent container only", async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { id: "child-1" } })
+      .mockResolvedValueOnce({ data: { id: "child-2" } })
+      .mockResolvedValueOnce({ data: { id: "carousel" } })
+      .mockResolvedValueOnce({ data: { id: "published" } });
+    const get = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/carousel/" } });
+    mockedAxios.create.mockReturnValue({ post, get } as never);
+    const options = labeled();
+    const publisher = new InstagramPublisher(options);
+
+    await expect(
+      publisher.postContent(
+        {
+          text: "Sponsored carousel",
+          media: [
+            { type: "image", url: "https://example.com/a.jpg" },
+            { type: "image", url: "https://example.com/b.jpg" },
+          ],
+        },
+        options,
+      ),
+    ).resolves.toMatchObject({ id: "published" });
+    expect(post.mock.calls[0][1]).not.toHaveProperty("is_paid_partnership");
+    expect(post.mock.calls[1][1]).not.toHaveProperty("is_paid_partnership");
+    expect(post.mock.calls[2][1]).toMatchObject({ media_type: "CAROUSEL", is_paid_partnership: true });
+  });
+
+  it("labels the Reel and publishes the Story of Reel and Story without the label", async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { id: "reel-container" } })
+      .mockResolvedValueOnce({ data: { id: "reel" } })
+      .mockResolvedValueOnce({ data: { id: "story-container" } })
+      .mockResolvedValueOnce({ data: { id: "story" } });
+    const get = jest.fn().mockResolvedValue({
+      data: { status_code: "FINISHED", permalink: "https://www.instagram.com/reel/test/" },
+    });
+    mockedAxios.create.mockReturnValue({ post, get } as never);
+    const options = labeled("both");
+    const publisher = new InstagramPublisher(options);
+    const validate = jest
+      .spyOn(publisher as unknown as { validateBeforeSend(): Promise<void> }, "validateBeforeSend")
+      .mockResolvedValue();
+
+    const result = await publisher.post(
+      { text: "Sponsored video", media: [{ type: "video", url: "https://example.com/video.mp4" }] },
+      options,
+    );
+
+    expect(post.mock.calls[0][1]).toMatchObject({ media_type: "REELS", is_paid_partnership: true });
+    expect(post.mock.calls[2][1]).toMatchObject({ media_type: "STORIES" });
+    expect(post.mock.calls[2][1]).not.toHaveProperty("is_paid_partnership");
+    const storyOptions = (validate.mock.calls as unknown[][])[2][1] as PostOptionsWithCredentials;
+    expect(storyOptions.instagram).toMatchObject({ placement: "story" });
+    expect(storyOptions.instagram).not.toHaveProperty("paidPartnership");
+    expect(result.placementResults).toEqual([
+      expect.objectContaining({ placement: "post", success: true }),
+      expect.objectContaining({ placement: "story", success: true }),
+    ]);
+  });
+});

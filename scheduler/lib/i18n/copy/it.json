@@ -1696,8 +1696,10 @@
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Non è stato trovato un account Instagram idoneo. Collegalo a una Pagina Facebook su cui puoi pubblicare o collegalo direttamente con Instagram.",
   "Paid Partnership": "Partnership retribuita",
   "Use your Instagram login, with or without a Facebook Page.": "Accedi con Instagram, con o senza una Pagina Facebook.",
-  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Usa una Pagina Facebook collegata per aggiungere l’etichetta Partnership pubblicizzata ai Reel di Instagram.",
-  "Apply Instagram’s label to a single Reel.": "Aggiungi l’etichetta di Instagram a un singolo Reel.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.": "Usa una Pagina Facebook collegata per aggiungere l’etichetta Partnership retribuita ai post di Instagram.",
+  "Apply Instagram’s Paid Partnership label to this post.": "Aggiungi a questo post l’etichetta Partnership retribuita di Instagram.",
+  "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.": "Instagram non può aggiungere l’etichetta Partnership retribuita a una storia. Scegli Solo reel o Reel e storia.",
+  "Instagram labels the Reel. The Story is published without the label.": "Instagram aggiunge l’etichetta al reel. La storia viene pubblicata senza etichetta.",
   "Switch to Facebook Login": "Passa all’accesso tramite Facebook",
   "Scheduled posts will stay linked to this account ({{count, number}}).": "I post programmati resteranno collegati a questo account ({{count, number}}).",
   "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "L’accesso tramite Facebook consente di pubblicare. Per la posta di Instagram e le statistiche dettagliate è necessario accedere direttamente con Instagram."

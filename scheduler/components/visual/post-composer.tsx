@@ -66,6 +66,8 @@ export function PostComposer({
   platformOptions,
   quote,
   schedule,
+  when,
+  addons,
   feedback,
   preview,
   children,
@@ -88,6 +90,10 @@ export function PostComposer({
   platformOptions?: ReactNode;
   quote?: ReactNode;
   schedule?: ReactNode;
+  /** Replaces the posting-mode choice and schedule, e.g. a team post's planned publication. */
+  when?: ReactNode;
+  /** Extra sections after the platform options, e.g. team planning. */
+  addons?: ReactNode;
   feedback?: ReactNode;
   preview: ReactNode;
   children?: ReactNode;
@@ -121,37 +127,40 @@ export function PostComposer({
           {content}
           {mediaOptions}
 
-          <div className="space-y-4">
-            <Label id={id} className="text-sm font-medium">
-              {copy("When to Post")}
-            </Label>
-            <RadioGroup
-              aria-labelledby={id}
-              value={postingMode}
-              onValueChange={(value) => onPostingModeChange(value as PostingMode)}>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="now" id="post-now" />
-                <Label htmlFor="post-now" className="font-normal cursor-pointer">
-                  {copy("Post Now")}
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="schedule" id="post-schedule" />
-                <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
-                  {copy("Schedule for Later")}
-                </Label>
-              </div>
-              <div className="flex items-center space-x-2">
-                <RadioGroupItem value="draft" id="post-draft" />
-                <Label htmlFor="post-draft" className="font-normal cursor-pointer">
-                  {copy("Save as Draft")}
-                </Label>
-              </div>
-            </RadioGroup>
-          </div>
+          {when ?? (
+            <div className="space-y-4">
+              <Label id={id} className="text-sm font-medium">
+                {copy("When to Post")}
+              </Label>
+              <RadioGroup
+                aria-labelledby={id}
+                value={postingMode}
+                onValueChange={(value) => onPostingModeChange(value as PostingMode)}>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="now" id="post-now" />
+                  <Label htmlFor="post-now" className="font-normal cursor-pointer">
+                    {copy("Post Now")}
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="schedule" id="post-schedule" />
+                  <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
+                    {copy("Schedule for Later")}
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="draft" id="post-draft" />
+                  <Label htmlFor="post-draft" className="font-normal cursor-pointer">
+                    {copy("Save as Draft")}
+                  </Label>
+                </div>
+              </RadioGroup>
+            </div>
+          )}
 
-          {postingMode === "schedule" && schedule}
+          {!when && postingMode === "schedule" && schedule}
           {platformOptions}
+          {addons}
 
           <div className="flex gap-4 pt-4">
             <Button type="button" variant="outline" onClick={onCancel} disabled={cancelDisabled} className="flex-1">

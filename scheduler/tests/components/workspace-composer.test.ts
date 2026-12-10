@@ -1,0 +1,204 @@
+/** @jest-environment jsdom */
+Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
+import { createElement, type ReactElement } from "react";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+
+import { PostDraftProvider } from "@/components/post-draft-context";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
+import type { Item, Workspace } from "@/components/workspaces/types";
+import { WorkspacePostForm } from "@/components/workspaces/workspace-post-form";
+import type { WorkspaceCommand } from "@/lib/workspaces/contracts";
+
+const mockUseAccounts = jest.fn();
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+jest.mock("@/lib/auth/auth-client", () => ({ useSession: () => ({ data: { user: { id: "member" } } }) }));
+jest.mock("@/hooks/use-accounts", () => ({
+  useAccounts: (workspaceId?: string | null) => mockUseAccounts(workspaceId),
+}));
+jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
+jest.mock("@/features/platform-preview", () => ({ PlatformPostPreview: () => null }));
+jest.mock("@/components/post-content-editor", () => ({
+  PostContentEditor: ({ message, onMessageChange }: { message: string; onMessageChange: (value: string) => void }) =>
+    createElement("textarea", {
+      "aria-label": "Message",
+      value: message,
+      onChange: (event: { target: { value: string } }) => onMessageChange(event.target.value),
+    }),
+}));
+
+const accounts = [
+  { id: "li1", platform: "linkedin", platformAccountId: "pli1", displayName: "Company", username: "company" },
+  { id: "x1", platform: "x", platformAccountId: "px1", displayName: "Brand", username: "brand" },
+];
+const post: Item = {
+  id: "post1",
+  title: "Launch",
+  plannedAt: "2030-01-02T10:00:00.000Z",
+  quotePostId: null,
+  repost: null,
+  variants: ["li1", "x1"].map((accountId) => {
+    const account = accounts.find((item) => item.id === accountId)!;
+    return {
+      platform: account.platform as "linkedin" | "x",
+      caption: "Hello team",
+      accountId,
+      destination: { label: account.displayName, platformAccountId: account.platformAccountId },
+      fileIds: [],
+      options: {},
+    };
+  }),
+  ownerId: "member",
+  dueAt: null,
+  stateId: "draft",
+  revision: 3,
+  currentReviewId: null,
+  deliveredAt: null,
+  reviews: [],
+  events: [],
+};
+const workspace: Workspace = {
+  id: "ws1",
+  name: "Team",
+  icon: "T",
+  color: "blue" as Workspace["color"],
+  description: "",
+  creatorId: "owner",
+  member: { userId: "member", role: "Editor", approver: false },
+  states: [],
+  members: [{ userId: "member", role: "Editor", approver: false, user: { name: "Member", email: "m@example.com" } }],
+  posts: [post],
+  files: [],
+  accounts,
+  invites: [],
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  window.localStorage.clear();
+  global.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.matchMedia = (query: string) =>
+    ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
+  mockUseAccounts.mockReturnValue({ data: accounts, isLoading: false });
+});
+afterEach(cleanup);
+
+function mount(element: ReactElement) {
+  return render(
+    createElement(QueryClientProvider, {
+      client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      children: createElement(TooltipProvider, {
+        children: createElement(PostDraftProvider, {
+          workspaceId: workspace.id,
+          initialDraft: workspaceDraftFromPost(workspace.id, workspace.files, post),
+          children: element,
+        }),
+      }),
+    }),
+  );
+}
+
+function editForm(run: (cmd: WorkspaceCommand) => Promise<boolean>) {
+  return createElement(WorkspacePostForm, { workspace, post, busy: false, run, close: jest.fn() });
+}
+
+it("uses the Personal destinations with per-account settings for workspace accounts", () => {
+  mount(editForm(jest.fn()));
+
+  expect(mockUseAccounts).toHaveBeenCalledWith("ws1");
+  expect(screen.getByRole("button", { name: "LinkedIn: Company" }).getAttribute("aria-pressed")).toBe("true");
+  const settings = screen.getByRole("link", { name: "Settings for LinkedIn: Company" });
+  expect(settings.getAttribute("href")).toBe("/posts/post1/edit/advanced/li1?workspace=ws1");
+});
+
+it("saves an unchanged edit with the saved variants so the approval stays valid", async () => {
+  const run = jest.fn(async () => true);
+  const { container } = mount(editForm(run));
+
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({ action: "edit", postId: "post1", revision: 3, plannedAt: post.plannedAt }),
+  );
+  const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
+  command.variants.forEach((variant, index) => expect(variant).toBe(post.variants[index]));
+});
+
+it("applies the shared message to every account that does not customize it", async () => {
+  const run = jest.fn(async () => true);
+  const { container } = mount(editForm(run));
+
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Updated for everyone" } });
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+
+  const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
+  expect(command.variants.map((variant) => [variant.accountId, variant.caption])).toEqual([
+    ["li1", "Updated for everyone"],
+    ["x1", "Updated for everyone"],
+  ]);
+});
+
+it("offers Instagram's Paid Partnership label on a workspace Reel and keeps it when saving", async () => {
+  const instagram = {
+    id: "ig1",
+    platform: "instagram",
+    platformAccountId: "pig1",
+    displayName: "Brand IG",
+    username: "brandig",
+    instagramViaFacebook: true,
+  };
+  mockUseAccounts.mockReturnValue({ data: [...accounts, instagram], isLoading: false });
+  const reel: Item = {
+    ...post,
+    variants: [
+      {
+        platform: "instagram",
+        caption: "Reel",
+        accountId: "ig1",
+        destination: { label: "Brand IG", platformAccountId: "pig1" },
+        fileIds: ["vid"],
+        options: { paidPartnership: true },
+      },
+    ],
+  };
+  const files = [{ id: "vid", filename: "reel.mp4", mime: "video/mp4", size: 10 }];
+  const run = jest.fn(async () => true);
+  const { container } = render(
+    createElement(QueryClientProvider, {
+      client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      children: createElement(TooltipProvider, {
+        children: createElement(PostDraftProvider, {
+          workspaceId: workspace.id,
+          initialDraft: workspaceDraftFromPost(workspace.id, files, reel),
+          children: createElement(WorkspacePostForm, {
+            workspace: { ...workspace, files, posts: [reel] },
+            post: reel,
+            busy: false,
+            run,
+            close: jest.fn(),
+          }),
+        }),
+      }),
+    }),
+  );
+
+  expect(screen.getByRole("checkbox", { name: "Paid Partnership" }).getAttribute("aria-checked")).toBe("true");
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
+  expect(command.variants[0].options).toEqual({ paidPartnership: true });
+});

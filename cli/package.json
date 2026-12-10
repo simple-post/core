@@ -1,6 +1,6 @@
 {
   "name": "@simple-post/cli",
-  "version": "2.0.0",
+  "version": "1.5.0",
   "description": "Post to X, Telegram, Instagram, and more from your terminal.",
   "author": "Vladimir Haltakov <vlad@creafexlab.com>",
   "license": "MIT",

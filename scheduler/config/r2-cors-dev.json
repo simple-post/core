@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "allowed": {
+        "origins": ["https://mcp-endpoint-2d00dc73da927ed99e19f961dd2be8fd.web-sandbox.oaiusercontent.com"],
+        "methods": ["PUT"],
+        "headers": ["Content-Type"]
+      }
+    }
+  ]
+}

@@ -10,12 +10,20 @@ import {
 } from "@/components/visual/tiktok-settings";
 import { useTikTokCreatorInfo } from "@/hooks/use-tiktok-creator-info";
 
-function WebTikTokCreatorRow(props: TikTokPrivacyRowProps) {
+function WebTikTokCreatorRow({ workspaceId, ...props }: TikTokPrivacyRowProps & { workspaceId?: string | null }) {
   const unavailable = tikTokCreatorUnavailable(props.account);
-  const query = useTikTokCreatorInfo(props.account.id, !unavailable);
+  const query = useTikTokCreatorInfo(props.account.id, !unavailable, workspaceId);
   return <TikTokPrivacyRow {...props} unavailable={unavailable} query={query} />;
 }
 
-export function TikTokSettings(props: Omit<ComponentProps<typeof TikTokSettingsView>, "renderCreatorRow">) {
-  return <TikTokSettingsView {...props} renderCreatorRow={(row) => <WebTikTokCreatorRow {...row} />} />;
+export function TikTokSettings({
+  workspaceId,
+  ...props
+}: Omit<ComponentProps<typeof TikTokSettingsView>, "renderCreatorRow"> & { workspaceId?: string | null }) {
+  return (
+    <TikTokSettingsView
+      {...props}
+      renderCreatorRow={(row) => <WebTikTokCreatorRow {...row} workspaceId={workspaceId} />}
+    />
+  );
 }

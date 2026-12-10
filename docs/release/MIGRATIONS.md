@@ -12,6 +12,10 @@ The Scheduler image applies `20261126130000_workspace_connections` before servin
 
 Verify account listing and a standard connect or reconnect using an account without any of the three grants. Roll back to a build that supports scoped account storage once the migration has applied.
 
+## CLI 2.0.0
+
+Move YouTube publishing out of CLI scripts before upgrading. Choose the signed-in SimplePost dashboard for YouTube uploads. Upgrade with `npm install -g @simple-post/cli@2.0.0`. The CLI installs its compatible SDK dependency automatically.
+
 ## 1.4.0
 
 Upgrade both `@simple-post/sdk` and `@simple-post/cli` to 1.4.0. CLI 1.4.0

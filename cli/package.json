@@ -1,7 +1,7 @@
 {
   "name": "@simple-post/cli",
-  "version": "1.4.0",
-  "description": "Post to X, Telegram, YouTube, Instagram, and more from your terminal.",
+  "version": "2.0.0",
+  "description": "Post to X, Telegram, Instagram, and more from your terminal.",
   "author": "Vladimir Haltakov <vlad@creafexlab.com>",
   "license": "MIT",
   "type": "module",
@@ -22,7 +22,6 @@
     "x",
     "twitter",
     "telegram",
-    "youtube",
     "instagram",
     "facebook",
     "tiktok",
@@ -97,7 +96,7 @@
   },
   "dependencies": {
     "@oclif/core": "^4.9.0",
-    "@simple-post/sdk": "^1.4.0",
+    "@simple-post/sdk": "^1.6.0",
     "proper-lockfile": "^4.1.2",
     "selfsigned": "^5.5.0"
   },

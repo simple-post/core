@@ -26,6 +26,11 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 - Post analytics add database migrations (`20261121120000_post_analytics`, `20261209120000_post_analytics_x_read_reservations`). Analytics OAuth scopes are opt-in per platform (`OAUTH_ANALYTICS_SCOPES` / `SIMPLEPOST_ANALYTICS_SCOPES`) until the platforms approve them; existing users must reconnect to grant them. See `docs/post-analytics/platform-permissions.md`.
 - These additions are pending an SDK minor release and deployment of hosted consumers. Marketing and public documentation must retain the current rich-text limitation until the hosted publishing path is verified. No package release or deployment is triggered by this change.
 
+## CLI 2.0.0 and SDK 1.6.0 - 2026-12-10
+
+- The CLI rejects YouTube targets with `YOUTUBE_NOT_SUPPORTED`. Use the signed-in SimplePost dashboard for YouTube publishing.
+- The CLI now requires SDK 1.6.0 or a compatible later 1.x version for post and account analytics.
+
 ## [1.4.0] - 2026-09-24
 
 ### Added

@@ -8,6 +8,13 @@
       },
       "exposeHeaders": ["ETag"],
       "maxAgeSeconds": 3600
+    },
+    {
+      "allowed": {
+        "origins": ["https://mcp-endpoint-9324ef1688e1b570eab813cd8a7bf8d3.web-sandbox.oaiusercontent.com"],
+        "methods": ["PUT"],
+        "headers": ["Content-Type"]
+      }
     }
   ]
 }

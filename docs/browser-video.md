@@ -4,6 +4,8 @@ Attach two to twelve photos to an editable post, choose **Create video**, export
 
 The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The editor starts with pan and zoom. Changing the parallax direction requests depth for that photo. The editor can read photo URLs from the app or CORS-enabled media storage.
 
+The ChatGPT video editor uploads to signed R2 URLs. The production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
+
 ## Enable the personal-account pilot
 
 Apply the Prisma migration before granting `VIDEO_EDITOR`. The migration creates the feature enum and leaves all accounts unassigned. The feature ignores `GLOBAL_FEATURES` during the pilot.

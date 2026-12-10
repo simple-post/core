@@ -1,6 +1,10 @@
 import { Args, Command } from "@oclif/core";
 
-import { getAccountPlatformValues, getAccountPlatformConfig } from "../lib/account/platforms.js";
+import {
+  assertCliPlatformSupported,
+  getAccountPlatformValues,
+  getAccountPlatformConfig,
+} from "../lib/account/platforms.js";
 import {
   parseAccountPlatform,
   getStoredAccounts,
@@ -33,10 +37,11 @@ export default class AccountCommand extends Command {
   public async run(): Promise<void> {
     const { args } = await this.parse(AccountCommand);
     const platform = parseAccountPlatform(args.platform);
+    assertCliPlatformSupported(platform);
     const paths = getCliPaths(this.config.configDir);
     const config = await loadCliConfig(paths);
 
-    const localAccounts = getStoredAccounts(config, platform);
+    const localAccounts = getStoredAccounts(config, platform).filter((account) => account.platform !== "youtube");
     const allAccounts: UnifiedAccountRecord[] = [...localAccounts];
 
     // Fetch app accounts if connected to scheduler

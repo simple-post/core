@@ -16,7 +16,7 @@ import { normalizeContentType } from "@simple-post/sdk/media-types";
 
 import { collectPostInput } from "./input.js";
 
-import { getAccountPlatformValues } from "../account/platforms.js";
+import { assertCliPlatformSupported, getAccountPlatformValues } from "../account/platforms.js";
 import { remoteAccountsToAppRecords } from "../account/store.js";
 import { loadCliConfig, getCliPaths } from "../config.js";
 import { CredentialResolver } from "../credentials.js";
@@ -341,16 +341,18 @@ export async function runPostWorkflow(options: {
     username?: string;
   }
 
-  const localAccounts: AccountEntry[] = getAccountPlatformValues().flatMap((platform) =>
-    cliConfig[platform].accounts.map((account) => ({
-      alias: account.alias,
-      displayName: account.displayName,
-      platform,
-      source: "local" as const,
-      userId: account.userId,
-      username: account.username,
-    })),
-  );
+  const localAccounts: AccountEntry[] = getAccountPlatformValues()
+    .filter((platform) => platform !== "youtube")
+    .flatMap((platform) =>
+      cliConfig[platform].accounts.map((account) => ({
+        alias: account.alias,
+        displayName: account.displayName,
+        platform,
+        source: "local" as const,
+        userId: account.userId,
+        username: account.username,
+      })),
+    );
 
   const wantsAppAccounts = (options.flags["app-account-id"]?.length ?? 0) > 0;
   let schedulerCtx: SchedulerContext | undefined;
@@ -384,6 +386,7 @@ export async function runPostWorkflow(options: {
     accounts: allAccounts,
   });
 
+  for (const platform of postInput.post.platforms) assertCliPlatformSupported(platform);
   const hasLocalSelections = Object.values(postInput.accountSelections).some((aliases) => (aliases?.length ?? 0) > 0);
   const hasAppSelections = postInput.appAccountIds.length > 0;
 
@@ -394,10 +397,9 @@ export async function runPostWorkflow(options: {
   let fitMode = options.flags["fit-images"]
     ? ImageFitSchema.parse(options.flags["fit-images"])
     : postInput.post.imageFit;
-  const hasImages =
-    postInput.post.content.media?.some((item) => item.type === "image" || item.thumbnailPath || item.thumbnailUrl) ||
-    postInput.post.options?.youtube?.thumbnailPath ||
-    postInput.post.options?.youtube?.thumbnailUrl;
+  const hasImages = postInput.post.content.media?.some(
+    (item) => item.type === "image" || item.thumbnailPath || item.thumbnailUrl,
+  );
   if (!fitMode && hasImages) {
     const issues = (await validatePostMedia(postInput.post)).filter(
       (issue) => issue.severity === "error" && canFitImageIssue(issue),

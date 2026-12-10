@@ -5,6 +5,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
+import { externalPostListFilter, isExternalRestSession } from "@/lib/youtube/api-access";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,10 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const repository = new PostsModel(session.user.id);
+    const repository = new PostsModel(
+      session.user.id,
+      isExternalRestSession(session) ? await externalPostListFilter(session.user.id) : undefined,
+    );
     const [posts, threadsSchedules] = await Promise.all([
       repository.getPostsBetween(from, to),
       listThreadsScheduleMarkers(session.user.id, from, to),

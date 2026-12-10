@@ -36,6 +36,7 @@ import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { createPostSchema } from "@/lib/validations/posts";
 import { getScheduledForValueError, parseScheduledForValue } from "@/lib/validations/scheduled-time";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
+import { assertSupportedAccounts, assertSupportedPost, isExternalRestSession } from "@/lib/youtube/api-access";
 import type { AccountResultsMap, MediaFile, ThreadSegmentResult } from "@/types";
 
 const log = createLogger("api:posts");
@@ -100,6 +101,11 @@ export async function createPost(
     const repository = new PostsModel(userId);
 
     const parsed = createPostSchema.parse(await readBody(req));
+    const external = isExternalRestSession(session);
+    if (external) {
+      await assertSupportedAccounts(userId, parsed.accountIds);
+      if (parsed.quotePostId) await assertSupportedPost(userId, parsed.quotePostId);
+    }
     log.debug({ postingMode: parsed.postingMode, messageLength: parsed.message.length }, "Request body parsed");
     let validated = { ...parsed, accountIds: [...new Set(parsed.accountIds)] };
     log.debug({ accountCount: validated.accountIds.length }, "Validation successful");
@@ -112,7 +118,7 @@ export async function createPost(
         select: { id: true },
       });
       if (existing) {
-        const existingPost = await repository.getPostById(existing.id);
+        const existingPost = await repository.getPostById(existing.id, external);
         log.info({ postId: existing.id }, "Idempotency key replay - returning existing post");
         return NextResponse.json(
           {
@@ -246,7 +252,7 @@ export async function createPost(
 
       if ("replayedPostId" in creation) {
         const replayedPostId = creation.replayedPostId!;
-        const existingPost = await repository.getPostById(replayedPostId);
+        const existingPost = await repository.getPostById(replayedPostId, external);
         log.info({ postId: replayedPostId }, "Idempotency key replay after quota lock");
         return NextResponse.json(
           {
@@ -271,7 +277,7 @@ export async function createPost(
           where: { userId_idempotencyKey: { userId, idempotencyKey: validated.idempotencyKey } },
           select: { id: true },
         });
-        const existingPost = existing ? await repository.getPostById(existing.id) : null;
+        const existingPost = existing ? await repository.getPostById(existing.id, external) : null;
         log.info({ postId: existing?.id }, "Idempotency key replay (concurrent) - returning existing post");
         return NextResponse.json(
           {
@@ -402,7 +408,7 @@ export async function createPost(
           }
         }
 
-        const updatedPost = await repository.getPostById(post.id);
+        const updatedPost = await repository.getPostById(post.id, external);
         const durationMs = Date.now() - startTime;
         log.info({ postId: post.id, durationMs }, "Request completed successfully");
 

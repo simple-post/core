@@ -10,8 +10,8 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(req: NextRequest, { params }: Context) {
   try {
-    const session = await requireAuth(req);
     const { id } = await params;
+    const session = await requireAuth(req, { postId: id });
     const post = await prisma.post.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
     if (!post) throw new NotFoundError(serverMessage("Post not found"));
     const checkpoints = await prisma.publishCheckpoint.findMany({
@@ -27,8 +27,8 @@ export async function GET(req: NextRequest, { params }: Context) {
 
 export async function POST(req: NextRequest, { params }: Context) {
   try {
-    const session = await requireAuth(req);
     const { id } = await params;
+    const session = await requireAuth(req, { postId: id });
     await reconcilePublish(session.user.id, id, reconciliationSchema.parse(await req.json()));
     return NextResponse.json({ success: true });
   } catch (error) {

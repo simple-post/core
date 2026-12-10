@@ -5,7 +5,7 @@ import {
   defineRoute,
   jsonResponse,
   userAuthErrorResponses,
-  userAuthSecurity,
+  browserSessionSecurity,
 } from "@/lib/openapi/helpers";
 import { ApiErrorSchema } from "@/lib/openapi/schemas";
 
@@ -17,8 +17,8 @@ export default defineRoute({
       tags: ["Accounts"],
       summary: "Read a connected channel video from YouTube",
       description:
-        "Fetches current owner-authorized data from YouTube using the connected account, including upload file details and processing status when available. Does not return tokens or infer metadata from saved posting options.",
-      security: userAuthSecurity,
+        "Requires a signed-in SimplePost session. REST bearer clients receive HTTP 403 (YOUTUBE_NOT_SUPPORTED). Fetches current owner-authorized data from YouTube using the connected account, including upload file details and processing status when available. Does not return tokens or infer metadata from saved posting options.",
+      security: browserSessionSecurity,
       requestParams: {
         path: z.object({ id: z.string(), videoId: z.string() }),
         query: z.object({ playlistId: z.string().optional() }),

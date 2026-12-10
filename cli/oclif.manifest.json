@@ -1108,7 +1108,8 @@
           "name": "youtube-tags",
           "hasDynamicHelp": false,
           "multiple": false,
-          "type": "option"
+          "type": "option",
+          "hidden": true
         },
         "youtube-category-id": {
           "description": "YouTube category ID",
@@ -1116,7 +1117,8 @@
           "name": "youtube-category-id",
           "hasDynamicHelp": false,
           "multiple": false,
-          "type": "option"
+          "type": "option",
+          "hidden": true
         },
         "youtube-playlist-id": {
           "description": "Temporarily unavailable; add videos to playlists in YouTube Studio after publishing",
@@ -1132,7 +1134,8 @@
           "helpGroup": "YouTube",
           "name": "youtube-made-for-kids",
           "allowNo": true,
-          "type": "boolean"
+          "type": "boolean",
+          "hidden": true
         },
         "youtube-publish-at": {
           "description": "YouTube scheduled publish timestamp",
@@ -1140,7 +1143,8 @@
           "name": "youtube-publish-at",
           "hasDynamicHelp": false,
           "multiple": false,
-          "type": "option"
+          "type": "option",
+          "hidden": true
         },
         "youtube-privacy-status": {
           "description": "YouTube privacy status",
@@ -1148,7 +1152,8 @@
           "name": "youtube-privacy-status",
           "hasDynamicHelp": false,
           "multiple": false,
-          "type": "option"
+          "type": "option",
+          "hidden": true
         },
         "facebook-publish-at": {
           "description": "Facebook scheduled publish timestamp",

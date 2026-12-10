@@ -2,7 +2,7 @@
 
 [Automatic image fitting: crop or blurred padding](../docs/image-fitting.md).
 
-Post to X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, and DEV/Forem from your terminal.
+Post to X, Telegram, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, and DEV/Forem from your terminal.
 
 ```bash
 npm install -g @simple-post/cli
@@ -60,7 +60,7 @@ OAuth providers use these variable names:
 | `SIMPLE_POST_<PLATFORM>_CLIENT_SECRET` | OAuth client secret, when the platform needs one |
 | `SIMPLE_POST_<PLATFORM>_REDIRECT_URI`  | Optional loopback redirect override              |
 
-`<PLATFORM>` is one of `X`, `YOUTUBE`, `FACEBOOK`, `INSTAGRAM`, `TIKTOK`, `BLUESKY`, `THREADS`, `LINKEDIN`, `PINTEREST`.
+`<PLATFORM>` is one of `X`, `FACEBOOK`, `INSTAGRAM`, `TIKTOK`, `BLUESKY`, `THREADS`, `LINKEDIN`, `PINTEREST`.
 
 OAuth callbacks use port `5000` by default. If that port is occupied, pass `--callback-port 6123` to `connect` or `account add`, or set `SIMPLE_POST_CALLBACK_PORT=6123`. For your own platform app, register the resulting loopback redirect URI exactly; a platform-specific `SIMPLE_POST_<PLATFORM>_REDIRECT_URI` still takes precedence.
 
@@ -68,7 +68,7 @@ Platform notes:
 
 - **X** — a client secret is only needed if your app is a confidential client; public (native) apps work with PKCE alone.
 - **Facebook, Instagram** — use a public (native/desktop) Meta app; the flow is OIDC + PKCE and no client secret is used.
-- **YouTube, TikTok, Threads, LinkedIn, Pinterest** — always require the client secret.
+- **TikTok, Threads, LinkedIn, Pinterest** — always require the client secret.
 - **Bluesky** — the client ID is the URL of your hosted [atproto client metadata](https://atproto.com/specs/oauth).
 - **Telegram** — no OAuth app at all; connect with a bot token: `simplepost account add telegram --bot-token "$TOKEN" --chat-id @channel`.
 - **DEV/Forem** — no OAuth app; connect with an API key from your Forem account settings.
@@ -101,7 +101,7 @@ or `--from`/`--to`) with changes vs the previous period, platforms, top posts,
 followers and the best time to post. `analytics posts` ranks posts by any metric
 and `analytics post <id>` shows one post. Add `--json` for scripting.
 
-YouTube analytics are available in the signed-in SimplePost dashboard.
+The CLI returns `YOUTUBE_NOT_SUPPORTED` for YouTube targets. Use the signed-in SimplePost dashboard for YouTube.
 
 Local accounts can read supported platform posts directly:
 `simplepost analytics post --account x:main --post-id <tweet id>`. Set
@@ -142,7 +142,7 @@ simplepost post --post-json ./post.json --account x:main
 
 The CLI prints a per-target summary and exits non-zero if any target fails, so it is safe to use in scripts and CI.
 
-Boolean posting options use oclif's explicit positive/negative flags. For example, use `--strict-mode` or `--no-strict-mode`, and `--youtube-made-for-kids` or `--no-youtube-made-for-kids`; do not pass string values such as `--strict-mode true`.
+Boolean posting options use oclif's explicit positive/negative flags. For example, use `--strict-mode` or `--no-strict-mode`; do not pass string values such as `--strict-mode true`.
 
 Scheduler connections use a one-time browser authorization code. The bearer token is exchanged directly by the CLI, stored only in the selected secret backend, expires after 90 days, and is revoked remotely by `simplepost disconnect`.
 

@@ -15,6 +15,7 @@ import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-p
 import { prisma } from "@/lib/prisma";
 import { sanitizeForJson } from "@/lib/utils/errors";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
+import { externalPostListFilter, assertSupportedPost } from "@/lib/youtube/api-access";
 
 import type { Prisma } from "@prisma/client";
 
@@ -63,6 +64,51 @@ beforeEach(async () => {
 });
 afterAll(async () => {
   await prisma.$disconnect();
+});
+
+it.each(["cli", "api_key", "mcp"])("rejects mixed YouTube creates through REST for %s", async (token) => {
+  jest.mocked(requireAuth).mockResolvedValue({ user: { id: userId }, session: { token } } as never);
+  await prisma.connectedAccount.create({
+    data: { id: "channel", userId, platform: "youtube", platformAccountId: "channel", accessToken: "unused" },
+  });
+  const response = await create(
+    request("", "POST", { accountIds: ["account", "channel"], postingMode: "now", message: "Cross-post" }),
+  );
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ code: "YOUTUBE_NOT_SUPPORTED" });
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  expect(sdkPost).not.toHaveBeenCalled();
+});
+
+it("keeps a disconnected channel's upload result out of personal history, counts and API replays", async () => {
+  const post = await prisma.post.create({
+    data: {
+      userId,
+      message: "Published video",
+      status: "published",
+      idempotencyKey: "old-upload",
+      accountResults: { oldChannel: { platform: "youtube", postId: "video-id", success: true } },
+    },
+  });
+  const apiPosts = new PostsModel(userId, await externalPostListFilter(userId));
+  const counts = await apiPosts.getPostCounts();
+  const past = await apiPosts.getPastPosts();
+  const webCounts = await new PostsModel(userId).getPostCounts();
+  expect(counts.counts.past).toBe(0);
+  expect(past.data).toEqual([]);
+  expect(webCounts.counts.past).toBe(1);
+  await expect(assertSupportedPost(userId, post.id)).rejects.toMatchObject({ code: "YOUTUBE_NOT_SUPPORTED" });
+  jest.mocked(requireAuth).mockResolvedValue({ user: { id: userId }, session: { token: "api_key" } } as never);
+  const response = await create(
+    request("", "POST", {
+      accountIds: ["account"],
+      postingMode: "draft",
+      message: "replay",
+      idempotencyKey: "old-upload",
+    }),
+  );
+  expect(response.status).toBe(403);
+  expect(JSON.stringify(await response.json())).not.toContain("video-id");
 });
 
 it.each([

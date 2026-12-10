@@ -7,6 +7,7 @@ import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import {
   type PostAnalyticsBadge,
   type AccountOptionsMap,
@@ -79,19 +80,30 @@ function summarizeAnalyticsBadge(
 export class PostsModel {
   private userId: string;
 
-  constructor(userId: string) {
+  constructor(
+    userId: string,
+    private readonly listFilter: Prisma.PostWhereInput = {},
+  ) {
     this.userId = userId;
   }
 
   async getPostCounts() {
     const [drafts, scheduled, past, failed, failedLatest] = await Promise.all([
-      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "draft" } }),
-      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "scheduled" } }),
-      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "published" } }),
-      prisma.post.count({ where: { userId: this.userId, workspaceReviewId: null, status: "failed" } }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "draft" },
+      }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "scheduled" },
+      }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "published" },
+      }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
+      }),
       prisma.post.aggregate({
         _max: { updatedAt: true },
-        where: { userId: this.userId, workspaceReviewId: null, status: "failed" },
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
       }),
     ]);
 
@@ -110,6 +122,7 @@ export class PostsModel {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "scheduled",
@@ -150,6 +163,7 @@ export class PostsModel {
   async getPostsBetween(start: Date, end: Date): Promise<PostSnapshot[]> {
     const posts = await prisma.post.findMany({
       where: {
+        ...this.listFilter,
         userId: this.userId,
         workspaceReviewId: null,
         status: { not: "draft" },
@@ -175,6 +189,7 @@ export class PostsModel {
     const skip = (page - 1) * limit;
 
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "draft",
@@ -222,6 +237,7 @@ export class PostsModel {
     const analyticsEnabled = await hasFeature(this.userId, "POST_ANALYTICS");
     const platforms = analyticsEnabled ? await analyticsPlatforms(this.userId, this.userId, web) : undefined;
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "published",
@@ -275,6 +291,7 @@ export class PostsModel {
     const skip = (page - 1) * limit;
 
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "failed",
@@ -491,7 +508,7 @@ export class PostsModel {
     return this.mapPostToSocialPost(post);
   }
 
-  async getPostById(id: string): Promise<PostSnapshot | null> {
+  async getPostById(id: string, excludeYouTube = false): Promise<PostSnapshot | null> {
     const post = await prisma.post.findFirst({
       where: {
         id,
@@ -508,7 +525,16 @@ export class PostsModel {
       return null;
     }
 
-    return this.mapPostToSocialPost(post);
+    const snapshot = this.mapPostToSocialPost(post);
+    if (
+      excludeYouTube &&
+      (post.accounts.some((account) => account.platform === "youtube") ||
+        Object.values({ ...snapshot.repostResults, ...snapshot.accountResults }).some(
+          (result) => result.platform === "youtube",
+        ))
+    )
+      youtubeUnsupported();
+    return snapshot;
   }
 
   async deletePost(id: string, expectedUpdatedAt?: Date, client: PostWriteClient = prisma): Promise<void> {

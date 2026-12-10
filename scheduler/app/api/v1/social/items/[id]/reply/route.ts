@@ -5,6 +5,7 @@ import { sendSocialReply } from "@/lib/social/activity";
 import { inboxItemIdSchema, inboxReplySchema } from "@/lib/social/schemas";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession } from "@/lib/youtube/api-access";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -21,7 +22,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         throw new BadRequestError("Expected a reply JSON object.");
       }),
     );
-    return NextResponse.json(await sendSocialReply(userId, { itemId, ...body, workspaceId }));
+    return NextResponse.json(
+      await sendSocialReply(userId, { itemId, ...body, excludeYouTube: isExternalRestSession(session), workspaceId }),
+    );
   } catch (error) {
     return handleApiError(error, req);
   }

@@ -120,6 +120,8 @@ For details, read the [MCP server docs](../mcp-server/README.md).
 
 ### Use API keys
 
+The public REST API and CLI exclude YouTube accounts, actions, and upload results. A request that targets YouTube returns HTTP 403 with code `YOUTUBE_NOT_SUPPORTED`. Mixed-destination writes fail before any post is created.
+
 Open the Scheduler app and go to API Keys from the dashboard or user menu. Create a key, copy it immediately, and store it in your secret manager. The full key is shown only once; later the app only shows the saved prefix so you can identify it.
 
 Use the key as a bearer token for authenticated `/api/v1/*` routes:

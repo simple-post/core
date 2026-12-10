@@ -1,5 +1,7 @@
 # @simple-post/server
 
+The HTTP API excludes YouTube accounts. Requests targeting a configured YouTube account return HTTP 403 with code `YOUTUBE_NOT_SUPPORTED`.
+
 Self-hosted HTTP API for posting to social media. Implements an immediate-posting subset of the Scheduler API. Shared content fields do not imply identical authentication, endpoints, or workflow support. See the canonical [API comparison and reference](https://docs.simplepost.social/api).
 
 ## Overview
@@ -70,16 +72,16 @@ The accounts file is a JSON document with a single `accounts` array. Each entry 
 }
 ```
 
-| Field               | Required | Description                                                                                                                                                                         |
-| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                | Yes      | Stable identifier you reference in `accountIds` when posting. Must be unique across the file.                                                                                       |
-| `platform`          | Yes      | One of `x`, `telegram`, `facebook`, `instagram`, `youtube`, `tiktok`, `bluesky`, `threads`, `linkedin`, `pinterest`, `forem`. The legacy alias `twitter` maps to `x`.               |
-| `label`             | No       | Human-readable name surfaced in `GET /api/v1/accounts`.                                                                                                                             |
-| `username`          | No       | Used to build post URLs returned in `postingResults[].postUrl` (e.g. `https://x.com/<username>/status/...`).                                                                        |
-| `platformAccountId` | Varies   | Required for Telegram (used as `chatId`) and Facebook (used as `pageId`). Optional elsewhere.                                                                                       |
-| `profilePicture`    | No       | Returned by `GET /api/v1/accounts` for UI display.                                                                                                                                  |
-| `credentials`       | Yes      | Platform-specific credentials. Shapes mirror `PostOptions[platform].credentials` in `@simple-post/sdk`. See examples below.                                                         |
-| `options`           | No       | Platform-specific defaults (e.g. YouTube `privacyStatus`, LinkedIn `visibility`). Mirrors `PostOptions[platform]` minus `credentials`. Per-request `accountOptions` override these. |
+| Field               | Required | Description                                                                                                                                                |
+| ------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                | Yes      | Stable identifier you reference in `accountIds` when posting. Must be unique across the file.                                                              |
+| `platform`          | Yes      | One of `x`, `telegram`, `facebook`, `instagram`, `tiktok`, `bluesky`, `threads`, `linkedin`, `pinterest`, `forem`. The legacy alias `twitter` maps to `x`. |
+| `label`             | No       | Human-readable name surfaced in `GET /api/v1/accounts`.                                                                                                    |
+| `username`          | No       | Used to build post URLs returned in `postingResults[].postUrl` (e.g. `https://x.com/<username>/status/...`).                                               |
+| `platformAccountId` | Varies   | Required for Telegram (used as `chatId`) and Facebook (used as `pageId`). Optional elsewhere.                                                              |
+| `profilePicture`    | No       | Returned by `GET /api/v1/accounts` for UI display.                                                                                                         |
+| `credentials`       | Yes      | Platform-specific credentials. Shapes mirror `PostOptions[platform].credentials` in `@simple-post/sdk`. See examples below.                                |
+| `options`           | No       | Platform-specific defaults (e.g. LinkedIn `visibility`). Mirrors `PostOptions[platform]` minus `credentials`. Per-request `accountOptions` override these. |
 
 The server validates the file at startup. Unknown platforms, duplicate IDs, or malformed JSON cause it to refuse to boot — fail fast on misconfiguration.
 
@@ -134,39 +136,6 @@ User credentials (OAuth 2.0 with PKCE):
   "platformAccountId": "@your_channel",
   "credentials": { "botToken": "123456:ABC..." },
   "options": { "parseMode": "HTML" }
-}
-```
-
-#### YouTube
-
-Long-lived (refresh token):
-
-```json
-{
-  "id": "youtube-main",
-  "platform": "youtube",
-  "credentials": {
-    "clientId": "...",
-    "clientSecret": "...",
-    "refreshToken": "..."
-  },
-  "options": {
-    "privacyStatus": "public",
-    "categoryId": "22",
-    "thumbnailPath": "/srv/simplepost/thumbs/launch.jpg"
-  }
-}
-```
-
-Per-request `accountOptions` can also set `thumbnailUrl` for a public custom thumbnail uploaded through `/api/v1/upload`.
-
-Short-lived (direct access token):
-
-```json
-{
-  "id": "youtube-main",
-  "platform": "youtube",
-  "credentials": { "accessToken": "ya29...." }
 }
 ```
 

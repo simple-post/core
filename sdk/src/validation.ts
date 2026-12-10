@@ -52,13 +52,10 @@ export function validateContentForPlatform(
     let message: string | undefined;
     if (credentials && credentials.graphApi !== "facebook") {
       message = "Paid Partnership publishing requires Instagram connected through a Facebook Page.";
-    } else if (
-      placement === "story" ||
-      placement === "both" ||
-      content.media?.length !== 1 ||
-      content.media[0].type !== "video"
-    ) {
-      message = "The Paid Partnership option requires a single Instagram Reel.";
+    } else if (placement === "story") {
+      // Meta documents the label for feed media only. With placement "both"
+      // the Reel carries it and the Story is published without it.
+      message = "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.";
     }
     if (message) {
       return {

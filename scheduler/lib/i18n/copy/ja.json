@@ -1622,8 +1622,10 @@
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "対象となるInstagramアカウントが見つかりませんでした。投稿できるFacebookページにリンクするか、Instagramと直接連携してください。",
   "Paid Partnership": "タイアップ投稿",
   "Use your Instagram login, with or without a Facebook Page.": "Facebookページの有無にかかわらず、Instagramでログインできます。",
-  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "リンク済みのFacebookページを使うと、Instagramのリールにタイアップ投稿ラベルを追加できます。",
-  "Apply Instagram’s label to a single Reel.": "1本のリールにInstagramのラベルを追加します。",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.": "リンク済みのFacebookページを使うと、Instagramの投稿にタイアップ投稿ラベルを追加できます。",
+  "Apply Instagram’s Paid Partnership label to this post.": "この投稿にInstagramのタイアップ投稿ラベルを追加します。",
+  "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.": "Instagramではストーリーズにタイアップ投稿ラベルを追加できません。「リールのみ」または「リールとストーリーズ」を選択してください。",
+  "Instagram labels the Reel. The Story is published without the label.": "ラベルはリールに追加されます。ストーリーズはラベルなしで公開されます。",
   "Switch to Facebook Login": "Facebookログインに切り替える",
   "Scheduled posts will stay linked to this account ({{count, number}}).": "予約済みの投稿（{{count, number}}件）はこのアカウントに紐づいたままです。",
   "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebookログインでは投稿を公開できます。Instagramの受信箱と詳細なインサイトには、Instagramでの直接ログインが必要です。"

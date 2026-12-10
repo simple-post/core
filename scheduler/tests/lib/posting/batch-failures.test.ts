@@ -242,3 +242,24 @@ it("retries only the failed Story of an Instagram Reel and Story post", async ()
     "story",
   ]);
 });
+
+it("sends Instagram's Paid Partnership label with the Reel but not the Story", async () => {
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([{ id: "ig", platform: "instagram" }] as never);
+  const video = { ...media[0], type: "video" as const, url: "https://example.com/video.mp4" };
+  mockResolve.mockResolvedValue([video]);
+  const publish = jest.mocked(sdkPost);
+  publish.mockClear();
+  publish
+    .mockResolvedValueOnce(new Map([["instagram", { id: "reel", error: "NO_ERROR" }]]) as never)
+    .mockResolvedValueOnce(new Map([["instagram", { id: "story", error: "NO_ERROR" }]]) as never);
+
+  const [result] = await postToAccounts("user", "caption", [video], ["ig"], {
+    ig: { placement: "both", paidPartnership: true },
+  });
+
+  expect(result).toMatchObject({ success: true, postId: "reel" });
+  const sent = publish.mock.calls.map(([request]) => request.options?.instagram);
+  expect(sent[0]).toMatchObject({ placement: "post", paidPartnership: true });
+  expect(sent[1]).toMatchObject({ placement: "story" });
+  expect(sent[1]).not.toHaveProperty("paidPartnership");
+});

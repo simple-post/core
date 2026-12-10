@@ -1622,8 +1622,10 @@
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Tidak ada akun Instagram yang memenuhi syarat. Tautkan ke Halaman Facebook tempat Anda dapat memublikasikan, atau hubungkan langsung melalui Instagram.",
   "Paid Partnership": "Kemitraan berbayar",
   "Use your Instagram login, with or without a Facebook Page.": "Masuk dengan akun Instagram Anda, dengan atau tanpa Halaman Facebook.",
-  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Gunakan Halaman Facebook yang tertaut untuk menambahkan label Kemitraan Berbayar pada Reels Instagram.",
-  "Apply Instagram’s label to a single Reel.": "Tambahkan label Instagram pada satu Reel.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.": "Gunakan Halaman Facebook yang tertaut untuk menambahkan label Kemitraan Berbayar pada postingan Instagram.",
+  "Apply Instagram’s Paid Partnership label to this post.": "Tambahkan label Kemitraan Berbayar Instagram pada postingan ini.",
+  "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.": "Instagram tidak dapat menambahkan label Kemitraan Berbayar pada Cerita. Pilih Reel saja atau Reel dan Cerita.",
+  "Instagram labels the Reel. The Story is published without the label.": "Instagram memberi label pada Reel. Cerita dipublikasikan tanpa label.",
   "Switch to Facebook Login": "Beralih ke Login Facebook",
   "Scheduled posts will stay linked to this account ({{count, number}}).": "Postingan terjadwal akan tetap tertaut ke akun ini ({{count, number}}).",
   "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Login Facebook mendukung penerbitan postingan. Kotak masuk Instagram dan insight terperinci memerlukan login langsung dengan Instagram."

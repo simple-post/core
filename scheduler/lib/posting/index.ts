@@ -449,7 +449,9 @@ async function postSegmentsToAccount(
         if (jobIndex === 0) rootResult = { accountId: account.id, platform: account.platform, ...completed };
         continue;
       }
-      const options = placement ? { ...accountOptions, [account.id]: { ...settings, placement } } : accountOptions;
+      const options = placement
+        ? { ...accountOptions, [account.id]: { ...placementSettings(settings, placement), placement } }
+        : accountOptions;
       const media: Media[] = mapMediaFilesToSdk(segment.mediaFiles);
       // The resolver is shared across every account and segment of this
       // postToAccounts call: downloads/uploads are cached by source, so the
@@ -1069,4 +1071,14 @@ export function getPostingSummary(results: PostingResult[]): {
     failureCount,
     overallSuccess: successCount > 0 && failureCount === 0,
   };
+}
+
+/**
+ * Settings for one leg of a Meta "both" placement. Instagram's Paid
+ * Partnership label belongs to the Reel, so the Story leg is sent without it.
+ */
+function placementSettings(settings: AccountOptionsMap[string] | undefined, placement: PlacementResult["placement"]) {
+  if (placement !== "story" || settings?.placement !== "both") return settings;
+  const { paidPartnership: _paidPartnership, ...storySettings } = settings;
+  return storySettings;
 }

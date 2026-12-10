@@ -6,7 +6,7 @@ import { platforms } from "./types.js";
 // or an explicit classification; schema growth must not silently shrink acceptance coverage.
 const gaps: Record<string, string> = {
   "instagram.paidPartnership":
-    "Publisher tests verify the Meta request and direct-login rejection. Automated live coverage needs a Facebook Page-linked Instagram test profile and a verifier for the native label.",
+    "Publisher tests verify the Meta request for photos, carousels and Reels, the unlabeled Story leg of Reel and Story, and direct-login rejection. Automated live coverage needs a Facebook Page-linked Instagram test profile and a verifier for the native label.",
   "instagram.placement":
     "Mocked publishing tests cover Reel and Story placement and retrying only the failed Story. Live verification needs an eligible Instagram Business account and a Story verifier.",
   "facebook.placement":

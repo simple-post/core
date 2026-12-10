@@ -1625,8 +1625,10 @@
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "未找到符合条件的 Instagram 账号。请将其关联到你有权发布内容的 Facebook 公共主页，或直接通过 Instagram 连接。",
   "Paid Partnership": "付费合作",
   "Use your Instagram login, with or without a Facebook Page.": "无论有没有 Facebook 公共主页，都可以使用 Instagram 登录。",
-  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "使用已关联的 Facebook 公共主页为 Instagram Reels 添加付费合作标签。",
-  "Apply Instagram’s label to a single Reel.": "为单条 Reel 添加 Instagram 标签。",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.": "使用已关联的 Facebook 公共主页为 Instagram 帖子添加付费合作标签。",
+  "Apply Instagram’s Paid Partnership label to this post.": "为这篇帖子添加 Instagram 付费合作标签。",
+  "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.": "Instagram 无法为快拍添加付费合作标签。请选择“仅 Reel 短片”或“Reel 短片和快拍”。",
+  "Instagram labels the Reel. The Story is published without the label.": "Instagram 会为 Reel 短片添加标签，快拍发布时不带标签。",
   "Switch to Facebook Login": "切换为 Facebook 登录",
   "Scheduled posts will stay linked to this account ({{count, number}}).": "已排期的帖子将继续关联此帐号（{{count, number}} 条）。",
   "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook 登录支持发布内容。使用 Instagram 收件箱和详细数据分析需要直接通过 Instagram 登录。"

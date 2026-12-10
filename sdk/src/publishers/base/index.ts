@@ -164,7 +164,15 @@ export abstract class Publisher {
       await this.validateBeforeSend(content, options, cache);
       if (platform && settings?.placement === "both") {
         const regular = await this.post(content, { ...options, [platform]: { ...settings, placement: "post" } }, cache);
-        const story = await this.post(content, { ...options, [platform]: { ...settings, placement: "story" } }, cache);
+        // Instagram's Paid Partnership label applies to the Reel; a Story cannot carry it.
+        const { paidPartnership: _paidPartnership, ...storySettings } = settings as typeof settings & {
+          paidPartnership?: boolean;
+        };
+        const story = await this.post(
+          content,
+          { ...options, [platform]: { ...storySettings, placement: "story" } },
+          cache,
+        );
         const placementResults = [this.toPlacementResult("post", regular), this.toPlacementResult("story", story)];
         const failure = regular.error === PostErrorType.NO_ERROR ? story : regular;
         return {

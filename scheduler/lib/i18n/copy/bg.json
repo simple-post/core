@@ -1662,8 +1662,10 @@
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Няма подходящ акаунт в Instagram. Свържете го със страница във Facebook, в която можете да публикувате, или се свържете директно с Instagram.",
   "Paid Partnership": "Платено партньорство",
   "Use your Instagram login, with or without a Facebook Page.": "Влезте с профила си в Instagram, със или без Facebook страница.",
-  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Използвайте свързана Facebook страница, за да добавите етикета за платено партньорство към Instagram Reels.",
-  "Apply Instagram’s label to a single Reel.": "Добавете етикета на Instagram към един Reel.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.": "Използвайте свързана Facebook страница, за да добавите етикета за платено партньорство към публикации в Instagram.",
+  "Apply Instagram’s Paid Partnership label to this post.": "Добавете етикета на Instagram за платено партньорство към тази публикация.",
+  "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.": "Instagram не може да добави етикета за платено партньорство към история. Изберете „Само рийл“ или „Рийл и история“.",
+  "Instagram labels the Reel. The Story is published without the label.": "Instagram поставя етикета на рийла. Историята се публикува без етикет.",
   "Switch to Facebook Login": "Преминаване към вход през Facebook",
   "Scheduled posts will stay linked to this account ({{count, number}}).": "Насрочените публикации ще останат свързани с този профил ({{count, number}}).",
   "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Входът през Facebook позволява публикуване. За входящата кутия на Instagram и подробните статистики е нужен директен вход през Instagram."

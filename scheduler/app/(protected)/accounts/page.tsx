@@ -568,7 +568,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                       platform: "facebook",
                       title: copy("Connect through Facebook"),
                       description: copy(
-                        "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.",
+                        "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.",
                       ),
                     },
                   ].map(({ platform, title, description }) => (

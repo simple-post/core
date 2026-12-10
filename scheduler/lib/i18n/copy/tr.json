@@ -1662,8 +1662,10 @@
   "No eligible Instagram account was found. Link it to a Facebook Page you can publish to, or connect directly with Instagram.": "Uygun bir Instagram hesabı bulunamadı. Hesabı paylaşım yapabildiğiniz bir Facebook Sayfasına bağlayın veya doğrudan Instagram ile bağlanın.",
   "Paid Partnership": "Ücretli ortaklık",
   "Use your Instagram login, with or without a Facebook Page.": "Facebook Sayfanız olsa da olmasa da Instagram ile giriş yapın.",
-  "Use a linked Facebook Page to add the Paid Partnership label to Instagram Reels.": "Instagram Reels videolarına Ücretli Ortaklık etiketi eklemek için bağlı bir Facebook Sayfası kullanın.",
-  "Apply Instagram’s label to a single Reel.": "Instagram etiketini tek bir Reels videosuna ekleyin.",
+  "Use a linked Facebook Page to add the Paid Partnership label to Instagram posts.": "Instagram gönderilerine Ücretli Ortaklık etiketi eklemek için bağlı bir Facebook Sayfası kullanın.",
+  "Apply Instagram’s Paid Partnership label to this post.": "Bu gönderiye Instagram’ın Ücretli Ortaklık etiketini ekleyin.",
+  "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.": "Instagram, hikâyelere Ücretli Ortaklık etiketi ekleyemez. Yalnızca Reel veya Reel ve hikâye seçeneğini belirleyin.",
+  "Instagram labels the Reel. The Story is published without the label.": "Instagram etiketi Reels videosuna ekler. Hikâye etiketsiz yayınlanır.",
   "Switch to Facebook Login": "Facebook ile girişe geç",
   "Scheduled posts will stay linked to this account ({{count, number}}).": "Planlanmış gönderiler bu hesaba bağlı kalır ({{count, number}}).",
   "Facebook Login supports publishing. Direct Instagram login is required for Instagram Inbox and detailed insights.": "Facebook ile giriş yaparak gönderi yayımlayabilirsiniz. Instagram gelen kutusu ve ayrıntılı istatistikler için doğrudan Instagram ile giriş gerekir."

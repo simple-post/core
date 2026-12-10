@@ -12,6 +12,7 @@ import { allowsMcpRestRequest, enforcesMcpRestScopes } from "@/lib/mcp/rest-scop
 import { prisma } from "@/lib/prisma";
 import { hashApiKey, isApiKey } from "@/lib/security/api-keys";
 import { ForbiddenError, UnauthorizedError } from "@/lib/utils/errors";
+import { assertSupportedAccounts, assertSupportedPost, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 /**
  * Authenticate via CLI bearer token (Authorization: Bearer sp_cli_...).
@@ -161,6 +162,11 @@ export async function requireAuth(
       : assertActiveSubscription(userId, context, {
           allowExpiredTrialRead: allowExpiredTrialRead && kind === "browser",
         }));
+    if (kind !== "browser") {
+      if (billingContext.platform === "youtube") youtubeUnsupported();
+      if (billingContext.connectedAccountId) await assertSupportedAccounts(userId, [billingContext.connectedAccountId]);
+      if (billingContext.postId) await assertSupportedPost(userId, billingContext.postId);
+    }
   }
   // Try CLI bearer token first
   const cliSession = await authenticateCliToken(req);

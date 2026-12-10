@@ -5,9 +5,14 @@ import { getConnectedAccountCredentialStatus } from "@/lib/oauth/credential-heal
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
-export async function listConnectionSummaries(userId: string, workspaceId: string | null, locale?: Locale) {
+export async function listConnectionSummaries(
+  userId: string,
+  workspaceId: string | null,
+  locale?: Locale,
+  excludeYouTube = false,
+) {
   const stored = await prisma.connectedAccount.findMany({
-    where: { userId, workspaceId },
+    where: { userId, workspaceId, ...(excludeYouTube && { platform: { not: "youtube" } }) },
     orderBy: { createdAt: "desc" },
   });
   const connections = stored.map((row) => {

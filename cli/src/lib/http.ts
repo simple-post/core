@@ -50,6 +50,9 @@ export function extractErrorMessage(data: unknown, fallback: string): string {
       return igType ? `${igType}: ${igMsg}` : igMsg;
     }
 
+    if (data.code === "YOUTUBE_NOT_SUPPORTED")
+      return "YOUTUBE_NOT_SUPPORTED: YouTube is unavailable through the SimplePost API and CLI.";
+
     if (data.code === "VALIDATION_ERROR") {
       const details = validationDetailMessages(data.details);
       if (details.length > 0) {

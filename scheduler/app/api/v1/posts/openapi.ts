@@ -21,7 +21,8 @@ export default defineRoute({
       operationId: "listPosts",
       tags: ["Posts"],
       summary: "List posts",
-      description: "Lists drafts, scheduled, past, failed, or all posts for the authenticated user.",
+      description:
+        "Lists drafts, scheduled, past, failed, or all posts for the authenticated user. REST bearer clients see only posts without YouTube destinations or upload results.",
       security: userAuthSecurity,
       requestParams: {
         query: z.object({
@@ -43,6 +44,8 @@ export default defineRoute({
       operationId: "createPost",
       tags: ["Posts"],
       summary: "Create, publish, or schedule a post",
+      description:
+        "REST bearer requests with a YouTube destination return HTTP 403 (YOUTUBE_NOT_SUPPORTED) before any destination publishes.",
       security: userAuthSecurity,
       requestBody: {
         required: true,

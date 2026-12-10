@@ -7,6 +7,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
+import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 export async function POST(request: NextRequest) {
   let measurementUserId: string | null = null;
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
     const { platform, handoffToken } = await request.json();
     if (typeof platform !== "string" || !isSocialPlatformEnabled(platform))
       throw new BadRequestError(serverMessage("This platform is not available for connection."));
+    if (isExternalRestSession(session) && platform === "youtube") youtubeUnsupported();
     measurementPlatform = platform;
     const config = getPlatformById(platform);
     if (!config || config.id !== platform)

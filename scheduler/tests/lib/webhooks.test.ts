@@ -5,6 +5,7 @@ import { assertValidWebhookUrl, dispatchPostWebhooks, signWebhookBody } from "@/
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    post: { findFirst: jest.fn() },
     webhookEndpoint: {
       findMany: jest.fn(),
       deleteMany: jest.fn(),
@@ -66,6 +67,17 @@ describe("dispatchPostWebhooks", () => {
 
     await dispatchPostWebhooks("u1", "post.published", post);
 
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("suppresses YouTube upload results, including mixed-platform posts", async () => {
+    prismaMock.webhookEndpoint.findMany.mockResolvedValue([{ id: "w", url: "https://example.com/hook", secret: "s" }]);
+    await dispatchPostWebhooks("u1", "post.published", {
+      ...post,
+      accountResults: {
+        channel: { platform: "youtube", accountId: "channel", success: true, completedAt: new Date().toISOString() },
+      },
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { handleApiError, BadRequestError, ConflictError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 type PendingAccount = {
   id: string;
@@ -67,6 +68,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       throw new NotFoundError(serverMessage("Pending connection not found"));
     }
 
+    if (isExternalRestSession(session) && pending.platform === "youtube") youtubeUnsupported();
     if (!isSocialPlatformEnabled(pending.platform)) {
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
@@ -151,6 +153,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       throw new NotFoundError(serverMessage("Pending connection not found"));
     }
 
+    if (isExternalRestSession(session) && pending.platform === "youtube") youtubeUnsupported();
     if (!isSocialPlatformEnabled(pending.platform)) {
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }

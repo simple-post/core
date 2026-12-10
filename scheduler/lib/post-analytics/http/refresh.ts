@@ -7,6 +7,7 @@ import { analyticsRefreshRequestSchema } from "@/lib/post-analytics/schemas";
 import { refreshAnalyticsForUser } from "@/lib/post-analytics/service";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 import { analyticsPlatforms } from "../platform-access";
 
@@ -28,6 +29,7 @@ export async function analyticsRefresh(req: NextRequest, web: boolean) {
     );
     const allowedPlatforms = await analyticsPlatforms(session.user.id, userId, web);
     const body = analyticsRefreshRequestSchema.parse(await req.json().catch(() => ({})));
+    if (isExternalRestSession(session) && body.platforms?.includes("youtube")) youtubeUnsupported();
     let since: Date | undefined;
     if (!body.postIds && body.period !== "all_time" && body.mode !== "activity") {
       try {

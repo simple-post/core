@@ -183,10 +183,7 @@ export class TikTokPublisher extends Publisher {
     return this.mapVisibilityToPrivacyLevel(options?.tiktok?.visibility);
   }
 
-  private async validateDirectPostRequirements(
-    media: Media,
-    options?: PostOptionsWithCredentials,
-  ): Promise<TikTokPrivacyLevel> {
+  private async validateDirectPostRequirements(media: Media, options?: PostOptionsWithCredentials) {
     const creatorInfo = await this.queryCreatorInfo();
     this.creatorUsername = creatorInfo.creator_username;
     const privacyLevel = this.resolvePrivacyLevel(options);
@@ -220,24 +217,17 @@ export class TikTokPublisher extends Publisher {
       );
     }
 
-    if (options?.tiktok?.allowComment === true && creatorInfo.comment_disabled) {
+    if (media.type !== "video" && options?.tiktok?.allowComment === true && creatorInfo.comment_disabled) {
       throw new PostError(PostErrorType.INVALID_CONTENT, "TikTok comments are disabled by this creator's settings.");
     }
-    if (media.type === "video" && options?.tiktok?.allowDuet === true && creatorInfo.duet_disabled) {
-      throw new PostError(PostErrorType.INVALID_CONTENT, "TikTok Duet is disabled by this creator's settings.");
-    }
-    if (media.type === "video" && options?.tiktok?.allowStitch === true && creatorInfo.stitch_disabled) {
-      throw new PostError(PostErrorType.INVALID_CONTENT, "TikTok Stitch is disabled by this creator's settings.");
-    }
-
-    return privacyLevel;
+    return { privacyLevel, creatorInfo };
   }
 
   private async initVideoUploadDirect(
     media: Media,
     resolvedPath: string,
     content: Content,
-    privacyLevel: TikTokPrivacyLevel,
+    { privacyLevel, creatorInfo }: { privacyLevel: TikTokPrivacyLevel; creatorInfo: TikTokCreatorInfo },
     options?: PostOptionsWithCredentials,
   ): Promise<TikTokUploadInitResponse> {
     const fileSize = TikTokPublisher.getFileSize(resolvedPath);
@@ -269,9 +259,9 @@ export class TikTokPublisher extends Publisher {
         post_info: {
           title,
           privacy_level: privacyLevel,
-          disable_comment: options?.tiktok?.allowComment !== true,
-          disable_duet: options?.tiktok?.allowDuet !== true,
-          disable_stitch: options?.tiktok?.allowStitch !== true,
+          disable_comment: options?.tiktok?.allowComment === false || creatorInfo.comment_disabled !== false,
+          disable_duet: options?.tiktok?.allowDuet === false || creatorInfo.duet_disabled !== false,
+          disable_stitch: options?.tiktok?.allowStitch === false || creatorInfo.stitch_disabled !== false,
           brand_content_toggle: options?.tiktok?.discloseBrandedContent === true,
           brand_organic_toggle: options?.tiktok?.discloseYourBrand === true,
         },
@@ -316,7 +306,7 @@ export class TikTokPublisher extends Publisher {
   /** Stage all photos on our configured storage until TikTok finishes downloading them. */
   private async postPhotos(content: Content, options?: PostOptionsWithCredentials): Promise<PostResult> {
     const isDraft = options?.tiktok?.publishMode === "draft";
-    const privacyLevel = isDraft ? undefined : await this.validateDirectPostRequirements(content.media![0], options);
+    const directPost = isDraft ? undefined : await this.validateDirectPostRequirements(content.media![0], options);
     const photoUrls: string[] = [];
     const stagedKeys: string[] = [];
     let uploader: S3MediaUploader | undefined;
@@ -380,7 +370,7 @@ export class TikTokPublisher extends Publisher {
           ...(isDraft
             ? {}
             : {
-                privacy_level: privacyLevel,
+                privacy_level: directPost?.privacyLevel,
                 disable_comment: options?.tiktok?.allowComment !== true,
                 auto_add_music: options?.tiktok?.autoAddMusic === true,
                 brand_content_toggle: options?.tiktok?.discloseBrandedContent === true,
@@ -621,14 +611,14 @@ export class TikTokPublisher extends Publisher {
   ): Promise<string> {
     const isDraft = options?.tiktok?.publishMode === "draft";
 
-    const privacyLevel = isDraft ? undefined : await this.validateDirectPostRequirements(media, options);
+    const directPost = isDraft ? undefined : await this.validateDirectPostRequirements(media, options);
 
     for (let attempt = 0; ; attempt += 1) {
       // Initialization failures are never retried here. A discarded session or
       // transient failure before the final chunk permits a bounded fresh upload.
       const initResponse = isDraft
         ? await this.initVideoUploadDraft(resolvedPath)
-        : await this.initVideoUploadDirect(media, resolvedPath, content, privacyLevel!, options);
+        : await this.initVideoUploadDirect(media, resolvedPath, content, directPost!, options);
       try {
         await this.uploadFileChunks(initResponse.data.upload_url, resolvedPath);
         return initResponse.data.publish_id;

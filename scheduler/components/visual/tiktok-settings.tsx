@@ -14,6 +14,7 @@ import { privacyLabel } from "@/lib/i18n/tiktok-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { TIKTOK_PRIVACY_LABELS } from "@/lib/tiktok/creator-info";
 import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
+import { videoInteractionDefaults } from "@/lib/tiktok/video-interactions";
 import type { AccountOptionsMap, ConnectedAccount } from "@/types";
 
 import styles from "../tiktok-settings.module.css";
@@ -106,15 +107,9 @@ export function TikTokPrivacyRow({
   const brandedContent = options.discloseBrandedContent === true;
   const selectId = `tiktok-privacy-${account.id}`;
 
-  // Comments, Duet and Stitch start on, unless the creator turned them off in
-  // TikTok (publishing with a disabled interaction enabled is rejected).
   useEffect(() => {
     if (!applyInteractionDefaults || !creatorInfo) return;
-    const defaults: Record<string, boolean> = {
-      allowComment: !creatorInfo.commentDisabled,
-      allowDuet: !creatorInfo.duetDisabled,
-      allowStitch: !creatorInfo.stitchDisabled,
-    };
+    const defaults = videoInteractionDefaults(creatorInfo);
     const missing = Object.fromEntries(Object.entries(defaults).filter(([key]) => options[key] === undefined));
     if (Object.keys(missing).length > 0) onUpdate(account.id, missing);
   }, [account.id, applyInteractionDefaults, creatorInfo, onUpdate, options]);

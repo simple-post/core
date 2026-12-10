@@ -70,3 +70,25 @@ it("defaults music only for directly posted photos, preserving the audience and 
     });
   }
 });
+
+it("defaults video interactions on new direct posts using each target's effective media", async () => {
+  const options = { "tiktok-1": { allowStitch: false }, "tiktok-2": { publishMode: "draft" } };
+  const sharedPhotos = [{ type: "image" }];
+  const video = [{ type: "video" }];
+  const result = await resolveMcpAccountOptions(
+    "user-1",
+    ["tiktok-1", "tiktok-2", "youtube-1"],
+    options,
+    sharedPhotos,
+    {
+      overrides: { "tiktok-1": { media: video }, "tiktok-2": { media: video } },
+    },
+  );
+  expect(result?.["tiktok-1"]).toMatchObject({ allowComment: true, allowDuet: true, allowStitch: false });
+  expect(result?.["tiktok-2"]).toEqual({ publishMode: "draft" });
+  expect(result?.["youtube-1"]).toBeUndefined();
+  const photos = await resolveMcpAccountOptions("user-1", ["tiktok-1"], undefined, video, {
+    overrides: { "tiktok-1": { media: sharedPhotos } },
+  });
+  expect(photos?.["tiktok-1"]?.allowComment).toBeUndefined();
+});

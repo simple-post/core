@@ -113,6 +113,16 @@ const postOptionOverrides: Record<
   string,
   (account: ConnectedAccount, credentials: Credentials, accountSpecificOptions: unknown) => PostOptions
 > = {
+  // Older scheduled records used omission to disable interactions. New video posts persist their choices.
+  tiktok: (_account, credentials, accountSpecificOptions) => ({
+    tiktok: {
+      allowComment: false,
+      allowDuet: false,
+      allowStitch: false,
+      ...(accountSpecificOptions as PostOptions["tiktok"]),
+      credentials: credentials as PlatformCredentials<"tiktok">,
+    },
+  }),
   twitter: (account, credentials, accountSpecificOptions) =>
     defaultPostOptionBuilder("x", account, credentials, accountSpecificOptions),
   telegram: (account, credentials, accountSpecificOptions) => ({

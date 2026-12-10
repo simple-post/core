@@ -26,6 +26,14 @@ function account(overrides: Partial<ConnectedAccount>): ConnectedAccount {
 }
 
 describe("posting credentials", () => {
+  it("uses the saved TikTok choices and keeps legacy scheduled interactions off when omitted", () => {
+    const target = account({ platform: "tiktok" });
+    expect(buildPostOptions(target, { [target.id]: { allowDuet: true } }).tiktok).toMatchObject({
+      allowComment: false,
+      allowDuet: true,
+      allowStitch: false,
+    });
+  });
   it("never borrows another Pinterest account's global default board", () => {
     const previous = process.env.PINTEREST_BOARD_ID;
     process.env.PINTEREST_BOARD_ID = "another-users-board";

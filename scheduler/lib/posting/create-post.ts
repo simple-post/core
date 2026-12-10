@@ -29,6 +29,7 @@ import { prisma } from "@/lib/prisma";
 import { validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
+import { withTikTokVideoInteractionDefaults } from "@/lib/tiktok/video-interactions";
 import { handleApiError, BadRequestError, ApiError, ValidationError, sanitizeForJson } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
@@ -172,6 +173,13 @@ export async function createPost(
     if (validation.accounts.length !== validated.accountIds.length) {
       throw new BadRequestError(serverMessage("One or more accounts were not found"));
     }
+
+    validated.accountOptions = withTikTokVideoInteractionDefaults(
+      validation.accounts,
+      validated.accountOptions,
+      mediaFiles,
+      validated.accountOverrides,
+    );
 
     const draftImageErrors = await requiredDraftImageFittingErrors({
       errors: validation.summary.errors,

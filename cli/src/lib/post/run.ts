@@ -362,6 +362,9 @@ export async function runPostWorkflow(options: {
     try {
       schedulerCtx = await getSchedulerContextFromConfig(cliConfig, paths, options.prompt);
       const remoteAccounts = await fetchRemoteAccounts(schedulerCtx);
+      for (const account of remoteAccounts) {
+        if (options.flags["app-account-id"]?.includes(account.id)) assertCliPlatformSupported(account.platform);
+      }
       appAccounts = remoteAccountsToAppRecords(remoteAccounts).map((record) => ({
         alias: record.displayName || record.username || record.appAccountId,
         appAccountId: record.appAccountId,

@@ -14,6 +14,7 @@ import {
   inboxReplyReceiptSchema,
   inboxReplySchema,
 } from "@/lib/social/schemas";
+import { ApiError, NotFoundError } from "@/lib/utils/errors";
 
 import { mcpReconnectUrl, mcpWorkspaceId, resolveMcpWorkspace } from "../workspace-scope";
 
@@ -24,6 +25,11 @@ const querySchema = inboxQuerySchema.extend({ workspaceId: mcpWorkspaceId });
 const refreshSchema = inboxRefreshSchema.extend({ workspaceId: mcpWorkspaceId });
 const replySchema = inboxReplySchema.extend({ itemId: inboxItemIdSchema, workspaceId: mcpWorkspaceId });
 const likeSchema = z.object({ itemId: inboxItemIdSchema, workspaceId: mcpWorkspaceId });
+
+function mcpInboxPlatforms({ platform, platforms }: z.infer<typeof inboxQuerySchema>) {
+  const selected = platforms?.length ? platforms : platform ? [platform] : undefined;
+  return selected?.filter((name) => name !== "youtube");
+}
 
 export function registerInboxTools(
   server: McpServer,
@@ -51,6 +57,10 @@ export function registerInboxTools(
         const result = await action(scope, input);
         return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
       } catch (error) {
+        // A direct item ID must not reveal that a hidden account owns the item.
+        if (error instanceof ApiError && error.code === "YOUTUBE_NOT_SUPPORTED") {
+          return onError(new NotFoundError("Social inbox item not found"));
+        }
         return onError(error);
       }
     };
@@ -69,10 +79,21 @@ export function registerInboxTools(
         _meta: security("posts:read"),
       },
       wrap<z.infer<typeof querySchema>>("posts:read", async ({ userId, workspaceId, canManage }, input) => {
-        const inbox = await getSocialInbox(userId, { ...input, workspaceId, actorId: context.userId });
+        const platforms = mcpInboxPlatforms(input);
+        const canManageInbox = canManage && !context.readOnly && hasMcpScope(context.scope, "posts:write");
+        const empty = { items: [], accounts: [], canManage: canManageInbox };
+        if (platforms?.length === 0) return empty;
+        const inbox = await getSocialInbox(userId, {
+          ...input,
+          platforms,
+          excludeYouTube: true,
+          workspaceId,
+          actorId: context.userId,
+        });
+        if (input.accountId && !inbox.accounts.some((account) => account.id === input.accountId)) return empty;
         return {
           ...inbox,
-          canManage: canManage && !context.readOnly && hasMcpScope(context.scope, "posts:write"),
+          canManage: canManageInbox,
           accounts: inbox.accounts.map((account) => ({
             ...account,
             permissionUrl:
@@ -99,9 +120,17 @@ export function registerInboxTools(
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true, idempotentHint: false },
       _meta: security("posts:write"),
     },
-    wrap<z.infer<typeof refreshSchema>>("posts:write", ({ userId, workspaceId }, input) =>
-      refreshSocialInbox(userId, { ...input, workspaceId, actorId: context.userId }),
-    ),
+    wrap<z.infer<typeof refreshSchema>>("posts:write", async ({ userId, workspaceId }, input) => {
+      const platforms = mcpInboxPlatforms(input);
+      if (platforms?.length === 0) return { accounts: [], hasMore: false };
+      return refreshSocialInbox(userId, {
+        ...input,
+        platforms,
+        excludeYouTube: true,
+        workspaceId,
+        actorId: context.userId,
+      });
+    }),
   );
 
   registerMeasuredTool(
@@ -118,7 +147,7 @@ export function registerInboxTools(
       _meta: security("posts:write"),
     },
     wrap<z.infer<typeof replySchema>>("posts:write", ({ userId, workspaceId }, input) =>
-      sendSocialReply(userId, { ...input, workspaceId }),
+      sendSocialReply(userId, { ...input, workspaceId, excludeYouTube: true }),
     ),
   );
 
@@ -136,7 +165,7 @@ export function registerInboxTools(
       _meta: security("posts:write"),
     },
     wrap<z.infer<typeof likeSchema>>("posts:write", ({ userId, workspaceId }, { itemId }) =>
-      sendSocialLike(userId, itemId, workspaceId),
+      sendSocialLike(userId, itemId, workspaceId, true),
     ),
   );
 }

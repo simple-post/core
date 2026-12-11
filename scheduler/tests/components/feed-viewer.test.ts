@@ -178,7 +178,9 @@ describe("mobile Feed", () => {
   const matchMedia = window.matchMedia;
   const observer = globalThis.ResizeObserver;
   beforeEach(() => {
-    window.matchMedia = jest.fn().mockReturnValue({ matches: true });
+    window.matchMedia = jest
+      .fn()
+      .mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
     globalThis.ResizeObserver = class {
       observe() {}
       unobserve() {}
@@ -211,6 +213,13 @@ describe("mobile Feed", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Read more" }));
     swipe(preview, -180);
     swipe(preview, 180);
+    const exit = screen.getByRole("button", { name: "Done" });
+    expect(exit.querySelector("svg")).not.toBeNull();
+    swipe(exit, -180);
+    swipe(screen.getByRole("main"), -180);
+    fireEvent.wheel(preview, { deltaY: 400 });
+    fireEvent.keyDown(window, { key: "j" });
+    expect(screen.getByRole("button", { name: "Next post" })).toHaveProperty("disabled", true);
     expect(global.fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     swipe(preview, -180);

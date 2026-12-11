@@ -34,6 +34,22 @@ interface FeedPage {
   accounts?: FeedAccount[];
 }
 
+// Preview 0.5 clamps captions and quotes for the composer. Let the Feed measure
+// the complete post, including TikTok captions normally overlaid on the video.
+const FEED_TEXT_STYLES = `
+  .sp-quote-copy, .sp-pin-description, .sp-pin-title, .sp-forem-title, .sp-forem-copy,
+  .sp-youtube-title, .sp-tiktok-copy .sp-caption {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .sp-tiktok { aspect-ratio: auto }
+  .sp-tiktok > .sp-tiktok-media, .sp-tiktok-fallback { position: relative; aspect-ratio: 9/16 }
+  .sp-tiktok-copy { position: relative; inset: auto; padding: 12px }
+`;
+
 const SWIPE_DISTANCE = 60;
 const WHEEL_DISTANCE = 140;
 const NAVIGATION_COOLDOWN_MS = 450;
@@ -76,6 +92,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState<"like" | "reply" | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const reader = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const article = useRef<HTMLElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -91,6 +108,18 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
   const current = status === "ready" ? items[index] : undefined;
   const caughtUp = status === "ready" && !hasMore && index >= items.length;
 
+  useEffect(() => {
+    const root = article.current?.querySelector("simple-post-preview")?.shadowRoot;
+    if (!root || !("adoptedStyleSheets" in root)) return;
+    // An adopted sheet survives re-renders of the preview's shadow content.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(FEED_TEXT_STYLES);
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    return () => {
+      root.adoptedStyleSheets = root.adoptedStyleSheets.filter((style) => style !== sheet);
+    };
+  }, [current?.id]);
+
   // Measure both boxes. A photo loading or the browser toolbar changing height can change the fit.
   useEffect(() => {
     const viewport = scroller.current;
@@ -99,7 +128,6 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
     const measure = () => {
       const clipped = post.offsetHeight > viewport.clientHeight + 1;
       setOverflowing(clipped);
-      if (!clipped || !window.matchMedia("(width < 48rem)").matches) setReading(false);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(viewport);
@@ -108,7 +136,20 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
     return () => observer.disconnect();
   }, [current?.id]);
 
+  // Only an explicit exit or switching to the desktop layout should unlock paging.
+  // The keyboard, browser chrome and media can all resize a post during reading.
+  useEffect(() => {
+    if (!reading) return;
+    const mobile = window.matchMedia("(width < 48rem)");
+    function changeLayout() {
+      if (!mobile.matches) finishReading();
+    }
+    mobile.addEventListener("change", changeLayout);
+    return () => mobile.removeEventListener("change", changeLayout);
+  }, [reading]);
+
   function finishReading() {
+    if (reader.current) reader.current.scrollTop = 0;
     setReading(false);
     if (scroller.current) scroller.current.scrollTop = 0;
   }
@@ -288,7 +329,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
         return;
       }
       if (typing || composerOpen || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (reading && (event.key === "ArrowDown" || event.key === "ArrowUp")) return;
+      if (reading && ["ArrowDown", "ArrowUp", "j", "k"].includes(event.key)) return;
       switch (event.key) {
         case "ArrowDown":
         case "j": {
@@ -365,7 +406,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
       return;
     const mobile = window.matchMedia("(width < 48rem)").matches;
     const insidePost = target instanceof Node && scroller.current?.contains(target);
-    if ((!mobile && !insidePost) || (mobile && reading && insidePost)) return;
+    if (!mobile && !insidePost) return;
     const { clientX: x, clientY: y } = event.touches[0];
     touch.current = { x, y, ...(mobile ? { atTop: true, atBottom: true } : edges()) };
   }
@@ -386,11 +427,11 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
   return (
     <main
       className="feed-reader mx-auto flex min-h-0 w-full flex-1 flex-col max-md:fixed max-md:inset-0 max-md:h-dvh max-md:bg-background max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] md:max-w-2xl md:px-6 md:pt-3 md:pb-4"
-      onTouchStart={startSwipe}
+      onTouchStart={reading ? undefined : startSwipe}
       onTouchCancel={() => {
         touch.current = null;
       }}
-      onTouchEnd={endSwipe}>
+      onTouchEnd={reading ? undefined : endSwipe}>
       <div className="mb-3 hidden items-center justify-between gap-3 md:flex">
         <h1 className="text-lg font-semibold">{copy("Feed")}</h1>
         <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
@@ -398,11 +439,17 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
         </p>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row md:gap-3">
+      <div
+        ref={reader}
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col md:flex-row md:gap-3",
+          reading && "max-md:overflow-y-auto max-md:overscroll-contain",
+        )}>
         <div
           ref={scroller}
           className={cn(
             "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-card md:rounded-2xl md:border md:border-border",
+            reading && "max-md:flex-none max-md:overflow-visible",
             current && !reading && "max-md:overflow-y-clip",
             !reading && !composerOpen && "max-md:touch-pan-x max-md:touch-pinch-zoom",
           )}
@@ -478,15 +525,24 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
             <Button
               className="pointer-events-auto h-11 touch-pan-x touch-pinch-zoom rounded-full border border-border shadow-lg"
               variant="secondary"
-              onClick={() => setReading(true)}>
+              onClick={() => {
+                touch.current = null;
+                wheel.current.total = 0;
+                setReading(true);
+              }}>
               {copy("Read more")}
             </Button>
           </div>
         )}
-        <div className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1 max-md:touch-pan-x max-md:touch-pinch-zoom md:w-12 md:flex-col md:justify-end md:gap-2 md:border-0 md:p-0 md:pb-2">
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1 max-md:order-first md:w-12 md:flex-col md:justify-end md:gap-2 md:border-0 md:p-0 md:pb-2",
+            reading ? "sticky top-0 z-10 bg-background" : "max-md:touch-pan-x max-md:touch-pinch-zoom",
+          )}>
           <div className="flex min-w-0 flex-1 items-center md:hidden">
             {reading ? (
-              <Button variant="ghost" className="h-11 px-3" onClick={finishReading}>
+              <Button variant="secondary" className="h-11 shrink-0 rounded-full px-3" onClick={finishReading}>
+                <X aria-hidden className="size-5" />
                 {copy("Done")}
               </Button>
             ) : (
@@ -519,7 +575,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
             size="icon"
             className="size-11 rounded-full max-md:not-focus-visible:sr-only"
             onClick={previous}
-            disabled={index === 0 || busy !== null || refreshing || status !== "ready"}
+            disabled={reading || index === 0 || busy !== null || refreshing || status !== "ready"}
             aria-label={copy("Previous post")}
             title={copy("Previous post")}>
             <ChevronUp className="size-5" aria-hidden />
@@ -558,7 +614,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
             size="icon"
             className="size-11 rounded-full max-md:not-focus-visible:sr-only"
             onClick={next}
-            disabled={!current || busy !== null || refreshing || status !== "ready"}
+            disabled={reading || !current || busy !== null || refreshing || status !== "ready"}
             aria-label={copy("Next post")}
             title={copy("Next post")}>
             <ChevronDown className="size-5" aria-hidden />

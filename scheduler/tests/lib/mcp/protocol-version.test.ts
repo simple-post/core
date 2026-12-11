@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 
 import { Feature } from "@prisma/client";
 
-import { POST } from "@/app/mcp/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { authenticateMcpToken } from "@/lib/mcp/oauth";
@@ -14,6 +13,7 @@ import { getSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/ac
 import { NotFoundError, PaymentRequiredError } from "@/lib/utils/errors";
 import { readWorkspace } from "@/lib/workspaces/access";
 import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
+import { callTool, modernRequest, POST } from "@/tests/mcp-request";
 
 const TOOL_NAMES = [
   "list_accounts",
@@ -36,22 +36,6 @@ const TOOL_NAMES = [
   "discard_scheduled_post",
 ];
 
-jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
-  RESOURCE_MIME_TYPE: "text/html;profile=mcp-app",
-  registerAppResource: (
-    server: { registerResource: (...args: unknown[]) => unknown },
-    name: string,
-    uri: string,
-    config: Record<string, unknown>,
-    callback: (...args: unknown[]) => unknown,
-  ) => server.registerResource(name, uri, config, callback),
-  registerAppTool: (
-    server: { registerTool: (...args: unknown[]) => unknown },
-    name: string,
-    config: Record<string, unknown>,
-    callback: (...args: unknown[]) => unknown,
-  ) => server.registerTool(name, config, callback),
-}));
 jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
 jest.mock("@/lib/post-analytics/access", () => ({
   ...jest.requireActual("@/lib/post-analytics/access"),
@@ -106,33 +90,6 @@ beforeEach(() => {
     },
   } as never);
 });
-
-function modernRequest(method: string, params: Record<string, unknown> = {}): NextRequest {
-  return new NextRequest("https://app.simplepost.social/mcp", {
-    method: "POST",
-    headers: {
-      accept: "application/json, text/event-stream",
-      authorization: "Bearer test-secret",
-      "content-type": "application/json",
-      "mcp-method": method,
-      ...(typeof params.name === "string" && { "mcp-name": params.name }),
-      "mcp-protocol-version": "2026-07-28",
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method,
-      params: {
-        ...params,
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
-          "io.modelcontextprotocol/clientCapabilities": {},
-        },
-      },
-    }),
-  });
-}
 
 function legacyRequest(method: string, params: Record<string, unknown> = {}): NextRequest {
   return new NextRequest("https://app.simplepost.social/mcp", {
@@ -323,13 +280,6 @@ function enableWorkspaceTools(granted: string, entitled = true, user = actor) {
     );
 }
 
-async function callTool(name: string, args: Record<string, unknown>) {
-  const response = await POST(modernRequest("tools/call", { name, arguments: args }));
-  const payload = await response.json();
-  expect(payload).toHaveProperty("result");
-  return payload.result;
-}
-
 it.each([
   { grants: personalScopes, entitled: false, expected: [] },
   { grants: "accounts:read posts:read", entitled: true, expected: workspaceReadTools },
@@ -497,6 +447,7 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
     await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
   ).toMatchObject({ structuredContent: { canManage: false } });
   expect(getSocialInbox).toHaveBeenCalledWith("owner", {
+    excludeYouTube: true,
     workspaceId: "team-a",
     actorId: actor.id,
     platforms: ["instagram"],
@@ -527,11 +478,11 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
   jest.mocked(sendSocialLike).mockResolvedValue({ liked: true, status: "sent" });
   const reply = { itemId: "item", body: "Thanks!", idempotencyKey: "reply-key-123", workspaceId: "team-a" };
   expect(await callTool("reply_to_inbox_item", reply)).toMatchObject({ structuredContent: { status: "sent" } });
-  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, reply);
+  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, { ...reply, excludeYouTube: true });
   expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({
     structuredContent: { liked: true },
   });
-  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a");
+  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true);
 
   jest.mocked(refreshAnalyticsForUser).mockResolvedValue({
     posts: { refreshed: 0, succeeded: 0, failed: 0, skipped: 0 },

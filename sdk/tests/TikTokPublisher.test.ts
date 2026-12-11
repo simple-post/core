@@ -818,7 +818,11 @@ describe("TikTokPublisher", () => {
       );
     });
 
-    it("should handle different visibility settings", async () => {
+    it.each([
+      { choices: {}, disabled: [true, true, true] },
+      { choices: { allowComment: true, allowStitch: false }, disabled: [false, true, true] },
+      { choices: { allowComment: true, allowDuet: true, allowStitch: true }, disabled: [false, false, false] },
+    ])("sends only opted-in video interactions to TikTok: %j", async ({ choices, disabled }) => {
       // Mock the Direct Post API response
       mockCreatorInfoOnce();
       mockAxiosInstance.post
@@ -853,9 +857,7 @@ describe("TikTokPublisher", () => {
       const options: PostOptionsWithCredentials = {
         tiktok: {
           visibility: "private",
-          allowComment: false,
-          allowDuet: false,
-          allowStitch: false,
+          ...choices,
           credentials: {
             accessToken: "test_access_token",
           },
@@ -874,9 +876,9 @@ describe("TikTokPublisher", () => {
           post_info: expect.objectContaining({
             title: "Test TikTok video!",
             privacy_level: "SELF_ONLY",
-            disable_comment: true,
-            disable_duet: true,
-            disable_stitch: true,
+            disable_comment: disabled[0],
+            disable_duet: disabled[1],
+            disable_stitch: disabled[2],
           }),
         }),
       );

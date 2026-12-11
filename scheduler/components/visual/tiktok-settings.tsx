@@ -56,7 +56,6 @@ export type TikTokPrivacyRowProps = {
   account: TikTokAccount;
   options: Record<string, unknown>;
   showAccountName: boolean;
-  applyInteractionDefaults: boolean;
   onUpdate: UpdateOptions;
 };
 
@@ -96,7 +95,6 @@ export function TikTokPrivacyRow({
   account,
   options,
   showAccountName,
-  applyInteractionDefaults,
   onUpdate,
   unavailable,
   query: { data: creatorInfo, error, isLoading },
@@ -105,19 +103,6 @@ export function TikTokPrivacyRow({
   const privacyLevel = getPrivacyLevel(options);
   const brandedContent = options.discloseBrandedContent === true;
   const selectId = `tiktok-privacy-${account.id}`;
-
-  // Comments, Duet and Stitch start on, unless the creator turned them off in
-  // TikTok (publishing with a disabled interaction enabled is rejected).
-  useEffect(() => {
-    if (!applyInteractionDefaults || !creatorInfo) return;
-    const defaults: Record<string, boolean> = {
-      allowComment: !creatorInfo.commentDisabled,
-      allowDuet: !creatorInfo.duetDisabled,
-      allowStitch: !creatorInfo.stitchDisabled,
-    };
-    const missing = Object.fromEntries(Object.entries(defaults).filter(([key]) => options[key] === undefined));
-    if (Object.keys(missing).length > 0) onUpdate(account.id, missing);
-  }, [account.id, applyInteractionDefaults, creatorInfo, onUpdate, options]);
 
   let hint: string | null = null;
   if (unavailable) hint = copy("Reconnect this account to load its privacy options.");
@@ -260,7 +245,6 @@ export function TikTokSettingsView({
   accounts,
   accountOptions,
   onAccountOptionsChange,
-  shouldApplyInteractionDefaults = () => true,
   consent,
   renderCreatorRow,
 }: {
@@ -268,8 +252,6 @@ export function TikTokSettingsView({
   renderCreatorRow: (props: TikTokPrivacyRowProps) => ReactNode;
   accountOptions: AccountOptionsMap;
   onAccountOptionsChange: (options: AccountOptionsMap) => void;
-  /** Existing posts keep what was saved; only new selections get the defaults. */
-  shouldApplyInteractionDefaults?: (accountId: string) => boolean;
   /** Omitted when nothing is published yet (saving a SimplePost draft). */
   consent?: {
     id: string;
@@ -304,7 +286,6 @@ export function TikTokSettingsView({
             account,
             options: (accountOptions[account.id] ?? {}) as Record<string, unknown>,
             showAccountName: directPostAccounts.length > 1,
-            applyInteractionDefaults: shouldApplyInteractionDefaults(account.id),
             onUpdate: updateOptions,
           })}
         </Fragment>

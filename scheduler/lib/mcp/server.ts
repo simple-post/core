@@ -23,6 +23,7 @@ import { hasMcpScope, MCP_SCOPES, type McpScope } from "./config";
 import { formatConnectAccountsGuidance, NO_CONNECTED_ACCOUNTS_CODE } from "./connect-guidance";
 import { registerExtensionTools } from "./extensions/register";
 import { formatBytes, formatDateTime as formatUtcDateTime, platformLabel, plural } from "./format";
+import { TIKTOK_INTERACTION_GUIDANCE } from "./tiktok-interactions";
 import { MCP_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { isMcpBillingDenial, MCP_ERROR_INSTRUCTIONS, mcpToolLogLevel, toMcpErrorDiagnostic } from "./tool-errors";
 import { listAccounts, listAccountsOutputSchema, listAccountsSchema } from "./tools/accounts";
@@ -1043,7 +1044,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "create_post",
     {
       title: mcpText("createPost"),
-      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${threadsPaidPartnershipToolGuidance}`,
+      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}`,
       inputSchema: fittingSchema(createPostSchema, context.imageFittingEnabled),
       outputSchema: createPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.create_post,
@@ -1356,7 +1357,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "update_scheduled_post",
     {
       title: mcpText("mcpUpdateScheduled"),
-      description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone.`,
+      description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}`,
       inputSchema: fittingSchema(updateScheduledPostSchema, context.imageFittingEnabled),
       outputSchema: updateScheduledPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.update_scheduled_post,

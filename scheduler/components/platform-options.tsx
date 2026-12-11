@@ -293,7 +293,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="tiktok-allowComment"
-                    checked={options.tiktok?.allowComment !== false}
+                    checked={options.tiktok?.allowComment === true}
                     onCheckedChange={(checked) => updateOption("tiktok", "allowComment", checked === true)}
                   />
                   <Label htmlFor="tiktok-allowComment" className="text-sm cursor-pointer">
@@ -304,7 +304,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="tiktok-allowDuet"
-                    checked={options.tiktok?.allowDuet !== false}
+                    checked={options.tiktok?.allowDuet === true}
                     onCheckedChange={(checked) => updateOption("tiktok", "allowDuet", checked === true)}
                   />
                   <Label htmlFor="tiktok-allowDuet" className="text-sm cursor-pointer">
@@ -315,7 +315,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="tiktok-allowStitch"
-                    checked={options.tiktok?.allowStitch !== false}
+                    checked={options.tiktok?.allowStitch === true}
                     onCheckedChange={(checked) => updateOption("tiktok", "allowStitch", checked === true)}
                   />
                   <Label htmlFor="tiktok-allowStitch" className="text-sm cursor-pointer">

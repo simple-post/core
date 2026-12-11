@@ -693,7 +693,6 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
                 ? { id: "tiktok-consent-edit", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
                 : undefined
             }
-            shouldApplyInteractionDefaults={(accountId) => isDuplicate || !existingPost.accountIds.includes(accountId)}
           />
         ) : null}
 

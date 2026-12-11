@@ -46,3 +46,20 @@ it.each([
     .filter((name) => name.includes("inbox"));
   expect(inboxTools).toEqual(expected);
 });
+
+it("asks about unchecked TikTok interactions on every publishing tool", () => {
+  jest.mocked(registerAppTool).mockClear();
+  const server = new McpServer({ name: "test", version: "1" });
+  registerTools(server, {
+    userId: "user",
+    teamWorkspacesEnabled: true,
+    pluginExtensionsEnabled: true,
+    workspaceActor: { id: "user", name: "Creator", email: "creator@example.com", emailVerified: true },
+  });
+  const calls = jest.mocked(registerAppTool).mock.calls;
+  for (const name of ["create_post", "update_scheduled_post", "commit_post_editor_session", "update_workspace_post"]) {
+    const description = calls.find((call) => call[1] === name)?.[2].description;
+    expect(description).toContain("explicitly ask which available unchecked interactions");
+    expect(description).toContain("wait for the user's answer");
+  }
+});

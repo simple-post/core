@@ -34,6 +34,22 @@ interface FeedPage {
   accounts?: FeedAccount[];
 }
 
+// Preview 0.5 clamps captions and quotes for the composer. Let the Feed measure
+// the complete post, including TikTok captions normally overlaid on the video.
+const FEED_TEXT_STYLES = `
+  .sp-quote-copy, .sp-pin-description, .sp-pin-title, .sp-forem-title, .sp-forem-copy,
+  .sp-youtube-title, .sp-tiktok-copy .sp-caption {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  .sp-tiktok { aspect-ratio: auto }
+  .sp-tiktok > .sp-tiktok-media, .sp-tiktok-fallback { position: relative; aspect-ratio: 9/16 }
+  .sp-tiktok-copy { position: relative; inset: auto; padding: 12px }
+`;
+
 const SWIPE_DISTANCE = 60;
 const WHEEL_DISTANCE = 140;
 const NAVIGATION_COOLDOWN_MS = 450;
@@ -91,6 +107,18 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
 
   const current = status === "ready" ? items[index] : undefined;
   const caughtUp = status === "ready" && !hasMore && index >= items.length;
+
+  useEffect(() => {
+    const root = article.current?.querySelector("simple-post-preview")?.shadowRoot;
+    if (!root || !("adoptedStyleSheets" in root)) return;
+    // An adopted sheet survives re-renders of the preview's shadow content.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(FEED_TEXT_STYLES);
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    return () => {
+      root.adoptedStyleSheets = root.adoptedStyleSheets.filter((style) => style !== sheet);
+    };
+  }, [current?.id]);
 
   // Measure both boxes. A photo loading or the browser toolbar changing height can change the fit.
   useEffect(() => {

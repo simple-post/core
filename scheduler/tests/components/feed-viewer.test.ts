@@ -173,3 +173,74 @@ it.each(["read-only", "missing-scope", "uncertain", "pending", "sent"])(
     expect(request).toHaveBeenCalledTimes(1);
   },
 );
+
+describe("mobile Feed", () => {
+  const matchMedia = window.matchMedia;
+  const observer = globalThis.ResizeObserver;
+  beforeEach(() => {
+    window.matchMedia = jest.fn().mockReturnValue({ matches: true });
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    jest.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1200);
+    jest.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+    jest.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1200);
+    global.fetch = jest.fn(async (url: string) =>
+      response(
+        url.endsWith("/seen")
+          ? { unreadCount: 1 }
+          : { ...pageFor(), unreadCount: 2, unread: [item("a", false), item("b", false)] },
+      ),
+    ) as typeof fetch;
+  });
+  afterEach(() => {
+    window.matchMedia = matchMedia;
+    globalThis.ResizeObserver = observer;
+  });
+
+  function swipe(target: Element, dy: number, dx = 0) {
+    fireEvent.touchStart(target, { touches: [{ clientX: 80, clientY: 300 }] });
+    fireEvent.touchEnd(target, { touches: [], changedTouches: [{ clientX: 80 + dx, clientY: 300 + dy }] });
+  }
+
+  it("pages past overflowing posts, with a separate scrolling mode that never marks the post seen", async () => {
+    await mountViewer();
+    const preview = screen.getByTestId("preview");
+    fireEvent.click(await screen.findByRole("button", { name: "Read more" }));
+    swipe(preview, -180);
+    swipe(preview, 180);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    swipe(preview, -180);
+    await screen.findByText("Post b");
+    expect(global.fetch).toHaveBeenCalledWith("/api/feed/items/a/seen", expect.objectContaining({ method: "POST" }));
+    swipe(screen.getByRole("main"), 180);
+    await screen.findByText("Post a");
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores horizontal, short, cancelled and multi-touch gestures and keeps reply drafts", async () => {
+    await mountViewer();
+    const post = screen.getByTestId("preview");
+    swipe(post, -90, 200);
+    swipe(post, -30);
+    fireEvent.touchStart(post, { touches: [{ clientX: 0, clientY: 200 }] });
+    fireEvent.touchCancel(post);
+    fireEvent.touchEnd(post, { touches: [], changedTouches: [{ clientX: 0, clientY: 10 }] });
+    fireEvent.touchStart(post, {
+      touches: [
+        { clientX: 0, clientY: 200 },
+        { clientX: 10, clientY: 150 },
+      ],
+    });
+    fireEvent.touchEnd(post, { touches: [], changedTouches: [{ clientX: 0, clientY: 10 }] });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
+    swipe(post, -200);
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "Draft");
+    expect(screen.getByTestId("preview").textContent).toBe("Post a");
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});

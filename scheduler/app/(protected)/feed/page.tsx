@@ -12,10 +12,13 @@ export default function FeedPage() {
   const { id } = useWorkspaceScope();
   const readOnly = useWorkspaceReadOnly();
   const { copy } = useUiCopy();
+  const enabled = !id && hasFeature("FEED");
   return (
     <div className="flex h-dvh flex-col">
-      <Navbar />
-      {!id && hasFeature("FEED") ? (
+      <div className={enabled ? "hidden md:contents" : "contents"}>
+        <Navbar />
+      </div>
+      {enabled ? (
         <FeedViewer readOnly={readOnly} />
       ) : (
         <main className="mx-auto max-w-5xl px-6 py-16">

@@ -17,6 +17,7 @@ enum Feature {
   SOCIAL_INBOX
   TEAM_WORKSPACES
   VIDEO_EDITOR
+  FEED
 }
 
 model UserFeature {
@@ -82,6 +83,7 @@ model User {
   openAiAdsMeasurement         OpenAiAdsMeasurement?
   socialActivityItems          SocialActivityItem[]
   socialActivityReplies        SocialActivityReply[]
+  feedItems                    FeedItem[]
   deletionRequest              AccountDeletionRequest?
 
   @@unique([email])
@@ -623,6 +625,42 @@ model SocialActivityItem {
   @@index([userId, platform, eventAt, id])
   @@index([postId, createdAtNative])
   @@map("social_activity_item")
+}
+
+// Posts by other people that an agent queued for the user's Feed. The feed is
+// read oldest first. seenAt records progress, so reading resumes after a
+// restart and an item that arrives late with an older timestamp still appears.
+model FeedItem {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform       String
+  // Platform and native ID when known, otherwise the agent's own key.
+  dedupeKey      String
+  nativeId       String?
+  nativeUrl      String?
+  publishedAt    DateTime
+  // Author, text, media, reply context and quote, in the preview's shape.
+  content        Json
+  // Opaque platform references needed to reply, such as Bluesky CIDs.
+  providerData   Json?
+  seenAt         DateTime?
+  liked          Boolean   @default(false)
+  likeStatus     String?
+  likeAttemptAt  DateTime?
+  likeError      String?
+  likeAccountId  String?
+  replyBody      String?
+  replyStatus    String?
+  replyAttemptAt DateTime?
+  replyError     String?
+  replyNativeUrl String?
+  replyAccountId String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, seenAt, publishedAt, id])
+  @@map("feed_item")
 }
 
 // One cursor per connected account keeps the inbox resumable. A

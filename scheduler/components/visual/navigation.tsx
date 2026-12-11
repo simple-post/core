@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { BarChart3, Inbox, LayoutGrid, Users } from "lucide-react";
+import { BarChart3, Inbox, LayoutGrid, Rows3, Users } from "lucide-react";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -40,13 +40,15 @@ export function WorkspaceHeader({
   );
 }
 
-export type WorkspaceSection = "posts" | "analytics" | "accounts" | "inbox";
+export type WorkspaceSection = "posts" | "analytics" | "accounts" | "inbox" | "feed";
 
 export function WorkspaceNavigation({
   active,
   renderItem,
   showAnalytics = false,
   includeInbox = false,
+  includeFeed = false,
+  feedUnread = 0,
   includeAccounts = true,
   mobileBar = false,
 }: {
@@ -54,6 +56,9 @@ export function WorkspaceNavigation({
   renderItem: (props: { id: WorkspaceSection; label: string; className: string; children: ReactNode }) => ReactNode;
   showAnalytics?: boolean;
   includeInbox?: boolean;
+  /** The personal Feed pilot. */
+  includeFeed?: boolean;
+  feedUnread?: number;
   includeAccounts?: boolean;
   /** Give the web app navigation its own labeled row on phones and tablets. */
   mobileBar?: boolean;
@@ -72,6 +77,7 @@ export function WorkspaceNavigation({
       {[
         { id: "posts" as const, label: t("posts"), Icon: LayoutGrid },
         ...(includeInbox ? [{ id: "inbox" as const, label: copy("Inbox"), Icon: Inbox }] : []),
+        ...(includeFeed ? [{ id: "feed" as const, label: copy("Feed"), Icon: Rows3 }] : []),
         ...(showAnalytics ? [{ id: "analytics" as const, label: t("analytics"), Icon: BarChart3 }] : []),
         ...(includeAccounts ? [{ id: "accounts" as const, label: t("accounts"), Icon: Users }] : []),
       ].map(({ id, label, Icon }) => (
@@ -90,7 +96,15 @@ export function WorkspaceNavigation({
             ),
             children: (
               <>
-                <Icon className="size-4 shrink-0" aria-hidden />
+                <span className="relative">
+                  <Icon className="size-4 shrink-0" aria-hidden />
+                  {id === "feed" && feedUnread > 0 && (
+                    <span className="absolute -top-1.5 -end-2.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-semibold text-primary-foreground">
+                      {feedUnread > 99 ? "99+" : feedUnread}
+                      <span className="sr-only"> {copy("Unread: {{count}}", { count: feedUnread })}</span>
+                    </span>
+                  )}
+                </span>
                 <span className={mobileBar ? "min-w-0 max-w-full truncate" : "hidden sm:inline"}>{label}</span>
               </>
             ),

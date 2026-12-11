@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { useQuery } from "@tanstack/react-query";
 import { Film, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { UserMenu } from "@/components/user-menu";
 import { WorkspaceSwitcher, useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useBillingStatus, useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
+import { FEED_UNREAD_QUERY_KEY } from "@/lib/feed/query-keys";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
@@ -45,21 +47,36 @@ export function Navbar({ actions }: NavbarProps) {
   const workspace = current ?? (id ? undefined : data?.personal);
   const workspaceAccent = workspaceColorHex(workspace?.color);
   const showCreateCta = (id ? !!current && current.role !== "Viewer" : !readOnly) && !pathname.startsWith("/schedule");
+  const feedEnabled = !id && hasFeature("FEED");
+  const { data: feedUnread } = useQuery({
+    queryKey: FEED_UNREAD_QUERY_KEY,
+    enabled: feedEnabled,
+    refetchInterval: 5 * 60_000,
+    queryFn: async (): Promise<{ unreadCount: number }> => {
+      const response = await fetch("/api/feed/unread", { cache: "no-store" });
+      if (!response.ok) throw new Error("Feed unread count unavailable");
+      return response.json();
+    },
+  });
   const activeSection = pathname.startsWith("/accounts")
     ? "accounts"
     : pathname.startsWith("/analytics")
       ? "analytics"
       : pathname.startsWith("/inbox")
         ? "inbox"
-        : pathname === "/" || pathname.startsWith("/posts") || pathname.startsWith("/schedule")
-          ? "posts"
-          : null;
+        : pathname.startsWith("/feed")
+          ? "feed"
+          : pathname === "/" || pathname.startsWith("/posts") || pathname.startsWith("/schedule")
+            ? "posts"
+            : null;
   const navigation = (
     <WorkspaceNavigation
       mobileBar
       showAnalytics={hasFeature("POST_ANALYTICS")}
       active={activeSection}
       includeInbox={hasFeature("SOCIAL_INBOX")}
+      includeFeed={feedEnabled}
+      feedUnread={feedUnread?.unreadCount ?? 0}
       renderItem={({ id: section, label, className, children }) => (
         <Link
           href={workspaceHref(section === "posts" ? "/" : `/${section}`, id)}

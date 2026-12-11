@@ -89,7 +89,7 @@ function isUsableNativeId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 1000 && !hasControlCharacter(value);
 }
 
-function safeNativeUrl(value: string | undefined): string | undefined {
+export function safeNativeUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
     const url = new URL(value);
@@ -99,7 +99,7 @@ function safeNativeUrl(value: string | undefined): string | undefined {
   }
 }
 
-function socialAccount(account: ConnectedAccount): SocialActivityAccount {
+export function socialAccount(account: ConnectedAccount): SocialActivityAccount {
   return {
     platform: account.platform,
     accountId: account.id,
@@ -243,7 +243,7 @@ async function ownedTargetPage(
   };
 }
 
-async function refreshedAccount(
+export async function refreshedAccount(
   userId: string,
   accountId: string,
   workspaceId: string | null,
@@ -1174,7 +1174,7 @@ function providerTarget(item: Awaited<ReturnType<typeof ownedItem>>): SocialComm
   };
 }
 
-function definitelyFailed(error: SocialActivityError): boolean {
+export function definitelyFailed(error: SocialActivityError): boolean {
   return [
     "permission_required",
     "app_permission_required",

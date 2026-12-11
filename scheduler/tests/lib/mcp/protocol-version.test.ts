@@ -199,7 +199,8 @@ it.each([modernRequest, legacyRequest])(
     jest
       .mocked(hasFeature)
       .mockImplementation(
-        async (_user, feature) => feature !== Feature.SOCIAL_INBOX && feature !== Feature.TEAM_WORKSPACES,
+        async (_user, feature) =>
+          feature !== Feature.SOCIAL_INBOX && feature !== Feature.TEAM_WORKSPACES && feature !== Feature.FEED,
       );
     const toolResponse = await POST(request("tools/list"));
     const toolBody = await toolResponse.json();

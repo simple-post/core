@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { PostPreview } from "@simple-post/preview-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, Heart, MessageSquare, RefreshCw } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, Heart, MessageSquare, RefreshCw, X } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -77,7 +77,10 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
   const [busy, setBusy] = useState<"like" | "reply" | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const touch = useRef<{ y: number; atTop: boolean; atBottom: boolean } | null>(null);
+  const article = useRef<HTMLElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const [reading, setReading] = useState(false);
+  const touch = useRef<{ x: number; y: number; atTop: boolean; atBottom: boolean } | null>(null);
   const wheel = useRef({ total: 0, lockedUntil: 0 });
   const loadingMore = useRef<number | null>(null);
   const pendingSeen = useRef(0);
@@ -87,6 +90,28 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
 
   const current = status === "ready" ? items[index] : undefined;
   const caughtUp = status === "ready" && !hasMore && index >= items.length;
+
+  // Measure both boxes. A photo loading or the browser toolbar changing height can change the fit.
+  useEffect(() => {
+    const viewport = scroller.current;
+    const post = article.current;
+    if (!post || !viewport || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const clipped = post.offsetHeight > viewport.clientHeight + 1;
+      setOverflowing(clipped);
+      if (!clipped || !window.matchMedia("(width < 48rem)").matches) setReading(false);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(post);
+    measure();
+    return () => observer.disconnect();
+  }, [current?.id]);
+
+  function finishReading() {
+    setReading(false);
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }
 
   const publishUnread = useCallback(
     (count: number) => {
@@ -110,7 +135,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
       setFeedback(null);
       setComposerOpen(false);
       setBody("");
-      if (scroller.current) scroller.current.scrollTop = 0;
+      finishReading();
       setItems([...page.history, ...page.unread]);
       setIndex(page.history.length);
       setHasMore(page.hasMore);
@@ -194,7 +219,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
       setComposerOpen(false);
       setBody("");
       setFeedback(null);
-      if (scroller.current) scroller.current.scrollTop = 0;
+      finishReading();
     },
     [busy, current, index, items.length, load, publishUnread, refreshing, status, unreadCount],
   );
@@ -257,7 +282,13 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
       const typing =
         event.target instanceof Element &&
         event.target.closest("input, textarea, select, [contenteditable=true]") !== null;
-      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape" && !busy) {
+        if (composerOpen) setComposerOpen(false);
+        else if (reading) finishReading();
+        return;
+      }
+      if (typing || composerOpen || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (reading && (event.key === "ArrowDown" || event.key === "ArrowUp")) return;
       switch (event.key) {
         case "ArrowDown":
         case "j": {
@@ -282,7 +313,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, canReply, like, next, previous, refreshing]);
+  }, [busy, canReply, composerOpen, like, next, previous, reading, refreshing]);
 
   function edges() {
     const element = scroller.current;
@@ -295,7 +326,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
 
   function onWheel(event: React.WheelEvent) {
     const now = Date.now();
-    if (now < wheel.current.lockedUntil || composerOpen) return;
+    if (now < wheel.current.lockedUntil || composerOpen || reading) return;
     const { atTop, atBottom } = edges();
     if ((event.deltaY > 0 && !atBottom) || (event.deltaY < 0 && !atTop)) {
       wheel.current.total = 0;
@@ -323,31 +354,59 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
           ? current?.reply?.error
           : null;
 
+  function startSwipe(event: React.TouchEvent) {
+    const target = event.target;
+    touch.current = null;
+    if (
+      event.touches.length !== 1 ||
+      composerOpen ||
+      (target instanceof Element && target.closest("select, textarea, form, [data-feed-scroll]"))
+    )
+      return;
+    const mobile = window.matchMedia("(width < 48rem)").matches;
+    const insidePost = target instanceof Node && scroller.current?.contains(target);
+    if ((!mobile && !insidePost) || (mobile && reading && insidePost)) return;
+    const { clientX: x, clientY: y } = event.touches[0];
+    touch.current = { x, y, ...(mobile ? { atTop: true, atBottom: true } : edges()) };
+  }
+
+  function endSwipe(event: React.TouchEvent) {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || composerOpen || event.touches.length > 0 || event.changedTouches.length === 0) return;
+    const finger = event.changedTouches[0];
+    const distance = start.y - finger.clientY;
+    if (Math.abs(distance) < SWIPE_DISTANCE || Math.abs(distance) < Math.abs(start.x - finger.clientX) * 1.4) return;
+    if (distance > 0 && start.atBottom) next();
+    else if (distance < 0 && start.atTop) previous();
+  }
+
+  const unreadLabel = status === "ready" && copy("Unread: {{count}}", { count: unreadCount });
+
   return (
-    <main className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-3 pt-3 pb-4 sm:px-6">
-      <div className="mb-3 flex items-center justify-between gap-3">
+    <main
+      className="feed-reader mx-auto flex min-h-0 w-full flex-1 flex-col max-md:fixed max-md:inset-0 max-md:h-dvh max-md:bg-background max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] md:max-w-2xl md:px-6 md:pt-3 md:pb-4"
+      onTouchStart={startSwipe}
+      onTouchCancel={() => {
+        touch.current = null;
+      }}
+      onTouchEnd={endSwipe}>
+      <div className="mb-3 hidden items-center justify-between gap-3 md:flex">
         <h1 className="text-lg font-semibold">{copy("Feed")}</h1>
         <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
-          {status === "ready" && copy("Unread: {{count}}", { count: unreadCount })}
+          {unreadLabel}
         </p>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 gap-3">
+      <div className="relative flex min-h-0 flex-1 flex-col-reverse md:flex-row md:gap-3">
         <div
           ref={scroller}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card"
-          onWheel={onWheel}
-          onTouchStart={(event) => {
-            touch.current = { y: event.touches[0].clientY, ...edges() };
-          }}
-          onTouchEnd={(event) => {
-            const start = touch.current;
-            touch.current = null;
-            if (!start || composerOpen) return;
-            const distance = start.y - event.changedTouches[0].clientY;
-            if (distance > SWIPE_DISTANCE && start.atBottom) next();
-            else if (distance < -SWIPE_DISTANCE && start.atTop) previous();
-          }}>
+          className={cn(
+            "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain bg-card md:rounded-2xl md:border md:border-border",
+            current && !reading && "max-md:overflow-y-clip",
+            !reading && !composerOpen && "max-md:touch-pan-x max-md:touch-pinch-zoom",
+          )}
+          onWheel={onWheel}>
           {status === "loading" && <p className="p-6 text-sm text-muted-foreground">{copy("Loading feed…")}</p>}
           {status === "error" && (
             <div className="space-y-3 p-6 text-sm">
@@ -383,13 +442,14 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
           )}
           {current && preview && (
             <article
+              ref={article}
               key={current.id}
               aria-label={copy("Post {{index}} of {{count}}", { index: index + 1, count: items.length })}
               className={cn(
-                "animate-in fade-in-0 duration-300",
+                "motion-safe:animate-in motion-safe:fade-in-0 duration-200",
                 direction === "next" ? "slide-in-from-bottom-8" : "slide-in-from-top-8",
               )}>
-              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+              <div className="hidden md:flex items-center justify-between gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
                 <span className="flex min-w-0 items-center gap-2">
                   <PlatformIconBadge platform={current.platform} className="size-5" />
                   <span className="truncate">{platformName}</span>
@@ -406,19 +466,58 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
                   </a>
                 )}
               </div>
-              <div className="flex justify-center p-2 sm:p-4">
+              <div className="flex justify-center md:p-4" translate="no">
                 <PostPreview data={preview} style={{ width: "100%", maxWidth: 560 }} />
               </div>
             </article>
           )}
         </div>
 
-        <div className="flex w-12 shrink-0 flex-col items-center justify-end gap-2 pb-2">
+        {current && overflowing && !reading && !composerOpen && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-card via-card/90 to-transparent pt-9 pb-3 md:hidden">
+            <Button
+              className="pointer-events-auto h-11 touch-pan-x touch-pinch-zoom rounded-full border border-border shadow-lg"
+              variant="secondary"
+              onClick={() => setReading(true)}>
+              {copy("Read more")}
+            </Button>
+          </div>
+        )}
+        <div className="flex shrink-0 items-center gap-1 border-b border-border px-1.5 py-1 max-md:touch-pan-x max-md:touch-pinch-zoom md:w-12 md:flex-col md:justify-end md:gap-2 md:border-0 md:p-0 md:pb-2">
+          <div className="flex min-w-0 flex-1 items-center md:hidden">
+            {reading ? (
+              <Button variant="ghost" className="h-11 px-3" onClick={finishReading}>
+                {copy("Done")}
+              </Button>
+            ) : (
+              <Button asChild size="icon" className="size-11 shrink-0" variant="ghost">
+                <Link href="/" aria-label={copy("Close")}>
+                  <X aria-hidden className="size-5" />
+                </Link>
+              </Button>
+            )}
+            {current?.nativeUrl ? (
+              <a
+                href={current.nativeUrl}
+                aria-label={copy("Open on platform")}
+                target="_blank"
+                rel="noreferrer"
+                className="flex h-11 shrink-0 items-center gap-0.5 px-1.5">
+                <PlatformIconBadge platform={current.platform} className="size-5" />
+                <ArrowUpRight aria-hidden className="size-3.5 text-muted-foreground" />
+              </a>
+            ) : (
+              current && <PlatformIconBadge platform={current.platform} className="mx-2 size-5" />
+            )}
+            <span aria-live="polite" className="truncate px-1 text-xs tabular-nums text-muted-foreground">
+              {unreadLabel}
+            </span>
+          </div>
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-11 rounded-full"
+            className="size-11 rounded-full max-md:not-focus-visible:sr-only"
             onClick={previous}
             disabled={index === 0 || busy !== null || refreshing || status !== "ready"}
             aria-label={copy("Previous post")}
@@ -457,7 +556,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
             type="button"
             variant="ghost"
             size="icon"
-            className="size-11 rounded-full"
+            className="size-11 rounded-full max-md:not-focus-visible:sr-only"
             onClick={next}
             disabled={!current || busy !== null || refreshing || status !== "ready"}
             aria-label={copy("Next post")}
@@ -468,7 +567,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
       </div>
 
       {!readOnly && current && (current.actions.like || current.actions.reply) && !canAct && (
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mx-2 my-1 text-xs text-muted-foreground md:mx-0">
           {copy("Connect a {{platform}} account to like or reply.", { platform: platformName })}{" "}
           <Link className="underline" href="/accounts">
             {copy("Accounts")}
@@ -476,10 +575,10 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
         </p>
       )}
       {!readOnly && current && platformAccounts.length > 1 && (
-        <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <label className="mx-2 my-1 flex items-center gap-2 text-xs text-muted-foreground md:mx-0">
           {copy("Act as")}
           <select
-            className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+            className="min-w-0 max-w-full rounded-md border border-border bg-background px-2 py-1 text-base text-foreground md:text-xs"
             disabled={busy !== null}
             value={actingAccountId}
             onChange={(event) =>
@@ -494,7 +593,9 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
         </label>
       )}
       {current?.reply?.status === "sent" && (
-        <div className="mt-2 border-s-2 border-border ps-3 text-sm text-muted-foreground">
+        <div
+          data-feed-scroll
+          className="mt-2 max-h-[20dvh] overflow-y-auto overscroll-contain border-s-2 border-border ps-3 text-sm text-muted-foreground">
           <p className="wrap-anywhere whitespace-pre-wrap">{current.reply.body}</p>
           {current.reply.nativeUrl && (
             <a
@@ -508,12 +609,14 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
         </div>
       )}
       {composerOpen && canReply && current && actingAccount && (
-        <form onSubmit={reply} className="mt-2 rounded-lg border border-border p-2">
+        <form
+          onSubmit={reply}
+          className="mx-2 my-1 max-h-[55dvh] overflow-y-auto rounded-lg border border-border p-2 md:mx-0">
           <p className="px-2 py-1 text-xs text-muted-foreground">
             {copy("Replying as {{account}}", { account: accountLabel(actingAccount) })}
           </p>
           <textarea
-            className="min-h-20 w-full resize-y rounded-md bg-transparent p-2 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+            className="min-h-20 w-full resize-y rounded-md bg-transparent p-2 text-base md:text-sm focus-visible:outline-2 focus-visible:outline-primary"
             aria-label={copy("Write a reply")}
             placeholder={copy("Write a reply…")}
             autoFocus
@@ -533,7 +636,7 @@ export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
         </form>
       )}
       {(feedback ?? replyNotice) && (
-        <p role="status" className="mt-2 text-xs text-amber-500">
+        <p role="status" data-feed-scroll className="m-2 max-h-[20dvh] overflow-y-auto text-xs text-amber-500">
           {feedback ?? replyNotice}
         </p>
       )}

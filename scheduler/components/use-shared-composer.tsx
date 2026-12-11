@@ -39,7 +39,6 @@ export interface SharedComposerOptions {
   onSelectionChange?: (accountIds: string[]) => void;
   onScheduleVideo?: () => void;
   /** Saved posts keep their TikTok interaction settings; only newly selected accounts get the defaults. */
-  shouldApplyTikTokInteractionDefaults?: (accountId: string) => boolean;
 }
 
 /**
@@ -60,7 +59,6 @@ export function useSharedComposer({
   advancedHref,
   onSelectionChange,
   onScheduleVideo,
-  shouldApplyTikTokInteractionDefaults,
 }: SharedComposerOptions) {
   const { copy } = useUiCopy();
   const draft = usePostDraft();
@@ -418,7 +416,6 @@ export function useSharedComposer({
           accounts={selectedTikTokAccounts}
           accountOptions={accountOptions}
           onAccountOptionsChange={setAccountOptions}
-          shouldApplyInteractionDefaults={shouldApplyTikTokInteractionDefaults}
           consent={
             tiktokConsentRequired
               ? { id: tiktokConsentId, checked: tiktokConsent, onCheckedChange: setTikTokConsent }

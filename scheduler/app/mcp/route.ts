@@ -38,6 +38,7 @@ import {
   THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
+import { TIKTOK_INTERACTION_GUIDANCE } from "@/lib/mcp/tiktok-interactions";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
@@ -198,7 +199,9 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
       instructions:
         (authContext.videoOnly
           ? "Use Simple Video for photo video projects, edits and MP4 downloads. To publish or schedule, open the SimplePost link returned with the finished video."
-          : youtubeAnalyticsInstructions() + "\n\n" + copy(SERVER_INSTRUCTIONS)) +
+          : [youtubeAnalyticsInstructions(), copy(TIKTOK_INTERACTION_GUIDANCE), copy(SERVER_INSTRUCTIONS)].join(
+              "\n\n",
+            )) +
         (canCreatePhotoVideo(authContext.scope, videoEditorEnabled)
           ? "\n\nUse show_photo_video_editor without an ID when asked to open Simple Video. Use create_photo_video with the current attachments when asked to turn photos into a video. It opens the standalone editor and defaults to depth-based parallax. Use the existing project ID and current revision for follow-up edits and renders. Render on the server with render_photo_video, check get_photo_video, and share the MP4 and optional post link. Only schedule or publish on request."
           : "") +

@@ -46,8 +46,8 @@ recently seen posts stay reachable by moving back. The nav badge and the page
 header show the unread count.
 
 On phones, swipe up for the next thread or down for the previous one. If a
-post overflows, tap **Read more** to scroll within it. Tap **Done** to return
-to swiping. The top bar keeps the like and reply actions available while
+post overflows, tap **Read more** to scroll within it. Paging stays off even at either end of the
+thread. Tap **× Done** to return to swiping on that same post. The top bar keeps the like and reply actions available while
 reading. Swiping is paused while composing a reply.
 
 ## Likes and comments

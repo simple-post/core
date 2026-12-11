@@ -5935,21 +5935,21 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@simple-post/preview-react@file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz::locator=%40simple-post%2Fscheduler%40workspace%3Ascheduler":
-  version: 0.4.0-video.0
-  resolution: "@simple-post/preview-react@file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz#../vendor/simple-post-preview-react-0.4.0-video.0.tgz::hash=681db9&locator=%40simple-post%2Fscheduler%40workspace%3Ascheduler"
+"@simple-post/preview-react@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@simple-post/preview-react@npm:0.5.0"
   dependencies:
-    "@simple-post/preview": "npm:0.4.0-video.0"
+    "@simple-post/preview": "npm:0.5.0"
   peerDependencies:
     react: ">=18"
-  checksum: 10c0/da7d624ce5718bd29bed27a94554766aabdb7ddd58d64ab7baaba5d437c774d6eca33edcc532596997f62316c7f9fd026525faf35298ea80a0514a99f8c9f974
+  checksum: 10c0/d1da6143de9fbdfc2d55d891e70feda439e7bd5f6c23c771141a64043d1a5fdc95c799af06616b5f1b051b6bfd452d87ab1643e66325d38b9e4045af65c5b22c
   languageName: node
   linkType: hard
 
-"@simple-post/preview@file:./vendor/simple-post-preview-0.4.0-video.0.tgz::locator=%40simple-post%2Fcore%40workspace%3A.":
-  version: 0.4.0-video.0
-  resolution: "@simple-post/preview@file:./vendor/simple-post-preview-0.4.0-video.0.tgz#./vendor/simple-post-preview-0.4.0-video.0.tgz::hash=c98faf&locator=%40simple-post%2Fcore%40workspace%3A."
-  checksum: 10c0/0633b1872fba261c16593c93dc42c91d55ffd31ca5184c272440ff0d5d43bbf2b2a5c8e74e071daa1ae899e540d82b8260ff7387b22e5baad010d7dd0b0cffd8
+"@simple-post/preview@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@simple-post/preview@npm:0.5.0"
+  checksum: 10c0/ca7969849b6381a22a0aaa0e7028b58a4eda359cfc43e0ca542bac29406d64674a241100bc3d5b1d29efa73dae74b0a7eca4b7c5d1b2072d3661014979d9650f
   languageName: node
   linkType: hard
 
@@ -6008,7 +6008,8 @@ __metadata:
     "@radix-ui/react-toggle-group": "npm:1.1.20"
     "@radix-ui/react-tooltip": "npm:1.1.8"
     "@react-email/render": "npm:^2.0.4"
-    "@simple-post/preview-react": "file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz"
+    "@simple-post/preview": "npm:0.5.0"
+    "@simple-post/preview-react": "npm:0.5.0"
     "@simple-post/sdk": "workspace:*"
     "@simple-post/video-core": "npm:1.2.0"
     "@simple-post/video-editor": "patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch"

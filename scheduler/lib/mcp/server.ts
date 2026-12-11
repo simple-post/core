@@ -9,6 +9,7 @@ import type { MessageKey } from "@/lib/i18n/translate";
 import { createLogger, serializeError } from "@/lib/logger";
 import { mcpText, mcpUiTranslation } from "@/lib/mcp/locale";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
+import { registerFeedTools } from "@/lib/mcp/tools/feed";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { registerPartnerTools } from "@/lib/partner/mcp";
@@ -231,6 +232,7 @@ export interface McpToolAuthContext {
   imageFittingEnabled?: boolean;
   postAnalyticsEnabled?: boolean;
   socialInboxEnabled?: boolean;
+  feedEnabled?: boolean;
   teamWorkspacesEnabled?: boolean;
   teamOnly?: boolean;
   workspaceActor?: Actor;
@@ -757,6 +759,14 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
   if (context.videoOnly) return;
   registerWorkspaceTools(server, context, (error) => errorResult(error, context));
   if (context.pluginExtensionsEnabled) registerExtensionTools(server, context, errorResult);
+  if (context.feedEnabled && !context.teamOnly) {
+    registerFeedTools(
+      server,
+      context,
+      (scope) => requireScope(context, scope),
+      (error) => errorResult(error, context),
+    );
+  }
   if (context.socialInboxEnabled) {
     registerInboxTools(
       server,

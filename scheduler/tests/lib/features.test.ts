@@ -1,6 +1,6 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature, getUserFeatures, requireImageFitting } from "@/lib/features";
+import { hasFeature, getUserFeatures, requireFeed, requireImageFitting } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
@@ -57,6 +57,13 @@ describe("GLOBAL_FEATURES", () => {
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
     expect(await hasFeature("other", Feature.TEAM_WORKSPACES)).toBe(false);
     expect(await getUserFeatures("other")).toEqual([]);
+  });
+
+  it("keeps the Feed pilot behind an individual grant", async () => {
+    process.env.GLOBAL_FEATURES = "FEED";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.FEED)).toBe(false);
+    await expect(requireFeed("other")).rejects.toMatchObject({ statusCode: 403 });
   });
 
   it("grants a globally enabled feature without consulting or needing a grant", async () => {

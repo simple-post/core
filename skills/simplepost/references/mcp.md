@@ -168,7 +168,7 @@ Supported values are `PUBLIC_TO_EVERYONE` (everyone), `MUTUAL_FOLLOW_FRIENDS` (m
 
 TikTok enforces the creator's available audiences at publishing time. If public or another requested audience is unavailable, surface the error and call `get_tiktok_creator_info` to inspect supported choices and posting restrictions. Ask for an alternative; never silently fall back to a different audience.
 
-`postingMode: "draft"` saves a SimplePost draft without publishing. The separate TikTok inbox option, `accountOptions[accountId].publishMode: "draft"`, bypasses the direct-post privacy default. Comments, Duet and Stitch remain off unless explicitly enabled and allowed.
+`postingMode: "draft"` saves a SimplePost draft without publishing. The separate TikTok inbox option, `accountOptions[accountId].publishMode: "draft"`, bypasses the direct-post privacy default. TikTok comments, Duet and Stitch start unchecked. Before publishing or scheduling a TikTok video Direct Post, explicitly ask which available unchecked interactions to enable or whether to keep them off. Name the undecided options and wait for the user's answer. Honor choices already made for this post, including an explicit choice to keep all off. For a photo Direct Post, ask only about comments. Example: “Comments, Duet and Stitch are off for this TikTok video. Which would you like to enable, or should I leave all three off?” Set only the allowed choices the user enables to true in the TikTok account options. Drafts and TikTok inbox uploads can proceed without this question.
 
 ## TikTok photo carousels, music and inbox upload
 

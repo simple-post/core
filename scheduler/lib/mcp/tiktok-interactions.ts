@@ -1,0 +1,2 @@
+export const TIKTOK_INTERACTION_GUIDANCE =
+  "TikTok comments, Duet and Stitch start unchecked. Before publishing or scheduling a TikTok video Direct Post, explicitly ask which available unchecked interactions to enable or whether to keep them off. Name the undecided options and wait for the user's answer. Honor choices already made for this post, including an explicit choice to keep all off. For a photo Direct Post, ask only about comments.";

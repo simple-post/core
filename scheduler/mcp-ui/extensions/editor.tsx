@@ -1047,7 +1047,6 @@ export function Editor({
                 accountOptions={content.accountOptions}
                 onAccountOptionsChange={(accountOptions) => change({ ...liveContent.current, accountOptions })}
                 renderCreatorRow={(row) => <RemoteTikTokCreatorRow {...row} loadCreatorInfo={loadCreatorInfo} />}
-                shouldApplyInteractionDefaults={() => !initial.postId}
                 consent={
                   tiktokConsentRequired
                     ? {

@@ -1,3 +1,5 @@
+import { TIKTOK_INTERACTION_GUIDANCE } from "../tiktok-interactions";
+
 import type { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 
 // Describe user intent separately from the short labels displayed in the UI.
@@ -21,8 +23,7 @@ export const EXTENSION_TOOL_DESCRIPTIONS = {
     "Use this when persisting requested working-copy edits or editor autosave using the current expectedRevision. Replaces the full working-copy content and clears its pending proposal; previous content is not retained as undo history. Preserve all content the user did not request changing. Does not save a post, schedule, or publish it. For an AI writing suggestion the user wants to review first, use propose_post_edit instead; do not silently apply a suggestion.",
   propose_post_edit:
     "Use this when the user asks for writing changes or platform-specific adaptation of the selected editor content for review. Read the current session first and submit a separate patch at its current revision. Keeps existing editor content and saved posts unchanged until the user applies the proposal. Do not create a session for generic copywriting unrelated to a SimplePost draft.",
-  commit_post_editor_session:
-    "Use this when the user requests saving, scheduling, or publishing the current working copy with its reviewed content, destination accounts, and timing. Use mode=draft to save without publishing, mode=schedule for a future time, or mode=now to publish immediately. Requires the current expectedRevision. Honor any request to wait for confirmation. Do not use for preview-only requests or unapplied suggestions; report conflicts instead of overwriting newer changes.",
+  commit_post_editor_session: `Use this when the user requests saving, scheduling, or publishing the current working copy with its reviewed content, destination accounts, and timing. Use mode=draft to save without publishing, mode=schedule for a future time, or mode=now to publish immediately. Requires the current expectedRevision. Honor any request to wait for confirmation. Do not use for preview-only requests or unapplied suggestions; report conflicts instead of overwriting newer changes. ${TIKTOK_INTERACTION_GUIDANCE}`,
   validate_post_editor_session:
     "Use this when checking an existing editor working copy against platform text and media rules before its requested action. Requires the current expectedRevision; optional imageFit can create fitted media. Does not commit, schedule, or publish. Use validate_post for supplied content outside an editor session.",
   read_simplepost_settings:

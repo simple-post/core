@@ -1229,6 +1229,7 @@
   "Connecting does not approve individual writes.": "アカウントを連携しても、個別の書き込み操作は承認されません。",
   "Inspect post history and upcoming schedules": "投稿履歴と今後の投稿予定を確認",
   "Read and write": "読み取りと書き込み",
+  "Read more": "続きを読む",
   "Read only": "読み取り専用",
   "Read-only access cannot validate drafts, upload media, or change posts.": "読み取り専用では、下書きの検証、メディアのアップロード、投稿の変更はできません。",
   "(No text)": "（テキストなし）",

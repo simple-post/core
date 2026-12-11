@@ -35,6 +35,18 @@ html:is(:lang(ja), :lang(ko), :lang(zh-Hans), :lang(zh-Hant), :lang(ar), :lang(h
   min-height: calc(100svh - 3.5rem);
 }
 
+/* Only the personal Feed reader owns the viewport. Keep the normal shell on access errors. */
+@media (width < 48rem) {
+  body:has(.feed-reader) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  body:has(.feed-reader) > footer {
+    display: none;
+  }
+}
+
 .locale-control {
   display: inline-flex;
   align-items: center;

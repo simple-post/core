@@ -1229,6 +1229,7 @@
   "Connecting does not approve individual writes.": "계정을 연결해도 개별 쓰기 작업이 승인되지는 않습니다.",
   "Inspect post history and upcoming schedules": "게시물 기록 및 예정된 일정 확인",
   "Read and write": "읽기 및 쓰기",
+  "Read more": "더 읽기",
   "Read only": "읽기 전용",
   "Read-only access cannot validate drafts, upload media, or change posts.": "읽기 전용 액세스로는 초안을 검증하거나 미디어를 업로드하거나 게시물을 변경할 수 없습니다.",
   "(No text)": "(텍스트 없음)",

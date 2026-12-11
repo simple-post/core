@@ -45,6 +45,11 @@ If a progress write fails, the viewer reloads the server position. The 20 most
 recently seen posts stay reachable by moving back. The nav badge and the page
 header show the unread count.
 
+On phones, swipe up for the next thread or down for the previous one. If a
+post overflows, tap **Read more** to scroll within it. Tap **Done** to return
+to swiping. The top bar keeps the like and reply actions available while
+reading. Swiping is paused while composing a reply.
+
 ## Likes and comments
 
 The app acts as one of the user's personal connected accounts on the post's

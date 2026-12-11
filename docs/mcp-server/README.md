@@ -35,6 +35,8 @@ These tools require the corresponding SimplePost feature grant. Omit `workspaceI
 | `refresh_inbox` | Bounded provider sync. Check `hasMore` and provider status before retrying. |
 | `reply_to_inbox_item`, `like_inbox_item` | Act as the receiving account. Check the item's capabilities and preserve the idempotency key on reply retries. |
 
+YouTube Inbox activity and account sync details are available in the signed-in web app. MCP Inbox tools skip YouTube, including when a request selects multiple platforms.
+
 Analytics reads and Inbox reads use the ordinary read scopes. Explicit refresh and Inbox actions require `posts:write`. A team workspace refresh or Inbox action also requires workspace ownership. Metrics and interaction types depend on provider support and the account's connected permissions. Provider authorization still happens in a browser using the returned links. See [post analytics](../post-analytics/README.md) for the metric model.
 
 ## Team workspace tools

@@ -47,6 +47,32 @@ it.each([
   expect(inboxTools).toEqual(expected);
 });
 
+it.each([
+  { feedEnabled: false, scope: "posts:read posts:write", readOnly: false, expected: [] },
+  { feedEnabled: true, scope: "posts:read", readOnly: false, expected: ["get_feed_status"] },
+  { feedEnabled: true, scope: "posts:read posts:write", readOnly: true, expected: ["get_feed_status"] },
+  {
+    feedEnabled: true,
+    scope: "posts:read posts:write",
+    readOnly: false,
+    expected: ["get_feed_status", "add_feed_post"],
+  },
+])("advertises Feed tools by grant and scope ($feedEnabled, $scope, $readOnly)", ({ expected, ...context }) => {
+  jest.mocked(registerAppTool).mockClear();
+  registerTools(new McpServer({ name: "test", version: "1" }), { userId: "user", ...context });
+  const names = jest
+    .mocked(registerAppTool)
+    .mock.calls.map((call) => call[1])
+    .filter((name) => name.includes("feed"));
+  expect(names).toEqual(expected);
+});
+
+it("keeps the personal Feed out of team-only connections", () => {
+  jest.mocked(registerAppTool).mockClear();
+  registerTools(new McpServer({ name: "test", version: "1" }), { userId: "user", feedEnabled: true, teamOnly: true });
+  expect(jest.mocked(registerAppTool).mock.calls.map((call) => call[1])).not.toContain("add_feed_post");
+});
+
 it("asks about unchecked TikTok interactions on every publishing tool", () => {
   jest.mocked(registerAppTool).mockClear();
   const server = new McpServer({ name: "test", version: "1" });

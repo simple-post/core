@@ -16,7 +16,12 @@ function globallyEnabledFeatures(): Set<Feature> {
   if (!configured) return new Set();
 
   // Private pilots require a user_feature row even if listed in GLOBAL_FEATURES.
-  const privatePilots = new Set<Feature>([Feature.SOCIAL_INBOX, Feature.TEAM_WORKSPACES, Feature.VIDEO_EDITOR]);
+  const privatePilots = new Set<Feature>([
+    Feature.FEED,
+    Feature.SOCIAL_INBOX,
+    Feature.TEAM_WORKSPACES,
+    Feature.VIDEO_EDITOR,
+  ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set(
     configured
@@ -60,5 +65,11 @@ export async function requireImageFitting(userId: string): Promise<void> {
 export async function requireSocialInbox(userId: string): Promise<void> {
   if (!(await hasFeature(userId, Feature.SOCIAL_INBOX))) {
     throw new ForbiddenError(serverMessage("Social inbox is not enabled for this account."));
+  }
+}
+
+export async function requireFeed(userId: string): Promise<void> {
+  if (!(await hasFeature(userId, Feature.FEED))) {
+    throw new ForbiddenError(serverMessage("The Feed is not enabled for this account."));
   }
 }

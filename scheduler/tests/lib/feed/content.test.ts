@@ -74,3 +74,20 @@ it.each([
   expect(result.success).toBe(false);
   expect(JSON.stringify(result.error?.issues)).toContain(message);
 });
+
+it("rejects an X status link that points to a different action target", () => {
+  expect(addFeedPostSchema.safeParse({ ...input, url: "https://x.com/ada/status/301" }).success).toBe(false);
+  expect(addFeedPostSchema.safeParse({ ...input, url: "https://twitter.com/ada/status/300?s=1" }).success).toBe(true);
+});
+
+it("requires complete Bluesky root references for replies with action metadata", () => {
+  const postId = "at://did:plc:abc/app.bsky.feed.post/1";
+  const rootUri = "at://did:plc:def/app.bsky.feed.post/2";
+  const post = { ...input, platform: "bluesky", postId };
+  expect(addFeedPostSchema.safeParse({ ...post, bluesky: { cid: "cid" } }).success).toBe(false);
+  expect(addFeedPostSchema.safeParse({ ...post, bluesky: { cid: "cid", rootUri } }).success).toBe(false);
+  expect(addFeedPostSchema.safeParse({ ...post, bluesky: { cid: "cid", rootUri, rootCid: "root" } }).success).toBe(
+    true,
+  );
+  expect(addFeedPostSchema.safeParse({ ...post, replyTo: [], bluesky: { cid: "cid" } }).success).toBe(true);
+});

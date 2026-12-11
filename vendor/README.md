@@ -1,1 +1,0 @@
-The preview archives are built from [simple-post/preview at e48439d](https://github.com/simple-post/preview/commit/e48439d), which adds reply context, quote posts and published timestamps on top of the localized video previews. After a compatible npm release, replace the file dependencies with registry dependencies and remove the archives.

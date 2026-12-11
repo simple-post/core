@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import Link from "next/link";
 
@@ -23,6 +23,7 @@ interface FeedAccount {
   platform: string;
   username: string | null;
   displayName: string | null;
+  canLike: boolean;
 }
 
 interface FeedPage {
@@ -58,7 +59,7 @@ function accountLabel(account: FeedAccount) {
  * the Feed resumes at the same place on the next visit; earlier posts stay
  * reachable by moving back.
  */
-export function FeedViewer() {
+export function FeedViewer({ readOnly = false }: { readOnly?: boolean }) {
   const { copy, locale } = useUiCopy();
   const { resolvedTheme } = useTheme();
   const queryClient = useQueryClient();
@@ -78,10 +79,14 @@ export function FeedViewer() {
   const scroller = useRef<HTMLDivElement>(null);
   const touch = useRef<{ y: number; atTop: boolean; atBottom: boolean } | null>(null);
   const wheel = useRef({ total: 0, lockedUntil: 0 });
-  const loadingMore = useRef(false);
+  const loadingMore = useRef<number | null>(null);
+  const pendingSeen = useRef(0);
+  const resync = useRef(false);
+  const generation = useRef(0);
+  const [pageFailed, setPageFailed] = useState(false);
 
-  const current = items[index];
-  const caughtUp = status === "ready" && index >= items.length;
+  const current = status === "ready" ? items[index] : undefined;
+  const caughtUp = status === "ready" && !hasMore && index >= items.length;
 
   const publishUnread = useCallback(
     (count: number) => {
@@ -92,8 +97,20 @@ export function FeedViewer() {
   );
 
   const load = useCallback(async () => {
+    if (pendingSeen.current) {
+      resync.current = true;
+      return;
+    }
+    const request = ++generation.current;
+    setRefreshing(true);
+    setPageFailed(false);
     try {
       const page = await feedRequest<FeedPage>("/api/feed");
+      if (request !== generation.current) return;
+      setFeedback(null);
+      setComposerOpen(false);
+      setBody("");
+      if (scroller.current) scroller.current.scrollTop = 0;
       setItems([...page.history, ...page.unread]);
       setIndex(page.history.length);
       setHasMore(page.hasMore);
@@ -101,7 +118,9 @@ export function FeedViewer() {
       publishUnread(page.unreadCount);
       setStatus("ready");
     } catch {
-      setStatus("error");
+      if (request === generation.current) setStatus("error");
+    } finally {
+      if (request === generation.current) setRefreshing(false);
     }
   }, [publishUnread]);
 
@@ -109,69 +128,67 @@ export function FeedViewer() {
     void load();
   }, [load]);
 
-  // Late arrivals can be older than posts already read; a full reload places them correctly.
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const page = await feedRequest<FeedPage>("/api/feed");
-      setItems((previous) => {
-        const known = new Set(previous.map((item) => item.id));
-        return [...previous, ...page.unread.filter((item) => !known.has(item.id))];
-      });
-      setHasMore(page.hasMore);
-      setAccounts(page.accounts ?? []);
-      publishUnread(page.unreadCount);
-    } catch {
-      setFeedback(copy("The Feed could not be refreshed. Try again."));
-    } finally {
-      setRefreshing(false);
-    }
-  }, [copy, publishUnread]);
-
   useEffect(() => {
     if (!caughtUp) return;
-    const onFocus = () => void refresh();
+    const onFocus = () => void load();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [caughtUp, refresh]);
+  }, [caughtUp, load]);
 
   const loadMore = useCallback(async () => {
     const last = items.at(-1);
-    if (!hasMore || !last || loadingMore.current) return;
-    loadingMore.current = true;
+    if (status !== "ready" || !hasMore || !last || loadingMore.current === generation.current || refreshing) return;
+    const request = generation.current;
+    setPageFailed(false);
+    loadingMore.current = request;
     try {
       const page = await feedRequest<FeedPage>(`/api/feed?after=${encodeURIComponent(last.id)}`);
+      if (request !== generation.current) return;
       setItems((previous) => {
         const known = new Set(previous.map((item) => item.id));
         return [...previous, ...page.unread.filter((item) => !known.has(item.id))];
       });
       setHasMore(page.hasMore);
-      publishUnread(page.unreadCount);
+    } catch {
+      if (request === generation.current) setPageFailed(true);
     } finally {
-      loadingMore.current = false;
+      if (loadingMore.current === request) loadingMore.current = null;
     }
-  }, [hasMore, items, publishUnread]);
+  }, [hasMore, items, refreshing, status]);
 
   useEffect(() => {
-    if (items.length - index <= PREFETCH_REMAINING) void loadMore();
-  }, [index, items.length, loadMore]);
+    if (!pageFailed && items.length - index <= PREFETCH_REMAINING) void loadMore();
+  }, [index, items.length, loadMore, pageFailed]);
 
   const replaceItem = (next: SerializedFeedItem) =>
     setItems((previous) => previous.map((item) => (item.id === next.id ? next : item)));
 
   const goTo = useCallback(
     (target: number) => {
-      if (target < 0 || target > items.length || target === index) return;
+      if (status !== "ready" || busy || refreshing || target < 0 || target > items.length || target === index) return;
       setDirection(target > index ? "next" : "previous");
       if (target > index && current && !current.seen) {
         const seen = current;
         setItems((previous) => previous.map((item) => (item.id === seen.id ? { ...item, seen: true } : item)));
         publishUnread(Math.max(0, unreadCount - 1));
+        pendingSeen.current++;
         void feedRequest<{ unreadCount: number }>(`/api/feed/items/${encodeURIComponent(seen.id)}/seen`, {
           method: "POST",
         })
-          .then(({ unreadCount: count }) => publishUnread(count))
-          .catch(() => undefined);
+          .then(({ unreadCount: count }) => {
+            if (pendingSeen.current === 1 && !resync.current) publishUnread(count);
+          })
+          .catch(() => {
+            // Recover from the server's reading position, including a lost response after a successful write.
+            resync.current = true;
+          })
+          .finally(() => {
+            pendingSeen.current--;
+            if (!pendingSeen.current && resync.current) {
+              resync.current = false;
+              void load();
+            }
+          });
       }
       setIndex(target);
       setComposerOpen(false);
@@ -179,7 +196,7 @@ export function FeedViewer() {
       setFeedback(null);
       if (scroller.current) scroller.current.scrollTop = 0;
     },
-    [current, index, items.length, publishUnread, unreadCount],
+    [busy, current, index, items.length, load, publishUnread, refreshing, status, unreadCount],
   );
 
   const next = useCallback(() => goTo(index + 1), [goTo, index]);
@@ -188,10 +205,13 @@ export function FeedViewer() {
   const platformAccounts = current ? accounts.filter((account) => account.platform === current.platform) : [];
   const actingAccountId = current ? (selectedAccounts[current.platform] ?? platformAccounts[0]?.id) : undefined;
   const actingAccount = platformAccounts.find((account) => account.id === actingAccountId);
-  const canAct = Boolean(actingAccount);
+  const canAct = !readOnly && Boolean(actingAccount);
+  const replyState = current?.reply?.status;
+  const canReply = canAct && current?.actions.reply && (!replyState || replyState === "failed");
+  const canLike = !readOnly && actingAccount?.canLike && current?.actions.like && !current.like.liked;
 
   const like = useCallback(async () => {
-    if (!current || !current.actions.like || current.like.liked || !actingAccountId || busy) return;
+    if (!current || !canLike || !actingAccountId || busy || refreshing) return;
     setBusy("like");
     setFeedback(null);
     try {
@@ -206,11 +226,11 @@ export function FeedViewer() {
     } finally {
       setBusy(null);
     }
-  }, [actingAccountId, busy, copy, current]);
+  }, [actingAccountId, busy, canLike, copy, current, refreshing]);
 
   async function reply(event: FormEvent) {
     event.preventDefault();
-    if (!current || !body.trim() || busy) return;
+    if (!current || !canReply || !actingAccountId || !body.trim() || busy || refreshing) return;
     setBusy("reply");
     setFeedback(null);
     try {
@@ -219,11 +239,11 @@ export function FeedViewer() {
         postJson({ body, accountId: actingAccountId }),
       );
       replaceItem(updated);
-      if (updated.reply?.status === "sent") {
+      if (updated.reply?.status === "failed") {
+        setFeedback(updated.reply?.error ?? copy("Check the platform to confirm your reply."));
+      } else {
         setComposerOpen(false);
         setBody("");
-      } else {
-        setFeedback(updated.reply?.error ?? copy("Check the platform to confirm your reply."));
       }
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : copy("The reply could not be sent."));
@@ -254,7 +274,7 @@ export function FeedViewer() {
           break;
         }
         default: {
-          if (event.key === "c" && current?.actions.reply && canAct) setComposerOpen(true);
+          if (event.key === "c" && canReply && !busy && !refreshing) setComposerOpen(true);
           else return;
         }
       }
@@ -262,7 +282,7 @@ export function FeedViewer() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canAct, current, like, next, previous]);
+  }, [busy, canReply, like, next, previous, refreshing]);
 
   function edges() {
     const element = scroller.current;
@@ -288,11 +308,20 @@ export function FeedViewer() {
     else previous();
   }
 
-  const preview = current
-    ? feedPreviewData(current, { locale, theme: resolvedTheme === "light" ? "light" : "dark" })
-    : undefined;
+  const preview = useMemo(
+    () =>
+      current ? feedPreviewData(current, { locale, theme: resolvedTheme === "light" ? "light" : "dark" }) : undefined,
+    [current, locale, resolvedTheme],
+  );
   const platformName = current ? (getPlatformById(current.platform)?.name ?? current.platform) : "";
-  const replyState = current?.reply?.status;
+  const replyNotice =
+    replyState === "uncertain"
+      ? copy("Check the platform to confirm your reply.")
+      : replyState === "pending"
+        ? copy("Sending…")
+        : replyState === "failed"
+          ? current?.reply?.error
+          : null;
 
   return (
     <main className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-3 pt-3 pb-4 sm:px-6">
@@ -328,6 +357,17 @@ export function FeedViewer() {
               </Button>
             </div>
           )}
+          {status === "ready" &&
+            hasMore &&
+            !current &&
+            (pageFailed ? (
+              <div className="space-y-3 p-6 text-sm">
+                <p>{copy("The Feed could not be refreshed. Try again.")}</p>
+                <Button onClick={() => void loadMore()}>{copy("Try again")}</Button>
+              </div>
+            ) : (
+              <p className="p-6">{copy("Loading feed…")}</p>
+            ))}
           {caughtUp && (
             <div className="flex h-full min-h-72 flex-col items-center justify-center gap-3 p-8 text-center">
               <CheckCircle2 className="size-10 text-primary" aria-hidden />
@@ -335,7 +375,7 @@ export function FeedViewer() {
               <p className="max-w-sm text-sm text-muted-foreground">
                 {copy("New posts appear here when your automation adds them.")}
               </p>
-              <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={refreshing}>
+              <Button size="sm" variant="outline" onClick={() => void load()} disabled={refreshing}>
                 <RefreshCw className={cn("size-4", refreshing && "animate-spin")} aria-hidden />
                 {copy("Check for new posts")}
               </Button>
@@ -380,7 +420,7 @@ export function FeedViewer() {
             size="icon"
             className="size-11 rounded-full"
             onClick={previous}
-            disabled={index === 0 || status !== "ready"}
+            disabled={index === 0 || busy !== null || refreshing || status !== "ready"}
             aria-label={copy("Previous post")}
             title={copy("Previous post")}>
             <ChevronUp className="size-5" aria-hidden />
@@ -392,7 +432,7 @@ export function FeedViewer() {
               size="icon"
               className={cn("size-11 rounded-full", current.like.liked && "text-rose-500")}
               onClick={() => void like()}
-              disabled={!canAct || current.like.liked || busy !== null}
+              disabled={!canLike || busy !== null || refreshing}
               aria-pressed={current.like.liked}
               aria-label={current.like.liked ? copy("Liked") : copy("Like")}
               title={current.like.liked ? copy("Liked") : copy("Like")}>
@@ -406,7 +446,7 @@ export function FeedViewer() {
               size="icon"
               className="size-11 rounded-full"
               onClick={() => setComposerOpen(!composerOpen)}
-              disabled={!canAct || replyState === "sent" || replyState === "uncertain"}
+              disabled={!canReply || busy !== null || refreshing}
               aria-expanded={composerOpen}
               aria-label={replyState === "sent" ? copy("Replied") : copy("Reply")}
               title={replyState === "sent" ? copy("Replied") : copy("Reply")}>
@@ -419,7 +459,7 @@ export function FeedViewer() {
             size="icon"
             className="size-11 rounded-full"
             onClick={next}
-            disabled={caughtUp || status !== "ready"}
+            disabled={!current || busy !== null || refreshing || status !== "ready"}
             aria-label={copy("Next post")}
             title={copy("Next post")}>
             <ChevronDown className="size-5" aria-hidden />
@@ -427,7 +467,7 @@ export function FeedViewer() {
         </div>
       </div>
 
-      {current && (current.actions.like || current.actions.reply) && !canAct && (
+      {!readOnly && current && (current.actions.like || current.actions.reply) && !canAct && (
         <p className="mt-2 text-xs text-muted-foreground">
           {copy("Connect a {{platform}} account to like or reply.", { platform: platformName })}{" "}
           <Link className="underline" href="/accounts">
@@ -435,11 +475,12 @@ export function FeedViewer() {
           </Link>
         </p>
       )}
-      {current && platformAccounts.length > 1 && (
+      {!readOnly && current && platformAccounts.length > 1 && (
         <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {copy("Act as")}
           <select
             className="rounded-md border border-border bg-background px-2 py-1 text-xs text-foreground"
+            disabled={busy !== null}
             value={actingAccountId}
             onChange={(event) =>
               setSelectedAccounts((previous) => ({ ...previous, [current.platform]: event.target.value }))
@@ -466,7 +507,7 @@ export function FeedViewer() {
           )}
         </div>
       )}
-      {composerOpen && current && actingAccount && (
+      {composerOpen && canReply && current && actingAccount && (
         <form onSubmit={reply} className="mt-2 rounded-lg border border-border p-2">
           <p className="px-2 py-1 text-xs text-muted-foreground">
             {copy("Replying as {{account}}", { account: accountLabel(actingAccount) })}
@@ -491,9 +532,9 @@ export function FeedViewer() {
           </div>
         </form>
       )}
-      {(feedback ?? (current?.reply?.status === "failed" ? current.reply.error : null)) && (
+      {(feedback ?? replyNotice) && (
         <p role="status" className="mt-2 text-xs text-amber-500">
-          {feedback ?? current?.reply?.error}
+          {feedback ?? replyNotice}
         </p>
       )}
     </main>

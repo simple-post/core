@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type FeedItem } from "@prisma/client";
 import { likeSocialItem, replyToSocialComment } from "@simple-post/sdk";
 
+import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { storedPlatformNames } from "@/lib/feature-platforms";
 import { requireFeed } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,7 @@ import { hasInboxScopes } from "@/lib/social/permissions";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
 import { feedContent, type FeedContent } from "./content";
-import { FEED_ACTIONS, FEED_PLATFORMS, type AddFeedPostInput, type FeedPlatform } from "./schemas";
+import { FEED_ACTIONS, FEED_PLATFORMS, xPostId, type AddFeedPostInput, type FeedPlatform } from "./schemas";
 
 import type { SocialComment } from "@simple-post/sdk";
 
@@ -23,21 +24,10 @@ function record(value: Prisma.JsonValue | null): Record<string, unknown> | undef
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-function xPostId(url: string | undefined): string | undefined {
-  if (!url) return undefined;
-  try {
-    const { hostname, pathname } = new URL(url);
-    if (!/^(?:www\.|mobile\.)?(?:x|twitter)\.com$/u.test(hostname)) return undefined;
-    return /\/status(?:es)?\/(\d{1,30})(?:\/|$)/u.exec(pathname)?.[1];
-  } catch {
-    return undefined;
-  }
-}
-
 function dedupeKey(input: AddFeedPostInput, nativeId: string | undefined): string {
-  if (input.dedupeKey) return `key:${input.dedupeKey}`;
   if (nativeId) return `${input.platform}:${nativeId}`;
   if (input.url) return `url:${input.url}`;
+  if (input.dedupeKey) return `key:${input.dedupeKey}`;
   const digest = createHash("sha256")
     .update(
       JSON.stringify([input.platform, input.author.username, input.author.displayName, input.publishedAt, input.text]),
@@ -139,10 +129,13 @@ async function actionAccounts(userId: string) {
   const platforms = FEED_PLATFORMS.filter((platform) => FEED_ACTIONS[platform].like || FEED_ACTIONS[platform].reply);
   const accounts = await prisma.connectedAccount.findMany({
     where: { userId, workspaceId: null, platform: { in: storedPlatformNames(platforms) } },
-    select: { id: true, platform: true, username: true, displayName: true, profilePicture: true },
+    select: { id: true, platform: true, username: true, displayName: true, scope: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  return accounts.map((account) => ({ ...account, platform: account.platform === "twitter" ? "x" : account.platform }));
+  return accounts.map(({ scope, ...account }) => {
+    const platform = account.platform === "twitter" ? "x" : account.platform;
+    return { ...account, platform, canLike: platform !== "x" || hasInboxScopes(scope, ["like.write"]) };
+  });
 }
 
 /**
@@ -241,6 +234,7 @@ function providerTarget(item: FeedItem): SocialComment {
 export async function likeFeedItem(userId: string, itemId: string, accountId?: string) {
   await requireFeed(userId);
   const item = await ownedFeedItem(userId, itemId);
+  await assertActiveSubscription(userId, { action: "like_feed_post" });
   if (item.liked) return serializeFeedItem(item);
   if (!itemActions(item).like) throw new BadRequestError("Likes are unavailable for this post.");
   const account = await actingAccount(userId, item.platform, accountId);
@@ -283,19 +277,17 @@ export async function replyToFeedItem(userId: string, itemId: string, input: { b
   const item = await ownedFeedItem(userId, itemId);
   if (!itemActions(item).reply) throw new BadRequestError("Comments are unavailable for this post.");
   if (item.replyStatus === "sent") throw new ConflictError("You already commented on this post.");
-  if (item.replyStatus === "uncertain")
+  if (actionStatus(item.replyStatus, item.replyAttemptAt) === "uncertain")
     throw new ConflictError("Check the platform for your earlier comment before sending another.");
+  await assertActiveSubscription(userId, { action: "reply_to_feed_post" });
   const account = await actingAccount(userId, item.platform, input.accountId);
   const attemptAt = new Date();
   const claim = await prisma.feedItem.updateMany({
     where: {
       id: item.id,
       userId,
-      OR: [
-        { replyStatus: null },
-        { replyStatus: "failed" },
-        { replyStatus: "pending", replyAttemptAt: { lt: new Date(attemptAt.getTime() - ACTION_TIMEOUT_MS) } },
-      ],
+      // An interrupted write may have reached the platform. Only retry a definite failure.
+      OR: [{ replyStatus: null }, { replyStatus: "failed" }],
     },
     data: {
       replyStatus: "pending",

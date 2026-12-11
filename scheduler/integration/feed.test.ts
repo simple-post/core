@@ -209,3 +209,79 @@ it("refuses actions that the platform or post cannot support", async () => {
   );
   expect(invalid.isError).toBe(true);
 });
+
+it("cannot bypass native ID deduplication by changing an agent key", async () => {
+  const duplicate = await callTool(
+    "add_feed_post",
+    post("300", "2026-12-03T10:00:00Z", { dedupeKey: "new-key" }),
+    token,
+  );
+  expect(duplicate.structuredContent).toMatchObject({ created: false });
+  expect(await prisma.feedItem.count({ where: { userId, nativeId: "300" } })).toBe(1);
+});
+
+it("will not submit an interrupted comment again after the pending timeout", async () => {
+  const item = await prisma.feedItem.create({
+    data: {
+      userId,
+      platform: "x",
+      nativeId: "400",
+      dedupeKey: "x:400",
+      publishedAt: new Date(),
+      content: {},
+      replyStatus: "pending",
+      replyAttemptAt: new Date(Date.now() - 95_000),
+      replyBody: "Already sent?",
+    },
+  });
+  jest.mocked(replyToSocialComment).mockClear();
+  const { unread } = await getFeed(userId);
+  expect(unread.find((entry) => entry.id === item.id)?.reply?.status).toBe("uncertain");
+  await expect(replyToFeedItem(userId, item.id, { body: "Already sent?" })).rejects.toMatchObject({ statusCode: 409 });
+  expect(replyToSocialComment).not.toHaveBeenCalled();
+  const stored = await prisma.feedItem.findUniqueOrThrow({ where: { id: item.id } });
+  expect(stored.replyAttemptAt).toEqual(item.replyAttemptAt);
+});
+
+it("enforces read-only trial access before contacting a provider", async () => {
+  const item = await prisma.feedItem.create({
+    data: {
+      userId,
+      platform: "x",
+      nativeId: "500",
+      dedupeKey: "x:500",
+      publishedAt: new Date(),
+      content: {},
+    },
+  });
+  const { startsAt, expiresAt } = await prisma.freeTrial.findUniqueOrThrow({ where: { userId } });
+  await prisma.freeTrial.update({
+    where: { userId },
+    data: { startsAt: new Date(Date.now() - 86_400_000), expiresAt: new Date(Date.now() - 1000) },
+  });
+  jest.mocked(replyToSocialComment).mockClear();
+  jest.mocked(likeSocialItem).mockClear();
+  try {
+    await expect(getFeed(userId)).resolves.toMatchObject({ accounts: [expect.objectContaining({ canLike: true })] });
+    await expect(replyToFeedItem(userId, item.id, { body: "No access" })).rejects.toMatchObject({ statusCode: 402 });
+    await expect(likeFeedItem(userId, item.id)).rejects.toMatchObject({ statusCode: 402 });
+    expect(replyToSocialComment).not.toHaveBeenCalled();
+    expect(likeSocialItem).not.toHaveBeenCalled();
+  } finally {
+    await prisma.freeTrial.update({ where: { userId }, data: { startsAt, expiresAt } });
+  }
+});
+
+it("disables X likes when the selected account lacks permission without exposing its scopes", async () => {
+  const id = "feed-fixture-x";
+  const { scope } = await prisma.connectedAccount.findUniqueOrThrow({ where: { id } });
+  await prisma.connectedAccount.update({ where: { id }, data: { scope: "tweet.read tweet.write" } });
+  try {
+    const { accounts } = await getFeed(userId);
+    const account = accounts?.[0];
+    expect(account).toMatchObject({ id, canLike: false });
+    expect(account).not.toHaveProperty("scope");
+  } finally {
+    await prisma.connectedAccount.update({ where: { id }, data: { scope } });
+  }
+});

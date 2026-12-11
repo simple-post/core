@@ -73,17 +73,29 @@ const parentPostSchema = embeddedPostSchema.extend({
   quote: embeddedPostSchema.optional().describe("Post quoted by this parent."),
 });
 
+const blueskyPostUri = /^at:\/\/did:[a-z0-9:.%-]+\/app\.bsky\.feed\.post\/[A-Za-z0-9._~:-]+$/iu;
 const blueskySchema = z.object({
   cid: z.string().trim().min(1).max(200).describe("CID of this post."),
   rootUri: z
     .string()
     .trim()
-    .startsWith("at://")
+    .regex(blueskyPostUri)
     .max(500)
     .optional()
     .describe("AT URI of the thread root, when this post is a reply."),
   rootCid: z.string().trim().min(1).max(200).optional().describe("CID of the thread root, when this post is a reply."),
 });
+
+export function xPostId(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const { hostname, pathname } = new URL(url);
+    if (!/^(?:www\.|mobile\.)?(?:x|twitter)\.com$/u.test(hostname)) return undefined;
+    return /\/status(?:es)?\/(\d{1,30})(?:\/|$)/u.exec(pathname)?.[1];
+  } catch {
+    return undefined;
+  }
+}
 
 export const addFeedPostSchema = z
   .object({
@@ -123,13 +135,23 @@ export const addFeedPostSchema = z
       .describe("Stable key for posts without a postId or url. Adding the same post twice is ignored."),
   })
   .superRefine((input, context) => {
+    if (input.platform === "x" && input.postId) {
+      const linkedId = xPostId(input.url);
+      if (linkedId && input.postId !== linkedId)
+        context.addIssue({ code: "custom", path: ["postId"], message: "X post ID must match the status URL." });
+    }
+    if (input.platform === "bluesky" && input.bluesky) {
+      const { rootUri, rootCid } = input.bluesky;
+      if ((input.replyTo?.length || rootUri || rootCid) && (!rootUri || !rootCid))
+        context.addIssue({
+          code: "custom",
+          path: ["bluesky"],
+          message: "Bluesky replies need both the thread root URI and CID.",
+        });
+    }
     if (input.platform === "x" && input.postId && !/^\d{1,30}$/u.test(input.postId))
       context.addIssue({ code: "custom", path: ["postId"], message: "X post IDs are numeric." });
-    if (
-      input.platform === "bluesky" &&
-      input.postId &&
-      !/^at:\/\/[^/]+\/app\.bsky\.feed\.post\/[^/]+$/u.test(input.postId)
-    )
+    if (input.platform === "bluesky" && input.postId && !blueskyPostUri.test(input.postId))
       context.addIssue({
         code: "custom",
         path: ["postId"],
@@ -142,7 +164,7 @@ export const addFeedPostSchema = z
 export type AddFeedPostInput = z.infer<typeof addFeedPostSchema>;
 
 export const feedItemIdSchema = z.string().min(1).max(100);
-export const feedAccountIdSchema = z.string().min(1).max(100).optional();
+export const feedAccountIdSchema = z.string().trim().min(1).max(100);
 
 export const feedReplySchema = z.object({
   body: z.string().trim().min(1).max(5000),

@@ -5935,21 +5935,21 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@simple-post/preview-react@file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz::locator=%40simple-post%2Fscheduler%40workspace%3Ascheduler":
-  version: 0.4.0-video.0
-  resolution: "@simple-post/preview-react@file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz#../vendor/simple-post-preview-react-0.4.0-video.0.tgz::hash=681db9&locator=%40simple-post%2Fscheduler%40workspace%3Ascheduler"
+"@simple-post/preview-react@file:../vendor/simple-post-preview-react-0.5.0-feed.0.tgz::locator=%40simple-post%2Fscheduler%40workspace%3Ascheduler":
+  version: 0.5.0-feed.0
+  resolution: "@simple-post/preview-react@file:../vendor/simple-post-preview-react-0.5.0-feed.0.tgz#../vendor/simple-post-preview-react-0.5.0-feed.0.tgz::hash=b8420b&locator=%40simple-post%2Fscheduler%40workspace%3Ascheduler"
   dependencies:
-    "@simple-post/preview": "npm:0.4.0-video.0"
+    "@simple-post/preview": "npm:0.5.0-feed.0"
   peerDependencies:
     react: ">=18"
-  checksum: 10c0/da7d624ce5718bd29bed27a94554766aabdb7ddd58d64ab7baaba5d437c774d6eca33edcc532596997f62316c7f9fd026525faf35298ea80a0514a99f8c9f974
+  checksum: 10c0/d1d40532ce73d4b0898b5da3b75f755d9796ed70d4bd2d9551692ea970f109518097a59f653b120b6e83a0746d2c17e5ae35db9986888b0da56b3e347dde0b12
   languageName: node
   linkType: hard
 
-"@simple-post/preview@file:./vendor/simple-post-preview-0.4.0-video.0.tgz::locator=%40simple-post%2Fcore%40workspace%3A.":
-  version: 0.4.0-video.0
-  resolution: "@simple-post/preview@file:./vendor/simple-post-preview-0.4.0-video.0.tgz#./vendor/simple-post-preview-0.4.0-video.0.tgz::hash=c98faf&locator=%40simple-post%2Fcore%40workspace%3A."
-  checksum: 10c0/0633b1872fba261c16593c93dc42c91d55ffd31ca5184c272440ff0d5d43bbf2b2a5c8e74e071daa1ae899e540d82b8260ff7387b22e5baad010d7dd0b0cffd8
+"@simple-post/preview@file:./vendor/simple-post-preview-0.5.0-feed.0.tgz::locator=%40simple-post%2Fcore%40workspace%3A.":
+  version: 0.5.0-feed.0
+  resolution: "@simple-post/preview@file:./vendor/simple-post-preview-0.5.0-feed.0.tgz#./vendor/simple-post-preview-0.5.0-feed.0.tgz::hash=0a25b0&locator=%40simple-post%2Fcore%40workspace%3A."
+  checksum: 10c0/7e159fdb747f8cdb43e6146d6b3e9ece1c5da840a5717f1f48b02fd679077d9d35db08b57a6f6e9d29ba32a29340850c3682d9e22b400f590e643a3a4b98853d
   languageName: node
   linkType: hard
 
@@ -6008,7 +6008,7 @@ __metadata:
     "@radix-ui/react-toggle-group": "npm:1.1.20"
     "@radix-ui/react-tooltip": "npm:1.1.8"
     "@react-email/render": "npm:^2.0.4"
-    "@simple-post/preview-react": "file:../vendor/simple-post-preview-react-0.4.0-video.0.tgz"
+    "@simple-post/preview-react": "file:../vendor/simple-post-preview-react-0.5.0-feed.0.tgz"
     "@simple-post/sdk": "workspace:*"
     "@simple-post/video-core": "npm:1.2.0"
     "@simple-post/video-editor": "patch:@simple-post/video-editor@npm%3A1.2.0#~/.yarn/patches/@simple-post-video-editor-npm-1.2.0-8aabf92ddc.patch"

@@ -70,7 +70,6 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
     tiktokConsentId: "tiktok-consent-workspace",
     advancedHref: (accountId) => workspaceHref(`${composerPath}/advanced/${accountId}`, w.id),
     onSelectionChange: post ? undefined : (ids) => rememberPostAccountIds(ids, userId, w.id),
-    shouldApplyTikTokInteractionDefaults: (accountId) => !post?.variants.some((v) => v.accountId === accountId),
   });
   const { draft, accounts, accountsLoading, selectedAccounts } = composer;
   const {

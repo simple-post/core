@@ -26,6 +26,7 @@ import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
 
 import { getAppBaseUrl, hasMcpScope } from "../config";
 import { registerMeasuredTool } from "../registration";
+import { TIKTOK_INTERACTION_GUIDANCE } from "../tiktok-interactions";
 import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
 import { youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "../youtube-analytics";
 
@@ -219,7 +220,7 @@ export function registerWorkspaceTools(
   tool(
     "update_workspace_post",
     "Manage a team workspace post",
-    "Create or edit a team draft, move between workflow states, submit for review, approve or request changes, comment, schedule an approved delivery, or cancel a scheduled delivery. Read the workspace first for current IDs and revision. Review decisions target the current review. Release and cancellation require the workspace owner.",
+    `Create or edit a team draft, move between workflow states, submit for review, approve or request changes, comment, schedule an approved delivery, or cancel a scheduled delivery. Read the workspace first for current IDs and revision. Review decisions target the current review. Release and cancellation require the workspace owner. ${TIKTOK_INTERACTION_GUIDANCE}`,
     z.object({ ...workspace, command: workspacePostCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) => {

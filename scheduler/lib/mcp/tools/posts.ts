@@ -73,7 +73,7 @@ export const createPostSchema = z.object({
     "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
   ),
   accountOptions: AccountOptionsMapSchema.optional().describe(
-    'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. For new video Direct Posts, allowComment, allowDuet and allowStitch default to true within the creator’s settings. Pass false to disable any one. Commercial disclosure choices are also supported.',
+    'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
   ),
   media: mcpMediaArraySchema
     .optional()
@@ -1331,9 +1331,7 @@ export async function createPost(
 
   input = {
     ...input,
-    accountOptions: await resolveMcpAccountOptions(userId, input.accountIds, input.accountOptions, input.media, {
-      overrides: input.accountOverrides,
-    }),
+    accountOptions: await resolveMcpAccountOptions(userId, input.accountIds, input.accountOptions, input.media),
   };
 
   const scheduledFor = resolveScheduledFor(input);

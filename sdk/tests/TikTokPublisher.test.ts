@@ -819,20 +819,12 @@ describe("TikTokPublisher", () => {
     });
 
     it.each([
-      { options: {}, creator: {}, disabled: [false, false, false] },
-      {
-        options: { allowComment: false, allowDuet: false, allowStitch: false },
-        creator: {},
-        disabled: [true, true, true],
-      },
-      {
-        options: { allowComment: false, allowStitch: true },
-        creator: { stitch_disabled: true },
-        disabled: [true, false, true],
-      },
-    ])("resolves video interaction choices at upload: %j", async ({ options: interactions, creator, disabled }) => {
+      { choices: {}, disabled: [true, true, true] },
+      { choices: { allowComment: true, allowStitch: false }, disabled: [false, true, true] },
+      { choices: { allowComment: true, allowDuet: true, allowStitch: true }, disabled: [false, false, false] },
+    ])("sends only opted-in video interactions to TikTok: %j", async ({ choices, disabled }) => {
       // Mock the Direct Post API response
-      mockCreatorInfoOnce(creator);
+      mockCreatorInfoOnce();
       mockAxiosInstance.post
         .mockResolvedValueOnce({
           data: {
@@ -865,7 +857,7 @@ describe("TikTokPublisher", () => {
       const options: PostOptionsWithCredentials = {
         tiktok: {
           visibility: "private",
-          ...interactions,
+          ...choices,
           credentials: {
             accessToken: "test_access_token",
           },

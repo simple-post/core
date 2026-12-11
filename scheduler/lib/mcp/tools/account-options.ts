@@ -1,6 +1,5 @@
 import { assertHasConnectedAccounts } from "@/lib/mcp/connect-guidance";
 import { prisma } from "@/lib/prisma";
-import { withTikTokVideoInteractionDefaults } from "@/lib/tiktok/video-interactions";
 
 import type { AccountOptionsMap } from "@simple-post/sdk";
 
@@ -18,7 +17,6 @@ export async function resolveMcpAccountOptions(
   accountIds: string[],
   accountOptions?: AccountOptionsMap,
   media: ReadonlyArray<{ type: string }> = [],
-  videoDefaults?: { overrides?: Record<string, { media?: ReadonlyArray<{ type: string }> } | undefined> },
 ): Promise<AccountOptionsMap | undefined> {
   const accounts = await prisma.connectedAccount.findMany({
     where: { userId, workspaceId: null, id: { in: accountIds } },
@@ -35,10 +33,9 @@ export async function resolveMcpAccountOptions(
     if (options?.privacyLevel === undefined && options?.visibility === undefined && options?.publishMode !== "draft") {
       defaults.privacyLevel = "PUBLIC_TO_EVERYONE";
     }
-    const targetMedia = videoDefaults?.overrides?.[account.id]?.media ?? media;
     if (
-      targetMedia.length > 0 &&
-      targetMedia.every((item) => item.type === "image") &&
+      media.length > 0 &&
+      media.every((item) => item.type === "image") &&
       options?.publishMode !== "draft" &&
       options?.autoAddMusic === undefined
     ) {
@@ -50,7 +47,5 @@ export async function resolveMcpAccountOptions(
       [account.id]: { ...options, ...defaults },
     };
   }
-  return videoDefaults
-    ? withTikTokVideoInteractionDefaults(accounts, resolved, media, videoDefaults.overrides)
-    : resolved;
+  return resolved;
 }

@@ -5,7 +5,6 @@ import { Prisma } from "@prisma/client";
 import { normalizePlatformId } from "@/components/visual/platforms";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
-import { videoInteractionDefaults } from "@/lib/tiktok/video-interactions";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
 import { authorize, lockWorkspace, membership, type Tx } from "./access";
@@ -125,22 +124,10 @@ export async function runCommand(
       repost: cmd.repost === undefined ? (current?.repost ?? null) : cmd.repost,
     });
     const fileIds = [...new Set(snapshot.variants.flatMap((variant) => variantFileIds(variant)))];
-    const files = await tx.teamFile.findMany({
-      where: { workspaceId, id: { in: fileIds } },
-      select: { id: true, mime: true },
-    });
-    if (fileIds.length !== files.length) throw new BadRequestError(serverMessage("File unavailable"));
+    if (fileIds.length !== (await tx.teamFile.count({ where: { workspaceId, id: { in: fileIds } } })))
+      throw new BadRequestError(serverMessage("File unavailable"));
     const workspace = await tx.teamWorkspace.findUniqueOrThrow({ where: { id: workspaceId } });
     for (const v of snapshot.variants) {
-      if (
-        !post &&
-        v.platform === "tiktok" &&
-        v.options.publishMode !== "draft" &&
-        v.fileIds.length === 1 &&
-        files.some((file) => file.id === v.fileIds[0] && file.mime.startsWith("video/"))
-      ) {
-        v.options = { ...videoInteractionDefaults(), ...v.options };
-      }
       if (!v.accountId) {
         v.destination = null;
         continue;

@@ -9,6 +9,7 @@ Select the refresh icon to check newer posts. The inbox **…** menu contains **
 | Platform                    | Inbound activity                                                        | Reply                                                     | Like incoming item               |
 | --------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------- |
 | Bluesky                     | Replies and quotes                                                      | Yes                                                       | Yes                              |
+| Farcaster | Direct replies to tracked casts | Public reply to the selected cast | With reaction scope |
 | Matrix | Native thread messages on owned posts in public, unencrypted rooms | In the original thread | Thumbs-up |
 | Mastodon                    | Visible descendants and, on Mastodon 4.5 or later, quotes              | With `write:statuses`                                     | With `write:favourites`          |
 | X                           | Recent conversation replies and quotes visible to the connected account | Subject to X access and reply rules                       | With `like.write`                |

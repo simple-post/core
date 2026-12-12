@@ -2,6 +2,7 @@ import { BlueskyPublisher } from "./bluesky";
 import { DiscordPublisher } from "./discord";
 import { DiscoursePublisher } from "./discourse";
 import { FacebookPublisher } from "./facebook";
+import { FarcasterPublisher } from "./farcaster";
 import { ForemPublisher } from "./forem";
 import { InstagramPublisher } from "./instagram";
 import { LemmyPublisher } from "./lemmy";
@@ -61,6 +62,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "discord": {
       return new DiscordPublisher(options);
+    }
+    case "farcaster": {
+      return new FarcasterPublisher(options);
     }
     case "matrix": {
       return new MatrixPublisher(options);

@@ -289,8 +289,11 @@ export { LinkedInPublisher } from "./publishers/linkedin";
 export { PinterestPublisher } from "./publishers/pinterest";
 export { verifyDiscordConnection } from "./publishers/discord/client";
 export { DiscordPublisher } from "./publishers/discord";
+export { prepareFarcasterSigner, registerFarcasterSigner } from "./publishers/farcaster/authorization";
+export { verifyFarcasterConnection } from "./publishers/farcaster/client";
 export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
+export { FarcasterPublisher } from "./publishers/farcaster";
 export { MatrixPublisher } from "./publishers/matrix";
 export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
@@ -335,6 +338,7 @@ export type {
   LinkedInOptions,
   PinterestOptions,
   DiscordOptions,
+  FarcasterOptions,
   MatrixOptions,
   DiscourseOptions,
   LemmyOptions,
@@ -465,6 +469,7 @@ export {
   LinkedInOptionsSchema,
   PinterestOptionsSchema,
   DiscordOptionsSchema,
+  FarcasterOptionsSchema,
   MatrixOptionsSchema,
   DiscourseOptionsSchema,
   LemmyOptionsSchema,

@@ -89,6 +89,11 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     accessToken: account.accessToken,
   }),
   discord: (account: ConnectedAccount) => ({ botToken: account.accessToken, channelId: account.platformAccountId }),
+  farcaster: (account: ConnectedAccount) => ({
+    accessToken: account.accessToken,
+    instanceUrl: getTokenMetadata(account).instanceUrl,
+    fid: getTokenMetadata(account).fid,
+  }),
   matrix: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
     instanceUrl: getTokenMetadata(account).instanceUrl,

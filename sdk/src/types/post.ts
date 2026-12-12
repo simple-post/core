@@ -20,6 +20,7 @@ export const PlatformSchema = z.enum([
   "linkedin",
   "pinterest",
   "discord",
+  "farcaster",
   "matrix",
   "discourse",
   "lemmy",
@@ -285,6 +286,19 @@ export const DiscordOptionsSchema = z.strictObject({
   credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
 });
 
+export const FarcasterOptionsSchema = z.strictObject({
+  replyToId: z
+    .string()
+    .regex(/^0x[\da-f]{40}$/iu)
+    .optional(),
+  credentials: z
+    .object({
+      instanceUrl: z.url(),
+      fid: z.string().regex(/^[1-9]\d{0,14}$/u),
+      accessToken: z.string().regex(/^ed25519:[\da-f]{64}$/iu),
+    })
+    .optional(),
+});
 export const MatrixOptionsSchema = z.strictObject({
   credentials: z
     .object({
@@ -373,6 +387,7 @@ export const PostOptionsSchema = z.object({
   linkedin: LinkedInOptionsSchema.optional(),
   pinterest: PinterestOptionsSchema.optional(),
   discord: DiscordOptionsSchema.optional(),
+  farcaster: FarcasterOptionsSchema.optional(),
   matrix: MatrixOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
   lemmy: LemmyOptionsSchema.optional(),
@@ -442,6 +457,7 @@ export type ThreadsOptions = z.infer<typeof ThreadsOptionsSchema>;
 export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
+export type FarcasterOptions = z.infer<typeof FarcasterOptionsSchema>;
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type LemmyOptions = z.infer<typeof LemmyOptionsSchema>;
@@ -515,6 +531,9 @@ export type PinterestOptionsWithCredentials = PinterestOptions & {
 export type DiscordOptionsWithCredentials = DiscordOptions & {
   credentials: NonNullable<DiscordOptions["credentials"]>;
 };
+export type FarcasterOptionsWithCredentials = FarcasterOptions & {
+  credentials: NonNullable<FarcasterOptions["credentials"]>;
+};
 export type MatrixOptionsWithCredentials = MatrixOptions & {
   credentials: NonNullable<MatrixOptions["credentials"]>;
 };
@@ -546,6 +565,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   linkedin?: LinkedInOptionsWithCredentials;
   pinterest?: PinterestOptionsWithCredentials;
   discord?: DiscordOptionsWithCredentials;
+  farcaster?: FarcasterOptionsWithCredentials;
   matrix?: MatrixOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
   lemmy?: LemmyOptionsWithCredentials;

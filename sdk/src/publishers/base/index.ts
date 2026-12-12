@@ -43,7 +43,12 @@ export abstract class Publisher {
   readonly logger: Logger;
   readonly strictMode: boolean;
   protected readonly platform?: Platform;
-  protected readonly initialOptions?: PostOptions;
+  // Cross-post options can contain every destination's credentials. Never
+  // include them in object spreads, structured logs or JSON serialization.
+  readonly #initialOptions?: PostOptions;
+  protected get initialOptions(): PostOptions | undefined {
+    return this.#initialOptions;
+  }
 
   /**
    * Static property defining the media requirement for this publisher
@@ -55,7 +60,7 @@ export abstract class Publisher {
 
   constructor(name: string, options?: PostOptions, platform?: Platform) {
     this.platform = platform;
-    this.initialOptions = options;
+    this.#initialOptions = options;
     this.logger = new Logger(name, options?.common?.logLevel);
     this.strictMode = options?.common?.strictMode ?? false;
   }

@@ -6,6 +6,7 @@ import sharp from "sharp";
 
 import { canFitImageIssue, ImageFitSchema } from "../src/image-fit";
 import { fitImage, fitPostImages } from "../src/utils/image-fitting";
+import { permanentLink } from "../src/utils/permanent-media-link";
 import { validatePostMedia } from "../src/utils/post-media-validation";
 
 let directory: string;
@@ -128,4 +129,21 @@ it("does not offer fitting for attachment counts or mixed-media errors", () => {
   expect(canFitImageIssue({ code: "mixed_media_not_supported" })).toBe(false);
   expect(canFitImageIssue({ code: "instagram_png_format_hint" })).toBe(true);
   expect(canFitImageIssue({ code: "image_format_unsupported" })).toBe(true);
+});
+
+it("keeps the original embed when Instagram needs a fitted derivative", async () => {
+  const file = await fixture(300, 600);
+  const url = "https://cdn.example/portrait.png";
+  const fitted = await fitPostImages(
+    { platforms: ["instagram", "farcaster"], content: { media: [{ type: "image", path: file, url }] } },
+    "crop",
+  );
+  try {
+    const media = fitted.post.content.media![0];
+    expect(media.path).not.toEqual(file);
+    expect(media.url).toBeUndefined();
+    expect(permanentLink({ ...media })).toBe(url);
+  } finally {
+    await fitted.cleanup();
+  }
 });

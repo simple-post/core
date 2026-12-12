@@ -13,6 +13,7 @@ import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dialog";
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
+import { FarcasterConnectDialog } from "@/components/accounts/farcaster-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { MastodonConnectDialog } from "@/components/accounts/mastodon-connect-dialog";
 import { LemmyConnectDialog } from "@/components/accounts/lemmy-connect-dialog";
@@ -142,6 +143,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [telegramError, setTelegramError] = useState<MessageKey | "">("");
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
   const [discordReconnect, setDiscordReconnect] = useState<string>();
+  const [showFarcasterDialog, setShowFarcasterDialog] = useState(false);
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showPeerTubeDialog, setShowPeerTubeDialog] = useState(false);
@@ -267,6 +269,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscordDialog(true);
             break;
           }
+          case "farcaster": {
+            setShowFarcasterDialog(true);
+            break;
+          }
           case "matrix": {
             setShowMatrixDialog(true);
             break;
@@ -337,6 +343,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       case "discord": {
         setDiscordReconnect(undefined);
         setShowDiscordDialog(true);
+        break;
+      }
+      case "farcaster": {
+        setShowFarcasterDialog(true);
         break;
       }
       case "matrix": {
@@ -753,6 +763,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowDiscordDialog(false);
             router.replace(manualSuccessUrl("discord"), { scroll: false });
+          }}
+        />
+      )}
+      {showFarcasterDialog && (
+        <FarcasterConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "farcaster" ? manualHandoff.token : undefined}
+          onClose={() => setShowFarcasterDialog(false)}
+          onConnected={() => {
+            setShowFarcasterDialog(false);
+            router.replace(manualSuccessUrl("farcaster"), { scroll: false });
           }}
         />
       )}

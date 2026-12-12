@@ -26,6 +26,7 @@ const PLATFORMS = new Set([
   "threads",
   "bluesky",
   "discord",
+  "farcaster",
   "matrix",
   "discourse",
   "lemmy",

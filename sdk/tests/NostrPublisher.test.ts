@@ -16,6 +16,7 @@ import {
   replyToSocialComment,
   verifyNostrConnection,
 } from "../src";
+import { loadNotes } from "../src/publishers/nostr/client";
 import {
   hex,
   publicKey,
@@ -90,6 +91,10 @@ beforeEach(() => {
         frames.push(raw);
         const [command, idOrNote] = JSON.parse(raw);
         if (command === "REQ") {
+          if (url.includes("offline")) {
+            socket.emit("close");
+            return;
+          }
           receive(["AUTH", "do not sign this"]);
           receive(["EVENT", "incorrect-subscription", fixture(1, "Other")]);
           if (flood) {
@@ -323,4 +328,12 @@ it("publishes only the original durable URL in NIP-92 tags and note text", async
   // eslint-disable-next-line unicorn/no-useless-undefined -- The helper requires an explicit original URL or undefined.
   rememberPermanentLink(media, undefined);
   expect(NostrPublisher.validate({ media: [media] }).isValid).toBe(false);
+});
+
+it("retries missing note reads during outages without hiding a verified copy", async () => {
+  const partial = [...relays, "wss://offline.example/"];
+  await expect(loadNotes(partial, [root.id])).resolves.toEqual([root]);
+  history = [];
+  await expect(loadNotes(partial, [root.id])).rejects.toMatchObject({ outcome: "unavailable" });
+  await expect(loadNotes(relays, [root.id])).rejects.toMatchObject({ outcome: "missing" });
 });

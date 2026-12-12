@@ -21,9 +21,11 @@ export async function verifyNostrConnection(credentials: NostrCredentials) {
 
 export async function loadNotes(relays: string[], ids: string[], signal?: AbortSignal): Promise<Event[]> {
   if (ids.length === 0 || ids.length > 2 || !ids.every((id) => isId(id))) throw new RelayFailure("missing");
-  const { events } = await query(relays, { ids, kinds: [1], limit: ids.length }, signal);
+  const { events, complete } = await query(relays, { ids, kinds: [1], limit: ids.length }, signal);
   return ids.map((id) => {
     const note = events.find((event) => event.id === id);
+    // A disconnected relay may hold the only copy of a partially accepted note.
+    if (!note && complete < relays.length) throw new RelayFailure();
     if (!note || note.tags.some((tag) => tag[0] === "-")) throw new RelayFailure("missing");
     return note;
   });

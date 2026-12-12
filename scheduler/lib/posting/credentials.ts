@@ -98,6 +98,17 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     roomId: getTokenMetadata(account).roomId,
     userId: getTokenMetadata(account).userId,
   }),
+  lemmy: (account: ConnectedAccount) => {
+    const data = getTokenMetadata(account);
+    return {
+      accessToken: account.accessToken,
+      instanceUrl: data.instanceUrl,
+      community: data.community,
+      communityId: data.communityId,
+      personId: data.personId,
+      apiVersion: data.apiVersion,
+    };
+  },
   discourse: (account: ConnectedAccount) => ({
     apiKey: account.accessToken,
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),

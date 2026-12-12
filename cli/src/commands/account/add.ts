@@ -56,12 +56,15 @@ export default class AccountAddCommand extends Command {
       description: "Loopback redirect URI to use for the OAuth callback",
     }),
     "instance-url": Flags.string({ description: "Public HTTPS origin of the selected platform server" }),
-    username: Flags.string({ description: "Discourse API username" }),
+    username: Flags.string({ description: "Discourse or Lemmy username" }),
     repository: Flags.string({ description: "GitHub owner/repository" }),
     "discussion-category": Flags.string({ description: "GitHub discussion category slug" }),
     "room-id": Flags.string({ description: "Matrix room ID" }),
+    community: Flags.string({ description: "Lemmy community, e.g. news@example.org" }),
     "category-id": Flags.integer({ min: 1, description: "Discourse category ID" }),
-    "api-key": Flags.string({ description: "Discourse or Forem API key (prefer interactive entry)" }),
+    "api-key": Flags.string({
+      description: "Discourse or Forem API key, or Lemmy session token (prefer interactive entry)",
+    }),
   };
 
   public async run(): Promise<void> {
@@ -105,6 +108,7 @@ export default class AccountAddCommand extends Command {
       repository: flags.repository,
       category: flags["discussion-category"],
       roomId: flags["room-id"],
+      community: flags.community,
       categoryId: flags["category-id"],
       apiKey: flags["api-key"],
     };

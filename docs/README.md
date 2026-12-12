@@ -83,6 +83,7 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | Mastodon  | `mastodon`  | [Mastodon](platforms/Mastodon.md)                     |
 | Misskey   | `misskey`   | [Misskey](platforms/Misskey.md)                       |
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |
+| Lemmy | `lemmy` | [Lemmy](platforms/Lemmy.md) |
 | WordPress.com | `wordpress` | [WordPress.com](platforms/WordPress.md) |
 
 Use the canonical [provider guides](https://docs.simplepost.social/platforms) for credential setup and the [platform matrix](https://docs.simplepost.social/platform-matrix) for published-versus-hosted differences. You can clone the repo and run SimplePost today, or use the hosted Scheduler app when you do not want to manage raw tokens directly.

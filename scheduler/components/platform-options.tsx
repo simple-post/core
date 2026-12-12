@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { LemmyOptions } from "@/features/platform-options/lemmy-options";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { MisskeyOptions } from "@/features/platform-options/misskey-options";
 import { VimeoOptions } from "@/features/platform-options/vimeo-options";
@@ -462,6 +463,12 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
               {copy("Defaults to the first Markdown heading or line")}
             </p>
           </div>
+        </Card>
+      )}
+      {selectedPlatforms.includes("lemmy") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">Lemmy</h4>
+          <LemmyOptions id="lemmy" options={options.lemmy} update={(key, value) => updateOption("lemmy", key, value)} />
         </Card>
       )}
       {/* Discourse */}

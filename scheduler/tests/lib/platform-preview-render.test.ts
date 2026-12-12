@@ -103,3 +103,17 @@ it("renders plain account overrides for registered platforms awaiting a native p
   expect(html).toContain("https://example.com/override.jpg");
   expect(html).not.toContain("Shared copy");
 });
+
+it("shows the effective Lemmy title, link and NSFW marker", () => {
+  const html = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      selectedAccounts: [{ ...account, platform: "lemmy" }],
+      message: "# The route map\n\nHere is the spring ride.",
+      media: [],
+      accountOptions: { [account.id]: { link: "https://example.net/map", sensitive: true } },
+    }),
+  );
+  expect(html).toContain("<h3>The route map</h3>");
+  expect(html).toContain("https://example.net/map");
+  expect(html).toContain("NSFW");
+});

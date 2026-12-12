@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Свързване на дестинация в Lemmy",
   "Connect a Matrix destination": "Свързване на дестинация в Matrix",
   "Matrix is not enabled in this environment": "Matrix не е активиран в тази среда",
   "GitHub App credentials are not configured": "Идентификационните данни на клиента на GitHub App не са конфигурирани",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Свържи профил в Misskey",
   "Misskey is disabled.": "Misskey е деактивиран.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Видимост на видеото в YouTube или Vimeo. По подразбиране е частно във Vimeo. За скрито видео е нужен подходящ план на Vimeo.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Незадължително заглавие на видеото във Vimeo. Използва се и в YouTube, Pinterest, TikTok и Forem.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Незадължително заглавие на видеото във Vimeo. Използва се и в YouTube, Pinterest, TikTok, Lemmy и Forem.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Описание за платформата, включително за видео във Vimeo. Във Vimeo по подразбиране се използва текстът на публикацията.",
   "Connect a Discord destination": "Свързване на дестинация в Discord",
   "Discord is not enabled in this environment": "Discord не е активиран в тази среда",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "Тип MIME, когато е предоставен от клиента за чат.",
   "MIME type when provided by the host.": "Тип MIME, когато е предоставен от хоста.",
   "MP4 video": "Видео MP4",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Отбележи прикачените файлове в Mastodon или Misskey като чувствителни.",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Маркирайте прикачените файлове в Mastodon или Misskey като чувствителни или публикацията в Lemmy като NSFW.",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Предупреждение за съдържание за Mastodon или Misskey. В Misskey ограничението е 100 знака.",
   "Mastodon is disabled.": "Mastodon е деактивиран.",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "Максимален брой върнати публикации. При status='all' максимумът важи за всяко състояние поотделно.",

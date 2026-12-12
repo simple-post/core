@@ -63,6 +63,7 @@ const KNOWN_PLATFORMS = new Set([
   "github",
   "matrix",
   "discourse",
+  "lemmy",
   "mastodon",
   "misskey",
   "vimeo",

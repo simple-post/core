@@ -215,6 +215,21 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "lemmy": {
+      const settings = metadata.settings;
+      return {
+        lemmy: {
+          credentials: {
+            accessToken: secret.accessToken,
+            instanceUrl: String(settings?.instanceUrl ?? ""),
+            community: String(settings?.community ?? ""),
+            communityId: Number(settings?.communityId),
+            personId: Number(settings?.personId),
+            apiVersion: settings?.apiVersion === "v4" ? "v4" : "v3",
+          },
+        },
+      };
+    }
     case "discourse": {
       return {
         discourse: {

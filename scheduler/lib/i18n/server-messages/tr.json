@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Lemmy için bir paylaşım hedefi bağla",
   "Connect a Matrix destination": "Matrix için bir paylaşım hedefi bağla",
   "Matrix is not enabled in this environment": "Bu ortamda Matrix etkin değil",
   "GitHub App credentials are not configured": "GitHub App istemci kimlik bilgileri yapılandırılmamış",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Misskey hesabı bağla",
   "Misskey is disabled.": "Misskey devre dışı.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube veya Vimeo video görünürlüğü. Vimeo varsayılan olarak gizlidir. Liste dışı seçeneği uygun bir Vimeo planı gerektirir.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo için isteğe bağlı video başlığı. YouTube, Pinterest, TikTok ve Forem için de kullanılır.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Vimeo için isteğe bağlı video başlığı. YouTube, Pinterest, TikTok, Lemmy ve Forem için de kullanılır.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Vimeo video açıklaması dahil platforma özel açıklama. Vimeo varsayılan olarak gönderi metnini kullanır.",
   "Connect a Discord destination": "Discord için bir paylaşım hedefi bağla",
   "Discord is not enabled in this environment": "Bu ortamda Discord etkin değil",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "Sohbet istemcisi sağlarsa MIME türü.",
   "MIME type when provided by the host.": "Ana uygulama sağlarsa MIME türü.",
   "MP4 video": "MP4 video dosyası",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Mastodon veya Misskey eklerini hassas olarak işaretle.",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Mastodon veya Misskey eklerini hassas, Lemmy gönderisini ise NSFW olarak işaretleyin.",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Mastodon veya Misskey içerik uyarısı. Misskey sınırı 100 karakterdir.",
   "Mastodon is disabled.": "Mastodon devre dışı.",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "Döndürülecek en fazla gönderi sayısı. status='all' olduğunda sınır her durum için ayrı uygulanır.",

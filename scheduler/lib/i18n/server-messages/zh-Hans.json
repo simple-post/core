@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "连接 Lemmy 发布目标",
   "Connect a Matrix destination": "连接 Matrix 发布目标",
   "Matrix is not enabled in this environment": "此环境中未启用 Matrix",
   "GitHub App credentials are not configured": "尚未配置 GitHub App 客户端凭据",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "关联 Misskey 账号",
   "Misskey is disabled.": "Misskey 已停用。",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube 或 Vimeo 视频的可见性。Vimeo 默认为私密。仅凭链接观看需要符合条件的 Vimeo 套餐。",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo 视频的可选标题。也适用于 YouTube、Pinterest、TikTok 和 Forem。",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Vimeo 视频的可选标题。也适用于 YouTube、Pinterest、TikTok、Lemmy 和 Forem。",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "平台描述，包括 Vimeo 视频简介。Vimeo 默认使用帖子正文。",
   "Connect a Discord destination": "连接 Discord 发布目标",
   "Discord is not enabled in this environment": "此环境中未启用 Discord",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "聊天客户端提供的 MIME 类型（如有）。",
   "MIME type when provided by the host.": "宿主提供的 MIME 类型（如有）。",
   "MP4 video": "MP4 视频",
-  "Mark Mastodon or Misskey attachments as sensitive.": "将 Mastodon 或 Misskey 附件标记为敏感内容。",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "将 Mastodon 或 Misskey 的附件标记为敏感内容，或将 Lemmy 帖子标记为 NSFW。",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Mastodon 或 Misskey 内容警告。Misskey 限制为 100 个字符。",
   "Mastodon is disabled.": "Mastodon 已停用。",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "返回的帖子数量上限。status='all' 时，上限按状态分别计算。",

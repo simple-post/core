@@ -65,6 +65,24 @@ export const platformIcons: Record<string, IconDefinition> = {
 };
 
 export function PlatformIcon({ platform, className }: { platform: string; className?: string }) {
+  if (platform === "lemmy")
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        aria-hidden="true"
+        className={className}
+        width="1em"
+        height="1em">
+        <path d="M5 8C-1 6 3 0 7 3l2 2c2-1 4-1 6 0l2-2c4-3 8 3 2 5M3 13c0-5 4-8 9-8s9 3 9 8-4 8-9 8-9-3-9-8Z" />
+        <circle cx="8" cy="12" r="3" />
+        <circle cx="16" cy="12" r="3" />
+        <path d="M11 12h2m-2 5h2" />
+      </svg>
+    );
   const icon = platformIcons[platform];
   if (!icon) return null;
 

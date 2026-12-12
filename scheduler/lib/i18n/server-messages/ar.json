@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "ربط وجهة على Lemmy",
   "Connect a Matrix destination": "ربط وجهة على Matrix",
   "Matrix is not enabled in this environment": "لم يتم تفعيل Matrix في هذه البيئة",
   "GitHub App credentials are not configured": "بيانات اعتماد عميل GitHub App غير مضبوطة",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "ربط حساب Misskey",
   "Misskey is disabled.": "تم تعطيل Misskey.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "مستوى ظهور الفيديو على YouTube أو Vimeo. الوضع الافتراضي على Vimeo خاص. يتطلب خيار غير مُدرج خطة Vimeo مؤهلة.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "عنوان اختياري لفيديو Vimeo. يُستخدم أيضًا على YouTube وPinterest وTikTok وForem.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "عنوان اختياري لفيديو Vimeo. يُستخدم أيضًا على YouTube وPinterest وTikTok وLemmy وForem.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "وصف للمنصة، بما في ذلك وصف فيديو Vimeo. يُستخدم نص المنشور افتراضيًا على Vimeo.",
   "Connect a Discord destination": "ربط وجهة على Discord",
   "Discord is not enabled in this environment": "لم يتم تفعيل Discord في هذه البيئة",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "نوع MIME إذا قدّمه عميل المحادثة.",
   "MIME type when provided by the host.": "نوع MIME إذا قدّمه المضيف.",
   "MP4 video": "فيديو MP4",
-  "Mark Mastodon or Misskey attachments as sensitive.": "وضع علامة محتوى حساس على مرفقات Mastodon أو Misskey.",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "وضع علامة محتوى حساس على مرفقات Mastodon أو Misskey أو علامة NSFW على منشور Lemmy.",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "تحذير محتوى لـ Mastodon أو Misskey. الحد في Misskey هو 100 حرف.",
   "Mastodon is disabled.": "تم تعطيل Mastodon.",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "الحد الأقصى لعدد المنشورات المعادة. مع status='all'، يُطبّق الحد على كل حالة على حدة.",

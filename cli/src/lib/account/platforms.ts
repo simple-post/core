@@ -190,6 +190,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "github",
   },
   matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
+  lemmy: {
+    connectDescription: "Publish to a Lemmy community from your home server.",
+    displayName: "Lemmy",
+    platform: "lemmy",
+  },
   discourse: {
     connectDescription: "Publish topics in a forum category.",
     displayName: "Discourse",

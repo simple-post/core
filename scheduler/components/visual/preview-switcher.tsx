@@ -4,6 +4,7 @@ import { useId, useRef } from "react";
 
 import { normalizePreviewPlatform } from "@simple-post/preview";
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
+import { lemmyTitle } from "@simple-post/sdk/validation";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 
@@ -20,11 +21,18 @@ export type SwitcherData = Omit<PostPreviewData, "platform" | "account"> & {
 function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreviewData["locale"] }) {
   const platform = normalizePreviewPlatform(data.platform);
   if (platform) return <PostPreview data={{ ...data, platform, account: { ...data.account, platform }, locale }} />;
-  const title = data.options?.title;
+  const lemmy = data.platform === "lemmy";
+  const options = data.options ?? {};
+  const title = lemmy
+    ? lemmyTitle({ text: data.message }, { title: typeof options.title === "string" ? options.title : undefined })
+    : options.title;
+  const altText = lemmy && typeof options.altText === "string" ? options.altText : undefined;
   return (
     <article style={{ padding: 16, overflowWrap: "anywhere" }}>
       <strong>{data.account.displayName}</strong>
+      {lemmy && options.sensitive === true && <span> · NSFW</span>}
       {typeof title === "string" && title && <h3>{title}</h3>}
+      {lemmy && typeof options.link === "string" && <p dir="ltr">{options.link}</p>}
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
         {data.message}
       </p>
@@ -39,7 +47,13 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
             preload="metadata"
           />
         ) : (
-          <img key={file.id} style={{ maxWidth: "100%" }} src={file.url} alt={file.filename ?? ""} loading="lazy" />
+          <img
+            key={file.id}
+            style={{ maxWidth: "100%" }}
+            src={file.url}
+            alt={altText ?? file.filename ?? ""}
+            loading="lazy"
+          />
         ),
       )}
     </article>

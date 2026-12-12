@@ -97,6 +97,7 @@ export interface AccountPlatformOptions {
   };
   github?: { title?: string };
   discourse?: { title?: string };
+  lemmy?: { title?: string; link?: string; altText?: string; sensitive?: boolean };
   forem?: {
     title?: string;
     published?: boolean;
@@ -207,6 +208,7 @@ export interface PlatformOptions {
   };
   github?: { title?: string };
   discourse?: { title?: string };
+  lemmy?: { title?: string; link?: string; altText?: string; sensitive?: boolean };
   wordpress?: {
     title?: string;
     tags?: string[];

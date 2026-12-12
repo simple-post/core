@@ -18,6 +18,14 @@ function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   if (account.platform === "discord" && typeof c.botToken === "string" && typeof c.channelId === "string") {
     return { ...base, platformAccountId: c.channelId, accessToken: c.botToken };
   }
+  if (
+    account.platform === "lemmy" &&
+    typeof c.accessToken === "string" &&
+    typeof c.community === "string" &&
+    typeof c.instanceUrl === "string"
+  ) {
+    return { ...base, platformAccountId: account.platformAccountId ?? account.id, accessToken: c.accessToken };
+  }
   if (account.platform === "github" && typeof c.accessToken === "string")
     return { ...base, accessToken: c.accessToken, platformAccountId: account.platformAccountId ?? account.id };
   if (account.platform === "matrix" && typeof c.accessToken === "string")

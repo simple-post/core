@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Connecter une destination Lemmy",
   "Connect a Matrix destination": "Connecter une destination Matrix",
   "Matrix is not enabled in this environment": "Matrix n’est pas activé dans cet environnement",
   "GitHub App credentials are not configured": "les identifiants du client GitHub App ne sont pas configurés",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Connecter un compte Misskey",
   "Misskey is disabled.": "Misskey est désactivé.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Visibilité de la vidéo sur YouTube ou Vimeo. Sur Vimeo, la vidéo est privée par défaut. Le mode non répertorié nécessite un forfait Vimeo compatible.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Titre facultatif de la vidéo sur Vimeo. Également utilisé pour YouTube, Pinterest, TikTok et Forem.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Titre facultatif de la vidéo sur Vimeo. Également utilisé pour YouTube, Pinterest, TikTok, Lemmy et Forem.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Description pour la plateforme, y compris celle de la vidéo Vimeo. Vimeo utilise le texte de la publication par défaut.",
   "Connect a Discord destination": "Connecter une destination Discord",
   "Discord is not enabled in this environment": "Discord n’est pas activé dans cet environnement",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "Type MIME s’il est fourni par le client de discussion.",
   "MIME type when provided by the host.": "Type MIME s’il est fourni par l’hôte.",
   "MP4 video": "Vidéo MP4",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Marquer les pièces jointes Mastodon ou Misskey comme sensibles.",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Marquez les pièces jointes Mastodon ou Misskey comme sensibles ou une publication Lemmy comme NSFW.",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Avertissement de contenu pour Mastodon ou Misskey. Misskey le limite à 100 caractères.",
   "Mastodon is disabled.": "Mastodon est désactivé.",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "Nombre maximal de publications à renvoyer. Avec status='all', le maximum s’applique à chaque état.",

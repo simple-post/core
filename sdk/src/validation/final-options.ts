@@ -36,7 +36,13 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
   const video = content.media?.find((item) => item.type === "video");
   // The account options contract is shared with providers that support
   // private or unpublished posts. Reject those requests before any upload.
-  if (platform === "discord" || platform === "github" || platform === "matrix" || platform === "discourse") {
+  if (
+    platform === "discord" ||
+    platform === "github" ||
+    platform === "matrix" ||
+    platform === "discourse" ||
+    platform === "lemmy"
+  ) {
     const settings = options?.[platform] as Record<string, unknown> | undefined;
     if (
       settings?.published === false ||

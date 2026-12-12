@@ -9,7 +9,7 @@ import { sanitizeForJson } from "@/lib/utils/errors";
 
 export const RATE_WINDOW_MS = 60_000;
 export const platformLimit = (platform: string) =>
-  ["forem", "wordpress"].includes(mapPlatformName(platform)) ? 10 : 15;
+  ["forem", "wordpress", "lemmy"].includes(mapPlatformName(platform)) ? 10 : 15;
 
 // Sorting keys makes an equivalent API payload stable across serialization.
 export function publishFingerprint(value: unknown): string {

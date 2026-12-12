@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": ["app/api/connect/lemmy/openapi.ts:15"],
   "Connect a Matrix destination": ["app/api/connect/matrix/openapi.ts:15"],
   "Matrix is not enabled in this environment": ["app/api/connect/matrix/route.ts:33"],
   "GitHub App credentials are not configured": ["lib/oauth/credential-health.ts:269"],
@@ -12,7 +13,9 @@
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": [
     "../sdk/src/types/api.ts:45"
   ],
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": ["../sdk/src/types/api.ts:80"],
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": [
+    "../sdk/src/types/api.ts:80"
+  ],
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": [
     "../sdk/src/types/api.ts:84"
   ],
@@ -31,7 +34,7 @@
   "For Mastodon use public, unlisted or private (followers only). For Misskey use public (default), home or followers.": [
     "../sdk/src/types/api.ts:67"
   ],
-  "Mark Mastodon or Misskey attachments as sensitive.": ["../sdk/src/types/api.ts:73"],
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": ["../sdk/src/types/api.ts:73"],
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": ["../sdk/src/types/api.ts:72"],
   "Mastodon is disabled.": ["app/api/connect/mastodon/route.ts:23"],
   "{{count, number}} queued posts need this connection. Reconnect before your next scheduled post.": [

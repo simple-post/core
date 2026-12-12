@@ -16,6 +16,7 @@ import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-
 import { GitHubConnectDialog } from "@/components/accounts/github-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { InstanceTokenConnectDialog } from "@/components/accounts/instance-token-connect-dialog";
+import { LemmyConnectDialog } from "@/components/accounts/lemmy-connect-dialog";
 import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -144,6 +145,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showGitHubDialog, setShowGitHubDialog] = useState(false);
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
+  const [showLemmyDialog, setShowLemmyDialog] = useState(false);
   const [tokenPlatform, setTokenPlatform] = useState<"mastodon" | "misskey" | null>(null);
   const [showForemDialog, setShowForemDialog] = useState(false);
   const [foremInstance, setForemInstance] = useState("https://dev.to");
@@ -281,6 +283,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setTokenPlatform("misskey");
             break;
           }
+          case "lemmy": {
+            setShowLemmyDialog(true);
+            break;
+          }
           case "mastodon": {
             setTokenPlatform("mastodon");
             break;
@@ -347,6 +353,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
       case "discourse": {
         setShowDiscourseDialog(true);
+        break;
+      }
+      case "lemmy": {
+        setShowLemmyDialog(true);
         break;
       }
       case "misskey": {
@@ -780,6 +790,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowDiscourseDialog(false);
             router.replace(manualSuccessUrl("discourse"), { scroll: false });
+          }}
+        />
+      )}
+      {showLemmyDialog && (
+        <LemmyConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "lemmy" ? manualHandoff.token : undefined}
+          onClose={() => setShowLemmyDialog(false)}
+          onConnected={() => {
+            setShowLemmyDialog(false);
+            router.replace(manualSuccessUrl("lemmy"), { scroll: false });
           }}
         />
       )}

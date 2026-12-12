@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Lemmy 게시 대상 연결",
   "Connect a Matrix destination": "Matrix 게시 대상 연결",
   "Matrix is not enabled in this environment": "이 환경에서 Matrix 사용이 설정되지 않았습니다",
   "GitHub App credentials are not configured": "GitHub App 클라이언트 자격 증명이 설정되지 않았습니다",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Misskey 계정 연결",
   "Misskey is disabled.": "Misskey이 비활성화되어 있습니다.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube 또는 Vimeo 동영상 공개 범위입니다. Vimeo의 기본값은 비공개입니다. 일부 공개를 사용하려면 지원되는 Vimeo 요금제가 필요합니다.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo의 선택적 동영상 제목입니다. YouTube, Pinterest, TikTok 및 Forem에도 사용됩니다.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Vimeo의 선택적 동영상 제목입니다. YouTube, Pinterest, TikTok, Lemmy 및 Forem에도 사용됩니다.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Vimeo 동영상 설명을 포함한 플랫폼별 설명입니다. Vimeo에서는 기본적으로 게시물 본문을 사용합니다.",
   "Connect a Discord destination": "Discord 게시 대상 연결",
   "Discord is not enabled in this environment": "이 환경에서 Discord 사용이 설정되지 않았습니다",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "채팅 클라이언트가 제공하는 경우 MIME 유형.",
   "MIME type when provided by the host.": "호스트가 제공하는 경우 MIME 유형.",
   "MP4 video": "MP4 동영상",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Mastodon 또는 Misskey 첨부 파일을 민감한 콘텐츠로 표시합니다.",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Mastodon 또는 Misskey의 첨부 파일을 민감한 콘텐츠로 표시하거나 Lemmy 게시물을 NSFW로 표시합니다.",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Mastodon 또는 Misskey의 콘텐츠 경고입니다. Misskey에서는 100자까지 입력할 수 있습니다.",
   "Mastodon is disabled.": "Mastodon이 비활성화되어 있습니다.",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "반환할 게시물 최대 개수입니다. status='all'이면 상태별 최대 개수입니다.",

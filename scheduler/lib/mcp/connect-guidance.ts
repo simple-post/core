@@ -1,5 +1,6 @@
 import { createConnectionHandoff } from "@/lib/accounts/assistant-handoff";
 import { SOCIAL_PLATFORMS } from "@/lib/config";
+import { discordMode } from "@/lib/discord/managed";
 import type { createTranslator } from "@/lib/i18n/translate";
 import { getAppBaseUrl } from "@/lib/mcp/config";
 import { McpToolError } from "@/lib/mcp/tool-errors";
@@ -30,7 +31,8 @@ export function getAccountConnectionLinks(userId: string) {
     return {
       platform: platform.id,
       name: platform.name,
-      connectionType: platform.connectionType,
+      connectionType:
+        platform.id === "discord" && discordMode() === "managed" ? ("oauth" as const) : platform.connectionType,
       url: `${getAppBaseUrl()}/accounts?${query}`,
     };
   });

@@ -144,6 +144,12 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "hosted": {
+          "description": "Install the scheduler's Discord bot and select channels in a browser",
+          "name": "hosted",
+          "allowNo": false,
+          "type": "boolean"
         }
       },
       "hasDynamicHelp": false,

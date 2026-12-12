@@ -3,6 +3,7 @@ import cliAuthorizeRoutes from "@/app/api/cli/authorize/openapi";
 import cliTokenRoutes from "@/app/api/cli/token/openapi";
 import connectPlatformRoutes from "@/app/api/connect/[platform]/openapi";
 import connectCallbackRoutes from "@/app/api/connect/callback/[platform]/openapi";
+import discordCallbackRoutes from "@/app/api/connect/callback/discord/openapi";
 import connectDiscordRoutes from "@/app/api/connect/discord/openapi";
 import connectForemRoutes from "@/app/api/connect/forem/openapi";
 import connectHandoffRoutes from "@/app/api/connect/handoff/openapi";
@@ -62,6 +63,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectPlatformRoutes,
   connectCallbackRoutes,
   connectPendingRoutes,
+  discordCallbackRoutes,
   connectDiscordRoutes,
   connectForemRoutes,
   connectHandoffRoutes,

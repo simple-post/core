@@ -5,18 +5,30 @@ import { verifyDiscordConnection } from "@simple-post/sdk";
 import { handoffSource } from "@/lib/accounts/assistant-handoff";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { beginDiscord } from "@/lib/discord/install";
+import { discordMode } from "@/lib/discord/managed";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { DiscordConnectRequestSchema } from "@/lib/openapi/schemas";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+
+export async function GET(request: NextRequest) {
+  try {
+    return await beginDiscord(request);
+  } catch (error) {
+    return handleApiError(error, request);
+  }
+}
+
 export async function POST(request: NextRequest) {
   let source: "assistant_handoff" | undefined;
   let measurementUserId: string | null = null;
   try {
     const session = await requireAuth(request, { action: "connect_social_account", platform: "discord" });
     measurementUserId = session.user.id;
+    if (discordMode() !== "manual") throw new BadRequestError("Use the Discord server installer.");
     const { workspaceId } = await workspaceConnections(
       session.user.id,
       request.nextUrl.searchParams.get("workspace"),

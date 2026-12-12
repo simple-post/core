@@ -4,6 +4,7 @@ import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { DISCORD_MANAGED, discordRuntimeToken } from "@/lib/discord/managed";
 import { createLogger, serializeError } from "@/lib/logger";
 import { addBlueskyClientAuthentication, getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 import {
@@ -1192,6 +1193,25 @@ export async function refreshConnectedAccountIfNeeded(
   const minValidityMs = options?.minValidityMs ?? POST_CREDENTIAL_MIN_VALIDITY_MS;
   const reason = options?.reason ?? "post";
   const currentStatus = getConnectedAccountCredentialStatus(account, { now, warningWindowMs: minValidityMs });
+
+  if (account.platform === "discord" && account.accessToken === DISCORD_MANAGED) {
+    try {
+      options?.signal?.throwIfAborted();
+      const accessToken = await discordRuntimeToken(account.tokenMetadata, account.platformAccountId, options?.signal);
+      return { account: { ...account, accessToken }, refreshed: false, status: currentStatus };
+    } catch {
+      options?.signal?.throwIfAborted();
+      const message =
+        "Could not verify access to this Discord channel. Check server membership and channel permissions.";
+      return {
+        account,
+        error: message,
+        refreshed: false,
+        refreshError: message,
+        status: { ...currentStatus, message },
+      };
+    }
+  }
 
   if (
     currentStatus.state !== "reauth_required" &&

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Check, Hash } from "lucide-react";
 
 import { BackLink } from "@/components/back-link";
 import { HelpLink } from "@/components/help-link";
@@ -32,6 +32,8 @@ type PendingConnection = {
   platform: string;
   accounts: PendingAccount[];
   instagramViaFacebook?: boolean;
+  guildName?: string;
+  workspaceId?: string;
   scheduledPostCount?: number;
 };
 
@@ -57,6 +59,8 @@ export default function ConnectAccountPickerPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [selectionError, setSelectionError] = useState<MessageKey | null>(null);
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<MessageKey | null>(null);
 
   const platformConfig = useMemo(() => getPlatformById(platformId), [platformId]);
@@ -76,19 +80,21 @@ export default function ConnectAccountPickerPage() {
     const loadPending = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/connect/pending/${pendingId}`);
+        const response = await fetch(`/api/connect/pending/${encodeURIComponent(pendingId)}`);
         if (!response.ok) {
           setError(pendingError(response.status, "pendingConnectionLoadFailed"));
           return;
         }
         const data = (await response.json()) as PendingConnection;
-        if (data.platform !== platformId) {
+        if (data.platform !== platformId || (platformId === "discord" && (data.workspaceId ?? null) !== workspace)) {
           setError("oauthPlatformMismatch");
           return;
         }
         setPending(data);
         setSelectedIds(
-          data.instagramViaFacebook && data.accounts.length > 1 ? [] : data.accounts.map((account) => account.id),
+          data.platform === "discord" || (data.instagramViaFacebook && data.accounts.length > 1)
+            ? []
+            : data.accounts.map((account) => account.id),
         );
         setError(null);
       } catch {
@@ -99,9 +105,10 @@ export default function ConnectAccountPickerPage() {
     };
 
     void loadPending();
-  }, [pendingId, platformId]);
+  }, [pendingId, platformId, workspace]);
 
   const toggleSelection = (accountId: string) => {
+    setSelectionError(null);
     setSelectedIds((prev) => (prev.includes(accountId) ? prev.filter((id) => id !== accountId) : [...prev, accountId]));
   };
 
@@ -118,7 +125,8 @@ export default function ConnectAccountPickerPage() {
     if (!pendingId) return;
     try {
       setSubmitting(true);
-      const response = await fetch(`/api/connect/pending/${pendingId}`, {
+      setSelectionError(null);
+      const response = await fetch(`/api/connect/pending/${encodeURIComponent(pendingId)}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -127,7 +135,8 @@ export default function ConnectAccountPickerPage() {
       });
 
       if (!response.ok) {
-        setError(pendingError(response.status, "connectAccountsFailed"));
+        if (platformId === "discord" && response.status === 403) setSelectionError("discordSelectionFailed");
+        else setError(pendingError(response.status, "connectAccountsFailed"));
         return;
       }
 
@@ -173,6 +182,13 @@ export default function ConnectAccountPickerPage() {
     );
   }
 
+  const discord = pending.platform === "discord";
+  const visible =
+    discord && search.trim()
+      ? pending.accounts.filter((account) =>
+          (account.name + " " + account.id).toLowerCase().includes(search.trim().toLowerCase()),
+        )
+      : pending.accounts;
   const scheduledPostCount = pending.scheduledPostCount;
   const switchingLogin = scheduledPostCount !== undefined;
   const switchLabel = copy("Switch to Facebook Login");
@@ -192,12 +208,31 @@ export default function ConnectAccountPickerPage() {
             </div>
             <span className="h-3 w-px bg-border" />
             <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
-              <span className="text-primary">{switchingLogin ? switchLabel : t("availableAccounts")}</span>
+              <span className="text-primary">
+                {discord ? <bdi>{pending.guildName}</bdi> : switchingLogin ? switchLabel : t("availableAccounts")}
+              </span>
             </h1>
           </div>
         </div>
 
-        {switchingLogin ? (
+        {discord ? (
+          <section className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {pending.accounts.length > 0 ? t("discordChannels") : t("discordNoChannels")}
+            </p>
+            {pending.accounts.length > 6 && (
+              <input
+                type="search"
+                dir="auto"
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={t("discordFilter")}
+                aria-label={t("discordFilter")}
+              />
+            )}
+          </section>
+        ) : switchingLogin ? (
           <div className="space-y-2 text-sm text-muted-foreground">
             {scheduledPostCount > 0 && (
               <p>
@@ -224,8 +259,28 @@ export default function ConnectAccountPickerPage() {
         )}
 
         <div className="grid gap-2">
-          {pending.accounts.map((account) => {
+          {visible.map((account) => {
             const isSelected = selectedIds.includes(account.id);
+            if (discord)
+              return (
+                <button
+                  key={account.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  disabled={submitting}
+                  onClick={() => toggleSelection(account.id)}
+                  className={`flex items-center gap-3 rounded-xl border p-3 text-start focus-visible:ring-2 focus-visible:ring-ring ${isSelected ? "border-primary/50 bg-primary/5" : "bg-card hover:border-primary/40"}`}>
+                  <Hash className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <bdi className="block break-words font-medium">{account.name?.replace(/^#/u, "")}</bdi>
+                    <span className="text-xs tabular-nums text-muted-foreground">{account.id}</span>
+                  </span>
+                  <span
+                    className={`grid size-5 place-items-center rounded border ${isSelected ? "border-primary bg-primary text-primary-foreground" : ""}`}>
+                    {isSelected && <Check className="size-4" aria-hidden />}
+                  </span>
+                </button>
+              );
             return (
               <div
                 key={account.id}
@@ -267,6 +322,11 @@ export default function ConnectAccountPickerPage() {
           })}
         </div>
 
+        {selectionError && (
+          <p role="alert" className="text-sm text-destructive">
+            {t(selectionError)}
+          </p>
+        )}
         <div className="flex gap-3 pt-2">
           <Button variant="outline" onClick={() => router.push(accountsHref)} disabled={submitting} className="flex-1">
             {t("cancel")}

@@ -180,3 +180,7 @@ describe("Discord channel", () => {
     expect(request).toHaveBeenCalledTimes(3);
   });
 });
+
+it("keeps the Discord bot token out of serialized publisher objects", () => {
+  expect(JSON.stringify(new DiscordPublisher(options))).not.toContain(credentials.botToken);
+});

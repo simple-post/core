@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -9,11 +9,13 @@ import { useUiTranslation } from "@/lib/i18n/client";
 
 export function DiscordConnectDialog({
   workspaceId,
+  reconnectAccountId,
   handoffToken,
   onClose,
   onConnected,
 }: {
   workspaceId?: string | null;
+  reconnectAccountId?: string;
   handoffToken?: string;
   onClose: () => void;
   onConnected: () => void;
@@ -21,6 +23,57 @@ export function DiscordConnectDialog({
   const { t } = useUiTranslation();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [mode, setMode] = useState<"managed" | "manual" | "error">();
+  useEffect(() => {
+    const controller = new AbortController();
+    async function lookup() {
+      try {
+        const response = await fetch("/api/connect/discord?intent=mode", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted)
+          setMode(data?.mode === "manual" || data?.mode === "managed" ? data.mode : "error");
+      } catch {
+        if (!controller.signal.aborted) setMode("error");
+      }
+    }
+    void lookup();
+    return () => controller.abort();
+  }, []);
+  if (mode !== "manual") {
+    const query = new URLSearchParams({ intent: "install" });
+    if (workspaceId) query.set("workspace", workspaceId);
+    if (handoffToken) query.set("handoffToken", handoffToken);
+    if (reconnectAccountId) query.set("reconnectAccountId", reconnectAccountId);
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("connectNamedPlatform", { platform: "Discord" })}</DialogTitle>
+            <DialogDescription>
+              {mode === "managed" ? t("discordInstall") : mode === "error" ? t("connectAccountsFailed") : t("loading")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("cancel")}
+            </Button>
+            {mode === "managed" && (
+              <Button asChild>
+                <a href={"/api/connect/discord?" + query.toString()}>{t("continue")} · Discord</a>
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
     <Dialog
       open

@@ -42,13 +42,14 @@ async function messageBody(content: Content) {
 
 export class DiscordPublisher extends Publisher {
   static readonly mediaRequirement = "path" as const;
-  private readonly credentials: DiscordCredentials;
+  readonly #credentials: DiscordCredentials;
   private guildId?: string;
   constructor(options?: PostOptionsWithCredentials) {
-    super("Discord", options, "discord");
-    if (!options?.discord?.credentials)
+    const { credentials, ...settings } = options?.discord ?? {};
+    super("Discord", { common: options?.common, discord: settings }, "discord");
+    if (!credentials)
       throw new PostError(PostErrorType.CREDENTIALS_ERROR, "Discord bot token and channel ID are required.");
-    this.credentials = options.discord.credentials;
+    this.#credentials = credentials;
   }
   static getValidationRules() {
     return DISCORD_VALIDATION_RULES;
@@ -57,7 +58,7 @@ export class DiscordPublisher extends Publisher {
 
   async validateReadiness() {
     try {
-      const channel = await discordChannel(this.credentials);
+      const channel = await discordChannel(this.#credentials);
       this.guildId = channel.guildId;
       return [];
     } catch (error) {
@@ -76,13 +77,13 @@ export class DiscordPublisher extends Publisher {
     const validation = validateDiscordContent(content);
     if (!validation.isValid)
       throw new PostError(PostErrorType.INVALID_CONTENT, validation.errors[0].message, validation);
-    const { channelId } = this.credentials;
+    const { channelId } = this.#credentials;
     const body = await messageBody(content);
     try {
       // Always recheck the channel type after an inconclusive readiness probe.
-      const { guildId: guild } = this.guildId ? { guildId: this.guildId } : await discordChannel(this.credentials);
+      const { guildId: guild } = this.guildId ? { guildId: this.guildId } : await discordChannel(this.#credentials);
       const message = record(
-        await discordRequest(this.credentials, `/channels/${channelId}/messages`, { method: "POST", body }),
+        await discordRequest(this.#credentials, `/channels/${channelId}/messages`, { method: "POST", body }),
       );
       if (!isSnowflake(message.id) || message.channel_id !== channelId) throw new DiscordError(0);
       return { id: message.id, url: messageUrl(guild, channelId, message.id), error: PostErrorType.NO_ERROR };
@@ -106,9 +107,9 @@ export class DiscordPublisher extends Publisher {
     return Promise.all(
       targets.map(async ({ postId }) => {
         if (!isSnowflake(postId)) return postAnalyticsResult("discord", postId, "not_found");
-        const channel = this.credentials.channelId;
+        const channel = this.#credentials.channelId;
         const msg = record(
-          await discordRequest(this.credentials, `/channels/${channel}/messages/${postId}`, { signal }),
+          await discordRequest(this.#credentials, `/channels/${channel}/messages/${postId}`, { signal }),
         );
         if (msg.id !== postId || msg.channel_id !== channel) throw new DiscordError(0);
         const reactions = msg.reactions ?? [];
@@ -131,8 +132,8 @@ export class DiscordPublisher extends Publisher {
     _options?: PostOptionsWithCredentials,
     signal?: AbortSignal,
   ): Promise<AccountAnalytics> {
-    const { guildId } = await discordChannel(this.credentials, signal);
-    const guild = record(await discordRequest(this.credentials, `/guilds/${guildId}?with_counts=true`, { signal }));
+    const { guildId } = await discordChannel(this.#credentials, signal);
+    const guild = record(await discordRequest(this.#credentials, `/guilds/${guildId}?with_counts=true`, { signal }));
     if (guild.id !== guildId) throw new DiscordError(0);
     const members = number(guild.approximate_member_count);
     const online = number(guild.approximate_presence_count);

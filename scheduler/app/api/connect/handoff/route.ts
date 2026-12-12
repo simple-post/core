@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { handoffSource } from "@/lib/accounts/assistant-handoff";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { getPlatformById, isSocialPlatformEnabled } from "@/lib/config";
+import { discordMode } from "@/lib/discord/managed";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
@@ -24,6 +25,7 @@ export async function POST(request: NextRequest) {
     if (!config || config.id !== platform)
       throw new BadRequestError(serverMessage("This platform is not available for connection."));
     const source = handoffSource(handoffToken ?? "", session.user.id, platform);
+    const connectionType = platform === "discord" && discordMode() === "managed" ? "oauth" : config.connectionType;
     if (config.connectionType !== "manual" && !getPlatformOAuthConfig(platform)?.clientId)
       throw new BadRequestError(serverMessage("This platform is not configured for connection."));
     await recordFunnelEvent(session.user.id, "social_connection_link_opened", {
@@ -32,8 +34,8 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json(
       {
-        connectionType: config.connectionType,
-        ...(config.connectionType === "oauth" && {
+        connectionType,
+        ...(connectionType === "oauth" && {
           startUrl: `/api/connect/${platform}?handoffToken=${encodeURIComponent(handoffToken)}`,
         }),
       },

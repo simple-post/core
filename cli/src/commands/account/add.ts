@@ -9,8 +9,10 @@ import {
 import { getAuthProvider } from "../../lib/auth/registry.js";
 import { getCliPaths, loadCliConfig, saveCliConfig } from "../../lib/config.js";
 import { DEFAULT_CALLBACK_PORT } from "../../lib/constants.js";
+import { fetchSchedulerApi, getSchedulerContext } from "../../lib/scheduler/client.js";
 import { createSecretStore } from "../../lib/secrets.js";
 import { configureStorage } from "../../lib/setup-storage.js";
+import { openExternalUrl } from "../../lib/ux/browser.js";
 import { PromptSession } from "../../lib/ux/prompt.js";
 
 async function choosePlatform(prompt: PromptSession): Promise<AccountPlatform> {
@@ -29,6 +31,7 @@ export default class AccountAddCommand extends Command {
   public static override description = "Connect a new account.";
 
   public static override flags = {
+    hosted: Flags.boolean({ description: "Install the scheduler's Discord bot and select channels in a browser" }),
     alias: Flags.string({
       description: "Alias to store for the connected account",
     }),
@@ -70,6 +73,30 @@ export default class AccountAddCommand extends Command {
     }
 
     assertCliPlatformSupported(platform);
+    if (flags.hosted) {
+      if (platform !== "discord" || flags.alias || flags["bot-token"] || flags["channel-id"])
+        throw new Error("Use simplepost account add discord --hosted without local account flags.");
+      const context = await getSchedulerContext(this.config.configDir, prompt);
+      const handoff = await fetchSchedulerApi<{ url: string }>(context, "/api/connect/discord?intent=link", {
+        redirect: "error",
+      });
+      const url = new URL(handoff.url);
+      if (
+        url.origin !== new URL(context.schedulerUrl).origin ||
+        url.username ||
+        url.password ||
+        url.pathname !== "/accounts" ||
+        !/^https?:$/u.test(url.protocol) ||
+        url.searchParams.get("platform") !== "discord" ||
+        !/^\d{13}\.[\w-]{43}$/u.test(url.searchParams.get("handoffToken") ?? "")
+      )
+        throw new Error("The scheduler did not provide a valid Discord connection link.");
+      this.log("Choose your Discord server and channels in the connected SimplePost account.");
+      this.log(url.href);
+      if (!flags["no-browser"] && process.platform !== "win32") await openExternalUrl(url.href).catch(() => {});
+      this.log("After connecting, use simplepost account to find your hosted channel IDs.");
+      return;
+    }
     const paths = getCliPaths(this.config.configDir);
     let config = await loadCliConfig(paths);
 

@@ -555,6 +555,8 @@ export const PendingConnectionResponseSchema = z
     id: z.string(),
     platform: z.string(),
     accounts: z.array(PendingConnectionAccountSchema),
+    guildName: z.string().optional(),
+    workspaceId: z.string().optional(),
   })
   .meta({ id: "PendingConnectionResponse" });
 

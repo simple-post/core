@@ -136,6 +136,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [telegramChannelName, setTelegramChannelName] = useState("");
   const [telegramError, setTelegramError] = useState<MessageKey | "">("");
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
+  const [discordReconnect, setDiscordReconnect] = useState<string>();
   const [showForemDialog, setShowForemDialog] = useState(false);
   const [foremInstance, setForemInstance] = useState("https://dev.to");
   const [foremApiKey, setForemApiKey] = useState("");
@@ -250,8 +251,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
 
       if (platformConfig?.connectionType === "manual") {
-        if (platform === "discord") setShowDiscordDialog(true);
-        else if (platform === "forem") {
+        if (platform === "discord") {
+          setDiscordReconnect(accountId);
+          setShowDiscordDialog(true);
+        } else if (platform === "forem") {
           setShowForemDialog(true);
           setForemError("");
         } else {
@@ -295,6 +298,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     setManualHandoff({ platform, token });
     switch (platform) {
       case "discord": {
+        setDiscordReconnect(undefined);
         setShowDiscordDialog(true);
         break;
       }
@@ -685,6 +689,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
       {showDiscordDialog && (
         <DiscordConnectDialog
+          reconnectAccountId={discordReconnect}
           workspaceId={workspaceId}
           handoffToken={manualHandoff?.platform === "discord" ? manualHandoff.token : undefined}
           onClose={() => setShowDiscordDialog(false)}

@@ -13,6 +13,7 @@ import { recordSchedulerQueueLag, withScheduledDispatch } from "@/lib/observabil
 import { postToAccounts, getPostingSummary, repostToAccounts } from "@/lib/posting";
 import { getSucceededAccountIds, mergeAccountResults } from "@/lib/posting/account-results";
 import { deferPostRetry, getDeferredAccountIds, mergeDeferredFailures } from "@/lib/posting/defer-post-retry";
+import { accountPostIntervalMs } from "@/lib/posting/durable-publish";
 import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
 import { pausedTikTokResults } from "@/lib/posting/tiktok-pause";
 import { prisma } from "@/lib/prisma";
@@ -63,7 +64,7 @@ const PLATFORM_RATE_LIMITS: Record<string, PlatformRateLimit> = {
   farcaster: { maxPosts: 10, intervalMinutes: 1 },
   matrix: { maxPosts: 10, intervalMinutes: 1 },
   nostr: { maxPosts: 10, intervalMinutes: 1 },
-  hive: { maxPosts: 1, intervalMinutes: 5 },
+  hive: { maxPosts: 10, intervalMinutes: 1 },
   discourse: { maxPosts: 10, intervalMinutes: 1 },
   lemmy: { maxPosts: 10, intervalMinutes: 1 },
   peertube: { maxPosts: 10, intervalMinutes: 1 },
@@ -1125,8 +1126,19 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
 
   const platformBudgets = new Map<string, { sent: number; availableSlots: number; rateLimit: PlatformRateLimit }>();
 
+  // Defer recently active authors before preflight. The durable claim
+  // checks again under the provider lock in case another worker wins.
+  const waitingAccounts = new Set<string>();
   await Promise.all(
     uniquePlatforms.map(async (platform) => {
+      const interval = accountPostIntervalMs(platform);
+      if (interval) {
+        const recent = await prisma.publishAttempt.groupBy({
+          by: ["accountId"],
+          where: { platform, createdAt: { gt: new Date(Date.now() - interval) } },
+        });
+        for (const { accountId } of recent) waitingAccounts.add(accountId);
+      }
       const rateLimit = getRateLimit(platform);
       const alreadySent = await getSentCountForPlatform(platform, rateLimit.intervalMinutes);
       const availableSlots = Math.max(0, rateLimit.maxPosts - alreadySent);
@@ -1164,6 +1176,20 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       where: { postId: post.id, operation: "post", state: "succeeded" },
       select: { accountId: true, segment: true },
     });
+    const authors = dispatchAccounts.filter(
+      (account) =>
+        accountPostIntervalMs(mapPlatformName(account.platform)) &&
+        !succeeded.has(account.id) &&
+        !checkpoints.some((checkpoint) => checkpoint.accountId === account.id && checkpoint.segment === 0),
+    );
+    const blockedPlatforms = new Set(
+      authors.filter((account) => waitingAccounts.has(account.id)).map((account) => mapPlatformName(account.platform)),
+    );
+    if (blockedPlatforms.size > 0) {
+      for (const platform of blockedPlatforms)
+        skippedByPlatform.set(platform, (skippedByPlatform.get(platform) ?? 0) + 1);
+      continue;
+    }
     const overrides = post.accountOverrides as AccountOverridesMap | undefined;
     const costFor = (platform: string) => {
       const cost = dispatchAccounts
@@ -1197,6 +1223,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       continue;
     }
 
+    for (const author of authors) waitingAccounts.add(author.id);
     postsToProcess.push(post);
     postsToProcessIds.add(post.id);
     for (const platform of platforms) {

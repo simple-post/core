@@ -108,7 +108,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.redirect(authorization);
     }
 
-    if (!config?.clientId) throw new BadRequestError(serverMessage("Platform not supported or not configured"));
+    if (!config?.clientId || (platform === "slack" && !config.clientSecret))
+      throw new BadRequestError(serverMessage("Platform not supported or not configured"));
     const redirectUri =
       platform === "bluesky" ? getBlueskyRedirectUri() : `${baseURL}/api/connect/callback/${platform}`;
     const analyticsScope = withAnalyticsScopes(platform, config.scope);
@@ -119,7 +120,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     ]);
     let reconnectAccountId: string | undefined;
     if (requestedReconnectId) {
-      const authorized = Boolean(workspaceId || analytics || inbox);
+      const authorized = Boolean(workspaceId || analytics || inbox || platform === "slack");
       const features = authorized ? [] : await getUserFeatures(session.user.id);
       if (authorized || features.some((feature) => PILOT_CONNECTION_FEATURES.includes(feature))) {
         reconnectAccountId = requestedReconnectId;

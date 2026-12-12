@@ -19,6 +19,7 @@ export const PlatformSchema = z.enum([
   "threads",
   "linkedin",
   "pinterest",
+  "slack",
   "discord",
   "farcaster",
   "matrix",
@@ -283,6 +284,22 @@ export const PinterestOptionsSchema = z.object({
     })
     .optional(),
 });
+export const SlackOptionsSchema = z.strictObject({
+  replyToId: z
+    .string()
+    .regex(/^[CG][A-Z0-9]{5,31}:\d{10,11}\.\d{6}$/u)
+    .optional(),
+  credentials: z
+    .strictObject({
+      botToken: z.string().min(1),
+      channelId: z.string().regex(/^[CG][A-Z0-9]{5,31}$/u),
+      teamId: z.string().regex(/^T[A-Z0-9]{5,31}$/u),
+      isPrivate: z.boolean().optional(),
+      botUserId: z.string().optional(),
+      installerId: z.string().optional(),
+    })
+    .optional(),
+});
 export const DiscordOptionsSchema = z.strictObject({
   credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
 });
@@ -407,6 +424,7 @@ export const PostOptionsSchema = z.object({
   threads: ThreadsOptionsSchema.optional(),
   linkedin: LinkedInOptionsSchema.optional(),
   pinterest: PinterestOptionsSchema.optional(),
+  slack: SlackOptionsSchema.optional(),
   discord: DiscordOptionsSchema.optional(),
   farcaster: FarcasterOptionsSchema.optional(),
   matrix: MatrixOptionsSchema.optional(),
@@ -478,6 +496,7 @@ export type BlueskyOptions = z.infer<typeof BlueskyOptionsSchema>;
 export type ThreadsOptions = z.infer<typeof ThreadsOptionsSchema>;
 export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
+export type SlackOptions = z.infer<typeof SlackOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type FarcasterOptions = z.infer<typeof FarcasterOptionsSchema>;
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
@@ -551,6 +570,7 @@ export type LinkedInOptionsWithCredentials = LinkedInOptions & {
 export type PinterestOptionsWithCredentials = PinterestOptions & {
   credentials: NonNullable<PinterestOptions["credentials"]>;
 };
+export type SlackOptionsWithCredentials = SlackOptions & { credentials: NonNullable<SlackOptions["credentials"]> };
 export type DiscordOptionsWithCredentials = DiscordOptions & {
   credentials: NonNullable<DiscordOptions["credentials"]>;
 };
@@ -590,6 +610,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   threads?: ThreadsOptionsWithCredentials;
   linkedin?: LinkedInOptionsWithCredentials;
   pinterest?: PinterestOptionsWithCredentials;
+  slack?: SlackOptionsWithCredentials;
   discord?: DiscordOptionsWithCredentials;
   farcaster?: FarcasterOptionsWithCredentials;
   matrix?: MatrixOptionsWithCredentials;

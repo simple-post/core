@@ -25,6 +25,7 @@ const PLATFORMS = new Set([
   "facebook",
   "threads",
   "bluesky",
+  "slack",
   "discord",
   "farcaster",
   "matrix",

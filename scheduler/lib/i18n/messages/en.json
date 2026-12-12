@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "Publish posts to your profile",
   "platformPostPinterest": "Create Pins",
   "platformPostTelegram": "Send messages to channels",
+  "slackDestination": "Post to a Slack channel",
+  "slackChannelHelp": "Invite the app in Slack, then refresh. Select channels you and the app have joined. 🔒 marks private channels. People with Inbox access in this SimplePost workspace can read replies to your posts.",
   "platformPostWordPress": "Publish posts to your WordPress.com site",
   "platformPostLemmy": "Publish to a Lemmy community",
   "lemmyCommunity": "Community",

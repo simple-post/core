@@ -30,6 +30,7 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
   // The account options contract is shared with providers that support
   // private or unpublished posts. Reject those requests before any upload.
   if (
+    platform === "slack" ||
     platform === "discord" ||
     platform === "farcaster" ||
     platform === "matrix" ||

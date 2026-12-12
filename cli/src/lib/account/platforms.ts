@@ -183,6 +183,7 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "Telegram",
     platform: "telegram",
   },
+  slack: { connectDescription: "Publish to a Slack channel.", displayName: "Slack", platform: "slack" },
   discord: { connectDescription: "Publish to a server channel.", displayName: "Discord", platform: "discord" },
   farcaster: {
     connectDescription: "Publish casts through your Snapchain node.",

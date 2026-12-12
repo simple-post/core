@@ -116,6 +116,7 @@ type PreviewSource = {
 
 const PLATFORM_LABELS: Record<string, string> = {
   bluesky: "Bluesky",
+  slack: "Slack",
   discord: "Discord",
   farcaster: "Farcaster",
   matrix: "Matrix",
@@ -248,7 +249,8 @@ export async function showPostPreview(
       platform === "instagram" || platform === "facebook"
         ? StoryPlacementSchema.safeParse(options.placement).data
         : undefined;
-    if (!placement || placement === "post") {
+    // A public and a private Slack channel can have different content overrides.
+    if (platform !== "slack" && (!placement || placement === "post")) {
       if (seenPlatforms.has(platform)) continue;
       seenPlatforms.add(platform);
     }

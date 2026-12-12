@@ -11,6 +11,7 @@ import { MetaProvider } from "./meta";
 import { NostrProvider } from "./nostr";
 import { PeerTubeProvider } from "./peertube";
 import { unsupported } from "./shared";
+import { SlackProvider } from "./slack";
 import { VimeoProvider } from "./vimeo";
 import { WordPressProvider } from "./wordpress";
 import { XProvider } from "./x";
@@ -39,6 +40,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   youtube: new YouTubeProvider(),
   bluesky: new BlueskyProvider(),
   linkedin: new LinkedInProvider(),
+  slack: new SlackProvider(),
   discord: new DiscordProvider(),
   farcaster: new FarcasterProvider(),
   matrix: new MatrixProvider(),

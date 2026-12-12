@@ -20,6 +20,7 @@ export const ANALYTICS_OAUTH_SCOPES: Partial<Record<string, string[]>> = {
  * public counters, like Facebook and Instagram without insights).
  */
 const REQUIRED_POST_SCOPES: Partial<Record<string, string[]>> = {
+  slack: ["reactions:read"],
   threads: ["threads_manage_insights"],
   tiktok: ["video.list"],
   facebook: ["pages_read_engagement"],

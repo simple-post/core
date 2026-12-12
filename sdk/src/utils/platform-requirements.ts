@@ -12,6 +12,7 @@ import { MatrixPublisher } from "../publishers/matrix";
 import { NostrPublisher } from "../publishers/nostr";
 import { PeerTubePublisher } from "../publishers/peertube";
 import { PinterestPublisher } from "../publishers/pinterest";
+import { SlackPublisher } from "../publishers/slack";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
 import { TikTokPublisher } from "../publishers/tiktok";
@@ -68,6 +69,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "wordpress": {
       return WordPressPublisher.mediaRequirement;
+    }
+    case "slack": {
+      return SlackPublisher.mediaRequirement;
     }
     case "discord": {
       return DiscordPublisher.mediaRequirement;

@@ -135,3 +135,17 @@ it("shows the effective Lemmy title, link and NSFW marker", () => {
   expect(html).toContain("https://example.net/map");
   expect(html).toContain("NSFW");
 });
+
+it("renders Slack thread segments and their media under the selected bot message", () => {
+  const html = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      selectedAccounts: [{ ...account, platform: "slack" }],
+      message: "Channel update",
+      media: [],
+      thread: [{ message: "Follow-up", media: [image("attachment")] }],
+    }),
+  );
+  expect(html).toContain("Channel update");
+  expect(html).toContain("Follow-up");
+  expect(html).toContain("https://example.com/attachment.jpg");
+});

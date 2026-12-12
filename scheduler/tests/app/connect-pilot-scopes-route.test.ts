@@ -27,7 +27,11 @@ jest.mock("@/lib/oauth/bluesky-authorization", () => ({
 jest.mock("@/lib/oauth", () => {
   const config = jest.requireActual<{ getPlatformOAuthConfig: typeof getPlatformOAuthConfig }>("@/lib/oauth/config");
   return {
-    getPlatformOAuthConfig: (platform: string) => ({ ...config.getPlatformOAuthConfig(platform), clientId: "client" }),
+    getPlatformOAuthConfig: (platform: string) => ({
+      ...config.getPlatformOAuthConfig(platform),
+      clientId: "client",
+      clientSecret: "configured",
+    }),
     createOAuthState: jest.fn(() => "signed-state"),
     generatePkce: () => ({ codeVerifier: "verifier", codeChallenge: "challenge" }),
     setPkceCookie: jest.fn(),
@@ -76,6 +80,7 @@ describe("default pilot OAuth scopes", () => {
     ["tiktok", ["video.list", "user.info.stats"]],
     ["x", ["like.read", "like.write"]],
     ["wordpress", ["stats", "comments", "users"]],
+    ["slack", ["channels:history", "groups:history", "reactions:write"]],
     ["bluesky", []],
     ["linkedin", []],
   ] as const;

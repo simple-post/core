@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "Terbitkan postingan ke profil Anda",
   "platformPostPinterest": "Buat Pin",
   "platformPostTelegram": "Kirim pesan ke kanal",
+  "slackDestination": "Posting ke saluran Slack",
+  "slackChannelHelp": "Undang aplikasi di Slack, lalu muat ulang. Pilih saluran yang Anda dan aplikasi ikuti. 🔒 menunjukkan saluran privat. Orang yang memiliki akses ke kotak masuk ruang kerja SimplePost ini dapat membaca balasan untuk postingan Anda.",
   "platformPostWordPress": "Terbitkan pos di situs WordPress.com Anda",
   "platformPostLemmy": "Kirim postingan ke komunitas Lemmy",
   "lemmyCommunity": "Komunitas",

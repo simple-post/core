@@ -158,6 +158,15 @@ export const getCredentialsFromEnv = (): PostOptions => {
     };
   }
   const { DISCORD_BOT_TOKEN: botToken, DISCORD_CHANNEL_ID: channelId } = process.env;
+  if (process.env.SLACK_BOT_TOKEN && process.env.SLACK_CHANNEL_ID && process.env.SLACK_TEAM_ID)
+    options.slack = {
+      credentials: {
+        botToken: process.env.SLACK_BOT_TOKEN,
+        channelId: process.env.SLACK_CHANNEL_ID,
+        teamId: process.env.SLACK_TEAM_ID,
+        isPrivate: process.env.SLACK_PRIVATE_CHANNEL === "true",
+      },
+    };
   if (botToken && channelId) options.discord = { credentials: { botToken, channelId } };
   const {
     DISCOURSE_INSTANCE_URL: instanceUrl,
@@ -296,6 +305,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.pinterest.credentials || envOptions.pinterest?.credentials,
         }
       : envOptions.pinterest,
+    slack: userOptions.slack
+      ? {
+          ...envOptions.slack,
+          ...userOptions.slack,
+          credentials: userOptions.slack.credentials ?? envOptions.slack?.credentials,
+        }
+      : envOptions.slack,
     discord: userOptions.discord
       ? {
           ...envOptions.discord,

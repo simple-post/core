@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "Publique no seu perfil",
   "platformPostPinterest": "Crie Pins",
   "platformPostTelegram": "Envie mensagens para canais",
+  "slackDestination": "Publicar em um canal do Slack",
+  "slackChannelHelp": "Convide o app no Slack e atualize a lista. Escolha canais dos quais você e o app participam. 🔒 indica canais privados. Quem tiver acesso à caixa de entrada deste espaço do SimplePost poderá ler as respostas às suas publicações.",
   "platformPostWordPress": "Publique posts no seu site do WordPress.com",
   "platformPostLemmy": "Publicar em uma comunidade do Lemmy",
   "lemmyCommunity": "Comunidade",

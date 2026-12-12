@@ -58,6 +58,7 @@ const PLATFORM_RATE_LIMITS: Record<string, PlatformRateLimit> = {
   bluesky: { maxPosts: 15, intervalMinutes: 1 },
   pinterest: { maxPosts: 15, intervalMinutes: 1 },
   telegram: { maxPosts: 15, intervalMinutes: 1 },
+  slack: { maxPosts: 10, intervalMinutes: 1 },
   discord: { maxPosts: 10, intervalMinutes: 1 },
   farcaster: { maxPosts: 10, intervalMinutes: 1 },
   matrix: { maxPosts: 10, intervalMinutes: 1 },

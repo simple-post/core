@@ -12,6 +12,7 @@ import { MatrixAuthProvider } from "./matrix.js";
 import { NostrAuthProvider } from "./nostr.js";
 import { PeerTubeAuthProvider } from "./peertube.js";
 import { PinterestAuthProvider } from "./pinterest.js";
+import { SlackAuthProvider } from "./slack.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
 import { TikTokAuthProvider } from "./tiktok.js";
@@ -36,6 +37,7 @@ const AUTH_PROVIDERS = {
   linkedin: new LinkedInAuthProvider(),
   pinterest: new PinterestAuthProvider(),
   telegram: new TelegramAuthProvider(),
+  slack: new SlackAuthProvider(),
   discord: new DiscordAuthProvider(),
   farcaster: new FarcasterAuthProvider(),
   matrix: new MatrixAuthProvider(),

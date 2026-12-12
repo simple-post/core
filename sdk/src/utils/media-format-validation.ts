@@ -20,6 +20,7 @@ const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
   bluesky: ["image/jpeg", "image/png", "image/webp"],
   pinterest: ["image/jpeg", "image/png"],
   telegram: ["image/jpeg", "image/png", "image/webp"],
+  slack: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   discord: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   farcaster: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   matrix: ["image/jpeg", "image/png", "image/gif", "image/webp"],

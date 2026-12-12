@@ -44,6 +44,7 @@ export interface CliConfigV1 {
   linkedin: PlatformAccounts;
   pinterest: PlatformAccounts;
   telegram: PlatformAccounts;
+  slack: PlatformAccounts;
   discord: PlatformAccounts;
   farcaster: PlatformAccounts;
   matrix: PlatformAccounts;

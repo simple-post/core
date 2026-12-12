@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Visibilitas video di YouTube atau Vimeo. Vimeo menggunakan mode privat secara default. Mode tidak publik memerlukan paket Vimeo yang sesuai.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Judul video opsional di Vimeo. Juga digunakan untuk YouTube, Pinterest, TikTok dan Forem.",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Deskripsi platform, termasuk deskripsi video Vimeo. Vimeo menggunakan teks postingan secara default.",
   "Connect a Discord destination": "Hubungkan tujuan Discord",
   "Discord is not enabled in this environment": "Discord tidak diaktifkan di lingkungan ini",
   "Connect a Discourse destination": "Hubungkan tujuan Discourse",

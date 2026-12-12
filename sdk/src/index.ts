@@ -269,6 +269,8 @@ export async function getAccountAnalytics(request: AccountAnalyticsRequest): Pro
 
 // Export publisher classes - use static methods for validation
 export { XPublisher } from "./publishers/x";
+export { VimeoPublisher } from "./publishers/vimeo";
+export { VimeoError, verifyVimeoAccount } from "./publishers/vimeo/client";
 export { BlueskyPublisher } from "./publishers/bluesky";
 export { ThreadsPublisher } from "./publishers/threads";
 export { FacebookPublisher } from "./publishers/facebook";
@@ -313,6 +315,7 @@ export type {
   InstagramOptions,
   TikTokOptions,
   TikTokPrivacyLevel,
+  VimeoOptions,
   BlueskyOptions,
   BlueskyPostRef,
   BlueskyReplyRef,
@@ -439,6 +442,7 @@ export {
   InstagramOptionsSchema,
   TikTokOptionsSchema,
   TikTokPrivacyLevelSchema,
+  VimeoOptionsSchema,
   BlueskyOptionsSchema,
   BlueskyPostRefSchema,
   BlueskyReplyRefSchema,

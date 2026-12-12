@@ -62,6 +62,7 @@ const KNOWN_PLATFORMS = new Set([
   "discord",
   "discourse",
   "mastodon",
+  "vimeo",
   "forem",
   "wordpress",
 ]);

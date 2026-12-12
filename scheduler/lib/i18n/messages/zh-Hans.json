@@ -533,6 +533,7 @@
   "mastodonToken": "访问令牌",
   "mastodonWarning": "内容警告",
   "mastodonSensitive": "将媒体标记为敏感内容",
+  "platformPostVimeo": "上传视频到 Vimeo",
   "platformPostForem": "向 DEV 或 Forem 发布文章",
   "foremKeyDescription": "使用 Forem 账号设置中的 API 密钥。",
   "foremSetupGuide": "Forem 设置指南",

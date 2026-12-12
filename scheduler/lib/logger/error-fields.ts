@@ -1,16 +1,21 @@
 /** Bounded diagnostics for flat OTLP attributes; never copy request/config objects. */
 export function diagnosticText(value: string): string {
-  return value
-    .replaceAll(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@")
-    .replaceAll(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
-    .replaceAll(/(https?:\/\/[^\s?"'<>]+)\?[^\s"'<>]*/gi, "$1?[REDACTED]")
-    .replaceAll(
-      /([?&](?:handoffToken|access_token|refresh_token|client_secret|api_key|token|code|state)=)[^&\s"'<>]*/gi,
-      "$1[REDACTED]",
-    )
-    .replaceAll(/(api\.telegram\.org\/bot)[^/\s]+/gi, "$1[REDACTED]")
-    .replaceAll(/(https?:\/\/[^\s#"'<>]+)#[^\s"'<>]*/gi, "$1#[REDACTED]")
-    .slice(0, 4000);
+  return (
+    value
+      // Vimeo's upload credentials and unlisted video hashes can occur in the path.
+      .replaceAll(/(https?:\/\/(?:[\w-]+\.)*tus\.vimeo\.com\/)\S+/gi, "$1[REDACTED]")
+      .replaceAll(/(https?:\/\/(?:www\.)?vimeo\.com\/\d+\/)\S+/gi, "$1[REDACTED]")
+      .replaceAll(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@")
+      .replaceAll(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
+      .replaceAll(/(https?:\/\/[^\s?"'<>]+)\?[^\s"'<>]*/gi, "$1?[REDACTED]")
+      .replaceAll(
+        /([?&](?:handoffToken|access_token|refresh_token|client_secret|api_key|token|code|state)=)[^&\s"'<>]*/gi,
+        "$1[REDACTED]",
+      )
+      .replaceAll(/(api\.telegram\.org\/bot)[^/\s]+/gi, "$1[REDACTED]")
+      .replaceAll(/(https?:\/\/[^\s#"'<>]+)#[^\s"'<>]*/gi, "$1#[REDACTED]")
+      .slice(0, 4000)
+  );
 }
 
 export function flatErrorFields(error: unknown): Record<string, string | number> {

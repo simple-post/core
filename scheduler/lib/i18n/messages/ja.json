@@ -533,6 +533,7 @@
   "mastodonToken": "アクセストークン",
   "mastodonWarning": "コンテンツの警告",
   "mastodonSensitive": "メディアをセンシティブに設定",
+  "platformPostVimeo": "Vimeo に動画をアップロード",
   "platformPostForem": "DEV または Forem に記事を公開",
   "foremKeyDescription": "Forem のアカウント設定にある API キーを使ってください。",
   "foremSetupGuide": "Forem 設定ガイド",

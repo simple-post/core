@@ -10,6 +10,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   threads: "platformPostThreads",
   linkedin: "platformPostLinkedIn",
   pinterest: "platformPostPinterest",
+  vimeo: "platformPostVimeo",
   telegram: "platformPostTelegram",
   wordpress: "platformPostWordPress",
   mastodon: "platformPostMastodon",

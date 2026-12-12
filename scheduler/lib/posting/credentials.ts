@@ -22,6 +22,9 @@ const getTokenMetadata = (account: ConnectedAccount): Record<string, unknown> =>
  * Platform-specific credential builders
  */
 const credentialBuilders: Record<string, (account: ConnectedAccount) => Credentials> = {
+  vimeo: (account: ConnectedAccount) => ({
+    accessToken: account.accessToken,
+  }),
   x: (account: ConnectedAccount) => ({
     // Refreshing is centralized in credential-health.ts under a PostgreSQL
     // advisory lock. Never let the SDK independently consume X's rotating

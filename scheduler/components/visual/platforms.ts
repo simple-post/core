@@ -73,6 +73,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "oauth",
   },
   {
+    id: "vimeo",
+    name: "Vimeo",
+    description: "Upload videos to Vimeo",
+    color: "bg-[#1ab7ea]",
+    connectionType: "oauth",
+  },
+  {
     id: "telegram",
     name: "Telegram",
     description: "Send messages to channels",

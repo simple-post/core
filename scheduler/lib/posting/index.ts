@@ -271,7 +271,8 @@ async function postSingleSegment(
       log.info(
         {
           platformPostId: result.id,
-          postUrl: postUrl || null,
+          // An unlisted Vimeo link includes the share secret.
+          postUrl: platform === "vimeo" ? null : postUrl || null,
           durationMs,
           credentialsRefreshed: !!result.extraData?.refreshedCredentials,
         },
@@ -801,7 +802,7 @@ async function postToAccountsInternal(
           {
             platform: result.platform,
             platformPostId: result.postId,
-            postUrl: result.postUrl || null,
+            postUrl: result.platform === "vimeo" ? null : result.postUrl || null,
             credentialsRefreshed: !!result.extraData?.refreshedCredentials,
           },
           "Platform post succeeded",

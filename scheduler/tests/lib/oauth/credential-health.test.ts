@@ -7,7 +7,7 @@ import {
   refreshExpiringConnectedAccounts,
 } from "@/lib/oauth/credential-health";
 import { prisma } from "@/lib/prisma";
-import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptTokenMetadata, encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import type { ConnectedAccount } from "@/types";
 
 jest.mock("@/lib/prisma", () => ({
@@ -147,6 +147,83 @@ it.each(["instagram", "threads"])(
     );
   },
 );
+
+describe("rejections from the refresh endpoint", () => {
+  beforeEach(() => {
+    process.env.PINTEREST_CLIENT_ID = "test-client";
+    process.env.PINTEREST_CLIENT_SECRET = "test-secret";
+  });
+
+  afterEach(() => {
+    delete process.env.PINTEREST_CLIENT_ID;
+    delete process.env.PINTEREST_CLIENT_SECRET;
+  });
+
+  it.each([
+    { platform: "pinterest", status: 401, body: { message: "The authorization grant is invalid" } },
+    { platform: "pinterest", status: 400, body: { message: "The authorization grant is invalid." } },
+    {
+      platform: "threads",
+      status: 401,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
+    {
+      platform: "threads",
+      status: 400,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
+    {
+      platform: "threads",
+      status: 400,
+      body: { error: { code: 190, message: "Error validating access token: Session key is malformed because ..." } },
+    },
+  ])("stops scheduling rejected $platform credentials ($body)", async ({ platform, status, body }) => {
+    const stored = account({ platform, refreshToken: platform === "pinterest" ? "refresh" : null });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(stored));
+    fetchMock.mockResolvedValueOnce(Response.json(body, { status }));
+
+    const result = await refreshConnectedAccountIfNeeded(stored, { reason: "background" });
+    expect(result.status.action).toBe("reconnect");
+    expect(result.account.credentialRefreshBlockedAt).toEqual(now);
+    expect(result.account.credentialRefreshRetryAt).toBeNull();
+    const persisted = prismaMock.connectedAccount.updateMany.mock.calls[0][0].data;
+    expect(decryptTokenMetadata(persisted.tokenMetadata)).toMatchObject({
+      lastRefreshFailurePermanent: true,
+      lastRefreshErrorStatus: status,
+    });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue({
+      ...encryptConnectedAccountSecrets(stored),
+      ...persisted,
+    });
+    await refreshConnectedAccountIfNeeded(result.account, { force: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { platform: "pinterest", status: 503, body: { message: "The authorization grant is invalid" } },
+    { platform: "pinterest", status: 401, body: { message: "Invalid client credentials" } },
+    {
+      platform: "instagram",
+      status: 400,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
+    { platform: "threads", status: 400, body: { error: { code: 190, message: "Try again" } } },
+    {
+      platform: "threads",
+      status: 400,
+      body: { error: { code: 190, is_transient: true, message: "Session has expired" } },
+    },
+    { platform: "threads", status: 429, body: { error: { code: 190, message: "Session has expired" } } },
+  ])("keeps ambiguous or transient $platform errors retryable ($body)", async ({ platform, status, body }) => {
+    const stored = account({ platform, refreshToken: "refresh" });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(stored));
+    fetchMock.mockResolvedValueOnce(Response.json(body, { status }));
+
+    const result = await refreshConnectedAccountIfNeeded(stored, { reason: "background" });
+    expect(result.account.credentialRefreshBlockedAt).toBeNull();
+    expect(result.account.credentialRefreshRetryAt).toBeInstanceOf(Date);
+  });
+});
 
 describe("connected account credential health", () => {
   it("uses a Page-linked Instagram token with no recorded expiry without asking the user to reconnect", async () => {

@@ -47,6 +47,7 @@ export interface CliConfigV1 {
   discord: PlatformAccounts;
   discourse: PlatformAccounts;
   forem: PlatformAccounts;
+  wordpress: PlatformAccounts;
 }
 
 export interface PlainSecretsFile {

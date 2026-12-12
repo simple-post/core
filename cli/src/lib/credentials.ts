@@ -200,6 +200,9 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "wordpress": {
+      return { wordpress: { credentials: { siteId: metadata.userId, accessToken: secret.accessToken } } };
+    }
     case "forem": {
       return {
         forem: {

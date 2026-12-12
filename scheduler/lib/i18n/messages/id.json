@@ -526,6 +526,7 @@
   "platformPostLinkedIn": "Terbitkan postingan ke profil Anda",
   "platformPostPinterest": "Buat Pin",
   "platformPostTelegram": "Kirim pesan ke kanal",
+  "platformPostWordPress": "Terbitkan pos di situs WordPress.com Anda",
   "platformPostForem": "Terbitkan artikel ke DEV atau Forem",
   "foremKeyDescription": "Gunakan kunci API dari pengaturan akun Forem Anda.",
   "foremSetupGuide": "Panduan penyiapan Forem",

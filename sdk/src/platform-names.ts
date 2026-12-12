@@ -21,6 +21,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   discord: "discord",
   discourse: "discourse",
   forem: "forem",
+  wordpress: "wordpress",
 };
 
 /** Maps stored platform names (including aliases like "twitter") to SDK platform ids. */

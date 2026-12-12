@@ -5,6 +5,7 @@ import { ForemProvider } from "./forem";
 import { LinkedInProvider } from "./linkedin";
 import { MetaProvider } from "./meta";
 import { unsupported } from "./shared";
+import { WordPressProvider } from "./wordpress";
 import { XProvider } from "./x";
 import { YouTubeProvider } from "./youtube";
 
@@ -32,6 +33,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   discord: new DiscordProvider(),
   discourse: new DiscourseProvider(),
   forem: new ForemProvider(),
+  wordpress: new WordPressProvider(),
 };
 
 function providerKey(platform: string): string {

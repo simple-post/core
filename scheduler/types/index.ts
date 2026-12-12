@@ -79,6 +79,10 @@ export interface AccountPlatformOptions {
     link?: string;
     altText?: string;
   };
+  wordpress?: {
+    title?: string;
+    tags?: string[];
+  };
   discourse?: { title?: string };
   forem?: {
     title?: string;
@@ -188,6 +192,10 @@ export interface PlatformOptions {
     altText?: string;
   };
   discourse?: { title?: string };
+  wordpress?: {
+    title?: string;
+    tags?: string[];
+  };
   forem?: {
     title?: string;
     published?: boolean;

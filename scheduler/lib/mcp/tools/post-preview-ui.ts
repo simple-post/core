@@ -118,6 +118,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   bluesky: "Bluesky",
   discord: "Discord",
   discourse: "Discourse",
+  wordpress: "WordPress.com",
   facebook: "Facebook",
   instagram: "Instagram",
   linkedin: "LinkedIn",

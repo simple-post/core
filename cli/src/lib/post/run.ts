@@ -63,6 +63,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   discord: "Discord",
   discourse: "Discourse",
   forem: "DEV/Forem",
+  wordpress: "WordPress.com",
 };
 
 function hasExplicitCredentials(post: Post, platform: Platform): boolean {

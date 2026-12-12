@@ -11,6 +11,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   linkedin: "platformPostLinkedIn",
   pinterest: "platformPostPinterest",
   telegram: "platformPostTelegram",
+  wordpress: "platformPostWordPress",
   forem: "platformPostForem",
 };
 

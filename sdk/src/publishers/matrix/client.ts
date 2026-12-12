@@ -54,10 +54,11 @@ export async function matrixRequest(
   if (!c.accessToken || /\s/u.test(c.accessToken)) throw new MatrixError(401);
   const timeout = opts.file ? 120_000 : 12_000;
   const deadline = AbortSignal.timeout(timeout);
+  const uploadMethod = opts.file ? "POST" : "GET";
   const response = await axios
     .request<unknown>({
       url,
-      method: opts.json ? "PUT" : (opts.file ? "POST" : "GET"),
+      method: opts.json ? "PUT" : uploadMethod,
       data: opts.file ?? opts.json,
       headers: {
         Authorization: `Bearer ${c.accessToken}`,

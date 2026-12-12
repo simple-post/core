@@ -14,3 +14,23 @@ it("does not let a global diagnostic deduplicate away a blocking boundary alert"
     jest.restoreAllMocks();
   }
 });
+
+it("removes invite codes before sending the browser page to the server", () => {
+  const fetcher = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  jest.spyOn(console, "error").mockImplementation(() => {});
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { origin: "https://app.example", pathname: "/invite/private-code" } },
+  });
+  try {
+    logClientError(new Error("Cannot render invitation"));
+    const body = String(fetcher.mock.calls[0][1]?.body);
+    expect(JSON.parse(body).url).toBe("https://app.example/invite");
+    expect(body).not.toContain("private-code");
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else Reflect.deleteProperty(globalThis, "window");
+    jest.restoreAllMocks();
+  }
+});

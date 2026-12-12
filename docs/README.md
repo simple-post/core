@@ -33,7 +33,7 @@ AI agent      App/backend      Human web user      Terminal/script
                   TypeScript SDK
                          |
        X, Telegram, Instagram, Facebook, Threads,
-       TikTok, YouTube, Pinterest, LinkedIn, Bluesky, Mastodon, DEV/Forem
+       TikTok, YouTube, Pinterest, LinkedIn, Bluesky, Mastodon, Misskey, DEV/Forem
 ```
 
 The SDK contains the shared posting model, platform adapters, media handling, validation types, and credential resolution. The other interfaces wrap it for different workflows.
@@ -81,6 +81,7 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | GitHub Discussions | `github` | [GitHub Discussions](platforms/GitHub.md) |
 | Matrix | `matrix` | [Matrix](platforms/Matrix.md) |
 | Mastodon  | `mastodon`  | [Mastodon](platforms/Mastodon.md)                     |
+| Misskey   | `misskey`   | [Misskey](platforms/Misskey.md)                       |
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | WordPress.com | `wordpress` | [WordPress.com](platforms/WordPress.md) |
 

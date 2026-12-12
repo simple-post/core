@@ -78,6 +78,10 @@ export type PostFlagValues = {
   "mastodon-visibility"?: string;
   "mastodon-spoiler-text"?: string;
   "mastodon-sensitive"?: boolean;
+  "misskey-visibility"?: string;
+  "misskey-spoiler-text"?: string;
+  "misskey-sensitive"?: boolean;
+  "misskey-local-only"?: boolean;
   "vimeo-title"?: string;
   "vimeo-privacy-status"?: string;
   "forem-title"?: string;
@@ -138,6 +142,19 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
       visibility: flags["mastodon-visibility"] as NonNullable<PostOptions["mastodon"]>["visibility"],
       spoilerText: flags["mastodon-spoiler-text"],
       sensitive: flags["mastodon-sensitive"],
+    };
+  }
+  if (
+    flags["misskey-visibility"] ||
+    flags["misskey-spoiler-text"] ||
+    flags["misskey-sensitive"] !== undefined ||
+    flags["misskey-local-only"] !== undefined
+  ) {
+    options.misskey = {
+      visibility: flags["misskey-visibility"] as NonNullable<PostOptions["misskey"]>["visibility"],
+      spoilerText: flags["misskey-spoiler-text"],
+      sensitive: flags["misskey-sensitive"],
+      localOnly: flags["misskey-local-only"],
     };
   }
 
@@ -252,6 +269,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   discourse: "Discourse",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",
+  misskey: "Misskey",
   vimeo: "Vimeo",
   forem: "DEV/Forem",
 };

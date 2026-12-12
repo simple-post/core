@@ -50,6 +50,7 @@ export const getCredentialsFromEnv = (): PostOptions => {
     },
     wordpress: { siteId: process.env.WORDPRESS_SITE_ID, accessToken: process.env.WORDPRESS_ACCESS_TOKEN },
     mastodon: { instanceUrl: process.env.MASTODON_INSTANCE_URL, accessToken: process.env.MASTODON_ACCESS_TOKEN },
+    misskey: { instanceUrl: process.env.MISSKEY_INSTANCE_URL, accessToken: process.env.MISSKEY_ACCESS_TOKEN },
     vimeo: { accessToken: process.env.VIMEO_ACCESS_TOKEN },
     forem: { instanceUrl: process.env.FOREM_INSTANCE_URL, apiKey: process.env.FOREM_API_KEY },
   };
@@ -163,6 +164,10 @@ export const getCredentialsFromEnv = (): PostOptions => {
   if (envVars.mastodon.instanceUrl && envVars.mastodon.accessToken)
     options.mastodon = {
       credentials: { instanceUrl: envVars.mastodon.instanceUrl, accessToken: envVars.mastodon.accessToken },
+    };
+  if (envVars.misskey.instanceUrl && envVars.misskey.accessToken)
+    options.misskey = {
+      credentials: { instanceUrl: envVars.misskey.instanceUrl, accessToken: envVars.misskey.accessToken },
     };
   if (envVars.vimeo.accessToken) options.vimeo = { credentials: { accessToken: envVars.vimeo.accessToken } };
   if (
@@ -305,6 +310,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.mastodon.credentials || envOptions.mastodon?.credentials,
         }
       : envOptions.mastodon,
+    misskey: userOptions.misskey
+      ? {
+          ...envOptions.misskey,
+          ...userOptions.misskey,
+          credentials: userOptions.misskey.credentials || envOptions.misskey?.credentials,
+        }
+      : envOptions.misskey,
     vimeo: userOptions.vimeo
       ? {
           ...envOptions.vimeo,

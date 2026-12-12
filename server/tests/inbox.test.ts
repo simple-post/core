@@ -61,6 +61,27 @@ it("stateless inbox looks up a fresh reply target and never accepts or returns p
       text: "body",
       target,
     });
+    const instanceUrl = "https://social.example";
+    jest.mocked(getAccountById).mockReturnValue({
+      id: "a",
+      platform: "misskey",
+      rawPlatform: "misskey",
+      platformAccountId: instanceUrl + "#u",
+      credentials: { instanceUrl, accessToken: "private-token" },
+    });
+    const result = await request("reply", { itemId: "r", text: "Thanks!" });
+    expect(result.status).toBe(200);
+    expect(await result.text()).not.toContain("private-token");
+    expect(replyToSocialComment).toHaveBeenLastCalledWith({
+      account: expect.objectContaining({
+        platform: "misskey",
+        platformAccountId: instanceUrl + "#u",
+        accessToken: "private-token",
+        credentials: expect.objectContaining({ instanceUrl }),
+      }),
+      text: "Thanks!",
+      target,
+    });
   } finally {
     server.close();
   }

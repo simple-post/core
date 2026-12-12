@@ -17,6 +17,7 @@ describe("getPlatformName", () => {
     expect(getPlatformName("twitter")).toBe("X (Twitter)");
     expect(getPlatformName("x")).toBe("X (Twitter)");
     expect(getPlatformName("mastodon")).toBe("Mastodon");
+    expect(getPlatformName("misskey")).toBe("Misskey");
   });
 
   it("falls back to the normalized id for unknown platforms", () => {

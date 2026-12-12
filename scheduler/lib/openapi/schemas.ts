@@ -565,6 +565,14 @@ export const MastodonConnectRequestSchema = z
   })
   .meta({ id: "MastodonConnectRequest" });
 export const MastodonConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "MastodonConnectResponse" });
+export const MisskeyConnectRequestSchema = z
+  .object({
+    instanceUrl: z.url().max(512),
+    accessToken: z.string().trim().min(1).max(2048),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "MisskeyConnectRequest" });
+export const MisskeyConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "MisskeyConnectResponse" });
 export const ForemConnectRequestSchema = z
   .object({ instanceUrl: z.url(), apiKey: z.string(), handoffToken: z.string().optional() })
   .meta({ id: "ForemConnectRequest" });

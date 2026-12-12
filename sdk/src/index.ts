@@ -289,7 +289,9 @@ export { GitHubPublisher } from "./publishers/github";
 export { MatrixPublisher } from "./publishers/matrix";
 export { DiscoursePublisher } from "./publishers/discourse";
 export { verifyMastodonAccount } from "./publishers/mastodon/client";
+export { verifyMisskeyAccount } from "./publishers/misskey/client";
 export { MastodonPublisher } from "./publishers/mastodon";
+export { MisskeyPublisher } from "./publishers/misskey";
 export { ForemPublisher } from "./publishers/forem";
 export { WordPressPublisher } from "./publishers/wordpress";
 export { resolveWordPressSite } from "./publishers/wordpress/api";
@@ -331,6 +333,7 @@ export type {
   MatrixOptions,
   DiscourseOptions,
   MastodonOptions,
+  MisskeyOptions,
   ForemOptions,
   WordPressOptions,
   LogLevel,
@@ -460,6 +463,7 @@ export {
   MatrixOptionsSchema,
   DiscourseOptionsSchema,
   MastodonOptionsSchema,
+  MisskeyOptionsSchema,
   ForemOptionsSchema,
   WordPressOptionsSchema,
 } from "./types/post";

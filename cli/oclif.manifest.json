@@ -23,6 +23,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "misskey",
             "vimeo",
             "forem"
           ],
@@ -79,6 +80,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "misskey",
             "vimeo",
             "forem"
           ],
@@ -137,7 +139,7 @@
           "type": "option"
         },
         "instance-url": {
-          "description": "Discourse, Forem, Matrix or Mastodon instance URL",
+          "description": "Public HTTPS origin of the selected platform server",
           "name": "instance-url",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -862,6 +864,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "misskey",
             "vimeo",
             "forem"
           ],
@@ -955,6 +958,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "misskey",
             "vimeo",
             "forem"
           ],
@@ -1478,6 +1482,41 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "misskey-visibility": {
+          "description": "Note audience (defaults to public)",
+          "helpGroup": "Misskey",
+          "name": "misskey-visibility",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "public",
+            "home",
+            "followers"
+          ],
+          "type": "option"
+        },
+        "misskey-spoiler-text": {
+          "description": "Content warning",
+          "helpGroup": "Misskey",
+          "name": "misskey-spoiler-text",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "misskey-sensitive": {
+          "description": "Mark attachments sensitive",
+          "helpGroup": "Misskey",
+          "name": "misskey-sensitive",
+          "allowNo": true,
+          "type": "boolean"
+        },
+        "misskey-local-only": {
+          "description": "Keep the note on your Misskey server",
+          "helpGroup": "Misskey",
+          "name": "misskey-local-only",
+          "allowNo": true,
+          "type": "boolean"
         }
       },
       "hasDynamicHelp": false,

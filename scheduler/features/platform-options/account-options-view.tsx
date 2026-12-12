@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getPlatformById, getAccountDisplayName } from "@/components/visual/platforms";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
+import { MisskeyOptions } from "@/features/platform-options/misskey-options";
 import { VimeoOptions } from "@/features/platform-options/vimeo-options";
 import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
@@ -1414,6 +1415,13 @@ export function AccountOptionsView({
             )}
             {account.platform === "mastodon" && (
               <MastodonOptions
+                id={account.id}
+                options={accountOptions}
+                update={(key, value) => updateOption(account.id, key, value)}
+              />
+            )}
+            {account.platform === "misskey" && (
+              <MisskeyOptions
                 id={account.id}
                 options={accountOptions}
                 update={(key, value) => updateOption(account.id, key, value)}

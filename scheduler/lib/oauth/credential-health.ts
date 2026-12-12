@@ -123,6 +123,7 @@ function platformLabel(platform: string): string {
     matrix: "Matrix",
     discourse: "Discourse",
     mastodon: "Mastodon",
+    misskey: "Misskey",
     forem: "DEV/Forem",
     wordpress: "WordPress.com",
     threads: "Threads",
@@ -191,6 +192,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "matrix" ||
     platform === "discourse" ||
     platform === "mastodon" ||
+    platform === "misskey" ||
     platform === "vimeo" ||
     platform === "forem" ||
     platform === "wordpress" ||

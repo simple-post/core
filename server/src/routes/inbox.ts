@@ -33,7 +33,11 @@ function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   if (account.platform === "wordpress" && typeof c.siteId === "string" && typeof c.accessToken === "string") {
     return { ...base, platformAccountId: c.siteId, accessToken: c.accessToken };
   }
-  if (account.platform === "mastodon" && typeof c.instanceUrl === "string" && typeof c.accessToken === "string") {
+  if (
+    (account.platform === "mastodon" || account.platform === "misskey") &&
+    typeof c.instanceUrl === "string" &&
+    typeof c.accessToken === "string"
+  ) {
     return { ...base, platformAccountId: account.platformAccountId ?? account.id, accessToken: c.accessToken };
   }
   if (account.platform === "vimeo" && typeof c.accessToken === "string") {

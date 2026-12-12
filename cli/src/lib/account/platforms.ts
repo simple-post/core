@@ -215,6 +215,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "Mastodon",
     platform: "mastodon",
   },
+  misskey: {
+    connectDescription: "Connect a Misskey server using your own access token.",
+    displayName: "Misskey",
+    platform: "misskey",
+  },
   vimeo: {
     connectDescription: "Connect a Vimeo account with an authenticated personal access token.",
     displayName: "Vimeo",

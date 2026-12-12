@@ -49,6 +49,7 @@ export interface CliConfigV1 {
   matrix: PlatformAccounts;
   discourse: PlatformAccounts;
   mastodon: PlatformAccounts;
+  misskey: PlatformAccounts;
   vimeo: PlatformAccounts;
   forem: PlatformAccounts;
   wordpress: PlatformAccounts;

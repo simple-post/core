@@ -194,6 +194,22 @@ export const postFlags = {
     description: "Mark attachments sensitive",
     helpGroup: "Mastodon",
   }),
+  "misskey-visibility": Flags.string({
+    options: ["public", "home", "followers"],
+    description: "Note audience (defaults to public)",
+    helpGroup: "Misskey",
+  }),
+  "misskey-spoiler-text": Flags.string({ description: "Content warning", helpGroup: "Misskey" }),
+  "misskey-sensitive": Flags.boolean({
+    allowNo: true,
+    description: "Mark attachments sensitive",
+    helpGroup: "Misskey",
+  }),
+  "misskey-local-only": Flags.boolean({
+    allowNo: true,
+    description: "Keep the note on your Misskey server",
+    helpGroup: "Misskey",
+  }),
   "vimeo-title": Flags.string({ description: "Video title", helpGroup: "Vimeo" }),
   "vimeo-privacy-status": Flags.string({
     description: "Vimeo privacy (defaults to private)",

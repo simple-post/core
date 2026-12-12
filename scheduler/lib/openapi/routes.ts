@@ -9,6 +9,7 @@ import connectForemRoutes from "@/app/api/connect/forem/openapi";
 import connectHandoffRoutes from "@/app/api/connect/handoff/openapi";
 import connectMastodonRoutes from "@/app/api/connect/mastodon/openapi";
 import connectMatrixRoutes from "@/app/api/connect/matrix/openapi";
+import connectMisskeyRoutes from "@/app/api/connect/misskey/openapi";
 import connectPendingRoutes from "@/app/api/connect/pending/[id]/openapi";
 import connectTelegramRoutes from "@/app/api/connect/telegram/openapi";
 import internalDispatchRoutes from "@/app/api/internal/scheduled-posts/dispatch/openapi";
@@ -69,6 +70,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectMatrixRoutes,
   connectDiscourseRoutes,
   connectMastodonRoutes,
+  connectMisskeyRoutes,
   connectForemRoutes,
   connectHandoffRoutes,
   connectTelegramRoutes,

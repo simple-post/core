@@ -15,7 +15,7 @@ import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dial
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
 import { GitHubConnectDialog } from "@/components/accounts/github-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
-import { MastodonConnectDialog } from "@/components/accounts/mastodon-connect-dialog";
+import { InstanceTokenConnectDialog } from "@/components/accounts/instance-token-connect-dialog";
 import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -144,7 +144,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showGitHubDialog, setShowGitHubDialog] = useState(false);
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
-  const [showMastodonDialog, setShowMastodonDialog] = useState(false);
+  const [tokenPlatform, setTokenPlatform] = useState<"mastodon" | "misskey" | null>(null);
   const [showForemDialog, setShowForemDialog] = useState(false);
   const [foremInstance, setForemInstance] = useState("https://dev.to");
   const [foremApiKey, setForemApiKey] = useState("");
@@ -277,8 +277,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscourseDialog(true);
             break;
           }
+          case "misskey": {
+            setTokenPlatform("misskey");
+            break;
+          }
           case "mastodon": {
-            setShowMastodonDialog(true);
+            setTokenPlatform("mastodon");
             break;
           }
           case "forem": {
@@ -345,8 +349,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         setShowDiscourseDialog(true);
         break;
       }
+      case "misskey": {
+        setTokenPlatform("misskey");
+        break;
+      }
       case "mastodon": {
-        setShowMastodonDialog(true);
+        setTokenPlatform("mastodon");
         break;
       }
       case "forem": {
@@ -775,14 +783,15 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           }}
         />
       )}
-      {showMastodonDialog && (
-        <MastodonConnectDialog
+      {tokenPlatform && (
+        <InstanceTokenConnectDialog
+          platform={tokenPlatform}
           workspaceId={workspaceId}
-          handoffToken={manualHandoff?.platform === "mastodon" ? manualHandoff.token : undefined}
-          onClose={() => setShowMastodonDialog(false)}
+          handoffToken={manualHandoff?.platform === tokenPlatform ? manualHandoff.token : undefined}
+          onClose={() => setTokenPlatform(null)}
           onConnected={() => {
-            setShowMastodonDialog(false);
-            router.replace(manualSuccessUrl("mastodon"), { scroll: false });
+            setTokenPlatform(null);
+            router.replace(manualSuccessUrl(tokenPlatform), { scroll: false });
           }}
         />
       )}

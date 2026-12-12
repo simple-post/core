@@ -8,6 +8,7 @@ import { InstagramAuthProvider } from "./instagram.js";
 import { LinkedInAuthProvider } from "./linkedin.js";
 import { MastodonAuthProvider } from "./mastodon.js";
 import { MatrixAuthProvider } from "./matrix.js";
+import { MisskeyAuthProvider } from "./misskey.js";
 import { PinterestAuthProvider } from "./pinterest.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
@@ -37,6 +38,7 @@ const AUTH_PROVIDERS = {
   matrix: new MatrixAuthProvider(),
   discourse: new DiscourseAuthProvider(),
   mastodon: new MastodonAuthProvider(),
+  misskey: new MisskeyAuthProvider(),
   forem: new ForemAuthProvider(),
   wordpress: new WordPressAuthProvider(),
 } satisfies Record<Exclude<AccountPlatform, "youtube">, AuthProvider>;

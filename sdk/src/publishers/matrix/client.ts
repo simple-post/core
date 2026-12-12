@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import axios from "axios";
 
 import { record, string, isRecord, type JsonRecord } from "../../social/shared";
-import { mastodonLookup, normalizeMastodonInstance } from "../mastodon/client";
+import { publicInstanceLookup, publicInstanceOrigin } from "../../utils/public-instance";
 
 import type { MatrixOptionsWithCredentials } from "../../types/post";
 import type { ReadStream } from "node:fs";
@@ -29,7 +29,7 @@ export function eventId(id: unknown): id is string {
 }
 function origin(url: string) {
   try {
-    return normalizeMastodonInstance(url);
+    return publicInstanceOrigin(url, "Matrix");
   } catch {
     throw new MatrixError(400);
   }
@@ -68,7 +68,7 @@ export async function matrixRequest(
       },
       proxy: false,
       maxRedirects: 0,
-      lookup: mastodonLookup,
+      lookup: publicInstanceLookup,
       timeout,
       signal: opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
       maxContentLength: 16 * 1024 * 1024,

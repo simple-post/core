@@ -8,6 +8,7 @@ import { InstagramPublisher } from "./instagram";
 import { LinkedInPublisher } from "./linkedin";
 import { MastodonPublisher } from "./mastodon";
 import { MatrixPublisher } from "./matrix";
+import { MisskeyPublisher } from "./misskey";
 import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
@@ -72,6 +73,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "mastodon": {
       return new MastodonPublisher(options);
+    }
+    case "misskey": {
+      return new MisskeyPublisher(options);
     }
     case "forem": {
       return new ForemPublisher(options);

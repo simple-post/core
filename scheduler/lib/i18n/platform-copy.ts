@@ -16,6 +16,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   matrix: "matrixDestination",
   wordpress: "platformPostWordPress",
   mastodon: "platformPostMastodon",
+  misskey: "platformPostMisskey",
   forem: "platformPostForem",
 };
 

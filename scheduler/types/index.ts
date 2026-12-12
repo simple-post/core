@@ -80,6 +80,12 @@ export interface AccountPlatformOptions {
     link?: string;
     altText?: string;
   };
+  misskey?: {
+    visibility?: "public" | "home" | "followers";
+    spoilerText?: string;
+    sensitive?: boolean;
+    localOnly?: boolean;
+  };
   mastodon?: {
     visibility?: "public" | "unlisted" | "private";
     spoilerText?: string;
@@ -204,6 +210,12 @@ export interface PlatformOptions {
   wordpress?: {
     title?: string;
     tags?: string[];
+  };
+  misskey?: {
+    visibility?: "public" | "home" | "followers";
+    spoilerText?: string;
+    sensitive?: boolean;
+    localOnly?: boolean;
   };
   mastodon?: {
     visibility?: "public" | "unlisted" | "private";

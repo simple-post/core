@@ -85,6 +85,7 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | Misskey   | `misskey`   | [Misskey](platforms/Misskey.md)                       |
 | Nostr | `nostr` | [Nostr](platforms/Nostr.md) |
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |
+| Hive | `hive` | [Hive](platforms/Hive.md) |
 | Lemmy | `lemmy` | [Lemmy](platforms/Lemmy.md) |
 | WordPress.com | `wordpress` | [WordPress.com](platforms/WordPress.md) |
 

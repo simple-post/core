@@ -78,7 +78,9 @@ export type PostFlagValues = {
   "lemmy-alt-text"?: string;
   "lemmy-sensitive"?: boolean;
   "wordpress-title"?: string;
+  "hive-title"?: string;
   "wordpress-tags"?: string;
+  "hive-tags"?: string;
   "mastodon-visibility"?: string;
   "mastodon-spoiler-text"?: string;
   "mastodon-sensitive"?: boolean;
@@ -188,6 +190,15 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
         .filter(Boolean),
     };
   }
+  if (flags["hive-title"] || flags["hive-tags"]) {
+    options.hive = {
+      title: flags["hive-title"],
+      tags: flags["hive-tags"]
+        ?.split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    };
+  }
   if (
     flags["forem-title"] ||
     flags["forem-tags"] ||
@@ -288,6 +299,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   matrix: "Matrix",
   nostr: "Nostr",
   discourse: "Discourse",
+  hive: "Hive",
   lemmy: "Lemmy",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",

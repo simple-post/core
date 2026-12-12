@@ -2,6 +2,7 @@ import fs from "node:fs";
 
 import { downloadToTempFile } from "../src/utils/media";
 import { MediaResolver } from "../src/utils/media-resolver";
+import { permanentLink } from "../src/utils/permanent-media-link";
 import { getDownloadedSourceUrl } from "../src/utils/resolved-media-source";
 import { getKeyFromUrl, S3MediaUploader } from "../src/utils/s3";
 
@@ -97,4 +98,18 @@ it("does not trust a caller-supplied path plus managed URL as the same video", a
   );
   expect(getDownloadedSourceUrl(video)).toBeUndefined();
   expect(downloadToTempFile).not.toHaveBeenCalled();
+});
+
+it("keeps the original source for Hive when another target requires temporary hosting", async () => {
+  const url = "https://files.example/photo.jpg";
+  const [photo, local] = await new MediaResolver().resolve(
+    [
+      { type: "image", url },
+      { type: "image", path: "/tmp/local.jpg" },
+    ],
+    ["hive", "instagram"],
+  );
+  expect(photo.url).toBe("https://storage.example/temp/source.jpg");
+  expect(permanentLink({ ...photo })).toBe(url);
+  expect(permanentLink({ ...local })).toBeUndefined();
 });

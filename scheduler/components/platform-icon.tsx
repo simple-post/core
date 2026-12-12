@@ -12,6 +12,7 @@ import {
   faBluesky,
   faDiscord,
   faGithub,
+  faHive,
   faDiscourse,
   faMastodon,
   faDev,
@@ -61,6 +62,7 @@ export const platformIcons: Record<string, IconDefinition> = {
       "M1 1h5v2H3v26h3v2H1zM31 1h-5v2h3v26h-3v2h5zM6 10h3v2q3-5 7 0q7-6 9 2v8h-4v-7q-1-5-4 0v7h-3v-7q-1-5-4 0v7H6z",
     ],
   },
+  hive: faHive,
   discourse: faDiscourse,
   mastodon: faMastodon,
   // Rounded Mi monogram for the compact account and platform pickers.

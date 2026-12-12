@@ -226,6 +226,8 @@ export const getCredentialsFromEnv = (): PostOptions => {
         relays: process.env.NOSTR_RELAYS.split(",").map((url) => url.trim()),
       },
     };
+  if (process.env.HIVE_USERNAME && process.env.HIVE_POSTING_KEY)
+    options.hive = { credentials: { username: process.env.HIVE_USERNAME, postingKey: process.env.HIVE_POSTING_KEY } };
   if (process.env.MATRIX_ACCESS_TOKEN && process.env.MATRIX_INSTANCE_URL && process.env.MATRIX_ROOM_ID)
     options.matrix = {
       credentials: {
@@ -361,6 +363,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.wordpress.credentials ?? envOptions.wordpress?.credentials,
         }
       : envOptions.wordpress,
+    hive: userOptions.hive
+      ? {
+          ...envOptions.hive,
+          ...userOptions.hive,
+          credentials: userOptions.hive.credentials ?? envOptions.hive?.credentials,
+        }
+      : envOptions.hive,
     lemmy: userOptions.lemmy
       ? {
           ...envOptions.lemmy,

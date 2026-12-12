@@ -5,6 +5,7 @@ import { FacebookAuthProvider } from "./facebook.js";
 import { FarcasterAuthProvider } from "./farcaster.js";
 import { ForemAuthProvider } from "./forem.js";
 import { GitHubAuthProvider } from "./github.js";
+import { HiveAuthProvider } from "./hive.js";
 import { InstagramAuthProvider } from "./instagram.js";
 import { LemmyAuthProvider } from "./lemmy.js";
 import { LinkedInAuthProvider } from "./linkedin.js";
@@ -44,6 +45,7 @@ const AUTH_PROVIDERS = {
   matrix: new MatrixAuthProvider(),
   nostr: new NostrAuthProvider(),
   discourse: new DiscourseAuthProvider(),
+  hive: new HiveAuthProvider(),
   lemmy: new LemmyAuthProvider(),
   mastodon: new MastodonAuthProvider(),
   misskey: new MisskeyAuthProvider(),

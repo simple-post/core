@@ -42,6 +42,7 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
     platform === "farcaster" ||
     platform === "matrix" ||
     platform === "discourse" ||
+    platform === "hive" ||
     platform === "lemmy"
   ) {
     const settings = options?.[platform] as Record<string, unknown> | undefined;

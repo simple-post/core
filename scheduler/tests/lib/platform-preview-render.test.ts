@@ -117,3 +117,16 @@ it("shows the effective Lemmy title, link and NSFW marker", () => {
   expect(html).toContain("https://example.net/map");
   expect(html).toContain("NSFW");
 });
+
+it("previews the effective Hive title and tags", () => {
+  const html = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      selectedAccounts: [{ ...account, platform: "hive" }],
+      message: "# The route map\n\nHere is the spring ride.",
+      media: [],
+      accountOptions: { [account.id]: { tags: ["travel", "bike"] } },
+    }),
+  );
+  expect(html).toContain("<h3>The route map</h3>");
+  expect(html).toContain("#travel #bike");
+});

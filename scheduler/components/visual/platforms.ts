@@ -136,6 +136,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "hive",
+    name: "Hive",
+    description: "Publish permanent posts to a Hive blog",
+    color: "bg-rose-600",
+    connectionType: "manual",
+  },
+  {
     id: "discourse",
     name: "Discourse",
     description: "Publish topics in a forum category",

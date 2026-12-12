@@ -87,7 +87,7 @@ export const AccountOptionsValueSchema = z
       .string()
       .optional()
       .describe(
-        "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem. PeerTube (3–120).",
+        "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).",
       ),
     description: z
       .string()

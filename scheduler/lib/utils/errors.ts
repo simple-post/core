@@ -42,6 +42,7 @@ export function sanitizeForJson<T>(value: T): unknown {
     if (typeof item === "bigint") return item.toString();
     if (typeof item === "string") {
       return item
+        .replaceAll(/P?5[1-9A-HJ-NP-Za-km-z]{50}/gu, "[REDACTED]")
         .replaceAll(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
         .replaceAll(
           /([?&](?:handoffToken|access_token|refresh_token|client_secret|api_key|token)=)[^&\s"'<>]*/gi,

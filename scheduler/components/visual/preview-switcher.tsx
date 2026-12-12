@@ -4,7 +4,7 @@ import { useId, useRef } from "react";
 
 import { normalizePreviewPlatform } from "@simple-post/preview";
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
-import { lemmyTitle } from "@simple-post/sdk/validation";
+import { hiveTitle, lemmyTitle } from "@simple-post/sdk/validation";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 
@@ -23,9 +23,16 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
   if (platform) return <PostPreview data={{ ...data, platform, account: { ...data.account, platform }, locale }} />;
   const lemmy = data.platform === "lemmy";
   const options = data.options ?? {};
-  const title = lemmy
-    ? lemmyTitle({ text: data.message }, { title: typeof options.title === "string" ? options.title : undefined })
-    : options.title;
+  const hive = data.platform === "hive";
+  const title = hive
+    ? hiveTitle(
+        data.message ?? "",
+        typeof options.title === "string" ? options.title : undefined,
+        Boolean(data.media?.length),
+      )
+    : lemmy
+      ? lemmyTitle({ text: data.message }, { title: typeof options.title === "string" ? options.title : undefined })
+      : options.title;
   const altText = lemmy && typeof options.altText === "string" ? options.altText : undefined;
   return (
     <article style={{ padding: 16, overflowWrap: "anywhere" }}>
@@ -36,6 +43,14 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
         {data.message}
       </p>
+      {hive && (
+        <p className="text-muted-foreground">
+          {(Array.isArray(options.tags) ? options.tags : ["blog"])
+            .filter((tag) => typeof tag === "string")
+            .map((tag) => "#" + tag)
+            .join(" ")}
+        </p>
+      )}
       {data.media?.map((file) =>
         file.type === "video" ? (
           <video

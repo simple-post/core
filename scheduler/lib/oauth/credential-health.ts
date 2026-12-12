@@ -132,6 +132,7 @@ function platformLabel(platform: string): string {
     matrix: "Matrix",
     nostr: "Nostr",
     discourse: "Discourse",
+    hive: "Hive",
     lemmy: "Lemmy",
     mastodon: "Mastodon",
     misskey: "Misskey",
@@ -204,6 +205,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "matrix" ||
     platform === "nostr" ||
     platform === "discourse" ||
+    platform === "hive" ||
     platform === "lemmy" ||
     platform === "mastodon" ||
     platform === "misskey" ||

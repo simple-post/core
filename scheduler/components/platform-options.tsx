@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { HiveFields } from "@/features/platform-options/hive-fields";
 import { LemmyOptions } from "@/features/platform-options/lemmy-options";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { MisskeyOptions } from "@/features/platform-options/misskey-options";
@@ -510,6 +511,17 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
             title={options.wordpress?.title ?? ""}
             tags={options.wordpress?.tags ?? []}
             onChange={(key, value) => updateOption("wordpress", key, value)}
+          />
+        </Card>
+      )}
+      {selectedPlatforms.includes("hive") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">Hive</h4>
+          <HiveFields
+            id="hive"
+            title={options.hive?.title ?? ""}
+            tags={options.hive?.tags ?? []}
+            onChange={(key, value) => updateOption("hive", key, value)}
           />
         </Card>
       )}

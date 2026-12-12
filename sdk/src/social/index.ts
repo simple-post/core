@@ -4,6 +4,7 @@ import { DiscourseProvider } from "./discourse";
 import { FarcasterProvider } from "./farcaster";
 import { ForemProvider } from "./forem";
 import { GitHubProvider } from "./github";
+import { HiveProvider } from "./hive";
 import { LemmyProvider } from "./lemmy";
 import { LinkedInProvider } from "./linkedin";
 import { MastodonProvider } from "./mastodon";
@@ -47,6 +48,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   matrix: new MatrixProvider(),
   nostr: new NostrProvider(),
   discourse: new DiscourseProvider(),
+  hive: new HiveProvider(),
   lemmy: new LemmyProvider(),
   mastodon: new MastodonProvider(),
   misskey: new MisskeyProvider(),

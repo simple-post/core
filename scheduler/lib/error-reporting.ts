@@ -28,6 +28,7 @@ export function sanitizeDiagnostic(value: string): string {
     .replaceAll(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@")
     .replaceAll(/(https?:\/\/[^\s?\u0022'<>#]+)[?#][^\s\u0022'<>]*/gi, "$1?[REDACTED]")
     .replaceAll(/(api\.telegram\.org\/bot)[^/\s]+/gi, "$1[REDACTED]")
+    .replaceAll(/P?5[1-9A-HJ-NP-Za-km-z]{50}/gu, "[REDACTED]")
     .replaceAll(/Bearer\s+[^\s\u0022'<>]+/gi, "Bearer [REDACTED]")
     .replaceAll(/\b(?:sk|re)[_-][A-Za-z0-9_-]{12,}\b/g, "[REDACTED]")
     .replaceAll(

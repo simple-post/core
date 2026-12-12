@@ -12,6 +12,8 @@
   "Connect a Nostr destination": ["app/api/connect/nostr/openapi.ts:15"],
   "Matrix is not enabled in this environment": ["app/api/connect/matrix/route.ts:33"],
   "Nostr is not enabled in this environment": ["app/api/connect/nostr/route.ts:33"],
+  "Connect a Hive destination": ["app/api/connect/hive/openapi.ts:15"],
+  "Hive is not enabled in this environment": ["app/api/connect/hive/route.ts:33"],
   "GitHub App credentials are not configured": ["lib/oauth/credential-health.ts:269"],
   "Keep a Misskey note on the connected server without federating it.": ["../sdk/src/types/api.ts:74"],
   "Check the Misskey server URL and access token.": [
@@ -23,7 +25,7 @@
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": [
     "../sdk/src/types/api.ts:45"
   ],
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem. PeerTube (3–120).": [
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": [
     "../sdk/src/types/api.ts:80"
   ],
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": [

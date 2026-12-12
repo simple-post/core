@@ -588,6 +588,18 @@ export const NostrConnectRequestSchema = z
   })
   .meta({ id: "NostrConnectRequest" });
 export const NostrConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "NostrConnectResponse" });
+export const HiveConnectRequestSchema = z
+  .strictObject({
+    username: z.string().trim().min(3).max(16),
+    postingKey: z
+      .string()
+      .trim()
+      .regex(/^5[1-9A-HJ-NP-Za-km-z]{50}$/u)
+      .meta({ writeOnly: true, format: "password" }),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "HiveConnectRequest" });
+export const HiveConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "HiveConnectResponse" });
 export const MatrixConnectRequestSchema = z
   .object({
     instanceUrl: z.url().max(512),

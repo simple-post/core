@@ -5,6 +5,7 @@ import { FacebookPublisher } from "../publishers/facebook";
 import { FarcasterPublisher } from "../publishers/farcaster";
 import { ForemPublisher } from "../publishers/forem";
 import { GitHubPublisher } from "../publishers/github";
+import { HivePublisher } from "../publishers/hive";
 import { InstagramPublisher } from "../publishers/instagram";
 import { LemmyPublisher } from "../publishers/lemmy";
 import { LinkedInPublisher } from "../publishers/linkedin";
@@ -88,6 +89,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "discourse": {
       return DiscoursePublisher.mediaRequirement;
+    }
+    case "hive": {
+      return HivePublisher.mediaRequirement;
     }
     case "lemmy": {
       return LemmyPublisher.mediaRequirement;

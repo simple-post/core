@@ -124,6 +124,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
       apiVersion: data.apiVersion,
     };
   },
+  hive: (account: ConnectedAccount) => ({ postingKey: account.accessToken, username: account.platformAccountId }),
   discourse: (account: ConnectedAccount) => ({
     apiKey: account.accessToken,
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),

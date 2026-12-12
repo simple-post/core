@@ -9,11 +9,12 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 interface WordPressFieldsProps {
   id: string;
   title: string;
+  titleLimit?: number;
   tags: string[];
   onChange: (key: "title" | "tags", value: string | string[] | undefined) => void;
 }
 
-export function WordPressFields({ id, title, tags, onChange }: WordPressFieldsProps) {
+export function WordPressFields({ id, title, tags, onChange, titleLimit = 200 }: WordPressFieldsProps) {
   const { copy } = useUiCopy();
   // Keep the trailing comma while the user is entering the next tag.
   const [draft, setDraft] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export function WordPressFields({ id, title, tags, onChange }: WordPressFieldsPr
         </Label>
         <Input
           id={`${id}-wordpress-title`}
-          maxLength={200}
+          maxLength={titleLimit}
           placeholder={copy("My article title")}
           value={title}
           onChange={(event) => onChange("title", event.target.value || undefined)}

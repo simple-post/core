@@ -205,6 +205,7 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "Lemmy",
     platform: "lemmy",
   },
+  hive: { connectDescription: "Publish public Markdown posts on Hive.", displayName: "Hive", platform: "hive" },
   discourse: {
     connectDescription: "Publish topics in a forum category.",
     displayName: "Discourse",

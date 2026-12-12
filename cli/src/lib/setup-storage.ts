@@ -110,6 +110,8 @@ export async function configureStorage(options: {
   if (targetStorage.backend === "file-plain" && options.cliConfig.hive.accounts.length > 0) {
     throw new Error("Choose keychain or encrypted storage for Hive posting keys.");
   }
+  if (targetStorage.backend === "file-plain" && options.cliConfig.steem?.accounts.length)
+    throw new Error("Choose keychain or encrypted storage for Steem posting keys.");
   const currentStorage = options.cliConfig.storage;
   const nextConfig: CliConfigV1 = {
     ...options.cliConfig,

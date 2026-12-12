@@ -189,6 +189,16 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     batchSize: 1,
     notes: ["Channel followers, videos and lifetime views depend on instance support for channel statistics."],
   },
+  steem: {
+    posts: true,
+    account: true,
+    postMetrics: ["likes", "comments"],
+    accountMetrics: ["followers", "following", "posts"],
+    batchSize: 1,
+    notes: [
+      "Likes are positive votes. Comments include nested replies. The Steem account post total includes replies.",
+    ],
+  },
   vimeo: {
     posts: true,
     account: true,

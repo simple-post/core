@@ -15,6 +15,7 @@ export const PlatformSchema = z.enum([
   "tiktok",
   "bluesky",
   "peertube",
+  "steem",
   "vimeo",
   "threads",
   "linkedin",
@@ -95,6 +96,17 @@ export const PeerTubeOptionsSchema = z.strictObject({
       channelId: z.number().int().positive(),
       channelName: z.string().min(1).max(120),
       accountId: z.number().int().positive().optional(),
+    })
+    .optional(),
+});
+
+export const SteemOptionsSchema = z.strictObject({
+  title: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  credentials: z
+    .strictObject({
+      username: z.string().min(3).max(16),
+      postingKey: z.string().min(1),
     })
     .optional(),
 });
@@ -431,6 +443,7 @@ export const ContentSchema = z.object({
 export const PostOptionsSchema = z.object({
   common: CommonOptionsSchema.optional(),
   peertube: PeerTubeOptionsSchema.optional(),
+  steem: SteemOptionsSchema.optional(),
   vimeo: VimeoOptionsSchema.optional(),
   x: XOptionsSchema.optional(),
   telegram: TelegramOptionsSchema.optional(),
@@ -499,6 +512,7 @@ export type Media = z.infer<typeof MediaSchema>;
 export type CommonOptions = z.infer<typeof CommonOptionsSchema>;
 export type XCredentials = z.infer<typeof XCredentialsSchema>;
 export type PeerTubeOptions = z.infer<typeof PeerTubeOptionsSchema>;
+export type SteemOptions = z.infer<typeof SteemOptionsSchema>;
 export type VimeoOptions = z.infer<typeof VimeoOptionsSchema>;
 export type XOptions = z.infer<typeof XOptionsSchema>;
 export type TelegramOptions = z.infer<typeof TelegramOptionsSchema>;
@@ -627,6 +641,7 @@ export type WordPressOptionsWithCredentials = WordPressOptions & {
 
 export type PostOptionsWithCredentials = PostOptions & {
   peertube?: PeerTubeOptions & { credentials: NonNullable<PeerTubeOptions["credentials"]> };
+  steem?: SteemOptions & { credentials: NonNullable<SteemOptions["credentials"]> };
   vimeo?: VimeoOptions & { credentials: NonNullable<VimeoOptions["credentials"]> };
   x?: XOptionsWithCredentials;
   telegram?: TelegramOptionsWithCredentials;

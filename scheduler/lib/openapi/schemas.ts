@@ -641,6 +641,18 @@ export const DiscourseConnectRequestSchema = z
 export const DiscourseConnectResponseSchema = z
   .object({ success: z.boolean() })
   .meta({ id: "DiscourseConnectResponse" });
+export const SteemConnectRequestSchema = z
+  .strictObject({
+    username: z.string().trim().min(3).max(16),
+    postingKey: z
+      .string()
+      .trim()
+      .regex(/^5[HJK][1-9A-HJ-NP-Za-km-z]{49}$/u)
+      .meta({ writeOnly: true }),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "SteemConnectRequest" });
+export const SteemConnectResponseSchema = z.object({ success: z.literal(true) }).meta({ id: "SteemConnectResponse" });
 export const PeerTubeConnectRequestSchema = z
   .strictObject({
     instanceUrl: z.url().max(512),

@@ -80,6 +80,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "steem",
+    name: "Steem",
+    description: "Publish public articles on Steemit",
+    color: "bg-[#1a5099]",
+    connectionType: "manual",
+  },
+  {
     id: "vimeo",
     name: "Vimeo",
     description: "Upload videos to Vimeo",
@@ -236,6 +243,7 @@ export function getAccountDisplayName(account: {
     (account.platform === "x" ||
       account.platform === "instagram" ||
       account.platform === "tiktok" ||
+      account.platform === "steem" ||
       account.platform === "peertube" ||
       account.platform === "mastodon" ||
       account.platform === "misskey" ||

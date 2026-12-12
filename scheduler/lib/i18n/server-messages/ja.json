@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Steem のユーザー名と投稿用秘密鍵を確認してください。",
+  "Steem is disabled.": "Steem は無効です。",
+  "Connect a Steem account": "Steem アカウントを接続",
   "Connect a PeerTube account": "PeerTube アカウントを接続",
   "the PeerTube channel is missing": "PeerTube チャンネルが見つかりません",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube サーバーの URL、チャンネル名、リフレッシュトークンを確認してください。",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Misskey アカウントを接続",
   "Misskey is disabled.": "Misskey は無効です。",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "YouTube または Vimeo での動画の公開設定。Vimeo の初期設定は非公開です。限定公開には対応する Vimeo プランが必要です。 PeerTube 動画の初期設定は非公開です。",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Vimeo の動画タイトル（任意）。YouTube、Pinterest、TikTok、Hive、Lemmy、Forem でも使用します。 PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Vimeo の動画タイトル（任意）。YouTube、Pinterest、TikTok、Hive、Steem、Lemmy、Forem でも使用します。 PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "Vimeo の動画説明を含むプラットフォーム別の説明。Vimeo では既定で投稿本文を使います。 PeerTube (3–10,000).",
   "Connect a Discord destination": "Discord の投稿先を接続",
   "Discord is not enabled in this environment": "この環境では Discord は有効になっていません",

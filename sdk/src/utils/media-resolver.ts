@@ -184,7 +184,10 @@ export class MediaResolver {
       }
 
       if (
-        (platforms.includes("farcaster") || platforms.includes("nostr") || platforms.includes("hive")) &&
+        (platforms.includes("farcaster") ||
+          platforms.includes("nostr") ||
+          platforms.includes("hive") ||
+          platforms.includes("steem")) &&
         item.url !== resolvedItem.url
       )
         rememberPermanentLink(resolvedItem, permanentLink(item));

@@ -16,6 +16,7 @@ import connectMisskeyRoutes from "@/app/api/connect/misskey/openapi";
 import connectNostrRoutes from "@/app/api/connect/nostr/openapi";
 import connectPeerTubeRoutes from "@/app/api/connect/peertube/openapi";
 import connectPendingRoutes from "@/app/api/connect/pending/[id]/openapi";
+import connectSteemRoutes from "@/app/api/connect/steem/openapi";
 import connectTelegramRoutes from "@/app/api/connect/telegram/openapi";
 import internalDispatchRoutes from "@/app/api/internal/scheduled-posts/dispatch/openapi";
 import oauthAuthorizeRoutes from "@/app/api/oauth/authorize/openapi";
@@ -78,6 +79,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectDiscourseRoutes,
   connectHiveRoutes,
   connectLemmyRoutes,
+  connectSteemRoutes,
   connectPeerTubeRoutes,
   connectMastodonRoutes,
   connectMisskeyRoutes,

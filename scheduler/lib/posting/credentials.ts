@@ -27,6 +27,10 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     ...peerTubeDestination(account),
     accessToken: account.accessToken,
   }),
+  steem: (account: ConnectedAccount) => ({
+    postingKey: account.accessToken,
+    username: account.platformAccountId === account.username ? account.platformAccountId : undefined,
+  }),
   vimeo: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
   }),

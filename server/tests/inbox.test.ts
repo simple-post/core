@@ -151,3 +151,46 @@ it("passes the configured Hive account to the native provider, without exposing 
     server.close();
   }
 });
+
+it("pins Steem replies to the configured author without returning a signing key", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/inbox", inbox);
+  const credentials = { username: "alice", postingKey: "test-posting-secret" };
+  const saved = { id: "blog", platform: "steem" as const, rawPlatform: "steem", credentials };
+  jest.mocked(getAccountById).mockReturnValue(saved);
+  const target = { nativeId: "bob/first", nativePostId: "alice/post", body: "Hi", canReply: true };
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [target] } });
+  jest.mocked(replyToSocialComment).mockResolvedValue({
+    ok: true,
+    data: { nativeId: "alice/reply", createdAt: new Date().toISOString() },
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const reply = () =>
+      fetch(`http://127.0.0.1:${port}/api/v1/inbox/reply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: "blog", postId: "alice/post", itemId: "bob/first", text: "Thanks!" }),
+      });
+    const result = await reply();
+    expect(result.status).toBe(200);
+    expect(await result.text()).not.toContain(credentials.postingKey);
+    expect(replyToSocialComment).toHaveBeenLastCalledWith({
+      account: expect.objectContaining({
+        platform: "steem",
+        platformAccountId: "alice",
+        accessToken: credentials.postingKey,
+      }),
+      target,
+      text: "Thanks!",
+    });
+    jest.mocked(getAccountById).mockReturnValue({ ...saved, platformAccountId: "other" });
+    const mismatch = await reply();
+    expect(mismatch.status).toBe(400);
+  } finally {
+    server.close();
+  }
+});

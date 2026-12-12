@@ -124,6 +124,7 @@ function platformLabel(platform: string): string {
     linkedin: "LinkedIn",
     pinterest: "Pinterest",
     peertube: "PeerTube",
+    steem: "Steem",
     vimeo: "Vimeo",
     telegram: "Telegram",
     discord: "Discord",
@@ -209,6 +210,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "lemmy" ||
     platform === "mastodon" ||
     platform === "misskey" ||
+    platform === "steem" ||
     platform === "vimeo" ||
     platform === "forem" ||
     platform === "wordpress" ||

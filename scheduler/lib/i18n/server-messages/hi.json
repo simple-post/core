@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Steem उपयोगकर्ता नाम और निजी पोस्टिंग कुंजी जाँचें।",
+  "Steem is disabled.": "Steem बंद है।",
+  "Connect a Steem account": "Steem खाता जोड़ें",
   "Connect a PeerTube account": "PeerTube खाता जोड़ें",
   "the PeerTube channel is missing": "PeerTube चैनल मौजूद नहीं है",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube सर्वर का URL, चैनल का नाम और रीफ़्रेश टोकन जाँचें।",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Misskey खाता जोड़ें",
   "Misskey is disabled.": "Misskey बंद है।",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "YouTube या Vimeo पर वीडियो की दृश्यता। Vimeo पर वीडियो डिफ़ॉल्ट रूप से निजी होता है। असूचीबद्ध वीडियो के लिए उपयुक्त Vimeo प्लान चाहिए। PeerTube वीडियो डिफ़ॉल्ट रूप से निजी होते हैं।",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Vimeo पर वीडियो का वैकल्पिक शीर्षक। इसका उपयोग YouTube, Pinterest, TikTok, Hive, Lemmy और Forem पर भी होता है। PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Vimeo पर वीडियो का वैकल्पिक शीर्षक। इसका उपयोग YouTube, Pinterest, TikTok, Hive, Steem, Lemmy और Forem पर भी होता है। PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "प्लैटफ़ॉर्म के लिए विवरण, जिसमें Vimeo वीडियो का विवरण भी शामिल है। Vimeo पर डिफ़ॉल्ट रूप से पोस्ट का टेक्स्ट इस्तेमाल होता है। PeerTube (3–10,000).",
   "Connect a Discord destination": "Discord पर डेस्टिनेशन कनेक्ट करें",
   "Discord is not enabled in this environment": "इस परिवेश में Discord सक्षम नहीं है",

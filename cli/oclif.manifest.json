@@ -29,6 +29,7 @@
             "mastodon",
             "misskey",
             "peertube",
+            "steem",
             "vimeo",
             "forem"
           ],
@@ -91,6 +92,7 @@
             "mastodon",
             "misskey",
             "peertube",
+            "steem",
             "vimeo",
             "forem"
           ],
@@ -170,7 +172,7 @@
           "type": "option"
         },
         "username": {
-          "description": "Discourse, Hive or Lemmy username",
+          "description": "Discourse, Hive, Lemmy or Steem username",
           "name": "username",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -908,6 +910,7 @@
             "mastodon",
             "misskey",
             "peertube",
+            "steem",
             "vimeo",
             "forem"
           ],
@@ -1007,6 +1010,7 @@
             "mastodon",
             "misskey",
             "peertube",
+            "steem",
             "vimeo",
             "forem"
           ],
@@ -1630,6 +1634,22 @@
           "description": "Up to five comma-separated Hive blog tags",
           "helpGroup": "Hive",
           "name": "hive-tags",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "steem-title": {
+          "description": "Steem article title",
+          "helpGroup": "Steem",
+          "name": "steem-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "steem-tags": {
+          "description": "Up to five comma-separated tags. First tag is the Steemit category.",
+          "helpGroup": "Steem",
+          "name": "steem-tags",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"

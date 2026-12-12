@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Check your Steem username and dedicated private posting key.",
+  "Connect a Steem account": "Connect a Steem account",
+  "Steem is disabled.": "Steem is disabled.",
   "Connect a PeerTube account": "Connect a PeerTube account",
   "the PeerTube channel is missing": "the PeerTube channel is missing",
   "Check your PeerTube server URL, channel name and refresh token.": "Check your PeerTube server URL, channel name and refresh token.",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Connect a Misskey account",
   "Misskey is disabled.": "Misskey is disabled.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).",
   "Connect a Discord destination": "Connect a Discord destination",
   "Discord is not enabled in this environment": "Discord is not enabled in this environment",

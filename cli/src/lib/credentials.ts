@@ -300,6 +300,10 @@ function buildStoredAccountPostOptions(
         peertube: { credentials: { instanceUrl, channelId, accountId, channelName, accessToken: secret.accessToken } },
       };
     }
+    case "steem": {
+      if (!metadata.userId || metadata.username !== metadata.userId) throw new Error("Reconnect this Steem account.");
+      return { steem: { credentials: { username: metadata.userId, postingKey: secret.accessToken } } };
+    }
     case "vimeo": {
       return { vimeo: { credentials: { accessToken: secret.accessToken } } };
     }

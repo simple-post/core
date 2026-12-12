@@ -89,6 +89,8 @@ export type PostFlagValues = {
   "misskey-sensitive"?: boolean;
   "misskey-local-only"?: boolean;
   "peertube-title"?: string;
+  "steem-title"?: string;
+  "steem-tags"?: string;
   "vimeo-title"?: string;
   "peertube-privacy-status"?: string;
   "vimeo-privacy-status"?: string;
@@ -132,6 +134,11 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
       privacyStatus: flags["peertube-privacy-status"] as NonNullable<PostOptions["peertube"]>["privacyStatus"],
     };
 
+  if (flags["steem-title"] || flags["steem-tags"])
+    options.steem = {
+      title: flags["steem-title"],
+      tags: flags["steem-tags"]?.split(",").map((tag) => tag.trim()),
+    };
   if (flags["vimeo-title"] || flags["vimeo-privacy-status"])
     options.vimeo = {
       title: flags["vimeo-title"],
@@ -305,6 +312,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   mastodon: "Mastodon",
   misskey: "Misskey",
   peertube: "PeerTube",
+  steem: "Steem",
   vimeo: "Vimeo",
   forem: "DEV/Forem",
 };

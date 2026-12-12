@@ -1,4 +1,10 @@
 {
+  "Check your Steem username and dedicated private posting key.": [
+    "app/api/connect/steem/route.ts:28",
+    "app/api/connect/steem/route.ts:33"
+  ],
+  "Connect a Steem account": ["app/api/connect/steem/openapi.ts:15"],
+  "Steem is disabled.": ["app/api/connect/steem/route.ts:23"],
   "Connect a PeerTube account": ["app/api/connect/peertube/openapi.ts:15"],
   "the PeerTube channel is missing": ["lib/oauth/credential-health.ts:287"],
   "Check your PeerTube server URL, channel name and refresh token.": [
@@ -25,7 +31,7 @@
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": [
     "../sdk/src/types/api.ts:45"
   ],
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": [
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": [
     "../sdk/src/types/api.ts:80"
   ],
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": [

@@ -22,6 +22,7 @@ import { LemmyConnectDialog } from "@/components/accounts/lemmy-connect-dialog";
 import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
 import { NostrConnectDialog } from "@/components/accounts/nostr-connect-dialog";
 import { PeerTubeConnectDialog } from "@/components/accounts/peertube-connect-dialog";
+import { SteemConnectDialog } from "@/components/accounts/steem-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -152,6 +153,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showNostrDialog, setShowNostrDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showHiveDialog, setShowHiveDialog] = useState(false);
+  const [showSteemDialog, setShowSteemDialog] = useState(false);
   const [showPeerTubeDialog, setShowPeerTubeDialog] = useState(false);
   const [showLemmyDialog, setShowLemmyDialog] = useState(false);
   const [tokenPlatform, setTokenPlatform] = useState<"mastodon" | "misskey" | null>(null);
@@ -307,6 +309,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowLemmyDialog(true);
             break;
           }
+          case "steem": {
+            setShowSteemDialog(true);
+            break;
+          }
           case "peertube": {
             setShowPeerTubeDialog(true);
             break;
@@ -389,6 +395,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
       case "hive": {
         setShowHiveDialog(true);
+        break;
+      }
+      case "steem": {
+        setShowSteemDialog(true);
         break;
       }
       case "peertube": {
@@ -863,6 +873,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowHiveDialog(false);
             router.replace(manualSuccessUrl("hive"), { scroll: false });
+          }}
+        />
+      )}
+      {showSteemDialog && (
+        <SteemConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "steem" ? manualHandoff.token : undefined}
+          onClose={() => setShowSteemDialog(false)}
+          onConnected={() => {
+            setShowSteemDialog(false);
+            router.replace(manualSuccessUrl("steem"), { scroll: false });
           }}
         />
       )}

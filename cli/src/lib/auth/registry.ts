@@ -15,6 +15,7 @@ import { MisskeyAuthProvider } from "./misskey.js";
 import { NostrAuthProvider } from "./nostr.js";
 import { PeerTubeAuthProvider } from "./peertube.js";
 import { PinterestAuthProvider } from "./pinterest.js";
+import { SteemAuthProvider } from "./steem.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
 import { TikTokAuthProvider } from "./tiktok.js";
@@ -33,6 +34,7 @@ const AUTH_PROVIDERS = {
   instagram: new InstagramAuthProvider(),
   tiktok: new TikTokAuthProvider(),
   peertube: new PeerTubeAuthProvider(),
+  steem: new SteemAuthProvider(),
   vimeo: new VimeoAuthProvider(),
   bluesky: new BlueskyAuthProvider(),
   threads: new ThreadsAuthProvider(),

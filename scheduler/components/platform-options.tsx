@@ -11,6 +11,7 @@ import { HiveFields } from "@/features/platform-options/hive-fields";
 import { LemmyOptions } from "@/features/platform-options/lemmy-options";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { MisskeyOptions } from "@/features/platform-options/misskey-options";
+import { SteemFields } from "@/features/platform-options/steem-fields";
 import { VimeoOptions } from "@/features/platform-options/vimeo-options";
 import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -501,6 +502,17 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
               {copy("Defaults to the first Markdown heading or line")}
             </p>
           </div>
+        </Card>
+      )}
+      {selectedPlatforms.includes("steem") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">Steem</h4>
+          <SteemFields
+            id="steem"
+            title={options.steem?.title ?? ""}
+            tags={options.steem?.tags ?? []}
+            onChange={(key, value) => updateOption("steem", key, value)}
+          />
         </Card>
       )}
       {selectedPlatforms.includes("wordpress") && (

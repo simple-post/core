@@ -62,6 +62,7 @@ export const getCredentialsFromEnv = (): PostOptions => {
       channelId: Number(process.env.PEERTUBE_CHANNEL_ID),
       channelName: process.env.PEERTUBE_CHANNEL_NAME,
     },
+    steem: { username: process.env.STEEM_USERNAME, postingKey: process.env.STEEM_POSTING_KEY },
     vimeo: { accessToken: process.env.VIMEO_ACCESS_TOKEN },
     forem: { instanceUrl: process.env.FOREM_INSTANCE_URL, apiKey: process.env.FOREM_API_KEY },
   };
@@ -198,6 +199,8 @@ export const getCredentialsFromEnv = (): PostOptions => {
         channelName: pt.channelName,
       },
     };
+  if (envVars.steem.username && envVars.steem.postingKey)
+    options.steem = { credentials: { username: envVars.steem.username, postingKey: envVars.steem.postingKey } };
   if (envVars.vimeo.accessToken) options.vimeo = { credentials: { accessToken: envVars.vimeo.accessToken } };
   if (
     process.env.GITHUB_DISCUSSIONS_ACCESS_TOKEN &&
@@ -398,6 +401,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.peertube.credentials || envOptions.peertube?.credentials,
         }
       : envOptions.peertube,
+    steem: userOptions.steem
+      ? {
+          ...envOptions.steem,
+          ...userOptions.steem,
+          credentials: userOptions.steem.credentials || envOptions.steem?.credentials,
+        }
+      : envOptions.steem,
     vimeo: userOptions.vimeo
       ? {
           ...envOptions.vimeo,

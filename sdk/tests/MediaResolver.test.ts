@@ -1,5 +1,6 @@
 import fs from "node:fs";
 
+import { steemArticle, validateSteemContent } from "../src/publishers/steem/validation";
 import { downloadToTempFile } from "../src/utils/media";
 import { MediaResolver } from "../src/utils/media-resolver";
 import { permanentLink } from "../src/utils/permanent-media-link";
@@ -112,4 +113,17 @@ it("keeps the original source for Hive when another target requires temporary ho
   expect(photo.url).toBe("https://storage.example/temp/source.jpg");
   expect(permanentLink({ ...photo })).toBe(url);
   expect(permanentLink({ ...local })).toBeUndefined();
+});
+
+it("never embeds a temporary managed copy in a permanent Steem article", async () => {
+  const url = "https://files.example/photo.jpg";
+  const resolver = new MediaResolver();
+  const [direct] = await resolver.resolve([{ type: "image", url }], ["steem"]);
+  expect(uploadFile).not.toHaveBeenCalled();
+  expect(steemArticle({ media: [direct] }).body).toContain(url);
+  const [shared] = await resolver.resolve([{ type: "image", url }], ["steem", "instagram"]);
+  expect(shared.url).toBe("https://storage.example/temp/source.jpg");
+  expect(steemArticle({ media: [{ ...shared }] }).body).toContain(url);
+  const [local] = await resolver.resolve([{ type: "image", path: "/tmp/local.jpg" }], ["steem", "instagram"]);
+  expect(validateSteemContent({ media: [local] }).isValid).toBe(false);
 });

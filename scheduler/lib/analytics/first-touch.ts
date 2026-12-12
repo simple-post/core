@@ -170,6 +170,7 @@ const previewTools = new Set([
   "mastodon",
   "misskey",
   "peertube",
+  "steem",
   "vimeo",
   "forem",
   "wordpress",

@@ -241,6 +241,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "PeerTube",
     platform: "peertube",
   },
+  steem: {
+    connectDescription: "Connect Steemit with a dedicated Steem posting key.",
+    displayName: "Steem",
+    platform: "steem",
+  },
   vimeo: {
     connectDescription: "Connect a Vimeo account with an authenticated personal access token.",
     displayName: "Vimeo",

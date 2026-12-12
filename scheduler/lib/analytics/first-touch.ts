@@ -164,6 +164,7 @@ const previewTools = new Set([
   "discourse",
   "lemmy",
   "mastodon",
+  "peertube",
   "vimeo",
   "forem",
   "wordpress",

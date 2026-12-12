@@ -270,9 +270,9 @@ async function postSingleSegment(
       const durationMs = Date.now() - startTime;
       log.info(
         {
-          platformPostId: result.id,
-          // An unlisted Vimeo link includes the share secret.
-          postUrl: platform === "vimeo" ? null : postUrl || null,
+          // Unlisted links can grant access. PeerTube uses the UUID itself.
+          platformPostId: platform === "peertube" ? null : result.id,
+          postUrl: platform === "vimeo" || platform === "peertube" ? null : postUrl || null,
           durationMs,
           credentialsRefreshed: !!result.extraData?.refreshedCredentials,
         },
@@ -801,8 +801,8 @@ async function postToAccountsInternal(
         log.info(
           {
             platform: result.platform,
-            platformPostId: result.postId,
-            postUrl: result.platform === "vimeo" ? null : result.postUrl || null,
+            platformPostId: result.platform === "peertube" ? null : result.postId,
+            postUrl: result.platform === "vimeo" || result.platform === "peertube" ? null : result.postUrl || null,
             credentialsRefreshed: !!result.extraData?.refreshedCredentials,
           },
           "Platform post succeeded",

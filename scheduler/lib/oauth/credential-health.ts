@@ -1,10 +1,17 @@
 import crypto from "node:crypto";
 
-import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "@simple-post/sdk";
+import {
+  PeerTubeError,
+  refreshPeerTube,
+  derToRaw,
+  getMetaCredentialRejection,
+  isMetaCredentialPlatform,
+} from "@simple-post/sdk";
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { DISCORD_MANAGED, discordRuntimeToken } from "@/lib/discord/managed";
+import { peerTubeDestination } from "@/lib/accounts/peertube";
 import { createLogger, serializeError } from "@/lib/logger";
 import { addBlueskyClientAuthentication, getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 import {
@@ -117,6 +124,7 @@ function platformLabel(platform: string): string {
     instagram: "Instagram",
     linkedin: "LinkedIn",
     pinterest: "Pinterest",
+    peertube: "PeerTube",
     vimeo: "Vimeo",
     telegram: "Telegram",
     discord: "Discord",
@@ -262,6 +270,12 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
       if (!process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
         return { supported: true, ready: false, reason: "LinkedIn client credentials are not configured" };
       }
+      return { supported: true, ready: true };
+    }
+    case "peertube": {
+      if (!account.refreshToken) return { supported: true, ready: false, reason: "no refresh token is stored" };
+      if (!peerTubeDestination(account))
+        return { supported: true, ready: false, reason: "the PeerTube channel is missing" };
       return { supported: true, ready: true };
     }
     case "pinterest": {
@@ -897,6 +911,17 @@ async function refreshPlatformToken(account: ConnectedAccount, now: Date): Promi
     }
     case "linkedin": {
       return await refreshLinkedIn(account, now);
+    }
+    case "peertube": {
+      try {
+        const destination = peerTubeDestination(account);
+        if (!destination) throw new PeerTubeError(403);
+        return await refreshPeerTube(destination, account.refreshToken ?? "");
+      } catch (error) {
+        if (error instanceof PeerTubeError && error.status && [400, 401, 403].includes(error.status))
+          throw new TokenRefreshError(error.message, error.status, "invalid_grant", null, true);
+        throw error;
+      }
     }
     case "pinterest": {
       return await refreshPinterest(account, now);

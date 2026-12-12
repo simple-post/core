@@ -577,6 +577,17 @@ export const DiscourseConnectRequestSchema = z
 export const DiscourseConnectResponseSchema = z
   .object({ success: z.boolean() })
   .meta({ id: "DiscourseConnectResponse" });
+export const PeerTubeConnectRequestSchema = z
+  .strictObject({
+    instanceUrl: z.url().max(512),
+    channelName: z.string().trim().min(1).max(120),
+    refreshToken: z.string().trim().min(1).max(2048).meta({ writeOnly: true }),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "PeerTubeConnectRequest" });
+export const PeerTubeConnectResponseSchema = z
+  .object({ success: z.literal(true) })
+  .meta({ id: "PeerTubeConnectResponse" });
 export const MastodonConnectRequestSchema = z
   .object({
     instanceUrl: z.url().max(512),

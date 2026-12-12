@@ -8,6 +8,7 @@ export const inboxPlatformSchema = z.enum([
   "discourse",
   "lemmy",
   "mastodon",
+  "peertube",
   "vimeo",
   "forem",
   "wordpress",

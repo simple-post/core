@@ -23,6 +23,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "peertube",
             "vimeo",
             "forem"
           ],
@@ -79,6 +80,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "peertube",
             "vimeo",
             "forem"
           ],
@@ -187,6 +189,13 @@
         "community": {
           "description": "Lemmy community, e.g. news@example.org",
           "name": "community",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "peertube-channel": {
+          "description": "PeerTube channel handle without @server",
+          "name": "peertube-channel",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -861,6 +870,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "peertube",
             "vimeo",
             "forem"
           ],
@@ -954,6 +964,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "peertube",
             "vimeo",
             "forem"
           ],
@@ -1512,6 +1523,27 @@
           "name": "lemmy-sensitive",
           "allowNo": false,
           "type": "boolean"
+        },
+        "peertube-title": {
+          "description": "Video title",
+          "helpGroup": "PeerTube",
+          "name": "peertube-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "peertube-privacy-status": {
+          "description": "PeerTube privacy (defaults to private)",
+          "helpGroup": "PeerTube",
+          "name": "peertube-privacy-status",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "private",
+            "public",
+            "unlisted"
+          ],
+          "type": "option"
         }
       },
       "hasDynamicHelp": false,

@@ -31,6 +31,7 @@ const PLATFORMS = new Set([
   "lemmy",
   "wordpress",
   "mastodon",
+  "peertube",
   "vimeo",
   "forem",
   "tiktok",

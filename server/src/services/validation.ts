@@ -13,6 +13,7 @@ import {
 } from "@simple-post/sdk";
 import {
   validateContentForPlatform,
+  PeerTubePublisher,
   VimeoPublisher,
   BlueskyPublisher,
   FacebookPublisher,
@@ -50,6 +51,7 @@ const publishers: Record<
   telegram: TelegramPublisher,
   tiktok: TikTokPublisher,
   youtube: YouTubePublisher,
+  peertube: PeerTubePublisher,
   vimeo: VimeoPublisher,
   bluesky: BlueskyPublisher,
   threads: ThreadsPublisher,

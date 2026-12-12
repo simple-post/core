@@ -143,6 +143,8 @@ export const getCredentialsFromEnv = (): PostOptions => {
       },
     };
   }
+  const { DISCORD_BOT_TOKEN: botToken, DISCORD_CHANNEL_ID: channelId } = process.env;
+  if (botToken && channelId) options.discord = { credentials: { botToken, channelId } };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -221,6 +223,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.pinterest.credentials || envOptions.pinterest?.credentials,
         }
       : envOptions.pinterest,
+    discord: userOptions.discord
+      ? {
+          ...envOptions.discord,
+          ...userOptions.discord,
+          credentials: userOptions.discord.credentials || envOptions.discord?.credentials,
+        }
+      : envOptions.discord,
     forem: userOptions.forem
       ? {
           ...envOptions.forem,

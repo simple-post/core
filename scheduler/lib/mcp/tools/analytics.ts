@@ -67,7 +67,7 @@ const filterShape = {
     .string()
     .optional()
     .describe("The user's IANA timezone (e.g. Europe/Berlin) for calendar periods, buckets and best posting times."),
-  platforms: z.array(PlatformSchema).max(11).optional().describe("Only these platforms."),
+  platforms: z.array(PlatformSchema).max(PlatformSchema.options.length).optional().describe("Only these platforms."),
   accountIds: z.array(z.string()).max(50).optional().describe("Only these connected account IDs from list_accounts."),
   mode: AnalyticsModeSchema.default("published"),
 };

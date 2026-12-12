@@ -278,6 +278,8 @@ export { TikTokPublisher } from "./publishers/tiktok";
 export { YouTubePublisher } from "./publishers/youtube";
 export { LinkedInPublisher } from "./publishers/linkedin";
 export { PinterestPublisher } from "./publishers/pinterest";
+export { verifyDiscordConnection } from "./publishers/discord/client";
+export { DiscordPublisher } from "./publishers/discord";
 export { ForemPublisher } from "./publishers/forem";
 
 // Export all types for TypeScript and JavaScript users
@@ -311,6 +313,7 @@ export type {
   ThreadsOptions,
   LinkedInOptions,
   PinterestOptions,
+  DiscordOptions,
   ForemOptions,
   LogLevel,
 } from "./types/post";
@@ -433,6 +436,7 @@ export {
   ThreadsOptionsSchema,
   LinkedInOptionsSchema,
   PinterestOptionsSchema,
+  DiscordOptionsSchema,
   ForemOptionsSchema,
 } from "./types/post";
 

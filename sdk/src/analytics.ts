@@ -279,6 +279,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     batchSize: 1,
     notes: ["Pinterest reports the last 90 days and lifetime totals; analytics need a business account."],
   },
+  discord: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["likes"],
+    accountMetrics: ["followers"],
+    notes: ["Reactions are counted per emoji. Followers show the approximate server membership, not channel reach."],
+  },
   forem: {
     posts: true,
     account: true,

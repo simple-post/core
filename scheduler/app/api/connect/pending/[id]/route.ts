@@ -5,6 +5,7 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { saveDiscordChannels, showDiscordChannels } from "@/lib/discord/install";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
@@ -78,6 +79,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       throw new GoneError(serverMessage("Pending connection expired"));
     }
 
+    if (pending.platform === "discord") return await showDiscordChannels(_req, session, pending);
     const data = pending.data as PendingData;
     if (!data || !Array.isArray(data.accounts)) {
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
@@ -163,6 +165,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       throw new GoneError(serverMessage("Pending connection expired"));
     }
 
+    if (pending.platform === "discord") {
+      if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
+        throw new BadRequestError("Expected a JSON request.");
+      return await saveDiscordChannels(req, session, pending, selectedAccountIds);
+    }
     const data = pending.data as PendingData;
     measurementUserId = session.user.id;
     measurementPlatform = pending.platform;

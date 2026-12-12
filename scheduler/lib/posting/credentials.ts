@@ -80,6 +80,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   pinterest: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
   }),
+  discord: (account: ConnectedAccount) => ({ botToken: account.accessToken, channelId: account.platformAccountId }),
   forem: (account: ConnectedAccount) => ({
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? "https://dev.to"),
     apiKey: account.accessToken,

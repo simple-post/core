@@ -9,6 +9,7 @@ import {
   faPinterest,
   faThreads,
   faBluesky,
+  faDiscord,
   faDev,
 } from "@fortawesome/free-brands-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -26,6 +27,7 @@ export const platformIcons: Record<string, IconDefinition> = {
   pinterest: faPinterest,
   threads: faThreads,
   bluesky: faBluesky,
+  discord: faDiscord,
   forem: faDev,
 };
 

@@ -1,8 +1,8 @@
-import { normalizePreviewPlatform } from "@simple-post/preview";
 import { AccountIdsSchema, AccountOptionsMapSchema, StoryPlacementSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
+import { normalizePreviewPlatform } from "@/lib/platform-preview";
 import { prisma } from "@/lib/prisma";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
@@ -116,6 +116,7 @@ type PreviewSource = {
 
 const PLATFORM_LABELS: Record<string, string> = {
   bluesky: "Bluesky",
+  discord: "Discord",
   facebook: "Facebook",
   instagram: "Instagram",
   linkedin: "LinkedIn",

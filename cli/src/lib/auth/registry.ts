@@ -1,4 +1,5 @@
 import { BlueskyAuthProvider } from "./bluesky.js";
+import { DiscordAuthProvider } from "./discord.js";
 import { FacebookAuthProvider } from "./facebook.js";
 import { ForemAuthProvider } from "./forem.js";
 import { InstagramAuthProvider } from "./instagram.js";
@@ -24,6 +25,7 @@ const AUTH_PROVIDERS = {
   linkedin: new LinkedInAuthProvider(),
   pinterest: new PinterestAuthProvider(),
   telegram: new TelegramAuthProvider(),
+  discord: new DiscordAuthProvider(),
   forem: new ForemAuthProvider(),
 } satisfies Record<Exclude<AccountPlatform, "youtube">, AuthProvider>;
 

@@ -27,6 +27,26 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
       );
   };
   const video = content.media?.find((item) => item.type === "video");
+  // The account options contract is shared with providers that support
+  // private or unpublished posts. Reject those requests before any upload.
+  if (platform === "discord") {
+    const settings = options?.[platform] as Record<string, unknown> | undefined;
+    if (
+      settings?.published === false ||
+      settings?.publishMode === "draft" ||
+      settings?.publishAt ||
+      settings?.privacyStatus ||
+      settings?.privacyLevel ||
+      settings?.visibility ||
+      settings?.status
+    ) {
+      add(
+        "delivery_unsupported",
+        "accountOptions",
+        "Visibility follows the connected destination. Choose a SimplePost draft or schedule to defer publication.",
+      );
+    }
+  }
   if (platform === "youtube") {
     const settings = options?.youtube;
     const tags = settings?.tags ?? [];

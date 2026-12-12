@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from "react";
 
-import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
+import { type PreviewMedia } from "@simple-post/preview-react";
 
 import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
-import { PreviewSwitcher } from "@/components/visual/preview-switcher";
+import { PreviewSwitcher, type SwitcherData } from "@/components/visual/preview-switcher";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizePreviewPlatform, type PreviewPlatform } from "@/lib/platform-preview";
@@ -45,7 +45,7 @@ interface PreviewAccountOverride {
 type PreviewAccountOverridesMap = Record<string, PreviewAccountOverride>;
 
 interface PlatformAccount {
-  platform: PreviewPlatform;
+  platform: string;
   account: PreviewAccount;
 }
 
@@ -125,7 +125,7 @@ export function PlatformPostPreview({
   const { copy } = useUiCopy();
   const { t } = useUiTranslation();
   const platformAccounts = useMemo<PlatformAccount[]>(() => {
-    const seen = new Set<PreviewPlatform>();
+    const seen = new Set<string>();
     const result: PlatformAccount[] = [];
     for (const account of selectedAccounts) {
       const platform = normalizePreviewPlatform(account.platform);
@@ -137,7 +137,7 @@ export function PlatformPostPreview({
     return result;
   }, [byAccount, selectedAccounts]);
 
-  const [selectedPlatform, setSelectedPlatform] = useState<PreviewPlatform | null>(null);
+  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [now] = useState(() => new Date());
   const previewDate = publishDate ?? now;
@@ -162,7 +162,7 @@ export function PlatformPostPreview({
     [accountOptions, activeAccount],
   );
 
-  const previewData = useMemo<PostPreviewData | undefined>(() => {
+  const previewData = useMemo<SwitcherData | undefined>(() => {
     if (!activeAccount || !platform) return undefined;
     return {
       platform,
@@ -238,9 +238,9 @@ export function PlatformPostPreview({
             onAccountChange?.(id);
             return;
           }
-          const platform = id as PreviewPlatform;
-          setSelectedPlatform(platform);
-          onPlatformChange?.(platform);
+          setSelectedPlatform(id);
+          const next = normalizePreviewPlatform(id);
+          if (next) onPlatformChange?.(next);
         }}
       />
     </section>

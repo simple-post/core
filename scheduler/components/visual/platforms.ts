@@ -80,6 +80,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "discord",
+    name: "Discord",
+    description: "Publish to a server channel",
+    color: "bg-indigo-600",
+    connectionType: "manual",
+  },
+  {
     id: "forem",
     name: "DEV/Forem",
     description: "Publish articles to DEV or a Forem",

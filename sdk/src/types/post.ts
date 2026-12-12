@@ -17,6 +17,7 @@ export const PlatformSchema = z.enum([
   "threads",
   "linkedin",
   "pinterest",
+  "discord",
   "forem",
 ]);
 
@@ -251,6 +252,10 @@ export const PinterestOptionsSchema = z.object({
     })
     .optional(),
 });
+export const DiscordOptionsSchema = z.object({
+  credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
+});
+
 export const ForemOptionsSchema = z.object({
   title: z.string().min(1).optional(),
   published: z.boolean().optional(),
@@ -279,6 +284,7 @@ export const PostOptionsSchema = z.object({
   threads: ThreadsOptionsSchema.optional(),
   linkedin: LinkedInOptionsSchema.optional(),
   pinterest: PinterestOptionsSchema.optional(),
+  discord: DiscordOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
 });
 
@@ -340,6 +346,7 @@ export type BlueskyOptions = z.infer<typeof BlueskyOptionsSchema>;
 export type ThreadsOptions = z.infer<typeof ThreadsOptionsSchema>;
 export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
+export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
 export type Content = z.infer<typeof ContentSchema>;
 export type PostOptions = z.infer<typeof PostOptionsSchema>;
@@ -405,6 +412,9 @@ export type LinkedInOptionsWithCredentials = LinkedInOptions & {
 export type PinterestOptionsWithCredentials = PinterestOptions & {
   credentials: NonNullable<PinterestOptions["credentials"]>;
 };
+export type DiscordOptionsWithCredentials = DiscordOptions & {
+  credentials: NonNullable<DiscordOptions["credentials"]>;
+};
 export type ForemOptionsWithCredentials = ForemOptions & { credentials: NonNullable<ForemOptions["credentials"]> };
 
 export type PostOptionsWithCredentials = PostOptions & {
@@ -418,5 +428,6 @@ export type PostOptionsWithCredentials = PostOptions & {
   threads?: ThreadsOptionsWithCredentials;
   linkedin?: LinkedInOptionsWithCredentials;
   pinterest?: PinterestOptionsWithCredentials;
+  discord?: DiscordOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;
 };

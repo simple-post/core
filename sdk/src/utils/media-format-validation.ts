@@ -18,6 +18,7 @@ const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
   bluesky: ["image/jpeg", "image/png", "image/webp"],
   pinterest: ["image/jpeg", "image/png"],
   telegram: ["image/jpeg", "image/png", "image/webp"],
+  discord: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   forem: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   youtube: ["image/jpeg", "image/png"],
 };

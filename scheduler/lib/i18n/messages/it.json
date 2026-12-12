@@ -539,6 +539,7 @@
   "telegramMissingFields": "Inserisci sia il token del bot sia l’ID della chat.",
   "telegramConnectionFailed": "Impossibile collegare Telegram. Controlla il token del bot, l’ID della chat e le autorizzazioni del bot, quindi riprova.",
   "botToken": "Token del bot",
+  "discordChannelId": "ID canale",
   "chatId": "ID della chat",
   "botTokenHelp": "Ottienilo da {{link}}.",
   "chatIdHelp": "È l’ID del canale o gruppo. Trovalo con {{link}}.",

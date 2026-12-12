@@ -15,6 +15,7 @@ import {
   validateContentForPlatform,
   BlueskyPublisher,
   FacebookPublisher,
+  DiscordPublisher,
   ForemPublisher,
   hydrateRemoteMediaSizesForAccounts,
   validatePostReadiness,
@@ -47,6 +48,7 @@ const publishers: Record<
   threads: ThreadsPublisher,
   linkedin: LinkedInPublisher,
   pinterest: PinterestPublisher,
+  discord: DiscordPublisher,
   forem: ForemPublisher,
 };
 

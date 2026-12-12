@@ -17,6 +17,7 @@
             "linkedin",
             "pinterest",
             "telegram",
+            "discord",
             "forem"
           ],
           "required": false
@@ -66,6 +67,7 @@
             "linkedin",
             "pinterest",
             "telegram",
+            "discord",
             "forem"
           ],
           "required": false
@@ -81,7 +83,7 @@
           "type": "option"
         },
         "bot-token": {
-          "description": "Telegram bot token (for non-interactive Telegram connect)",
+          "description": "Telegram or Discord bot token (prefer interactive entry)",
           "name": "bot-token",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -132,6 +134,13 @@
         "api-key": {
           "description": "Forem API key (prefer interactive entry)",
           "name": "api-key",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "channel-id": {
+          "description": "Discord channel ID",
+          "name": "channel-id",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -800,6 +809,7 @@
             "linkedin",
             "pinterest",
             "telegram",
+            "discord",
             "forem"
           ],
           "type": "option"
@@ -886,6 +896,7 @@
             "linkedin",
             "pinterest",
             "telegram",
+            "discord",
             "forem"
           ],
           "type": "option"

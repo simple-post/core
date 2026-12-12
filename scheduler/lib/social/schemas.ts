@@ -3,6 +3,7 @@ import * as z from "zod";
 export const inboxPlatformSchema = z.enum([
   "bluesky",
   "facebook",
+  "discord",
   "forem",
   "instagram",
   "linkedin",
@@ -16,7 +17,7 @@ export const inboxPlatformSchema = z.enum([
 
 export const inboxQuerySchema = z.object({
   platform: inboxPlatformSchema.optional(),
-  platforms: z.array(inboxPlatformSchema).max(11).optional(),
+  platforms: z.array(inboxPlatformSchema).max(inboxPlatformSchema.options.length).optional(),
   kind: z.enum(["comment", "reply", "quote"]).optional(),
   accountId: z.string().min(1).max(100).optional(),
   needsReply: z.boolean().optional(),
@@ -26,7 +27,7 @@ export const inboxQuerySchema = z.object({
 
 export const inboxRefreshSchema = z.object({
   platform: inboxPlatformSchema.optional(),
-  platforms: z.array(inboxPlatformSchema).max(11).optional(),
+  platforms: z.array(inboxPlatformSchema).max(inboxPlatformSchema.options.length).optional(),
   reset: z.boolean().optional(),
   automatic: z.boolean().optional(),
 });

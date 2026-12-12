@@ -1,21 +1,22 @@
 import { useEffect, useState } from "react";
 
-import { type PostPreviewData, type PreviewPlatform } from "@simple-post/preview-react";
 import { createRoot } from "react-dom/client";
 
 import { UiLocaleProvider } from "../lib/i18n/client";
 
 import { PreviewSwitcher } from "./preview-switcher";
 import { useMcpToolData } from "./use-mcp-tool-data";
+
+import type { SwitcherData } from "../components/visual/preview-switcher";
 import "./post-preview.css";
 
 type RenderedPreview = {
   accountId: string;
-  platform: PreviewPlatform;
+  platform: string;
   platformLabel: string;
   accountLabel: string;
   placement?: "post" | "story" | "both";
-  data: Omit<PostPreviewData, "previewDate"> & { previewDate: string };
+  data: Omit<SwitcherData, "previewDate"> & { previewDate: string };
 };
 
 type PostPreviewToolData = {

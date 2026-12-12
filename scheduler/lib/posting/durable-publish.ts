@@ -8,6 +8,9 @@ import { prisma } from "@/lib/prisma";
 import { sanitizeForJson } from "@/lib/utils/errors";
 
 export const RATE_WINDOW_MS = 60_000;
+// A blog author must wait five minutes between root posts. Allow two
+// three-second blocks after submission for the chain timestamp to advance.
+export const accountPostIntervalMs = (platform: string) => (platform === "hive" ? 306_000 : 0);
 export const platformLimit = (platform: string) =>
   ["forem", "wordpress", "lemmy"].includes(mapPlatformName(platform)) ? 10 : 15;
 
@@ -99,6 +102,20 @@ export async function runDurablePublish(
           "Publishing capacity is temporarily full. Retry after one minute; completed segments will be reused.",
         ),
       };
+    const interval = accountPostIntervalMs(platform);
+    if (interval && input.operation === "post") {
+      const recentlyPublished = await tx.publishAttempt.count({
+        where: { platform, accountId: input.accountId, createdAt: { gt: new Date(now.getTime() - interval) } },
+      });
+      if (recentlyPublished)
+        return {
+          cached: failure(
+            input,
+            "LOCAL_RATE_LIMIT",
+            "This author recently submitted a post. Wait a few minutes before publishing another.",
+          ),
+        };
+    }
     await tx.publishAttempt.create({
       data: { platform, postId: input.postId, accountId: input.accountId, createdAt: now },
     });

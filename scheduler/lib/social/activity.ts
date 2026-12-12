@@ -27,6 +27,7 @@ import type { SocialActivityAccount, SocialActivityError, SocialComment } from "
 
 const MAX_REQUESTS = 8;
 const RECENT_SYNC_INTERVAL_MS = 2 * 60_000;
+const AUTH_RETRY_INTERVAL_MS = 30 * 60_000;
 const X_SYNC_INTERVAL_MS = 5 * 60_000;
 const SYNC_BUDGET_MS = 20_000;
 const MAX_ACCOUNTS = 12;
@@ -781,12 +782,26 @@ function dueBefore(platform: string, now: Date, xIntervalMs = X_SYNC_INTERVAL_MS
   return new Date(now.getTime() - (mapPlatformName(platform) === "x" ? xIntervalMs : RECENT_SYNC_INTERVAL_MS));
 }
 
+// A manual retry should still work. Reconnecting clears the error and last attempt.
+function authBackoffElapsed(now: Date): Prisma.SocialActivitySyncWhereInput {
+  return {
+    OR: [
+      { lastErrorCode: null },
+      { lastErrorCode: { not: "authentication" } },
+      { lastAttemptAt: null },
+      { lastAttemptAt: { lte: new Date(now.getTime() - AUTH_RETRY_INTERVAL_MS) } },
+    ],
+  };
+}
+
 function syncAvailable(now: Date, before?: Date): Prisma.SocialActivitySyncWhereInput {
   return {
     AND: [
       { OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] },
       { OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
-      ...(before ? [{ OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lte: before } }] }] : []),
+      ...(before
+        ? [{ OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lte: before } }] }, authBackoffElapsed(now)]
+        : []),
     ],
   };
 }
@@ -883,6 +898,10 @@ export async function refreshSocialInbox(
       userId,
       workspaceId,
       platform: { in: platforms },
+      // Exclude cooling accounts before applying the per-request account limit.
+      ...(options.automatic
+        ? { OR: [{ socialActivitySync: null }, { socialActivitySync: { is: authBackoffElapsed(now) } }] }
+        : {}),
     },
     select: syncAccountSelect,
   });

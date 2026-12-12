@@ -634,6 +634,51 @@ it("syncs due personal and team accounts with no browser and claims them once ac
   await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
 });
 
+it("backs off automatic inbox reads after authentication failures and retries once the interval passes", async () => {
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "instagram" } });
+  jest
+    .mocked(listSocialPostComments)
+    .mockResolvedValueOnce({ ok: false, error: { code: "authentication", message: "Reconnect this account" } })
+    .mockResolvedValue({ ok: true, data: { data: [] } });
+  await runBackgroundInboxRefresh();
+  const setLastAttempt = (minutesAgo: number) =>
+    prisma.socialActivitySync.update({
+      where: { accountId },
+      data: { lastAttemptAt: new Date(Date.now() - minutesAgo * 60_000) },
+    });
+  await setLastAttempt(29);
+  await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [], hasMore: false });
+  await expect(refreshSocialInbox(userId, { automatic: true })).resolves.toMatchObject({
+    accounts: [],
+    hasMore: false,
+  });
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+
+  await setLastAttempt(30);
+  await runBackgroundInboxRefresh();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(2);
+  await setLastAttempt(2);
+  await runBackgroundInboxRefresh();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(3);
+});
+
+it("allows a manual retry after an authentication error while respecting leases and provider retry times", async () => {
+  const future = new Date(Date.now() + 60_000);
+  await prisma.socialActivitySync.create({
+    data: { accountId, lastErrorCode: "authentication", lastAttemptAt: new Date(), leaseUntil: future },
+  });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await refreshSocialInbox(userId);
+  await prisma.socialActivitySync.update({ where: { accountId }, data: { leaseUntil: null, retryAt: future } });
+  await refreshSocialInbox(userId);
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+
+  await prisma.socialActivitySync.update({ where: { accountId }, data: { retryAt: null } });
+  await refreshSocialInbox(userId);
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+});
+
 it("skips LinkedIn comment reads in both scheduler and manual inbox refreshes", async () => {
   await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "linkedin" } });
   await runBackgroundInboxRefresh();

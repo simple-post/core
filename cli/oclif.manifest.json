@@ -20,6 +20,7 @@
             "discord",
             "discourse",
             "wordpress",
+            "mastodon",
             "forem"
           ],
           "required": false
@@ -72,6 +73,7 @@
             "discord",
             "discourse",
             "wordpress",
+            "mastodon",
             "forem"
           ],
           "required": false
@@ -129,7 +131,7 @@
           "type": "option"
         },
         "instance-url": {
-          "description": "Discourse or Forem instance URL",
+          "description": "Discourse, Forem or Mastodon instance URL",
           "name": "instance-url",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -830,6 +832,7 @@
             "discord",
             "discourse",
             "wordpress",
+            "mastodon",
             "forem"
           ],
           "type": "option"
@@ -919,6 +922,7 @@
             "discord",
             "discourse",
             "wordpress",
+            "mastodon",
             "forem"
           ],
           "type": "option"
@@ -1384,6 +1388,34 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "mastodon-visibility": {
+          "description": "Audience (private means followers only, defaults to your Mastodon preference)",
+          "helpGroup": "Mastodon",
+          "name": "mastodon-visibility",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "public",
+            "unlisted",
+            "private"
+          ],
+          "type": "option"
+        },
+        "mastodon-spoiler-text": {
+          "description": "Content warning",
+          "helpGroup": "Mastodon",
+          "name": "mastodon-spoiler-text",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "mastodon-sensitive": {
+          "description": "Mark attachments sensitive",
+          "helpGroup": "Mastodon",
+          "name": "mastodon-sensitive",
+          "allowNo": true,
+          "type": "boolean"
         }
       },
       "hasDynamicHelp": false,

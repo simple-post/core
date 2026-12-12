@@ -5,6 +5,7 @@ import { FacebookAuthProvider } from "./facebook.js";
 import { ForemAuthProvider } from "./forem.js";
 import { InstagramAuthProvider } from "./instagram.js";
 import { LinkedInAuthProvider } from "./linkedin.js";
+import { MastodonAuthProvider } from "./mastodon.js";
 import { PinterestAuthProvider } from "./pinterest.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
@@ -29,6 +30,7 @@ const AUTH_PROVIDERS = {
   telegram: new TelegramAuthProvider(),
   discord: new DiscordAuthProvider(),
   discourse: new DiscourseAuthProvider(),
+  mastodon: new MastodonAuthProvider(),
   forem: new ForemAuthProvider(),
   wordpress: new WordPressAuthProvider(),
 } satisfies Record<Exclude<AccountPlatform, "youtube">, AuthProvider>;

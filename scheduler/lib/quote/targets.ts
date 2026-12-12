@@ -71,6 +71,10 @@ export function buildQuoteTargets(
       if (exactTarget) return [exactTarget];
     }
 
+    // Mastodon status IDs are local to an instance. A number from another
+    // account's server can refer to an entirely different status.
+    if (destinationPlatform === "mastodon") return [];
+
     for (const sourceAccount of source.accounts) {
       if (mapPlatformName(sourceAccount.platform) !== destinationPlatform) continue;
       const target = targetFromResult(destination.id, sourceAccount.platform, accountResults[sourceAccount.id]);

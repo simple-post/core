@@ -74,6 +74,9 @@ export type PostFlagValues = {
   "discourse-title"?: string;
   "wordpress-title"?: string;
   "wordpress-tags"?: string;
+  "mastodon-visibility"?: string;
+  "mastodon-spoiler-text"?: string;
+  "mastodon-sensitive"?: boolean;
   "forem-title"?: string;
   "forem-tags"?: string;
   "forem-published"?: boolean;
@@ -118,6 +121,14 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
       ...(flags["telegram-parse-mode"]
         ? { parseMode: flags["telegram-parse-mode"] as NonNullable<PostOptions["telegram"]>["parseMode"] }
         : {}),
+    };
+  }
+
+  if (flags["mastodon-visibility"] || flags["mastodon-spoiler-text"] || flags["mastodon-sensitive"] !== undefined) {
+    options.mastodon = {
+      visibility: flags["mastodon-visibility"] as NonNullable<PostOptions["mastodon"]>["visibility"],
+      spoilerText: flags["mastodon-spoiler-text"],
+      sensitive: flags["mastodon-sensitive"],
     };
   }
 
@@ -228,6 +239,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   discord: "Discord",
   discourse: "Discourse",
   wordpress: "WordPress.com",
+  mastodon: "Mastodon",
   forem: "DEV/Forem",
 };
 

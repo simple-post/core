@@ -5,6 +5,7 @@ import { FacebookPublisher } from "./facebook";
 import { ForemPublisher } from "./forem";
 import { InstagramPublisher } from "./instagram";
 import { LinkedInPublisher } from "./linkedin";
+import { MastodonPublisher } from "./mastodon";
 import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
@@ -56,6 +57,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "wordpress": {
       return new WordPressPublisher(options);
+    }
+    case "mastodon": {
+      return new MastodonPublisher(options);
     }
     case "forem": {
       return new ForemPublisher(options);

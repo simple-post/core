@@ -182,6 +182,17 @@ export const postFlags = {
     description: "Comma-separated WordPress.com tags (max 15)",
     helpGroup: "WordPress.com",
   }),
+  "mastodon-visibility": Flags.string({
+    options: ["public", "unlisted", "private"],
+    description: "Audience (private means followers only, defaults to your Mastodon preference)",
+    helpGroup: "Mastodon",
+  }),
+  "mastodon-spoiler-text": Flags.string({ description: "Content warning", helpGroup: "Mastodon" }),
+  "mastodon-sensitive": Flags.boolean({
+    allowNo: true,
+    description: "Mark attachments sensitive",
+    helpGroup: "Mastodon",
+  }),
   "forem-title": Flags.string({ description: "Forem article title", helpGroup: "DEV/Forem" }),
   "forem-tags": Flags.string({ description: "Comma-separated Forem tags (max 4)", helpGroup: "DEV/Forem" }),
   "forem-published": Flags.boolean({ allowNo: true, description: "Publish or save as draft", helpGroup: "DEV/Forem" }),

@@ -5,6 +5,7 @@ export const inboxPlatformSchema = z.enum([
   "facebook",
   "discord",
   "discourse",
+  "mastodon",
   "forem",
   "wordpress",
   "instagram",

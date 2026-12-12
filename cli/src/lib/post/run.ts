@@ -62,6 +62,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   pinterest: "Pinterest",
   discord: "Discord",
   discourse: "Discourse",
+  mastodon: "Mastodon",
   forem: "DEV/Forem",
   wordpress: "WordPress.com",
 };

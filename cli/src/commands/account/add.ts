@@ -55,7 +55,7 @@ export default class AccountAddCommand extends Command {
     "redirect-uri": Flags.string({
       description: "Loopback redirect URI to use for the OAuth callback",
     }),
-    "instance-url": Flags.string({ description: "Discourse or Forem instance URL" }),
+    "instance-url": Flags.string({ description: "Discourse, Forem or Mastodon instance URL" }),
     username: Flags.string({ description: "Discourse API username" }),
     "category-id": Flags.integer({ min: 1, description: "Discourse category ID" }),
     "api-key": Flags.string({ description: "Discourse or Forem API key (prefer interactive entry)" }),

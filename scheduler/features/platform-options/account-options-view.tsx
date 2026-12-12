@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformById, getAccountDisplayName } from "@/components/visual/platforms";
+import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
 import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
@@ -1407,6 +1408,14 @@ export function AccountOptionsView({
                 onChange={(key, value) => updateOption(account.id, key, value)}
               />
             )}
+            {account.platform === "mastodon" && (
+              <MastodonOptions
+                id={account.id}
+                options={accountOptions}
+                update={(key, value) => updateOption(account.id, key, value)}
+              />
+            )}
+
             {/* DEV/Forem Options */}
             {account.platform === "forem" && (
               <div className="space-y-3">

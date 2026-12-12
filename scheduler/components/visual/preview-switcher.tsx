@@ -4,7 +4,7 @@ import { useId, useRef } from "react";
 
 import { normalizePreviewPlatform } from "@simple-post/preview";
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
-import { hiveTitle, lemmyTitle } from "@simple-post/sdk/validation";
+import { hiveTitle, lemmyTitle, steemTitle } from "@simple-post/sdk/validation";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 
@@ -23,9 +23,9 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
   if (platform) return <PostPreview data={{ ...data, platform, account: { ...data.account, platform }, locale }} />;
   const lemmy = data.platform === "lemmy";
   const options = data.options ?? {};
-  const hive = data.platform === "hive";
-  const title = hive
-    ? hiveTitle(
+  const articleTitle = data.platform === "hive" ? hiveTitle : data.platform === "steem" ? steemTitle : undefined;
+  const title = articleTitle
+    ? articleTitle(
         data.message ?? "",
         typeof options.title === "string" ? options.title : undefined,
         Boolean(data.media?.length),
@@ -43,9 +43,9 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
         {data.message}
       </p>
-      {hive && (
+      {articleTitle && (
         <p className="text-muted-foreground">
-          {(Array.isArray(options.tags) ? options.tags : ["blog"])
+          {(Array.isArray(options.tags) && options.tags.length > 0 ? options.tags : ["blog"])
             .filter((tag) => typeof tag === "string")
             .map((tag) => "#" + tag)
             .join(" ")}

@@ -10,7 +10,7 @@ export function SteemFields(props: ComponentProps<typeof WordPressFields>) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{t("steemWarning")}</p>
-      <WordPressFields {...props} />
+      <WordPressFields {...props} titleLimit={255} />
     </div>
   );
 }

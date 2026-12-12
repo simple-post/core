@@ -130,3 +130,17 @@ it("previews the effective Hive title and tags", () => {
   expect(html).toContain("<h3>The route map</h3>");
   expect(html).toContain("#travel #bike");
 });
+
+it("previews the Steem fallback title by code point and the default destination tag", () => {
+  const title = "🚀".repeat(60);
+  const html = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      selectedAccounts: [{ ...account, platform: "steem" }],
+      message: "# " + title + " continued\n\nHere is the spring ride.",
+      media: [],
+      accountOptions: { [account.id]: { tags: [] } },
+    }),
+  );
+  expect(html).toContain("<h3>" + title + "</h3>");
+  expect(html).toContain("#blog");
+});

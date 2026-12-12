@@ -30,6 +30,7 @@ import { validateStoryPlacement } from "./validation/story-placement";
 import type { Content, Platform, PostOptions } from "./types/post";
 import type { PlatformValidationRules, ValidationResult } from "./types/validation";
 
+export { steemTitle } from "./publishers/steem/validation";
 export { hiveTitle } from "./publishers/hive/validation";
 export { lemmyTitle } from "./publishers/lemmy/validation";
 export { MAX_THREAD_SEGMENTS } from "./types/api";

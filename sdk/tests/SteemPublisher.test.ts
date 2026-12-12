@@ -206,6 +206,7 @@ it("validates permanent media, UTF-8 limits and unsupported visibility before si
     expect(SteemPublisher.validate({ text }).isValid).toBe(false);
   for (const url of [
     "https://cdn.example/a.png?token=private",
+    "https://storage.example/temp_upload.png",
     "http://cdn.example/a.png",
     "https://127.0.0.1/a.png",
     "https://password@cdn.example/b.jpg",

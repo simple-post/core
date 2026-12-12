@@ -30,21 +30,27 @@ function permanentMediaUrl(value: string | undefined) {
     !url.password &&
     !url.hash &&
     !url.search &&
+    !/\/temp(?:_|\/)/iu.test(url.pathname) &&
     url.hostname.includes(".") &&
     !/^\d+\.\d+\.\d+\.\d+$/u.test(url.hostname) &&
     !/(?:^|\.)(?:localhost|local|internal|onion)\.?$/iu.test(url.hostname)
   );
 }
 
-export function steemArticle(content: Content, settings?: SteemOptions) {
-  const media = (content.media ?? []).map((item) => ({ ...item, url: permanentLink(item) }));
-  const text = content.text?.trim() ?? "";
+export function steemTitle(text: string, title?: string, hasMedia = false) {
   const firstLine = text
+    .trim()
     .split(/\r?\n/u, 1)[0]
     .replace(/^#{1,6}\s+/u, "")
     .trim();
   const fallback = [...firstLine].slice(0, 60).join("");
-  const title = settings?.title?.trim() || fallback || "Media";
+  return title?.trim() || fallback || (hasMedia ? "Media" : "");
+}
+
+export function steemArticle(content: Content, settings?: SteemOptions) {
+  const media = (content.media ?? []).map((item) => ({ ...item, url: permanentLink(item) }));
+  const text = content.text?.trim() ?? "";
+  const title = steemTitle(text, settings?.title, media.length > 0);
   const tags = settings?.tags?.length ? settings.tags : ["blog"];
   const links = media.map((file) => (file.type === "image" ? `![Image](<${file.url}>)` : `[Video](<${file.url}>)`));
   const body = [text, ...links].filter(Boolean).join("\n\n");

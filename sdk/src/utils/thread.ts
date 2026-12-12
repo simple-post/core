@@ -1,8 +1,10 @@
+import { isThreadCapablePlatform } from "../platform-names";
+
 import type { PostResult } from "../types";
 import type { BlueskyPostRef, Platform } from "../types/post";
 
 export interface ThreadChainState {
-  // Used by X / Threads / Telegram — id of the previous segment.
+  // Used by X / Threads / Telegram / Mastodon — id of the previous segment.
   parentPostId?: string;
   // Bluesky requires both root + parent.
   rootBskyRef?: BlueskyPostRef;
@@ -17,6 +19,7 @@ export interface ThreadChainState {
 export type ReplyOverlay =
   | { platform: "x"; options: { replyToId: string } }
   | { platform: "bluesky"; options: { replyTo: { root: BlueskyPostRef; parent: BlueskyPostRef } } }
+  | { platform: "mastodon"; options: { replyToId: string } }
   | { platform: "threads"; options: { replyToId: string } }
   | { platform: "telegram"; options: { replyTo: string } };
 
@@ -30,6 +33,10 @@ export function buildReplyOverlay(platform: Platform | string, chain: ThreadChai
     case "x": {
       if (!chain.parentPostId) return undefined;
       return { platform: "x", options: { replyToId: chain.parentPostId } };
+    }
+    case "mastodon": {
+      if (!chain.parentPostId) return undefined;
+      return { platform: "mastodon", options: { replyToId: chain.parentPostId } };
     }
     case "threads": {
       if (!chain.parentPostId) return undefined;
@@ -64,6 +71,7 @@ export function extractChainStep(
 
   switch (platform) {
     case "x":
+    case "mastodon":
     case "threads":
     case "telegram": {
       return { postId: result.id };
@@ -82,5 +90,5 @@ export function extractChainStep(
 }
 
 export function isThreadCapable(platform: Platform | string): boolean {
-  return platform === "x" || platform === "bluesky" || platform === "threads" || platform === "telegram";
+  return isThreadCapablePlatform(platform);
 }

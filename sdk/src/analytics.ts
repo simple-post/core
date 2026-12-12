@@ -303,6 +303,16 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     batchSize: 1,
     notes: ["Subscribers count as followers. Post views require access to WordPress.com Stats."],
   },
+  mastodon: {
+    posts: true,
+    account: true,
+    postMetrics: ["likes", "comments", "shares", "quotes"],
+    accountMetrics: ["followers", "following", "posts"],
+    batchSize: 1,
+    notes: [
+      "Counts reflect the connected server’s view of the federation. Quote counts require Mastodon 4.5 or later.",
+    ],
+  },
   forem: {
     posts: true,
     account: true,

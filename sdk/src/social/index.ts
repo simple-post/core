@@ -3,6 +3,7 @@ import { DiscordProvider } from "./discord";
 import { DiscourseProvider } from "./discourse";
 import { ForemProvider } from "./forem";
 import { LinkedInProvider } from "./linkedin";
+import { MastodonProvider } from "./mastodon";
 import { MetaProvider } from "./meta";
 import { unsupported } from "./shared";
 import { WordPressProvider } from "./wordpress";
@@ -32,6 +33,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   linkedin: new LinkedInProvider(),
   discord: new DiscordProvider(),
   discourse: new DiscourseProvider(),
+  mastodon: new MastodonProvider(),
   forem: new ForemProvider(),
   wordpress: new WordPressProvider(),
 };

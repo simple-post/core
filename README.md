@@ -110,6 +110,7 @@ The main use cases are:
 | Pinterest | Yes           | [Pinterest](https://docs.simplepost.social/pinterest) |
 | LinkedIn  | Yes           | [LinkedIn](https://docs.simplepost.social/linkedin)   |
 | Bluesky   | Yes           | [Bluesky](https://docs.simplepost.social/bluesky)     |
+| Mastodon  | Yes           | [Mastodon](docs/platforms/Mastodon.md)                |
 | DEV/Forem | Yes           | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | WordPress.com | Yes | [WordPress.com](docs/platforms/WordPress.md) |
 

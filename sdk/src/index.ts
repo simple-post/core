@@ -282,6 +282,8 @@ export { verifyDiscordConnection } from "./publishers/discord/client";
 export { DiscordPublisher } from "./publishers/discord";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { DiscoursePublisher } from "./publishers/discourse";
+export { verifyMastodonAccount } from "./publishers/mastodon/client";
+export { MastodonPublisher } from "./publishers/mastodon";
 export { ForemPublisher } from "./publishers/forem";
 export { WordPressPublisher } from "./publishers/wordpress";
 export { resolveWordPressSite } from "./publishers/wordpress/api";
@@ -319,6 +321,7 @@ export type {
   PinterestOptions,
   DiscordOptions,
   DiscourseOptions,
+  MastodonOptions,
   ForemOptions,
   WordPressOptions,
   LogLevel,
@@ -444,6 +447,7 @@ export {
   PinterestOptionsSchema,
   DiscordOptionsSchema,
   DiscourseOptionsSchema,
+  MastodonOptionsSchema,
   ForemOptionsSchema,
   WordPressOptionsSchema,
 } from "./types/post";

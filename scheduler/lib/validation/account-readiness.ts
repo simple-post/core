@@ -1,7 +1,10 @@
-import { copyDisplayMessage } from "@simple-post/sdk/validation";
-import { describeDisplayMessage } from "@simple-post/sdk/validation";
 import { isMetaCredentialPlatform, validatePostReadiness } from "@simple-post/sdk";
-import { getXTextLength } from "@simple-post/sdk/validation";
+import {
+  copyDisplayMessage,
+  describeDisplayMessage,
+  getXTextLength,
+  mastodonLength,
+} from "@simple-post/sdk/validation";
 
 import { createLogger, serializeError } from "@/lib/logger";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -47,6 +50,11 @@ export async function validateAccountReadiness(
     };
     // Check the most demanding segment for account-wide duration/long-text capabilities.
     for (const segment of override?.thread ?? params.thread ?? []) {
+      if (result.platform === "mastodon") {
+        // Attachment limits are per status. Never sum them across a thread.
+        if (mastodonLength(segment.message ?? "") > mastodonLength(content.text ?? "")) content.text = segment.message;
+        if ((segment.media?.length ?? 0) > (content.media?.length ?? 0)) content.media = segment.media;
+      }
       if (["x", "bluesky", "threads", "telegram"].includes(result.platform)) {
         if (getXTextLength(segment.message ?? "") > getXTextLength(content.text ?? "")) content.text = segment.message;
         for (const file of segment.media ?? []) {

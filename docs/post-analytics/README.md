@@ -79,6 +79,7 @@ X `non_public.user_profile_clicks`, Pinterest `lifetime.clickthrough`) and a
 | TikTok    | views, likes, comments, shares                                                                    | followers, following, videos, likes      |
 | LinkedIn  | impressions, members reached, reactions, comments, reshares (Community Management API only)       | followers                                |
 | Pinterest | impressions, saves, pin + outbound clicks, reactions, comments                                    | followers, following, pins               |
+| Mastodon  | likes, comments, shares, quotes (Mastodon 4.5 or later)                                           | followers, following, posts |
 | Forem/DEV | page views, reactions, comments                                                                   | followers                                |
 | Telegram  | none (bots cannot read views)                                                                     | members                                  |
 

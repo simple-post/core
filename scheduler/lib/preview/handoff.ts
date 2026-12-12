@@ -28,6 +28,7 @@ const PLATFORMS = new Set([
   "discord",
   "discourse",
   "wordpress",
+  "mastodon",
   "forem",
   "tiktok",
   "youtube",

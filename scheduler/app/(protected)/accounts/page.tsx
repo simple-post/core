@@ -14,6 +14,7 @@ import { AssistantConnectionHandoff } from "@/components/accounts/assistant-conn
 import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dialog";
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
+import { MastodonConnectDialog } from "@/components/accounts/mastodon-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -139,6 +140,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
   const [discordReconnect, setDiscordReconnect] = useState<string>();
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
+  const [showMastodonDialog, setShowMastodonDialog] = useState(false);
   const [showForemDialog, setShowForemDialog] = useState(false);
   const [foremInstance, setForemInstance] = useState("https://dev.to");
   const [foremApiKey, setForemApiKey] = useState("");
@@ -263,6 +265,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscourseDialog(true);
             break;
           }
+          case "mastodon": {
+            setShowMastodonDialog(true);
+            break;
+          }
           case "forem": {
             setShowForemDialog(true);
             setForemError("");
@@ -317,6 +323,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
       case "discourse": {
         setShowDiscourseDialog(true);
+        break;
+      }
+      case "mastodon": {
+        setShowMastodonDialog(true);
         break;
       }
       case "forem": {
@@ -727,6 +737,18 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           }}
         />
       )}
+      {showMastodonDialog && (
+        <MastodonConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "mastodon" ? manualHandoff.token : undefined}
+          onClose={() => setShowMastodonDialog(false)}
+          onConnected={() => {
+            setShowMastodonDialog(false);
+            router.replace(manualSuccessUrl("mastodon"), { scroll: false });
+          }}
+        />
+      )}
+
       <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
         <DialogContent className="max-w-md">
           <DialogHeader>

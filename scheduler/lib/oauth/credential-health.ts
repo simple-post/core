@@ -120,6 +120,7 @@ function platformLabel(platform: string): string {
     telegram: "Telegram",
     discord: "Discord",
     discourse: "Discourse",
+    mastodon: "Mastodon",
     forem: "DEV/Forem",
     wordpress: "WordPress.com",
     threads: "Threads",
@@ -185,6 +186,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "facebook" ||
     platform === "discord" ||
     platform === "discourse" ||
+    platform === "mastodon" ||
     platform === "forem" ||
     platform === "wordpress" ||
     (platform === "instagram" && Boolean(account.accessToken) && usesInstagramFacebookLogin(account.tokenMetadata))

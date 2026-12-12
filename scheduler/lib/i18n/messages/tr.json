@@ -545,6 +545,7 @@
   "discordFilter": "Ad veya kimlikle kanal ara",
   "discordSelectionFailed": "Kanal izinlerini ve planınızın hesap sınırını kontrol edip yeniden deneyin.",
   "discordChannelId": "Kanal kimliği",
+  "discourseCategoryId": "Kategori kimliği",
   "chatId": "Sohbet kimliği",
   "botTokenHelp": "Belirteci {{link}} üzerinden alın.",
   "chatIdHelp": "Bu, kanal veya grup kimliğidir. Kimliği {{link}} ile bulun.",

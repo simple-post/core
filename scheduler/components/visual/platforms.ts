@@ -87,6 +87,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "discourse",
+    name: "Discourse",
+    description: "Publish topics in a forum category",
+    color: "bg-slate-800",
+    connectionType: "manual",
+  },
+  {
     id: "forem",
     name: "DEV/Forem",
     description: "Publish articles to DEV or a Forem",

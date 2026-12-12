@@ -545,6 +545,7 @@
   "discordFilter": "Cari kanal berdasarkan nama atau ID",
   "discordSelectionFailed": "Periksa izin kanal dan batas akun paket Anda, lalu coba lagi.",
   "discordChannelId": "ID saluran",
+  "discourseCategoryId": "ID kategori",
   "chatId": "ID chat",
   "botTokenHelp": "Dapatkan token dari {{link}}.",
   "chatIdHelp": "Ini adalah ID kanal atau grup. Temukan dengan {{link}}.",

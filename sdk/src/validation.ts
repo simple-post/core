@@ -1,5 +1,6 @@
 import { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 import { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
+import { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
@@ -36,6 +37,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   linkedin: { rules: LINKEDIN_VALIDATION_RULES, validate: validateLinkedInContent },
   pinterest: { rules: PINTEREST_VALIDATION_RULES, validate: validatePinterestContent },
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
+  discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
   forem: { rules: FOREM_VALIDATION_RULES, validate: validateForemContent },
 };
 
@@ -80,6 +82,10 @@ export function validateContentForPlatform(
 
   let result: ValidationResult;
   switch (platform) {
+    case "discourse": {
+      result = validateDiscourseContent(content, options?.discourse?.title);
+      break;
+    }
     case "tiktok": {
       result = validateTikTokContent(content, options?.tiktok);
       break;
@@ -138,6 +144,7 @@ export function validateContentForPlatform(
 export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
+export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 export { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 export { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";

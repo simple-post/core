@@ -287,6 +287,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["followers"],
     notes: ["Reactions are counted per emoji. Followers show the approximate server membership, not channel reach."],
   },
+  discourse: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["likes", "comments", "views"],
+    accountMetrics: ["posts", "totalLikes"],
+    notes: ["Views count topic visits. Likes and comments reflect the topic. Account totals cover the forum user."],
+  },
   forem: {
     posts: true,
     account: true,

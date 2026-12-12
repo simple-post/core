@@ -18,6 +18,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "discourse",
             "forem"
           ],
           "required": false
@@ -68,6 +69,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "discourse",
             "forem"
           ],
           "required": false
@@ -125,14 +127,14 @@
           "type": "option"
         },
         "instance-url": {
-          "description": "Forem instance URL (defaults to https://dev.to)",
+          "description": "Discourse or Forem instance URL",
           "name": "instance-url",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
         },
         "api-key": {
-          "description": "Forem API key (prefer interactive entry)",
+          "description": "Discourse or Forem API key (prefer interactive entry)",
           "name": "api-key",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -150,6 +152,20 @@
           "name": "hosted",
           "allowNo": false,
           "type": "boolean"
+        },
+        "username": {
+          "description": "Discourse API username",
+          "name": "username",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "category-id": {
+          "description": "Discourse category ID",
+          "name": "category-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
         }
       },
       "hasDynamicHelp": false,
@@ -816,6 +832,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "discourse",
             "forem"
           ],
           "type": "option"
@@ -903,6 +920,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "discourse",
             "forem"
           ],
           "type": "option"
@@ -1341,6 +1359,14 @@
           "description": "Canonical article URL",
           "helpGroup": "DEV/Forem",
           "name": "forem-canonical-url",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "discourse-title": {
+          "description": "Discourse topic title",
+          "helpGroup": "Discourse",
+          "name": "discourse-title",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"

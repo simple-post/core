@@ -545,6 +545,7 @@
   "discordFilter": "Buscar canal por nombre o ID",
   "discordSelectionFailed": "Comprueba los permisos del canal y el límite de cuentas de tu plan e inténtalo de nuevo.",
   "discordChannelId": "ID del canal",
+  "discourseCategoryId": "ID de la categoría",
   "chatId": "ID del chat",
   "botTokenHelp": "Consíguelo en {{link}}.",
   "chatIdHelp": "Es el ID del canal o grupo. Encuéntralo con {{link}}.",

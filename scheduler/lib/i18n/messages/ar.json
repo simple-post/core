@@ -545,6 +545,7 @@
   "discordFilter": "ابحث عن قناة بالاسم أو المعرّف",
   "discordSelectionFailed": "تحقّق من أذونات القناة والحد الأقصى للحسابات في خطتك، ثم أعد المحاولة.",
   "discordChannelId": "معرّف القناة",
+  "discourseCategoryId": "معرّف الفئة",
   "chatId": "معرّف المحادثة",
   "botTokenHelp": "احصل عليه من {{link}}.",
   "chatIdHelp": "هذا معرّف القناة أو المجموعة. اعثر عليه باستخدام {{link}}.",

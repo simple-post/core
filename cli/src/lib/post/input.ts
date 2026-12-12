@@ -71,6 +71,7 @@ export type PostFlagValues = {
   "pinterest-description"?: string;
   "pinterest-link"?: string;
   "pinterest-alt-text"?: string;
+  "discourse-title"?: string;
   "forem-title"?: string;
   "forem-tags"?: string;
   "forem-published"?: boolean;
@@ -118,6 +119,7 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
     };
   }
 
+  if (flags["discourse-title"]) options.discourse = { title: flags["discourse-title"] };
   if (
     flags["forem-title"] ||
     flags["forem-tags"] ||
@@ -213,6 +215,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   linkedin: "LinkedIn",
   pinterest: "Pinterest",
   discord: "Discord",
+  discourse: "Discourse",
   forem: "DEV/Forem",
 };
 

@@ -365,6 +365,7 @@ export type { PostResult, QuoteResult, RepostResult } from "./types";
 // Unified analytics model (also available as the browser-safe subpath export
 // @simple-post/sdk/analytics).
 export * from "./analytics";
+export * from "./googlebusiness";
 export { AnalyticsError } from "./utils/analytics";
 export { PostError, PostErrorType } from "./types";
 export { getThreadsVideoProcessing, type ThreadsVideoProcessing } from "./types/threads-processing";

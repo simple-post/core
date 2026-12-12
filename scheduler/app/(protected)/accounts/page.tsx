@@ -554,6 +554,19 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             <AlertDescription>{t("handoffComplete")}</AlertDescription>
           </Alert>
         )}
+        {process.env.NEXT_PUBLIC_GOOGLE_BUSINESS_CLIENT_ID && !workspaceId && !readOnly && (
+          <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+            <div>
+              <h2 className="font-medium">Google Business Profile</h2>
+              <p className="text-sm text-muted-foreground">
+                {t("posts")} · {t("analytics")} · {t("gbReviews")}
+              </p>
+            </div>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/googlebusiness">{t("continueGoogle")}</Link>
+            </Button>
+          </section>
+        )}
         <Dialog open={connectStep !== null} onOpenChange={(open) => setConnectStep(open ? "platform" : null)}>
           <AccountsSection
             platforms={SOCIAL_PLATFORMS}

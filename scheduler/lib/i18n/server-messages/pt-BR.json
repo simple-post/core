@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Abrir o Google Business Profile",
+  "Open Google Business Profile in the signed-in user's browser": "Abrir o Google Business Profile no navegador autenticado",
+  "Load a Google Business Profile handoff in its owner's browser session": "Carregar o link do Google na sessão do titular",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "Link de 15 minutos para publicar ou agendar (publish), conferir postagens (posts), ver desempenho (performance) ou responder a avaliações (reviews). Exiba o link sem alterações. O usuário escolhe o local e confirma no navegador.",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "Link de 15 minutos para publicar ou agendar (publish), conferir postagens (posts), ver desempenho (performance) ou responder a avaliações (reviews). Exiba o link sem alterações. O usuário escolhe o local e confirma no navegador. Só publish aceita rascunho. Nunca solicite credenciais, use create_post ou anuncie sucesso. Esta ferramenta não lê nem altera dados do Google.",
   "Connect a PeerTube account": "Conectar uma conta do PeerTube",
   "the PeerTube channel is missing": "o canal do PeerTube está ausente",
   "Check your PeerTube server URL, channel name and refresh token.": "Confira a URL do servidor PeerTube, o nome do canal e o token de atualização.",

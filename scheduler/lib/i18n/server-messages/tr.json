@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Google Business Profile’ı aç",
+  "Open Google Business Profile in the signed-in user's browser": "Google Business Profile’ı oturum açılan tarayıcıda aç",
+  "Load a Google Business Profile handoff in its owner's browser session": "Google bağlantısını sahibinin oturumunda yükle",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "Yayınlama veya planlama (publish), gönderi durumu (posts), performans (performance) veya yorumlara yanıt (reviews) için 15 dakikalık bağlantı. Bağlantıyı değiştirmeden gösterin. Kullanıcı konumu seçer ve tarayıcıda onaylar.",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "Yayınlama veya planlama (publish), gönderi durumu (posts), performans (performance) veya yorumlara yanıt (reviews) için 15 dakikalık bağlantı. Bağlantıyı değiştirmeden gösterin. Kullanıcı konumu seçer ve tarayıcıda onaylar. Yalnız publish taslak kabul eder. Kimlik bilgisi istemeyin, create_post kullanmayın ve başarı bildirmeyin. Bu araç Google verilerini okumaz veya değiştirmez.",
   "Connect a PeerTube account": "PeerTube hesabı bağla",
   "the PeerTube channel is missing": "PeerTube kanalı eksik",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube sunucu adresini, kanal adını ve yenileme belirtecini kontrol edin.",

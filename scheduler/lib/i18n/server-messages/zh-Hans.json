@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "打开 Google Business Profile",
+  "Open Google Business Profile in the signed-in user's browser": "在已登录用户的浏览器中打开 Google Business Profile",
+  "Load a Google Business Profile handoff in its owner's browser session": "在所有者的会话中加载 Google 链接",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "生成有效期为 15 分钟的链接，用于发布或定时发布（publish）、查看帖子状态（posts）、地点表现（performance）及回复评价（reviews）。原样显示链接。用户需在浏览器中选择地点并确认操作。",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "生成有效期为 15 分钟的链接，用于发布或定时发布（publish）、查看帖子状态（posts）、地点表现（performance）及回复评价（reviews）。原样显示链接。用户需在浏览器中选择地点并确认操作。 仅 publish 接受草稿。请勿索取凭据、使用 create_post 或宣称更改成功。此工具无法读取或更改 Google 数据。",
   "Connect a PeerTube account": "关联 PeerTube 账号",
   "the PeerTube channel is missing": "缺少 PeerTube 频道",
   "Check your PeerTube server URL, channel name and refresh token.": "请检查 PeerTube 服务器网址、频道名称和刷新令牌。",

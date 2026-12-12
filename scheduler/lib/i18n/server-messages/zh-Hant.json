@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "開啟 Google Business Profile",
+  "Open Google Business Profile in the signed-in user's browser": "在已登入的使用者瀏覽器中開啟 Google Business Profile",
+  "Load a Google Business Profile handoff in its owner's browser session": "在擁有者的工作階段中載入 Google 連結",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "產生有效期限為 15 分鐘的連結，以便發佈或排程（publish）、查看貼文狀態（posts）、地點成效（performance）及回覆評論（reviews）。請原樣顯示連結。使用者在瀏覽器中選擇地點並確認操作。",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "產生有效期限為 15 分鐘的連結，以便發佈或排程（publish）、查看貼文狀態（posts）、地點成效（performance）及回覆評論（reviews）。請原樣顯示連結。使用者在瀏覽器中選擇地點並確認操作。 僅 publish 接受草稿。請勿要求登入資訊、使用 create_post 或聲稱變更成功。此工具無法讀取或變更 Google 資料。",
   "Connect a PeerTube account": "連結 PeerTube 帳號",
   "the PeerTube channel is missing": "缺少 PeerTube 頻道",
   "Check your PeerTube server URL, channel name and refresh token.": "請檢查 PeerTube 伺服器網址、頻道名稱和更新權杖。",

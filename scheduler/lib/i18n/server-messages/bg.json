@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Отвори Google Business Profile",
+  "Open Google Business Profile in the signed-in user's browser": "Отвори Google Business Profile в браузъра на влезлия потребител",
+  "Load a Google Business Profile handoff in its owner's browser session": "Зареди връзката за Google в сесията на собственика",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "Връзка за 15 минути за публикуване или насрочване (publish), статус (posts), показатели (performance) или отговори на отзиви (reviews). Покажи я без промени. Потребителят избира обект и потвърждава в браузъра.",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "Връзка за 15 минути за публикуване или насрочване (publish), статус (posts), показатели (performance) или отговори на отзиви (reviews). Покажи я без промени. Потребителят избира обект и потвърждава в браузъра. Само publish приема чернова. Не искай данни за вход, не използвай create_post и не обявявай успех. Инструментът не чете и не променя данни в Google.",
   "Connect a PeerTube account": "Свържи профил в PeerTube",
   "the PeerTube channel is missing": "каналът в PeerTube липсва",
   "Check your PeerTube server URL, channel name and refresh token.": "Проверете URL адреса на сървъра на PeerTube, името на канала и токена за опресняване.",

@@ -13,6 +13,7 @@ module.exports = {
     "\\.css$": "<rootDir>/tests/style-mock.cjs",
     "^@/(.*)$": "<rootDir>/$1",
     "^@simple-post/video-core$": "<rootDir>/../node_modules/@simple-post/video-core/dist/index.js",
+    "^@simple-post/sdk/googlebusiness$": "<rootDir>/../sdk/src/googlebusiness.ts",
     "^@simple-post/sdk$": "<rootDir>/../sdk/src/index.ts",
     "^@simple-post/sdk/validation$": "<rootDir>/../sdk/src/validation.ts",
     "^@simple-post/sdk/media-types$": "<rootDir>/../sdk/src/media-types.ts",

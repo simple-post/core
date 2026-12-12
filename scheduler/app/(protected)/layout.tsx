@@ -127,7 +127,13 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   // Show login form if not authenticated
   if (!session) {
-    return <LoginForm callbackURL={callbackURL} />;
+    // A Google Business handoff carries a short-lived, encrypted draft in the
+    // fragment. Preserve it across the SimplePost login redirect.
+    const fragment =
+      pathname === "/googlebusiness" && typeof window !== "undefined" && /^#[\w-]{1,24000}$/u.test(window.location.hash)
+        ? window.location.hash
+        : "";
+    return <LoginForm callbackURL={callbackURL + fragment} />;
   }
 
   // Render protected content only after subscription status is known.

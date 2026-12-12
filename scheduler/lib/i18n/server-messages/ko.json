@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Google Business Profile 열기",
+  "Open Google Business Profile in the signed-in user's browser": "로그인한 사용자의 브라우저에서 Google Business Profile 열기",
+  "Load a Google Business Profile handoff in its owner's browser session": "소유자 세션에서 Google 링크 열기",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "게시 또는 예약(publish), 게시 상태(posts), 실적(performance), 리뷰 답글(reviews)을 위한 15분 링크입니다. 링크를 그대로 표시하세요. 사용자가 브라우저에서 위치를 선택하고 승인합니다.",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "게시 또는 예약(publish), 게시 상태(posts), 실적(performance), 리뷰 답글(reviews)을 위한 15분 링크입니다. 링크를 그대로 표시하세요. 사용자가 브라우저에서 위치를 선택하고 승인합니다. 초안은 publish만 지원합니다. 로그인 정보를 요청하거나 create_post를 사용하거나 성공했다고 알리지 마세요. 이 도구는 Google 데이터를 읽거나 수정하지 않습니다.",
   "Connect a PeerTube account": "PeerTube 계정 연결",
   "the PeerTube channel is missing": "PeerTube 채널을 찾을 수 없습니다",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube 서버 URL, 채널 이름 및 갱신 토큰을 확인하세요.",

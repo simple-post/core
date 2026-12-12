@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
+import { googleBusinessHandoffSchema } from "@simple-post/sdk/googlebusiness";
 
+import { googleBusinessLink, googleBusinessLinkSchema } from "@/lib/googlebusiness/handoff";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -773,6 +775,48 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       context,
       (scope) => requireScope(context, scope),
       (error) => errorResult(error, context),
+    );
+  }
+
+  if (
+    process.env.NEXT_PUBLIC_GOOGLE_BUSINESS_CLIENT_ID &&
+    !context.readOnly &&
+    !context.teamOnly &&
+    hasMcpScope(context.scope, "posts:write")
+  ) {
+    registerMeasuredTool(
+      context,
+      server,
+      "prepare_google_business",
+      {
+        title: "Open Google Business Profile",
+        description:
+          "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.",
+        inputSchema: googleBusinessHandoffSchema,
+        outputSchema: googleBusinessLinkSchema,
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
+      },
+      async (input) => {
+        try {
+          requireScope(context, "posts:write");
+          const link = googleBusinessLink(context.userId, input);
+          return {
+            structuredContent: link,
+            content: [
+              {
+                type: "text",
+                text:
+                  "[Continue in Google Business Profile](" +
+                  link.url +
+                  "). Sign in and confirm the action in your browser.",
+              },
+            ],
+          };
+        } catch (error) {
+          return errorResult(error, context);
+        }
+      },
     );
   }
 

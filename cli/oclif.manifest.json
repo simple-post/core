@@ -1748,6 +1748,182 @@
       "permutations": [
         "status"
       ]
+    },
+    "googlebusiness": {
+      "aliases": [],
+      "args": {
+        "action": {
+          "name": "action",
+          "options": [
+            "accounts",
+            "locations",
+            "publish",
+            "posts",
+            "performance",
+            "reviews",
+            "reply"
+          ],
+          "required": true
+        }
+      },
+      "description": "Prepare a Google Business Profile browser action or use your own approved Google project locally.",
+      "examples": [
+        "simplepost googlebusiness publish --text 'Open this Saturday'",
+        "simplepost googlebusiness reviews",
+        "simplepost googlebusiness performance --local --account-id 123 --location-id 456 --start 2026-03-01 --end 2026-03-07"
+      ],
+      "flags": {
+        "json": {
+          "description": "Format output as json.",
+          "helpGroup": "GLOBAL",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "local": {
+          "description": "Use your own OAuth access token locally. Never shared with SimplePost.",
+          "name": "local",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "account-id": {
+          "description": "Google account ID for direct local access.",
+          "name": "account-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "parent-account-id": {
+          "description": "Parent Google group or organization ID for discovery.",
+          "name": "parent-account-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "location-id": {
+          "description": "Google location ID for direct local access.",
+          "name": "location-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "cursor": {
+          "description": "Next page token returned by Google.",
+          "name": "cursor",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "text": {
+          "description": "Public update or owner reply.",
+          "name": "text",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "photo": {
+          "description": "Durable public HTTPS photo URL.",
+          "name": "photo",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "language": {
+          "description": "Language code for the public post, e.g. en.",
+          "name": "language",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "button": {
+          "description": "Call to action.",
+          "name": "button",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "CALL",
+            "BOOK",
+            "ORDER",
+            "SHOP",
+            "LEARN_MORE",
+            "SIGN_UP"
+          ],
+          "type": "option"
+        },
+        "link": {
+          "description": "Public HTTPS button target, except for CALL.",
+          "name": "link",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "at": {
+          "description": "Schedule on Google at a future ISO 8601 timestamp with timezone.",
+          "name": "at",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "start": {
+          "description": "First day of location metrics (YYYY-MM-DD).",
+          "name": "start",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "end": {
+          "description": "Last day of location metrics (YYYY-MM-DD, up to 31 days).",
+          "name": "end",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "review-id": {
+          "description": "Google review ID for a local reply.",
+          "name": "review-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "review-time": {
+          "description": "Exact updatedAt timestamp of the selected review.",
+          "name": "review-time",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "reply-time": {
+          "description": "Exact updatedAt timestamp of the existing reply to replace.",
+          "name": "reply-time",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "confirm": {
+          "description": "Confirm the exact location and public text for a direct local write.",
+          "name": "confirm",
+          "allowNo": false,
+          "type": "boolean"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "googlebusiness",
+      "pluginAlias": "@simple-post/cli",
+      "pluginName": "@simple-post/cli",
+      "pluginType": "core",
+      "strict": true,
+      "enableJsonFlag": true,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "googlebusiness.js"
+      ],
+      "aliasPermutations": [],
+      "permutations": [
+        "googlebusiness"
+      ]
     }
   },
   "version": "1.5.0"

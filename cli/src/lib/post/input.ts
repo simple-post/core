@@ -72,6 +72,7 @@ export type PostFlagValues = {
   "pinterest-link"?: string;
   "pinterest-alt-text"?: string;
   "discourse-title"?: string;
+  "wordpress-format"?: string;
   "wordpress-title"?: string;
   "wordpress-tags"?: string;
   "forem-title"?: string;
@@ -122,8 +123,12 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
   }
 
   if (flags["discourse-title"]) options.discourse = { title: flags["discourse-title"] };
-  if (flags["wordpress-title"] || flags["wordpress-tags"]) {
+  const format = flags["wordpress-format"];
+  if (format !== undefined && format !== "plain" && format !== "markdown")
+    throw new Error("Choose plain or markdown for --wordpress-format.");
+  if (format || flags["wordpress-title"] || flags["wordpress-tags"]) {
     options.wordpress = {
+      bodyFormat: format,
       title: flags["wordpress-title"],
       tags: flags["wordpress-tags"]
         ?.split(",")

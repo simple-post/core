@@ -545,6 +545,8 @@
   "discordNoChannels": "Aucun salon disponible. Vérifiez vos droits et ceux du bot dans les salons textuels ou d’annonces, puis reconnectez-vous.",
   "discordFilter": "Rechercher un salon par nom ou identifiant",
   "discordSelectionFailed": "Vérifiez les autorisations du salon et la limite de comptes de votre offre, puis réessayez.",
+  "wordpressMarkdown": "Mettre en forme avec Markdown",
+  "wordpressMarkdownHelp": "Utilisez des titres, des listes, des mises en valeur, des liens et du code. Joignez les images séparément. Le HTML et les codes courts restent en texte brut.",
   "discordChannelId": "ID du canal",
   "discourseCategoryId": "ID de catégorie",
   "chatId": "Identifiant de la conversation",

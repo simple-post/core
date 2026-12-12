@@ -12,6 +12,7 @@ import {
   WordPressError,
   type WordPressCredentials,
 } from "./api";
+import { parseWordPressMarkdown, type WordPressNode } from "./markdown";
 import { WORDPRESS_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
@@ -23,6 +24,13 @@ import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../ana
 import type { PostResult } from "../../types";
 import type { Content, Media, PostOptions, PostOptionsWithCredentials } from "../../types/post";
 import type { ValidationIssue, PlatformValidationRules, ValidationResult } from "../../types/validation";
+
+function renderNode(node: WordPressNode): string {
+  if (typeof node === "string") return literal(node);
+  if (node.tag === "hr" || node.tag === "br") return `<${node.tag} />`;
+  const attrs = node.href ? ` href="${literal(node.href)}"` : node.start === undefined ? "" : ` start="${node.start}"`;
+  return `<${node.tag}${attrs}>${node.children.map((child) => renderNode(child)).join("")}</${node.tag}>`;
+}
 
 /** Import one file at a time to preserve order even if WordPress rejects an individual attachment. */
 async function uploadMedia(credentials: WordPressCredentials, item: Media): Promise<string> {
@@ -100,7 +108,15 @@ export class WordPressPublisher extends Publisher {
     if (!validation.isValid)
       throw new PostError(PostErrorType.INVALID_CONTENT, "WordPress.com content validation failed.", validation);
     const parts: string[] = [];
-    if (content.text) parts.push(`<p>${literal(content.text).replaceAll(/\r?\n/gu, "<br />")}</p>`);
+    if (content.text) {
+      if (settings?.bodyFormat === "markdown")
+        parts.push(
+          parseWordPressMarkdown(content.text)
+            .map((child) => renderNode(child))
+            .join("\n"),
+        );
+      else parts.push(`<p>${literal(content.text).replaceAll(/\r?\n/gu, "<br />")}</p>`);
+    }
     try {
       for (const item of content.media ?? []) parts.push(await uploadMedia(this.credentials, item));
     } catch {

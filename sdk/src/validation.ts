@@ -84,6 +84,10 @@ export function validateContentForPlatform(
 
   let result: ValidationResult;
   switch (platform) {
+    case "wordpress": {
+      result = validateWordPressContent(content, options?.wordpress?.bodyFormat);
+      break;
+    }
     case "discourse": {
       result = validateDiscourseContent(content, options?.discourse?.title);
       break;
@@ -148,6 +152,7 @@ export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
+export { parseWordPressMarkdown, type WordPressNode } from "./publishers/wordpress/markdown";
 export { WORDPRESS_VALIDATION_RULES, validateWordPressContent } from "./publishers/wordpress/validation";
 export { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 export { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";

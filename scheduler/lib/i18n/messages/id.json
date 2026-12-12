@@ -545,6 +545,8 @@
   "discordNoChannels": "Tidak ada kanal yang sesuai. Periksa izin Anda dan bot di kanal teks atau pengumuman, lalu hubungkan kembali.",
   "discordFilter": "Cari kanal berdasarkan nama atau ID",
   "discordSelectionFailed": "Periksa izin kanal dan batas akun paket Anda, lalu coba lagi.",
+  "wordpressMarkdown": "Format dengan Markdown",
+  "wordpressMarkdownHelp": "Gunakan judul, daftar, penekanan, tautan, dan kode. Lampirkan gambar secara terpisah. HTML dan shortcode tetap berupa teks biasa.",
   "discordChannelId": "ID saluran",
   "discourseCategoryId": "ID kategori",
   "chatId": "ID chat",

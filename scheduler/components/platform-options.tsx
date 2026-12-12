@@ -460,6 +460,7 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
           <h4 className="text-sm font-medium">WordPress.com</h4>
           <WordPressFields
             id="wordpress"
+            bodyFormat={options.wordpress?.bodyFormat}
             title={options.wordpress?.title ?? ""}
             tags={options.wordpress?.tags ?? []}
             onChange={(key, value) => updateOption("wordpress", key, value)}

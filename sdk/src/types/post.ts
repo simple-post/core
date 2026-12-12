@@ -282,6 +282,7 @@ export const ForemOptionsSchema = z.object({
 });
 
 export const WordPressOptionsSchema = z.strictObject({
+  bodyFormat: z.enum(["plain", "markdown"]).optional(),
   title: z.string().optional(),
   tags: z.array(z.string()).optional(),
   credentials: z.object({ siteId: z.string().regex(/^[1-9]\d{0,18}$/u), accessToken: z.string().min(1) }).optional(),

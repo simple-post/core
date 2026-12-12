@@ -1036,9 +1036,18 @@ it("preserves WordPress.com site options across MCP validation, preview and crea
   const input = {
     message: "Body",
     accountIds: ["wp"],
-    accountOptions: { wp: { title: "Title", tags: ["travel", "food"] } },
+    accountOptions: { wp: { bodyFormat: "markdown", title: "Title", tags: ["travel", "food"] } },
   };
   for (const schema of [createPostSchema, previewPostSchema, validatePostSchema]) {
     expect(schema.parse(input).accountOptions).toEqual(input.accountOptions);
+  }
+});
+
+it("rejects raw HTML body mode for the web API and MCP tools", () => {
+  for (const schema of [createPostSchema, previewPostSchema, validatePostSchema]) {
+    expect(
+      schema.safeParse({ message: "unsafe", accountIds: ["wp"], accountOptions: { wp: { bodyFormat: "html" } } })
+        .success,
+    ).toBe(false);
   }
 });

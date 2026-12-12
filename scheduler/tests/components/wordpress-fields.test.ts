@@ -21,3 +21,17 @@ it("supports titles and keeps the separator while entering WordPress.com tags", 
   fireEvent.change(tags, { target: { value: "" } });
   expect(onChange).toHaveBeenLastCalledWith("tags", undefined);
 });
+
+it("only formats a site's post body when the author opts in", () => {
+  const onChange = jest.fn();
+  const props = { id: "blog", title: "", tags: [], onChange };
+  const { rerender } = render(createElement(WordPressFields, props));
+  const toggle = screen.getByRole("checkbox", { name: "Format as Markdown" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(toggle);
+  expect(onChange).toHaveBeenLastCalledWith("bodyFormat", "markdown");
+  rerender(createElement(WordPressFields, { ...props, bodyFormat: "markdown" }));
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  expect(onChange).toHaveBeenLastCalledWith("bodyFormat", undefined);
+});

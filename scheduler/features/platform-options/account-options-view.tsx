@@ -1403,6 +1403,7 @@ export function AccountOptionsView({
                 key={account.id}
                 id={account.id}
                 title={asString(accountOptions.title)}
+                bodyFormat={accountOptions.bodyFormat === "markdown" ? "markdown" : "plain"}
                 tags={asStringArray(accountOptions.tags)}
                 onChange={(key, value) => updateOption(account.id, key, value)}
               />

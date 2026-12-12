@@ -1390,6 +1390,18 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "wordpress-format": {
+          "description": "WordPress.com post body format (default plain text)",
+          "helpGroup": "WordPress.com",
+          "name": "wordpress-format",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "plain",
+            "markdown"
+          ],
+          "type": "option"
         }
       },
       "hasDynamicHelp": false,

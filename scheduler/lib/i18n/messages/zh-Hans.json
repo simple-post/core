@@ -545,6 +545,8 @@
   "discordNoChannels": "没有可用的频道。检查你和机器人在文字或公告频道中的权限，然后重新连接。",
   "discordFilter": "按名称或 ID 查找频道",
   "discordSelectionFailed": "请检查频道权限和套餐的账号上限，然后重试。",
+  "wordpressMarkdown": "使用 Markdown 格式",
+  "wordpressMarkdownHelp": "支持标题、列表、强调、链接和代码。请单独添加图片。HTML 和短代码会显示为纯文本。",
   "discordChannelId": "频道 ID",
   "discourseCategoryId": "分类 ID",
   "chatId": "聊天 ID",

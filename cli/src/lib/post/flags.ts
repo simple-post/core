@@ -177,6 +177,11 @@ export const postFlags = {
     helpGroup: "Pinterest",
   }),
   "discourse-title": Flags.string({ description: "Discourse topic title", helpGroup: "Discourse" }),
+  "wordpress-format": Flags.string({
+    description: "WordPress.com post body format (default plain text)",
+    options: ["plain", "markdown"],
+    helpGroup: "WordPress.com",
+  }),
   "wordpress-title": Flags.string({ description: "WordPress.com post title", helpGroup: "WordPress.com" }),
   "wordpress-tags": Flags.string({
     description: "Comma-separated WordPress.com tags (max 15)",

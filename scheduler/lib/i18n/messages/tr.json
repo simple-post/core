@@ -545,6 +545,8 @@
   "discordNoChannels": "Uygun kanal yok. Metin veya duyuru kanallarındaki izinlerinizi ve botun izinlerini kontrol edip yeniden bağlanın.",
   "discordFilter": "Ad veya kimlikle kanal ara",
   "discordSelectionFailed": "Kanal izinlerini ve planınızın hesap sınırını kontrol edip yeniden deneyin.",
+  "wordpressMarkdown": "Markdown ile biçimlendir",
+  "wordpressMarkdownHelp": "Başlık, liste, vurgu, bağlantı ve kod kullanabilirsiniz. Görselleri ayrı ekleyin. HTML ve kısa kodlar düz metin olarak kalır.",
   "discordChannelId": "Kanal kimliği",
   "discourseCategoryId": "Kategori kimliği",
   "chatId": "Sohbet kimliği",

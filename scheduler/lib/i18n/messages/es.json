@@ -545,6 +545,8 @@
   "discordNoChannels": "No hay canales disponibles. Revisa tus permisos y los del bot en los canales de texto o anuncios y vuelve a conectar.",
   "discordFilter": "Buscar canal por nombre o ID",
   "discordSelectionFailed": "Comprueba los permisos del canal y el límite de cuentas de tu plan e inténtalo de nuevo.",
+  "wordpressMarkdown": "Dar formato con Markdown",
+  "wordpressMarkdownHelp": "Usa encabezados, listas, énfasis, enlaces y código. Adjunta las imágenes por separado. El HTML y los shortcodes se muestran como texto sin formato.",
   "discordChannelId": "ID del canal",
   "discourseCategoryId": "ID de la categoría",
   "chatId": "ID del chat",

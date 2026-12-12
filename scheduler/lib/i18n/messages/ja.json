@@ -545,6 +545,8 @@
   "discordNoChannels": "対象のチャンネルがありません。テキストまたはアナウンスチャンネルで自分とボットの権限を確認し、再接続してください。",
   "discordFilter": "名前または ID でチャンネルを検索",
   "discordSelectionFailed": "チャンネルの権限とプランのアカウント上限を確認し、もう一度お試しください。",
+  "wordpressMarkdown": "Markdown 形式にする",
+  "wordpressMarkdownHelp": "見出し、リスト、強調、リンク、コードを使えます。画像は別途添付してください。HTML とショートコードは通常のテキストとして表示されます。",
   "discordChannelId": "チャンネル ID",
   "discourseCategoryId": "カテゴリ ID",
   "chatId": "チャット ID",

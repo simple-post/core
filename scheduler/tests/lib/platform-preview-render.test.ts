@@ -103,3 +103,21 @@ it("renders plain account overrides for registered platforms awaiting a native p
   expect(html).toContain("https://example.com/override.jpg");
   expect(html).not.toContain("Shared copy");
 });
+
+it("previews WordPress formatting only with opt-in and keeps HTML inert", () => {
+  const preview = (bodyFormat: "plain" | "markdown") =>
+    renderToStaticMarkup(
+      createElement(PlatformPostPreview, {
+        selectedAccounts: [{ ...account, platform: "wordpress" }],
+        message: "## **News**\n\n<script>unsafe</script> [bad](javascript:bad) [site](https://example.org/)",
+        media: [],
+        accountOptions: { [account.id]: { bodyFormat } },
+      }),
+    );
+  expect(preview("plain")).toContain("## **News**");
+  const formatted = preview("markdown");
+  expect(formatted).toContain("<h2><strong>News</strong></h2>");
+  expect(formatted).toContain('href="https://example.org/"');
+  expect(formatted).toContain("&lt;script&gt;");
+  expect(formatted).not.toContain('href="javascript:');
+});

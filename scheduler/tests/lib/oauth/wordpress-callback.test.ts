@@ -71,9 +71,21 @@ it("uses server credentials for hosted posts and accepts WordPress in REST and M
   const account = { id: "wp", platform: "wordpress", platformAccountId: "8", accessToken: "real" } as ConnectedAccount;
   expect(
     buildPostOptions(account, {
-      wp: { title: "Title", tags: ["music"], credentials: { siteId: "999", accessToken: "fake" } },
+      wp: {
+        bodyFormat: "markdown",
+        title: "Title",
+        tags: ["music"],
+        credentials: { siteId: "999", accessToken: "fake" },
+      },
     }),
-  ).toEqual({ wordpress: { title: "Title", tags: ["music"], credentials: { siteId: "8", accessToken: "real" } } });
+  ).toEqual({
+    wordpress: {
+      bodyFormat: "markdown",
+      title: "Title",
+      tags: ["music"],
+      credentials: { siteId: "8", accessToken: "real" },
+    },
+  });
   expect(inboxQuerySchema.parse({ platform: "wordpress" })).toEqual({ platform: "wordpress" });
   expect(inboxRefreshSchema.parse({ platforms: ["wordpress"] })).toEqual({ platforms: ["wordpress"] });
 });

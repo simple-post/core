@@ -323,6 +323,9 @@ function TeamDraftForm({
                   ...(privacyLevel ? { privacyLevel } : {}),
                   ...(visibility ? { visibility } : {}),
                   ...(title ? { title } : {}),
+                  ...(platform === "wordpress" && form.has(`markdown:${account.id}`)
+                    ? { bodyFormat: "markdown" as const }
+                    : {}),
                   ...(boardId ? { boardId } : {}),
                 },
               };
@@ -416,6 +419,11 @@ function TeamDraftForm({
                     <label>
                       {t("title")}
                       <Input name={`title:${account.id}`} required={platform === "youtube" || platform === "forem"} />
+                    </label>
+                  ) : null}
+                  {chosen && platform === "wordpress" ? (
+                    <label title={t("wordpressMarkdownHelp")}>
+                      <input name={`markdown:${account.id}`} type="checkbox" /> {t("wordpressMarkdown")}
                     </label>
                   ) : null}
                   {chosen && platform === "pinterest" ? (

@@ -80,6 +80,7 @@ export interface AccountPlatformOptions {
     altText?: string;
   };
   wordpress?: {
+    bodyFormat?: "plain" | "markdown";
     title?: string;
     tags?: string[];
   };
@@ -193,6 +194,7 @@ export interface PlatformOptions {
   };
   discourse?: { title?: string };
   wordpress?: {
+    bodyFormat?: "plain" | "markdown";
     title?: string;
     tags?: string[];
   };

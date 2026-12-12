@@ -2,19 +2,23 @@
 
 import { useState } from "react";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 interface WordPressFieldsProps {
   id: string;
   title: string;
   tags: string[];
-  onChange: (key: "title" | "tags", value: string | string[] | undefined) => void;
+  bodyFormat?: "plain" | "markdown";
+  onChange: (key: "title" | "tags" | "bodyFormat", value: string | string[] | undefined) => void;
 }
 
-export function WordPressFields({ id, title, tags, onChange }: WordPressFieldsProps) {
+export function WordPressFields({ id, title, tags, bodyFormat, onChange }: WordPressFieldsProps) {
   const { copy } = useUiCopy();
+  const { t } = useUiTranslation();
   // Keep the trailing comma while the user is entering the next tag.
   const [draft, setDraft] = useState<string | null>(null);
   return (
@@ -51,6 +55,21 @@ export function WordPressFields({ id, title, tags, onChange }: WordPressFieldsPr
           }}
           className="mt-1 border-border"
         />
+      </div>
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={`${id}-wordpress-markdown`}
+          className="mt-0.5"
+          checked={bodyFormat === "markdown"}
+          onCheckedChange={(checked) => onChange("bodyFormat", checked === true ? "markdown" : undefined)}
+          aria-describedby={`${id}-wordpress-help`}
+        />
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-wordpress-markdown`}>{t("wordpressMarkdown")}</Label>
+          <p id={`${id}-wordpress-help`} className="text-xs text-muted-foreground">
+            {t("wordpressMarkdownHelp")}
+          </p>
+        </div>
       </div>
     </div>
   );

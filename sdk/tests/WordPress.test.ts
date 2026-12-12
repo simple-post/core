@@ -64,7 +64,7 @@ describe("WordPress.com", () => {
     request
       .mockResolvedValueOnce(json(site))
       .mockResolvedValueOnce(json({ ID: 8, URL: "https://site.wordpress.com/post", status: "publish" }));
-    const result = await getPublisher("wordpress", options).post({ text: "<script>\n[gallery]" });
+    const result = await getPublisher("wordpress", options).post({ text: "**literal** <script>\n[gallery]" });
     expect(result).toMatchObject({ id: "8", url: "https://site.wordpress.com/post", error: PostErrorType.NO_ERROR });
     expect(request.mock.calls[1][0]).toBe(
       "https://public-api.wordpress.com/rest/v1.1/sites/42/posts/new?fields=ID,URL,status",
@@ -73,8 +73,82 @@ describe("WordPress.com", () => {
     expect(payload.get("status")).toBe("publish");
     expect(payload.get("publicize")).toBe("0");
     expect(payload.get("title")).toBe("A&amp;B");
-    expect(payload.get("content")).toBe("<p>&lt;script&gt;<br />&#91;gallery&#93;</p>");
+    expect(payload.get("content")).toBe("<p>**literal** &lt;script&gt;<br />&#91;gallery&#93;</p>");
     expect(payload.getAll("tags[]")).toEqual(["books", "music"]);
+  });
+
+  it("uses a restricted Markdown vocabulary in the body and keeps titles literal", async () => {
+    request.mockResolvedValueOnce(json(site)).mockResolvedValueOnce(json({ ID: 8, status: "publish" }));
+    const publisher = getPublisher("wordpress", {
+      wordpress: { ...options.wordpress, title: "**[gallery]**", bodyFormat: "markdown" },
+    });
+    const result = await publisher.post({
+      text: [
+        "## News",
+        "",
+        "> **Hello**, _world_!",
+        "",
+        "3. First item",
+        "4. [Read more](https://example.org/p?a=1&b=2)",
+        "",
+        "Line 1  ",
+        "Line 2 and `<script>`",
+        "",
+        "```js onclick=bad",
+        "[gallery] <x>",
+        "```",
+      ].join("\n"),
+    });
+    expect(result.error).toBe(PostErrorType.NO_ERROR);
+    const payload = request.mock.calls[1][1]?.body as URLSearchParams;
+    expect(payload.get("title")).toBe("**&#91;gallery&#93;**");
+    const html = payload.get("content");
+    expect(html).toContain("<h2>News</h2>");
+    expect(html).toContain("<blockquote><p><strong>Hello</strong>, <em>world</em>!</p></blockquote>");
+    expect(html).toContain(
+      '<ol start="3"><li>First item</li><li><a href="https://example.org/p?a=1&amp;b=2">Read more</a></li></ol>',
+    );
+    expect(html).toContain("Line 1<br />Line 2 and <code>&lt;script&gt;</code>");
+    expect(html).toContain("<pre><code>&#91;gallery&#93; &lt;x&gt;\n</code></pre>");
+    expect(html).not.toContain("onclick");
+  });
+
+  it("cannot insert HTML, attributes, shortcodes, unsafe links or remote embeds from Markdown", async () => {
+    request.mockResolvedValueOnce(json(site)).mockResolvedValueOnce(json({ ID: 8, status: "publish" }));
+    const publisher = getPublisher("wordpress", { wordpress: { ...options.wordpress, bodyFormat: "markdown" } });
+    const result = await publisher.post({
+      text: [
+        '<img src="x" onerror="run()"> <script>alert(1)</script> [gallery] &#91;caption&#93;',
+        "[bad](javascript:alert(1)) [entity](javascript&#58;alert) [data](data:text/html,test)",
+        "[network](//example.org) [creds](https://me:password@example.org/) [local](/admin)",
+        '![Photo](https://example.org/image.jpg "untrusted")',
+        '[x](https://example.org/?q=%22%20onclick=1 "attacker")',
+      ].join("\n"),
+    });
+    expect(result.error).toBe(PostErrorType.NO_ERROR);
+    const html = (request.mock.calls[1][1]?.body as URLSearchParams).get("content");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain("&#91;gallery&#93; &#91;caption&#93;");
+    expect(html).not.toMatch(/<img|<script|\[|\]|title=|<[^>]*\son\w+=/iu);
+    expect(html?.match(/<a href="[^"]+">/gu)).toEqual([
+      '<a href="https://example.org/image.jpg">',
+      '<a href="https://example.org/?q=%22%20onclick=1">',
+    ]);
+  });
+
+  it("rejects unknown formats and empty Markdown before sending anything", async () => {
+    expect(WordPressPublisher.validate({ text: "body" }, { bodyFormat: "html" } as never).isValid).toBe(false);
+    const publisher = getPublisher("wordpress", { wordpress: { ...options.wordpress, bodyFormat: "markdown" } });
+    const excessive = "[x] ".repeat(500) + "\n\n[x]: https://example.org/" + "a".repeat(900);
+    expect(
+      WordPressPublisher.validate(
+        { text: excessive, media: [{ type: "image", url: "https://site.test/photo" }] },
+        { bodyFormat: "markdown" },
+      ).isValid,
+    ).toBe(false);
+    const result = await publisher.post({ text: "[reference]: https://example.org/" });
+    expect(result.error).toBe(PostErrorType.INVALID_CONTENT);
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("imports media to the native library and only embeds the returned URL", async () => {

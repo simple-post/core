@@ -19,6 +19,12 @@ export type MediaFile = z.infer<typeof MediaFileSchema>;
 
 export const AccountOptionsValueSchema = z
   .object({
+    bodyFormat: z
+      .enum(["plain", "markdown"])
+      .optional()
+      .describe(
+        "WordPress.com post body only. Plain text by default. Choose markdown for headings, lists, emphasis, links and code. HTML and shortcodes stay literal.",
+      ),
     replyToId: z.string().optional(),
     tags: z.array(z.string()).optional(),
     categoryId: z.string().optional(),

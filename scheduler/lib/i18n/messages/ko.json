@@ -545,6 +545,8 @@
   "discordNoChannels": "연결할 수 있는 채널이 없습니다. 텍스트 또는 공지 채널에서 본인과 봇의 권한을 확인하고 다시 연결하세요.",
   "discordFilter": "이름 또는 ID로 채널 찾기",
   "discordSelectionFailed": "채널 권한과 요금제의 계정 한도를 확인한 후 다시 시도하세요.",
+  "wordpressMarkdown": "Markdown으로 서식 지정",
+  "wordpressMarkdownHelp": "제목, 목록, 강조, 링크, 코드를 사용할 수 있습니다. 이미지는 별도로 첨부하세요. HTML과 쇼트코드는 일반 텍스트로 표시됩니다.",
   "discordChannelId": "채널 ID",
   "discourseCategoryId": "카테고리 ID",
   "chatId": "채팅 ID",

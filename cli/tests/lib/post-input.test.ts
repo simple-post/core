@@ -184,6 +184,7 @@ it("targets WordPress.com and forwards its post title and tags", async () => {
     {
       account: ["wordpress:blog"],
       text: "Article body",
+      "wordpress-format": "markdown",
       "wordpress-title": "Travel notes",
       "wordpress-tags": "travel, food",
     },
@@ -191,5 +192,9 @@ it("targets WordPress.com and forwards its post title and tags", async () => {
     { accounts: [] },
   );
   expect(result.post.platforms).toEqual(["wordpress"]);
-  expect(result.post.options?.wordpress).toEqual({ title: "Travel notes", tags: ["travel", "food"] });
+  expect(result.post.options?.wordpress).toEqual({
+    bodyFormat: "markdown",
+    title: "Travel notes",
+    tags: ["travel", "food"],
+  });
 });

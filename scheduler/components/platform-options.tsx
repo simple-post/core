@@ -70,6 +70,12 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
         </Card>
       )}
 
+      {selectedPlatforms.includes("peertube") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">PeerTube</h4>
+          <VimeoOptions options={options.peertube} update={(key, value) => updateOption("peertube", key, value)} />
+        </Card>
+      )}
       {selectedPlatforms.includes("vimeo") && (
         <Card className="p-4 space-y-4 border-border">
           <h4 className="text-sm font-medium">Vimeo</h4>

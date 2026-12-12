@@ -269,7 +269,14 @@ export async function getAccountAnalytics(request: AccountAnalyticsRequest): Pro
 
 // Export publisher classes - use static methods for validation
 export { XPublisher } from "./publishers/x";
+export { PeerTubePublisher } from "./publishers/peertube";
 export { VimeoPublisher } from "./publishers/vimeo";
+export {
+  connectPeerTube,
+  refreshPeerTube,
+  PeerTubeError,
+  type PeerTubeCredentials,
+} from "./publishers/peertube/client";
 export { VimeoError, verifyVimeoAccount } from "./publishers/vimeo/client";
 export { BlueskyPublisher } from "./publishers/bluesky";
 export { ThreadsPublisher } from "./publishers/threads";
@@ -323,6 +330,7 @@ export type {
   InstagramOptions,
   TikTokOptions,
   TikTokPrivacyLevel,
+  PeerTubeOptions,
   VimeoOptions,
   BlueskyOptions,
   BlueskyPostRef,
@@ -454,6 +462,7 @@ export {
   InstagramOptionsSchema,
   TikTokOptionsSchema,
   TikTokPrivacyLevelSchema,
+  PeerTubeOptionsSchema,
   VimeoOptionsSchema,
   BlueskyOptionsSchema,
   BlueskyPostRefSchema,

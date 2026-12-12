@@ -18,6 +18,7 @@ import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconn
 import { InstanceTokenConnectDialog } from "@/components/accounts/instance-token-connect-dialog";
 import { LemmyConnectDialog } from "@/components/accounts/lemmy-connect-dialog";
 import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
+import { PeerTubeConnectDialog } from "@/components/accounts/peertube-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -145,6 +146,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showGitHubDialog, setShowGitHubDialog] = useState(false);
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
+  const [showPeerTubeDialog, setShowPeerTubeDialog] = useState(false);
   const [showLemmyDialog, setShowLemmyDialog] = useState(false);
   const [tokenPlatform, setTokenPlatform] = useState<"mastodon" | "misskey" | null>(null);
   const [showForemDialog, setShowForemDialog] = useState(false);
@@ -287,6 +289,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowLemmyDialog(true);
             break;
           }
+          case "peertube": {
+            setShowPeerTubeDialog(true);
+            break;
+          }
           case "mastodon": {
             setTokenPlatform("mastodon");
             break;
@@ -353,6 +359,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
       case "discourse": {
         setShowDiscourseDialog(true);
+        break;
+      }
+      case "peertube": {
+        setShowPeerTubeDialog(true);
         break;
       }
       case "lemmy": {
@@ -790,6 +800,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowDiscourseDialog(false);
             router.replace(manualSuccessUrl("discourse"), { scroll: false });
+          }}
+        />
+      )}
+      {showPeerTubeDialog && (
+        <PeerTubeConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "peertube" ? manualHandoff.token : undefined}
+          onClose={() => setShowPeerTubeDialog(false)}
+          onConnected={() => {
+            setShowPeerTubeDialog(false);
+            router.replace(manualSuccessUrl("peertube"), { scroll: false });
           }}
         />
       )}

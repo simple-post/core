@@ -9,6 +9,7 @@ import { MastodonProvider } from "./mastodon";
 import { MatrixProvider } from "./matrix";
 import { MetaProvider } from "./meta";
 import { MisskeyProvider } from "./misskey";
+import { PeerTubeProvider } from "./peertube";
 import { unsupported } from "./shared";
 import { VimeoProvider } from "./vimeo";
 import { WordPressProvider } from "./wordpress";
@@ -29,6 +30,7 @@ import type {
 } from "../types/social";
 
 const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
+  peertube: new PeerTubeProvider(),
   vimeo: new VimeoProvider(),
   x: new XProvider(),
   facebook: new MetaProvider("facebook"),

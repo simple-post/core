@@ -22,6 +22,11 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 
 export const platformIcons: Record<string, IconDefinition> = {
+  peertube: {
+    prefix: "fab",
+    iconName: "peertube" as IconDefinition["iconName"],
+    icon: [32, 32, [], "", "M5 1L18 8.5V23.5L5 31V17L16 10.5L5 4ZM20 10L30 16L20 22Z"],
+  },
   vimeo: faVimeoV,
   x: faXTwitter,
   youtube: faYoutube,

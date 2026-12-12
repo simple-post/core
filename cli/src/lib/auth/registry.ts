@@ -10,6 +10,7 @@ import { LinkedInAuthProvider } from "./linkedin.js";
 import { MastodonAuthProvider } from "./mastodon.js";
 import { MatrixAuthProvider } from "./matrix.js";
 import { MisskeyAuthProvider } from "./misskey.js";
+import { PeerTubeAuthProvider } from "./peertube.js";
 import { PinterestAuthProvider } from "./pinterest.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
@@ -28,6 +29,7 @@ const AUTH_PROVIDERS = {
   facebook: new FacebookAuthProvider(),
   instagram: new InstagramAuthProvider(),
   tiktok: new TikTokAuthProvider(),
+  peertube: new PeerTubeAuthProvider(),
   vimeo: new VimeoAuthProvider(),
   bluesky: new BlueskyAuthProvider(),
   threads: new ThreadsAuthProvider(),

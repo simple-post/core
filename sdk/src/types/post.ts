@@ -14,6 +14,7 @@ export const PlatformSchema = z.enum([
   "instagram",
   "tiktok",
   "bluesky",
+  "peertube",
   "vimeo",
   "threads",
   "linkedin",
@@ -79,6 +80,21 @@ export const XCredentialsSchema = z
   .refine((data) => Boolean(data.accessToken) || Boolean(data.clientId && data.refreshToken), {
     message: "X credentials require either accessToken, or clientId + refreshToken (or both)",
   });
+
+export const PeerTubeOptionsSchema = z.strictObject({
+  title: z.string().optional(),
+  description: z.string().optional(),
+  privacyStatus: z.enum(["public", "private", "unlisted"]).optional(),
+  credentials: z
+    .object({
+      instanceUrl: z.url(),
+      accessToken: z.string().min(1),
+      channelId: z.number().int().positive(),
+      channelName: z.string().min(1).max(120),
+      accountId: z.number().int().positive().optional(),
+    })
+    .optional(),
+});
 
 export const VimeoOptionsSchema = z.strictObject({
   title: z.string().optional(),
@@ -370,6 +386,7 @@ export const ContentSchema = z.object({
 
 export const PostOptionsSchema = z.object({
   common: CommonOptionsSchema.optional(),
+  peertube: PeerTubeOptionsSchema.optional(),
   vimeo: VimeoOptionsSchema.optional(),
   x: XOptionsSchema.optional(),
   telegram: TelegramOptionsSchema.optional(),
@@ -434,6 +451,7 @@ export type Video = z.infer<typeof VideoSchema>;
 export type Media = z.infer<typeof MediaSchema>;
 export type CommonOptions = z.infer<typeof CommonOptionsSchema>;
 export type XCredentials = z.infer<typeof XCredentialsSchema>;
+export type PeerTubeOptions = z.infer<typeof PeerTubeOptionsSchema>;
 export type VimeoOptions = z.infer<typeof VimeoOptionsSchema>;
 export type XOptions = z.infer<typeof XOptionsSchema>;
 export type TelegramOptions = z.infer<typeof TelegramOptionsSchema>;
@@ -551,6 +569,7 @@ export type WordPressOptionsWithCredentials = WordPressOptions & {
 };
 
 export type PostOptionsWithCredentials = PostOptions & {
+  peertube?: PeerTubeOptions & { credentials: NonNullable<PeerTubeOptions["credentials"]> };
   vimeo?: VimeoOptions & { credentials: NonNullable<VimeoOptions["credentials"]> };
   x?: XOptionsWithCredentials;
   telegram?: TelegramOptionsWithCredentials;

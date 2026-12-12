@@ -1,4 +1,4 @@
-import { PostError, PostErrorType } from "@simple-post/sdk";
+import { PostError, PostErrorType, refreshPeerTube } from "@simple-post/sdk";
 
 import {
   assertCliPlatformSupported,
@@ -7,6 +7,7 @@ import {
   getClientSecretEnvVar,
   isAccountPlatform,
 } from "./account/platforms.js";
+import { peerTubeSecret } from "./auth/peertube.js";
 import { refreshTikTokCredentials } from "./auth/tiktok.js";
 
 import type { AccountPlatform } from "./account/platforms.js";
@@ -265,6 +266,20 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "peertube": {
+      const { instanceUrl, channelId, channelName, accountId } = secret.tokenMetadata ?? {};
+      if (
+        typeof instanceUrl !== "string" ||
+        typeof channelId !== "number" ||
+        typeof accountId !== "number" ||
+        typeof channelName !== "string" ||
+        metadata.userId !== `${instanceUrl}#${channelId}`
+      )
+        throw new Error("Reconnect this PeerTube channel.");
+      return {
+        peertube: { credentials: { instanceUrl, channelId, accountId, channelName, accessToken: secret.accessToken } },
+      };
+    }
     case "vimeo": {
       return { vimeo: { credentials: { accessToken: secret.accessToken } } };
     }
@@ -330,6 +345,26 @@ export class CredentialResolver {
     }
 
     let accountSecret = parseOAuthAccountSecret(await this.secretStore.read(account.secretRef), platform);
+    if (platform === "peertube" && (accountSecret.expiresAt ?? 0) <= Date.now() / 1000 + 300) {
+      // Keep rotation and persistence in one lock. A second CLI process may
+      // have refreshed this one-time token since we read the saved account.
+      const payload = await this.secretStore.update(account.secretRef, async (current) => {
+        const latest = parseOAuthAccountSecret(current, "peertube");
+        if ((latest.expiresAt ?? 0) > Date.now() / 1000 + 300) return;
+        if (!latest.refreshToken || !latest.tokenMetadata || (latest.refreshTokenExpiresAt ?? 0) <= Date.now() / 1000)
+          throw new Error("Reconnect this PeerTube channel.");
+        const { instanceUrl, channelId } = latest.tokenMetadata;
+        if (
+          typeof instanceUrl !== "string" ||
+          typeof channelId !== "number" ||
+          account.userId !== `${instanceUrl}#${channelId}`
+        )
+          throw new Error("Reconnect this PeerTube channel.");
+        const tokens = await refreshPeerTube(latest.tokenMetadata, latest.refreshToken);
+        return peerTubeSecret(tokens, latest.tokenMetadata);
+      });
+      accountSecret = parseOAuthAccountSecret(payload, "peertube");
+    }
     if (platform === "tiktok" && needsTikTokRefresh(accountSecret)) {
       try {
         accountSecret = await this.refreshStoredTikTokAccount(account);

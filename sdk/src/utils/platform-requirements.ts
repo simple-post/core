@@ -10,6 +10,7 @@ import { LinkedInPublisher } from "../publishers/linkedin";
 import { MastodonPublisher } from "../publishers/mastodon";
 import { MatrixPublisher } from "../publishers/matrix";
 import { MisskeyPublisher } from "../publishers/misskey";
+import { PeerTubePublisher } from "../publishers/peertube";
 import { PinterestPublisher } from "../publishers/pinterest";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
@@ -52,6 +53,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "pinterest": {
       return PinterestPublisher.mediaRequirement;
+    }
+    case "peertube": {
+      return PeerTubePublisher.mediaRequirement;
     }
     case "vimeo": {
       return VimeoPublisher.mediaRequirement;

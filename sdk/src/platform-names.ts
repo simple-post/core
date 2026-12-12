@@ -7,6 +7,7 @@
 import type { Platform } from "./types/post";
 
 const PLATFORM_MAP: Record<string, Platform> = {
+  peertube: "peertube",
   vimeo: "vimeo",
   x: "x",
   twitter: "x",

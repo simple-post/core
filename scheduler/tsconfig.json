@@ -20,6 +20,7 @@
     ],
     "paths": {
       "@/*": ["./*"],
+      "@simple-post/sdk/googlebusiness": ["../sdk/src/googlebusiness.ts"],
       "@simple-post/sdk": ["../sdk/src/index.ts"],
       "@simple-post/sdk/validation": ["../sdk/src/validation.ts"],
       "@simple-post/sdk/media-types": ["../sdk/src/media-types.ts"],

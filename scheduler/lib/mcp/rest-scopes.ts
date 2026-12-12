@@ -20,6 +20,7 @@ function analyticsRestScope(req: NextRequest): McpScope | undefined {
 export function enforcesMcpRestScopes(req: NextRequest): boolean {
   const path = req.nextUrl.pathname;
   return (
+    path === "/api/v1/googlebusiness" ||
     path.startsWith("/api/connect/") ||
     /^\/api\/v1\/accounts(?:\/|$)/.test(path) ||
     analyticsRestScope(req) !== undefined ||

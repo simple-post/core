@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Google Business Profile खोलें",
+  "Open Google Business Profile in the signed-in user's browser": "साइन इन किए हुए ब्राउज़र में Google Business Profile खोलें",
+  "Load a Google Business Profile handoff in its owner's browser session": "मालिक के सत्र में Google लिंक खोलें",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "पोस्ट या शेड्यूल (publish), स्थिति (posts), प्रदर्शन (performance) या समीक्षा का जवाब (reviews) देने के लिए 15 मिनट का लिंक। लिंक ज्यों का त्यों दिखाएँ। उपयोगकर्ता ब्राउज़र में स्थान चुनकर पुष्टि करता है।",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "पोस्ट या शेड्यूल (publish), स्थिति (posts), प्रदर्शन (performance) या समीक्षा का जवाब (reviews) देने के लिए 15 मिनट का लिंक। लिंक ज्यों का त्यों दिखाएँ। उपयोगकर्ता ब्राउज़र में स्थान चुनकर पुष्टि करता है। केवल publish में ड्राफ़्ट दिया जा सकता है। लॉगिन जानकारी न माँगें, create_post का उपयोग न करें और सफलता का दावा न करें। टूल Google डेटा नहीं पढ़ता या बदलता।",
   "Connect a PeerTube account": "PeerTube खाता जोड़ें",
   "the PeerTube channel is missing": "PeerTube चैनल मौजूद नहीं है",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube सर्वर का URL, चैनल का नाम और रीफ़्रेश टोकन जाँचें।",

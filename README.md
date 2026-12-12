@@ -118,6 +118,12 @@ The main use cases are:
 | DEV/Forem | Yes           | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | Lemmy | Yes | [Lemmy](docs/platforms/Lemmy.md) |
 | WordPress.com | Yes | [WordPress.com](docs/platforms/WordPress.md) |
+| Discord | Yes | [Discord](docs/platforms/Discord.md) |
+| Discourse | Yes | [Discourse](docs/platforms/Discourse.md) |
+| Vimeo | Yes | [Vimeo](docs/platforms/Vimeo.md) |
+| PeerTube | Yes | [PeerTube](docs/platforms/PeerTube.md) |
+
+[Google Business Profile](docs/platforms/GoogleBusiness.md) uses a separate signed-in workflow for location updates, performance and reviews. See the [Google project registration guide](docs/platforms/GoogleBusinessAppSetup.md).
 
 ## Repository Layout
 

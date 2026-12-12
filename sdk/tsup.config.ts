@@ -8,6 +8,7 @@ export default defineConfig({
     "src/platform-names.ts",
     "src/image-fit.ts",
     "src/analytics.ts",
+    "src/googlebusiness.ts",
   ],
   format: ["cjs", "esm"],
   dts: true,

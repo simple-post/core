@@ -8,6 +8,7 @@ import connectDiscordRoutes from "@/app/api/connect/discord/openapi";
 import connectDiscourseRoutes from "@/app/api/connect/discourse/openapi";
 import connectFarcasterRoutes from "@/app/api/connect/farcaster/openapi";
 import connectForemRoutes from "@/app/api/connect/forem/openapi";
+import googleBusinessOpenRoutes from "@/app/api/connect/googlebusiness/openapi";
 import connectHandoffRoutes from "@/app/api/connect/handoff/openapi";
 import connectLemmyRoutes from "@/app/api/connect/lemmy/openapi";
 import connectMastodonRoutes from "@/app/api/connect/mastodon/openapi";
@@ -38,6 +39,7 @@ import apiKeyRoute from "@/app/api/v1/api-keys/[id]/openapi";
 import apiKeyRotateRoutes from "@/app/api/v1/api-keys/[id]/rotate/openapi";
 import apiKeyRoutes from "@/app/api/v1/api-keys/openapi";
 import featureRoutes from "@/app/api/v1/features/openapi";
+import googleBusinessRoutes from "@/app/api/v1/googlebusiness/openapi";
 import pabblyPostRoutes from "@/app/api/v1/integrations/pabbly/posts/openapi";
 import postingSlotsRoutes from "@/app/api/v1/posting-slots/openapi";
 import postAnalyticsRoutes from "@/app/api/v1/posts/[id]/analytics/openapi";
@@ -81,6 +83,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectMastodonRoutes,
   connectForemRoutes,
   connectHandoffRoutes,
+  googleBusinessOpenRoutes,
   connectTelegramRoutes,
   internalDispatchRoutes,
   oauthAuthorizeRoutes,
@@ -89,6 +92,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   oauthTokenRoutes,
   oauthUserInfoRoutes,
   accountsRoutes,
+  googleBusinessRoutes,
   accountRoutes,
   accountAvatarRoutes,
   accountBoardsRoutes,

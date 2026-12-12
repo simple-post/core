@@ -1,5 +1,6 @@
 import accountsRoutes from "../routes/accounts.openapi.js";
 import { analyticsAccountsRoute, analyticsPostsRoute } from "../routes/analytics.openapi.js";
+import googleBusinessRoutes from "../routes/googlebusiness.openapi.js";
 import healthRoutes from "../routes/health.openapi.js";
 import { inboxRoutes } from "../routes/inbox.openapi.js";
 import mediaRoutes from "../routes/media.openapi.js";
@@ -24,5 +25,6 @@ export const serverOpenApiRoutes: OpenApiRoute[] = [
   repostsRoutes,
   analyticsPostsRoute,
   analyticsAccountsRoute,
+  googleBusinessRoutes,
   ...inboxRoutes,
 ];

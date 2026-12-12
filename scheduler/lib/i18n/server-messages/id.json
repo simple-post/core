@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Buka Google Business Profile",
+  "Open Google Business Profile in the signed-in user's browser": "Buka Google Business Profile di browser yang sudah login",
+  "Load a Google Business Profile handoff in its owner's browser session": "Muat tautan Google di sesi pemilik",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "Tautan 15 menit untuk menerbitkan atau menjadwalkan (publish), status postingan (posts), performa (performance), atau membalas ulasan (reviews). Tampilkan tautan tanpa perubahan. Pengguna memilih lokasi dan mengonfirmasi di browser.",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "Tautan 15 menit untuk menerbitkan atau menjadwalkan (publish), status postingan (posts), performa (performance), atau membalas ulasan (reviews). Tampilkan tautan tanpa perubahan. Pengguna memilih lokasi dan mengonfirmasi di browser. Hanya publish menerima draf. Jangan meminta kredensial, menggunakan create_post, atau mengklaim keberhasilan. Alat ini tidak membaca atau mengubah data Google.",
   "Connect a PeerTube account": "Hubungkan akun PeerTube",
   "the PeerTube channel is missing": "saluran PeerTube tidak ditemukan",
   "Check your PeerTube server URL, channel name and refresh token.": "Periksa URL server PeerTube, nama kanal, dan token penyegaran.",

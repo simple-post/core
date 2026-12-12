@@ -10,6 +10,7 @@
     "moduleResolution": "Node",
     "baseUrl": ".",
     "paths": {
+      "@simple-post/sdk/googlebusiness": ["../sdk/src/googlebusiness.ts"],
       "@simple-post/sdk": ["../sdk/src/index.ts"],
       "@simple-post/sdk/media-types": ["../sdk/src/media-types.ts"],
       "@simple-post/sdk/image-fit": ["../sdk/src/image-fit.ts"],

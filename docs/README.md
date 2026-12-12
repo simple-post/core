@@ -86,6 +86,12 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | Lemmy | `lemmy` | [Lemmy](platforms/Lemmy.md) |
 | WordPress.com | `wordpress` | [WordPress.com](platforms/WordPress.md) |
+| Discord | `discord` | [Discord](platforms/Discord.md) |
+| Discourse | `discourse` | [Discourse](platforms/Discourse.md) |
+| Vimeo | `vimeo` | [Vimeo](platforms/Vimeo.md) |
+| PeerTube | `peertube` | [PeerTube](platforms/PeerTube.md) |
+
+[Google Business Profile](platforms/GoogleBusiness.md) uses a separate signed-in workflow for location updates, performance and reviews. See the [Google project registration guide](platforms/GoogleBusinessAppSetup.md).
 
 Use the canonical [provider guides](https://docs.simplepost.social/platforms) for credential setup and the [platform matrix](https://docs.simplepost.social/platform-matrix) for published-versus-hosted differences. You can clone the repo and run SimplePost today, or use the hosted Scheduler app when you do not want to manage raw tokens directly.
 

@@ -56,6 +56,11 @@
       "import": "./dist/image-fit.js",
       "require": "./dist/image-fit.cjs"
     },
+    "./googlebusiness": {
+      "types": "./dist/googlebusiness.d.ts",
+      "import": "./dist/googlebusiness.js",
+      "require": "./dist/googlebusiness.cjs"
+    },
     "./analytics": {
       "types": "./dist/analytics.d.ts",
       "import": "./dist/analytics.js",

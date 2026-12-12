@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "فتح Google Business Profile",
+  "Open Google Business Profile in the signed-in user's browser": "فتح Google Business Profile في متصفح المستخدم المسجّل",
+  "Load a Google Business Profile handoff in its owner's browser session": "تحميل رابط Google في جلسة المالك",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "رابط صالح لمدة ١٥ دقيقة للنشر أو الجدولة (publish) أو حالة المنشورات (posts) أو الأداء (performance) أو الرد على المراجعات (reviews). اعرض الرابط دون تغيير. يختار المستخدم الموقع ويؤكد في المتصفح.",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "رابط صالح لمدة ١٥ دقيقة للنشر أو الجدولة (publish) أو حالة المنشورات (posts) أو الأداء (performance) أو الرد على المراجعات (reviews). اعرض الرابط دون تغيير. يختار المستخدم الموقع ويؤكد في المتصفح. فقط publish يقبل مسودة. لا تطلب بيانات الدخول ولا تستخدم create_post ولا تعلن نجاح العملية. لا تقرأ الأداة بيانات Google أو تعدّلها.",
   "Connect a PeerTube account": "ربط حساب PeerTube",
   "the PeerTube channel is missing": "قناة PeerTube غير موجودة",
   "Check your PeerTube server URL, channel name and refresh token.": "تحقق من عنوان خادم PeerTube واسم القناة ورمز التحديث.",

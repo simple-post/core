@@ -1,4 +1,15 @@
 {
+  "Open Google Business Profile": ["lib/mcp/server.ts:792"],
+  "Open Google Business Profile in the signed-in user's browser": ["app/api/v1/googlebusiness/openapi.ts:18"],
+  "Load a Google Business Profile handoff in its owner's browser session": [
+    "app/api/connect/googlebusiness/openapi.ts:12"
+  ],
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": [
+    "app/api/v1/googlebusiness/openapi.ts:20"
+  ],
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": [
+    "lib/mcp/server.ts:794"
+  ],
   "Connect a PeerTube account": ["app/api/connect/peertube/openapi.ts:15"],
   "the PeerTube channel is missing": ["lib/oauth/credential-health.ts:287"],
   "Check your PeerTube server URL, channel name and refresh token.": [

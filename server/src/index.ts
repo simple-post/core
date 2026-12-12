@@ -7,6 +7,7 @@ import { loadAccounts } from "./config/accounts.js";
 import { createAuthMiddleware } from "./middleware/auth.js";
 import accountsRoutes from "./routes/accounts.js";
 import analyticsRoutes from "./routes/analytics.js";
+import googleBusinessRoutes from "./routes/googlebusiness.js";
 import healthRoutes from "./routes/health.js";
 import inboxRoutes from "./routes/inbox.js";
 import mediaRoutes from "./routes/media.js";
@@ -140,6 +141,7 @@ app.use("/api/v1/validation", validationRoutes);
 app.use("/api/v1/posts", postsRoutes);
 app.use("/api/v1/reposts", repostsRoutes);
 app.use("/api/v1/analytics", analyticsRoutes);
+app.use("/api/v1/googlebusiness", googleBusinessRoutes);
 app.use("/api/v1/inbox", inboxRoutes);
 
 app.use("*", (req, res) => {

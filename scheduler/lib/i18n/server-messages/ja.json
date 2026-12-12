@@ -1,4 +1,9 @@
 {
+  "Open Google Business Profile": "Google Business Profile を開く",
+  "Open Google Business Profile in the signed-in user's browser": "ログイン中のブラウザで Google Business Profile を開く",
+  "Load a Google Business Profile handoff in its owner's browser session": "所有者のセッションで Google リンクを開く",
+  "Returns a 15-minute link for publication, post status, performance or review replies. Show the link unchanged. Google authorization, location selection and all Google operations take place in the browser.": "公開・予約（publish）、投稿状況（posts）、店舗の統計（performance）、クチコミへの返信（reviews）用の15分間有効なリンクです。リンクをそのまま表示してください。ユーザーがブラウザで店舗を選択し、操作を承認します。",
+  "Create a 15-minute browser link to publish or schedule a standard update (publish), inspect publication status (posts), see daily location performance (performance), or read and reply to reviews (reviews). Only publish accepts an optional draft update. Show this URL unchanged and ask the user to select their location and approve the action in their browser. This tool cannot read Google data or perform changes. Never request Google credentials, use create_post for Google, or claim a change succeeded.": "公開・予約（publish）、投稿状況（posts）、店舗の統計（performance）、クチコミへの返信（reviews）用の15分間有効なリンクです。リンクをそのまま表示してください。ユーザーがブラウザで店舗を選択し、操作を承認します。 下書きは publish のみ対応。認証情報の要求、create_post の使用、成功報告はしないでください。このツールは Google のデータを読み取ったり変更したりしません。",
   "Connect a PeerTube account": "PeerTube アカウントを接続",
   "the PeerTube channel is missing": "PeerTube チャンネルが見つかりません",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube サーバーの URL、チャンネル名、リフレッシュトークンを確認してください。",

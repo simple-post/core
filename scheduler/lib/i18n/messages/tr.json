@@ -539,6 +539,7 @@
   "telegramMissingFields": "Hem bot belirtecini hem de sohbet kimliğini girin.",
   "telegramConnectionFailed": "Telegram’a bağlanılamadı. Bot belirtecini, sohbet kimliğini ve bot izinlerini kontrol edip yeniden deneyin.",
   "botToken": "Bot belirteci",
+  "discordChannelId": "Kanal kimliği",
   "chatId": "Sohbet kimliği",
   "botTokenHelp": "Belirteci {{link}} üzerinden alın.",
   "chatIdHelp": "Bu, kanal veya grup kimliğidir. Kimliği {{link}} ile bulun.",

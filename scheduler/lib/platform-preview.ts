@@ -1,16 +1,20 @@
-/**
- * Scheduler-side adapter for `@simple-post/preview`.
- *
- * Platform normalization and the list of previewable platforms come from the
- * package so the scheduler can never drift from what the renderer supports.
- * Only scheduler-specific presentation constants live here.
- */
-export {
-  getUniquePreviewPlatforms,
-  normalizePreviewPlatform,
-  PREVIEW_PLATFORMS,
-  type PreviewPlatform,
-} from "@simple-post/preview";
+import { normalizePreviewPlatform as nativePreview } from "@simple-post/preview";
 
-/** Width of the preview frame, matching the renderer's default max-width. */
+import { ALL_SOCIAL_PLATFORMS, getPlatformById } from "@/components/visual/platforms";
+
+import type { Platform } from "@simple-post/sdk";
+
+// The switcher renders a plain content preview for registered destinations
+// without a dedicated renderer in @simple-post/preview.
+export type PreviewPlatform = Platform;
+export const PREVIEW_PLATFORMS = ALL_SOCIAL_PLATFORMS.map((platform) => platform.id as PreviewPlatform);
+
+export function normalizePreviewPlatform(value: string): PreviewPlatform | undefined {
+  return nativePreview(value) ?? (getPlatformById(value.toLowerCase())?.id as PreviewPlatform | undefined);
+}
+
+export function getUniquePreviewPlatforms(values: readonly string[]): PreviewPlatform[] {
+  return [...new Set(values.map((value) => normalizePreviewPlatform(value)).filter((id) => id !== undefined))];
+}
+
 export const PREVIEW_FRAME_WIDTH = 390;

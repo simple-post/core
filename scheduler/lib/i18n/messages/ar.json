@@ -539,6 +539,7 @@
   "telegramMissingFields": "أدخل رمز البوت ومعرّف المحادثة معًا.",
   "telegramConnectionFailed": "تعذّر ربط Telegram. تحقّق من رمز البوت ومعرّف المحادثة وأذونات البوت، ثم أعد المحاولة.",
   "botToken": "رمز البوت",
+  "discordChannelId": "معرّف القناة",
   "chatId": "معرّف المحادثة",
   "botTokenHelp": "احصل عليه من {{link}}.",
   "chatIdHelp": "هذا معرّف القناة أو المجموعة. اعثر عليه باستخدام {{link}}.",

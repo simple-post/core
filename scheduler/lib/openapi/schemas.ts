@@ -528,6 +528,14 @@ export const TelegramConnectResponseSchema = z
     }),
   })
   .meta({ id: "TelegramConnectResponse" });
+export const DiscordConnectRequestSchema = z
+  .object({
+    botToken: z.string().min(1),
+    channelId: z.string().regex(/^\d{15,20}$/u),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "DiscordConnectRequest" });
+export const DiscordConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "DiscordConnectResponse" });
 export const ForemConnectRequestSchema = z
   .object({ instanceUrl: z.url(), apiKey: z.string(), handoffToken: z.string().optional() })
   .meta({ id: "ForemConnectRequest" });

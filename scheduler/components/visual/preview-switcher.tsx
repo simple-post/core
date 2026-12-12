@@ -1,20 +1,57 @@
 "use client";
 
-import { useUiTranslation } from "@/lib/i18n/client";
 import { useId, useRef } from "react";
 
+import { normalizePreviewPlatform } from "@simple-post/preview";
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
+
+import { useUiTranslation } from "@/lib/i18n/client";
 
 import { PlatformIcon } from "../platform-icon";
 
 import "./preview-switcher.css";
+
+// New publishers can be enabled before the separate visual renderer supports them.
+export type SwitcherData = Omit<PostPreviewData, "platform" | "account"> & {
+  platform: string;
+  account: Omit<PostPreviewData["account"], "platform"> & { platform: string };
+};
+
+function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreviewData["locale"] }) {
+  const platform = normalizePreviewPlatform(data.platform);
+  if (platform) return <PostPreview data={{ ...data, platform, account: { ...data.account, platform }, locale }} />;
+  const title = data.options?.title;
+  return (
+    <article style={{ padding: 16, overflowWrap: "anywhere" }}>
+      <strong>{data.account.displayName}</strong>
+      {typeof title === "string" && title && <h3>{title}</h3>}
+      <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
+        {data.message}
+      </p>
+      {data.media?.map((file) =>
+        file.type === "video" ? (
+          <video
+            key={file.id}
+            style={{ maxWidth: "100%" }}
+            src={file.url}
+            poster={file.thumbnailUrl ?? undefined}
+            controls
+            preload="metadata"
+          />
+        ) : (
+          <img key={file.id} style={{ maxWidth: "100%" }} src={file.url} alt={file.filename ?? ""} loading="lazy" />
+        ),
+      )}
+    </article>
+  );
+}
 
 export type PreviewItem = {
   id: string;
   platform: string;
   platformLabel: string;
   accountLabel: string;
-  data?: PostPreviewData;
+  data?: SwitcherData;
   accessibleLabel?: string;
 };
 
@@ -101,7 +138,7 @@ export function PreviewSwitcher({
         aria-labelledby={active ? `${id}-tab-${activeIndex}` : undefined}>
         {active?.data ? (
           <div data-testid={`platform-preview-${active.platform}`}>
-            <PostPreview key={active.id} data={{ ...active.data, locale }} />
+            <PreviewBody key={active.id} data={active.data} locale={locale} />
           </div>
         ) : (
           <p className="preview-empty">{t("selectDestinations")}</p>

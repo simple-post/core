@@ -33,7 +33,7 @@ export default class AccountAddCommand extends Command {
       description: "Alias to store for the connected account",
     }),
     "bot-token": Flags.string({
-      description: "Telegram bot token (for non-interactive Telegram connect)",
+      description: "Telegram or Discord bot token (prefer interactive entry)",
     }),
     "callback-url": Flags.string({
       description: "Provide the final browser callback URL directly instead of waiting for the listener",
@@ -44,6 +44,7 @@ export default class AccountAddCommand extends Command {
       min: 1,
       max: 65_535,
     }),
+    "channel-id": Flags.string({ description: "Discord channel ID" }),
     "chat-id": Flags.string({
       description: "Telegram chat ID (for non-interactive Telegram connect)",
     }),
@@ -90,6 +91,7 @@ export default class AccountAddCommand extends Command {
       botToken: flags["bot-token"],
       callbackPort: flags["callback-port"],
       callbackUrl: flags["callback-url"],
+      channelId: flags["channel-id"],
       chatId: flags["chat-id"],
       noBrowser: flags["no-browser"],
       redirectUri: flags["redirect-uri"],

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
+import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -134,6 +135,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [telegramChatId, setTelegramChatId] = useState("");
   const [telegramChannelName, setTelegramChannelName] = useState("");
   const [telegramError, setTelegramError] = useState<MessageKey | "">("");
+  const [showDiscordDialog, setShowDiscordDialog] = useState(false);
   const [showForemDialog, setShowForemDialog] = useState(false);
   const [foremInstance, setForemInstance] = useState("https://dev.to");
   const [foremApiKey, setForemApiKey] = useState("");
@@ -248,7 +250,8 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
 
       if (platformConfig?.connectionType === "manual") {
-        if (platform === "forem") {
+        if (platform === "discord") setShowDiscordDialog(true);
+        else if (platform === "forem") {
           setShowForemDialog(true);
           setForemError("");
         } else {
@@ -290,8 +293,20 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   }, [accounts, accountsHref, featuresPending, handleConnect, loading, pilotConnection, readOnly, searchParams]);
   const openManualHandoff = useCallback((platform: string, token: string) => {
     setManualHandoff({ platform, token });
-    if (platform === "forem") setShowForemDialog(true);
-    else if (platform === "telegram") setShowTelegramDialog(true);
+    switch (platform) {
+      case "discord": {
+        setShowDiscordDialog(true);
+        break;
+      }
+      case "forem": {
+        setShowForemDialog(true);
+        break;
+      }
+      case "telegram": {
+        setShowTelegramDialog(true);
+        break;
+      }
+    }
   }, []);
   const manualSuccessUrl = (platform: string) => {
     const params = new URLSearchParams({ success: "true", platform });
@@ -668,6 +683,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         reconnecting={Boolean(connectingPlatform?.accountId)}
       />
 
+      {showDiscordDialog && (
+        <DiscordConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "discord" ? manualHandoff.token : undefined}
+          onClose={() => setShowDiscordDialog(false)}
+          onConnected={() => {
+            setShowDiscordDialog(false);
+            router.replace(manualSuccessUrl("discord"), { scroll: false });
+          }}
+        />
+      )}
       <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
         <DialogContent className="max-w-md">
           <DialogHeader>

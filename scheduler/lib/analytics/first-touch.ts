@@ -159,6 +159,7 @@ const previewTools = new Set([
   "instagram",
   "tiktok",
   "linkedin",
+  "discord",
   "forem",
   "telegram",
   "youtube",

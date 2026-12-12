@@ -539,6 +539,7 @@
   "telegramMissingFields": "Saisissez le jeton du bot et l’identifiant de la conversation.",
   "telegramConnectionFailed": "Impossible de connecter Telegram. Vérifiez le jeton du bot, l’identifiant de la conversation et les autorisations du bot, puis réessayez.",
   "botToken": "Jeton du bot",
+  "discordChannelId": "ID du canal",
   "chatId": "Identifiant de la conversation",
   "botTokenHelp": "Récupérez-le auprès de {{link}}.",
   "chatIdHelp": "Il s’agit de l’identifiant du canal ou du groupe. Retrouvez-le avec {{link}}.",

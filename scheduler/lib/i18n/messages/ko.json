@@ -539,6 +539,7 @@
   "telegramMissingFields": "봇 토큰과 채팅 ID를 모두 입력하세요.",
   "telegramConnectionFailed": "Telegram에 연결하지 못했습니다. 봇 토큰, 채팅 ID, 봇 권한을 확인한 후 다시 시도하세요.",
   "botToken": "봇 토큰",
+  "discordChannelId": "채널 ID",
   "chatId": "채팅 ID",
   "botTokenHelp": "{{link}}에서 받으세요.",
   "chatIdHelp": "채널이나 그룹의 ID입니다. {{link}}에서 확인하세요.",

@@ -185,6 +185,9 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "discord": {
+      return { discord: { credentials: { botToken: secret.accessToken, channelId: metadata.userId } } };
+    }
     case "forem": {
       return {
         forem: {

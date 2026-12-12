@@ -539,6 +539,7 @@
   "telegramMissingFields": "Masukkan token bot dan ID chat.",
   "telegramConnectionFailed": "Telegram tidak dapat dihubungkan. Periksa token bot, ID chat, dan izin bot, lalu coba lagi.",
   "botToken": "Token bot",
+  "discordChannelId": "ID saluran",
   "chatId": "ID chat",
   "botTokenHelp": "Dapatkan token dari {{link}}.",
   "chatIdHelp": "Ini adalah ID kanal atau grup. Temukan dengan {{link}}.",

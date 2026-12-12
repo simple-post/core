@@ -25,6 +25,7 @@ const PLATFORMS = new Set([
   "facebook",
   "threads",
   "bluesky",
+  "discord",
   "forem",
   "tiktok",
   "youtube",
@@ -39,7 +40,7 @@ export function parsePreview(value: unknown): PreviewHandoff {
     typeof data.hasMedia !== "boolean" ||
     !Array.isArray(data.variants) ||
     data.variants.length === 0 ||
-    data.variants.length > 11
+    data.variants.length > PLATFORMS.size
   )
     throw new Error("Invalid preview");
   const seen = new Set<string>();

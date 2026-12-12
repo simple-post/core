@@ -89,3 +89,17 @@ describe("scheduler post preview content", () => {
     expect(preview?.thread?.[0]?.media?.map((item) => item.id)).toEqual(["override-reply-1", "override-reply-2"]);
   });
 });
+
+it("renders plain account overrides for registered platforms awaiting a native preview", () => {
+  const html = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      selectedAccounts: [{ ...account, platform: "discord" }],
+      message: "Shared copy",
+      media: [],
+      accountOverrides: { [account.id]: { message: "Only for this channel", media: [image("override")] } },
+    }),
+  );
+  expect(html).toContain("Only for this channel");
+  expect(html).toContain("https://example.com/override.jpg");
+  expect(html).not.toContain("Shared copy");
+});

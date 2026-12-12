@@ -540,6 +540,7 @@
   "telegramConnectionFailed": "无法连接 Telegram。请检查机器人令牌、聊天 ID 和机器人权限后重试。",
   "botToken": "机器人令牌",
   "discordChannelId": "频道 ID",
+  "discourseCategoryId": "分类 ID",
   "chatId": "聊天 ID",
   "botTokenHelp": "从 {{link}} 获取此令牌。",
   "chatIdHelp": "这是频道或群组的 ID，可通过 {{link}} 查找。",

@@ -176,6 +176,7 @@ export const postFlags = {
     description: "Pinterest alt text",
     helpGroup: "Pinterest",
   }),
+  "discourse-title": Flags.string({ description: "Discourse topic title", helpGroup: "Discourse" }),
   "forem-title": Flags.string({ description: "Forem article title", helpGroup: "DEV/Forem" }),
   "forem-tags": Flags.string({ description: "Comma-separated Forem tags (max 4)", helpGroup: "DEV/Forem" }),
   "forem-published": Flags.boolean({ allowNo: true, description: "Publish or save as draft", helpGroup: "DEV/Forem" }),

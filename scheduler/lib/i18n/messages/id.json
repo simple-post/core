@@ -540,6 +540,7 @@
   "telegramConnectionFailed": "Telegram tidak dapat dihubungkan. Periksa token bot, ID chat, dan izin bot, lalu coba lagi.",
   "botToken": "Token bot",
   "discordChannelId": "ID saluran",
+  "discourseCategoryId": "ID kategori",
   "chatId": "ID chat",
   "botTokenHelp": "Dapatkan token dari {{link}}.",
   "chatIdHelp": "Ini adalah ID kanal atau grup. Temukan dengan {{link}}.",

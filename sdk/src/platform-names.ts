@@ -19,6 +19,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   linkedin: "linkedin",
   pinterest: "pinterest",
   discord: "discord",
+  discourse: "discourse",
   forem: "forem",
 };
 

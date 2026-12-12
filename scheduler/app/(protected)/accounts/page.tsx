@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dialog";
+import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -136,6 +137,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [telegramChannelName, setTelegramChannelName] = useState("");
   const [telegramError, setTelegramError] = useState<MessageKey | "">("");
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
+  const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showForemDialog, setShowForemDialog] = useState(false);
   const [foremInstance, setForemInstance] = useState("https://dev.to");
   const [foremApiKey, setForemApiKey] = useState("");
@@ -250,13 +252,25 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
 
       if (platformConfig?.connectionType === "manual") {
-        if (platform === "discord") setShowDiscordDialog(true);
-        else if (platform === "forem") {
-          setShowForemDialog(true);
-          setForemError("");
-        } else {
-          setShowTelegramDialog(true);
-          setTelegramError("");
+        switch (platform) {
+          case "discord": {
+            setShowDiscordDialog(true);
+            break;
+          }
+          case "discourse": {
+            setShowDiscourseDialog(true);
+            break;
+          }
+          case "forem": {
+            setShowForemDialog(true);
+            setForemError("");
+
+            break;
+          }
+          default: {
+            setShowTelegramDialog(true);
+            setTelegramError("");
+          }
         }
       } else {
         setConnectingPlatform({ platform, accountId, pilot: pilotConnection, instagramViaFacebook });
@@ -296,6 +310,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     switch (platform) {
       case "discord": {
         setShowDiscordDialog(true);
+        break;
+      }
+      case "discourse": {
+        setShowDiscourseDialog(true);
         break;
       }
       case "forem": {
@@ -691,6 +709,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowDiscordDialog(false);
             router.replace(manualSuccessUrl("discord"), { scroll: false });
+          }}
+        />
+      )}
+      {showDiscourseDialog && (
+        <DiscourseConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "discourse" ? manualHandoff.token : undefined}
+          onClose={() => setShowDiscourseDialog(false)}
+          onConnected={() => {
+            setShowDiscourseDialog(false);
+            router.replace(manualSuccessUrl("discourse"), { scroll: false });
           }}
         />
       )}

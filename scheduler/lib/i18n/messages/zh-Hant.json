@@ -526,6 +526,7 @@
   "platformPostLinkedIn": "在個人檔案發布貼文",
   "platformPostPinterest": "建立圖釘",
   "platformPostTelegram": "傳送訊息到頻道",
+  "platformPostWordPress": "在你的 WordPress.com 網站上發佈文章",
   "platformPostForem": "在 DEV 或 Forem 發布文章",
   "foremKeyDescription": "使用 Forem 帳號設定中的 API 金鑰。",
   "foremSetupGuide": "Forem 設定指南",

@@ -526,6 +526,7 @@
   "platformPostLinkedIn": "Beiträge auf deinem Profil veröffentlichen",
   "platformPostPinterest": "Pins erstellen",
   "platformPostTelegram": "Nachrichten an Kanäle senden",
+  "platformPostWordPress": "Veröffentliche Beiträge auf deiner WordPress.com-Website",
   "platformPostForem": "Artikel auf DEV oder Forem veröffentlichen",
   "foremKeyDescription": "Verwende einen API-Schlüssel aus deinen Forem-Kontoeinstellungen.",
   "foremSetupGuide": "Forem-Einrichtungsanleitung",

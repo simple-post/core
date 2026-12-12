@@ -40,6 +40,7 @@ describe("analytics scopes", () => {
   it("adds analytics permissions only when enabled", () => {
     delete process.env.SIMPLEPOST_ANALYTICS_SCOPES;
     expect(getAccountPlatformConfig("threads").oauthApp?.scopes).toEqual(["threads_basic", "threads_content_publish"]);
+    expect(getAccountPlatformConfig("wordpress").oauthApp?.scopes).not.toContain("stats");
     expect(getAccountPlatformConfig("pinterest").oauthApp?.scopes).toContain("pins:read");
     process.env.SIMPLEPOST_ANALYTICS_SCOPES = "threads,tiktok";
     expect(getAccountPlatformConfig("threads").oauthApp?.scopes).toContain("threads_manage_insights");

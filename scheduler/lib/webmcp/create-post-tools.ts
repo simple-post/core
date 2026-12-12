@@ -58,7 +58,7 @@ const contentSchema = z.object({
     .optional()
     .describe(
       sourceCopy(
-        "Platform settings keyed by account ID, e.g. YouTube title, privacyStatus and selfDeclaredMadeForKids, Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.",
+        "Platform settings keyed by account ID, e.g. YouTube title, privacyStatus and selfDeclaredMadeForKids, Pinterest boardId, or WordPress.com and Forem title and tags. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.",
       ),
     ),
 });

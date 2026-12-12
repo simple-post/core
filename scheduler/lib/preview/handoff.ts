@@ -27,6 +27,7 @@ const PLATFORMS = new Set([
   "bluesky",
   "discord",
   "discourse",
+  "wordpress",
   "forem",
   "tiktok",
   "youtube",

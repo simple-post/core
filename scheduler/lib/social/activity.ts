@@ -342,6 +342,11 @@ function serializeTargetSnapshot(
 }
 
 function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComment): boolean {
+  // A WordPress site, post, author and comment can all have the same number.
+  if (account.platform === "wordpress") {
+    const userId = object(account.tokenMetadata).wordPressUserId;
+    return !!userId && item.author?.id === userId;
+  }
   const id = item.author?.id?.replace(/^urn:li:(person|organization):/, "");
   const ownId = account.platformAccountId.replace(/^urn:li:(person|organization):/, "");
   return (
@@ -352,8 +357,8 @@ function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComm
   );
 }
 
-function isMetaCommentPlatform(platform: string): boolean {
-  return platform === "instagram" || platform === "facebook";
+function reconcileNativeComments(platform: string): boolean {
+  return platform === "instagram" || platform === "facebook" || platform === "wordpress";
 }
 
 async function saveItems(
@@ -372,11 +377,11 @@ async function saveItems(
   )
     return;
   const platform = mapPlatformName(account.platform);
-  const meta = isMetaCommentPlatform(platform);
-  const recordNativeReplies = meta || platform === "x";
+  const reconcile = reconcileNativeComments(platform);
+  const recordNativeReplies = reconcile || platform === "x";
   const ownReplies: Array<SocialComment & { parentNativeId: string }> = [];
   const ownNativeIds: string[] = [];
-  const pendingNativeIds = meta ? items.map((item) => item.nativeId).filter((id) => isUsableNativeId(id)) : [];
+  const pendingNativeIds = reconcile ? items.map((item) => item.nativeId).filter((id) => isUsableNativeId(id)) : [];
   const [cachedItems, sentReplies] =
     pendingNativeIds.length > 0
       ? await Promise.all([
@@ -398,15 +403,15 @@ async function saveItems(
     const cached = cachedById.get(item.nativeId);
     const currentAuthor = boundedJson(item.author);
     // A later page can contain an ID alone or omit the author entirely.
-    const author = meta ? boundedJson({ ...object(cached?.author), ...currentAuthor }) : currentAuthor;
+    const author = reconcile ? boundedJson({ ...object(cached?.author), ...currentAuthor }) : currentAuthor;
     const alreadySent = sentIds.has(item.nativeId);
-    if (alreadySent || cached?.isOwnActivity || isSelf(account, target, meta ? { ...item, author } : item)) {
-      if (meta) ownNativeIds.push(item.nativeId);
+    if (alreadySent || cached?.isOwnActivity || isSelf(account, target, reconcile ? { ...item, author } : item)) {
+      if (reconcile) ownNativeIds.push(item.nativeId);
       const parentNativeId = item.parentNativeId;
       if (
         recordNativeReplies &&
         !alreadySent &&
-        item.nativeId !== target.nativePostId &&
+        (platform === "wordpress" || item.nativeId !== target.nativePostId) &&
         isUsableNativeId(parentNativeId)
       )
         ownReplies.push({ ...item, parentNativeId });
@@ -455,7 +460,7 @@ async function saveItems(
       where: {
         userId,
         accountId: account.id,
-        ...(meta && { nativePostId: target.nativePostId }),
+        ...(reconcile && { nativePostId: target.nativePostId }),
         nativeId: item.parentNativeId,
         isOwnActivity: false,
       },
@@ -1292,7 +1297,7 @@ export async function sendSocialReply(
           errorMessage: response.error.message,
         },
   };
-  if (!response.ok || !isMetaCommentPlatform(mapPlatformName(account.platform))) {
+  if (!response.ok || !reconcileNativeComments(mapPlatformName(account.platform))) {
     return replyReceipt(await prisma.socialActivityReply.update(replyUpdate));
   }
 

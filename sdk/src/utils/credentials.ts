@@ -48,6 +48,7 @@ export const getCredentialsFromEnv = (): PostOptions => {
       accessToken: process.env.PINTEREST_ACCESS_TOKEN,
       boardId: process.env.PINTEREST_BOARD_ID,
     },
+    wordpress: { siteId: process.env.WORDPRESS_SITE_ID, accessToken: process.env.WORDPRESS_ACCESS_TOKEN },
     forem: { instanceUrl: process.env.FOREM_INSTANCE_URL, apiKey: process.env.FOREM_API_KEY },
   };
 
@@ -153,6 +154,10 @@ export const getCredentialsFromEnv = (): PostOptions => {
   } = process.env;
   if (instanceUrl && username && apiKey && category)
     options.discourse = { credentials: { instanceUrl, apiKey, username, categoryId: Number(category) } };
+  if (envVars.wordpress.siteId && envVars.wordpress.accessToken)
+    options.wordpress = {
+      credentials: { siteId: envVars.wordpress.siteId, accessToken: envVars.wordpress.accessToken },
+    };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -245,6 +250,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.discourse.credentials || envOptions.discourse?.credentials,
         }
       : envOptions.discourse,
+    wordpress: userOptions.wordpress
+      ? {
+          ...envOptions.wordpress,
+          ...userOptions.wordpress,
+          credentials: userOptions.wordpress.credentials ?? envOptions.wordpress?.credentials,
+        }
+      : envOptions.wordpress,
     forem: userOptions.forem
       ? {
           ...envOptions.forem,

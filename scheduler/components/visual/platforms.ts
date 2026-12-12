@@ -94,6 +94,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "wordpress",
+    name: "WordPress.com",
+    description: "Publish posts to your WordPress.com site",
+    color: "bg-sky-700",
+    connectionType: "oauth",
+  },
+  {
     id: "forem",
     name: "DEV/Forem",
     description: "Publish articles to DEV or a Forem",

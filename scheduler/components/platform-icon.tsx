@@ -12,6 +12,7 @@ import {
   faDiscord,
   faDiscourse,
   faDev,
+  faWordpress,
 } from "@fortawesome/free-brands-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
@@ -31,6 +32,7 @@ export const platformIcons: Record<string, IconDefinition> = {
   discord: faDiscord,
   discourse: faDiscourse,
   forem: faDev,
+  wordpress: faWordpress,
 };
 
 export function PlatformIcon({ platform, className }: { platform: string; className?: string }) {

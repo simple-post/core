@@ -9,6 +9,7 @@ import { PinterestPublisher } from "../publishers/pinterest";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
 import { TikTokPublisher } from "../publishers/tiktok";
+import { WordPressPublisher } from "../publishers/wordpress";
 import { XPublisher } from "../publishers/x";
 import { YouTubePublisher } from "../publishers/youtube";
 
@@ -51,6 +52,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "threads": {
       return ThreadsPublisher.mediaRequirement;
+    }
+    case "wordpress": {
+      return WordPressPublisher.mediaRequirement;
     }
     case "discord": {
       return DiscordPublisher.mediaRequirement;

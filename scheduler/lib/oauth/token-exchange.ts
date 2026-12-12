@@ -56,6 +56,7 @@ export async function exchangeCodeForToken(
   }
 
   const response = await fetch(config.tokenUrl, {
+    ...(platform === "wordpress" && { redirect: "error" as const, signal: AbortSignal.timeout(15_000) }),
     method: "POST",
     headers,
     body: new URLSearchParams(body),

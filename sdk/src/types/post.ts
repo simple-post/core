@@ -19,6 +19,7 @@ export const PlatformSchema = z.enum([
   "pinterest",
   "discord",
   "discourse",
+  "mastodon",
   "forem",
   "wordpress",
 ]);
@@ -270,6 +271,17 @@ export const DiscourseOptionsSchema = z.strictObject({
     .optional(),
 });
 
+export const MastodonOptionsSchema = z.strictObject({
+  replyToId: z
+    .string()
+    .regex(/^\d{1,32}$/u)
+    .optional(),
+  visibility: z.enum(["public", "unlisted", "private"]).optional(),
+  spoilerText: z.string().optional(),
+  sensitive: z.boolean().optional(),
+  credentials: z.object({ instanceUrl: z.url(), accessToken: z.string().min(1) }).optional(),
+});
+
 export const ForemOptionsSchema = z.object({
   title: z.string().min(1).optional(),
   published: z.boolean().optional(),
@@ -306,6 +318,7 @@ export const PostOptionsSchema = z.object({
   pinterest: PinterestOptionsSchema.optional(),
   discord: DiscordOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
+  mastodon: MastodonOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
   wordpress: WordPressOptionsSchema.optional(),
 });
@@ -370,6 +383,7 @@ export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
+export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
 export type WordPressOptions = z.infer<typeof WordPressOptionsSchema>;
 export type Content = z.infer<typeof ContentSchema>;
@@ -442,6 +456,9 @@ export type DiscordOptionsWithCredentials = DiscordOptions & {
 export type DiscourseOptionsWithCredentials = DiscourseOptions & {
   credentials: NonNullable<DiscourseOptions["credentials"]>;
 };
+export type MastodonOptionsWithCredentials = MastodonOptions & {
+  credentials: NonNullable<MastodonOptions["credentials"]>;
+};
 export type ForemOptionsWithCredentials = ForemOptions & { credentials: NonNullable<ForemOptions["credentials"]> };
 export type WordPressOptionsWithCredentials = WordPressOptions & {
   credentials: NonNullable<WordPressOptions["credentials"]>;
@@ -460,6 +477,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   pinterest?: PinterestOptionsWithCredentials;
   discord?: DiscordOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
+  mastodon?: MastodonOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;
   wordpress?: WordPressOptionsWithCredentials;
 };

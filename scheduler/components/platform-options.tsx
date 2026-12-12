@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { PlatformOptions } from "@/types";
@@ -463,6 +464,17 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
             title={options.wordpress?.title ?? ""}
             tags={options.wordpress?.tags ?? []}
             onChange={(key, value) => updateOption("wordpress", key, value)}
+          />
+        </Card>
+      )}
+
+      {selectedPlatforms.includes("mastodon") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">Mastodon</h4>
+          <MastodonOptions
+            id="mastodon"
+            options={options.mastodon ?? {}}
+            update={(key, value) => updateOption("mastodon", key, value)}
           />
         </Card>
       )}

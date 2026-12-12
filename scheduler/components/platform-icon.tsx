@@ -11,6 +11,7 @@ import {
   faBluesky,
   faDiscord,
   faDiscourse,
+  faMastodon,
   faDev,
   faWordpress,
 } from "@fortawesome/free-brands-svg-icons";
@@ -31,6 +32,7 @@ export const platformIcons: Record<string, IconDefinition> = {
   bluesky: faBluesky,
   discord: faDiscord,
   discourse: faDiscourse,
+  mastodon: faMastodon,
   forem: faDev,
   wordpress: faWordpress,
 };

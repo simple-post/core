@@ -55,7 +55,12 @@ export const AccountOptionsValueSchema = z
     privacyLevel: z
       .enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"])
       .optional(),
-    visibility: z.enum(["public", "friends", "private", "PUBLIC", "CONNECTIONS"]).optional(),
+    visibility: z
+      .enum(["public", "friends", "private", "unlisted", "PUBLIC", "CONNECTIONS"])
+      .optional()
+      .describe("For Mastodon use public, unlisted or private (followers only). Omit to use the account default."),
+    spoilerText: z.string().optional().describe("Mastodon content warning, counted toward the character limit."),
+    sensitive: z.boolean().optional().describe("Mark Mastodon attachments as sensitive."),
     allowComment: z.boolean().optional(),
     allowDuet: z.boolean().optional(),
     allowStitch: z.boolean().optional(),

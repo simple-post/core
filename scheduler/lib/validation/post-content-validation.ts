@@ -1,4 +1,4 @@
-import { mapPlatformName } from "@simple-post/sdk/platform-names";
+import { mapPlatformName, isThreadCapablePlatform as isThreadCapable } from "@simple-post/sdk/platform-names";
 import {
   copyDisplayMessage,
   describeDisplayMessage,
@@ -22,7 +22,6 @@ import type {
   PostOptions,
 } from "@simple-post/sdk";
 
-const THREAD_CAPABLE_PLATFORMS = new Set<Platform>(["x", "bluesky", "threads", "telegram"]);
 const TIKTOK_PRIVACY_LEVELS = new Set([
   "PUBLIC_TO_EVERYONE",
   "MUTUAL_FOLLOW_FRIENDS",
@@ -54,10 +53,6 @@ const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
     media: media.length > 0 ? media : undefined,
   };
 };
-
-function isThreadCapable(platform: Platform): boolean {
-  return THREAD_CAPABLE_PLATFORMS.has(platform);
-}
 
 function getTikTokPrivacyLevel(options: Record<string, unknown>): string | undefined {
   const privacyLevel = options.privacyLevel;
@@ -389,10 +384,10 @@ export function validatePostContent<Account extends ValidationAccount>(
           severity: "error",
           code: "no_thread_capable_accounts",
           message:
-            "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Threads, or Telegram).",
+            "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Threads, or Telegram).",
           field: "thread",
         },
-        "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Threads, or Telegram).",
+        "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Threads, or Telegram).",
       ),
     );
   }

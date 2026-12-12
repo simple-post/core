@@ -79,6 +79,11 @@ export interface AccountPlatformOptions {
     link?: string;
     altText?: string;
   };
+  mastodon?: {
+    visibility?: "public" | "unlisted" | "private";
+    spoilerText?: string;
+    sensitive?: boolean;
+  };
   wordpress?: {
     title?: string;
     tags?: string[];
@@ -195,6 +200,11 @@ export interface PlatformOptions {
   wordpress?: {
     title?: string;
     tags?: string[];
+  };
+  mastodon?: {
+    visibility?: "public" | "unlisted" | "private";
+    spoilerText?: string;
+    sensitive?: boolean;
   };
   forem?: {
     title?: string;

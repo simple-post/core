@@ -5,6 +5,7 @@ import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 import { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
+import { MASTODON_VALIDATION_RULES, validateMastodonContent } from "./publishers/mastodon/validation";
 import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
 import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
@@ -39,6 +40,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   pinterest: { rules: PINTEREST_VALIDATION_RULES, validate: validatePinterestContent },
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
+  mastodon: { rules: MASTODON_VALIDATION_RULES, validate: validateMastodonContent },
   forem: { rules: FOREM_VALIDATION_RULES, validate: validateForemContent },
   wordpress: { rules: WORDPRESS_VALIDATION_RULES, validate: validateWordPressContent },
 };
@@ -96,6 +98,10 @@ export function validateContentForPlatform(
       result = validateYouTubeContent(content, options?.youtube);
       break;
     }
+    case "mastodon": {
+      result = validateMastodonContent(content, options?.mastodon);
+      break;
+    }
     case "pinterest": {
       result = validatePinterestContent(content, options?.pinterest);
       break;
@@ -147,6 +153,7 @@ export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/b
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
+export { MASTODON_VALIDATION_RULES, mastodonLength, validateMastodonContent } from "./publishers/mastodon/validation";
 export { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 export { WORDPRESS_VALIDATION_RULES, validateWordPressContent } from "./publishers/wordpress/validation";
 export { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";

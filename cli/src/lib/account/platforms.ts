@@ -204,6 +204,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
       tokenUrl: "https://public-api.wordpress.com/oauth2/token",
     },
   },
+  mastodon: {
+    connectDescription: "Connect a Mastodon server using your own access token.",
+    displayName: "Mastodon",
+    platform: "mastodon",
+  },
   forem: {
     connectDescription: "Connect DEV or another Forem with an API key.",
     displayName: "DEV/Forem",

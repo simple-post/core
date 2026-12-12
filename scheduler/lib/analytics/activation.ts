@@ -61,6 +61,7 @@ const KNOWN_PLATFORMS = new Set([
   "telegram",
   "discord",
   "discourse",
+  "mastodon",
   "forem",
   "wordpress",
 ]);

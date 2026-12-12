@@ -95,3 +95,12 @@ describe("quote target resolution", () => {
     expect(hasSuccessfulQuoteSourceResult(unavailable)).toBe(true);
   });
 });
+
+it("never reuses a server-local Mastodon ID on a different connected account", () => {
+  const origin = { id: "origin", platform: "mastodon" };
+  const targets = buildQuoteTargets(
+    { accounts: [origin], accountResults: { origin: { success: true, postId: "1234" } } },
+    [origin, { id: "elsewhere", platform: "mastodon" }],
+  );
+  expect(targets).toEqual([expect.objectContaining({ accountId: "origin", postId: "1234" })]);
+});

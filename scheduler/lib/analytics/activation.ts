@@ -64,6 +64,7 @@ const KNOWN_PLATFORMS = new Set([
   "discourse",
   "lemmy",
   "mastodon",
+  "peertube",
   "vimeo",
   "forem",
   "wordpress",

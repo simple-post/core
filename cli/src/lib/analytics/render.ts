@@ -93,6 +93,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   discourse: "Discourse",
   lemmy: "Lemmy",
   mastodon: "Mastodon",
+  peertube: "PeerTube",
   vimeo: "Vimeo",
   forem: "DEV/Forem",
   wordpress: "WordPress.com",

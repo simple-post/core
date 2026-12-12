@@ -1,4 +1,5 @@
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { peerTubeDestination } from "@/lib/accounts/peertube";
 import type { ConnectedAccount, AccountOptionsMap } from "@/types";
 
 import type { PostOptions } from "@simple-post/sdk";
@@ -22,6 +23,10 @@ const getTokenMetadata = (account: ConnectedAccount): Record<string, unknown> =>
  * Platform-specific credential builders
  */
 const credentialBuilders: Record<string, (account: ConnectedAccount) => Credentials> = {
+  peertube: (account: ConnectedAccount) => ({
+    ...peerTubeDestination(account),
+    accessToken: account.accessToken,
+  }),
   vimeo: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
   }),

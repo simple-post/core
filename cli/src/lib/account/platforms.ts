@@ -215,6 +215,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "Mastodon",
     platform: "mastodon",
   },
+  peertube: {
+    connectDescription: "Connect a PeerTube channel using a dedicated refresh token.",
+    displayName: "PeerTube",
+    platform: "peertube",
+  },
   vimeo: {
     connectDescription: "Connect a Vimeo account with an authenticated personal access token.",
     displayName: "Vimeo",

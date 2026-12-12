@@ -49,6 +49,7 @@ export interface CliConfigV1 {
   discourse: PlatformAccounts;
   lemmy: PlatformAccounts;
   mastodon: PlatformAccounts;
+  peertube: PlatformAccounts;
   vimeo: PlatformAccounts;
   forem: PlatformAccounts;
   wordpress: PlatformAccounts;

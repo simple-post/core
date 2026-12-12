@@ -55,6 +55,12 @@ export const getCredentialsFromEnv = (): PostOptions => {
     },
     wordpress: { siteId: process.env.WORDPRESS_SITE_ID, accessToken: process.env.WORDPRESS_ACCESS_TOKEN },
     mastodon: { instanceUrl: process.env.MASTODON_INSTANCE_URL, accessToken: process.env.MASTODON_ACCESS_TOKEN },
+    peertube: {
+      instanceUrl: process.env.PEERTUBE_INSTANCE_URL,
+      accessToken: process.env.PEERTUBE_ACCESS_TOKEN,
+      channelId: Number(process.env.PEERTUBE_CHANNEL_ID),
+      channelName: process.env.PEERTUBE_CHANNEL_NAME,
+    },
     vimeo: { accessToken: process.env.VIMEO_ACCESS_TOKEN },
     forem: { instanceUrl: process.env.FOREM_INSTANCE_URL, apiKey: process.env.FOREM_API_KEY },
   };
@@ -176,6 +182,16 @@ export const getCredentialsFromEnv = (): PostOptions => {
   if (envVars.mastodon.instanceUrl && envVars.mastodon.accessToken)
     options.mastodon = {
       credentials: { instanceUrl: envVars.mastodon.instanceUrl, accessToken: envVars.mastodon.accessToken },
+    };
+  const pt = envVars.peertube;
+  if (pt.instanceUrl && pt.accessToken && pt.channelName && Number.isSafeInteger(pt.channelId) && pt.channelId > 0)
+    options.peertube = {
+      credentials: {
+        instanceUrl: pt.instanceUrl,
+        accessToken: pt.accessToken,
+        channelId: pt.channelId,
+        channelName: pt.channelName,
+      },
     };
   if (envVars.vimeo.accessToken) options.vimeo = { credentials: { accessToken: envVars.vimeo.accessToken } };
   if (process.env.MATRIX_ACCESS_TOKEN && process.env.MATRIX_INSTANCE_URL && process.env.MATRIX_ROOM_ID)
@@ -306,6 +322,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.mastodon.credentials || envOptions.mastodon?.credentials,
         }
       : envOptions.mastodon,
+    peertube: userOptions.peertube
+      ? {
+          ...envOptions.peertube,
+          ...userOptions.peertube,
+          credentials: userOptions.peertube.credentials || envOptions.peertube?.credentials,
+        }
+      : envOptions.peertube,
     vimeo: userOptions.vimeo
       ? {
           ...envOptions.vimeo,

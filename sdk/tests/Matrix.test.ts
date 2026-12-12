@@ -89,7 +89,9 @@ it("refuses ambiguous encryption, private rooms and conflicting publishing contr
 });
 it("sends a native event with a transaction ID and no room-wide mentions", async () => {
   room();
+  respond({});
   room();
+  respond({});
   respond({ event_id: "$post" });
   const result = await post({ platforms: ["matrix"], content: { text: "News @room" }, options });
   expect(result.get("matrix")).toMatchObject({ id: "$post" });
@@ -103,7 +105,9 @@ it("rechecks room encryption after a file upload and before sending the caption"
   // eslint-disable-next-line unicorn/prefer-module -- Jest runs the fixture in CommonJS.
   const file = path.join(__dirname, "fixtures", "portrait.mp4");
   room();
+  respond({});
   room();
+  respond({});
   request.mockImplementationOnce(async ({ data }) => {
     for await (const chunk of data) {
       expect(chunk.length).toBeGreaterThan(0);
@@ -140,6 +144,7 @@ it("maps joined members and thread counts, deduplicating reactions and omitting 
 it("isolates native thread messages and checks stale replies before acting", async () => {
   room();
   respond(message);
+  respond({});
   respond({ chunk: [message, reply, { ...reply, room_id: "!other:matrix.org" }], next_batch: "cursor" });
   const result = await listSocialPostComments(account, postRef);
   expect(result).toMatchObject({
@@ -149,6 +154,8 @@ it("isolates native thread messages and checks stale replies before acting", asy
   room();
   respond(message);
   respond(reply);
+  room();
+  respond({});
   respond({ event_id: "$answer" });
   await expect(replyToSocialComment({ account, target, text: "Thanks!" })).resolves.toMatchObject({
     ok: true,
@@ -166,6 +173,8 @@ it("isolates native thread messages and checks stale replies before acting", asy
   room();
   respond(message);
   respond(reply);
+  room();
+  respond({});
   respond({ event_id: "$react" });
   await expect(likeSocialItem({ account, target })).resolves.toMatchObject({ ok: true, data: { liked: true } });
   expect(request.mock.calls.at(-1)?.[0].data["m.relates_to"]).toMatchObject({ key: "👍", event_id: "$comment" });
@@ -174,8 +183,67 @@ it("never retries an uncertain write or returns a token in the diagnostic", asyn
   room();
   respond(message);
   respond(reply);
+  room();
+  respond({});
   const result = await replyToSocialComment({ account, target, text: "Thanks!" });
   expect(result).toMatchObject({ ok: false, error: { code: "uncertain" } });
   expect(JSON.stringify(result)).not.toContain(credentials.accessToken);
   expect(request.mock.calls.filter(([c]) => c.method === "PUT")).toHaveLength(1);
+});
+
+it("blocks both Inbox writes when room privacy changes during the thread lookup", async () => {
+  room();
+  respond(message);
+  respond(reply);
+  room("public", true);
+  await expect(replyToSocialComment({ account, target, text: "Thanks!" })).resolves.toMatchObject({
+    ok: false,
+    error: { code: "permission_required" },
+  });
+  room();
+  respond(message);
+  respond(reply);
+  room("invite");
+  await expect(likeSocialItem({ account, target })).resolves.toMatchObject({
+    ok: false,
+    error: { code: "permission_required" },
+  });
+  expect(request.mock.calls.some(([c]) => c.method === "PUT")).toBe(false);
+});
+
+it("checks message and reaction permissions separately and blocks restricted writes before sending", async () => {
+  const levels = { users: { [owner]: 10 }, events_default: 50, events: { "m.reaction": 10 } };
+  room();
+  respond(levels);
+  const publisher = new MatrixPublisher(options);
+  expect(await publisher.validateReadiness()).toHaveLength(1);
+  room();
+  respond(message);
+  respond(levels);
+  respond({ chunk: [reply] });
+  await expect(listSocialPostComments(account, postRef)).resolves.toMatchObject({
+    ok: true,
+    data: { data: [{ canReply: false, canLike: true }] },
+  });
+  room();
+  respond(message);
+  respond(reply);
+  room();
+  respond({ events: { "m.reaction": 50 } });
+  await expect(likeSocialItem({ account, target })).resolves.toMatchObject({
+    ok: false,
+    error: { code: "permission_required" },
+  });
+  expect(request.mock.calls.every(([c]) => c.method === "GET")).toBe(true);
+});
+
+it("respects the room creator exemption and defaults when no power levels are set", async () => {
+  const publisher = new MatrixPublisher({ matrix: { credentials: { ...credentials, roomId: "!v12room" } } });
+  room();
+  respond({ events_default: 70 });
+  respond({ sender: "@creator:example.org", content: { room_version: "12", additional_creators: [owner] } });
+  expect(await publisher.validateReadiness()).toEqual([]);
+  room();
+  respond({ errcode: "M_NOT_FOUND" }, 404);
+  expect(await publisher.validateReadiness()).toEqual([]);
 });

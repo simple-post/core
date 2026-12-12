@@ -48,6 +48,7 @@ export async function matrixRequest(
     size?: number;
     mime?: string;
     checkEncryption?: boolean;
+    optionalState?: boolean;
   } = {},
 ): Promise<JsonRecord> {
   const url = origin(c.instanceUrl) + "/_matrix" + path;
@@ -82,6 +83,7 @@ export async function matrixRequest(
     if (response.status === 404 && body.errcode === "M_NOT_FOUND") return {};
     throw new MatrixError(response.status === 429 ? 429 : 403);
   }
+  if (opts.optionalState && response.status === 404 && body.errcode === "M_NOT_FOUND") return {};
   if (response.status < 200 || response.status >= 300) throw new MatrixError(response.status);
   if (!isRecord(response.data)) throw new MatrixError(0);
   return body;
@@ -99,6 +101,41 @@ export async function roomReady(c: MatrixCredentials, signal?: AbortSignal) {
   if (member.membership !== "join" || rules.join_rule !== "public") throw new MatrixError(403);
   return id;
 }
+function power(value: unknown): number {
+  // Legacy rooms may encode integer levels as strings.
+  const level = typeof value === "string" && /^-?\d+$/u.test(value) ? Number(value) : value;
+  if (typeof level !== "number" || !Number.isSafeInteger(level)) throw new MatrixError(403);
+  return level;
+}
+
+export async function roomPermissions(c: MatrixCredentials, userId: string) {
+  const state = roomPath(c) + "/state/";
+  const levels = await matrixRequest(c, state + "m.room.power_levels", { optionalState: true });
+  const user = power(record(levels.users)[userId] ?? levels.users_default ?? 0);
+  const events = record(levels.events);
+  const threshold = (type: string) => power(events[type] ?? levels.events_default ?? 0);
+  const canReply = user >= threshold("m.room.message");
+  const canLike = user >= threshold("m.reaction");
+  // Room version 12 introduced domainless IDs and exempted creators from power levels.
+  if ((!canReply || !canLike) && !c.roomId.includes(":")) {
+    const event = await matrixRequest(c, state + "m.room.create?format=event");
+    const content = record(event.content);
+    const others = content.additional_creators;
+    if (
+      Number(content.room_version) >= 12 &&
+      (event.sender === userId || (Array.isArray(others) && others.includes(userId)))
+    )
+      return { canReply: true, canLike: true };
+  }
+  return { canReply, canLike };
+}
+
+export async function requireRoomAction(c: MatrixCredentials, action: "canReply" | "canLike") {
+  const id = await roomReady(c);
+  const permissions = await roomPermissions(c, id);
+  if (!permissions[action]) throw new MatrixError(403);
+}
+
 export async function verifyMatrixConnection(c: MatrixCredentials) {
   const userId = await roomReady(c);
   const instanceUrl = origin(c.instanceUrl);

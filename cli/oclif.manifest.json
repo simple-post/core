@@ -23,6 +23,7 @@
             "matrix",
             "nostr",
             "lemmy",
+            "hive",
             "discourse",
             "wordpress",
             "mastodon",
@@ -84,6 +85,7 @@
             "matrix",
             "nostr",
             "lemmy",
+            "hive",
             "discourse",
             "wordpress",
             "mastodon",
@@ -168,7 +170,7 @@
           "type": "option"
         },
         "username": {
-          "description": "Discourse or Lemmy username",
+          "description": "Discourse, Hive or Lemmy username",
           "name": "username",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -900,6 +902,7 @@
             "matrix",
             "nostr",
             "lemmy",
+            "hive",
             "discourse",
             "wordpress",
             "mastodon",
@@ -998,6 +1001,7 @@
             "matrix",
             "nostr",
             "lemmy",
+            "hive",
             "discourse",
             "wordpress",
             "mastodon",
@@ -1612,6 +1616,22 @@
             "public",
             "unlisted"
           ],
+          "type": "option"
+        },
+        "hive-title": {
+          "description": "Hive post title, defaults to the first nonblank line",
+          "helpGroup": "Hive",
+          "name": "hive-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "hive-tags": {
+          "description": "Up to five comma-separated Hive blog tags",
+          "helpGroup": "Hive",
+          "name": "hive-tags",
+          "hasDynamicHelp": false,
+          "multiple": false,
           "type": "option"
         }
       },

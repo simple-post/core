@@ -6,6 +6,7 @@ export function diagnosticText(value: string): string {
       .replaceAll(/(https?:\/\/(?:[\w-]+\.)*tus\.vimeo\.com\/)\S+/gi, "$1[REDACTED]")
       .replaceAll(/(https?:\/\/(?:www\.)?vimeo\.com\/\d+\/)\S+/gi, "$1[REDACTED]")
       .replaceAll(/(https?:\/\/)[^/\s@]+@/gi, "$1[REDACTED]@")
+      .replaceAll(/P?5[1-9A-HJ-NP-Za-km-z]{50}/gu, "[REDACTED]")
       .replaceAll(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
       .replaceAll(/(https?:\/\/[^\s?"'<>]+)\?[^\s"'<>]*/gi, "$1?[REDACTED]")
       .replaceAll(

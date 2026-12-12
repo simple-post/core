@@ -9,6 +9,7 @@ export const inboxPlatformSchema = z.enum([
   "matrix",
   "nostr",
   "discourse",
+  "hive",
   "lemmy",
   "mastodon",
   "misskey",

@@ -5,6 +5,7 @@ import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers
 import { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 import { GITHUB_VALIDATION_RULES, validateGitHubContent } from "./publishers/github/validation";
+import { HIVE_VALIDATION_RULES, validateHiveContent } from "./publishers/hive/validation";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 import { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";
 import { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
@@ -28,6 +29,7 @@ import { validateStoryPlacement } from "./validation/story-placement";
 import type { Content, Platform, PostOptions } from "./types/post";
 import type { PlatformValidationRules, ValidationResult } from "./types/validation";
 
+export { hiveTitle } from "./publishers/hive/validation";
 export { lemmyTitle } from "./publishers/lemmy/validation";
 export { MAX_THREAD_SEGMENTS } from "./types/api";
 
@@ -55,6 +57,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
   nostr: { rules: NOSTR_VALIDATION_RULES, validate: validateNostrContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
+  hive: { rules: HIVE_VALIDATION_RULES, validate: validateHiveContent },
   lemmy: { rules: LEMMY_VALIDATION_RULES, validate: validateLemmyContent },
   mastodon: { rules: MASTODON_VALIDATION_RULES, validate: validateMastodonContent },
   misskey: { rules: MISSKEY_VALIDATION_RULES, validate: validateMisskeyContent },
@@ -121,6 +124,10 @@ export function validateContentForPlatform(
     }
     case "lemmy": {
       result = validateLemmyContent(content, options?.lemmy);
+      break;
+    }
+    case "hive": {
+      result = validateHiveContent(content, options?.hive);
       break;
     }
     case "discourse": {
@@ -208,6 +215,7 @@ export { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishe
 export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
 export { NOSTR_VALIDATION_RULES, validateNostrContent } from "./publishers/nostr/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
+export { HIVE_VALIDATION_RULES, validateHiveContent } from "./publishers/hive/validation";
 export { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";
 export { MASTODON_VALIDATION_RULES, mastodonLength, validateMastodonContent } from "./publishers/mastodon/validation";
 export { MISSKEY_VALIDATION_RULES, validateMisskeyContent } from "./publishers/misskey/validation";

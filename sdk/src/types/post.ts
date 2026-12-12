@@ -25,6 +25,7 @@ export const PlatformSchema = z.enum([
   "matrix",
   "nostr",
   "discourse",
+  "hive",
   "lemmy",
   "mastodon",
   "misskey",
@@ -359,6 +360,17 @@ export const LemmyOptionsSchema = z.strictObject({
     .optional(),
 });
 
+export const HiveOptionsSchema = z.strictObject({
+  title: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  credentials: z
+    .strictObject({
+      username: z.string().min(3).max(16),
+      postingKey: z.string().min(1),
+    })
+    .optional(),
+});
+
 export const DiscourseOptionsSchema = z.strictObject({
   title: z.string().trim().min(1).optional(),
   credentials: z
@@ -436,6 +448,7 @@ export const PostOptionsSchema = z.object({
   matrix: MatrixOptionsSchema.optional(),
   nostr: NostrOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
+  hive: HiveOptionsSchema.optional(),
   lemmy: LemmyOptionsSchema.optional(),
   mastodon: MastodonOptionsSchema.optional(),
   misskey: MisskeyOptionsSchema.optional(),
@@ -509,6 +522,7 @@ export type FarcasterOptions = z.infer<typeof FarcasterOptionsSchema>;
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 export type NostrOptions = z.infer<typeof NostrOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
+export type HiveOptions = z.infer<typeof HiveOptionsSchema>;
 export type LemmyOptions = z.infer<typeof LemmyOptionsSchema>;
 export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
 export type MisskeyOptions = z.infer<typeof MisskeyOptionsSchema>;
@@ -596,6 +610,7 @@ export type NostrOptionsWithCredentials = NostrOptions & {
 export type LemmyOptionsWithCredentials = LemmyOptions & {
   credentials: NonNullable<LemmyOptions["credentials"]>;
 };
+export type HiveOptionsWithCredentials = HiveOptions & { credentials: NonNullable<HiveOptions["credentials"]> };
 export type DiscourseOptionsWithCredentials = DiscourseOptions & {
   credentials: NonNullable<DiscourseOptions["credentials"]>;
 };
@@ -629,6 +644,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   matrix?: MatrixOptionsWithCredentials;
   nostr?: NostrOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
+  hive?: HiveOptionsWithCredentials;
   lemmy?: LemmyOptionsWithCredentials;
   mastodon?: MastodonOptionsWithCredentials;
   misskey?: MisskeyOptionsWithCredentials;

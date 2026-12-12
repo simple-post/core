@@ -347,6 +347,16 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["posts"],
     notes: ["Likes are upvotes. The post total covers the connected user across all communities."],
   },
+  hive: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["likes", "comments", "shares"],
+    accountMetrics: ["posts", "followers", "following"],
+    notes: [
+      "Likes are positive votes when available. Shares count reblogs. Account posts reflect Hive's profile count.",
+    ],
+  },
   discourse: {
     posts: true,
     account: true,

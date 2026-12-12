@@ -117,6 +117,7 @@ The main use cases are:
 | Misskey   | Yes           | [Misskey](docs/platforms/Misskey.md)                  |
 | Nostr | Yes | [Nostr](docs/platforms/Nostr.md) |
 | DEV/Forem | Yes           | [DEV/Forem](https://docs.simplepost.social/forem)     |
+| Hive | Yes | [Hive](docs/platforms/Hive.md) |
 | Lemmy | Yes | [Lemmy](docs/platforms/Lemmy.md) |
 | WordPress.com | Yes | [WordPress.com](docs/platforms/WordPress.md) |
 

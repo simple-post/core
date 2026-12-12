@@ -15,6 +15,8 @@ export const SENSITIVE_KEYS = [
   "password",
   "secret",
   "apiKey",
+  "postingKey",
+  "posting_key",
   "api_key",
   "credentials",
   "authorization",
@@ -39,6 +41,7 @@ export const SENSITIVE_KEY_SUBSTRINGS = [
   "authorization",
   "cookie",
   "apikey",
+  "postingkey",
   "credential",
   "downloadurl",
 ] as const;

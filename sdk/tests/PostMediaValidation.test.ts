@@ -63,3 +63,19 @@ it("checks option thumbnails before uploading the YouTube video", async () => {
   expect(results.get("youtube")).toMatchObject({ error: PostErrorType.INVALID_CONTENT });
   expect(getPublisher).not.toHaveBeenCalled();
 });
+
+it("rejects temporary and local Hive media without fetching private links or inspecting local files", async () => {
+  const failures = await validatePostMedia({
+    platforms: ["hive"],
+    content: {
+      text: "Public post",
+      media: [
+        { type: "image", url: "https://cdn.example/photo.jpg?X-Amz-Signature=secret" },
+        { type: "image", path: "/tmp/private.jpg" },
+      ],
+    },
+  });
+  expect(failures).toContainEqual(expect.objectContaining({ code: "invalid_media", platform: "hive" }));
+  expect(inspectLocalMedia).not.toHaveBeenCalled();
+  expect(inspectRemoteMedia).not.toHaveBeenCalled();
+});

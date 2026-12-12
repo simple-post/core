@@ -2,6 +2,7 @@ import { mediaFormatFailure } from "./media-format-validation";
 import { inspectLocalMedia, inspectRemoteMedia, MediaInspectionError } from "./media-inspection";
 import { permanentLink } from "./permanent-media-link";
 
+import { isHiveMediaUrl } from "../publishers/hive/validation";
 import { validateContentForPlatform } from "../validation";
 import {
   displayMessage,
@@ -26,9 +27,9 @@ export async function validatePostMedia(
   const failures: ValidationIssue[] = [];
   const inspect = (media: Media, platform: string): Promise<MediaInspection> => {
     const prefersUrl =
-      ["instagram", "threads", "forem", "farcaster", "nostr"].includes(platform) ||
+      ["instagram", "threads", "forem", "farcaster", "nostr", "hive"].includes(platform) ||
       (platform === "pinterest" && media.type === "image");
-    const original = ["farcaster", "nostr"].includes(platform) ? permanentLink(media) : media.url;
+    const original = ["farcaster", "nostr", "hive"].includes(platform) ? permanentLink(media) : media.url;
     const url = original && (prefersUrl || !media.path) ? original : undefined;
     const direct = platform === "tiktok" && media.type === "image";
     const key = url ? `${direct ? "direct:" : ""}${url}` : `file:${media.path}`;
@@ -51,6 +52,8 @@ export async function validatePostMedia(
       }
     }
     for (const [index, item] of media.entries()) {
+      // Reject private and temporary links during validation below, without requesting them first.
+      if (platform === "hive" && !isHiveMediaUrl(permanentLink(item))) continue;
       const field = index >= (post.content.media?.length ?? 0) ? "thumbnail" : `media[${index}]`;
       try {
         const inspection = await inspect(item, platform);

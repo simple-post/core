@@ -50,6 +50,7 @@ export interface CliConfigV1 {
   matrix: PlatformAccounts;
   nostr: PlatformAccounts;
   discourse: PlatformAccounts;
+  hive: PlatformAccounts;
   lemmy: PlatformAccounts;
   mastodon: PlatformAccounts;
   misskey: PlatformAccounts;

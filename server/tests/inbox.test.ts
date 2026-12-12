@@ -119,3 +119,35 @@ it("passes the configured Lemmy home server, community and user to the native pr
     server.close();
   }
 });
+
+it("passes the configured Hive account to the native provider, without exposing credentials", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/inbox", inbox);
+  const credentials = { username: "author", postingKey: "example-token" };
+  jest.mocked(getAccountById).mockReturnValue({ id: "news", platform: "hive", rawPlatform: "hive", credentials });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const result = await fetch(`http://127.0.0.1:${port}/api/v1/inbox/list`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountId: "news", postId: "author/entry", limit: 12 }),
+    });
+    expect(await result.json()).toEqual({ ok: true, data: { data: [] } });
+    expect(listSocialPostComments).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        platform: "hive",
+        credentials: { username: "author" },
+        platformAccountId: "author",
+        accessToken: "example-token",
+      }),
+      { nativePostId: "author/entry" },
+      { limit: 12 }
+    );
+  } finally {
+    server.close();
+  }
+});

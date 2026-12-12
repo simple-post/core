@@ -107,6 +107,9 @@ export async function configureStorage(options: {
     throw new Error("Choose keychain or encrypted storage for Farcaster signers.");
   if (targetStorage.backend === "file-plain" && options.cliConfig.nostr?.accounts.length)
     throw new Error("Nostr signing keys require the OS keychain or encrypted file storage.");
+  if (targetStorage.backend === "file-plain" && options.cliConfig.hive.accounts.length > 0) {
+    throw new Error("Choose keychain or encrypted storage for Hive posting keys.");
+  }
   const currentStorage = options.cliConfig.storage;
   const nextConfig: CliConfigV1 = {
     ...options.cliConfig,

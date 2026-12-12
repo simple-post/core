@@ -1360,3 +1360,17 @@ it("publishes due posts while storage collection is still waiting for its provid
   const result = await dispatch;
   expect(result.publishedPosts).toBe(1);
 });
+
+it.each(["hive"])("defers repeated %s posts without blocking other authors", async (platform) => {
+  mockFindMany({
+    due: ["waiting", "one", "one", "two"].map((id, index) =>
+      duePost({ id: "post-" + index, accounts: [{ id, platform }] }),
+    ),
+  });
+  jest.mocked(prisma.publishAttempt.groupBy).mockResolvedValueOnce([{ accountId: "waiting" }] as never);
+  postToAccountsMock.mockImplementation(async (_userId, _message, _media, ids) => successFor(ids, platform));
+  const result = await dispatchDueScheduledPosts();
+  expect(postToAccountsMock.mock.calls.map((call) => call[3])).toEqual([["one"], ["two"]]);
+  expect(result.skippedPosts).toBe(2);
+  expect(result.platformSummary.find((item) => item.platform === platform)?.queued).toBe(2);
+});

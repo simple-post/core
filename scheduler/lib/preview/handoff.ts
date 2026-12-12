@@ -31,6 +31,7 @@ const PLATFORMS = new Set([
   "matrix",
   "nostr",
   "discourse",
+  "hive",
   "lemmy",
   "wordpress",
   "mastodon",

@@ -98,6 +98,7 @@ export interface AccountPlatformOptions {
   };
   github?: { title?: string };
   discourse?: { title?: string };
+  hive?: { title?: string; tags?: string[] };
   lemmy?: { title?: string; link?: string; altText?: string; sensitive?: boolean };
   forem?: {
     title?: string;
@@ -210,6 +211,7 @@ export interface PlatformOptions {
   };
   github?: { title?: string };
   discourse?: { title?: string };
+  hive?: { title?: string; tags?: string[] };
   lemmy?: { title?: string; link?: string; altText?: string; sensitive?: boolean };
   wordpress?: {
     title?: string;

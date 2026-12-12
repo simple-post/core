@@ -122,6 +122,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   matrix: "Matrix",
   nostr: "Nostr",
   discourse: "Discourse",
+  hive: "Hive",
   lemmy: "Lemmy",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",

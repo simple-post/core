@@ -411,6 +411,7 @@ function TeamDraftForm({
                   (platform === "youtube" ||
                     platform === "github" ||
                     platform === "discourse" ||
+                    platform === "hive" ||
                     platform === "lemmy" ||
                     platform === "forem" ||
                     platform === "wordpress" ||

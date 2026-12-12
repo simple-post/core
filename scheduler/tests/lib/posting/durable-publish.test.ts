@@ -125,3 +125,17 @@ it("allows retry of a rejected TikTok upload but blocks resubmission after uncer
   expect(await runDurablePublish(input, publish)).toMatchObject({ error: "PUBLISH_OUTCOME_UNKNOWN" });
   expect(publish).toHaveBeenCalledTimes(1);
 });
+
+it.each(["hive"])("enforces the %s author interval under the reservation lock", async (platform) => {
+  const now = new Date();
+  db.$queryRaw.mockResolvedValue([{ now }]);
+  db.publishAttempt.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+  const publish = jest.fn();
+  const result = await runDurablePublish({ ...input, platform }, publish);
+  expect(db.publishAttempt.count).toHaveBeenLastCalledWith({
+    where: { platform, accountId: input.accountId, createdAt: { gt: new Date(now.getTime() - 306_000) } },
+  });
+  expect(result.error).toBe("LOCAL_RATE_LIMIT");
+  expect(db.publishAttempt.create).not.toHaveBeenCalled();
+  expect(publish).not.toHaveBeenCalled();
+});

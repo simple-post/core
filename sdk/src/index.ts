@@ -295,12 +295,14 @@ export { verifyFarcasterConnection } from "./publishers/farcaster/client";
 export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyNostrConnection } from "./publishers/nostr/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
+export { verifyHiveConnection } from "./publishers/hive/client";
 export { GitHubPublisher } from "./publishers/github";
 export { FarcasterPublisher } from "./publishers/farcaster";
 export { MatrixPublisher } from "./publishers/matrix";
 export { NostrPublisher } from "./publishers/nostr";
 export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
+export { HivePublisher } from "./publishers/hive";
 export { LemmyPublisher } from "./publishers/lemmy";
 export { verifyMastodonAccount } from "./publishers/mastodon/client";
 export { verifyMisskeyAccount } from "./publishers/misskey/client";
@@ -349,6 +351,7 @@ export type {
   MatrixOptions,
   NostrOptions,
   DiscourseOptions,
+  HiveOptions,
   LemmyOptions,
   MastodonOptions,
   MisskeyOptions,
@@ -483,6 +486,7 @@ export {
   MatrixOptionsSchema,
   NostrOptionsSchema,
   DiscourseOptionsSchema,
+  HiveOptionsSchema,
   LemmyOptionsSchema,
   MastodonOptionsSchema,
   MisskeyOptionsSchema,

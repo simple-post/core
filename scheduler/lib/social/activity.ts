@@ -363,7 +363,13 @@ function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComm
 }
 
 function reconcileNativeComments(platform: string): boolean {
-  return platform === "instagram" || platform === "facebook" || platform === "wordpress" || platform === "lemmy";
+  return (
+    platform === "instagram" ||
+    platform === "facebook" ||
+    platform === "wordpress" ||
+    platform === "hive" ||
+    platform === "lemmy"
+  );
 }
 
 async function saveItems(

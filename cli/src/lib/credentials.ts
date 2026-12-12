@@ -248,6 +248,9 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "hive": {
+      return { hive: { credentials: { postingKey: secret.accessToken, username: metadata.userId } } };
+    }
     case "discourse": {
       return {
         discourse: {

@@ -5,6 +5,7 @@ import { FacebookPublisher } from "./facebook";
 import { FarcasterPublisher } from "./farcaster";
 import { ForemPublisher } from "./forem";
 import { GitHubPublisher } from "./github";
+import { HivePublisher } from "./hive";
 import { InstagramPublisher } from "./instagram";
 import { LemmyPublisher } from "./lemmy";
 import { LinkedInPublisher } from "./linkedin";
@@ -80,6 +81,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "discourse": {
       return new DiscoursePublisher(options);
+    }
+    case "hive": {
+      return new HivePublisher(options);
     }
     case "lemmy": {
       return new LemmyPublisher(options);

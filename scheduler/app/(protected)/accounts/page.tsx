@@ -15,6 +15,7 @@ import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dial
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
 import { FarcasterConnectDialog } from "@/components/accounts/farcaster-connect-dialog";
 import { GitHubConnectDialog } from "@/components/accounts/github-connect-dialog";
+import { HiveConnectDialog } from "@/components/accounts/hive-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { InstanceTokenConnectDialog } from "@/components/accounts/instance-token-connect-dialog";
 import { LemmyConnectDialog } from "@/components/accounts/lemmy-connect-dialog";
@@ -150,6 +151,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showNostrDialog, setShowNostrDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
+  const [showHiveDialog, setShowHiveDialog] = useState(false);
   const [showPeerTubeDialog, setShowPeerTubeDialog] = useState(false);
   const [showLemmyDialog, setShowLemmyDialog] = useState(false);
   const [tokenPlatform, setTokenPlatform] = useState<"mastodon" | "misskey" | null>(null);
@@ -293,6 +295,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscourseDialog(true);
             break;
           }
+          case "hive": {
+            setShowHiveDialog(true);
+            break;
+          }
           case "misskey": {
             setTokenPlatform("misskey");
             break;
@@ -379,6 +385,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
       case "discourse": {
         setShowDiscourseDialog(true);
+        break;
+      }
+      case "hive": {
+        setShowHiveDialog(true);
         break;
       }
       case "peertube": {
@@ -842,6 +852,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowDiscourseDialog(false);
             router.replace(manualSuccessUrl("discourse"), { scroll: false });
+          }}
+        />
+      )}
+      {showHiveDialog && (
+        <HiveConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "hive" ? manualHandoff.token : undefined}
+          onClose={() => setShowHiveDialog(false)}
+          onConnected={() => {
+            setShowHiveDialog(false);
+            router.replace(manualSuccessUrl("hive"), { scroll: false });
           }}
         />
       )}

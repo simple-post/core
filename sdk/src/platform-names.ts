@@ -26,6 +26,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   matrix: "matrix",
   nostr: "nostr",
   discourse: "discourse",
+  hive: "hive",
   lemmy: "lemmy",
   mastodon: "mastodon",
   misskey: "misskey",

@@ -39,6 +39,7 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
   if (
     platform === "discord" ||
     platform === "github" ||
+    platform === "farcaster" ||
     platform === "matrix" ||
     platform === "discourse" ||
     platform === "lemmy"

@@ -71,6 +71,8 @@ export function buildQuoteTargets(
       if (exactTarget) return [exactTarget];
     }
 
+    // Farcaster resolves a hash against the connected FID.
+    if (destinationPlatform === "farcaster") return [];
     // Mastodon and Misskey post IDs are local to an instance. A number from another
     // account's server can refer to an entirely different status.
     if (destinationPlatform === "mastodon" || destinationPlatform === "misskey") return [];

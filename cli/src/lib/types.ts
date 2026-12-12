@@ -46,6 +46,7 @@ export interface CliConfigV1 {
   telegram: PlatformAccounts;
   discord: PlatformAccounts;
   github: PlatformAccounts;
+  farcaster: PlatformAccounts;
   matrix: PlatformAccounts;
   discourse: PlatformAccounts;
   lemmy: PlatformAccounts;

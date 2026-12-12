@@ -2,6 +2,7 @@ import { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/b
 import { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 import { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
+import { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 import { GITHUB_VALIDATION_RULES, validateGitHubContent } from "./publishers/github/validation";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
@@ -49,6 +50,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   pinterest: { rules: PINTEREST_VALIDATION_RULES, validate: validatePinterestContent },
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   github: { rules: GITHUB_VALIDATION_RULES, validate: validateGitHubContent },
+  farcaster: { rules: FARCASTER_VALIDATION_RULES, validate: validateFarcasterContent },
   matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
   lemmy: { rules: LEMMY_VALIDATION_RULES, validate: validateLemmyContent },
@@ -101,6 +103,10 @@ export function validateContentForPlatform(
   switch (platform) {
     case "github": {
       result = validateGitHubContent(content, options?.github?.title);
+      break;
+    }
+    case "farcaster": {
+      result = validateFarcasterContent(content);
       break;
     }
     case "matrix": {
@@ -192,6 +198,7 @@ export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/b
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { GITHUB_VALIDATION_RULES, validateGitHubContent } from "./publishers/github/validation";
+export { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";

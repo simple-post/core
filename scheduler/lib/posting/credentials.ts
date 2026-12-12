@@ -97,6 +97,11 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     categoryId: getTokenMetadata(account).categoryId,
     actorId: getTokenMetadata(account).actorId,
   }),
+  farcaster: (account: ConnectedAccount) => ({
+    accessToken: account.accessToken,
+    instanceUrl: getTokenMetadata(account).instanceUrl,
+    fid: getTokenMetadata(account).fid,
+  }),
   matrix: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
     instanceUrl: getTokenMetadata(account).instanceUrl,

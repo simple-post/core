@@ -313,6 +313,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
       "Likes are thumbs-up reactions. Comments count top-level comments. Watchers and discussions cover the repository.",
     ],
   },
+  farcaster: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["comments", "likes", "shares"],
+    accountMetrics: ["followers", "following", "posts"],
+    notes: ["Counts direct replies, likes and recasts. Totals beyond the pagination limit are omitted."],
+  },
   matrix: {
     posts: true,
     account: true,

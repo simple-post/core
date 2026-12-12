@@ -13,6 +13,7 @@ import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dialog";
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
+import { FarcasterConnectDialog } from "@/components/accounts/farcaster-connect-dialog";
 import { GitHubConnectDialog } from "@/components/accounts/github-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { InstanceTokenConnectDialog } from "@/components/accounts/instance-token-connect-dialog";
@@ -144,6 +145,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
   const [githubReconnect, setGithubReconnect] = useState<string>();
   const [showGitHubDialog, setShowGitHubDialog] = useState(false);
+  const [showFarcasterDialog, setShowFarcasterDialog] = useState(false);
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showPeerTubeDialog, setShowPeerTubeDialog] = useState(false);
@@ -273,6 +275,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowGitHubDialog(true);
             break;
           }
+          case "farcaster": {
+            setShowFarcasterDialog(true);
+            break;
+          }
           case "matrix": {
             setShowMatrixDialog(true);
             break;
@@ -351,6 +357,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       case "github": {
         setGithubReconnect(undefined);
         setShowGitHubDialog(true);
+        break;
+      }
+      case "farcaster": {
+        setShowFarcasterDialog(true);
         break;
       }
       case "matrix": {
@@ -779,6 +789,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           workspaceId={workspaceId}
           handoffToken={manualHandoff?.platform === "github" ? manualHandoff.token : undefined}
           onClose={() => setShowGitHubDialog(false)}
+        />
+      )}
+      {showFarcasterDialog && (
+        <FarcasterConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "farcaster" ? manualHandoff.token : undefined}
+          onClose={() => setShowFarcasterDialog(false)}
+          onConnected={() => {
+            setShowFarcasterDialog(false);
+            router.replace(manualSuccessUrl("farcaster"), { scroll: false });
+          }}
         />
       )}
       {showMatrixDialog && (

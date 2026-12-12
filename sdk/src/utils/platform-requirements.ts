@@ -2,6 +2,7 @@ import { BlueskyPublisher } from "../publishers/bluesky";
 import { DiscordPublisher } from "../publishers/discord";
 import { DiscoursePublisher } from "../publishers/discourse";
 import { FacebookPublisher } from "../publishers/facebook";
+import { FarcasterPublisher } from "../publishers/farcaster";
 import { ForemPublisher } from "../publishers/forem";
 import { GitHubPublisher } from "../publishers/github";
 import { InstagramPublisher } from "../publishers/instagram";
@@ -74,6 +75,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "github": {
       return GitHubPublisher.mediaRequirement;
+    }
+    case "farcaster": {
+      return FarcasterPublisher.mediaRequirement;
     }
     case "matrix": {
       return MatrixPublisher.mediaRequirement;

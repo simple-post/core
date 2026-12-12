@@ -61,6 +61,7 @@ const KNOWN_PLATFORMS = new Set([
   "telegram",
   "discord",
   "github",
+  "farcaster",
   "matrix",
   "discourse",
   "lemmy",

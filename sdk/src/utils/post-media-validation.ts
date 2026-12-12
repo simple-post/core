@@ -1,5 +1,6 @@
 import { mediaFormatFailure } from "./media-format-validation";
 import { inspectLocalMedia, inspectRemoteMedia, MediaInspectionError } from "./media-inspection";
+import { permanentLink } from "./permanent-media-link";
 
 import { validateContentForPlatform } from "../validation";
 import {
@@ -27,7 +28,8 @@ export async function validatePostMedia(
     const prefersUrl =
       ["instagram", "threads", "forem", "farcaster"].includes(platform) ||
       (platform === "pinterest" && media.type === "image");
-    const url = media.url && (prefersUrl || !media.path) ? media.url : undefined;
+    const original = platform === "farcaster" ? permanentLink(media) : media.url;
+    const url = original && (prefersUrl || !media.path) ? original : undefined;
     const direct = platform === "tiktok" && media.type === "image";
     const key = url ? `${direct ? "direct:" : ""}${url}` : `file:${media.path}`;
     if (!cache.has(key))

@@ -1,4 +1,7 @@
 {
+  "Connect a Matrix destination": ["app/api/connect/matrix/openapi.ts:15"],
+  "Matrix is not enabled in this environment": ["app/api/connect/matrix/route.ts:33"],
+  "GitHub App credentials are not configured": ["lib/oauth/credential-health.ts:269"],
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": [
     "../sdk/src/types/api.ts:45"
   ],

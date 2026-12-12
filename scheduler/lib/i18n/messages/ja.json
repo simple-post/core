@@ -551,6 +551,8 @@
   "githubRepository": "GitHub リポジトリ",
   "githubCategory": "カテゴリーのスラッグ",
   "githubDestination": "公開リポジトリに GitHub App をインストールし、ディスカッションのカテゴリーを選んでください。",
+  "matrixRoomId": "ルーム ID",
+  "matrixDestination": "暗号化されていない公開ルームと専用の Matrix アカウントを使用してください。",
   "discourseCategoryId": "カテゴリ ID",
   "chatId": "チャット ID",
   "botTokenHelp": "{{link}} から取得してください。",

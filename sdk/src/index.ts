@@ -283,8 +283,10 @@ export { PinterestPublisher } from "./publishers/pinterest";
 export { verifyDiscordConnection } from "./publishers/discord/client";
 export { DiscordPublisher } from "./publishers/discord";
 export { verifyGitHubConnection } from "./publishers/github/client";
+export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { GitHubPublisher } from "./publishers/github";
+export { MatrixPublisher } from "./publishers/matrix";
 export { DiscoursePublisher } from "./publishers/discourse";
 export { verifyMastodonAccount } from "./publishers/mastodon/client";
 export { MastodonPublisher } from "./publishers/mastodon";
@@ -326,6 +328,7 @@ export type {
   PinterestOptions,
   DiscordOptions,
   GitHubOptions,
+  MatrixOptions,
   DiscourseOptions,
   MastodonOptions,
   ForemOptions,
@@ -454,6 +457,7 @@ export {
   PinterestOptionsSchema,
   DiscordOptionsSchema,
   GitHubOptionsSchema,
+  MatrixOptionsSchema,
   DiscourseOptionsSchema,
   MastodonOptionsSchema,
   ForemOptionsSchema,

@@ -92,6 +92,12 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     categoryId: getTokenMetadata(account).categoryId,
     actorId: getTokenMetadata(account).actorId,
   }),
+  matrix: (account: ConnectedAccount) => ({
+    accessToken: account.accessToken,
+    instanceUrl: getTokenMetadata(account).instanceUrl,
+    roomId: getTokenMetadata(account).roomId,
+    userId: getTokenMetadata(account).userId,
+  }),
   discourse: (account: ConnectedAccount) => ({
     apiKey: account.accessToken,
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),

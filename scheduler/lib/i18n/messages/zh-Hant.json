@@ -551,6 +551,8 @@
   "githubRepository": "GitHub 儲存庫",
   "githubCategory": "類別網址代稱",
   "githubDestination": "將 GitHub 應用程式安裝到公開儲存庫，並選擇討論類別。",
+  "matrixRoomId": "聊天室 ID",
+  "matrixDestination": "請使用未加密的公開聊天室和專用 Matrix 帳號。",
   "discourseCategoryId": "分類 ID",
   "chatId": "聊天室 ID",
   "botTokenHelp": "從 {{link}} 取得權杖。",

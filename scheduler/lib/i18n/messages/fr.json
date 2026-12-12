@@ -551,6 +551,8 @@
   "githubRepository": "Dépôt GitHub",
   "githubCategory": "Identifiant de catégorie dans l’URL",
   "githubDestination": "Installez l’application GitHub sur un dépôt public et choisissez une catégorie de discussion.",
+  "matrixRoomId": "Identifiant du salon",
+  "matrixDestination": "Utilisez un salon public non chiffré et un compte Matrix dédié.",
   "discourseCategoryId": "ID de catégorie",
   "chatId": "Identifiant de la conversation",
   "botTokenHelp": "Récupérez-le auprès de {{link}}.",

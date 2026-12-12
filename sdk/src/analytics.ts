@@ -305,6 +305,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
       "Likes are thumbs-up reactions. Comments count top-level comments. Watchers and discussions cover the repository.",
     ],
   },
+  matrix: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["comments", "likes"],
+    accountMetrics: ["followers"],
+    notes: ["Counts thread replies and thumbs-up reactions where available. Followers are joined room members."],
+  },
   discourse: {
     posts: true,
     account: true,

@@ -551,6 +551,8 @@
   "githubRepository": "Repositori GitHub",
   "githubCategory": "Slug kategori",
   "githubDestination": "Instal aplikasi GitHub di repositori publik dan pilih kategori diskusi.",
+  "matrixRoomId": "ID ruang",
+  "matrixDestination": "Gunakan ruang publik tanpa enkripsi dan akun Matrix khusus.",
   "discourseCategoryId": "ID kategori",
   "chatId": "ID chat",
   "botTokenHelp": "Dapatkan token dari {{link}}.",

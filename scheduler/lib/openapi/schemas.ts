@@ -536,6 +536,15 @@ export const DiscordConnectRequestSchema = z
   })
   .meta({ id: "DiscordConnectRequest" });
 export const DiscordConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "DiscordConnectResponse" });
+export const MatrixConnectRequestSchema = z
+  .object({
+    instanceUrl: z.url().max(512),
+    roomId: z.string().trim().min(2).max(255),
+    accessToken: z.string().trim().min(1).max(4096),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "MatrixConnectRequest" });
+export const MatrixConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "MatrixConnectResponse" });
 export const DiscourseConnectRequestSchema = z
   .object({
     instanceUrl: z.url(),

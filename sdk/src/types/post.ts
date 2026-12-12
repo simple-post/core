@@ -20,6 +20,7 @@ export const PlatformSchema = z.enum([
   "pinterest",
   "discord",
   "github",
+  "matrix",
   "discourse",
   "mastodon",
   "forem",
@@ -281,6 +282,16 @@ export const GitHubOptionsSchema = z.strictObject({
     })
     .optional(),
 });
+export const MatrixOptionsSchema = z.strictObject({
+  credentials: z
+    .object({
+      accessToken: z.string().min(1),
+      instanceUrl: z.url(),
+      roomId: z.string().min(1),
+      userId: z.string().optional(),
+    })
+    .optional(),
+});
 export const DiscourseOptionsSchema = z.strictObject({
   title: z.string().trim().min(1).optional(),
   credentials: z
@@ -341,6 +352,7 @@ export const PostOptionsSchema = z.object({
   pinterest: PinterestOptionsSchema.optional(),
   discord: DiscordOptionsSchema.optional(),
   github: GitHubOptionsSchema.optional(),
+  matrix: MatrixOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
   mastodon: MastodonOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
@@ -408,6 +420,7 @@ export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type GitHubOptions = z.infer<typeof GitHubOptionsSchema>;
+export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
@@ -482,6 +495,9 @@ export type DiscordOptionsWithCredentials = DiscordOptions & {
 export type GitHubOptionsWithCredentials = GitHubOptions & {
   credentials: NonNullable<GitHubOptions["credentials"]>;
 };
+export type MatrixOptionsWithCredentials = MatrixOptions & {
+  credentials: NonNullable<MatrixOptions["credentials"]>;
+};
 export type DiscourseOptionsWithCredentials = DiscourseOptions & {
   credentials: NonNullable<DiscourseOptions["credentials"]>;
 };
@@ -507,6 +523,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   pinterest?: PinterestOptionsWithCredentials;
   discord?: DiscordOptionsWithCredentials;
   github?: GitHubOptionsWithCredentials;
+  matrix?: MatrixOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
   mastodon?: MastodonOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;

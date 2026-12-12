@@ -5,6 +5,7 @@ import { ForemProvider } from "./forem";
 import { GitHubProvider } from "./github";
 import { LinkedInProvider } from "./linkedin";
 import { MastodonProvider } from "./mastodon";
+import { MatrixProvider } from "./matrix";
 import { MetaProvider } from "./meta";
 import { unsupported } from "./shared";
 import { VimeoProvider } from "./vimeo";
@@ -36,6 +37,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   linkedin: new LinkedInProvider(),
   discord: new DiscordProvider(),
   github: new GitHubProvider(),
+  matrix: new MatrixProvider(),
   discourse: new DiscourseProvider(),
   mastodon: new MastodonProvider(),
   forem: new ForemProvider(),

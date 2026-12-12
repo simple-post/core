@@ -551,6 +551,8 @@
   "githubRepository": "Хранилище в GitHub",
   "githubCategory": "Име на категорията в URL",
   "githubDestination": "Инсталирайте приложението GitHub в публично хранилище и изберете категория за дискусии.",
+  "matrixRoomId": "Идентификатор на стаята",
+  "matrixDestination": "Използвайте публична некриптирана стая и отделен акаунт за Matrix.",
   "discourseCategoryId": "Идентификатор на категорията",
   "chatId": "Идентификатор на чата",
   "botTokenHelp": "Вземете токена от {{link}}.",

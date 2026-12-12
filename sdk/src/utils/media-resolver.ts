@@ -4,6 +4,7 @@ import path from "node:path";
 import { v7 as uuidv7 } from "uuid";
 
 import { downloadToTempFile } from "./media";
+import { rememberPermanentLink } from "./permanent-media-link";
 import { getPlatformRequirements } from "./platform-requirements";
 import { rememberDownloadedSource } from "./resolved-media-source";
 import { getKeyFromUrl, S3MediaUploader } from "./s3";
@@ -182,6 +183,8 @@ export class MediaResolver {
         }
       }
 
+      if (platforms.includes("farcaster") && item.url !== resolvedItem.url)
+        rememberPermanentLink(resolvedItem, item.url);
       resolved.push(resolvedItem);
     }
 

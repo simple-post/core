@@ -28,6 +28,8 @@ function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   }
   if (account.platform === "github" && typeof c.accessToken === "string")
     return { ...base, accessToken: c.accessToken, platformAccountId: account.platformAccountId ?? account.id };
+  if (account.platform === "farcaster" && typeof c.accessToken === "string")
+    return { ...base, accessToken: c.accessToken, platformAccountId: String(c.fid) };
   if (account.platform === "matrix" && typeof c.accessToken === "string")
     return { ...base, accessToken: c.accessToken, platformAccountId: account.platformAccountId ?? account.id };
   if (account.platform === "discourse" && typeof c.username === "string" && typeof c.apiKey === "string") {

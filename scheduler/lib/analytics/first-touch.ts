@@ -161,6 +161,7 @@ const previewTools = new Set([
   "linkedin",
   "discord",
   "github",
+  "farcaster",
   "matrix",
   "discourse",
   "lemmy",

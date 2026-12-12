@@ -115,6 +115,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "farcaster",
+    name: "Farcaster",
+    description: "Publish casts to Farcaster",
+    color: "bg-[#7951b8]",
+    connectionType: "manual",
+  },
+  {
     id: "matrix",
     name: "Matrix",
     description: "Post in a public Matrix room",

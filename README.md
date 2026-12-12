@@ -111,6 +111,7 @@ The main use cases are:
 | LinkedIn  | Yes           | [LinkedIn](https://docs.simplepost.social/linkedin)   |
 | Bluesky   | Yes           | [Bluesky](https://docs.simplepost.social/bluesky)     |
 | GitHub Discussions | Yes | [GitHub Discussions](docs/platforms/GitHub.md) |
+| Farcaster | Yes | [Farcaster](docs/platforms/Farcaster.md) |
 | Matrix | Yes | [Matrix](docs/platforms/Matrix.md) |
 | Mastodon  | Yes           | [Mastodon](docs/platforms/Mastodon.md)                |
 | Misskey   | Yes           | [Misskey](docs/platforms/Misskey.md)                  |

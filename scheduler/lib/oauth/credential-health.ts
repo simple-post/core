@@ -128,6 +128,7 @@ function platformLabel(platform: string): string {
     telegram: "Telegram",
     discord: "Discord",
     github: "GitHub Discussions",
+    farcaster: "Farcaster",
     matrix: "Matrix",
     discourse: "Discourse",
     lemmy: "Lemmy",
@@ -198,6 +199,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "facebook" ||
     platform === "discord" ||
     platform === "github" ||
+    platform === "farcaster" ||
     platform === "matrix" ||
     platform === "discourse" ||
     platform === "lemmy" ||

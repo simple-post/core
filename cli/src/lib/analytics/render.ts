@@ -90,6 +90,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   pinterest: "Pinterest",
   discord: "Discord",
   github: "GitHub Discussions",
+  farcaster: "Farcaster",
   matrix: "Matrix",
   discourse: "Discourse",
   lemmy: "Lemmy",

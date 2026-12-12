@@ -80,6 +80,7 @@ X `non_public.user_profile_clicks`, Pinterest `lifetime.clickthrough`) and a
 | LinkedIn  | impressions, members reached, reactions, comments, reshares (Community Management API only)       | followers                                |
 | Pinterest | impressions, saves, pin + outbound clicks, reactions, comments                                    | followers, following, pins               |
 | GitHub Discussions | Thumbs-up reactions, top-level comments and separate upvotes | Repository watchers, discussions and stars |
+| Farcaster | Direct replies, likes and recasts | Followers, following and retained casts |
 | Matrix | Thumbs-up reactions and reported thread replies | Joined room members |
 | Misskey   | likes (all reactions), comments, shares (Renotes)                                                   | followers, following, posts |
 | Mastodon  | likes, comments, shares, quotes (Mastodon 4.5 or later)                                           | followers, following, posts |

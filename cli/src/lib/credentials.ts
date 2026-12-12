@@ -204,6 +204,17 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "farcaster": {
+      return {
+        farcaster: {
+          credentials: {
+            accessToken: secret.accessToken,
+            instanceUrl: String(metadata.settings?.instanceUrl ?? ""),
+            fid: String(metadata.settings?.fid ?? ""),
+          },
+        },
+      };
+    }
     case "matrix": {
       return {
         matrix: {

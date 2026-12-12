@@ -10,6 +10,7 @@ Select the refresh icon to check newer posts. The inbox **…** menu contains **
 | --------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------- |
 | Bluesky                     | Replies and quotes                                                      | Yes                                                       | Yes                              |
 | GitHub Discussions | Visible comments and nested replies | In the selected discussion thread | Thumbs-up |
+| Farcaster | Direct replies to tracked casts | Public reply to the selected cast | With reaction scope |
 | Matrix | Native thread messages on owned posts in public, unencrypted rooms | In the original thread | Thumbs-up |
 | Misskey                     | Direct replies and quoted Renotes                                      | With `write:notes`                                        | With `write:reactions`           |
 | Mastodon                    | Visible descendants and, on Mastodon 4.5 or later, quotes              | With `write:statuses`                                     | With `write:favourites`          |

@@ -290,9 +290,12 @@ export { PinterestPublisher } from "./publishers/pinterest";
 export { verifyDiscordConnection } from "./publishers/discord/client";
 export { DiscordPublisher } from "./publishers/discord";
 export { verifyGitHubConnection } from "./publishers/github/client";
+export { prepareFarcasterSigner, registerFarcasterSigner } from "./publishers/farcaster/authorization";
+export { verifyFarcasterConnection } from "./publishers/farcaster/client";
 export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { GitHubPublisher } from "./publishers/github";
+export { FarcasterPublisher } from "./publishers/farcaster";
 export { MatrixPublisher } from "./publishers/matrix";
 export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
@@ -340,6 +343,7 @@ export type {
   PinterestOptions,
   DiscordOptions,
   GitHubOptions,
+  FarcasterOptions,
   MatrixOptions,
   DiscourseOptions,
   LemmyOptions,
@@ -472,6 +476,7 @@ export {
   PinterestOptionsSchema,
   DiscordOptionsSchema,
   GitHubOptionsSchema,
+  FarcasterOptionsSchema,
   MatrixOptionsSchema,
   DiscourseOptionsSchema,
   LemmyOptionsSchema,

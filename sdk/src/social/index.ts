@@ -1,6 +1,7 @@
 import { BlueskyProvider } from "./bluesky";
 import { DiscordProvider } from "./discord";
 import { DiscourseProvider } from "./discourse";
+import { FarcasterProvider } from "./farcaster";
 import { ForemProvider } from "./forem";
 import { GitHubProvider } from "./github";
 import { LemmyProvider } from "./lemmy";
@@ -41,6 +42,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   linkedin: new LinkedInProvider(),
   discord: new DiscordProvider(),
   github: new GitHubProvider(),
+  farcaster: new FarcasterProvider(),
   matrix: new MatrixProvider(),
   discourse: new DiscourseProvider(),
   lemmy: new LemmyProvider(),

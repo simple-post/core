@@ -22,6 +22,7 @@ const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
   telegram: ["image/jpeg", "image/png", "image/webp"],
   discord: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   github: [],
+  farcaster: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   matrix: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   discourse: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   lemmy: ["image/jpeg", "image/png", "image/gif", "image/webp"],

@@ -189,6 +189,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "GitHub Discussions",
     platform: "github",
   },
+  farcaster: {
+    connectDescription: "Publish casts through your Snapchain node.",
+    displayName: "Farcaster",
+    platform: "farcaster",
+  },
   matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
   lemmy: {
     connectDescription: "Publish to a Lemmy community from your home server.",

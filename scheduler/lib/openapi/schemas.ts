@@ -536,6 +536,46 @@ export const DiscordConnectRequestSchema = z
   })
   .meta({ id: "DiscordConnectRequest" });
 export const DiscordConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "DiscordConnectResponse" });
+const farcasterDestination = {
+  instanceUrl: z.url().max(512),
+  fid: z.string().regex(/^[1-9]\d{0,14}$/u),
+  handoffToken: z.string().optional(),
+};
+const farcasterAddress = z.string().regex(/^0x[\da-f]{40}$/iu);
+const farcasterSignature = z.string().regex(/^0x[\da-f]{130}$/iu);
+export const FarcasterConnectRequestSchema = z
+  .union([
+    z.strictObject({
+      ...farcasterDestination,
+      prepare: z.strictObject({ address: farcasterAddress, key: z.string().regex(/^0x[\da-f]{64}$/iu) }),
+    }),
+    z.strictObject({
+      ...farcasterDestination,
+      accessToken: z.string().regex(/^ed25519:[\da-f]{64}$/iu),
+      approval: z
+        .strictObject({
+          address: farcasterAddress,
+          nonce: z.int().positive(),
+          deadline: z.int().positive(),
+          requestSignature: farcasterSignature,
+          custodySignature: farcasterSignature,
+        })
+        .optional(),
+    }),
+  ])
+  .meta({ id: "FarcasterConnectRequest" });
+export const FarcasterConnectResponseSchema = z
+  .union([
+    z.object({ success: z.boolean() }),
+    z.object({
+      nonce: z.number(),
+      deadline: z.number(),
+      keyRequest: z.record(z.string(), z.unknown()),
+      authorization: z.record(z.string(), z.unknown()),
+    }),
+  ])
+  .meta({ id: "FarcasterConnectResponse" });
+
 export const MatrixConnectRequestSchema = z
   .object({
     instanceUrl: z.url().max(512),

@@ -19,6 +19,7 @@
             "telegram",
             "discord",
             "github",
+            "farcaster",
             "matrix",
             "lemmy",
             "discourse",
@@ -78,6 +79,7 @@
             "telegram",
             "discord",
             "github",
+            "farcaster",
             "matrix",
             "lemmy",
             "discourse",
@@ -208,6 +210,13 @@
         "peertube-channel": {
           "description": "PeerTube channel handle without @server",
           "name": "peertube-channel",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "fid": {
+          "description": "Farcaster account ID",
+          "name": "fid",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -878,6 +887,7 @@
             "telegram",
             "discord",
             "github",
+            "farcaster",
             "matrix",
             "lemmy",
             "discourse",
@@ -974,6 +984,7 @@
             "telegram",
             "discord",
             "github",
+            "farcaster",
             "matrix",
             "lemmy",
             "discourse",

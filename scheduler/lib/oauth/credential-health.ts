@@ -566,6 +566,27 @@ function isPermanentRefreshRejection(status: number, code: string | null, messag
   ].some((fragment) => normalizedMessage.includes(fragment));
 }
 
+// Only the refresh endpoint can establish that the credential used for
+// renewal is unusable. Expiry on a normal API call still permits a refresh.
+function rejectedRenewalCredential(platform: string, status: number, data: Record<string, unknown>): boolean {
+  if (status !== 400 && status !== 401) return false;
+  const error = isPlainObject(data.error) ? data.error : data;
+  if (error.is_transient === true) return false;
+
+  if (platform === "pinterest") {
+    const { message } = providerErrorDetails(data);
+    return !!message && /^the authorization grant is invalid\.?$/i.test(message.trim());
+  }
+  // Threads renews with the access token itself, unlike a provider with
+  // a separate refresh token. Code 190 alone is too broad.
+  return (
+    platform === "threads" &&
+    error.code === 190 &&
+    typeof error.message === "string" &&
+    /\bsession (?:has expired|key is malformed)\b/i.test(error.message)
+  );
+}
+
 async function expectTokenResponse(platform: string, response: Response): Promise<Record<string, unknown>> {
   const data = await parseJsonObject(response);
   const tiktokOAuthError = platform === "tiktok" && typeof data.error === "string" && Boolean(data.error);
@@ -581,8 +602,9 @@ async function expectTokenResponse(platform: string, response: Response): Promis
       response.status,
       details.code,
       details.subtype,
-      (isMetaCredentialPlatform(platform) &&
-        Boolean(getMetaCredentialRejection({ response: { status: response.status, data } }))) ||
+      rejectedRenewalCredential(platform, response.status, data) ||
+        (isMetaCredentialPlatform(platform) &&
+          Boolean(getMetaCredentialRejection({ response: { status: response.status, data } }))) ||
         isPermanentRefreshRejection(response.ok ? 400 : response.status, details.code, combinedMessage),
     );
   }

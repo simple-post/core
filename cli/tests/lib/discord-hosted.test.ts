@@ -14,6 +14,7 @@ it("opens only the signed Discord link for the connected scheduler and never pas
   jest.mocked(getSchedulerContext).mockResolvedValue(context);
   jest.mocked(fetchSchedulerApi).mockResolvedValue({ url });
   const log = jest.spyOn(AccountAddCommand.prototype, "log").mockImplementation(() => {});
+  const previousExitCode = process.exitCode;
   try {
     await AccountAddCommand.run(["discord", "--hosted", "--no-browser"]);
     expect(fetchSchedulerApi).toHaveBeenCalledWith(context, "/api/connect/discord?intent=link", { redirect: "error" });
@@ -24,6 +25,8 @@ it("opens only the signed Discord link for the connected scheduler and never pas
     await expect(AccountAddCommand.run(["discord", "--hosted"])).rejects.toThrow("valid Discord connection link");
     expect(openExternalUrl).not.toHaveBeenCalled();
   } finally {
+    // oclif sets a failing exit code even for a caught command rejection.
+    process.exitCode = previousExitCode;
     log.mockRestore();
   }
 });

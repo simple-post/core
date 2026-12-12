@@ -62,6 +62,7 @@ const KNOWN_PLATFORMS = new Set([
   "discord",
   "matrix",
   "discourse",
+  "lemmy",
   "mastodon",
   "vimeo",
   "forem",

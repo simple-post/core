@@ -545,6 +545,26 @@ export const MatrixConnectRequestSchema = z
   })
   .meta({ id: "MatrixConnectRequest" });
 export const MatrixConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "MatrixConnectResponse" });
+const lemmyDestination = {
+  instanceUrl: z.url().max(512),
+  community: z.string().trim().min(1).max(320),
+  handoffToken: z.string().optional(),
+};
+export const LemmyConnectRequestSchema = z
+  .union([
+    z.strictObject({ ...lemmyDestination, accessToken: z.string().trim().min(1).max(4096) }),
+    z.strictObject({
+      ...lemmyDestination,
+      username: z.string().trim().min(1).max(256),
+      password: z.string().min(1).max(1024),
+      totp: z
+        .string()
+        .regex(/^[0-9]{6}$/u)
+        .optional(),
+    }),
+  ])
+  .meta({ id: "LemmyConnectRequest" });
+export const LemmyConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "LemmyConnectResponse" });
 export const DiscourseConnectRequestSchema = z
   .object({
     instanceUrl: z.url(),

@@ -2,6 +2,7 @@ import { BlueskyProvider } from "./bluesky";
 import { DiscordProvider } from "./discord";
 import { DiscourseProvider } from "./discourse";
 import { ForemProvider } from "./forem";
+import { LemmyProvider } from "./lemmy";
 import { LinkedInProvider } from "./linkedin";
 import { MastodonProvider } from "./mastodon";
 import { MatrixProvider } from "./matrix";
@@ -37,6 +38,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   discord: new DiscordProvider(),
   matrix: new MatrixProvider(),
   discourse: new DiscourseProvider(),
+  lemmy: new LemmyProvider(),
   mastodon: new MastodonProvider(),
   forem: new ForemProvider(),
   wordpress: new WordPressProvider(),

@@ -4,6 +4,7 @@ import { DiscoursePublisher } from "./discourse";
 import { FacebookPublisher } from "./facebook";
 import { ForemPublisher } from "./forem";
 import { InstagramPublisher } from "./instagram";
+import { LemmyPublisher } from "./lemmy";
 import { LinkedInPublisher } from "./linkedin";
 import { MastodonPublisher } from "./mastodon";
 import { MatrixPublisher } from "./matrix";
@@ -62,6 +63,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "discourse": {
       return new DiscoursePublisher(options);
+    }
+    case "lemmy": {
+      return new LemmyPublisher(options);
     }
     case "wordpress": {
       return new WordPressPublisher(options);

@@ -122,6 +122,7 @@ function platformLabel(platform: string): string {
     discord: "Discord",
     matrix: "Matrix",
     discourse: "Discourse",
+    lemmy: "Lemmy",
     mastodon: "Mastodon",
     forem: "DEV/Forem",
     wordpress: "WordPress.com",
@@ -189,6 +190,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "discord" ||
     platform === "matrix" ||
     platform === "discourse" ||
+    platform === "lemmy" ||
     platform === "mastodon" ||
     platform === "vimeo" ||
     platform === "forem" ||

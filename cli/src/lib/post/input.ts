@@ -73,6 +73,10 @@ export type PostFlagValues = {
   "pinterest-alt-text"?: string;
   "discourse-title"?: string;
   "wordpress-format"?: string;
+  "lemmy-title"?: string;
+  "lemmy-link"?: string;
+  "lemmy-alt-text"?: string;
+  "lemmy-sensitive"?: boolean;
   "wordpress-title"?: string;
   "wordpress-tags"?: string;
   "mastodon-visibility"?: string;
@@ -141,6 +145,13 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
     };
   }
 
+  if (flags["lemmy-title"] || flags["lemmy-link"] || flags["lemmy-alt-text"] || flags["lemmy-sensitive"] !== undefined)
+    options.lemmy = {
+      title: flags["lemmy-title"],
+      link: flags["lemmy-link"],
+      altText: flags["lemmy-alt-text"],
+      sensitive: flags["lemmy-sensitive"],
+    };
   if (flags["discourse-title"]) options.discourse = { title: flags["discourse-title"] };
   const format = flags["wordpress-format"];
   if (format !== undefined && format !== "plain" && format !== "markdown")
@@ -252,6 +263,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   discord: "Discord",
   matrix: "Matrix",
   discourse: "Discourse",
+  lemmy: "Lemmy",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",
   vimeo: "Vimeo",

@@ -4,6 +4,7 @@ import { DiscoursePublisher } from "../publishers/discourse";
 import { FacebookPublisher } from "../publishers/facebook";
 import { ForemPublisher } from "../publishers/forem";
 import { InstagramPublisher } from "../publishers/instagram";
+import { LemmyPublisher } from "../publishers/lemmy";
 import { LinkedInPublisher } from "../publishers/linkedin";
 import { MastodonPublisher } from "../publishers/mastodon";
 import { MatrixPublisher } from "../publishers/matrix";
@@ -70,6 +71,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "discourse": {
       return DiscoursePublisher.mediaRequirement;
+    }
+    case "lemmy": {
+      return LemmyPublisher.mediaRequirement;
     }
     case "mastodon": {
       return MastodonPublisher.mediaRequirement;

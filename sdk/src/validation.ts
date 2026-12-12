@@ -4,6 +4,7 @@ import { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishe
 import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
+import { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";
 import { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 import { MASTODON_VALIDATION_RULES, validateMastodonContent } from "./publishers/mastodon/validation";
 import { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
@@ -22,6 +23,7 @@ import { validateStoryPlacement } from "./validation/story-placement";
 import type { Content, Platform, PostOptions } from "./types/post";
 import type { PlatformValidationRules, ValidationResult } from "./types/validation";
 
+export { lemmyTitle } from "./publishers/lemmy/validation";
 export { MAX_THREAD_SEGMENTS } from "./types/api";
 
 interface PlatformValidator {
@@ -44,6 +46,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
+  lemmy: { rules: LEMMY_VALIDATION_RULES, validate: validateLemmyContent },
   mastodon: { rules: MASTODON_VALIDATION_RULES, validate: validateMastodonContent },
   forem: { rules: FOREM_VALIDATION_RULES, validate: validateForemContent },
   wordpress: { rules: WORDPRESS_VALIDATION_RULES, validate: validateWordPressContent },
@@ -96,6 +99,10 @@ export function validateContentForPlatform(
     }
     case "matrix": {
       result = validateMatrixContent(content);
+      break;
+    }
+    case "lemmy": {
+      result = validateLemmyContent(content, options?.lemmy);
       break;
     }
     case "discourse": {
@@ -171,6 +178,7 @@ export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
+export { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";
 export { MASTODON_VALIDATION_RULES, mastodonLength, validateMastodonContent } from "./publishers/mastodon/validation";
 export { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 export { parseWordPressMarkdown, type WordPressNode } from "./publishers/wordpress/markdown";

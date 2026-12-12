@@ -185,6 +185,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
   },
   discord: { connectDescription: "Publish to a server channel.", displayName: "Discord", platform: "discord" },
   matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
+  lemmy: {
+    connectDescription: "Publish to a Lemmy community from your home server.",
+    displayName: "Lemmy",
+    platform: "lemmy",
+  },
   discourse: {
     connectDescription: "Publish topics in a forum category.",
     displayName: "Discourse",

@@ -162,6 +162,7 @@ const previewTools = new Set([
   "discord",
   "matrix",
   "discourse",
+  "lemmy",
   "mastodon",
   "vimeo",
   "forem",

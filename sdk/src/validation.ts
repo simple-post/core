@@ -9,6 +9,7 @@ import { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy
 import { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 import { MASTODON_VALIDATION_RULES, validateMastodonContent } from "./publishers/mastodon/validation";
 import { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
+import { NOSTR_VALIDATION_RULES, validateNostrContent } from "./publishers/nostr/validation";
 import { PEERTUBE_VALIDATION_RULES, validatePeerTubeContent } from "./publishers/peertube/validation";
 import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
@@ -49,6 +50,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   farcaster: { rules: FARCASTER_VALIDATION_RULES, validate: validateFarcasterContent },
   matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
+  nostr: { rules: NOSTR_VALIDATION_RULES, validate: validateNostrContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
   lemmy: { rules: LEMMY_VALIDATION_RULES, validate: validateLemmyContent },
   mastodon: { rules: MASTODON_VALIDATION_RULES, validate: validateMastodonContent },
@@ -107,6 +109,10 @@ export function validateContentForPlatform(
     }
     case "matrix": {
       result = validateMatrixContent(content);
+      break;
+    }
+    case "nostr": {
+      result = validateNostrContent(content, options?.nostr);
       break;
     }
     case "lemmy": {
@@ -191,6 +197,7 @@ export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
+export { NOSTR_VALIDATION_RULES, validateNostrContent } from "./publishers/nostr/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";
 export { MASTODON_VALIDATION_RULES, mastodonLength, validateMastodonContent } from "./publishers/mastodon/validation";

@@ -63,6 +63,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   discord: "Discord",
   farcaster: "Farcaster",
   matrix: "Matrix",
+  nostr: "Nostr",
   discourse: "Discourse",
   lemmy: "Lemmy",
   mastodon: "Mastodon",

@@ -9,6 +9,7 @@ import { LemmyAuthProvider } from "./lemmy.js";
 import { LinkedInAuthProvider } from "./linkedin.js";
 import { MastodonAuthProvider } from "./mastodon.js";
 import { MatrixAuthProvider } from "./matrix.js";
+import { NostrAuthProvider } from "./nostr.js";
 import { PeerTubeAuthProvider } from "./peertube.js";
 import { PinterestAuthProvider } from "./pinterest.js";
 import { TelegramAuthProvider } from "./telegram.js";
@@ -38,6 +39,7 @@ const AUTH_PROVIDERS = {
   discord: new DiscordAuthProvider(),
   farcaster: new FarcasterAuthProvider(),
   matrix: new MatrixAuthProvider(),
+  nostr: new NostrAuthProvider(),
   discourse: new DiscourseAuthProvider(),
   lemmy: new LemmyAuthProvider(),
   mastodon: new MastodonAuthProvider(),

@@ -2,7 +2,7 @@
 
 [Automatic image fitting: crop or blurred padding](../docs/image-fitting.md).
 
-Post to all social platforms with one TypeScript library: X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, [Mastodon](../docs/platforms/Mastodon.md), and DEV/Forem.
+Post to all social platforms with one TypeScript library: X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, [Mastodon](../docs/platforms/Mastodon.md), DEV/Forem, and [Nostr](../docs/platforms/Nostr.md).
 
 ```bash
 npm install @simple-post/sdk

@@ -112,7 +112,7 @@ export class DiscourseProvider implements SocialActivityProvider {
       // The first stream ID belongs to the opening post. Use stable ID order even when moderation has changed display order.
       const ids = stream.stream
         .slice(1)
-        .sort((a,b)=>b-a)
+        .sort((a, b) => b - a)
         .filter((id) => !options.cursor || id < Number(options.cursor));
       const batch = ids.slice(0, Math.min(20, pageLimit(options.limit)));
       const posts = stream.posts.map((item) => record(item));

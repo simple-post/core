@@ -54,6 +54,22 @@ describe("Discourse category", () => {
   afterEach(() => {
     request.mockRestore();
   });
+  it("refuses draft and private delivery settings before contacting the provider", async () => {
+    for (const setting of [
+      { privacyStatus: "private" },
+      { published: false },
+      { publishMode: "draft" },
+      { publishAt: "2030-01-01" },
+    ]) {
+      const result = await post({
+        platforms: ["discourse"],
+        content: { text: "Restricted post" },
+        options: { discourse: { ...options.discourse, ...setting } },
+      });
+      expect(result.get("discourse")?.error).toBe("INVALID_CONTENT");
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
   it("uses a native synchronous upload and embeds the returned short URL", async () => {
     connected();
     respond({ short_url: "upload://file123.mp4" });
@@ -164,13 +180,18 @@ describe("Discourse category", () => {
       error: { code: "uncertain" },
     });
   });
-  it("pages moved posts without losing out-of-order IDs",async()=>{
-    const moved={...comment,id:900,post_number:2};
-    const stream={...topic,post_stream:{stream:[40,900,44],posts:[moved,comment]}};
+  it("pages moved posts without losing out-of-order IDs", async () => {
+    const moved = { ...comment, id: 900, post_number: 2 };
+    const stream = { ...topic, post_stream: { stream: [40, 900, 44], posts: [moved, comment] } };
     respond(stream);
     respond(stream);
-    await expect(listSocialPostComments(account,{nativePostId:"3"},{limit:1})).resolves.toMatchObject({ok:true,data:{data:[{nativeId:"3:900"}],nextCursor:"900"}});
-    await expect(listSocialPostComments(account,{nativePostId:"3"},{limit:1,cursor:"900"})).resolves.toMatchObject({ok:true,data:{data:[{nativeId:"3:44"}]}});
+    await expect(listSocialPostComments(account, { nativePostId: "3" }, { limit: 1 })).resolves.toMatchObject({
+      ok: true,
+      data: { data: [{ nativeId: "3:900" }], nextCursor: "900" },
+    });
+    await expect(
+      listSocialPostComments(account, { nativePostId: "3" }, { limit: 1, cursor: "900" }),
+    ).resolves.toMatchObject({ ok: true, data: { data: [{ nativeId: "3:44" }] } });
   });
   it("does not act on cached items moved by a moderator", async () => {
     const target = {

@@ -257,7 +257,7 @@ export const DiscordOptionsSchema = z.strictObject({
   credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
 });
 
-export const DiscourseOptionsSchema = z.object({
+export const DiscourseOptionsSchema = z.strictObject({
   title: z.string().trim().min(1).optional(),
   credentials: z
     .object({

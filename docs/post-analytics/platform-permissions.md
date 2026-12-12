@@ -27,6 +27,7 @@ to the sources are listed per platform.
 | Pinterest | impressions, saves, pin + outbound clicks, comments, reactions                            | None for hosted (`pins:read`, `user_accounts:read` already granted). CLI: add `pins:read`           | No (Standard access required)                             |
 | LinkedIn  | impressions, members reached, reactions, comments, reshares                               | `r_member_postAnalytics`, `r_member_profileAnalytics` (Community Management API)                    | Yes: separate Community Management API application        |
 | Forem/DEV | page views, reactions, comments                                                           | None (API key)                                                                                      | No                                                        |
+| WordPress.com | views, likes, comments, subscribers and post totals | `sites`, `posts` and `stats` for views | [Register an OAuth app](../platforms/WordPress.md) |
 | Telegram  | **none** (bots cannot read views); channel/group member count only                        | None                                                                                                | No                                                        |
 
 ¹ Only for posts from the last 30 days.
@@ -35,12 +36,12 @@ to the sources are listed per platform.
 ### Turning on the new scopes safely
 
 - The hosted Scheduler requests extra scopes only for users with
-  `POST_ANALYTICS`. Facebook, Instagram, Threads, and TikTok are
+  `POST_ANALYTICS`. Facebook, Instagram, Threads, WordPress.com and TikTok are
   enabled by default for these users. Set `OAUTH_ANALYTICS_SCOPES` to
   override the platform list, `all` to include every supported platform, or
   an empty value to disable additional analytics requests. Hosted production
   omits TikTok from the default until its extended scopes are approved. Once
-  approved, set `OAUTH_ANALYTICS_SCOPES=facebook,instagram,threads,tiktok`
+  approved, set `OAUTH_ANALYTICS_SCOPES=facebook,instagram,threads,wordpress,tiktok`
   on production to restore them. A provider can reject the pilot connection
   when the tester lacks access to a requested scope.
 - **CLI / self-hosted**: set `SIMPLEPOST_ANALYTICS_SCOPES` the same way (or

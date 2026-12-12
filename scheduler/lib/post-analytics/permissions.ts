@@ -11,6 +11,7 @@ export const ANALYTICS_OAUTH_SCOPES: Partial<Record<string, string[]>> = {
   instagram: ["instagram_business_manage_insights"],
   threads: ["threads_manage_insights"],
   tiktok: ["video.list", "user.info.stats"],
+  wordpress: ["stats"],
 };
 
 /**
@@ -28,13 +29,14 @@ const REQUIRED_POST_SCOPES: Partial<Record<string, string[]>> = {
 /** Scopes that unlock additional metrics (views, reach, …) on top of basic counters. */
 const RECOMMENDED_POST_SCOPES: Partial<Record<string, string[]>> = {
   facebook: ["read_insights"],
+  wordpress: ["stats"],
   instagram: ["instagram_business_manage_insights", "instagram_manage_insights"],
 };
 
 function enabledPlatforms(): Set<string> {
   const configured = process.env.OAUTH_ANALYTICS_SCOPES;
   if (configured === undefined) {
-    const defaults = new Set(["facebook", "instagram", "threads", "tiktok"]);
+    const defaults = new Set(["facebook", "instagram", "threads", "tiktok", "wordpress"]);
     // TikTok's extended scopes are pending approval for the hosted production app.
     if (env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "") === "https://app.simplepost.social") defaults.delete("tiktok");
     return defaults;
@@ -137,6 +139,17 @@ export function analyticsAccountReadiness(account: {
     };
   }
 
+  if (platform === "wordpress" && missingRecommended.length > 0) {
+    return {
+      ready: true,
+      status: "ok",
+      message: canReconnect
+        ? "Reconnect this site to include WordPress.com post views."
+        : "This installation does not request WordPress.com Stats access.",
+      missingScopes: missingRecommended,
+      reconnectRecommended: canReconnect,
+    };
+  }
   return {
     ready: true,
     status: "ok",

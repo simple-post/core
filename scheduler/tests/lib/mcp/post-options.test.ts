@@ -1031,3 +1031,23 @@ it("leaves a non-fittable failure as a plain stop", async () => {
   });
   expect(error.message).toContain("Caption is too long");
 });
+
+it("preserves WordPress.com site options across MCP validation, preview and creation", () => {
+  const input = {
+    message: "Body",
+    accountIds: ["wp"],
+    accountOptions: { wp: { bodyFormat: "markdown", title: "Title", tags: ["travel", "food"] } },
+  };
+  for (const schema of [createPostSchema, previewPostSchema, validatePostSchema]) {
+    expect(schema.parse(input).accountOptions).toEqual(input.accountOptions);
+  }
+});
+
+it("rejects raw HTML body mode for the web API and MCP tools", () => {
+  for (const schema of [createPostSchema, previewPostSchema, validatePostSchema]) {
+    expect(
+      schema.safeParse({ message: "unsafe", accountIds: ["wp"], accountOptions: { wp: { bodyFormat: "html" } } })
+        .success,
+    ).toBe(false);
+  }
+});

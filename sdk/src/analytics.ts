@@ -295,6 +295,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["posts", "totalLikes"],
     notes: ["Views count topic visits. Likes and comments reflect the topic. Account totals cover the forum user."],
   },
+  wordpress: {
+    posts: true,
+    account: true,
+    postMetrics: ["views", "likes", "comments"],
+    accountMetrics: ["followers", "posts"],
+    batchSize: 1,
+    notes: ["Subscribers count as followers. Post views require access to WordPress.com Stats."],
+  },
   forem: {
     posts: true,
     account: true,

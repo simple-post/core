@@ -79,6 +79,11 @@ export interface AccountPlatformOptions {
     link?: string;
     altText?: string;
   };
+  wordpress?: {
+    bodyFormat?: "plain" | "markdown";
+    title?: string;
+    tags?: string[];
+  };
   discourse?: { title?: string };
   forem?: {
     title?: string;
@@ -188,6 +193,11 @@ export interface PlatformOptions {
     altText?: string;
   };
   discourse?: { title?: string };
+  wordpress?: {
+    bodyFormat?: "plain" | "markdown";
+    title?: string;
+    tags?: string[];
+  };
   forem?: {
     title?: string;
     published?: boolean;

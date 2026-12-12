@@ -91,6 +91,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   discord: "Discord",
   discourse: "Discourse",
   forem: "DEV/Forem",
+  wordpress: "WordPress.com",
   telegram: "Telegram",
 };
 

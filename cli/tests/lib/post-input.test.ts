@@ -178,3 +178,23 @@ it.each(["public", "draft"])(
     );
   },
 );
+
+it("targets WordPress.com and forwards its post title and tags", async () => {
+  const result = await collectPostInput(
+    {
+      account: ["wordpress:blog"],
+      text: "Article body",
+      "wordpress-format": "markdown",
+      "wordpress-title": "Travel notes",
+      "wordpress-tags": "travel, food",
+    },
+    {} as never,
+    { accounts: [] },
+  );
+  expect(result.post.platforms).toEqual(["wordpress"]);
+  expect(result.post.options?.wordpress).toEqual({
+    bodyFormat: "markdown",
+    title: "Travel notes",
+    tags: ["travel", "food"],
+  });
+});

@@ -9,6 +9,7 @@ import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
 import { TikTokPublisher } from "./tiktok";
+import { WordPressPublisher } from "./wordpress";
 import { XPublisher } from "./x";
 import { YouTubePublisher } from "./youtube";
 
@@ -52,6 +53,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "discourse": {
       return new DiscoursePublisher(options);
+    }
+    case "wordpress": {
+      return new WordPressPublisher(options);
     }
     case "forem": {
       return new ForemPublisher(options);

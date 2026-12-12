@@ -75,6 +75,7 @@ describe("default pilot OAuth scopes", () => {
     ["instagram", ["instagram_business_manage_insights", "instagram_business_manage_comments"]],
     ["tiktok", ["video.list", "user.info.stats"]],
     ["x", ["like.read", "like.write"]],
+    ["wordpress", ["stats", "comments", "users"]],
     ["bluesky", []],
     ["linkedin", []],
   ] as const;

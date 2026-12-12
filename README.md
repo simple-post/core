@@ -111,6 +111,7 @@ The main use cases are:
 | LinkedIn  | Yes           | [LinkedIn](https://docs.simplepost.social/linkedin)   |
 | Bluesky   | Yes           | [Bluesky](https://docs.simplepost.social/bluesky)     |
 | DEV/Forem | Yes           | [DEV/Forem](https://docs.simplepost.social/forem)     |
+| WordPress.com | Yes | [WordPress.com](docs/platforms/WordPress.md) |
 
 ## Repository Layout
 

@@ -72,6 +72,9 @@ export type PostFlagValues = {
   "pinterest-link"?: string;
   "pinterest-alt-text"?: string;
   "discourse-title"?: string;
+  "wordpress-format"?: string;
+  "wordpress-title"?: string;
+  "wordpress-tags"?: string;
   "forem-title"?: string;
   "forem-tags"?: string;
   "forem-published"?: boolean;
@@ -120,6 +123,19 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
   }
 
   if (flags["discourse-title"]) options.discourse = { title: flags["discourse-title"] };
+  const format = flags["wordpress-format"];
+  if (format !== undefined && format !== "plain" && format !== "markdown")
+    throw new Error("Choose plain or markdown for --wordpress-format.");
+  if (format || flags["wordpress-title"] || flags["wordpress-tags"]) {
+    options.wordpress = {
+      bodyFormat: format,
+      title: flags["wordpress-title"],
+      tags: flags["wordpress-tags"]
+        ?.split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    };
+  }
   if (
     flags["forem-title"] ||
     flags["forem-tags"] ||
@@ -216,6 +232,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   pinterest: "Pinterest",
   discord: "Discord",
   discourse: "Discourse",
+  wordpress: "WordPress.com",
   forem: "DEV/Forem",
 };
 

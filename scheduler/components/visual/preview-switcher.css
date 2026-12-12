@@ -92,3 +92,41 @@
   padding: 32px;
   text-align: center;
 }
+
+.wordpress-markdown {
+  line-height: 1.5;
+}
+.wordpress-markdown > * {
+  margin-block: 0.75em;
+}
+.wordpress-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 700;
+}
+.wordpress-markdown h1 {
+  font-size: 1.75em;
+}
+.wordpress-markdown h2 {
+  font-size: 1.5em;
+}
+.wordpress-markdown h3 {
+  font-size: 1.25em;
+}
+.wordpress-markdown ul {
+  list-style: disc;
+}
+.wordpress-markdown ol {
+  list-style: decimal;
+}
+.wordpress-markdown :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+.wordpress-markdown blockquote {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: 1em;
+}
+.wordpress-markdown a {
+  text-decoration: underline;
+}
+.wordpress-markdown pre {
+  white-space: pre-wrap;
+}

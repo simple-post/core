@@ -18,6 +18,7 @@ import {
   DiscordPublisher,
   DiscoursePublisher,
   ForemPublisher,
+  WordPressPublisher,
   hydrateRemoteMediaSizesForAccounts,
   validatePostReadiness,
   InstagramPublisher,
@@ -52,6 +53,7 @@ const publishers: Record<
   discord: DiscordPublisher,
   discourse: DiscoursePublisher,
   forem: ForemPublisher,
+  wordpress: WordPressPublisher,
 };
 
 function buildContent(message: string, mediaFiles: MediaFile[]): Content {

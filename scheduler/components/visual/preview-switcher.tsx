@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { createElement, useId, useRef, type ReactNode } from "react";
 
 import { normalizePreviewPlatform } from "@simple-post/preview";
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
+import { parseWordPressMarkdown, type WordPressNode } from "@simple-post/sdk/validation";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 
@@ -17,6 +18,20 @@ export type SwitcherData = Omit<PostPreviewData, "platform" | "account"> & {
   account: Omit<PostPreviewData["account"], "platform"> & { platform: string };
 };
 
+function wordpressElement(node: WordPressNode, index: number): ReactNode {
+  if (typeof node === "string") return node;
+  const props = {
+    key: index,
+    ...(node.href && { href: node.href, target: "_blank", rel: "noopener noreferrer" }),
+    ...(node.start !== undefined && { start: node.start }),
+  };
+  return createElement(
+    node.tag,
+    props,
+    node.children.length > 0 ? node.children.map((child, key) => wordpressElement(child, key)) : undefined,
+  );
+}
+
 function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreviewData["locale"] }) {
   const platform = normalizePreviewPlatform(data.platform);
   if (platform) return <PostPreview data={{ ...data, platform, account: { ...data.account, platform }, locale }} />;
@@ -25,9 +40,15 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
     <article style={{ padding: 16, overflowWrap: "anywhere" }}>
       <strong>{data.account.displayName}</strong>
       {typeof title === "string" && title && <h3>{title}</h3>}
-      <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
-        {data.message}
-      </p>
+      {data.platform === "wordpress" && data.options?.bodyFormat === "markdown" ? (
+        <div dir="auto" className="wordpress-markdown">
+          {parseWordPressMarkdown(data.message ?? "").map((child, key) => wordpressElement(child, key))}
+        </div>
+      ) : (
+        <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
+          {data.message}
+        </p>
+      )}
       {data.media?.map((file) =>
         file.type === "video" ? (
           <video

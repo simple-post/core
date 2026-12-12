@@ -111,6 +111,17 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     requiresBasicAuth: false,
     requiresDpop: false,
   },
+  wordpress: {
+    authUrl: "https://public-api.wordpress.com/oauth2/authorize",
+    tokenUrl: "https://public-api.wordpress.com/oauth2/token",
+    clientId: process.env.WORDPRESS_CLIENT_ID || "",
+    clientSecret: process.env.WORDPRESS_CLIENT_SECRET || "",
+    scope: "sites posts taxonomy media",
+    responseType: "code",
+    requiresPkce: false,
+    requiresBasicAuth: false,
+    requiresDpop: false,
+  },
   pinterest: {
     authUrl: "https://www.pinterest.com/oauth/",
     tokenUrl: "https://api.pinterest.com/v5/oauth/token",

@@ -10,7 +10,7 @@ import { sanitizeForJson } from "@/lib/utils/errors";
 export const RATE_WINDOW_MS = 60_000;
 // A blog author must wait five minutes between root posts. Allow two
 // three-second blocks after submission for the chain timestamp to advance.
-export const accountPostIntervalMs = (platform: string) => (platform === "hive" ? 306_000 : 0);
+export const accountPostIntervalMs = (platform: string) => (platform === "hive" || platform === "steem" ? 306_000 : 0);
 export const platformLimit = (platform: string) =>
   ["forem", "wordpress", "lemmy"].includes(mapPlatformName(platform)) ? 10 : 15;
 

@@ -193,6 +193,12 @@ export const postFlags = {
     description: "Mark attachments sensitive",
     helpGroup: "Mastodon",
   }),
+  "vimeo-title": Flags.string({ description: "Video title", helpGroup: "Vimeo" }),
+  "vimeo-privacy-status": Flags.string({
+    description: "Vimeo privacy (defaults to private)",
+    helpGroup: "Vimeo",
+    options: ["private", "public", "unlisted"],
+  }),
   "forem-title": Flags.string({ description: "Forem article title", helpGroup: "DEV/Forem" }),
   "forem-tags": Flags.string({ description: "Comma-separated Forem tags (max 4)", helpGroup: "DEV/Forem" }),
   "forem-published": Flags.boolean({ allowNo: true, description: "Publish or save as draft", helpGroup: "DEV/Forem" }),

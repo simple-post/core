@@ -116,6 +116,7 @@ function platformLabel(platform: string): string {
     instagram: "Instagram",
     linkedin: "LinkedIn",
     pinterest: "Pinterest",
+    vimeo: "Vimeo",
     telegram: "Telegram",
     discord: "Discord",
     discourse: "Discourse",
@@ -186,6 +187,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "discord" ||
     platform === "discourse" ||
     platform === "mastodon" ||
+    platform === "vimeo" ||
     platform === "forem" ||
     platform === "wordpress" ||
     (platform === "instagram" && Boolean(account.accessToken) && usesInstagramFacebookLogin(account.tokenMetadata))

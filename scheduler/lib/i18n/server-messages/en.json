@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.",
   "Connect a Discord destination": "Connect a Discord destination",
   "Discord is not enabled in this environment": "Discord is not enabled in this environment",
   "Connect a Discourse destination": "Connect a Discourse destination",

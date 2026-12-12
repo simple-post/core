@@ -533,6 +533,7 @@
   "mastodonToken": "액세스 토큰",
   "mastodonWarning": "콘텐츠 경고",
   "mastodonSensitive": "미디어를 민감한 콘텐츠로 표시",
+  "platformPostVimeo": "Vimeo에 동영상 업로드",
   "platformPostForem": "DEV 또는 Forem에 글 게시",
   "foremKeyDescription": "Forem 계정 설정에 있는 API 키를 사용하세요.",
   "foremSetupGuide": "Forem 설정 가이드",

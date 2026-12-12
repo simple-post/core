@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube या Vimeo पर वीडियो की दृश्यता। Vimeo पर वीडियो डिफ़ॉल्ट रूप से निजी होता है। असूचीबद्ध वीडियो के लिए उपयुक्त Vimeo प्लान चाहिए।",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo पर वीडियो का वैकल्पिक शीर्षक। इसका उपयोग YouTube, Pinterest, TikTok और Forem पर भी होता है।",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "प्लैटफ़ॉर्म के लिए विवरण, जिसमें Vimeo वीडियो का विवरण भी शामिल है। Vimeo पर डिफ़ॉल्ट रूप से पोस्ट का टेक्स्ट इस्तेमाल होता है।",
   "Connect a Discord destination": "Discord पर डेस्टिनेशन कनेक्ट करें",
   "Discord is not enabled in this environment": "इस परिवेश में Discord सक्षम नहीं है",
   "Connect a Discourse destination": "Discourse पर डेस्टिनेशन कनेक्ट करें",

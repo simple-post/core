@@ -10,6 +10,7 @@ import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
 import { TikTokPublisher } from "./tiktok";
+import { VimeoPublisher } from "./vimeo";
 import { WordPressPublisher } from "./wordpress";
 import { XPublisher } from "./x";
 import { YouTubePublisher } from "./youtube";
@@ -36,6 +37,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "tiktok": {
       return new TikTokPublisher(options);
+    }
+    case "vimeo": {
+      return new VimeoPublisher(options);
     }
     case "bluesky": {
       return new BlueskyPublisher(options);

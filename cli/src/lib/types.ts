@@ -47,6 +47,7 @@ export interface CliConfigV1 {
   discord: PlatformAccounts;
   discourse: PlatformAccounts;
   mastodon: PlatformAccounts;
+  vimeo: PlatformAccounts;
   forem: PlatformAccounts;
   wordpress: PlatformAccounts;
 }

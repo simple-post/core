@@ -50,6 +50,7 @@ export const getCredentialsFromEnv = (): PostOptions => {
     },
     wordpress: { siteId: process.env.WORDPRESS_SITE_ID, accessToken: process.env.WORDPRESS_ACCESS_TOKEN },
     mastodon: { instanceUrl: process.env.MASTODON_INSTANCE_URL, accessToken: process.env.MASTODON_ACCESS_TOKEN },
+    vimeo: { accessToken: process.env.VIMEO_ACCESS_TOKEN },
     forem: { instanceUrl: process.env.FOREM_INSTANCE_URL, apiKey: process.env.FOREM_API_KEY },
   };
 
@@ -163,6 +164,7 @@ export const getCredentialsFromEnv = (): PostOptions => {
     options.mastodon = {
       credentials: { instanceUrl: envVars.mastodon.instanceUrl, accessToken: envVars.mastodon.accessToken },
     };
+  if (envVars.vimeo.accessToken) options.vimeo = { credentials: { accessToken: envVars.vimeo.accessToken } };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -269,6 +271,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.mastodon.credentials || envOptions.mastodon?.credentials,
         }
       : envOptions.mastodon,
+    vimeo: userOptions.vimeo
+      ? {
+          ...envOptions.vimeo,
+          ...userOptions.vimeo,
+          credentials: userOptions.vimeo.credentials || envOptions.vimeo?.credentials,
+        }
+      : envOptions.vimeo,
     forem: userOptions.forem
       ? {
           ...envOptions.forem,

@@ -6,6 +6,7 @@ import { LinkedInProvider } from "./linkedin";
 import { MastodonProvider } from "./mastodon";
 import { MetaProvider } from "./meta";
 import { unsupported } from "./shared";
+import { VimeoProvider } from "./vimeo";
 import { WordPressProvider } from "./wordpress";
 import { XProvider } from "./x";
 import { YouTubeProvider } from "./youtube";
@@ -24,6 +25,7 @@ import type {
 } from "../types/social";
 
 const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
+  vimeo: new VimeoProvider(),
   x: new XProvider(),
   facebook: new MetaProvider("facebook"),
   instagram: new MetaProvider("instagram"),

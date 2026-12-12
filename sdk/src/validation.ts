@@ -10,6 +10,7 @@ import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishe
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
 import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
+import { VIMEO_VALIDATION_RULES, validateVimeoContent } from "./publishers/vimeo/validation";
 import { WORDPRESS_VALIDATION_RULES, validateWordPressContent } from "./publishers/wordpress/validation";
 import { X_VALIDATION_RULES, validateXContent } from "./publishers/x/validation";
 import { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";
@@ -34,6 +35,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   facebook: { rules: FACEBOOK_VALIDATION_RULES, validate: validateFacebookContent },
   instagram: { rules: INSTAGRAM_VALIDATION_RULES, validate: validateInstagramContent },
   tiktok: { rules: TIKTOK_VALIDATION_RULES, validate: validateTikTokContent },
+  vimeo: { rules: VIMEO_VALIDATION_RULES, validate: validateVimeoContent },
   bluesky: { rules: BLUESKY_VALIDATION_RULES, validate: validateBlueskyContent },
   threads: { rules: THREADS_VALIDATION_RULES, validate: validateThreadsContent },
   linkedin: { rules: LINKEDIN_VALIDATION_RULES, validate: validateLinkedInContent },
@@ -94,6 +96,10 @@ export function validateContentForPlatform(
       result = validateTikTokContent(content, options?.tiktok);
       break;
     }
+    case "vimeo": {
+      result = validateVimeoContent(content, options?.vimeo);
+      break;
+    }
     case "youtube": {
       result = validateYouTubeContent(content, options?.youtube);
       break;
@@ -149,6 +155,7 @@ export function validateContentForPlatform(
   return result;
 }
 
+export { VIMEO_VALIDATION_RULES, validateVimeoContent } from "./publishers/vimeo/validation";
 export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";

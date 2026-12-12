@@ -10,6 +10,7 @@ import { PinterestAuthProvider } from "./pinterest.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
 import { TikTokAuthProvider } from "./tiktok.js";
+import { VimeoAuthProvider } from "./vimeo.js";
 import { WordPressAuthProvider } from "./wordpress.js";
 import { XAuthProvider } from "./x.js";
 
@@ -23,6 +24,7 @@ const AUTH_PROVIDERS = {
   facebook: new FacebookAuthProvider(),
   instagram: new InstagramAuthProvider(),
   tiktok: new TikTokAuthProvider(),
+  vimeo: new VimeoAuthProvider(),
   bluesky: new BlueskyAuthProvider(),
   threads: new ThreadsAuthProvider(),
   linkedin: new LinkedInAuthProvider(),

@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube 또는 Vimeo 동영상 공개 범위입니다. Vimeo의 기본값은 비공개입니다. 일부 공개를 사용하려면 지원되는 Vimeo 요금제가 필요합니다.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo의 선택적 동영상 제목입니다. YouTube, Pinterest, TikTok 및 Forem에도 사용됩니다.",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Vimeo 동영상 설명을 포함한 플랫폼별 설명입니다. Vimeo에서는 기본적으로 게시물 본문을 사용합니다.",
   "Connect a Discord destination": "Discord 게시 대상 연결",
   "Discord is not enabled in this environment": "이 환경에서 Discord 사용이 설정되지 않았습니다",
   "Connect a Discourse destination": "Discourse 게시 대상 연결",

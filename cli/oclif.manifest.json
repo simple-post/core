@@ -21,6 +21,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "vimeo",
             "forem"
           ],
           "required": false
@@ -74,6 +75,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "vimeo",
             "forem"
           ],
           "required": false
@@ -833,6 +835,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "vimeo",
             "forem"
           ],
           "type": "option"
@@ -923,6 +926,7 @@
             "discourse",
             "wordpress",
             "mastodon",
+            "vimeo",
             "forem"
           ],
           "type": "option"
@@ -1416,6 +1420,27 @@
           "name": "mastodon-sensitive",
           "allowNo": true,
           "type": "boolean"
+        },
+        "vimeo-title": {
+          "description": "Video title",
+          "helpGroup": "Vimeo",
+          "name": "vimeo-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "vimeo-privacy-status": {
+          "description": "Vimeo privacy (defaults to private)",
+          "helpGroup": "Vimeo",
+          "name": "vimeo-privacy-status",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "options": [
+            "private",
+            "public",
+            "unlisted"
+          ],
+          "type": "option"
         }
       },
       "hasDynamicHelp": false,

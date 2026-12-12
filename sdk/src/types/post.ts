@@ -14,6 +14,7 @@ export const PlatformSchema = z.enum([
   "instagram",
   "tiktok",
   "bluesky",
+  "vimeo",
   "threads",
   "linkedin",
   "pinterest",
@@ -74,6 +75,13 @@ export const XCredentialsSchema = z
   .refine((data) => Boolean(data.accessToken) || Boolean(data.clientId && data.refreshToken), {
     message: "X credentials require either accessToken, or clientId + refreshToken (or both)",
   });
+
+export const VimeoOptionsSchema = z.strictObject({
+  title: z.string().optional(),
+  description: z.string().optional(),
+  privacyStatus: z.enum(["public", "private", "unlisted"]).optional(),
+  credentials: z.object({ accessToken: z.string().min(1) }).optional(),
+});
 
 export const XOptionsSchema = z.object({
   replyToId: z.string().optional(),
@@ -306,6 +314,7 @@ export const ContentSchema = z.object({
 
 export const PostOptionsSchema = z.object({
   common: CommonOptionsSchema.optional(),
+  vimeo: VimeoOptionsSchema.optional(),
   x: XOptionsSchema.optional(),
   telegram: TelegramOptionsSchema.optional(),
   youtube: YouTubeOptionsSchema.optional(),
@@ -365,6 +374,7 @@ export type Video = z.infer<typeof VideoSchema>;
 export type Media = z.infer<typeof MediaSchema>;
 export type CommonOptions = z.infer<typeof CommonOptionsSchema>;
 export type XCredentials = z.infer<typeof XCredentialsSchema>;
+export type VimeoOptions = z.infer<typeof VimeoOptionsSchema>;
 export type XOptions = z.infer<typeof XOptionsSchema>;
 export type TelegramOptions = z.infer<typeof TelegramOptionsSchema>;
 export type YouTubeOptions = z.infer<typeof YouTubeOptionsSchema>;
@@ -465,6 +475,7 @@ export type WordPressOptionsWithCredentials = WordPressOptions & {
 };
 
 export type PostOptionsWithCredentials = PostOptions & {
+  vimeo?: VimeoOptions & { credentials: NonNullable<VimeoOptions["credentials"]> };
   x?: XOptionsWithCredentials;
   telegram?: TelegramOptionsWithCredentials;
   youtube?: YouTubeOptionsWithCredentials;

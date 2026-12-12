@@ -38,7 +38,12 @@ export const AccountOptionsValueSchema = z
       .describe(
         'Instagram via Facebook Login only. Apply the native Paid Partnership label to a photo, carousel or Reel. Stories cannot carry it; with placement "both", only the Reel is labeled.',
       ),
-    privacyStatus: z.enum(["public", "private", "unlisted"]).optional(),
+    privacyStatus: z
+      .enum(["public", "private", "unlisted"])
+      .optional()
+      .describe(
+        "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.",
+      ),
     publishMode: z
       .enum(["draft", "public"])
       .optional()
@@ -69,8 +74,14 @@ export const AccountOptionsValueSchema = z
     discloseBrandedContent: z.boolean().optional(),
     parseMode: z.enum(["HTML", "Markdown", "MarkdownV2"]).optional(),
     boardId: z.string().optional(),
-    title: z.string().optional(),
-    description: z.string().optional(),
+    title: z
+      .string()
+      .optional()
+      .describe("Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem."),
+    description: z
+      .string()
+      .optional()
+      .describe("Platform description, including Vimeo video description. Defaults to the post message on Vimeo."),
     link: z.url().optional(),
     altText: z.string().optional(),
     published: z.boolean().optional(),

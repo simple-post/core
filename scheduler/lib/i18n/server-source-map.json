@@ -1709,5 +1709,10 @@
   "YouTube title is {{actual}} characters; the limit is {{limit}}. Shorten the final title.": [
     "../sdk/src/publishers/youtube/validation.ts:127"
   ],
-  "Zero-based photo cover index; defaults to 0.": ["../sdk/src/types/post.ts:164"]
+  "Zero-based photo cover index; defaults to 0.": ["../sdk/src/types/post.ts:164"],
+  "Start Discord server authorization in a browser": ["app/api/connect/discord/openapi.ts:18"],
+  "Verify the Discord server and open the channel picker": ["app/api/connect/callback/discord/openapi.ts:11"],
+  "WordPress.com post body only. Plain text by default. Choose markdown for headings, lists, emphasis, links and code. HTML and shortcodes stay literal.": [
+    "../sdk/src/types/api.ts:26"
+  ]
 }

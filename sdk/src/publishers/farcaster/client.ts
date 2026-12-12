@@ -164,6 +164,40 @@ export async function getCast(c: Destination, ref: CastRef, signal?: AbortSignal
   if (!sameCast(msg, ref)) throw new FarcasterError(404);
   return msg;
 }
+
+// Snapchain applies pageSize independently to each shard on these routes.
+// Bound fan-out even on a final page where there is no token to give the count.
+const shardedMethods = new Set(["castsByParent", "reactionsByCast", "linksByTargetFid"]);
+const maxShards = 8;
+type ShardToken = (number[] | null)[];
+
+function shardToken(cursor: string | undefined, status: 400 | 502): ShardToken | undefined {
+  // Only inspect bounded, standard base64-encoded JSON arrays. Older nodes
+  // return opaque cursors that must round-trip unmodified.
+  if (!cursor || !safeCursor(cursor)) return;
+  const bytes = Buffer.from(cursor, "base64");
+  const json = bytes.toString("utf8");
+  if (!json.startsWith("[") || bytes.toString("base64") !== cursor) return;
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return;
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > maxShards ||
+    !value.every(
+      (part) =>
+        part === null ||
+        (Array.isArray(part) && part.length > 0 && part.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)),
+    )
+  )
+    throw new FarcasterError(status);
+  return value;
+}
+
 export async function messages(
   c: Destination,
   method: string,
@@ -173,19 +207,30 @@ export async function messages(
   signal?: AbortSignal,
 ) {
   if (cursor !== undefined && !safeCursor(cursor)) throw new FarcasterError(400);
+  const sharded = shardedMethods.has(method);
+  const previous = sharded ? shardToken(cursor, 400) : undefined;
+  if (previous?.every((part) => part === null)) return { items: [], next: undefined };
   const result = await nodeRequest(
     c,
     method,
     { ...query, pageSize: String(limit), reverse: "true", ...(cursor && { pageToken: cursor }) },
     signal,
   );
-  const next = safeCursor(string(result.nextPageToken));
-  if (
-    !Array.isArray(result.messages) ||
-    result.messages.length > limit ||
-    (result.nextPageToken && (!next || next === cursor))
-  )
-    throw new FarcasterError(502);
+  let next = safeCursor(string(result.nextPageToken));
+  if (result.nextPageToken && !next) throw new FarcasterError(502);
+  const current = sharded ? shardToken(next, 502) : undefined;
+  const shards = current?.length ?? previous?.length ?? (sharded ? maxShards : 1);
+  if (!Array.isArray(result.messages) || result.messages.length > limit * shards) throw new FarcasterError(502);
+  if (current) {
+    if (previous && previous.length !== current.length) throw new FarcasterError(502);
+    // A null position is exhausted. Snapchain reads it from the start on
+    // subsequent requests, so never re-open it when other shards advance.
+    const remaining = current.map((part, i) => (previous?.[i] === null ? null : part));
+    next = remaining.every((part) => part === null)
+      ? undefined
+      : Buffer.from(JSON.stringify(remaining)).toString("base64");
+  }
+  if (next && (next === cursor || !safeCursor(next))) throw new FarcasterError(502);
   return { items: result.messages.map((row) => record(row)), next };
 }
 

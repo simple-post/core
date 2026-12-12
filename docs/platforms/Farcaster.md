@@ -37,8 +37,10 @@ A successful submission means the node accepted the signed message. Consensus an
 
 ## Analytics and Inbox
 
-Post IDs are full 20-byte cast hashes with the `0x` prefix. Analytics report likes, recasts as shares and direct replies. Account metrics report followers, following and retained casts including replies. Each metric scans up to ten pages of 500 records. An unfinished count is omitted. Pruned history, impressions, clicks and private activity are unavailable through these endpoints. A recast is a reaction and has no independent cast metrics.
+Post IDs are full 20-byte cast hashes with the `0x` prefix. Analytics report likes, recasts as shares and direct replies. Account metrics report followers, following and retained casts including replies. Each metric scans up to ten pages of 500 records per shard. An unfinished count is omitted. Pruned history, impressions, clicks and private activity are unavailable through these endpoints. A recast is a reaction and has no independent cast metrics.
 
 Inbox lists direct replies to the connected account’s tracked casts. Mentions appear as numeric FIDs. Before writing, SimplePost reads the original cast and selected reply again and checks the parent. Replying publishes a new cast in the public thread. A like creates a reaction.
+
+[Snapchain](https://github.com/farcasterxyz/snapchain/blob/main/src/network/server.rs) applies the Inbox page size to each shard separately. SDK and standalone API clients should process the entire page, even if it exceeds the requested limit. Pass the returned cursor unchanged until there is no next cursor. Deduplicate replies by native ID because a finished shard can repeat replies while others advance. The hosted Inbox does this automatically.
 
 Use MCP `get_post_analytics`, `get_account_analytics`, `refresh_inbox`, `list_inbox_items`, `reply_to_inbox_item` and `like_inbox_item`. The [hosted Inbox](../scheduler-app/social-inbox.md) uses connected accounts. In the connected CLI run `simplepost inbox refresh --platform farcaster` and `simplepost inbox list --platform farcaster`. The [standalone service](../standalone-inbox.md) supports listing, replying and liking with the configured account and native cast hash.

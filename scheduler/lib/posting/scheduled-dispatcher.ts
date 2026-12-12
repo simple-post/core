@@ -61,6 +61,7 @@ const PLATFORM_RATE_LIMITS: Record<string, PlatformRateLimit> = {
   discord: { maxPosts: 10, intervalMinutes: 1 },
   matrix: { maxPosts: 10, intervalMinutes: 1 },
   discourse: { maxPosts: 10, intervalMinutes: 1 },
+  lemmy: { maxPosts: 10, intervalMinutes: 1 },
   mastodon: { maxPosts: 15, intervalMinutes: 1 },
   forem: { maxPosts: 10, intervalMinutes: 1 },
   wordpress: { maxPosts: 10, intervalMinutes: 1 },

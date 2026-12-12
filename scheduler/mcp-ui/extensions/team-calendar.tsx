@@ -413,6 +413,7 @@ function TeamDraftForm({
                   {chosen &&
                   (platform === "youtube" ||
                     platform === "discourse" ||
+                    platform === "lemmy" ||
                     platform === "forem" ||
                     platform === "wordpress" ||
                     platform === "pinterest") ? (

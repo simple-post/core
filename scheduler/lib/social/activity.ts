@@ -342,6 +342,10 @@ function serializeTargetSnapshot(
 }
 
 function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComment): boolean {
+  if (account.platform === "lemmy") {
+    const personId = object(account.tokenMetadata).personId;
+    return typeof personId === "number" && String(personId) === item.author?.id;
+  }
   // A WordPress site, post, author and comment can all have the same number.
   if (account.platform === "wordpress") {
     const userId = object(account.tokenMetadata).wordPressUserId;
@@ -358,7 +362,7 @@ function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComm
 }
 
 function reconcileNativeComments(platform: string): boolean {
-  return platform === "instagram" || platform === "facebook" || platform === "wordpress";
+  return platform === "instagram" || platform === "facebook" || platform === "wordpress" || platform === "lemmy";
 }
 
 async function saveItems(

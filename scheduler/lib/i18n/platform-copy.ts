@@ -14,6 +14,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   telegram: "platformPostTelegram",
   matrix: "matrixDestination",
   wordpress: "platformPostWordPress",
+  lemmy: "platformPostLemmy",
   mastodon: "platformPostMastodon",
   forem: "platformPostForem",
 };

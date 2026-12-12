@@ -22,6 +22,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   discord: "discord",
   matrix: "matrix",
   discourse: "discourse",
+  lemmy: "lemmy",
   mastodon: "mastodon",
   forem: "forem",
   wordpress: "wordpress",

@@ -47,6 +47,7 @@ export interface CliConfigV1 {
   discord: PlatformAccounts;
   matrix: PlatformAccounts;
   discourse: PlatformAccounts;
+  lemmy: PlatformAccounts;
   mastodon: PlatformAccounts;
   vimeo: PlatformAccounts;
   forem: PlatformAccounts;

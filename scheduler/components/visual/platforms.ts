@@ -94,6 +94,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "lemmy",
+    name: "Lemmy",
+    description: "Publish posts to a Lemmy community",
+    color: "bg-emerald-700",
+    connectionType: "manual",
+  },
+  {
     id: "matrix",
     name: "Matrix",
     description: "Post in a public Matrix room",

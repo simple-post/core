@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformById, getAccountDisplayName } from "@/components/visual/platforms";
+import { LemmyOptions } from "@/features/platform-options/lemmy-options";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
 import { VimeoOptions } from "@/features/platform-options/vimeo-options";
@@ -1383,6 +1384,13 @@ export function AccountOptionsView({
               </div>
             )}
 
+            {account.platform === "lemmy" && (
+              <LemmyOptions
+                id={account.id}
+                options={accountOptions}
+                update={(key, value) => updateOption(account.id, key, value)}
+              />
+            )}
             {/* Discourse */}
             {account.platform === "discourse" && (
               <div className="space-y-3">

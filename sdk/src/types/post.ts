@@ -21,6 +21,7 @@ export const PlatformSchema = z.enum([
   "discord",
   "matrix",
   "discourse",
+  "lemmy",
   "mastodon",
   "forem",
   "wordpress",
@@ -278,6 +279,23 @@ export const MatrixOptionsSchema = z.strictObject({
     })
     .optional(),
 });
+export const LemmyOptionsSchema = z.strictObject({
+  title: z.string().optional(),
+  link: z.url().optional(),
+  altText: z.string().optional(),
+  sensitive: z.boolean().optional(),
+  credentials: z
+    .object({
+      instanceUrl: z.url().max(512),
+      community: z.string().min(1).max(320),
+      accessToken: z.string().min(1),
+      personId: z.number().int().positive().optional(),
+      communityId: z.number().int().positive().optional(),
+      apiVersion: z.enum(["v3", "v4"]).optional(),
+    })
+    .optional(),
+});
+
 export const DiscourseOptionsSchema = z.strictObject({
   title: z.string().trim().min(1).optional(),
   credentials: z
@@ -340,6 +358,7 @@ export const PostOptionsSchema = z.object({
   discord: DiscordOptionsSchema.optional(),
   matrix: MatrixOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
+  lemmy: LemmyOptionsSchema.optional(),
   mastodon: MastodonOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
   wordpress: WordPressOptionsSchema.optional(),
@@ -407,6 +426,7 @@ export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
+export type LemmyOptions = z.infer<typeof LemmyOptionsSchema>;
 export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
 export type WordPressOptions = z.infer<typeof WordPressOptionsSchema>;
@@ -480,6 +500,9 @@ export type DiscordOptionsWithCredentials = DiscordOptions & {
 export type MatrixOptionsWithCredentials = MatrixOptions & {
   credentials: NonNullable<MatrixOptions["credentials"]>;
 };
+export type LemmyOptionsWithCredentials = LemmyOptions & {
+  credentials: NonNullable<LemmyOptions["credentials"]>;
+};
 export type DiscourseOptionsWithCredentials = DiscourseOptions & {
   credentials: NonNullable<DiscourseOptions["credentials"]>;
 };
@@ -506,6 +529,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   discord?: DiscordOptionsWithCredentials;
   matrix?: MatrixOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
+  lemmy?: LemmyOptionsWithCredentials;
   mastodon?: MastodonOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;
   wordpress?: WordPressOptionsWithCredentials;

@@ -91,6 +91,7 @@ export interface AccountPlatformOptions {
     tags?: string[];
   };
   discourse?: { title?: string };
+  lemmy?: { title?: string; link?: string; altText?: string; sensitive?: boolean };
   forem?: {
     title?: string;
     published?: boolean;
@@ -200,6 +201,7 @@ export interface PlatformOptions {
     altText?: string;
   };
   discourse?: { title?: string };
+  lemmy?: { title?: string; link?: string; altText?: string; sensitive?: boolean };
   wordpress?: {
     bodyFormat?: "plain" | "markdown";
     title?: string;

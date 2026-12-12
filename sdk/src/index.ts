@@ -285,7 +285,9 @@ export { DiscordPublisher } from "./publishers/discord";
 export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { MatrixPublisher } from "./publishers/matrix";
+export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
+export { LemmyPublisher } from "./publishers/lemmy";
 export { verifyMastodonAccount } from "./publishers/mastodon/client";
 export { MastodonPublisher } from "./publishers/mastodon";
 export { ForemPublisher } from "./publishers/forem";
@@ -327,6 +329,7 @@ export type {
   DiscordOptions,
   MatrixOptions,
   DiscourseOptions,
+  LemmyOptions,
   MastodonOptions,
   ForemOptions,
   WordPressOptions,
@@ -455,6 +458,7 @@ export {
   DiscordOptionsSchema,
   MatrixOptionsSchema,
   DiscourseOptionsSchema,
+  LemmyOptionsSchema,
   MastodonOptionsSchema,
   ForemOptionsSchema,
   WordPressOptionsSchema,

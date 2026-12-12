@@ -91,6 +91,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   discord: "Discord",
   matrix: "Matrix",
   discourse: "Discourse",
+  lemmy: "Lemmy",
   mastodon: "Mastodon",
   vimeo: "Vimeo",
   forem: "DEV/Forem",

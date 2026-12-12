@@ -59,10 +59,13 @@ export default class AccountAddCommand extends Command {
       description: "Loopback redirect URI to use for the OAuth callback",
     }),
     "instance-url": Flags.string({ description: "Discourse, Forem, Matrix or Mastodon instance URL" }),
-    username: Flags.string({ description: "Discourse API username" }),
+    username: Flags.string({ description: "Discourse or Lemmy username" }),
     "room-id": Flags.string({ description: "Matrix room ID" }),
+    community: Flags.string({ description: "Lemmy community, e.g. news@example.org" }),
     "category-id": Flags.integer({ min: 1, description: "Discourse category ID" }),
-    "api-key": Flags.string({ description: "Discourse or Forem API key (prefer interactive entry)" }),
+    "api-key": Flags.string({
+      description: "Discourse or Forem API key, or Lemmy session token (prefer interactive entry)",
+    }),
   };
 
   public async run(): Promise<void> {
@@ -128,6 +131,7 @@ export default class AccountAddCommand extends Command {
       instanceUrl: flags["instance-url"],
       username: flags.username,
       roomId: flags["room-id"],
+      community: flags.community,
       categoryId: flags["category-id"],
       apiKey: flags["api-key"],
     };

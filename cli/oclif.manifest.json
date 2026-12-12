@@ -19,6 +19,7 @@
             "telegram",
             "discord",
             "matrix",
+            "lemmy",
             "discourse",
             "wordpress",
             "mastodon",
@@ -74,6 +75,7 @@
             "telegram",
             "discord",
             "matrix",
+            "lemmy",
             "discourse",
             "wordpress",
             "mastodon",
@@ -142,7 +144,7 @@
           "type": "option"
         },
         "api-key": {
-          "description": "Discourse or Forem API key (prefer interactive entry)",
+          "description": "Discourse or Forem API key, or Lemmy session token (prefer interactive entry)",
           "name": "api-key",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -162,7 +164,7 @@
           "type": "boolean"
         },
         "username": {
-          "description": "Discourse API username",
+          "description": "Discourse or Lemmy username",
           "name": "username",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -178,6 +180,13 @@
         "room-id": {
           "description": "Matrix room ID",
           "name": "room-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "community": {
+          "description": "Lemmy community, e.g. news@example.org",
+          "name": "community",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -848,6 +857,7 @@
             "telegram",
             "discord",
             "matrix",
+            "lemmy",
             "discourse",
             "wordpress",
             "mastodon",
@@ -940,6 +950,7 @@
             "telegram",
             "discord",
             "matrix",
+            "lemmy",
             "discourse",
             "wordpress",
             "mastodon",
@@ -1470,6 +1481,37 @@
             "unlisted"
           ],
           "type": "option"
+        },
+        "lemmy-title": {
+          "description": "Lemmy title, defaults to the first nonblank line",
+          "helpGroup": "Lemmy",
+          "name": "lemmy-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "lemmy-link": {
+          "description": "Lemmy destination link instead of an image",
+          "helpGroup": "Lemmy",
+          "name": "lemmy-link",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "lemmy-alt-text": {
+          "description": "Lemmy image alt text",
+          "helpGroup": "Lemmy",
+          "name": "lemmy-alt-text",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "lemmy-sensitive": {
+          "description": "Mark a Lemmy post as NSFW",
+          "helpGroup": "Lemmy",
+          "name": "lemmy-sensitive",
+          "allowNo": false,
+          "type": "boolean"
         }
       },
       "hasDynamicHelp": false,

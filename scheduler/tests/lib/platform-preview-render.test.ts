@@ -121,3 +121,17 @@ it("previews WordPress formatting only with opt-in and keeps HTML inert", () => 
   expect(formatted).toContain("&lt;script&gt;");
   expect(formatted).not.toContain('href="javascript:');
 });
+
+it("shows the effective Lemmy title, link and NSFW marker", () => {
+  const html = renderToStaticMarkup(
+    createElement(PlatformPostPreview, {
+      selectedAccounts: [{ ...account, platform: "lemmy" }],
+      message: "# The route map\n\nHere is the spring ride.",
+      media: [],
+      accountOptions: { [account.id]: { link: "https://example.net/map", sensitive: true } },
+    }),
+  );
+  expect(html).toContain("<h3>The route map</h3>");
+  expect(html).toContain("https://example.net/map");
+  expect(html).toContain("NSFW");
+});

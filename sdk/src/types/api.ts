@@ -71,7 +71,7 @@ export const AccountOptionsValueSchema = z
       .optional()
       .describe("For Mastodon use public, unlisted or private (followers only). Omit to use the account default."),
     spoilerText: z.string().optional().describe("Mastodon content warning, counted toward the character limit."),
-    sensitive: z.boolean().optional().describe("Mark Mastodon attachments as sensitive."),
+    sensitive: z.boolean().optional().describe("Mark Mastodon attachments as sensitive or a Lemmy post as NSFW."),
     allowComment: z.boolean().optional(),
     allowDuet: z.boolean().optional(),
     allowStitch: z.boolean().optional(),
@@ -83,7 +83,7 @@ export const AccountOptionsValueSchema = z
     title: z
       .string()
       .optional()
-      .describe("Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem."),
+      .describe("Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem."),
     description: z
       .string()
       .optional()

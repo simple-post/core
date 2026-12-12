@@ -287,7 +287,14 @@ export { TikTokPublisher } from "./publishers/tiktok";
 export { YouTubePublisher } from "./publishers/youtube";
 export { LinkedInPublisher } from "./publishers/linkedin";
 export { PinterestPublisher } from "./publishers/pinterest";
+export {
+  verifySlackConnection,
+  listSlackChannels,
+  slackAccountId,
+  type SlackCredentials,
+} from "./publishers/slack/client";
 export { verifyDiscordConnection } from "./publishers/discord/client";
+export { SlackPublisher } from "./publishers/slack";
 export { DiscordPublisher } from "./publishers/discord";
 export { prepareFarcasterSigner, registerFarcasterSigner } from "./publishers/farcaster/authorization";
 export { verifyFarcasterConnection } from "./publishers/farcaster/client";
@@ -340,6 +347,7 @@ export type {
   ThreadsOptions,
   LinkedInOptions,
   PinterestOptions,
+  SlackOptions,
   DiscordOptions,
   FarcasterOptions,
   MatrixOptions,
@@ -472,6 +480,7 @@ export {
   ThreadsOptionsSchema,
   LinkedInOptionsSchema,
   PinterestOptionsSchema,
+  SlackOptionsSchema,
   DiscordOptionsSchema,
   FarcasterOptionsSchema,
   MatrixOptionsSchema,

@@ -20,6 +20,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   threads: "threads",
   linkedin: "linkedin",
   pinterest: "pinterest",
+  slack: "slack",
   discord: "discord",
   farcaster: "farcaster",
   matrix: "matrix",
@@ -59,6 +60,7 @@ export const THREAD_CAPABLE_PLATFORMS = [
   "mastodon",
   "farcaster",
   "nostr",
+  "slack",
 ] as const;
 export type ThreadCapablePlatform = (typeof THREAD_CAPABLE_PLATFORMS)[number];
 

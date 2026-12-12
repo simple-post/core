@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "Profilinizde gönderi yayınlayın",
   "platformPostPinterest": "Pin oluşturun",
   "platformPostTelegram": "Kanallara mesaj gönderin",
+  "slackDestination": "Slack kanalında paylaş",
+  "slackChannelHelp": "Uygulamayı Slack’te davet edip listeyi yenileyin. Sizin ve uygulamanın katıldığı kanalları seçin. 🔒 özel kanalları gösterir. Bu SimplePost çalışma alanında gelen kutusuna erişimi olan kişiler gönderilerinize verilen yanıtları okuyabilir.",
   "platformPostWordPress": "WordPress.com sitenizde yazı yayınlayın",
   "platformPostLemmy": "Bir Lemmy topluluğunda yayınla",
   "lemmyCommunity": "Topluluk",

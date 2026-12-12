@@ -37,7 +37,7 @@ export function createOAuthState(
     userId,
     platform,
     timestamp: Date.now(),
-    ...(platform === "bluesky" && { nonce: crypto.randomUUID() }),
+    ...((platform === "bluesky" || platform === "slack") && { nonce: crypto.randomUUID() }),
     ...(source && { source }),
     ...(inboxAccountId && { inboxAccountId }),
     ...(pilotScopes && { pilotScopes }),

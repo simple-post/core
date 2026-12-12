@@ -4,7 +4,7 @@ import type { PostResult } from "../types";
 import type { BlueskyPostRef, Platform } from "../types/post";
 
 export interface ThreadChainState {
-  // Used by X / Threads / Telegram / Mastodon / Farcaster / Nostr — id of the previous segment.
+  // Slack keeps the root ID. Other non-Bluesky platforms use the previous segment.
   parentPostId?: string;
   // Bluesky requires both root + parent.
   rootBskyRef?: BlueskyPostRef;
@@ -21,6 +21,7 @@ export type ReplyOverlay =
   | { platform: "bluesky"; options: { replyTo: { root: BlueskyPostRef; parent: BlueskyPostRef } } }
   | { platform: "mastodon"; options: { replyToId: string } }
   | { platform: "farcaster"; options: { replyToId: string } }
+  | { platform: "slack"; options: { replyToId: string } }
   | { platform: "nostr"; options: { replyToId: string } }
   | { platform: "threads"; options: { replyToId: string } }
   | { platform: "telegram"; options: { replyTo: string } };
@@ -43,6 +44,10 @@ export function buildReplyOverlay(platform: Platform | string, chain: ThreadChai
     case "farcaster": {
       if (!chain.parentPostId) return undefined;
       return { platform: "farcaster", options: { replyToId: chain.parentPostId } };
+    }
+    case "slack": {
+      if (!chain.parentPostId) return undefined;
+      return { platform: "slack", options: { replyToId: chain.parentPostId } };
     }
     case "nostr": {
       if (!chain.parentPostId) return undefined;
@@ -80,6 +85,11 @@ export function extractChainStep(
   if (!result.id) return undefined;
 
   switch (platform) {
+    case "slack": {
+      // A Slack thread is flat. Every additional segment targets the same root.
+      const root = result.extraData?.platformData?.slackThreadId;
+      return { postId: typeof root === "string" ? root : result.id };
+    }
     case "x":
     case "mastodon":
     case "farcaster":

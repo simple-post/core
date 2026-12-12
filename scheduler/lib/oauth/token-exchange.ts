@@ -35,6 +35,11 @@ export async function exchangeCodeForToken(
       body.client_secret = config.clientSecret;
       break;
     }
+    case "slack": {
+      delete body.grant_type;
+      delete body.client_id;
+      break;
+    }
     case "vimeo": {
       // Both client credentials belong only in the HTTP Basic header.
       delete body.client_id;
@@ -64,7 +69,7 @@ export async function exchangeCodeForToken(
     ...(platform === "wordpress" && { redirect: "error" as const, signal: AbortSignal.timeout(15_000) }),
     method: "POST",
     headers,
-    ...(platform === "vimeo" && {
+    ...((platform === "vimeo" || platform === "slack") && {
       redirect: "error" as const,
       cache: "no-store" as const,
       signal: AbortSignal.timeout(15_000),
@@ -82,6 +87,34 @@ export async function exchangeCodeForToken(
   }
 
   const tokenData = await response.json();
+  if (platform === "slack") {
+    if (
+      tokenData?.ok !== true ||
+      tokenData.token_type !== "bot" ||
+      typeof tokenData.access_token !== "string" ||
+      !/^xoxb-[A-Za-z0-9_-]+$/u.test(tokenData.access_token) ||
+      tokenData.is_enterprise_install === true ||
+      tokenData.refresh_token ||
+      tokenData.expires_in ||
+      typeof tokenData.scope !== "string" ||
+      !config.scope.split(",").every((scope) => tokenData.scope.split(",").includes(scope)) ||
+      typeof tokenData.team?.id !== "string" ||
+      typeof tokenData.authed_user?.id !== "string" ||
+      typeof tokenData.bot_user_id !== "string"
+    )
+      throw new OAuthCallbackError(
+        "token_exchange_failed",
+        "Slack requires a workspace installation with a non-rotating bot token.",
+      );
+    // Discard all other response fields, including any user credentials.
+    return {
+      access_token: tokenData.access_token,
+      scope: tokenData.scope,
+      teamId: tokenData.team.id,
+      botUserId: tokenData.bot_user_id,
+      installerId: tokenData.authed_user.id,
+    };
+  }
   if (platform === "vimeo") {
     // Vimeo includes full user and application objects. Discard these here and
     // verify the token separately before committing any workspace connection.

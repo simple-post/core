@@ -1,4 +1,4 @@
-import { likeSocialItem, listSocialPostComments, replyToSocialComment } from "@simple-post/sdk";
+import { slackAccountId, likeSocialItem, listSocialPostComments, replyToSocialComment } from "@simple-post/sdk";
 import { Router } from "express";
 
 import { inboxRequests } from "./inbox.openapi.js";
@@ -15,6 +15,20 @@ const router = Router();
 function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   const c = account.credentials;
   const base = { accountId: account.id, platform: account.platform, username: account.username, credentials: c };
+  if (
+    account.platform === "slack" &&
+    typeof c.botToken === "string" &&
+    typeof c.channelId === "string" &&
+    typeof c.teamId === "string"
+  ) {
+    return {
+      ...base,
+      accessToken: c.botToken,
+      platformAccountId:
+        account.platformAccountId ??
+        slackAccountId({ teamId: c.teamId, channelId: c.channelId, isPrivate: c.isPrivate === true }),
+    };
+  }
   if (account.platform === "discord" && typeof c.botToken === "string" && typeof c.channelId === "string") {
     return { ...base, platformAccountId: c.channelId, accessToken: c.botToken };
   }

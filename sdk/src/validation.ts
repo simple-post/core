@@ -12,6 +12,7 @@ import { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/mat
 import { NOSTR_VALIDATION_RULES, validateNostrContent } from "./publishers/nostr/validation";
 import { PEERTUBE_VALIDATION_RULES, validatePeerTubeContent } from "./publishers/peertube/validation";
 import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
+import { SLACK_VALIDATION_RULES, validateSlackContent } from "./publishers/slack/validation";
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
 import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
@@ -47,6 +48,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   threads: { rules: THREADS_VALIDATION_RULES, validate: validateThreadsContent },
   linkedin: { rules: LINKEDIN_VALIDATION_RULES, validate: validateLinkedInContent },
   pinterest: { rules: PINTEREST_VALIDATION_RULES, validate: validatePinterestContent },
+  slack: { rules: SLACK_VALIDATION_RULES, validate: validateSlackContent },
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   farcaster: { rules: FARCASTER_VALIDATION_RULES, validate: validateFarcasterContent },
   matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
@@ -101,6 +103,10 @@ export function validateContentForPlatform(
   switch (platform) {
     case "wordpress": {
       result = validateWordPressContent(content, options?.wordpress?.bodyFormat);
+      break;
+    }
+    case "slack": {
+      result = validateSlackContent(content, options?.slack);
       break;
     }
     case "farcaster": {
@@ -194,6 +200,7 @@ export { PEERTUBE_VALIDATION_RULES, validatePeerTubeContent } from "./publishers
 export { VIMEO_VALIDATION_RULES, validateVimeoContent } from "./publishers/vimeo/validation";
 export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
+export { SLACK_VALIDATION_RULES, validateSlackContent } from "./publishers/slack/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";

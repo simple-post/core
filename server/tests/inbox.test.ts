@@ -61,6 +61,24 @@ it("stateless inbox looks up a fresh reply target and never accepts or returns p
       text: "body",
       target,
     });
+    jest.mocked(getAccountById).mockReturnValue({
+      id: "a",
+      platform: "slack",
+      rawPlatform: "slack",
+      credentials: { botToken: "xoxb-secret", teamId: "T123ABC", channelId: "C123ABC", isPrivate: true },
+    });
+    const slack = await request("reply", { itemId: "r", text: "Reply here" });
+    expect(slack.status).toBe(200);
+    expect(await slack.text()).not.toContain("xoxb-secret");
+    expect(replyToSocialComment).toHaveBeenLastCalledWith({
+      account: expect.objectContaining({
+        platform: "slack",
+        platformAccountId: "T123ABC:C123ABC:private",
+        accessToken: "xoxb-secret",
+      }),
+      text: "Reply here",
+      target,
+    });
   } finally {
     server.close();
   }

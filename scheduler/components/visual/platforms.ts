@@ -94,6 +94,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "slack",
+    name: "Slack",
+    description: "Post to a Slack channel",
+    color: "bg-[#4a154b]",
+    connectionType: "oauth",
+  },
+  {
     id: "discord",
     name: "Discord",
     description: "Publish to a server channel",

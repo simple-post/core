@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "انشر منشورات في ملفك الشخصي",
   "platformPostPinterest": "أنشئ دبابيس",
   "platformPostTelegram": "أرسل رسائل إلى القنوات",
+  "slackDestination": "النشر في قناة Slack",
+  "slackChannelHelp": "ادعُ التطبيق في Slack ثم حدّث القائمة. اختر القنوات التي انضممت إليها أنت والتطبيق. تشير 🔒 إلى القنوات الخاصة. يمكن لمن لديه حق الوصول إلى صندوق الوارد في مساحة عمل SimplePost هذه قراءة الردود على منشوراتك.",
   "platformPostWordPress": "انشر مقالات على موقعك في WordPress.com",
   "platformPostLemmy": "النشر في مجتمع Lemmy",
   "lemmyCommunity": "المجتمع",

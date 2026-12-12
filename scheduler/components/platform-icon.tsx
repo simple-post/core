@@ -10,6 +10,7 @@ import {
   faPinterest,
   faThreads,
   faBluesky,
+  faSlack,
   faDiscord,
   faDiscourse,
   faMastodon,
@@ -37,6 +38,7 @@ export const platformIcons: Record<string, IconDefinition> = {
   pinterest: faPinterest,
   threads: faThreads,
   bluesky: faBluesky,
+  slack: faSlack,
   discord: faDiscord,
   farcaster: {
     prefix: "fab",

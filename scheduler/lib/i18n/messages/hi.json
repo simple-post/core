@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "अपनी प्रोफ़ाइल पर पोस्ट प्रकाशित करें",
   "platformPostPinterest": "पिन बनाएँ",
   "platformPostTelegram": "चैनलों में मैसेज भेजें",
+  "slackDestination": "Slack चैनल में पोस्ट करें",
+  "slackChannelHelp": "Slack में ऐप को आमंत्रित करें, फिर रीफ़्रेश करें। वे चैनल चुनें जिनमें आप और ऐप दोनों शामिल हैं। 🔒 निजी चैनल दिखाता है। इस SimplePost कार्यक्षेत्र के इनबॉक्स की पहुँच वाले लोग आपकी पोस्ट के जवाब पढ़ सकते हैं।",
   "platformPostWordPress": "अपनी WordPress.com साइट पर पोस्ट प्रकाशित करें",
   "platformPostLemmy": "Lemmy समुदाय में पोस्ट करें",
   "lemmyCommunity": "समुदाय",

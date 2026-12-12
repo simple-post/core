@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "プロフィールに投稿",
   "platformPostPinterest": "ピンを作成",
   "platformPostTelegram": "チャンネルにメッセージを送信",
+  "slackDestination": "Slack チャンネルに投稿",
+  "slackChannelHelp": "Slack でアプリを招待してから更新してください。自分とアプリの両方が参加するチャンネルを選びます。🔒 は非公開チャンネルです。この SimplePost ワークスペースの受信トレイにアクセスできる人は投稿への返信を読めます。",
   "platformPostWordPress": "WordPress.com サイトに投稿する",
   "platformPostLemmy": "Lemmy のコミュニティに投稿",
   "lemmyCommunity": "コミュニティ",

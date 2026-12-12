@@ -9,6 +9,7 @@ import { saveDiscordChannels, showDiscordChannels } from "@/lib/discord/install"
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
+import { pendingSlackAccounts, type PendingSlackInstallation } from "@/lib/oauth/callbacks/slack";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
@@ -23,11 +24,13 @@ type PendingAccount = {
   username?: string | null;
   profilePicture?: string | null;
   accessToken: string;
+  slackMetadata?: { channelId: string; teamId: string; isPrivate: boolean; installerId?: string; botUserId: string };
 };
 
 type PendingData = {
   source?: "assistant_handoff";
   accounts: PendingAccount[];
+  slack?: PendingSlackInstallation;
   scope?: string | null;
   workspaceId?: string;
   reconnectAccountId?: string;
@@ -98,7 +101,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           select: { platformAccountId: true, tokenMetadata: true },
         })
       : null;
-    let accounts = data.accounts;
+    let accounts: PendingAccount[] =
+      pending.platform === "slack" ? await pendingSlackAccounts(data.slack) : data.accounts;
     let scheduledPostCount: number | undefined;
     if (data.reconnectAccountId) {
       if (!reconnect) throw new GoneError(serverMessage("Pending connection expired"));
@@ -122,6 +126,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       id: pending.id,
       platform: pending.platform,
       accounts: sanitizeAccounts(accounts),
+      ...(pending.platform === "slack" && data.workspaceId && { workspaceId: data.workspaceId }),
       ...(data.instagramViaFacebook && { instagramViaFacebook: true }),
       ...(scheduledPostCount !== undefined && { scheduledPostCount }),
     });
@@ -182,7 +187,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     if (data.reconnectAccountId && selectedAccountIds.length !== 1)
       throw new BadRequestError("Select the account to reconnect.");
-    const selectedAccounts = data.accounts.filter((account) => selectedAccountIds.includes(account.id));
+    // Slack permissions may have changed since GET. Re-read shared channel memberships before saving.
+    const available: PendingAccount[] =
+      pending.platform === "slack" ? await pendingSlackAccounts(data.slack) : data.accounts;
+    const selectedAccounts = available.filter((account) => selectedAccountIds.includes(account.id));
+    if (pending.platform === "slack" && selectedAccounts.length !== selectedAccountIds.length)
+      throw new GoneError(serverMessage("Pending connection expired"));
     if (selectedAccounts.length === 0) {
       throw new BadRequestError(serverMessage("Selected accounts not found"));
     }
@@ -216,6 +226,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 }).accessToken
               : account.accessToken,
             ...(data.instagramViaFacebook && { tokenMetadata: { instagramLogin: "facebook" } }),
+            ...(pending.platform === "slack" && account.slackMetadata && { tokenMetadata: account.slackMetadata }),
             refreshToken: null,
             expiresAt: null,
             scope,

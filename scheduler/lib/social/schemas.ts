@@ -3,6 +3,7 @@ import * as z from "zod";
 export const inboxPlatformSchema = z.enum([
   "bluesky",
   "facebook",
+  "slack",
   "discord",
   "farcaster",
   "matrix",

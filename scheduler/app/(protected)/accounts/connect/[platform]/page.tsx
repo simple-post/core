@@ -55,6 +55,7 @@ export default function ConnectAccountPickerPage() {
   const accountsHref = workspace ? `/accounts?workspace=${encodeURIComponent(workspace)}` : "/accounts";
   const platformId = params.platform;
 
+  const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState<PendingConnection | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,13 +87,18 @@ export default function ConnectAccountPickerPage() {
           return;
         }
         const data = (await response.json()) as PendingConnection;
-        if (data.platform !== platformId || (platformId === "discord" && (data.workspaceId ?? null) !== workspace)) {
+        if (
+          data.platform !== platformId ||
+          ((platformId === "discord" || platformId === "slack") && (data.workspaceId ?? null) !== workspace)
+        ) {
           setError("oauthPlatformMismatch");
           return;
         }
         setPending(data);
         setSelectedIds(
-          data.platform === "discord" || (data.instagramViaFacebook && data.accounts.length > 1)
+          data.platform === "discord" ||
+            data.platform === "slack" ||
+            (data.instagramViaFacebook && data.accounts.length > 1)
             ? []
             : data.accounts.map((account) => account.id),
         );
@@ -105,7 +111,7 @@ export default function ConnectAccountPickerPage() {
     };
 
     void loadPending();
-  }, [pendingId, platformId, workspace]);
+  }, [pendingId, platformId, workspace, revision]);
 
   const toggleSelection = (accountId: string) => {
     setSelectionError(null);
@@ -215,6 +221,19 @@ export default function ConnectAccountPickerPage() {
           </div>
         </div>
 
+        {platformId === "slack" && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">{t("slackChannelHelp")}</p>
+            <Button
+              variant="outline"
+              type="button"
+              size="sm"
+              onClick={() => setRevision((value) => value + 1)}
+              disabled={submitting}>
+              {t("refresh")}
+            </Button>
+          </div>
+        )}
         {discord ? (
           <section className="space-y-3">
             <p className="text-sm text-muted-foreground">
@@ -249,9 +268,11 @@ export default function ConnectAccountPickerPage() {
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
-              {t("selectAll")}
-            </Button>
+            {platformId !== "slack" && (
+              <Button variant="outline" size="sm" onClick={selectAll} disabled={pending.accounts.length === 0}>
+                {t("selectAll")}
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={clearAll} disabled={selectedIds.length === 0}>
               {t("clearSelection")}
             </Button>

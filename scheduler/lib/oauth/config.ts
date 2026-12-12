@@ -122,6 +122,17 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     requiresBasicAuth: false,
     requiresDpop: false,
   },
+  slack: {
+    authUrl: "https://slack.com/oauth/v2/authorize",
+    tokenUrl: "https://slack.com/api/oauth.v2.access",
+    clientId: process.env.SLACK_CLIENT_ID || "",
+    clientSecret: process.env.SLACK_CLIENT_SECRET || "",
+    scope: "channels:read,groups:read,chat:write,files:write,files:read,reactions:read",
+    responseType: "code",
+    requiresPkce: false,
+    requiresBasicAuth: true,
+    requiresDpop: false,
+  },
   vimeo: {
     authUrl: "https://api.vimeo.com/oauth/authorize",
     tokenUrl: "https://api.vimeo.com/oauth/access_token",

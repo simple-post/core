@@ -526,6 +526,8 @@
   "platformPostLinkedIn": "Публикуване в профила ви",
   "platformPostPinterest": "Създаване на пинове",
   "platformPostTelegram": "Изпращане на съобщения до канали",
+  "slackDestination": "Публикуване в канал в Slack",
+  "slackChannelHelp": "Поканете приложението в Slack и обновете списъка. Изберете канали, в които членувате вие и приложението. 🔒 показва частните канали. Хората с достъп до входящата кутия в това пространство на SimplePost могат да четат отговорите на публикациите ви.",
   "platformPostWordPress": "Публикувайте статии в сайта си в WordPress.com",
   "platformPostLemmy": "Публикувайте в общност на Lemmy",
   "lemmyCommunity": "Общност",

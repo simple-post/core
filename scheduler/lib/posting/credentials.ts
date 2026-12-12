@@ -88,6 +88,21 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   pinterest: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
   }),
+  slack: (account: ConnectedAccount) => {
+    const { channelId, teamId, botUserId, isPrivate, installerId } = getTokenMetadata(account);
+    if (
+      typeof channelId !== "string" ||
+      typeof teamId !== "string" ||
+      typeof botUserId !== "string" ||
+      typeof installerId !== "string" ||
+      typeof isPrivate !== "boolean" ||
+      !installerId ||
+      !botUserId ||
+      account.platformAccountId !== [teamId, channelId, isPrivate ? "private" : "public"].join(":")
+    )
+      throw new Error("Reconnect this Slack channel before publishing.");
+    return { botToken: account.accessToken, channelId, teamId, botUserId, isPrivate, installerId };
+  },
   discord: (account: ConnectedAccount) => ({ botToken: account.accessToken, channelId: account.platformAccountId }),
   farcaster: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,

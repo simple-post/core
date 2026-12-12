@@ -12,6 +12,7 @@ import { MatrixPublisher } from "./matrix";
 import { NostrPublisher } from "./nostr";
 import { PeerTubePublisher } from "./peertube";
 import { PinterestPublisher } from "./pinterest";
+import { SlackPublisher } from "./slack";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
 import { TikTokPublisher } from "./tiktok";
@@ -60,6 +61,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "pinterest": {
       return new PinterestPublisher(options);
+    }
+    case "slack": {
+      return new SlackPublisher(options);
     }
     case "discord": {
       return new DiscordPublisher(options);

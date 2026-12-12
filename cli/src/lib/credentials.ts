@@ -186,6 +186,18 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "slack": {
+      const { channelId, teamId, isPrivate, botUserId } = metadata.settings ?? {};
+      if (
+        typeof teamId !== "string" ||
+        typeof channelId !== "string" ||
+        typeof isPrivate !== "boolean" ||
+        typeof botUserId !== "string" ||
+        [teamId, channelId, isPrivate ? "private" : "public"].join(":") !== metadata.userId
+      )
+        throw new Error("Reconnect this Slack channel.");
+      return { slack: { credentials: { botToken: secret.accessToken, channelId, teamId, isPrivate, botUserId } } };
+    }
     case "discord": {
       return { discord: { credentials: { botToken: secret.accessToken, channelId: metadata.userId } } };
     }

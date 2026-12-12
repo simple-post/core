@@ -127,6 +127,7 @@ function platformLabel(platform: string): string {
     peertube: "PeerTube",
     vimeo: "Vimeo",
     telegram: "Telegram",
+    slack: "Slack",
     discord: "Discord",
     farcaster: "Farcaster",
     matrix: "Matrix",
@@ -197,6 +198,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
   return (
     platform === "telegram" ||
     platform === "facebook" ||
+    platform === "slack" ||
     platform === "discord" ||
     platform === "farcaster" ||
     platform === "matrix" ||

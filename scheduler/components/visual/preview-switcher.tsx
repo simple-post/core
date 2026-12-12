@@ -42,6 +42,25 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
     ? lemmyTitle({ text: data.message }, { title: typeof options.title === "string" ? options.title : undefined })
     : options.title;
   const altText = lemmy && typeof options.altText === "string" ? options.altText : undefined;
+  const renderFile = (file: NonNullable<SwitcherData["media"]>[number]) =>
+    file.type === "video" ? (
+      <video
+        key={file.id}
+        style={{ maxWidth: "100%" }}
+        src={file.url}
+        poster={file.thumbnailUrl ?? undefined}
+        controls
+        preload="metadata"
+      />
+    ) : (
+      <img
+        key={file.id}
+        style={{ maxWidth: "100%" }}
+        src={file.url}
+        alt={altText ?? file.filename ?? ""}
+        loading="lazy"
+      />
+    );
   return (
     <article style={{ padding: 16, overflowWrap: "anywhere" }}>
       <strong>{data.account.displayName}</strong>
@@ -57,26 +76,18 @@ function PreviewBody({ data, locale }: { data: SwitcherData; locale: PostPreview
           {data.message}
         </p>
       )}
-      {data.media?.map((file) =>
-        file.type === "video" ? (
-          <video
-            key={file.id}
-            style={{ maxWidth: "100%" }}
-            src={file.url}
-            poster={file.thumbnailUrl ?? undefined}
-            controls
-            preload="metadata"
-          />
-        ) : (
-          <img
-            key={file.id}
-            style={{ maxWidth: "100%" }}
-            src={file.url}
-            alt={altText ?? file.filename ?? ""}
-            loading="lazy"
-          />
-        ),
-      )}
+      {data.media?.map(renderFile)}
+      {data.platform === "slack" &&
+        data.thread?.map((segment, index) => (
+          <blockquote
+            key={index}
+            style={{ paddingInlineStart: 12, marginInline: 0, borderInlineStart: "2px solid currentColor" }}>
+            <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>
+              {segment.message}
+            </p>
+            {segment.media?.map(renderFile)}
+          </blockquote>
+        ))}
     </article>
   );
 }

@@ -1,4 +1,5 @@
 const permissions: Readonly<Record<string, readonly string[]>> = {
+  slack: ["channels:history", "groups:history", "reactions:write"],
   vimeo: ["interact"],
   x: ["like.read", "like.write"],
   wordpress: ["comments", "users"],
@@ -10,7 +11,8 @@ const permissions: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function enabledInboxScopes(platform: string): readonly string[] {
-  const configured = process.env.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube,wordpress,vimeo";
+  const configured =
+    process.env.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube,wordpress,vimeo,slack";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
   return platforms.has(platform) ? (permissions[platform] ?? []) : [];
 }

@@ -13,6 +13,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   peertube: "platformPostPeerTube",
   vimeo: "platformPostVimeo",
   telegram: "platformPostTelegram",
+  slack: "slackDestination",
   farcaster: "farcasterDestination",
   matrix: "matrixDestination",
   nostr: "nostrDestination",

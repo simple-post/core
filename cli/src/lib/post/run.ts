@@ -60,6 +60,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   threads: "Threads",
   linkedin: "LinkedIn",
   pinterest: "Pinterest",
+  slack: "Slack",
   discord: "Discord",
   farcaster: "Farcaster",
   matrix: "Matrix",

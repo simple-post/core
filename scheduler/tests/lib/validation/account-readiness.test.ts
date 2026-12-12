@@ -154,3 +154,25 @@ it("does not persist generic 401s or transient provider warnings", async () => {
   await validateAccountReadiness(validation, { message: "Hello", media: [] });
   expect(recordMetaCredentialRejection).not.toHaveBeenCalled();
 });
+
+it("checks Mastodon thread length without treating URLs as unbounded text", async () => {
+  const instanceUrl = "https://social.example";
+  const mastodon = {
+    ...account,
+    platform: "mastodon",
+    platformAccountId: instanceUrl + "#2",
+    tokenMetadata: { instanceUrl },
+  };
+  const message = instanceUrl + "/" + "a".repeat(90);
+  const longer = "A".repeat(28);
+  const validation = validatePostForResolvedAccounts({ accounts: [mastodon], message, media: [] });
+  jest.mocked(validatePostReadiness).mockResolvedValue([]);
+  await validateAccountReadiness(validation, { message, media: [], thread: [{ message: longer }] });
+  expect(validatePostReadiness).toHaveBeenCalledWith(
+    "mastodon",
+    expect.objectContaining({ text: longer }),
+    expect.objectContaining({
+      mastodon: expect.objectContaining({ credentials: { instanceUrl, accessToken: "secret" } }),
+    }),
+  );
+});

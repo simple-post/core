@@ -101,6 +101,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "oauth",
   },
   {
+    id: "mastodon",
+    name: "Mastodon",
+    description: "Publish to your Mastodon server",
+    color: "bg-indigo-600",
+    connectionType: "manual",
+  },
+  {
     id: "forem",
     name: "DEV/Forem",
     description: "Publish articles to DEV or a Forem",
@@ -166,6 +173,7 @@ export function getAccountDisplayName(account: {
     (account.platform === "x" ||
       account.platform === "instagram" ||
       account.platform === "tiktok" ||
+      account.platform === "mastodon" ||
       account.platform === "bluesky" ||
       account.platform === "threads") &&
     account.username

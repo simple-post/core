@@ -203,6 +203,16 @@ function buildStoredAccountPostOptions(
     case "wordpress": {
       return { wordpress: { credentials: { siteId: metadata.userId, accessToken: secret.accessToken } } };
     }
+    case "mastodon": {
+      return {
+        mastodon: {
+          credentials: {
+            instanceUrl: String(metadata.settings?.instanceUrl ?? ""),
+            accessToken: secret.accessToken,
+          },
+        },
+      };
+    }
     case "forem": {
       return {
         forem: {

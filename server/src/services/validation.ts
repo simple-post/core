@@ -17,6 +17,7 @@ import {
   FacebookPublisher,
   DiscordPublisher,
   DiscoursePublisher,
+  MastodonPublisher,
   ForemPublisher,
   WordPressPublisher,
   hydrateRemoteMediaSizesForAccounts,
@@ -52,6 +53,7 @@ const publishers: Record<
   pinterest: PinterestPublisher,
   discord: DiscordPublisher,
   discourse: DiscoursePublisher,
+  mastodon: MastodonPublisher,
   forem: ForemPublisher,
   wordpress: WordPressPublisher,
 };

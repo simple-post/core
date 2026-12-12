@@ -548,6 +548,14 @@ export const DiscourseConnectRequestSchema = z
 export const DiscourseConnectResponseSchema = z
   .object({ success: z.boolean() })
   .meta({ id: "DiscourseConnectResponse" });
+export const MastodonConnectRequestSchema = z
+  .object({
+    instanceUrl: z.url().max(512),
+    accessToken: z.string().trim().min(1).max(2048),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "MastodonConnectRequest" });
+export const MastodonConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "MastodonConnectResponse" });
 export const ForemConnectRequestSchema = z
   .object({ instanceUrl: z.url(), apiKey: z.string(), handoffToken: z.string().optional() })
   .meta({ id: "ForemConnectRequest" });

@@ -90,6 +90,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   pinterest: "Pinterest",
   discord: "Discord",
   discourse: "Discourse",
+  mastodon: "Mastodon",
   forem: "DEV/Forem",
   wordpress: "WordPress.com",
   telegram: "Telegram",

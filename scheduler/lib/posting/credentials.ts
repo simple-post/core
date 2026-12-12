@@ -91,6 +91,10 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     siteId: account.platformAccountId,
     accessToken: account.accessToken,
   }),
+  mastodon: (account: ConnectedAccount) => ({
+    instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),
+    accessToken: account.accessToken,
+  }),
   forem: (account: ConnectedAccount) => ({
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? "https://dev.to"),
     apiKey: account.accessToken,

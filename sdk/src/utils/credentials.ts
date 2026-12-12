@@ -49,6 +49,7 @@ export const getCredentialsFromEnv = (): PostOptions => {
       boardId: process.env.PINTEREST_BOARD_ID,
     },
     wordpress: { siteId: process.env.WORDPRESS_SITE_ID, accessToken: process.env.WORDPRESS_ACCESS_TOKEN },
+    mastodon: { instanceUrl: process.env.MASTODON_INSTANCE_URL, accessToken: process.env.MASTODON_ACCESS_TOKEN },
     forem: { instanceUrl: process.env.FOREM_INSTANCE_URL, apiKey: process.env.FOREM_API_KEY },
   };
 
@@ -158,6 +159,10 @@ export const getCredentialsFromEnv = (): PostOptions => {
     options.wordpress = {
       credentials: { siteId: envVars.wordpress.siteId, accessToken: envVars.wordpress.accessToken },
     };
+  if (envVars.mastodon.instanceUrl && envVars.mastodon.accessToken)
+    options.mastodon = {
+      credentials: { instanceUrl: envVars.mastodon.instanceUrl, accessToken: envVars.mastodon.accessToken },
+    };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -257,6 +262,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.wordpress.credentials ?? envOptions.wordpress?.credentials,
         }
       : envOptions.wordpress,
+    mastodon: userOptions.mastodon
+      ? {
+          ...envOptions.mastodon,
+          ...userOptions.mastodon,
+          credentials: userOptions.mastodon.credentials || envOptions.mastodon?.credentials,
+        }
+      : envOptions.mastodon,
     forem: userOptions.forem
       ? {
           ...envOptions.forem,

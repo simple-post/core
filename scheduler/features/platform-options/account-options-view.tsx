@@ -592,7 +592,7 @@ export function AccountOptionsView({
               </div>
             )}
 
-            {account.platform === "vimeo" && (
+            {(account.platform === "vimeo" || account.platform === "peertube") && (
               <VimeoOptions options={accountOptions} update={(key, value) => updateOption(account.id, key, value)} />
             )}
             {/* YouTube Options */}

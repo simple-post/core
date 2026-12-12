@@ -181,6 +181,14 @@ export interface PlatformAnalyticsCapability {
 }
 
 export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalyticsCapability> = {
+  peertube: {
+    posts: true,
+    account: true,
+    postMetrics: ["views", "likes", "comments"],
+    accountMetrics: ["followers", "posts", "totalViews"],
+    batchSize: 1,
+    notes: ["Channel followers, videos and lifetime views depend on instance support for channel statistics."],
+  },
   vimeo: {
     posts: true,
     account: true,

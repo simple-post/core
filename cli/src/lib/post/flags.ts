@@ -214,6 +214,12 @@ export const postFlags = {
     description: "Keep the note on your Misskey server",
     helpGroup: "Misskey",
   }),
+  "peertube-title": Flags.string({ description: "Video title", helpGroup: "PeerTube" }),
+  "peertube-privacy-status": Flags.string({
+    description: "PeerTube privacy (defaults to private)",
+    helpGroup: "PeerTube",
+    options: ["private", "public", "unlisted"],
+  }),
   "vimeo-title": Flags.string({ description: "Video title", helpGroup: "Vimeo" }),
   "vimeo-privacy-status": Flags.string({
     description: "Vimeo privacy (defaults to private)",

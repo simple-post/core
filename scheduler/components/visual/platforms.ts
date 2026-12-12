@@ -73,6 +73,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "oauth",
   },
   {
+    id: "peertube",
+    name: "PeerTube",
+    description: "Upload videos to PeerTube",
+    color: "bg-[#ef7d00]",
+    connectionType: "manual",
+  },
+  {
     id: "vimeo",
     name: "Vimeo",
     description: "Upload videos to Vimeo",
@@ -208,6 +215,7 @@ export function getAccountDisplayName(account: {
     (account.platform === "x" ||
       account.platform === "instagram" ||
       account.platform === "tiktok" ||
+      account.platform === "peertube" ||
       account.platform === "mastodon" ||
       account.platform === "misskey" ||
       account.platform === "bluesky" ||

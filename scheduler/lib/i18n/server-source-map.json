@@ -1,4 +1,11 @@
 {
+  "Connect a PeerTube account": ["app/api/connect/peertube/openapi.ts:15"],
+  "the PeerTube channel is missing": ["lib/oauth/credential-health.ts:287"],
+  "Check your PeerTube server URL, channel name and refresh token.": [
+    "app/api/connect/peertube/route.ts:26",
+    "app/api/connect/peertube/route.ts:31"
+  ],
+  "PeerTube is disabled.": ["app/api/connect/peertube/route.ts:23"],
   "Connect a Lemmy destination": ["app/api/connect/lemmy/openapi.ts:15"],
   "Connect a Matrix destination": ["app/api/connect/matrix/openapi.ts:15"],
   "Matrix is not enabled in this environment": ["app/api/connect/matrix/route.ts:33"],
@@ -10,13 +17,13 @@
   ],
   "Connect a Misskey account": ["app/api/connect/misskey/openapi.ts:15"],
   "Misskey is disabled.": ["app/api/connect/misskey/route.ts:23"],
-  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": [
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": [
     "../sdk/src/types/api.ts:45"
   ],
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": [
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem. PeerTube (3–120).": [
     "../sdk/src/types/api.ts:80"
   ],
-  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": [
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": [
     "../sdk/src/types/api.ts:84"
   ],
   "Connect a Discord destination": ["app/api/connect/discord/openapi.ts:15"],

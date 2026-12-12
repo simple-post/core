@@ -44,6 +44,7 @@ export default class AccountAddCommand extends Command {
       min: 1,
       max: 65_535,
     }),
+    "peertube-channel": Flags.string({ description: "PeerTube channel handle without @server" }),
     "channel-id": Flags.string({ description: "Discord channel ID" }),
     "chat-id": Flags.string({
       description: "Telegram chat ID (for non-interactive Telegram connect)",
@@ -99,6 +100,7 @@ export default class AccountAddCommand extends Command {
       botToken: flags["bot-token"],
       callbackPort: flags["callback-port"],
       callbackUrl: flags["callback-url"],
+      channelName: flags["peertube-channel"],
       channelId: flags["channel-id"],
       chatId: flags["chat-id"],
       noBrowser: flags["no-browser"],

@@ -11,6 +11,7 @@ import {
 } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { peerTubeDestination } from "@/lib/accounts/peertube";
 import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -106,7 +107,7 @@ export function socialAccount(account: ConnectedAccount): SocialActivityAccount 
     platformAccountId: account.platformAccountId,
     accessToken: account.accessToken,
     username: account.username ?? undefined,
-    credentials: object(account.tokenMetadata),
+    credentials: account.platform === "peertube" ? (peerTubeDestination(account) ?? {}) : object(account.tokenMetadata),
   };
 }
 

@@ -10,6 +10,7 @@ import { LinkedInPublisher } from "./linkedin";
 import { MastodonPublisher } from "./mastodon";
 import { MatrixPublisher } from "./matrix";
 import { MisskeyPublisher } from "./misskey";
+import { PeerTubePublisher } from "./peertube";
 import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
@@ -41,6 +42,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "tiktok": {
       return new TikTokPublisher(options);
+    }
+    case "peertube": {
+      return new PeerTubePublisher(options);
     }
     case "vimeo": {
       return new VimeoPublisher(options);

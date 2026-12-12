@@ -42,7 +42,7 @@ export const AccountOptionsValueSchema = z
       .enum(["public", "private", "unlisted"])
       .optional()
       .describe(
-        "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.",
+        "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.",
       ),
     publishMode: z
       .enum(["draft", "public"])
@@ -86,11 +86,15 @@ export const AccountOptionsValueSchema = z
     title: z
       .string()
       .optional()
-      .describe("Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem."),
+      .describe(
+        "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem. PeerTube (3–120).",
+      ),
     description: z
       .string()
       .optional()
-      .describe("Platform description, including Vimeo video description. Defaults to the post message on Vimeo."),
+      .describe(
+        "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).",
+      ),
     link: z.url().optional(),
     altText: z.string().optional(),
     published: z.boolean().optional(),

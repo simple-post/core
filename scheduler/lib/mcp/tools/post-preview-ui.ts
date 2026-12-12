@@ -124,6 +124,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   wordpress: "WordPress.com",
   mastodon: "Mastodon",
   misskey: "Misskey",
+  peertube: "PeerTube",
   vimeo: "Vimeo",
   facebook: "Facebook",
   instagram: "Instagram",

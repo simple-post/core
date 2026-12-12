@@ -533,6 +533,7 @@
   "mastodonToken": "存取權杖",
   "mastodonWarning": "內容警告",
   "mastodonSensitive": "將媒體標示為敏感內容",
+  "platformPostVimeo": "上傳影片至 Vimeo",
   "platformPostForem": "在 DEV 或 Forem 發布文章",
   "foremKeyDescription": "使用 Forem 帳號設定中的 API 金鑰。",
   "foremSetupGuide": "Forem 設定指南",

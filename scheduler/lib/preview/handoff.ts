@@ -29,6 +29,7 @@ const PLATFORMS = new Set([
   "discourse",
   "wordpress",
   "mastodon",
+  "vimeo",
   "forem",
   "tiktok",
   "youtube",

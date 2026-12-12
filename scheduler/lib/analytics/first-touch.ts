@@ -162,6 +162,7 @@ const previewTools = new Set([
   "discord",
   "discourse",
   "mastodon",
+  "vimeo",
   "forem",
   "wordpress",
   "telegram",

@@ -10,6 +10,7 @@ import { PinterestPublisher } from "../publishers/pinterest";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
 import { TikTokPublisher } from "../publishers/tiktok";
+import { VimeoPublisher } from "../publishers/vimeo";
 import { WordPressPublisher } from "../publishers/wordpress";
 import { XPublisher } from "../publishers/x";
 import { YouTubePublisher } from "../publishers/youtube";
@@ -47,6 +48,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "pinterest": {
       return PinterestPublisher.mediaRequirement;
+    }
+    case "vimeo": {
+      return VimeoPublisher.mediaRequirement;
     }
     case "bluesky": {
       return BlueskyPublisher.mediaRequirement;

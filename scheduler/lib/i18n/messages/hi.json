@@ -533,6 +533,7 @@
   "mastodonToken": "ऐक्सेस टोकन",
   "mastodonWarning": "सामग्री की चेतावनी",
   "mastodonSensitive": "मीडिया को संवेदनशील चिह्नित करें",
+  "platformPostVimeo": "Vimeo पर वीडियो अपलोड करें",
   "platformPostForem": "DEV या Forem पर लेख प्रकाशित करें",
   "foremKeyDescription": "अपने Forem खाते की सेटिंग में मौजूद API कुंजी इस्तेमाल करें।",
   "foremSetupGuide": "Forem सेटअप गाइड",

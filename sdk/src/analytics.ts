@@ -181,6 +181,14 @@ export interface PlatformAnalyticsCapability {
 }
 
 export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalyticsCapability> = {
+  vimeo: {
+    posts: true,
+    account: true,
+    postMetrics: ["views", "likes", "comments"],
+    accountMetrics: ["followers", "following", "posts"],
+    batchSize: 1,
+    notes: ["Vimeo reports plays as views when available. Counts can be delayed during transcoding."],
+  },
   x: {
     posts: true,
     account: true,

@@ -213,6 +213,9 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "vimeo": {
+      return { vimeo: { credentials: { accessToken: secret.accessToken } } };
+    }
     case "forem": {
       return {
         forem: {

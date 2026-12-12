@@ -533,6 +533,7 @@
   "mastodonToken": "Token de acceso",
   "mastodonWarning": "Aviso de contenido",
   "mastodonSensitive": "Marcar los archivos como sensibles",
+  "platformPostVimeo": "Sube un vídeo a Vimeo",
   "platformPostForem": "Publica artículos en DEV o Forem",
   "foremKeyDescription": "Usa una clave de API de los ajustes de tu cuenta de Forem.",
   "foremSetupGuide": "Guía de configuración de Forem",

@@ -122,6 +122,17 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     requiresBasicAuth: false,
     requiresDpop: false,
   },
+  vimeo: {
+    authUrl: "https://api.vimeo.com/oauth/authorize",
+    tokenUrl: "https://api.vimeo.com/oauth/access_token",
+    clientId: process.env.VIMEO_CLIENT_ID || "",
+    clientSecret: process.env.VIMEO_CLIENT_SECRET || "",
+    scope: "public private upload edit",
+    responseType: "code",
+    requiresPkce: false,
+    requiresBasicAuth: true,
+    requiresDpop: false,
+  },
   pinterest: {
     authUrl: "https://www.pinterest.com/oauth/",
     tokenUrl: "https://api.pinterest.com/v5/oauth/token",

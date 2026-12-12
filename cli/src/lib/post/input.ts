@@ -77,6 +77,8 @@ export type PostFlagValues = {
   "mastodon-visibility"?: string;
   "mastodon-spoiler-text"?: string;
   "mastodon-sensitive"?: boolean;
+  "vimeo-title"?: string;
+  "vimeo-privacy-status"?: string;
   "forem-title"?: string;
   "forem-tags"?: string;
   "forem-published"?: boolean;
@@ -110,6 +112,12 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
       ...(strictMode === undefined ? {} : { strictMode }),
     };
   }
+
+  if (flags["vimeo-title"] || flags["vimeo-privacy-status"])
+    options.vimeo = {
+      title: flags["vimeo-title"],
+      privacyStatus: flags["vimeo-privacy-status"] as NonNullable<PostOptions["vimeo"]>["privacyStatus"],
+    };
 
   if (flags["x-reply-to-id"]) {
     options.x = { ...options.x, replyToId: flags["x-reply-to-id"] };
@@ -240,6 +248,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   discourse: "Discourse",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",
+  vimeo: "Vimeo",
   forem: "DEV/Forem",
 };
 

@@ -533,6 +533,7 @@
   "mastodonToken": "Token akses",
   "mastodonWarning": "Peringatan konten",
   "mastodonSensitive": "Tandai media sebagai sensitif",
+  "platformPostVimeo": "Unggah video ke Vimeo",
   "platformPostForem": "Terbitkan artikel ke DEV atau Forem",
   "foremKeyDescription": "Gunakan kunci API dari pengaturan akun Forem Anda.",
   "foremSetupGuide": "Panduan penyiapan Forem",

@@ -22,3 +22,12 @@ it("handles Pino-serialized errors and limits diagnostic size", () => {
     errorMessage: "a".repeat(4000),
   });
 });
+
+it("removes Vimeo upload credentials and private share hashes from diagnostic paths", () => {
+  const fields = flatErrorFields({
+    message: "Failed https://us-files.tus.vimeo.com/files/signature?token=hidden",
+    stack: "at https://vimeo.com/123/unlistedSecret",
+  });
+  expect(fields.errorMessage).toBe("Failed https://us-files.tus.vimeo.com/[REDACTED]");
+  expect(fields.errorStack).toBe("at https://vimeo.com/123/[REDACTED]");
+});

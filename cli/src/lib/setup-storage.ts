@@ -103,7 +103,7 @@ export async function configureStorage(options: {
     prompt: options.prompt,
   });
 
-  if (targetStorage.backend === "file-plain" && options.cliConfig.farcaster.accounts.length > 0)
+  if (targetStorage.backend === "file-plain" && options.cliConfig.farcaster?.accounts.length)
     throw new Error("Choose keychain or encrypted storage for Farcaster signers.");
   const currentStorage = options.cliConfig.storage;
   const nextConfig: CliConfigV1 = {

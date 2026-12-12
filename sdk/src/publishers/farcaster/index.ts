@@ -61,17 +61,21 @@ export class FarcasterPublisher extends Publisher {
     return FARCASTER_VALIDATION_RULES;
   }
   static validate = validateFarcasterContent;
-  private readonly c: Credentials;
+  readonly #credentials: Credentials;
   constructor(options?: PostOptionsWithCredentials) {
-    super("Farcaster", options, "farcaster");
+    super(
+      "Farcaster",
+      { common: options?.common, farcaster: { replyToId: options?.farcaster?.replyToId } },
+      "farcaster",
+    );
     if (!options?.farcaster?.credentials)
       throw new PostError(PostErrorType.CREDENTIALS_ERROR, "Provide Farcaster signer credentials.");
-    this.c = options.farcaster.credentials;
+    this.#credentials = { ...options.farcaster.credentials };
   }
   async validateReadiness() {
     try {
-      await activeSigner(this.c);
-      await castStorage(this.c);
+      await activeSigner(this.#credentials);
+      await castStorage(this.#credentials);
       return [];
     } catch (error) {
       return [readinessFailure("farcaster", error)];
@@ -79,21 +83,24 @@ export class FarcasterPublisher extends Publisher {
   }
   protected async postContent(content: Content, options?: PostOptionsWithCredentials): Promise<PostResult> {
     const parent = options?.farcaster?.replyToId;
-    const id = await publishCast(this.c, content, parent ? { fid: Number(this.c.fid), hash: parent } : undefined).catch(
-      asPostError,
-    );
+    const id = await publishCast(
+      this.#credentials,
+      content,
+      parent ? { fid: Number(this.#credentials.fid), hash: parent } : undefined,
+    ).catch(asPostError);
     return { id, url: link(id), error: PostErrorType.NO_ERROR };
   }
   protected async quoteContent(content: Content, target: QuoteTarget): Promise<PostResult> {
-    const id = await publishCast(this.c, content, undefined, { fid: Number(this.c.fid), hash: target.postId }).catch(
-      asPostError,
-    );
+    const id = await publishCast(this.#credentials, content, undefined, {
+      fid: Number(this.#credentials.fid),
+      hash: target.postId,
+    }).catch(asPostError);
     return { id, url: link(id), error: PostErrorType.NO_ERROR };
   }
   protected async repostContent(target: RepostTarget): Promise<PostResult> {
-    const ref = { fid: Number(this.c.fid), hash: target.postId };
-    await getCast(this.c, ref).catch(asPostError);
-    const id = await reaction(this.c, ref, "recast").catch(asPostError);
+    const ref = { fid: Number(this.#credentials.fid), hash: target.postId };
+    await getCast(this.#credentials, ref).catch(asPostError);
+    const id = await reaction(this.#credentials, ref, "recast").catch(asPostError);
     return { id, url: link(ref.hash), error: PostErrorType.NO_ERROR };
   }
   protected async fetchPostAnalytics(
@@ -103,7 +110,7 @@ export class FarcasterPublisher extends Publisher {
   ) {
     return Promise.all(
       targets.map(async ({ postId }) => {
-        const c = this.c;
+        const c = this.#credentials;
         const root = await getCast(c, { fid: Number(c.fid), hash: postId }, signal);
         const likes = new Set<number>(),
           shares = new Set<number>(),
@@ -153,7 +160,7 @@ export class FarcasterPublisher extends Publisher {
     _options?: PostOptionsWithCredentials,
     signal?: AbortSignal,
   ): Promise<AccountAnalytics> {
-    const c = this.c;
+    const c = this.#credentials;
     const posts = new Set<string>();
     const links = async (incoming: boolean) => {
       const ids = new Set<number>();

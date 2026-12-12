@@ -270,3 +270,7 @@ it("keeps the original embed when another destination requires a temporary uploa
   rememberPermanentLink(media);
   await expect(publishCast(credentials, { text: "Photo", media: [media] })).rejects.toThrow();
 });
+
+it("never includes signing secrets in a serialized publisher", () => {
+  expect(JSON.stringify(publisher)).not.toContain(credentials.accessToken);
+});

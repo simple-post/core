@@ -5,7 +5,7 @@ import type { Media } from "../types/post";
 const source = Symbol("permanent-media-link");
 type LinkedMedia = Media & { [source]?: string | null };
 
-export function rememberPermanentLink(media: LinkedMedia, url: string | undefined) {
+export function rememberPermanentLink(media: LinkedMedia, url?: string) {
   media[source] = url ?? null;
 }
 

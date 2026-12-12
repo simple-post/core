@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+
 import { prepareFarcasterSigner, registerFarcasterSigner, verifyFarcasterConnection } from "@simple-post/sdk";
 
 import { POST } from "@/app/api/connect/farcaster/route";

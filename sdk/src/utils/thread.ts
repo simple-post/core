@@ -4,7 +4,7 @@ import type { PostResult } from "../types";
 import type { BlueskyPostRef, Platform } from "../types/post";
 
 export interface ThreadChainState {
-  // Used by X / Threads / Telegram / Mastodon / Misskey — id of the previous segment.
+  // Used by X / Threads / Telegram / Mastodon / Misskey / Farcaster — id of the previous segment.
   parentPostId?: string;
   // Bluesky requires both root + parent.
   rootBskyRef?: BlueskyPostRef;

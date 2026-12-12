@@ -28,7 +28,9 @@ import type { ValidationIssue, PlatformValidationRules, ValidationResult } from 
 function renderNode(node: WordPressNode): string {
   if (typeof node === "string") return literal(node);
   if (node.tag === "hr" || node.tag === "br") return `<${node.tag} />`;
-  const attrs = node.href ? ` href="${literal(node.href)}"` : node.start === undefined ? "" : ` start="${node.start}"`;
+  let attrs = "";
+  if (node.href) attrs = ` href="${literal(node.href)}"`;
+  else if (node.start !== undefined) attrs = ` start="${node.start}"`;
   return `<${node.tag}${attrs}>${node.children.map((child) => renderNode(child)).join("")}</${node.tag}>`;
 }
 

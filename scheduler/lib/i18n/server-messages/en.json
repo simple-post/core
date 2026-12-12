@@ -950,5 +950,8 @@
   "Your current plan includes {{count, number}} posts per month_one": "Your current plan includes {{count, number}} post per month",
   "Your current plan includes {{count, number}} posts per month_other": "Your current plan includes {{count, number}} posts per month",
   "Your {{plan}} plan includes {{count, number}} social accounts_one": "Your {{plan}} plan includes {{count, number}} social account",
-  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts"
+  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts",
+  "Start Discord server authorization in a browser": "Start Discord server authorization in a browser",
+  "Verify the Discord server and open the channel picker": "Verify the Discord server and open the channel picker",
+  "WordPress.com post body only. Plain text by default. Choose markdown for headings, lists, emphasis, links and code. HTML and shortcodes stay literal.": "WordPress.com post body only. Plain text by default. Choose markdown for headings, lists, emphasis, links and code. HTML and shortcodes stay literal."
 }

@@ -12,12 +12,14 @@ import { Label } from "@/components/ui/label";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { queryKeys } from "@/lib/query-client";
 
-export function MastodonConnectDialog({
+export function InstanceTokenConnectDialog({
+  platform,
   workspaceId,
   handoffToken,
   onClose,
   onConnected,
 }: {
+  platform: "mastodon" | "misskey";
   workspaceId?: string | null;
   handoffToken?: string;
   onClose: () => void;
@@ -33,7 +35,7 @@ export function MastodonConnectDialog({
     setFailed(false);
     try {
       const workspace = workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : "";
-      const response = await fetch(`/api/connect/mastodon${workspace}`, {
+      const response = await fetch(`/api/connect/${platform}${workspace}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -63,10 +65,18 @@ export function MastodonConnectDialog({
       }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("connectNamedPlatform", { platform: "Mastodon" })}</DialogTitle>
-          <DialogDescription>{t("mastodonSetup", { path: "/settings/applications" })}</DialogDescription>
+          <DialogTitle>
+            {t("connectNamedPlatform", { platform: platform === "misskey" ? "Misskey" : "Mastodon" })}
+          </DialogTitle>
+          <DialogDescription>
+            {platform === "misskey"
+              ? t("misskeySetup", { path: "/settings/api" })
+              : t("mastodonSetup", { path: "/settings/applications" })}
+          </DialogDescription>
           <code dir="ltr" className="text-xs break-words">
-            read:accounts read:statuses write:statuses write:media write:favourites
+            {platform === "misskey"
+              ? "read:account write:notes write:drive write:reactions"
+              : "read:accounts read:statuses write:statuses write:media write:favourites"}
           </code>
         </DialogHeader>
         <form
@@ -77,27 +87,27 @@ export function MastodonConnectDialog({
           }}>
           {failed && (
             <Alert variant="destructive">
-              <AlertDescription>{t("mastodonFailed")}</AlertDescription>
+              <AlertDescription>{platform === "misskey" ? t("misskeyFailed") : t("mastodonFailed")}</AlertDescription>
             </Alert>
           )}
           <div className="space-y-2">
-            <Label htmlFor="mastodon-server">{t("instanceUrl")}</Label>
+            <Label htmlFor={`${platform}-server`}>{t("instanceUrl")}</Label>
             <Input
               dir="ltr"
-              id="mastodon-server"
+              id={`${platform}-server`}
               type="url"
               name="instanceUrl"
               required
               maxLength={512}
-              placeholder="https://mastodon.social"
+              placeholder={platform === "misskey" ? "https://misskey.io" : "https://mastodon.social"}
               disabled={pending}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="mastodon-token">{t("mastodonToken")}</Label>
+            <Label htmlFor={`${platform}-token`}>{t("mastodonToken")}</Label>
             <Input
               dir="ltr"
-              id="mastodon-token"
+              id={`${platform}-token`}
               type="password"
               autoComplete="off"
               name="accessToken"

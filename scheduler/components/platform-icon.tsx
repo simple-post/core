@@ -48,6 +48,18 @@ export const platformIcons: Record<string, IconDefinition> = {
   },
   discourse: faDiscourse,
   mastodon: faMastodon,
+  // Rounded Mi monogram for the compact account and platform pickers.
+  misskey: {
+    prefix: "fab",
+    iconName: "misskey" as IconDefinition["iconName"],
+    icon: [
+      64,
+      64,
+      [],
+      "",
+      "M4 51V16Q4 7 12 10L25 22L37 10Q45 7 45 16V51Q45 58 38 55Q34 54 34 51V28L28 34Q25 37 22 34L15 28V51Q15 57 9 56Q4 56 4 51ZM50 30a6 6 0 0 1 12 0V50a6 6 0 0 1-12 0ZM49 14a7 7 0 1 1 14 0a7 7 0 1 1-14 0",
+    ],
+  },
   forem: faDev,
   wordpress: faWordpress,
 };

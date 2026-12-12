@@ -2,7 +2,7 @@
 
 [Automatic image fitting: crop or blurred padding](../docs/image-fitting.md).
 
-Post to all social platforms with one TypeScript library: X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, [Mastodon](../docs/platforms/Mastodon.md), and DEV/Forem.
+Post to all social platforms with one TypeScript library: X, Telegram, YouTube, Instagram, Facebook, TikTok, Bluesky, Threads, LinkedIn, Pinterest, [Mastodon](../docs/platforms/Mastodon.md), [Misskey](../docs/platforms/Misskey.md), and DEV/Forem.
 
 ```bash
 npm install @simple-post/sdk
@@ -59,7 +59,7 @@ publish outcomes. In the Scheduler, edit and retry the original failed post
 to reuse a completed placement. Use SimplePost scheduling for Facebook Stories.
 
 To add commentary while quoting an existing post, use `quote()`. X, Bluesky,
-Threads, Mastodon (4.5+) and LinkedIn receive native quotes. Other platforms publish the new
+Threads, Mastodon (4.5+), Misskey and LinkedIn receive native quotes. Other platforms publish the new
 content as an ordinary post. LinkedIn commentary reshares cannot attach new
 media, so quote media is omitted on LinkedIn while remaining available to the
 other selected platforms.

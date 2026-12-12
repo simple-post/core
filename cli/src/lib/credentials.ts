@@ -240,6 +240,16 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "misskey": {
+      return {
+        misskey: {
+          credentials: {
+            instanceUrl: String(metadata.settings?.instanceUrl ?? ""),
+            accessToken: secret.accessToken,
+          },
+        },
+      };
+    }
     case "vimeo": {
       return { vimeo: { credentials: { accessToken: secret.accessToken } } };
     }

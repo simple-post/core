@@ -104,3 +104,10 @@ it("never reuses a server-local Mastodon ID on a different connected account", (
   );
   expect(targets).toEqual([expect.objectContaining({ accountId: "origin", postId: "1234" })]);
 });
+
+it("never reuses a Misskey note ID across servers", () => {
+  const account = { id: "a", platform: "misskey" };
+  const shared = { accounts: [account], accountResults: { a: { success: true, postId: "9zk83d" } } };
+  expect(buildQuoteTargets(shared, [{ id: "b", platform: "misskey" }])).toEqual([]);
+  expect(buildQuoteTargets(shared, [account])).toEqual([expect.objectContaining({ accountId: "a", postId: "9zk83d" })]);
+});

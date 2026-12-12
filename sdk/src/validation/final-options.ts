@@ -26,6 +26,13 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
         limit,
       );
   };
+  const delivery = options?.[platform] as Record<string, unknown> | undefined;
+  if (
+    platform !== "misskey" &&
+    (delivery?.localOnly === true || delivery?.visibility === "home" || delivery?.visibility === "followers")
+  ) {
+    add("delivery_unsupported", "accountOptions", "These audience options are only available on Misskey.");
+  }
   const video = content.media?.find((item) => item.type === "video");
   // The account options contract is shared with providers that support
   // private or unpublished posts. Reject those requests before any upload.

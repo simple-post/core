@@ -24,6 +24,7 @@ const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
   matrix: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   discourse: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   mastodon: ["image/jpeg", "image/png", "image/gif", "image/webp"],
+  misskey: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   forem: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   wordpress: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   youtube: ["image/jpeg", "image/png"],

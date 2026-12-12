@@ -23,6 +23,7 @@ export const PlatformSchema = z.enum([
   "matrix",
   "discourse",
   "mastodon",
+  "misskey",
   "forem",
   "wordpress",
 ]);
@@ -304,6 +305,18 @@ export const DiscourseOptionsSchema = z.strictObject({
     .optional(),
 });
 
+export const MisskeyOptionsSchema = z.strictObject({
+  replyToId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/u)
+    .optional(),
+  visibility: z.enum(["public", "home", "followers"]).optional(),
+  spoilerText: z.string().max(100).optional(),
+  sensitive: z.boolean().optional(),
+  localOnly: z.boolean().optional(),
+  credentials: z.object({ instanceUrl: z.url(), accessToken: z.string().min(1) }).optional(),
+});
+
 export const MastodonOptionsSchema = z.strictObject({
   replyToId: z
     .string()
@@ -355,6 +368,7 @@ export const PostOptionsSchema = z.object({
   matrix: MatrixOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
   mastodon: MastodonOptionsSchema.optional(),
+  misskey: MisskeyOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
   wordpress: WordPressOptionsSchema.optional(),
 });
@@ -423,6 +437,7 @@ export type GitHubOptions = z.infer<typeof GitHubOptionsSchema>;
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
+export type MisskeyOptions = z.infer<typeof MisskeyOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
 export type WordPressOptions = z.infer<typeof WordPressOptionsSchema>;
 export type Content = z.infer<typeof ContentSchema>;
@@ -504,6 +519,9 @@ export type DiscourseOptionsWithCredentials = DiscourseOptions & {
 export type MastodonOptionsWithCredentials = MastodonOptions & {
   credentials: NonNullable<MastodonOptions["credentials"]>;
 };
+export type MisskeyOptionsWithCredentials = MisskeyOptions & {
+  credentials: NonNullable<MisskeyOptions["credentials"]>;
+};
 export type ForemOptionsWithCredentials = ForemOptions & { credentials: NonNullable<ForemOptions["credentials"]> };
 export type WordPressOptionsWithCredentials = WordPressOptions & {
   credentials: NonNullable<WordPressOptions["credentials"]>;
@@ -526,6 +544,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   matrix?: MatrixOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
   mastodon?: MastodonOptionsWithCredentials;
+  misskey?: MisskeyOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;
   wordpress?: WordPressOptionsWithCredentials;
 };

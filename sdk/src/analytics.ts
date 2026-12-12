@@ -339,6 +339,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
       "Counts reflect the connected server’s view of the federation. Quote counts require Mastodon 4.5 or later.",
     ],
   },
+  misskey: {
+    posts: true,
+    account: true,
+    postMetrics: ["likes", "comments", "shares"],
+    accountMetrics: ["followers", "following", "posts"],
+    batchSize: 1,
+    notes: ["Likes include all emoji reactions. Shares count Renotes visible to the connected server."],
+  },
   forem: {
     posts: true,
     account: true,

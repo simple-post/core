@@ -7,6 +7,7 @@ import { LinkedInProvider } from "./linkedin";
 import { MastodonProvider } from "./mastodon";
 import { MatrixProvider } from "./matrix";
 import { MetaProvider } from "./meta";
+import { MisskeyProvider } from "./misskey";
 import { unsupported } from "./shared";
 import { VimeoProvider } from "./vimeo";
 import { WordPressProvider } from "./wordpress";
@@ -40,6 +41,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   matrix: new MatrixProvider(),
   discourse: new DiscourseProvider(),
   mastodon: new MastodonProvider(),
+  misskey: new MisskeyProvider(),
   forem: new ForemProvider(),
   wordpress: new WordPressProvider(),
 };

@@ -71,9 +71,9 @@ export function buildQuoteTargets(
       if (exactTarget) return [exactTarget];
     }
 
-    // Mastodon status IDs are local to an instance. A number from another
+    // Mastodon and Misskey post IDs are local to an instance. A number from another
     // account's server can refer to an entirely different status.
-    if (destinationPlatform === "mastodon") return [];
+    if (destinationPlatform === "mastodon" || destinationPlatform === "misskey") return [];
 
     for (const sourceAccount of source.accounts) {
       if (mapPlatformName(sourceAccount.platform) !== destinationPlatform) continue;

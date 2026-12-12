@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
+import { MisskeyOptions } from "@/features/platform-options/misskey-options";
 import { VimeoOptions } from "@/features/platform-options/vimeo-options";
 import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -507,6 +508,16 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
             id="mastodon"
             options={options.mastodon ?? {}}
             update={(key, value) => updateOption("mastodon", key, value)}
+          />
+        </Card>
+      )}
+      {selectedPlatforms.includes("misskey") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">Misskey</h4>
+          <MisskeyOptions
+            id="misskey"
+            options={options.misskey ?? {}}
+            update={(key, value) => updateOption("misskey", key, value)}
           />
         </Card>
       )}

@@ -21,6 +21,7 @@ import {
   MatrixPublisher,
   DiscoursePublisher,
   MastodonPublisher,
+  MisskeyPublisher,
   ForemPublisher,
   WordPressPublisher,
   hydrateRemoteMediaSizesForAccounts,
@@ -60,6 +61,7 @@ const publishers: Record<
   matrix: MatrixPublisher,
   discourse: DiscoursePublisher,
   mastodon: MastodonPublisher,
+  misskey: MisskeyPublisher,
   forem: ForemPublisher,
   wordpress: WordPressPublisher,
 };

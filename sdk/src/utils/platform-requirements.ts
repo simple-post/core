@@ -8,6 +8,7 @@ import { InstagramPublisher } from "../publishers/instagram";
 import { LinkedInPublisher } from "../publishers/linkedin";
 import { MastodonPublisher } from "../publishers/mastodon";
 import { MatrixPublisher } from "../publishers/matrix";
+import { MisskeyPublisher } from "../publishers/misskey";
 import { PinterestPublisher } from "../publishers/pinterest";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
@@ -77,6 +78,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "mastodon": {
       return MastodonPublisher.mediaRequirement;
+    }
+    case "misskey": {
+      return MisskeyPublisher.mediaRequirement;
     }
     case "forem": {
       return ForemPublisher.mediaRequirement;

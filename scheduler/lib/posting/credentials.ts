@@ -112,6 +112,10 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),
     accessToken: account.accessToken,
   }),
+  misskey: (account: ConnectedAccount) => ({
+    instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),
+    accessToken: account.accessToken,
+  }),
   forem: (account: ConnectedAccount) => ({
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? "https://dev.to"),
     apiKey: account.accessToken,

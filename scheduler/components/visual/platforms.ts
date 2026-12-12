@@ -129,6 +129,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "misskey",
+    name: "Misskey",
+    description: "Publish to your Misskey server",
+    color: "bg-lime-700",
+    connectionType: "manual",
+  },
+  {
     id: "forem",
     name: "DEV/Forem",
     description: "Publish articles to DEV or a Forem",
@@ -195,6 +202,7 @@ export function getAccountDisplayName(account: {
       account.platform === "instagram" ||
       account.platform === "tiktok" ||
       account.platform === "mastodon" ||
+      account.platform === "misskey" ||
       account.platform === "bluesky" ||
       account.platform === "threads") &&
     account.username

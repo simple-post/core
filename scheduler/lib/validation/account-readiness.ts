@@ -50,6 +50,9 @@ export async function validateAccountReadiness(
     };
     // Check the most demanding segment for account-wide duration/long-text capabilities.
     for (const segment of override?.thread ?? params.thread ?? []) {
+      if (result.platform === "misskey" && [...(segment.message ?? "")].length > [...(content.text ?? "")].length) {
+        content.text = segment.message;
+      }
       if (result.platform === "mastodon") {
         // Attachment limits are per status. Never sum them across a thread.
         if (mastodonLength(segment.message ?? "") > mastodonLength(content.text ?? "")) content.text = segment.message;

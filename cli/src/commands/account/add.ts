@@ -55,7 +55,7 @@ export default class AccountAddCommand extends Command {
     "redirect-uri": Flags.string({
       description: "Loopback redirect URI to use for the OAuth callback",
     }),
-    "instance-url": Flags.string({ description: "Discourse, Forem, Matrix or Mastodon instance URL" }),
+    "instance-url": Flags.string({ description: "Public HTTPS origin of the selected platform server" }),
     username: Flags.string({ description: "Discourse API username" }),
     repository: Flags.string({ description: "GitHub owner/repository" }),
     "discussion-category": Flags.string({ description: "GitHub discussion category slug" }),

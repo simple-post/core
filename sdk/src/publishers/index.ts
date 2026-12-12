@@ -3,6 +3,7 @@ import { DiscordPublisher } from "./discord";
 import { DiscoursePublisher } from "./discourse";
 import { FacebookPublisher } from "./facebook";
 import { ForemPublisher } from "./forem";
+import { GitHubPublisher } from "./github";
 import { InstagramPublisher } from "./instagram";
 import { LinkedInPublisher } from "./linkedin";
 import { MastodonPublisher } from "./mastodon";
@@ -55,6 +56,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "discord": {
       return new DiscordPublisher(options);
+    }
+    case "github": {
+      return new GitHubPublisher(options);
     }
     case "discourse": {
       return new DiscoursePublisher(options);

@@ -1384,7 +1384,7 @@ export function AccountOptionsView({
             )}
 
             {/* Discourse */}
-            {account.platform === "discourse" && (
+            {(account.platform === "github" || account.platform === "discourse") && (
               <div className="space-y-3">
                 <div>
                   <Label htmlFor={`${account.id}-discourse-title`} className="text-sm text-muted-foreground">

@@ -13,6 +13,7 @@ import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dialog";
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
+import { GitHubConnectDialog } from "@/components/accounts/github-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { MastodonConnectDialog } from "@/components/accounts/mastodon-connect-dialog";
 import { HelpLink } from "@/components/help-link";
@@ -138,6 +139,8 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [telegramChannelName, setTelegramChannelName] = useState("");
   const [telegramError, setTelegramError] = useState<MessageKey | "">("");
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
+  const [githubReconnect, setGithubReconnect] = useState<string>();
+  const [showGitHubDialog, setShowGitHubDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
   const [showForemDialog, setShowForemDialog] = useState(false);
@@ -259,6 +262,11 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscordDialog(true);
             break;
           }
+          case "github": {
+            setGithubReconnect(accountId);
+            setShowGitHubDialog(true);
+            break;
+          }
           case "discourse": {
             setShowDiscourseDialog(true);
             break;
@@ -316,6 +324,11 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     switch (platform) {
       case "discord": {
         setShowDiscordDialog(true);
+        break;
+      }
+      case "github": {
+        setGithubReconnect(undefined);
+        setShowGitHubDialog(true);
         break;
       }
       case "discourse": {
@@ -720,6 +733,14 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscordDialog(false);
             router.replace(manualSuccessUrl("discord"), { scroll: false });
           }}
+        />
+      )}
+      {showGitHubDialog && (
+        <GitHubConnectDialog
+          reconnectAccountId={githubReconnect}
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "github" ? manualHandoff.token : undefined}
+          onClose={() => setShowGitHubDialog(false)}
         />
       )}
       {showDiscourseDialog && (

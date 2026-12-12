@@ -409,6 +409,7 @@ function TeamDraftForm({
                   ) : null}
                   {chosen &&
                   (platform === "youtube" ||
+                    platform === "github" ||
                     platform === "discourse" ||
                     platform === "forem" ||
                     platform === "wordpress" ||

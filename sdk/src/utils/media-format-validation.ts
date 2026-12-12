@@ -20,6 +20,7 @@ const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
   pinterest: ["image/jpeg", "image/png"],
   telegram: ["image/jpeg", "image/png", "image/webp"],
   discord: ["image/jpeg", "image/png", "image/gif", "image/webp"],
+  github: [],
   discourse: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   mastodon: ["image/jpeg", "image/png", "image/gif", "image/webp"],
   forem: ["image/jpeg", "image/png", "image/gif", "image/webp"],

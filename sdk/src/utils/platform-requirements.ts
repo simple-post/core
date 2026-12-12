@@ -3,6 +3,7 @@ import { DiscordPublisher } from "../publishers/discord";
 import { DiscoursePublisher } from "../publishers/discourse";
 import { FacebookPublisher } from "../publishers/facebook";
 import { ForemPublisher } from "../publishers/forem";
+import { GitHubPublisher } from "../publishers/github";
 import { InstagramPublisher } from "../publishers/instagram";
 import { LinkedInPublisher } from "../publishers/linkedin";
 import { MastodonPublisher } from "../publishers/mastodon";
@@ -63,6 +64,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "discord": {
       return DiscordPublisher.mediaRequirement;
+    }
+    case "github": {
+      return GitHubPublisher.mediaRequirement;
     }
     case "discourse": {
       return DiscoursePublisher.mediaRequirement;

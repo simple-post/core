@@ -59,6 +59,7 @@ const PLATFORM_RATE_LIMITS: Record<string, PlatformRateLimit> = {
   pinterest: { maxPosts: 15, intervalMinutes: 1 },
   telegram: { maxPosts: 15, intervalMinutes: 1 },
   discord: { maxPosts: 10, intervalMinutes: 1 },
+  github: { maxPosts: 10, intervalMinutes: 1 },
   discourse: { maxPosts: 10, intervalMinutes: 1 },
   mastodon: { maxPosts: 15, intervalMinutes: 1 },
   forem: { maxPosts: 10, intervalMinutes: 1 },

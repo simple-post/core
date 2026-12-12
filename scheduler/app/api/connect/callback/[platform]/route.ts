@@ -266,6 +266,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     // Dispatch to platform-specific handler
     const response = await handlePlatformCallback({
+      ...(platform === "github" && { githubTarget: stateData.githubTarget }),
       userId,
       platform,
       baseURL,

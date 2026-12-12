@@ -55,13 +55,22 @@ export async function exchangeCodeForToken(
     "Content-Type": "application/x-www-form-urlencoded",
   };
 
+  if (platform === "github") {
+    if (!codeVerifier) throw new OAuthCallbackError("pkce_missing", "GitHub authorization has expired.");
+    body.code_verifier = codeVerifier;
+    headers.Accept = "application/json";
+    delete body.grant_type;
+  }
   if (config.requiresBasicAuth) {
     const credentials = Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64");
     headers.Authorization = `Basic ${credentials}`;
   }
 
   const response = await fetch(config.tokenUrl, {
-    ...(platform === "wordpress" && { redirect: "error" as const, signal: AbortSignal.timeout(15_000) }),
+    ...((platform === "wordpress" || platform === "github") && {
+      redirect: "error" as const,
+      signal: AbortSignal.timeout(15_000),
+    }),
     method: "POST",
     headers,
     ...(platform === "vimeo" && {

@@ -3,6 +3,7 @@ import { DiscordAuthProvider } from "./discord.js";
 import { DiscourseAuthProvider } from "./discourse.js";
 import { FacebookAuthProvider } from "./facebook.js";
 import { ForemAuthProvider } from "./forem.js";
+import { GitHubAuthProvider } from "./github.js";
 import { InstagramAuthProvider } from "./instagram.js";
 import { LinkedInAuthProvider } from "./linkedin.js";
 import { MastodonAuthProvider } from "./mastodon.js";
@@ -31,6 +32,7 @@ const AUTH_PROVIDERS = {
   pinterest: new PinterestAuthProvider(),
   telegram: new TelegramAuthProvider(),
   discord: new DiscordAuthProvider(),
+  github: new GitHubAuthProvider(),
   discourse: new DiscourseAuthProvider(),
   mastodon: new MastodonAuthProvider(),
   forem: new ForemAuthProvider(),

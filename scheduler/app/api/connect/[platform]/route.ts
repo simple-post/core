@@ -144,13 +144,28 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           config.scope.includes(",") ? "," : " ",
         )
       : scopeWithAnalytics;
+    const repository = request.nextUrl.searchParams.get("repository")?.trim();
+    const category = request.nextUrl.searchParams.get("category")?.trim();
+    let githubTarget;
+    if (platform === "github") {
+      if (
+        !config.clientSecret ||
+        !repository ||
+        !category ||
+        !/^[a-z0-9-]{1,39}\/[a-z0-9_.-]{1,100}$/iu.test(repository) ||
+        category.length > 150 ||
+        /[/?#\s]/u.test(category)
+      )
+        throw new BadRequestError("Choose a GitHub repository and a discussion category slug.");
+      githubTarget = { repository, category };
+    }
     const state = createOAuthState(
       session.user.id,
       platform,
       source,
       inboxAccountId ?? undefined,
       analytics || inbox ? { scope, analytics, inbox } : undefined,
-      { workspaceId: workspaceId ?? undefined, reconnectAccountId },
+      { workspaceId: workspaceId ?? undefined, reconnectAccountId, ...(githubTarget && { githubTarget }) },
     );
 
     // Build authorization URL
@@ -158,7 +173,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const pilotConnection = Boolean(workspaceId || analytics || inbox || reconnectAccountId);
     if (platform !== "tiktok" || !pilotConnection) authUrl.searchParams.set("client_id", config.clientId);
     authUrl.searchParams.set("redirect_uri", redirectUri);
-    authUrl.searchParams.set("scope", scope);
+    if (platform !== "github") authUrl.searchParams.set("scope", scope);
     if ((analytics || inbox) && platform === "facebook") authUrl.searchParams.set("auth_type", "rerequest");
     authUrl.searchParams.set("state", state);
     authUrl.searchParams.set("response_type", config.responseType);

@@ -176,6 +176,7 @@ export const postFlags = {
     description: "Pinterest alt text",
     helpGroup: "Pinterest",
   }),
+  "github-title": Flags.string({ description: "GitHub topic title", helpGroup: "GitHub Discussions" }),
   "discourse-title": Flags.string({ description: "Discourse topic title", helpGroup: "Discourse" }),
   "wordpress-title": Flags.string({ description: "WordPress.com post title", helpGroup: "WordPress.com" }),
   "wordpress-tags": Flags.string({

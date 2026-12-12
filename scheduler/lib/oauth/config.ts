@@ -122,6 +122,17 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
     requiresBasicAuth: false,
     requiresDpop: false,
   },
+  github: {
+    authUrl: "https://github.com/login/oauth/authorize",
+    tokenUrl: "https://github.com/login/oauth/access_token",
+    clientId: process.env.GITHUB_DISCUSSIONS_CLIENT_ID || "",
+    clientSecret: process.env.GITHUB_DISCUSSIONS_CLIENT_SECRET || "",
+    scope: "",
+    responseType: "code",
+    requiresPkce: true,
+    requiresBasicAuth: false,
+    requiresDpop: false,
+  },
   vimeo: {
     authUrl: "https://api.vimeo.com/oauth/authorize",
     tokenUrl: "https://api.vimeo.com/oauth/access_token",

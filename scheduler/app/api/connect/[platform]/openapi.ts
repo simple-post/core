@@ -18,6 +18,13 @@ export default defineRoute({
       description: "Builds a provider authorization URL, stores PKCE state when needed, and redirects the user.",
       security: userAuthSecurity,
       requestParams: {
+        query: z.object({
+          repository: z.string().optional(),
+          category: z.string().optional(),
+          workspace: z.string().optional(),
+          handoffToken: z.string().optional(),
+          reconnectAccountId: z.string().optional(),
+        }),
         path: z.object({
           platform: z.string().meta({
             description: "Social platform slug.",

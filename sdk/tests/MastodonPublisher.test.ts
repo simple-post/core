@@ -333,10 +333,11 @@ it("only submits native quotes on servers supporting quoted_status_id", async ()
 
 it("rejects foreign privacy controls before contacting a Mastodon server", async () => {
   request.mockClear();
+  const mastodon = { ...options.mastodon, published: false };
   const result = await post({
     platforms: ["mastodon"],
     content: { text: "Restricted" },
-    options: { mastodon: { ...options.mastodon, published: false } },
+    options: { mastodon },
   });
   expect(result.get("mastodon")?.error).toBe(PostErrorType.INVALID_CONTENT);
   expect(request).not.toHaveBeenCalled();

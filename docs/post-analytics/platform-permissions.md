@@ -27,6 +27,7 @@ to the sources are listed per platform.
 | Pinterest | impressions, saves, pin + outbound clicks, comments, reactions                            | None for hosted (`pins:read`, `user_accounts:read` already granted). CLI: add `pins:read`           | No (Standard access required)                             |
 | LinkedIn  | impressions, members reached, reactions, comments, reshares                               | `r_member_postAnalytics`, `r_member_profileAnalytics` (Community Management API)                    | Yes: separate Community Management API application        |
 | Forem/DEV | page views, reactions, comments                                                           | None (API key)                                                                                      | No                                                        |
+| Lemmy | upvotes, downvotes, score, comments and account post and comment totals | Home server session token | [Connect a community](../platforms/Lemmy.md) |
 | WordPress.com | views, likes, comments, subscribers and post totals | `sites`, `posts` and `stats` for views | [Register an OAuth app](../platforms/WordPress.md) |
 | Telegram  | **none** (bots cannot read views); channel/group member count only                        | None                                                                                                | No                                                        |
 

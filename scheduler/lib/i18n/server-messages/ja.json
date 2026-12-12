@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Lemmy の投稿先を接続",
   "Connect a Matrix destination": "Matrix の投稿先を接続",
   "Matrix is not enabled in this environment": "この環境では Matrix は有効になっていません",
   "GitHub App credentials are not configured": "GitHub App のクライアント認証情報が設定されていません",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Misskey アカウントを接続",
   "Misskey is disabled.": "Misskey は無効です。",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube または Vimeo での動画の公開設定。Vimeo の初期設定は非公開です。限定公開には対応する Vimeo プランが必要です。",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo の動画タイトル（任意）。YouTube、Pinterest、TikTok、Forem でも使用します。",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Vimeo の動画タイトル（任意）。YouTube、Pinterest、TikTok、Lemmy、Forem でも使用します。",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Vimeo の動画説明を含むプラットフォーム別の説明。Vimeo では既定で投稿本文を使います。",
   "Connect a Discord destination": "Discord の投稿先を接続",
   "Discord is not enabled in this environment": "この環境では Discord は有効になっていません",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "チャットクライアントから提供される場合の MIME タイプ。",
   "MIME type when provided by the host.": "ホストから提供される場合の MIME タイプ。",
   "MP4 video": "MP4 動画",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Mastodon または Misskey の添付ファイルを閲覧注意に設定します。",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Mastodon または Misskey の添付ファイルをセンシティブに設定するか、Lemmy の投稿を NSFW に設定します。",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Mastodon または Misskey の内容警告です。Misskey では 100 文字までです。",
   "Mastodon is disabled.": "Mastodon は無効です。",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "返す投稿の上限件数です。status='all' の場合は各ステータスに上限が適用されます。",

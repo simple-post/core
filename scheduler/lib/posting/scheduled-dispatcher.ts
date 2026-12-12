@@ -62,6 +62,7 @@ const PLATFORM_RATE_LIMITS: Record<string, PlatformRateLimit> = {
   github: { maxPosts: 10, intervalMinutes: 1 },
   matrix: { maxPosts: 10, intervalMinutes: 1 },
   discourse: { maxPosts: 10, intervalMinutes: 1 },
+  lemmy: { maxPosts: 10, intervalMinutes: 1 },
   mastodon: { maxPosts: 15, intervalMinutes: 1 },
   misskey: { maxPosts: 5, intervalMinutes: 1 },
   forem: { maxPosts: 10, intervalMinutes: 1 },

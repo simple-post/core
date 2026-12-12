@@ -287,7 +287,9 @@ export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { GitHubPublisher } from "./publishers/github";
 export { MatrixPublisher } from "./publishers/matrix";
+export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
+export { LemmyPublisher } from "./publishers/lemmy";
 export { verifyMastodonAccount } from "./publishers/mastodon/client";
 export { verifyMisskeyAccount } from "./publishers/misskey/client";
 export { MastodonPublisher } from "./publishers/mastodon";
@@ -332,6 +334,7 @@ export type {
   GitHubOptions,
   MatrixOptions,
   DiscourseOptions,
+  LemmyOptions,
   MastodonOptions,
   MisskeyOptions,
   ForemOptions,
@@ -462,6 +465,7 @@ export {
   GitHubOptionsSchema,
   MatrixOptionsSchema,
   DiscourseOptionsSchema,
+  LemmyOptionsSchema,
   MastodonOptionsSchema,
   MisskeyOptionsSchema,
   ForemOptionsSchema,

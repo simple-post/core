@@ -115,6 +115,7 @@ The main use cases are:
 | Mastodon  | Yes           | [Mastodon](docs/platforms/Mastodon.md)                |
 | Misskey   | Yes           | [Misskey](docs/platforms/Misskey.md)                  |
 | DEV/Forem | Yes           | [DEV/Forem](https://docs.simplepost.social/forem)     |
+| Lemmy | Yes | [Lemmy](docs/platforms/Lemmy.md) |
 | WordPress.com | Yes | [WordPress.com](docs/platforms/WordPress.md) |
 
 ## Repository Layout

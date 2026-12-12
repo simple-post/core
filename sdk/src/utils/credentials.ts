@@ -48,6 +48,11 @@ export const getCredentialsFromEnv = (): PostOptions => {
       accessToken: process.env.PINTEREST_ACCESS_TOKEN,
       boardId: process.env.PINTEREST_BOARD_ID,
     },
+    lemmy: {
+      instanceUrl: process.env.LEMMY_INSTANCE_URL,
+      community: process.env.LEMMY_COMMUNITY,
+      accessToken: process.env.LEMMY_ACCESS_TOKEN,
+    },
     wordpress: { siteId: process.env.WORDPRESS_SITE_ID, accessToken: process.env.WORDPRESS_ACCESS_TOKEN },
     mastodon: { instanceUrl: process.env.MASTODON_INSTANCE_URL, accessToken: process.env.MASTODON_ACCESS_TOKEN },
     misskey: { instanceUrl: process.env.MISSKEY_INSTANCE_URL, accessToken: process.env.MISSKEY_ACCESS_TOKEN },
@@ -157,6 +162,14 @@ export const getCredentialsFromEnv = (): PostOptions => {
   } = process.env;
   if (instanceUrl && username && apiKey && category)
     options.discourse = { credentials: { instanceUrl, apiKey, username, categoryId: Number(category) } };
+  if (envVars.lemmy.instanceUrl && envVars.lemmy.community && envVars.lemmy.accessToken)
+    options.lemmy = {
+      credentials: {
+        instanceUrl: envVars.lemmy.instanceUrl,
+        community: envVars.lemmy.community,
+        accessToken: envVars.lemmy.accessToken,
+      },
+    };
   if (envVars.wordpress.siteId && envVars.wordpress.accessToken)
     options.wordpress = {
       credentials: { siteId: envVars.wordpress.siteId, accessToken: envVars.wordpress.accessToken },
@@ -303,6 +316,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.wordpress.credentials ?? envOptions.wordpress?.credentials,
         }
       : envOptions.wordpress,
+    lemmy: userOptions.lemmy
+      ? {
+          ...envOptions.lemmy,
+          ...userOptions.lemmy,
+          credentials: userOptions.lemmy.credentials ?? envOptions.lemmy?.credentials,
+        }
+      : envOptions.lemmy,
     mastodon: userOptions.mastodon
       ? {
           ...envOptions.mastodon,

@@ -23,6 +23,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   github: "github",
   matrix: "matrix",
   discourse: "discourse",
+  lemmy: "lemmy",
   mastodon: "mastodon",
   misskey: "misskey",
   forem: "forem",

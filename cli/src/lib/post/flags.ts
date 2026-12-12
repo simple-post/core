@@ -177,6 +177,10 @@ export const postFlags = {
     helpGroup: "Pinterest",
   }),
   "github-title": Flags.string({ description: "GitHub topic title", helpGroup: "GitHub Discussions" }),
+  "lemmy-title": Flags.string({ description: "Lemmy title, defaults to the first nonblank line", helpGroup: "Lemmy" }),
+  "lemmy-link": Flags.string({ description: "Lemmy destination link instead of an image", helpGroup: "Lemmy" }),
+  "lemmy-alt-text": Flags.string({ description: "Lemmy image alt text", helpGroup: "Lemmy" }),
+  "lemmy-sensitive": Flags.boolean({ description: "Mark a Lemmy post as NSFW", helpGroup: "Lemmy" }),
   "discourse-title": Flags.string({ description: "Discourse topic title", helpGroup: "Discourse" }),
   "wordpress-title": Flags.string({ description: "WordPress.com post title", helpGroup: "WordPress.com" }),
   "wordpress-tags": Flags.string({

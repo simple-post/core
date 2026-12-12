@@ -73,6 +73,10 @@ export type PostFlagValues = {
   "pinterest-alt-text"?: string;
   "github-title"?: string;
   "discourse-title"?: string;
+  "lemmy-title"?: string;
+  "lemmy-link"?: string;
+  "lemmy-alt-text"?: string;
+  "lemmy-sensitive"?: boolean;
   "wordpress-title"?: string;
   "wordpress-tags"?: string;
   "mastodon-visibility"?: string;
@@ -159,6 +163,13 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
   }
 
   if (flags["github-title"]) options.github = { title: flags["github-title"] };
+  if (flags["lemmy-title"] || flags["lemmy-link"] || flags["lemmy-alt-text"] || flags["lemmy-sensitive"] !== undefined)
+    options.lemmy = {
+      title: flags["lemmy-title"],
+      link: flags["lemmy-link"],
+      altText: flags["lemmy-alt-text"],
+      sensitive: flags["lemmy-sensitive"],
+    };
   if (flags["discourse-title"]) options.discourse = { title: flags["discourse-title"] };
   if (flags["wordpress-title"] || flags["wordpress-tags"]) {
     options.wordpress = {
@@ -267,6 +278,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   github: "GitHub Discussions",
   matrix: "Matrix",
   discourse: "Discourse",
+  lemmy: "Lemmy",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",
   misskey: "Misskey",

@@ -70,7 +70,10 @@ export const AccountOptionsValueSchema = z
       .string()
       .optional()
       .describe("Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters."),
-    sensitive: z.boolean().optional().describe("Mark Mastodon or Misskey attachments as sensitive."),
+    sensitive: z
+      .boolean()
+      .optional()
+      .describe("Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW."),
     localOnly: z.boolean().optional().describe("Keep a Misskey note on the connected server without federating it."),
     allowComment: z.boolean().optional(),
     allowDuet: z.boolean().optional(),
@@ -83,7 +86,7 @@ export const AccountOptionsValueSchema = z
     title: z
       .string()
       .optional()
-      .describe("Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem."),
+      .describe("Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem."),
     description: z
       .string()
       .optional()

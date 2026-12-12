@@ -7,6 +7,7 @@ import connectDiscordRoutes from "@/app/api/connect/discord/openapi";
 import connectDiscourseRoutes from "@/app/api/connect/discourse/openapi";
 import connectForemRoutes from "@/app/api/connect/forem/openapi";
 import connectHandoffRoutes from "@/app/api/connect/handoff/openapi";
+import connectLemmyRoutes from "@/app/api/connect/lemmy/openapi";
 import connectMastodonRoutes from "@/app/api/connect/mastodon/openapi";
 import connectMatrixRoutes from "@/app/api/connect/matrix/openapi";
 import connectMisskeyRoutes from "@/app/api/connect/misskey/openapi";
@@ -69,6 +70,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectDiscordRoutes,
   connectMatrixRoutes,
   connectDiscourseRoutes,
+  connectLemmyRoutes,
   connectMastodonRoutes,
   connectMisskeyRoutes,
   connectForemRoutes,

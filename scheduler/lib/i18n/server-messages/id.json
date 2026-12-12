@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Hubungkan tujuan Lemmy",
   "Connect a Matrix destination": "Hubungkan tujuan Matrix",
   "Matrix is not enabled in this environment": "Matrix tidak diaktifkan di lingkungan ini",
   "GitHub App credentials are not configured": "Kredensial klien GitHub App belum dikonfigurasi",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Hubungkan akun Misskey",
   "Misskey is disabled.": "Misskey dinonaktifkan.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Visibilitas video di YouTube atau Vimeo. Vimeo menggunakan mode privat secara default. Mode tidak publik memerlukan paket Vimeo yang sesuai.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Judul video opsional di Vimeo. Juga digunakan untuk YouTube, Pinterest, TikTok dan Forem.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Judul video opsional di Vimeo. Juga digunakan untuk YouTube, Pinterest, TikTok, Lemmy dan Forem.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Deskripsi platform, termasuk deskripsi video Vimeo. Vimeo menggunakan teks postingan secara default.",
   "Connect a Discord destination": "Hubungkan tujuan Discord",
   "Discord is not enabled in this environment": "Discord tidak diaktifkan di lingkungan ini",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "Jenis MIME jika diberikan klien chat.",
   "MIME type when provided by the host.": "Jenis MIME jika diberikan host.",
   "MP4 video": "Video MP4",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Tandai lampiran Mastodon atau Misskey sebagai sensitif.",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Tandai lampiran Mastodon atau Misskey sebagai sensitif atau postingan Lemmy sebagai NSFW.",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Peringatan konten untuk Mastodon atau Misskey. Batas Misskey adalah 100 karakter.",
   "Mastodon is disabled.": "Mastodon dinonaktifkan.",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "Jumlah maksimum postingan yang dikembalikan. Untuk status='all', batas ini berlaku untuk setiap status.",

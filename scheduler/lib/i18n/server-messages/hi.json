@@ -1,4 +1,5 @@
 {
+  "Connect a Lemmy destination": "Lemmy पर डेस्टिनेशन कनेक्ट करें",
   "Connect a Matrix destination": "Matrix पर डेस्टिनेशन कनेक्ट करें",
   "Matrix is not enabled in this environment": "इस परिवेश में Matrix सक्षम नहीं है",
   "GitHub App credentials are not configured": "GitHub App क्लाइंट के क्रेडेंशियल कॉन्फ़िगर नहीं हैं",
@@ -7,7 +8,7 @@
   "Connect a Misskey account": "Misskey खाता जोड़ें",
   "Misskey is disabled.": "Misskey बंद है।",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube या Vimeo पर वीडियो की दृश्यता। Vimeo पर वीडियो डिफ़ॉल्ट रूप से निजी होता है। असूचीबद्ध वीडियो के लिए उपयुक्त Vimeo प्लान चाहिए।",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo पर वीडियो का वैकल्पिक शीर्षक। इसका उपयोग YouTube, Pinterest, TikTok और Forem पर भी होता है।",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Lemmy and Forem.": "Vimeo पर वीडियो का वैकल्पिक शीर्षक। इसका उपयोग YouTube, Pinterest, TikTok, Lemmy और Forem पर भी होता है।",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "प्लैटफ़ॉर्म के लिए विवरण, जिसमें Vimeo वीडियो का विवरण भी शामिल है। Vimeo पर डिफ़ॉल्ट रूप से पोस्ट का टेक्स्ट इस्तेमाल होता है।",
   "Connect a Discord destination": "Discord पर डेस्टिनेशन कनेक्ट करें",
   "Discord is not enabled in this environment": "इस परिवेश में Discord सक्षम नहीं है",
@@ -265,7 +266,7 @@
   "MIME type when provided by the chat client.": "MIME टाइप, अगर चैट क्लाइंट देता है।",
   "MIME type when provided by the host.": "MIME टाइप, अगर होस्ट देता है।",
   "MP4 video": "MP4 वीडियो",
-  "Mark Mastodon or Misskey attachments as sensitive.": "Mastodon या Misskey के अटैचमेंट को संवेदनशील के रूप में चिह्नित करें।",
+  "Mark Mastodon or Misskey attachments as sensitive or a Lemmy post as NSFW.": "Mastodon या Misskey अटैचमेंट को संवेदनशील या Lemmy पोस्ट को NSFW के रूप में चिह्नित करें।",
   "Content warning for Mastodon or Misskey. On Misskey the limit is 100 characters.": "Mastodon या Misskey की सामग्री की चेतावनी। Misskey पर सीमा 100 वर्ण है।",
   "Mastodon is disabled.": "Mastodon बंद है।",
   "Maximum posts to return. For status='all', this is the maximum returned per status.": "लौटाई जाने वाली पोस्ट की अधिकतम संख्या। status='all' होने पर यह हर स्थिति के लिए अलग अधिकतम है।",

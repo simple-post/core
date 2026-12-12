@@ -92,6 +92,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   github: "GitHub Discussions",
   matrix: "Matrix",
   discourse: "Discourse",
+  lemmy: "Lemmy",
   mastodon: "Mastodon",
   misskey: "Misskey",
   vimeo: "Vimeo",

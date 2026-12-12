@@ -86,3 +86,36 @@ it("stateless inbox looks up a fresh reply target and never accepts or returns p
     server.close();
   }
 });
+
+it("passes the configured Lemmy home server, community and user to the native provider, without exposing credentials", async () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/api/v1/inbox", inbox);
+  const credentials = {
+    instanceUrl: "https://home.example",
+    community: "news@home.example",
+    personId: 5,
+    communityId: 19,
+    accessToken: "example-token",
+  };
+  jest.mocked(getAccountById).mockReturnValue({ id: "news", platform: "lemmy", rawPlatform: "lemmy", credentials });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  try {
+    const { port } = server.address() as AddressInfo;
+    const result = await fetch(`http://127.0.0.1:${port}/api/v1/inbox/list`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountId: "news", postId: "8", limit: 12 }),
+    });
+    expect(await result.json()).toEqual({ ok: true, data: { data: [] } });
+    expect(listSocialPostComments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ platform: "lemmy", credentials, accessToken: "example-token" }),
+      { nativePostId: "8" },
+      { limit: 12 }
+    );
+  } finally {
+    server.close();
+  }
+});

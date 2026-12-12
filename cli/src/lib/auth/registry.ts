@@ -5,6 +5,7 @@ import { FacebookAuthProvider } from "./facebook.js";
 import { ForemAuthProvider } from "./forem.js";
 import { GitHubAuthProvider } from "./github.js";
 import { InstagramAuthProvider } from "./instagram.js";
+import { LemmyAuthProvider } from "./lemmy.js";
 import { LinkedInAuthProvider } from "./linkedin.js";
 import { MastodonAuthProvider } from "./mastodon.js";
 import { MatrixAuthProvider } from "./matrix.js";
@@ -37,6 +38,7 @@ const AUTH_PROVIDERS = {
   github: new GitHubAuthProvider(),
   matrix: new MatrixAuthProvider(),
   discourse: new DiscourseAuthProvider(),
+  lemmy: new LemmyAuthProvider(),
   mastodon: new MastodonAuthProvider(),
   misskey: new MisskeyAuthProvider(),
   forem: new ForemAuthProvider(),

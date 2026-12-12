@@ -313,6 +313,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["followers"],
     notes: ["Counts thread replies and thumbs-up reactions where available. Followers are joined room members."],
   },
+  lemmy: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["likes", "comments"],
+    accountMetrics: ["posts"],
+    notes: ["Likes are upvotes. The post total covers the connected user across all communities."],
+  },
   discourse: {
     posts: true,
     account: true,

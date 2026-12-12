@@ -47,6 +47,7 @@ export interface CliConfigV1 {
   discord: PlatformAccounts;
   farcaster: PlatformAccounts;
   matrix: PlatformAccounts;
+  nostr: PlatformAccounts;
   discourse: PlatformAccounts;
   lemmy: PlatformAccounts;
   mastodon: PlatformAccounts;

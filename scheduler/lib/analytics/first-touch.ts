@@ -162,6 +162,7 @@ const previewTools = new Set([
   "discord",
   "farcaster",
   "matrix",
+  "nostr",
   "discourse",
   "lemmy",
   "mastodon",

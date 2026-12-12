@@ -23,6 +23,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   discord: "discord",
   farcaster: "farcaster",
   matrix: "matrix",
+  nostr: "nostr",
   discourse: "discourse",
   lemmy: "lemmy",
   mastodon: "mastodon",
@@ -50,7 +51,15 @@ export function isRepostCapablePlatform(platform: string): platform is RepostCap
 }
 
 /** Platforms with native thread / reply support today. Browser-safe, like the repost list above. */
-export const THREAD_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "telegram", "mastodon", "farcaster"] as const;
+export const THREAD_CAPABLE_PLATFORMS = [
+  "x",
+  "bluesky",
+  "threads",
+  "telegram",
+  "mastodon",
+  "farcaster",
+  "nostr",
+] as const;
 export type ThreadCapablePlatform = (typeof THREAD_CAPABLE_PLATFORMS)[number];
 
 export function isThreadCapablePlatform(platform: string): platform is ThreadCapablePlatform {

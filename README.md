@@ -113,6 +113,7 @@ The main use cases are:
 | Farcaster | Yes | [Farcaster](docs/platforms/Farcaster.md) |
 | Matrix | Yes | [Matrix](docs/platforms/Matrix.md) |
 | Mastodon  | Yes           | [Mastodon](docs/platforms/Mastodon.md)                |
+| Nostr | Yes | [Nostr](docs/platforms/Nostr.md) |
 | DEV/Forem | Yes           | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | Lemmy | Yes | [Lemmy](docs/platforms/Lemmy.md) |
 | WordPress.com | Yes | [WordPress.com](docs/platforms/WordPress.md) |

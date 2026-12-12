@@ -130,6 +130,7 @@ function platformLabel(platform: string): string {
     discord: "Discord",
     farcaster: "Farcaster",
     matrix: "Matrix",
+    nostr: "Nostr",
     discourse: "Discourse",
     lemmy: "Lemmy",
     mastodon: "Mastodon",
@@ -199,6 +200,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "discord" ||
     platform === "farcaster" ||
     platform === "matrix" ||
+    platform === "nostr" ||
     platform === "discourse" ||
     platform === "lemmy" ||
     platform === "mastodon" ||

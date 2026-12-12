@@ -9,6 +9,7 @@ import { LemmyPublisher } from "./lemmy";
 import { LinkedInPublisher } from "./linkedin";
 import { MastodonPublisher } from "./mastodon";
 import { MatrixPublisher } from "./matrix";
+import { NostrPublisher } from "./nostr";
 import { PeerTubePublisher } from "./peertube";
 import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
@@ -68,6 +69,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "matrix": {
       return new MatrixPublisher(options);
+    }
+    case "nostr": {
+      return new NostrPublisher(options);
     }
     case "discourse": {
       return new DiscoursePublisher(options);

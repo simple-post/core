@@ -292,9 +292,12 @@ export { DiscordPublisher } from "./publishers/discord";
 export { prepareFarcasterSigner, registerFarcasterSigner } from "./publishers/farcaster/authorization";
 export { verifyFarcasterConnection } from "./publishers/farcaster/client";
 export { verifyMatrixConnection } from "./publishers/matrix/client";
+export { connectNostrSigner } from "./publishers/nostr/signer";
+export { verifyNostrConnection } from "./publishers/nostr/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { FarcasterPublisher } from "./publishers/farcaster";
 export { MatrixPublisher } from "./publishers/matrix";
+export { NostrPublisher } from "./publishers/nostr";
 export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
 export { LemmyPublisher } from "./publishers/lemmy";
@@ -340,6 +343,7 @@ export type {
   DiscordOptions,
   FarcasterOptions,
   MatrixOptions,
+  NostrOptions,
   DiscourseOptions,
   LemmyOptions,
   MastodonOptions,
@@ -471,6 +475,7 @@ export {
   DiscordOptionsSchema,
   FarcasterOptionsSchema,
   MatrixOptionsSchema,
+  NostrOptionsSchema,
   DiscourseOptionsSchema,
   LemmyOptionsSchema,
   MastodonOptionsSchema,

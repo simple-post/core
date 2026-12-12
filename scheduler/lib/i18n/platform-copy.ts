@@ -13,6 +13,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   vimeo: "platformPostVimeo",
   telegram: "platformPostTelegram",
   github: "githubDestination",
+  matrix: "matrixDestination",
   wordpress: "platformPostWordPress",
   mastodon: "platformPostMastodon",
   forem: "platformPostForem",

@@ -21,6 +21,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   pinterest: "pinterest",
   discord: "discord",
   github: "github",
+  matrix: "matrix",
   discourse: "discourse",
   mastodon: "mastodon",
   forem: "forem",

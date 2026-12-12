@@ -551,6 +551,8 @@
   "githubRepository": "GitHub deposu",
   "githubCategory": "Kategori kısa adı",
   "githubDestination": "GitHub uygulamasını herkese açık bir depoya kurun ve bir tartışma kategorisi seçin.",
+  "matrixRoomId": "Oda kimliği",
+  "matrixDestination": "Herkese açık, şifrelenmemiş bir oda ve ayrı bir Matrix hesabı kullanın.",
   "discourseCategoryId": "Kategori kimliği",
   "chatId": "Sohbet kimliği",
   "botTokenHelp": "Belirteci {{link}} üzerinden alın.",

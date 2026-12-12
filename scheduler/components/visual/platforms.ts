@@ -101,6 +101,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "matrix",
+    name: "Matrix",
+    description: "Post in a public Matrix room",
+    color: "bg-neutral-900",
+    connectionType: "manual",
+  },
+  {
     id: "discourse",
     name: "Discourse",
     description: "Publish topics in a forum category",

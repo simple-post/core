@@ -551,6 +551,8 @@
   "githubRepository": "GitHub-Repository",
   "githubCategory": "Kategorie im URL-Pfad",
   "githubDestination": "Installiere die GitHub-App in einem öffentlichen Repository und wähle eine Diskussionskategorie.",
+  "matrixRoomId": "Raum-ID",
+  "matrixDestination": "Verwende einen öffentlichen, unverschlüsselten Raum und ein eigenes Matrix-Konto dafür.",
   "discourseCategoryId": "Kategorie-ID",
   "chatId": "Chat-ID",
   "botTokenHelp": "Du erhältst das Token von {{link}}.",

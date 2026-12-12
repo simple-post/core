@@ -551,6 +551,8 @@
   "githubRepository": "Repositório do GitHub",
   "githubCategory": "Slug da categoria",
   "githubDestination": "Instale o aplicativo GitHub em um repositório público e escolha uma categoria de discussão.",
+  "matrixRoomId": "ID da sala",
+  "matrixDestination": "Use uma sala pública sem criptografia e uma conta Matrix dedicada.",
   "discourseCategoryId": "ID da categoria",
   "chatId": "ID da conversa",
   "botTokenHelp": "Obtenha esse token em {{link}}.",

@@ -551,6 +551,8 @@
   "githubRepository": "مستودع GitHub",
   "githubCategory": "معرّف الفئة في الرابط",
   "githubDestination": "ثبّت تطبيق GitHub في مستودع عام ثم اختر فئة النقاشات.",
+  "matrixRoomId": "معرّف الغرفة",
+  "matrixDestination": "استخدم غرفة عامة غير مشفرة وحساب Matrix مخصصًا.",
   "discourseCategoryId": "معرّف الفئة",
   "chatId": "معرّف المحادثة",
   "botTokenHelp": "احصل عليه من {{link}}.",

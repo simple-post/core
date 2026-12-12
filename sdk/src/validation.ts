@@ -7,6 +7,7 @@ import { GITHUB_VALIDATION_RULES, validateGitHubContent } from "./publishers/git
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 import { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 import { MASTODON_VALIDATION_RULES, validateMastodonContent } from "./publishers/mastodon/validation";
+import { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
 import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
 import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
@@ -43,6 +44,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   pinterest: { rules: PINTEREST_VALIDATION_RULES, validate: validatePinterestContent },
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   github: { rules: GITHUB_VALIDATION_RULES, validate: validateGitHubContent },
+  matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
   mastodon: { rules: MASTODON_VALIDATION_RULES, validate: validateMastodonContent },
   forem: { rules: FOREM_VALIDATION_RULES, validate: validateForemContent },
@@ -92,6 +94,10 @@ export function validateContentForPlatform(
   switch (platform) {
     case "github": {
       result = validateGitHubContent(content, options?.github?.title);
+      break;
+    }
+    case "matrix": {
+      result = validateMatrixContent(content);
       break;
     }
     case "discourse": {
@@ -166,6 +172,7 @@ export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/b
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { GITHUB_VALIDATION_RULES, validateGitHubContent } from "./publishers/github/validation";
+export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { MASTODON_VALIDATION_RULES, mastodonLength, validateMastodonContent } from "./publishers/mastodon/validation";
 export { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";

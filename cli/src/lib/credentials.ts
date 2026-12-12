@@ -203,6 +203,18 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "matrix": {
+      return {
+        matrix: {
+          credentials: {
+            accessToken: secret.accessToken,
+            instanceUrl: String(metadata.settings?.instanceUrl ?? ""),
+            roomId: String(metadata.settings?.roomId ?? ""),
+            userId: typeof metadata.settings?.userId === "string" ? metadata.settings.userId : undefined,
+          },
+        },
+      };
+    }
     case "discourse": {
       return {
         discourse: {

@@ -189,6 +189,7 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "GitHub Discussions",
     platform: "github",
   },
+  matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
   discourse: {
     connectDescription: "Publish topics in a forum category.",
     displayName: "Discourse",

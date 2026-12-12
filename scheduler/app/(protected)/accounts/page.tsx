@@ -16,6 +16,7 @@ import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-
 import { GitHubConnectDialog } from "@/components/accounts/github-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { MastodonConnectDialog } from "@/components/accounts/mastodon-connect-dialog";
+import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -141,6 +142,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
   const [githubReconnect, setGithubReconnect] = useState<string>();
   const [showGitHubDialog, setShowGitHubDialog] = useState(false);
+  const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
   const [showForemDialog, setShowForemDialog] = useState(false);
@@ -267,6 +269,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowGitHubDialog(true);
             break;
           }
+          case "matrix": {
+            setShowMatrixDialog(true);
+            break;
+          }
           case "discourse": {
             setShowDiscourseDialog(true);
             break;
@@ -329,6 +335,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       case "github": {
         setGithubReconnect(undefined);
         setShowGitHubDialog(true);
+        break;
+      }
+      case "matrix": {
+        setShowMatrixDialog(true);
         break;
       }
       case "discourse": {
@@ -741,6 +751,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           workspaceId={workspaceId}
           handoffToken={manualHandoff?.platform === "github" ? manualHandoff.token : undefined}
           onClose={() => setShowGitHubDialog(false)}
+        />
+      )}
+      {showMatrixDialog && (
+        <MatrixConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "matrix" ? manualHandoff.token : undefined}
+          onClose={() => setShowMatrixDialog(false)}
+          onConnected={() => {
+            setShowMatrixDialog(false);
+            router.replace(manualSuccessUrl("matrix"), { scroll: false });
+          }}
         />
       )}
       {showDiscourseDialog && (

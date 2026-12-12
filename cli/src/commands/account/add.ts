@@ -55,10 +55,11 @@ export default class AccountAddCommand extends Command {
     "redirect-uri": Flags.string({
       description: "Loopback redirect URI to use for the OAuth callback",
     }),
-    "instance-url": Flags.string({ description: "Discourse, Forem or Mastodon instance URL" }),
+    "instance-url": Flags.string({ description: "Discourse, Forem, Matrix or Mastodon instance URL" }),
     username: Flags.string({ description: "Discourse API username" }),
     repository: Flags.string({ description: "GitHub owner/repository" }),
     "discussion-category": Flags.string({ description: "GitHub discussion category slug" }),
+    "room-id": Flags.string({ description: "Matrix room ID" }),
     "category-id": Flags.integer({ min: 1, description: "Discourse category ID" }),
     "api-key": Flags.string({ description: "Discourse or Forem API key (prefer interactive entry)" }),
   };
@@ -103,6 +104,7 @@ export default class AccountAddCommand extends Command {
       username: flags.username,
       repository: flags.repository,
       category: flags["discussion-category"],
+      roomId: flags["room-id"],
       categoryId: flags["category-id"],
       apiKey: flags["api-key"],
     };

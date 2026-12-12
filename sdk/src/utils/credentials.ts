@@ -177,6 +177,14 @@ export const getCredentialsFromEnv = (): PostOptions => {
         category: process.env.GITHUB_DISCUSSIONS_CATEGORY,
       },
     };
+  if (process.env.MATRIX_ACCESS_TOKEN && process.env.MATRIX_INSTANCE_URL && process.env.MATRIX_ROOM_ID)
+    options.matrix = {
+      credentials: {
+        accessToken: process.env.MATRIX_ACCESS_TOKEN,
+        instanceUrl: process.env.MATRIX_INSTANCE_URL,
+        roomId: process.env.MATRIX_ROOM_ID,
+      },
+    };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -269,6 +277,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.github.credentials || envOptions.github?.credentials,
         }
       : envOptions.github,
+    matrix: userOptions.matrix
+      ? {
+          ...envOptions.matrix,
+          ...userOptions.matrix,
+          credentials: userOptions.matrix.credentials || envOptions.matrix?.credentials,
+        }
+      : envOptions.matrix,
     discourse: userOptions.discourse
       ? {
           ...envOptions.discourse,

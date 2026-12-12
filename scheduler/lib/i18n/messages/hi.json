@@ -551,6 +551,8 @@
   "githubRepository": "GitHub रिपॉज़िटरी",
   "githubCategory": "श्रेणी का स्लग",
   "githubDestination": "सार्वजनिक रिपॉज़िटरी में GitHub ऐप इंस्टॉल करें और चर्चा की श्रेणी चुनें।",
+  "matrixRoomId": "रूम आईडी",
+  "matrixDestination": "बिना एन्क्रिप्शन वाले सार्वजनिक रूम और अलग Matrix खाते का उपयोग करें।",
   "discourseCategoryId": "श्रेणी आईडी",
   "chatId": "चैट आईडी",
   "botTokenHelp": "यह टोकन {{link}} से पाएँ।",

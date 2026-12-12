@@ -79,6 +79,7 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | LinkedIn  | `linkedin`  | [LinkedIn](https://docs.simplepost.social/linkedin)   |
 | Bluesky   | `bluesky`   | [Bluesky](https://docs.simplepost.social/bluesky)     |
 | GitHub Discussions | `github` | [GitHub Discussions](platforms/GitHub.md) |
+| Matrix | `matrix` | [Matrix](platforms/Matrix.md) |
 | Mastodon  | `mastodon`  | [Mastodon](platforms/Mastodon.md)                     |
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | WordPress.com | `wordpress` | [WordPress.com](platforms/WordPress.md) |

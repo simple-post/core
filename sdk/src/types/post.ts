@@ -252,7 +252,7 @@ export const PinterestOptionsSchema = z.object({
     })
     .optional(),
 });
-export const DiscordOptionsSchema = z.object({
+export const DiscordOptionsSchema = z.strictObject({
   credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
 });
 

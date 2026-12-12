@@ -39,6 +39,22 @@ describe("Discord channel", () => {
     request.mockRestore();
   });
 
+  it("refuses draft and private delivery settings before contacting the provider", async () => {
+    for (const setting of [
+      { privacyStatus: "private" },
+      { published: false },
+      { publishMode: "draft" },
+      { publishAt: "2030-01-01" },
+    ]) {
+      const result = await post({
+        platforms: ["discord"],
+        content: { text: "Restricted post" },
+        options: { discord: { ...options.discord, ...setting } },
+      });
+      expect(result.get("discord")?.error).toBe("INVALID_CONTENT");
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
   it("uploads the inspected local file as multipart without a storage service", async () => {
     request.mockResolvedValueOnce(json(channel)).mockResolvedValueOnce(json(message));
     const result = await post({

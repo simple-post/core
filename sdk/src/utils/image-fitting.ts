@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { downloadToTempFile } from "./media";
 import { mediaFormatFailure } from "./media-format-validation";
 import { inspectLocalMedia } from "./media-inspection";
+import { permanentLink, rememberPermanentLink } from "./permanent-media-link";
 import { generateFileKey, S3MediaUploader } from "./s3";
 
 import { ImageFitSchema } from "../image-fit";
@@ -205,6 +206,8 @@ export async function fitPostImages(post: Post, mode: ImageFit): Promise<{ post:
         size: result.bytes.length,
         contentType: "image/jpeg",
       };
+      // A fitted file can be deleted after publication. Keep the durable embed for link-based targets.
+      rememberPermanentLink(content.media![index], permanentLink(media));
     }
     let options = post.options;
     if (post.platforms.includes("youtube") && (options?.youtube?.thumbnailPath || options?.youtube?.thumbnailUrl)) {

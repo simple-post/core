@@ -2,6 +2,7 @@ import { BlueskyAuthProvider } from "./bluesky.js";
 import { DiscordAuthProvider } from "./discord.js";
 import { DiscourseAuthProvider } from "./discourse.js";
 import { FacebookAuthProvider } from "./facebook.js";
+import { FarcasterAuthProvider } from "./farcaster.js";
 import { ForemAuthProvider } from "./forem.js";
 import { InstagramAuthProvider } from "./instagram.js";
 import { LemmyAuthProvider } from "./lemmy.js";
@@ -35,6 +36,7 @@ const AUTH_PROVIDERS = {
   pinterest: new PinterestAuthProvider(),
   telegram: new TelegramAuthProvider(),
   discord: new DiscordAuthProvider(),
+  farcaster: new FarcasterAuthProvider(),
   matrix: new MatrixAuthProvider(),
   discourse: new DiscourseAuthProvider(),
   lemmy: new LemmyAuthProvider(),

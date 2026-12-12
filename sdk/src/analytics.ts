@@ -303,6 +303,14 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["followers"],
     notes: ["Reactions are counted per emoji. Followers show the approximate server membership, not channel reach."],
   },
+  farcaster: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["comments", "likes", "shares"],
+    accountMetrics: ["followers", "following", "posts"],
+    notes: ["Counts direct replies, likes and recasts. Totals beyond the pagination limit are omitted."],
+  },
   matrix: {
     posts: true,
     account: true,

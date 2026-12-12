@@ -117,6 +117,7 @@ type PreviewSource = {
 const PLATFORM_LABELS: Record<string, string> = {
   bluesky: "Bluesky",
   discord: "Discord",
+  farcaster: "Farcaster",
   matrix: "Matrix",
   discourse: "Discourse",
   lemmy: "Lemmy",

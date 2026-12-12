@@ -2,6 +2,7 @@ import { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/b
 import { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 import { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
+import { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 import { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";
@@ -46,6 +47,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   linkedin: { rules: LINKEDIN_VALIDATION_RULES, validate: validateLinkedInContent },
   pinterest: { rules: PINTEREST_VALIDATION_RULES, validate: validatePinterestContent },
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
+  farcaster: { rules: FARCASTER_VALIDATION_RULES, validate: validateFarcasterContent },
   matrix: { rules: MATRIX_VALIDATION_RULES, validate: validateMatrixContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
   lemmy: { rules: LEMMY_VALIDATION_RULES, validate: validateLemmyContent },
@@ -97,6 +99,10 @@ export function validateContentForPlatform(
   switch (platform) {
     case "wordpress": {
       result = validateWordPressContent(content, options?.wordpress?.bodyFormat);
+      break;
+    }
+    case "farcaster": {
+      result = validateFarcasterContent(content);
       break;
     }
     case "matrix": {
@@ -183,6 +189,7 @@ export { VIMEO_VALIDATION_RULES, validateVimeoContent } from "./publishers/vimeo
 export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
+export { FARCASTER_VALIDATION_RULES, validateFarcasterContent } from "./publishers/farcaster/validation";
 export { MATRIX_VALIDATION_RULES, validateMatrixContent } from "./publishers/matrix/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { LEMMY_VALIDATION_RULES, validateLemmyContent } from "./publishers/lemmy/validation";

@@ -6,6 +6,7 @@ import connectCallbackRoutes from "@/app/api/connect/callback/[platform]/openapi
 import discordCallbackRoutes from "@/app/api/connect/callback/discord/openapi";
 import connectDiscordRoutes from "@/app/api/connect/discord/openapi";
 import connectDiscourseRoutes from "@/app/api/connect/discourse/openapi";
+import connectFarcasterRoutes from "@/app/api/connect/farcaster/openapi";
 import connectForemRoutes from "@/app/api/connect/forem/openapi";
 import connectHandoffRoutes from "@/app/api/connect/handoff/openapi";
 import connectLemmyRoutes from "@/app/api/connect/lemmy/openapi";
@@ -70,6 +71,7 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   connectPendingRoutes,
   discordCallbackRoutes,
   connectDiscordRoutes,
+  connectFarcasterRoutes,
   connectMatrixRoutes,
   connectDiscourseRoutes,
   connectLemmyRoutes,

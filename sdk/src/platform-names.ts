@@ -21,6 +21,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   linkedin: "linkedin",
   pinterest: "pinterest",
   discord: "discord",
+  farcaster: "farcaster",
   matrix: "matrix",
   discourse: "discourse",
   lemmy: "lemmy",
@@ -41,7 +42,7 @@ export function mapPlatformName(platform: string): Platform {
  * browser bundles can import it without pulling in the Node-only parts of the
  * SDK barrel (e.g. the S3/`node:fs` utilities).
  */
-export const REPOST_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "linkedin", "mastodon"] as const;
+export const REPOST_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "linkedin", "mastodon", "farcaster"] as const;
 export type RepostCapablePlatform = (typeof REPOST_CAPABLE_PLATFORMS)[number];
 
 export function isRepostCapablePlatform(platform: string): platform is RepostCapablePlatform {
@@ -49,7 +50,7 @@ export function isRepostCapablePlatform(platform: string): platform is RepostCap
 }
 
 /** Platforms with native thread / reply support today. Browser-safe, like the repost list above. */
-export const THREAD_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "telegram", "mastodon"] as const;
+export const THREAD_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "telegram", "mastodon", "farcaster"] as const;
 export type ThreadCapablePlatform = (typeof THREAD_CAPABLE_PLATFORMS)[number];
 
 export function isThreadCapablePlatform(platform: string): platform is ThreadCapablePlatform {
@@ -57,7 +58,7 @@ export function isThreadCapablePlatform(platform: string): platform is ThreadCap
 }
 
 /** Platforms where SimplePost can attach a native quoted post to new content. */
-export const QUOTE_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "linkedin", "mastodon"] as const;
+export const QUOTE_CAPABLE_PLATFORMS = ["x", "bluesky", "threads", "linkedin", "mastodon", "farcaster"] as const;
 export type QuoteCapablePlatform = (typeof QUOTE_CAPABLE_PLATFORMS)[number];
 
 export function isQuoteCapablePlatform(platform: string): platform is QuoteCapablePlatform {

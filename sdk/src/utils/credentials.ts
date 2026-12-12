@@ -194,6 +194,14 @@ export const getCredentialsFromEnv = (): PostOptions => {
       },
     };
   if (envVars.vimeo.accessToken) options.vimeo = { credentials: { accessToken: envVars.vimeo.accessToken } };
+  if (process.env.FARCASTER_SIGNER_KEY && process.env.FARCASTER_INSTANCE_URL && process.env.FARCASTER_FID)
+    options.farcaster = {
+      credentials: {
+        accessToken: process.env.FARCASTER_SIGNER_KEY,
+        instanceUrl: process.env.FARCASTER_INSTANCE_URL,
+        fid: process.env.FARCASTER_FID,
+      },
+    };
   if (process.env.MATRIX_ACCESS_TOKEN && process.env.MATRIX_INSTANCE_URL && process.env.MATRIX_ROOM_ID)
     options.matrix = {
       credentials: {
@@ -287,6 +295,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.discord.credentials || envOptions.discord?.credentials,
         }
       : envOptions.discord,
+    farcaster: userOptions.farcaster
+      ? {
+          ...envOptions.farcaster,
+          ...userOptions.farcaster,
+          credentials: userOptions.farcaster.credentials || envOptions.farcaster?.credentials,
+        }
+      : envOptions.farcaster,
     matrix: userOptions.matrix
       ? {
           ...envOptions.matrix,

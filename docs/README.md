@@ -78,6 +78,7 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | Pinterest | `pinterest` | [Pinterest](https://docs.simplepost.social/pinterest) |
 | LinkedIn  | `linkedin`  | [LinkedIn](https://docs.simplepost.social/linkedin)   |
 | Bluesky   | `bluesky`   | [Bluesky](https://docs.simplepost.social/bluesky)     |
+| Farcaster | `farcaster` | [Farcaster](platforms/Farcaster.md) |
 | Matrix | `matrix` | [Matrix](platforms/Matrix.md) |
 | Mastodon  | `mastodon`  | [Mastodon](platforms/Mastodon.md)                     |
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |

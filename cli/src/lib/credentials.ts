@@ -189,6 +189,17 @@ function buildStoredAccountPostOptions(
     case "discord": {
       return { discord: { credentials: { botToken: secret.accessToken, channelId: metadata.userId } } };
     }
+    case "farcaster": {
+      return {
+        farcaster: {
+          credentials: {
+            accessToken: secret.accessToken,
+            instanceUrl: String(metadata.settings?.instanceUrl ?? ""),
+            fid: String(metadata.settings?.fid ?? ""),
+          },
+        },
+      };
+    }
     case "matrix": {
       return {
         matrix: {

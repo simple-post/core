@@ -184,6 +184,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "telegram",
   },
   discord: { connectDescription: "Publish to a server channel.", displayName: "Discord", platform: "discord" },
+  farcaster: {
+    connectDescription: "Publish casts through your Snapchain node.",
+    displayName: "Farcaster",
+    platform: "farcaster",
+  },
   matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
   lemmy: {
     connectDescription: "Publish to a Lemmy community from your home server.",

@@ -54,6 +54,42 @@ function commentText(html: string) {
     .trim();
 }
 
+// Moderators can move topics and individual replies after Inbox has synced.
+// Recheck both the category and the post's current topic-relative number.
+async function verifyTarget(account: SocialActivityAccount, target: SocialComment, reply: boolean) {
+  const root = target.nativePostId;
+  const id = target.replyTarget?.postId;
+  const postNumber = target.replyTarget?.postNumber;
+  if (
+    !validId(root) ||
+    !positive(id) ||
+    !positive(postNumber) ||
+    postNumber <= 1 ||
+    target.nativeId !== `${root}:${id}`
+  )
+    throw new DiscourseError(400);
+  const auth = credentials(account);
+  const topic = await getTopic(auth, root);
+  if (reply && (topic.closed || topic.archived || record(topic.details).can_create_post === false))
+    throw new DiscourseError(403);
+  const stream = record(topic.post_stream);
+  if (!Array.isArray(stream.stream) || !stream.stream.includes(id)) throw new DiscourseError(404);
+  let rows = stream.posts;
+  if (!Array.isArray(rows) || !rows.some((item) => record(item).id === id)) {
+    const page = await forumRequest(auth, `/t/${root}/posts.json?post_ids%5B%5D=${id}`);
+    rows = record(page.post_stream).posts;
+  }
+  const row = Array.isArray(rows) ? record(rows.find((item) => record(item).id === id)) : {};
+  if (
+    row.topic_id !== Number(root) ||
+    row.post_number !== postNumber ||
+    row.post_type !== 1 ||
+    row.deleted_at ||
+    row.hidden
+  )
+    throw new DiscourseError(404);
+}
+
 export class DiscourseProvider implements SocialActivityProvider {
   readonly platform = "Discourse";
   getCapabilities(): ReadonlySet<SocialActivityCapability> {
@@ -73,10 +109,10 @@ export class DiscourseProvider implements SocialActivityProvider {
       const stream = record(topic.post_stream);
       if (!Array.isArray(stream.stream) || !stream.stream.every((id) => positive(id)) || !Array.isArray(stream.posts))
         return invalidResponse(this.platform);
-      // The first stream ID belongs to the opening post. Page newest first to keep active threads current.
+      // The first stream ID belongs to the opening post. Use stable ID order even when moderation has changed display order.
       const ids = stream.stream
         .slice(1)
-        .reverse()
+        .sort((a,b)=>b-a)
         .filter((id) => !options.cursor || id < Number(options.cursor));
       const batch = ids.slice(0, Math.min(20, pageLimit(options.limit)));
       const posts = stream.posts.map((item) => record(item));
@@ -135,6 +171,11 @@ export class DiscourseProvider implements SocialActivityProvider {
       return invalidRequest(this.platform, "Invalid reply or topic.");
     const creds = credentials(account);
     try {
+      await verifyTarget(account, target, true);
+    } catch (error) {
+      return rejected(error);
+    }
+    try {
       const post = await forumRequest(creds, "/posts.json", {
         topic_id: Number(root),
         reply_to_post_number: postNumber,
@@ -159,6 +200,11 @@ export class DiscourseProvider implements SocialActivityProvider {
     const id = target.replyTarget?.postId;
     if (!positive(id) || target.nativeId !== `${target.nativePostId}:${id}`)
       return invalidRequest(this.platform, "Invalid post.");
+    try {
+      await verifyTarget(account, target, false);
+    } catch (error) {
+      return rejected(error);
+    }
     try {
       const post = await forumRequest(credentials(account), "/post_actions.json", { id, post_action_type_id: 2 });
       if (post.id !== id) return uncertainWrite(this.platform);

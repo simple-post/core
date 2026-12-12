@@ -144,6 +144,8 @@ describe("Discourse category", () => {
     });
     if (!result.ok) throw new Error("Missing comment");
     const target = result.data.data[0];
+    const visible = { ...topic, post_stream: { stream: [40, 44], posts: [comment] } };
+    respond(visible);
     respond({ id: 50, topic_id: 3, post_number: 4 });
     await expect(replyToSocialComment({ account, target, text: "Thanks!" })).resolves.toMatchObject({
       ok: true,
@@ -152,13 +154,44 @@ describe("Discourse category", () => {
     expect(request).toHaveBeenLastCalledWith(
       expect.objectContaining({ data: { topic_id: 3, reply_to_post_number: 3, raw: "Thanks!" } }),
     );
+    respond(visible);
     respond({ id: 44 });
     await expect(likeSocialItem({ account, target })).resolves.toMatchObject({ ok: true });
+    respond(visible);
     respond({ action: "enqueued" });
     await expect(replyToSocialComment({ account, target, text: "Hi" })).resolves.toMatchObject({
       ok: false,
       error: { code: "uncertain" },
     });
+  });
+  it("pages moved posts without losing out-of-order IDs",async()=>{
+    const moved={...comment,id:900,post_number:2};
+    const stream={...topic,post_stream:{stream:[40,900,44],posts:[moved,comment]}};
+    respond(stream);
+    respond(stream);
+    await expect(listSocialPostComments(account,{nativePostId:"3"},{limit:1})).resolves.toMatchObject({ok:true,data:{data:[{nativeId:"3:900"}],nextCursor:"900"}});
+    await expect(listSocialPostComments(account,{nativePostId:"3"},{limit:1,cursor:"900"})).resolves.toMatchObject({ok:true,data:{data:[{nativeId:"3:44"}]}});
+  });
+  it("does not act on cached items moved by a moderator", async () => {
+    const target = {
+      nativeId: "3:44",
+      nativePostId: "3",
+      replyTarget: { postNumber: 3, postId: 44 },
+      body: "hello",
+      canReply: true,
+      canLike: true,
+    };
+    respond({ ...topic, category_id: 55 });
+    await expect(replyToSocialComment({ account, target, text: "reply" })).resolves.toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
+    });
+    respond({ ...topic, post_stream: { stream: [40, 44], posts: [{ ...comment, topic_id: 12 }] } });
+    await expect(likeSocialItem({ account, target })).resolves.toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
+    });
+    expect(request.mock.calls.every(([req]) => req.method === "GET")).toBe(true);
   });
   it("does not display another category or private message", async () => {
     respond({ ...topic, category_id: 9 });

@@ -2,6 +2,7 @@ import { open } from "node:fs/promises";
 
 import {
   roomReady,
+  requireRoomAction,
   roomPath,
   ownedMessage,
   eventLink,
@@ -41,7 +42,7 @@ async function compose(c: MatrixCredentials, content: Content): Promise<JsonReco
     const url = string(data.content_uri);
     if (!url || !/^mxc:\/\/[^/?#\s]+\/[^/?#\s]+$/u.test(url)) throw new MatrixError(0);
     // A room may have changed encryption or membership during the upload.
-    await roomReady(c);
+    await requireRoomAction(c, "canReply");
     return {
       msgtype: media.type === "video" ? "m.video" : "m.image",
       body: content.text?.trim() || filename,
@@ -100,7 +101,7 @@ export class MatrixPublisher extends Publisher {
   }
   async validateReadiness() {
     try {
-      await roomReady(this.c);
+      await requireRoomAction(this.c, "canReply");
       return [];
     } catch (error) {
       return [
@@ -118,7 +119,7 @@ export class MatrixPublisher extends Publisher {
     if (!validation.isValid)
       throw new PostError(PostErrorType.INVALID_CONTENT, validation.errors[0].message, validation);
     try {
-      await roomReady(this.c);
+      await requireRoomAction(this.c, "canReply");
       const message = await compose(this.c, content);
       const id = await sendEvent(this.c, "m.room.message", message);
       return { error: PostErrorType.NO_ERROR, id, url: eventLink(this.c, id) };

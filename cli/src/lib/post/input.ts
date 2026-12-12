@@ -250,6 +250,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   linkedin: "LinkedIn",
   pinterest: "Pinterest",
   discord: "Discord",
+  matrix: "Matrix",
   discourse: "Discourse",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",

@@ -184,6 +184,7 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "telegram",
   },
   discord: { connectDescription: "Publish to a server channel.", displayName: "Discord", platform: "discord" },
+  matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
   discourse: {
     connectDescription: "Publish topics in a forum category.",
     displayName: "Discourse",

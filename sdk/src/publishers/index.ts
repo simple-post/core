@@ -6,6 +6,7 @@ import { ForemPublisher } from "./forem";
 import { InstagramPublisher } from "./instagram";
 import { LinkedInPublisher } from "./linkedin";
 import { MastodonPublisher } from "./mastodon";
+import { MatrixPublisher } from "./matrix";
 import { PinterestPublisher } from "./pinterest";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
@@ -55,6 +56,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "discord": {
       return new DiscordPublisher(options);
+    }
+    case "matrix": {
+      return new MatrixPublisher(options);
     }
     case "discourse": {
       return new DiscoursePublisher(options);

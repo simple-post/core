@@ -4,6 +4,7 @@ import { DiscourseProvider } from "./discourse";
 import { ForemProvider } from "./forem";
 import { LinkedInProvider } from "./linkedin";
 import { MastodonProvider } from "./mastodon";
+import { MatrixProvider } from "./matrix";
 import { MetaProvider } from "./meta";
 import { unsupported } from "./shared";
 import { VimeoProvider } from "./vimeo";
@@ -34,6 +35,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   bluesky: new BlueskyProvider(),
   linkedin: new LinkedInProvider(),
   discord: new DiscordProvider(),
+  matrix: new MatrixProvider(),
   discourse: new DiscourseProvider(),
   mastodon: new MastodonProvider(),
   forem: new ForemProvider(),

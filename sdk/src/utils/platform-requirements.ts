@@ -6,6 +6,7 @@ import { ForemPublisher } from "../publishers/forem";
 import { InstagramPublisher } from "../publishers/instagram";
 import { LinkedInPublisher } from "../publishers/linkedin";
 import { MastodonPublisher } from "../publishers/mastodon";
+import { MatrixPublisher } from "../publishers/matrix";
 import { PinterestPublisher } from "../publishers/pinterest";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
@@ -63,6 +64,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "discord": {
       return DiscordPublisher.mediaRequirement;
+    }
+    case "matrix": {
+      return MatrixPublisher.mediaRequirement;
     }
     case "discourse": {
       return DiscoursePublisher.mediaRequirement;

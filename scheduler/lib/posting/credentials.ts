@@ -84,6 +84,12 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     accessToken: account.accessToken,
   }),
   discord: (account: ConnectedAccount) => ({ botToken: account.accessToken, channelId: account.platformAccountId }),
+  matrix: (account: ConnectedAccount) => ({
+    accessToken: account.accessToken,
+    instanceUrl: getTokenMetadata(account).instanceUrl,
+    roomId: getTokenMetadata(account).roomId,
+    userId: getTokenMetadata(account).userId,
+  }),
   discourse: (account: ConnectedAccount) => ({
     apiKey: account.accessToken,
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),

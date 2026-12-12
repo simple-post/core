@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Markdown 形式にする",
   "wordpressMarkdownHelp": "見出し、リスト、強調、リンク、コードを使えます。画像は別途添付してください。HTML とショートコードは通常のテキストとして表示されます。",
   "discordChannelId": "チャンネル ID",
+  "matrixRoomId": "ルーム ID",
+  "matrixDestination": "暗号化されていない公開ルームと専用の Matrix アカウントを使用してください。",
   "discourseCategoryId": "カテゴリ ID",
   "chatId": "チャット ID",
   "botTokenHelp": "{{link}} から取得してください。",

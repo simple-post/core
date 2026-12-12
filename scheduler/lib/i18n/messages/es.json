@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Dar formato con Markdown",
   "wordpressMarkdownHelp": "Usa encabezados, listas, énfasis, enlaces y código. Adjunta las imágenes por separado. El HTML y los shortcodes se muestran como texto sin formato.",
   "discordChannelId": "ID del canal",
+  "matrixRoomId": "ID de sala",
+  "matrixDestination": "Utiliza una sala pública sin cifrar y una cuenta dedicada de Matrix.",
   "discourseCategoryId": "ID de la categoría",
   "chatId": "ID del chat",
   "botTokenHelp": "Consíguelo en {{link}}.",

@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Mettre en forme avec Markdown",
   "wordpressMarkdownHelp": "Utilisez des titres, des listes, des mises en valeur, des liens et du code. Joignez les images séparément. Le HTML et les codes courts restent en texte brut.",
   "discordChannelId": "ID du canal",
+  "matrixRoomId": "Identifiant du salon",
+  "matrixDestination": "Utilisez un salon public non chiffré et un compte Matrix dédié.",
   "discourseCategoryId": "ID de catégorie",
   "chatId": "Identifiant de la conversation",
   "botTokenHelp": "Récupérez-le auprès de {{link}}.",

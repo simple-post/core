@@ -160,6 +160,7 @@ const previewTools = new Set([
   "tiktok",
   "linkedin",
   "discord",
+  "matrix",
   "discourse",
   "mastodon",
   "vimeo",

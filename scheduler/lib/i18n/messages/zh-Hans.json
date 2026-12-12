@@ -555,6 +555,8 @@
   "wordpressMarkdown": "使用 Markdown 格式",
   "wordpressMarkdownHelp": "支持标题、列表、强调、链接和代码。请单独添加图片。HTML 和短代码会显示为纯文本。",
   "discordChannelId": "频道 ID",
+  "matrixRoomId": "房间 ID",
+  "matrixDestination": "请使用未加密的公开房间和专用的 Matrix 账号。",
   "discourseCategoryId": "分类 ID",
   "chatId": "聊天 ID",
   "botTokenHelp": "从 {{link}} 获取此令牌。",

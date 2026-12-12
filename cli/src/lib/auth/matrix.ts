@@ -21,9 +21,20 @@ export class MatrixAuthProvider implements AuthProvider<MatrixLoginFlags> {
     const instanceUrl =
       flags.instanceUrl?.trim() || process.env.MATRIX_INSTANCE_URL?.trim() || (await ask("Homeserver HTTPS origin"));
     const roomId = flags.roomId?.trim() || process.env.MATRIX_ROOM_ID?.trim() || (await ask("Room ID"));
-    const accessToken =
-      process.env.MATRIX_ACCESS_TOKEN?.trim() ||
-      (context.prompt.interactive ? await context.prompt.secret("Matrix access token") : "");
+    if (
+      !context.prompt.interactive &&
+      (!instanceUrl ||
+        instanceUrl.replace(/\/$/u, "") !== process.env.MATRIX_INSTANCE_URL?.trim().replace(/\/$/u, "") ||
+        roomId !== process.env.MATRIX_ROOM_ID?.trim())
+    ) {
+      throw new Error(
+        "Set MATRIX_INSTANCE_URL and MATRIX_ROOM_ID to the destination authorized for MATRIX_ACCESS_TOKEN.",
+      );
+    }
+    const accessToken = context.prompt.interactive
+      ? (await context.prompt.secret("Matrix access token for " + instanceUrl)).trim()
+      : process.env.MATRIX_ACCESS_TOKEN?.trim();
+    if (!accessToken) throw new Error("Provide the dedicated Matrix user access token.");
     const credentials = { accessToken, instanceUrl, roomId };
     const user = await verifyMatrixConnection(credentials);
     const id = user.id;

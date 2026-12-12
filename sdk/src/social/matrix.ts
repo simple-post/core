@@ -14,6 +14,8 @@ import {
 
 import {
   ownedMessage,
+  requireRoomAction,
+  roomPermissions,
   eventId,
   getMessage,
   sendEvent,
@@ -72,11 +74,13 @@ function inThread(c: MatrixCredentials, event: JsonRecord, root: string) {
     typeof content.body === "string"
   );
 }
-async function verify(c: MatrixCredentials, item: SocialComment) {
+async function verify(c: MatrixCredentials, item: SocialComment, action: "canReply" | "canLike") {
   if (!eventId(item.nativeId) || !eventId(item.nativePostId)) throw new MatrixError(400);
   await ownedMessage(c, item.nativePostId);
   const msg = await getMessage(c, item.nativeId);
   if (!inThread(c, msg, item.nativePostId)) throw new MatrixError(404);
+  // The room may have become private or encrypted while we fetched the thread.
+  await requireRoomAction(c, action);
 }
 export class MatrixProvider implements SocialActivityProvider {
   readonly platform = "matrix";
@@ -93,7 +97,8 @@ export class MatrixProvider implements SocialActivityProvider {
     if (!eventId(root) || (options.cursor !== undefined && !safeCursor(options.cursor)))
       return invalidRequest("Matrix", "invalid event ID or cursor.");
     try {
-      await ownedMessage(c, root);
+      const message = await ownedMessage(c, root);
+      const permissions = await roomPermissions(c, String(message.sender));
       const params = new URLSearchParams({ dir: "b", limit: String(pageLimit(options.limit)) });
       if (options.cursor) params.set("from", options.cursor);
       const result = await matrixRequest(
@@ -123,8 +128,7 @@ export class MatrixProvider implements SocialActivityProvider {
           parentNativeId: eventId(parent) && !relation.is_falling_back ? parent : root,
           createdAt: ts && ts > 0 && ts < 8_640_000_000_000_000 ? new Date(ts).toISOString() : undefined,
           author: { id: sender, username: sender, name: sender },
-          canReply: true,
-          canLike: true,
+          ...permissions,
         });
       }
       return {
@@ -141,7 +145,7 @@ export class MatrixProvider implements SocialActivityProvider {
     const c = credentials(account);
     let write = false;
     try {
-      await verify(c, target);
+      await verify(c, target, "canReply");
       write = true;
       const id = await sendEvent(c, "m.room.message", {
         msgtype: "m.text",
@@ -163,7 +167,7 @@ export class MatrixProvider implements SocialActivityProvider {
     const c = credentials(account);
     let write = false;
     try {
-      await verify(c, target);
+      await verify(c, target, "canLike");
       write = true;
       await sendEvent(c, "m.reaction", {
         "m.relates_to": { rel_type: "m.annotation", event_id: target.nativeId, key: "👍" },

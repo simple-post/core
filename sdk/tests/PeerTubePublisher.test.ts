@@ -257,18 +257,20 @@ it("pages through owner comments, filters moderation holds and replies to a nest
   });
   expect(request.mock.calls[1][0].url).toContain("videoId=12&videoChannelId=8");
   respond(video);
+  respond(profile);
   respond({ comment: { id: 37, videoId: 12, inReplyToCommentId: 35 } });
   const target = result.data.data[0];
   expect(await replyToSocialComment({ account, target, text: " Thanks! " })).toMatchObject({
     ok: true,
     data: { nativeId: "37" },
   });
-  expect(request.mock.calls[3][0]).toMatchObject({
+  expect(request.mock.calls[4][0]).toMatchObject({
     url: `${instanceUrl}/api/v1/videos/${uuid}/comments/35`,
     method: "POST",
     data: { text: "Thanks!" },
   });
   respond(video);
+  respond(profile);
   respond({ comment: { id: 37, videoId: 20, inReplyToCommentId: 35 } });
   expect(await replyToSocialComment({ account, target, text: "Test" })).toMatchObject({
     ok: false,
@@ -290,4 +292,28 @@ it("refuses a foreign cursor and a changed owner before any reply", async () => 
     }),
   ).toMatchObject({ ok: false, error: { code: "permission_required" } });
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it.each([429, 503])("retains a rotated pair when the subsequent profile lookup returns %i", async (status) => {
+  respond(local);
+  respond(tokens);
+  respond({}, status);
+  await expect(refreshPeerTube(destination, "old-refresh")).resolves.toMatchObject({
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+  });
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it("does not bypass identity checks for a reply when the video itself is public", async () => {
+  respond(video);
+  respond({ ...profile, account: { id: 99, name: "someone-else" } });
+  await expect(
+    replyToSocialComment({
+      account,
+      target: { ...post, nativeId: "5", body: "Hi", canReply: true },
+      text: "Thanks!",
+    }),
+  ).resolves.toMatchObject({ ok: false, error: { code: "permission_required" } });
+  expect(request.mock.calls.every(([c]) => c.method === "GET")).toBe(true);
 });

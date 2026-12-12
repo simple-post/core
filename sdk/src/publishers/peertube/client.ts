@@ -186,7 +186,15 @@ export async function refreshPeerTube(metadata: Record<string, unknown>, refresh
     throw new PeerTubeError(401);
   const destination: Destination = { instanceUrl, channelId, channelName, accountId };
   const tokens = await exchange(instanceUrl, refreshToken);
-  await verifyPeerTubeAccount({ ...destination, accessToken: tokens.accessToken });
+  try {
+    await verifyPeerTubeAccount({ ...destination, accessToken: tokens.accessToken });
+  } catch (error) {
+    // PeerTube has revoked the previous refresh token. Preserve the replacement
+    // on a temporary profile outage. Each write verifies the owner independently.
+    if (!(error instanceof PeerTubeError)) throw error;
+    const status = error.status;
+    if (status !== undefined && status !== 408 && status !== 429 && status < 500) throw error;
+  }
   return tokens;
 }
 

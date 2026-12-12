@@ -18,6 +18,7 @@ import {
   PeerTubeError,
   peerTubeRequest,
   positiveId,
+  verifyPeerTubeAccount,
   videoUuid,
 } from "../publishers/peertube/client";
 
@@ -141,6 +142,7 @@ export class PeerTubeProvider implements SocialActivityProvider {
       const { id, video } = await ownedVideo(auth, uuid);
       if (record(video.commentsPolicy).id === 2 || video.commentsEnabled === false)
         return failure("PeerTube", "permission_required", "comments are disabled.");
+      await verifyPeerTubeAccount(auth);
       writing = true;
       const result = await peerTubeRequest(auth, `videos/${uuid}/comments/${target.nativeId}`, {
         data: { text: body },

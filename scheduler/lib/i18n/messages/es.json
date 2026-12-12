@@ -540,6 +540,7 @@
   "telegramConnectionFailed": "No se pudo conectar Telegram. Comprueba el token del bot, el ID del chat y los permisos del bot, y vuelve a intentarlo.",
   "botToken": "Token del bot",
   "discordChannelId": "ID del canal",
+  "discourseCategoryId": "ID de la categoría",
   "chatId": "ID del chat",
   "botTokenHelp": "Consíguelo en {{link}}.",
   "chatIdHelp": "Es el ID del canal o grupo. Encuéntralo con {{link}}.",

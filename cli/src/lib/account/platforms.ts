@@ -184,6 +184,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "telegram",
   },
   discord: { connectDescription: "Publish to a server channel.", displayName: "Discord", platform: "discord" },
+  discourse: {
+    connectDescription: "Publish topics in a forum category.",
+    displayName: "Discourse",
+    platform: "discourse",
+  },
   forem: {
     connectDescription: "Connect DEV or another Forem with an API key.",
     displayName: "DEV/Forem",

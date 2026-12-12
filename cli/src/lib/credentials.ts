@@ -188,6 +188,18 @@ function buildStoredAccountPostOptions(
     case "discord": {
       return { discord: { credentials: { botToken: secret.accessToken, channelId: metadata.userId } } };
     }
+    case "discourse": {
+      return {
+        discourse: {
+          credentials: {
+            apiKey: secret.accessToken,
+            instanceUrl: String(metadata.settings?.instanceUrl ?? ""),
+            username: metadata.username ?? "",
+            categoryId: Number(metadata.settings?.categoryId),
+          },
+        },
+      };
+    }
     case "forem": {
       return {
         forem: {

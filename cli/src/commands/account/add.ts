@@ -55,8 +55,10 @@ export default class AccountAddCommand extends Command {
     "redirect-uri": Flags.string({
       description: "Loopback redirect URI to use for the OAuth callback",
     }),
-    "instance-url": Flags.string({ description: "Forem instance URL (defaults to https://dev.to)" }),
-    "api-key": Flags.string({ description: "Forem API key (prefer interactive entry)" }),
+    "instance-url": Flags.string({ description: "Discourse or Forem instance URL" }),
+    username: Flags.string({ description: "Discourse API username" }),
+    "category-id": Flags.integer({ min: 1, description: "Discourse category ID" }),
+    "api-key": Flags.string({ description: "Discourse or Forem API key (prefer interactive entry)" }),
   };
 
   public async run(): Promise<void> {
@@ -96,6 +98,8 @@ export default class AccountAddCommand extends Command {
       noBrowser: flags["no-browser"],
       redirectUri: flags["redirect-uri"],
       instanceUrl: flags["instance-url"],
+      username: flags.username,
+      categoryId: flags["category-id"],
       apiKey: flags["api-key"],
     };
     const nextConfig = await provider.login(loginFlags, {

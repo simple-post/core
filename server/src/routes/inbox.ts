@@ -18,6 +18,14 @@ function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   if (account.platform === "discord" && typeof c.botToken === "string" && typeof c.channelId === "string") {
     return { ...base, platformAccountId: c.channelId, accessToken: c.botToken };
   }
+  if (account.platform === "discourse" && typeof c.username === "string" && typeof c.apiKey === "string") {
+    return {
+      ...base,
+      platformAccountId: account.platformAccountId ?? account.id,
+      username: c.username,
+      accessToken: c.apiKey,
+    };
+  }
   throw new BadRequestError("Inbox is unavailable for this account configuration.");
 }
 

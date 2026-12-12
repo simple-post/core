@@ -407,7 +407,11 @@ function TeamDraftForm({
                       </select>
                     </label>
                   ) : null}
-                  {chosen && (platform === "youtube" || platform === "forem" || platform === "pinterest") ? (
+                  {chosen &&
+                  (platform === "youtube" ||
+                    platform === "discourse" ||
+                    platform === "forem" ||
+                    platform === "pinterest") ? (
                     <label>
                       {t("title")}
                       <Input name={`title:${account.id}`} required={platform !== "pinterest"} />

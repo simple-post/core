@@ -280,6 +280,8 @@ export { LinkedInPublisher } from "./publishers/linkedin";
 export { PinterestPublisher } from "./publishers/pinterest";
 export { verifyDiscordConnection } from "./publishers/discord/client";
 export { DiscordPublisher } from "./publishers/discord";
+export { verifyDiscourseConnection } from "./publishers/discourse/client";
+export { DiscoursePublisher } from "./publishers/discourse";
 export { ForemPublisher } from "./publishers/forem";
 
 // Export all types for TypeScript and JavaScript users
@@ -314,6 +316,7 @@ export type {
   LinkedInOptions,
   PinterestOptions,
   DiscordOptions,
+  DiscourseOptions,
   ForemOptions,
   LogLevel,
 } from "./types/post";
@@ -437,6 +440,7 @@ export {
   LinkedInOptionsSchema,
   PinterestOptionsSchema,
   DiscordOptionsSchema,
+  DiscourseOptionsSchema,
   ForemOptionsSchema,
 } from "./types/post";
 

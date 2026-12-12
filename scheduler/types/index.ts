@@ -79,6 +79,7 @@ export interface AccountPlatformOptions {
     link?: string;
     altText?: string;
   };
+  discourse?: { title?: string };
   forem?: {
     title?: string;
     published?: boolean;
@@ -186,6 +187,7 @@ export interface PlatformOptions {
     link?: string;
     altText?: string;
   };
+  discourse?: { title?: string };
   forem?: {
     title?: string;
     published?: boolean;

@@ -45,6 +45,7 @@ export interface CliConfigV1 {
   pinterest: PlatformAccounts;
   telegram: PlatformAccounts;
   discord: PlatformAccounts;
+  discourse: PlatformAccounts;
   forem: PlatformAccounts;
 }
 

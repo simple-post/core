@@ -1,5 +1,6 @@
 import { BlueskyPublisher } from "../publishers/bluesky";
 import { DiscordPublisher } from "../publishers/discord";
+import { DiscoursePublisher } from "../publishers/discourse";
 import { FacebookPublisher } from "../publishers/facebook";
 import { ForemPublisher } from "../publishers/forem";
 import { InstagramPublisher } from "../publishers/instagram";
@@ -53,6 +54,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "discord": {
       return DiscordPublisher.mediaRequirement;
+    }
+    case "discourse": {
+      return DiscoursePublisher.mediaRequirement;
     }
     case "forem": {
       return ForemPublisher.mediaRequirement;

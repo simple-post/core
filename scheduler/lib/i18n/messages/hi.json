@@ -540,6 +540,7 @@
   "telegramConnectionFailed": "Telegram कनेक्ट नहीं हो सका। बॉट टोकन, चैट आईडी और बॉट की अनुमतियाँ जाँचकर फिर कोशिश करें।",
   "botToken": "बॉट टोकन",
   "discordChannelId": "चैनल आईडी",
+  "discourseCategoryId": "श्रेणी आईडी",
   "chatId": "चैट आईडी",
   "botTokenHelp": "यह टोकन {{link}} से पाएँ।",
   "chatIdHelp": "यह चैनल या ग्रुप की आईडी है। इसे {{link}} से ढूँढें।",

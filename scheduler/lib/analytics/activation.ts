@@ -60,6 +60,7 @@ const KNOWN_PLATFORMS = new Set([
   "pinterest",
   "telegram",
   "discord",
+  "discourse",
   "forem",
 ]);
 

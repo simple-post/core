@@ -540,6 +540,7 @@
   "telegramConnectionFailed": "Telegram に接続できませんでした。ボットトークン、チャット ID、ボットの権限を確認して、もう一度お試しください。",
   "botToken": "ボットトークン",
   "discordChannelId": "チャンネル ID",
+  "discourseCategoryId": "カテゴリ ID",
   "chatId": "チャット ID",
   "botTokenHelp": "{{link}} から取得してください。",
   "chatIdHelp": "チャンネルまたはグループの ID です。{{link}} で確認できます。",

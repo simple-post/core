@@ -540,6 +540,7 @@
   "telegramConnectionFailed": "無法連結 Telegram。請檢查機器人權杖、聊天室 ID 和機器人權限後再試一次。",
   "botToken": "機器人權杖",
   "discordChannelId": "頻道 ID",
+  "discourseCategoryId": "分類 ID",
   "chatId": "聊天室 ID",
   "botTokenHelp": "從 {{link}} 取得權杖。",
   "chatIdHelp": "這是頻道或群組的 ID，可透過 {{link}} 查詢。",

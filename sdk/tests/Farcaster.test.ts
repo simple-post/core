@@ -10,6 +10,7 @@ import {
   replyToSocialComment,
   verifyFarcasterConnection,
 } from "../src";
+import { messages } from "../src/publishers/farcaster/client";
 import { validateFarcasterContent } from "../src/publishers/farcaster/validation";
 import { publishCast } from "../src/publishers/farcaster/write";
 import { rememberPermanentLink } from "../src/utils/permanent-media-link";
@@ -66,6 +67,12 @@ const reply = {
 };
 const publisher = new FarcasterPublisher({ farcaster: { credentials } });
 const respond = (data: unknown, status = 200) => request.mockResolvedValueOnce({ data, status });
+const token = (...parts: unknown[]) => Buffer.from(JSON.stringify(parts)).toString("base64");
+function lastQuery() {
+  const params = request.mock.calls.at(-1)?.[0].params;
+  if (!(params instanceof URLSearchParams)) throw new Error("Missing query");
+  return params;
+}
 function ready() {
   respond({ signer: signed });
   respond(storage);
@@ -226,6 +233,77 @@ it("omits untrusted pagination totals, verifies identities and counts distinct r
   respond({ messages: [] });
   const invalid = await publisher.getPostAnalytics([{ postId: root }]);
   expect(invalid.results[0].status).not.toBe("ok");
+});
+it("finishes post and account scans on Snapchain's all-null shard cursors", async () => {
+  const end = token(null, null);
+  respond(cast);
+  respond({ messages: [reply], nextPageToken: end });
+  respond({ messages: [], nextPageToken: "" });
+  const result = await publisher.getPostAnalytics([{ postId: root }]);
+  expect(result.results[0].metrics).toEqual({ likes: 0, shares: 0, comments: 1 });
+  respond({ messages: [cast] });
+  respond({ messages: [], nextPageToken: end });
+  respond({ messages: [] });
+  expect(await publisher.getAccountAnalytics()).toMatchObject({ metrics: { posts: 1, followers: 0, following: 0 } });
+  expect(request).toHaveBeenCalledTimes(6);
+});
+it("keeps all Inbox replies when a combined page exceeds the per-shard limit", async () => {
+  const second = { ...reply, hash: "0x" + "03".repeat(20) };
+  respond(cast);
+  respond({ signer: signed });
+  respond({ messages: [reply, second], nextPageToken: token([1], [2]) });
+  const result = await listSocialPostComments(account, { nativePostId: root }, { limit: 1 });
+  if (!result.ok) throw new Error(result.error.message);
+  expect(result.data.data.map((item) => item.nativeId)).toEqual([child, second.hash]);
+  expect(result.data.nextCursor).toBe(token([1], [2]));
+  expect(lastQuery().get("pageSize")).toBe("1");
+});
+it.each(["castsByParent", "reactionsByCast", "linksByTargetFid"])(
+  "never reopens exhausted shards on %s when a node restarts them",
+  async (method) => {
+    const cursor = token(null, [1]);
+    respond({ messages: [cast, reply], nextPageToken: token([2], [3]) });
+    const page = await messages(credentials, method, {}, 1, cursor);
+    expect(page.next).toBe(token(null, [3]));
+    respond({ messages: [cast], nextPageToken: token([2], null) });
+    const last = await messages(credentials, method, {}, 1, page.next);
+    expect(last.next).toBeUndefined();
+    expect(lastQuery().get("pageToken")).toBe(page.next);
+    await expect(messages(credentials, method, {}, 1, token(null, null))).resolves.toEqual({ items: [] });
+    expect(request).toHaveBeenCalledTimes(2);
+  },
+);
+it("passes legacy opaque tokens through and accepts combined pages without a token", async () => {
+  respond({ messages: [reply, cast], nextPageToken: "older-page" });
+  const page = await messages(credentials, "castsByParent", {}, 1);
+  expect(page.next).toBe("older-page");
+  respond({ messages: [reply, cast], nextPageToken: "" });
+  const last = await messages(credentials, "castsByParent", {}, 1, page.next);
+  expect(last.items).toHaveLength(2);
+  expect(last.next).toBeUndefined();
+  expect(lastQuery().get("pageToken")).toBe(page.next);
+  // Single-shard methods always use opaque tokens and a global limit.
+  respond({ messages: [cast], nextPageToken: token(null) });
+  const single = await messages(credentials, "castsByFid", {}, 1);
+  expect(single.next).toBe(token(null));
+  respond({ messages: [cast, reply] });
+  await expect(messages(credentials, "castsByFid", {}, 1)).rejects.toThrow();
+});
+it("rejects unbounded fan-out, invalid shard bytes, changes in shard count and stalled cursors", async () => {
+  const cursor = token(null, [42]);
+  for (const nextPageToken of [token([256], null), token([1]), token([2], [42]), "x".repeat(2049)]) {
+    respond({ messages: [], nextPageToken });
+    await expect(messages(credentials, "castsByParent", {}, 1, cursor)).rejects.toMatchObject({
+      response: { status: 502 },
+    });
+  }
+  respond({ messages: Array.from({ length: 9 }).fill(reply) });
+  await expect(messages(credentials, "castsByParent", {}, 1)).rejects.toThrow();
+  for (const invalid of [token(...Array.from({ length: 9 }).fill(null)), token([-1]), "x".repeat(2049)])
+    await expect(messages(credentials, "castsByParent", {}, 1, invalid)).rejects.toMatchObject({
+      response: { status: 400 },
+    });
+  expect(request).toHaveBeenCalledTimes(5);
 });
 it("pages through direct replies, revalidates the parent and author before reacting or replying", async () => {
   respond(cast);

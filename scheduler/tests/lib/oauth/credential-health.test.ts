@@ -7,7 +7,7 @@ import {
   refreshExpiringConnectedAccounts,
 } from "@/lib/oauth/credential-health";
 import { prisma } from "@/lib/prisma";
-import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptTokenMetadata, encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import type { ConnectedAccount } from "@/types";
 
 jest.mock("@/lib/prisma", () => ({
@@ -161,6 +161,12 @@ describe("rejections from the refresh endpoint", () => {
 
   it.each([
     { platform: "pinterest", status: 401, body: { message: "The authorization grant is invalid" } },
+    { platform: "pinterest", status: 400, body: { message: "The authorization grant is invalid." } },
+    {
+      platform: "threads",
+      status: 401,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
     {
       platform: "threads",
       status: 400,
@@ -180,7 +186,15 @@ describe("rejections from the refresh endpoint", () => {
     expect(result.status.action).toBe("reconnect");
     expect(result.account.credentialRefreshBlockedAt).toEqual(now);
     expect(result.account.credentialRefreshRetryAt).toBeNull();
-    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(result.account));
+    const persisted = prismaMock.connectedAccount.updateMany.mock.calls[0][0].data;
+    expect(decryptTokenMetadata(persisted.tokenMetadata)).toMatchObject({
+      lastRefreshFailurePermanent: true,
+      lastRefreshErrorStatus: status,
+    });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue({
+      ...encryptConnectedAccountSecrets(stored),
+      ...persisted,
+    });
     await refreshConnectedAccountIfNeeded(result.account, { force: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -188,6 +202,11 @@ describe("rejections from the refresh endpoint", () => {
   it.each([
     { platform: "pinterest", status: 503, body: { message: "The authorization grant is invalid" } },
     { platform: "pinterest", status: 401, body: { message: "Invalid client credentials" } },
+    {
+      platform: "instagram",
+      status: 400,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
     { platform: "threads", status: 400, body: { error: { code: 190, message: "Try again" } } },
     {
       platform: "threads",

@@ -18,6 +18,7 @@ export const PlatformSchema = z.enum([
   "linkedin",
   "pinterest",
   "discord",
+  "discourse",
   "forem",
 ]);
 
@@ -256,6 +257,18 @@ export const DiscordOptionsSchema = z.strictObject({
   credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
 });
 
+export const DiscourseOptionsSchema = z.strictObject({
+  title: z.string().trim().min(1).optional(),
+  credentials: z
+    .object({
+      instanceUrl: z.url(),
+      username: z.string().min(1),
+      apiKey: z.string().min(1),
+      categoryId: z.number().int().positive(),
+    })
+    .optional(),
+});
+
 export const ForemOptionsSchema = z.object({
   title: z.string().min(1).optional(),
   published: z.boolean().optional(),
@@ -285,6 +298,7 @@ export const PostOptionsSchema = z.object({
   linkedin: LinkedInOptionsSchema.optional(),
   pinterest: PinterestOptionsSchema.optional(),
   discord: DiscordOptionsSchema.optional(),
+  discourse: DiscourseOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
 });
 
@@ -347,6 +361,7 @@ export type ThreadsOptions = z.infer<typeof ThreadsOptionsSchema>;
 export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
+export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
 export type Content = z.infer<typeof ContentSchema>;
 export type PostOptions = z.infer<typeof PostOptionsSchema>;
@@ -415,6 +430,9 @@ export type PinterestOptionsWithCredentials = PinterestOptions & {
 export type DiscordOptionsWithCredentials = DiscordOptions & {
   credentials: NonNullable<DiscordOptions["credentials"]>;
 };
+export type DiscourseOptionsWithCredentials = DiscourseOptions & {
+  credentials: NonNullable<DiscourseOptions["credentials"]>;
+};
 export type ForemOptionsWithCredentials = ForemOptions & { credentials: NonNullable<ForemOptions["credentials"]> };
 
 export type PostOptionsWithCredentials = PostOptions & {
@@ -429,5 +447,6 @@ export type PostOptionsWithCredentials = PostOptions & {
   linkedin?: LinkedInOptionsWithCredentials;
   pinterest?: PinterestOptionsWithCredentials;
   discord?: DiscordOptionsWithCredentials;
+  discourse?: DiscourseOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;
 };

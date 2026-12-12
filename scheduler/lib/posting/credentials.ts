@@ -81,6 +81,12 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     accessToken: account.accessToken,
   }),
   discord: (account: ConnectedAccount) => ({ botToken: account.accessToken, channelId: account.platformAccountId }),
+  discourse: (account: ConnectedAccount) => ({
+    apiKey: account.accessToken,
+    instanceUrl: String(getTokenMetadata(account).instanceUrl ?? ""),
+    username: account.username,
+    categoryId: Number(getTokenMetadata(account).categoryId),
+  }),
   forem: (account: ConnectedAccount) => ({
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? "https://dev.to"),
     apiKey: account.accessToken,

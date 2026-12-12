@@ -145,6 +145,14 @@ export const getCredentialsFromEnv = (): PostOptions => {
   }
   const { DISCORD_BOT_TOKEN: botToken, DISCORD_CHANNEL_ID: channelId } = process.env;
   if (botToken && channelId) options.discord = { credentials: { botToken, channelId } };
+  const {
+    DISCOURSE_INSTANCE_URL: instanceUrl,
+    DISCOURSE_API_KEY: apiKey,
+    DISCOURSE_USERNAME: username,
+    DISCOURSE_CATEGORY_ID: category,
+  } = process.env;
+  if (instanceUrl && username && apiKey && category)
+    options.discourse = { credentials: { instanceUrl, apiKey, username, categoryId: Number(category) } };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -230,6 +238,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.discord.credentials || envOptions.discord?.credentials,
         }
       : envOptions.discord,
+    discourse: userOptions.discourse
+      ? {
+          ...envOptions.discourse,
+          ...userOptions.discourse,
+          credentials: userOptions.discourse.credentials || envOptions.discourse?.credentials,
+        }
+      : envOptions.discourse,
     forem: userOptions.forem
       ? {
           ...envOptions.forem,

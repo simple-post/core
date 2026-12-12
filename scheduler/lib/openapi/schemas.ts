@@ -536,6 +536,18 @@ export const DiscordConnectRequestSchema = z
   })
   .meta({ id: "DiscordConnectRequest" });
 export const DiscordConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "DiscordConnectResponse" });
+export const DiscourseConnectRequestSchema = z
+  .object({
+    instanceUrl: z.url(),
+    username: z.string().min(1),
+    apiKey: z.string().min(1),
+    categoryId: z.number().int().positive(),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "DiscourseConnectRequest" });
+export const DiscourseConnectResponseSchema = z
+  .object({ success: z.boolean() })
+  .meta({ id: "DiscourseConnectResponse" });
 export const ForemConnectRequestSchema = z
   .object({ instanceUrl: z.url(), apiKey: z.string(), handoffToken: z.string().optional() })
   .meta({ id: "ForemConnectRequest" });

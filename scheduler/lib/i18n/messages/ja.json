@@ -545,6 +545,7 @@
   "discordFilter": "名前または ID でチャンネルを検索",
   "discordSelectionFailed": "チャンネルの権限とプランのアカウント上限を確認し、もう一度お試しください。",
   "discordChannelId": "チャンネル ID",
+  "discourseCategoryId": "カテゴリ ID",
   "chatId": "チャット ID",
   "botTokenHelp": "{{link}} から取得してください。",
   "chatIdHelp": "チャンネルまたはグループの ID です。{{link}} で確認できます。",

@@ -545,6 +545,7 @@
   "discordFilter": "Rechercher un salon par nom ou identifiant",
   "discordSelectionFailed": "Vérifiez les autorisations du salon et la limite de comptes de votre offre, puis réessayez.",
   "discordChannelId": "ID du canal",
+  "discourseCategoryId": "ID de catégorie",
   "chatId": "Identifiant de la conversation",
   "botTokenHelp": "Récupérez-le auprès de {{link}}.",
   "chatIdHelp": "Il s’agit de l’identifiant du canal ou du groupe. Retrouvez-le avec {{link}}.",

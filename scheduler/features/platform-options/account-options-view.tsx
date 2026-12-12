@@ -1377,6 +1377,26 @@ export function AccountOptionsView({
               </div>
             )}
 
+            {/* Discourse */}
+            {account.platform === "discourse" && (
+              <div className="space-y-3">
+                <div>
+                  <Label htmlFor={`${account.id}-discourse-title`} className="text-sm text-muted-foreground">
+                    {copy("Article title (optional)")}{" "}
+                  </Label>
+                  <Input
+                    id={`${account.id}-discourse-title`}
+                    placeholder={copy("My article title")}
+                    value={asString(accountOptions.title)}
+                    onChange={(event) => updateOption(account.id, "title", event.target.value || undefined)}
+                    className="mt-1 border-border"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {copy("Defaults to the first Markdown heading or line")}
+                  </p>
+                </div>
+              </div>
+            )}
             {/* DEV/Forem Options */}
             {account.platform === "forem" && (
               <div className="space-y-3">

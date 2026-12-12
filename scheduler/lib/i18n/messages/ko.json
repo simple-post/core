@@ -545,6 +545,7 @@
   "discordFilter": "이름 또는 ID로 채널 찾기",
   "discordSelectionFailed": "채널 권한과 요금제의 계정 한도를 확인한 후 다시 시도하세요.",
   "discordChannelId": "채널 ID",
+  "discourseCategoryId": "카테고리 ID",
   "chatId": "채팅 ID",
   "botTokenHelp": "{{link}}에서 받으세요.",
   "chatIdHelp": "채널이나 그룹의 ID입니다. {{link}}에서 확인하세요.",

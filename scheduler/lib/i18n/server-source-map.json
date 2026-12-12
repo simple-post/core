@@ -717,7 +717,7 @@
   ],
   "No-op in stateless mode.": ["app/mcp/openapi.ts:41"],
   "nonce must be a string of at most 512 characters": ["app/api/oauth/authorize/route.ts:60"],
-  "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Misskey, Nostr, Threads, or Telegram).": [
+  "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Misskey, Farcaster, Nostr, Threads, or Telegram).": [
     "lib/validation/post-content-validation.ts:390"
   ],
   "Number of media items that were validated alongside the message.": ["lib/mcp/tools/validation.ts:79"],
@@ -1201,7 +1201,7 @@
   ],
   "Temporary file download URL provided by the chat client.": ["lib/mcp/tools/media.ts:40"],
   "Terminate MCP session": ["app/mcp/openapi.ts:40"],
-  "Text for this segment. It is published as a reply after the previous segment (chained on X, Bluesky, Mastodon, Misskey, Nostr, Threads, Telegram).": [
+  "Text for this segment. It is published as a reply after the previous segment (chained on X, Bluesky, Mastodon, Misskey, Farcaster, Nostr, Threads, Telegram).": [
     "lib/mcp/tools/media-schema.ts:54"
   ],
   "Thanks,": ["lib/notifications/disconnect-email.ts:58"],

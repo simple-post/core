@@ -384,10 +384,10 @@ export function validatePostContent<Account extends ValidationAccount>(
           severity: "error",
           code: "no_thread_capable_accounts",
           message:
-            "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Misskey, Nostr, Threads, or Telegram).",
+            "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Misskey, Farcaster, Nostr, Threads, or Telegram).",
           field: "thread",
         },
-        "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Misskey, Nostr, Threads, or Telegram).",
+        "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Mastodon, Misskey, Farcaster, Nostr, Threads, or Telegram).",
       ),
     );
   }

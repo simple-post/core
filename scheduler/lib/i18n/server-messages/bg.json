@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Видимост на видеото в YouTube или Vimeo. По подразбиране е частно във Vimeo. За скрито видео е нужен подходящ план на Vimeo.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Незадължително заглавие на видеото във Vimeo. Използва се и в YouTube, Pinterest, TikTok и Forem.",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Описание за платформата, включително за видео във Vimeo. Във Vimeo по подразбиране се използва текстът на публикацията.",
   "Connect a Discord destination": "Свързване на дестинация в Discord",
   "Discord is not enabled in this environment": "Discord не е активиран в тази среда",
   "Connect a Discourse destination": "Свързване на дестинация в Discourse",

@@ -149,12 +149,8 @@ export class PeerTubePublisher extends Publisher {
         error.status &&
         [400, 401, 403, 413, 415, 422, 429].includes(error.status)
       ) {
-        const kind =
-          error.status === 429
-            ? PostErrorType.RATE_LIMIT_ERROR
-            : error.status === 401
-              ? PostErrorType.CREDENTIALS_ERROR
-              : PostErrorType.PUBLISH_REJECTED;
+        if (error.status === 429) throw new PostError(PostErrorType.RATE_LIMIT_ERROR, error.message);
+        const kind = error.status === 401 ? PostErrorType.CREDENTIALS_ERROR : PostErrorType.PUBLISH_REJECTED;
         throw new PostError(kind, error.message);
       }
       throw new PostError(

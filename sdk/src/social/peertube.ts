@@ -99,11 +99,10 @@ export class PeerTubeProvider implements SocialActivityProvider {
         $("br").replaceWith("\n");
         $("p").append("\n");
         const parent = positiveId(comment.inReplyToCommentId) ? String(comment.inReplyToCommentId) : undefined;
-        const authorId = positiveId(author.id)
-          ? author.id === record(video.account).id
-            ? account.platformAccountId
-            : String(author.id)
-          : undefined;
+        let authorId: string | undefined;
+        if (positiveId(author.id)) {
+          authorId = author.id === record(video.account).id ? account.platformAccountId : String(author.id);
+        }
         comments.push({
           nativeId: String(comment.id),
           nativePostId: uuid,

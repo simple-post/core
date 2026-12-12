@@ -15,6 +15,7 @@ import { MisskeyPublisher } from "../publishers/misskey";
 import { NostrPublisher } from "../publishers/nostr";
 import { PeerTubePublisher } from "../publishers/peertube";
 import { PinterestPublisher } from "../publishers/pinterest";
+import { SteemPublisher } from "../publishers/steem";
 import { TelegramPublisher } from "../publishers/telegram";
 import { ThreadsPublisher } from "../publishers/threads";
 import { TikTokPublisher } from "../publishers/tiktok";
@@ -59,6 +60,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "peertube": {
       return PeerTubePublisher.mediaRequirement;
+    }
+    case "steem": {
+      return SteemPublisher.mediaRequirement;
     }
     case "vimeo": {
       return VimeoPublisher.mediaRequirement;

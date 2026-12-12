@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Confira seu nome de usuário no Steem e a chave privada de publicação.",
+  "Steem is disabled.": "O Steem está desativado.",
+  "Connect a Steem account": "Conectar uma conta do Steem",
   "Connect a PeerTube account": "Conectar uma conta do PeerTube",
   "the PeerTube channel is missing": "o canal do PeerTube está ausente",
   "Check your PeerTube server URL, channel name and refresh token.": "Confira a URL do servidor PeerTube, o nome do canal e o token de atualização.",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Conectar uma conta do Misskey",
   "Misskey is disabled.": "O Misskey está desativado.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "Visibilidade do vídeo no YouTube ou Vimeo. No Vimeo, o vídeo é privado por padrão. A opção de vídeo não listado exige um plano compatível do Vimeo. Os vídeos do PeerTube são privados por padrão.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Título opcional do vídeo no Vimeo. Também usado no YouTube, Pinterest, TikTok, Hive, Lemmy e Forem. PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Título opcional do vídeo no Vimeo. Também usado no YouTube, Pinterest, TikTok, Hive, Steem, Lemmy e Forem. PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "Descrição para a plataforma, incluindo a descrição do vídeo no Vimeo. Por padrão, o Vimeo usa o texto da publicação. PeerTube (3–10,000).",
   "Connect a Discord destination": "Conectar um destino do Discord",
   "Discord is not enabled in this environment": "Discord não está habilitado neste ambiente",

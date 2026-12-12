@@ -28,6 +28,17 @@ export const platformIcons: Record<string, IconDefinition> = {
     iconName: "peertube" as IconDefinition["iconName"],
     icon: [32, 32, [], "", "M5 1L18 8.5V23.5L5 31V17L16 10.5L5 4ZM20 10L30 16L20 22Z"],
   },
+  steem: {
+    prefix: "fab",
+    iconName: "steem" as IconDefinition["iconName"],
+    icon: [
+      32,
+      32,
+      [],
+      "",
+      "M5 5Q-1 10 5 17Q10 22 6 27Q14 23 8 15Q3 10 5 5ZM15 1Q7 7 15 16Q21 23 16 31Q25 23 18 14Q12 7 15 1ZM25 5Q19 10 25 17Q30 22 26 27Q34 23 28 15Q23 10 25 5Z",
+    ],
+  },
   vimeo: faVimeoV,
   x: faXTwitter,
   youtube: faYoutube,

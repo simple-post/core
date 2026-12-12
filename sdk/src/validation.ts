@@ -15,6 +15,7 @@ import { MISSKEY_VALIDATION_RULES, validateMisskeyContent } from "./publishers/m
 import { NOSTR_VALIDATION_RULES, validateNostrContent } from "./publishers/nostr/validation";
 import { PEERTUBE_VALIDATION_RULES, validatePeerTubeContent } from "./publishers/peertube/validation";
 import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
+import { STEEM_VALIDATION_RULES, validateSteemContent } from "./publishers/steem/validation";
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
 import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
@@ -46,6 +47,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   instagram: { rules: INSTAGRAM_VALIDATION_RULES, validate: validateInstagramContent },
   tiktok: { rules: TIKTOK_VALIDATION_RULES, validate: validateTikTokContent },
   peertube: { rules: PEERTUBE_VALIDATION_RULES, validate: validatePeerTubeContent },
+  steem: { rules: STEEM_VALIDATION_RULES, validate: validateSteemContent },
   vimeo: { rules: VIMEO_VALIDATION_RULES, validate: validateVimeoContent },
   bluesky: { rules: BLUESKY_VALIDATION_RULES, validate: validateBlueskyContent },
   threads: { rules: THREADS_VALIDATION_RULES, validate: validateThreadsContent },
@@ -142,6 +144,10 @@ export function validateContentForPlatform(
       result = validatePeerTubeContent(content, options?.peertube);
       break;
     }
+    case "steem": {
+      result = validateSteemContent(content, options?.steem);
+      break;
+    }
     case "vimeo": {
       result = validateVimeoContent(content, options?.vimeo);
       break;
@@ -206,6 +212,7 @@ export function validateContentForPlatform(
 }
 
 export { PEERTUBE_VALIDATION_RULES, validatePeerTubeContent } from "./publishers/peertube/validation";
+export { STEEM_VALIDATION_RULES, validateSteemContent } from "./publishers/steem/validation";
 export { VIMEO_VALIDATION_RULES, validateVimeoContent } from "./publishers/vimeo/validation";
 export { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";

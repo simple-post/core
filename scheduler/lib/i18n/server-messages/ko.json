@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Steem 사용자 이름과 게시용 개인 키를 확인하세요.",
+  "Steem is disabled.": "Steem이 비활성화되어 있습니다.",
+  "Connect a Steem account": "Steem 계정 연결",
   "Connect a PeerTube account": "PeerTube 계정 연결",
   "the PeerTube channel is missing": "PeerTube 채널을 찾을 수 없습니다",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube 서버 URL, 채널 이름 및 갱신 토큰을 확인하세요.",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Misskey 계정 연결",
   "Misskey is disabled.": "Misskey이 비활성화되어 있습니다.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "YouTube 또는 Vimeo 동영상 공개 범위입니다. Vimeo의 기본값은 비공개입니다. 일부 공개를 사용하려면 지원되는 Vimeo 요금제가 필요합니다. PeerTube 동영상은 기본적으로 비공개입니다.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Vimeo의 선택적 동영상 제목입니다. YouTube, Pinterest, TikTok, Hive, Lemmy 및 Forem에도 사용됩니다. PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Vimeo의 선택적 동영상 제목입니다. YouTube, Pinterest, TikTok, Hive, Steem, Lemmy 및 Forem에도 사용됩니다. PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "Vimeo 동영상 설명을 포함한 플랫폼별 설명입니다. Vimeo에서는 기본적으로 게시물 본문을 사용합니다. PeerTube (3–10,000).",
   "Connect a Discord destination": "Discord 게시 대상 연결",
   "Discord is not enabled in this environment": "이 환경에서 Discord 사용이 설정되지 않았습니다",

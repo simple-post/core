@@ -225,6 +225,11 @@ export const postFlags = {
     helpGroup: "PeerTube",
     options: ["private", "public", "unlisted"],
   }),
+  "steem-title": Flags.string({ description: "Steem article title", helpGroup: "Steem" }),
+  "steem-tags": Flags.string({
+    description: "Up to five comma-separated tags. First tag is the Steemit category.",
+    helpGroup: "Steem",
+  }),
   "vimeo-title": Flags.string({ description: "Video title", helpGroup: "Vimeo" }),
   "vimeo-privacy-status": Flags.string({
     description: "Vimeo privacy (defaults to private)",

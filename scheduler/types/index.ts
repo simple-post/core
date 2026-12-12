@@ -65,6 +65,7 @@ export interface AccountPlatformOptions {
   };
   instagram?: Record<string, never>;
   peertube?: { title?: string; description?: string; privacyStatus?: "public" | "private" | "unlisted" };
+  steem?: { title?: string; tags?: string[] };
   vimeo?: { title?: string; description?: string; privacyStatus?: "public" | "private" | "unlisted" };
   telegram?: {
     parseMode?: "HTML" | "Markdown" | "MarkdownV2";
@@ -193,6 +194,7 @@ export interface PlatformOptions {
   };
   instagram?: Record<string, never>;
   peertube?: { title?: string; description?: string; privacyStatus?: "public" | "private" | "unlisted" };
+  steem?: { title?: string; tags?: string[] };
   vimeo?: { title?: string; description?: string; privacyStatus?: "public" | "private" | "unlisted" };
   telegram?: {
     parseMode?: "HTML" | "Markdown" | "MarkdownV2";

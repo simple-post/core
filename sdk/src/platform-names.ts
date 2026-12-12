@@ -8,6 +8,7 @@ import type { Platform } from "./types/post";
 
 const PLATFORM_MAP: Record<string, Platform> = {
   peertube: "peertube",
+  steem: "steem",
   vimeo: "vimeo",
   x: "x",
   twitter: "x",
@@ -110,6 +111,11 @@ export function generatePostUrl(platform: string, postId: string, ctx: PostUrlCo
   const platformLower = platform.toLowerCase();
 
   switch (platformLower) {
+    case "steem": {
+      return /^[a-z][a-z0-9.-]{2,15}\/[a-z0-9][a-z0-9-]{0,254}$/u.test(postId)
+        ? `https://steemit.com/@${postId}`
+        : undefined;
+    }
     case "youtube": {
       return `https://www.youtube.com/watch?v=${postId}`;
     }

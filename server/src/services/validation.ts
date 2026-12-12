@@ -14,6 +14,7 @@ import {
 import {
   validateContentForPlatform,
   PeerTubePublisher,
+  SteemPublisher,
   VimeoPublisher,
   BlueskyPublisher,
   FacebookPublisher,
@@ -57,6 +58,7 @@ const publishers: Record<
   tiktok: TikTokPublisher,
   youtube: YouTubePublisher,
   peertube: PeerTubePublisher,
+  steem: SteemPublisher,
   vimeo: VimeoPublisher,
   bluesky: BlueskyPublisher,
   threads: ThreadsPublisher,

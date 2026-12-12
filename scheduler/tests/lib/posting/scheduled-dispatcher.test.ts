@@ -1361,7 +1361,7 @@ it("publishes due posts while storage collection is still waiting for its provid
   expect(result.publishedPosts).toBe(1);
 });
 
-it.each(["hive"])("defers repeated %s posts without blocking other authors", async (platform) => {
+it.each(["hive", "steem"])("defers repeated %s posts without blocking other authors", async (platform) => {
   mockFindMany({
     due: ["waiting", "one", "one", "two"].map((id, index) =>
       duePost({ id: "post-" + index, accounts: [{ id, platform }] }),

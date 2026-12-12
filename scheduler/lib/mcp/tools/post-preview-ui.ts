@@ -128,6 +128,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   mastodon: "Mastodon",
   misskey: "Misskey",
   peertube: "PeerTube",
+  steem: "Steem",
   vimeo: "Vimeo",
   facebook: "Facebook",
   instagram: "Instagram",

@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "请检查 Steem 用户名和专用发帖私钥。",
+  "Steem is disabled.": "Steem 已禁用。",
+  "Connect a Steem account": "连接 Steem 账号",
   "Connect a PeerTube account": "关联 PeerTube 账号",
   "the PeerTube channel is missing": "缺少 PeerTube 频道",
   "Check your PeerTube server URL, channel name and refresh token.": "请检查 PeerTube 服务器网址、频道名称和刷新令牌。",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "关联 Misskey 账号",
   "Misskey is disabled.": "Misskey 已停用。",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "YouTube 或 Vimeo 视频的可见性。Vimeo 默认为私密。仅凭链接观看需要符合条件的 Vimeo 套餐。 PeerTube 视频默认为私密。",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Vimeo 视频的可选标题。也适用于 YouTube、Pinterest、TikTok、Hive、Lemmy 和 Forem。 PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Vimeo 视频的可选标题。也适用于 YouTube、Pinterest、TikTok、Hive、Steem、Lemmy 和 Forem。 PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "平台描述，包括 Vimeo 视频简介。Vimeo 默认使用帖子正文。 PeerTube (3–10,000).",
   "Connect a Discord destination": "连接 Discord 发布目标",
   "Discord is not enabled in this environment": "此环境中未启用 Discord",

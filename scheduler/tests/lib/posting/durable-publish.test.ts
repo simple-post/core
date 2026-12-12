@@ -126,7 +126,7 @@ it("allows retry of a rejected TikTok upload but blocks resubmission after uncer
   expect(publish).toHaveBeenCalledTimes(1);
 });
 
-it.each(["hive"])("enforces the %s author interval under the reservation lock", async (platform) => {
+it.each(["hive", "steem"])("enforces the %s author interval under the reservation lock", async (platform) => {
   const now = new Date();
   db.$queryRaw.mockResolvedValue([{ now }]);
   db.publishAttempt.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);

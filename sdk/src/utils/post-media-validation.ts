@@ -27,9 +27,9 @@ export async function validatePostMedia(
   const failures: ValidationIssue[] = [];
   const inspect = (media: Media, platform: string): Promise<MediaInspection> => {
     const prefersUrl =
-      ["instagram", "threads", "forem", "farcaster", "nostr", "hive"].includes(platform) ||
+      ["instagram", "threads", "forem", "farcaster", "nostr", "hive", "steem"].includes(platform) ||
       (platform === "pinterest" && media.type === "image");
-    const original = ["farcaster", "nostr", "hive"].includes(platform) ? permanentLink(media) : media.url;
+    const original = ["farcaster", "nostr", "hive", "steem"].includes(platform) ? permanentLink(media) : media.url;
     const url = original && (prefersUrl || !media.path) ? original : undefined;
     const direct = platform === "tiktok" && media.type === "image";
     const key = url ? `${direct ? "direct:" : ""}${url}` : `file:${media.path}`;

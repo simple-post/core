@@ -72,6 +72,14 @@ function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   ) {
     return { ...base, platformAccountId: account.platformAccountId ?? account.id, accessToken: c.accessToken };
   }
+  if (
+    account.platform === "steem" &&
+    typeof c.username === "string" &&
+    typeof c.postingKey === "string" &&
+    (!account.platformAccountId || account.platformAccountId === c.username)
+  ) {
+    return { ...base, username: c.username, platformAccountId: c.username, accessToken: c.postingKey };
+  }
   if (account.platform === "vimeo" && typeof c.accessToken === "string") {
     return { ...base, platformAccountId: account.platformAccountId ?? account.id, accessToken: c.accessToken };
   }

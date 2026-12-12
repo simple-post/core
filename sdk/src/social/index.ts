@@ -14,6 +14,7 @@ import { MisskeyProvider } from "./misskey";
 import { NostrProvider } from "./nostr";
 import { PeerTubeProvider } from "./peertube";
 import { unsupported } from "./shared";
+import { SteemProvider } from "./steem";
 import { VimeoProvider } from "./vimeo";
 import { WordPressProvider } from "./wordpress";
 import { XProvider } from "./x";
@@ -34,6 +35,7 @@ import type {
 
 const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   peertube: new PeerTubeProvider(),
+  steem: new SteemProvider(),
   vimeo: new VimeoProvider(),
   x: new XProvider(),
   facebook: new MetaProvider("facebook"),

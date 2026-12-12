@@ -15,6 +15,7 @@ import { MisskeyPublisher } from "./misskey";
 import { NostrPublisher } from "./nostr";
 import { PeerTubePublisher } from "./peertube";
 import { PinterestPublisher } from "./pinterest";
+import { SteemPublisher } from "./steem";
 import { TelegramPublisher } from "./telegram";
 import { ThreadsPublisher } from "./threads";
 import { TikTokPublisher } from "./tiktok";
@@ -48,6 +49,9 @@ export const getPublisher = (platform: Platform, options?: PostOptionsWithCreden
     }
     case "peertube": {
       return new PeerTubePublisher(options);
+    }
+    case "steem": {
+      return new SteemPublisher(options);
     }
     case "vimeo": {
       return new VimeoPublisher(options);

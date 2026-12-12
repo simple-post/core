@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Steem kullanıcı adınızı ve özel paylaşım anahtarınızı kontrol edin.",
+  "Steem is disabled.": "Steem devre dışı.",
+  "Connect a Steem account": "Steem hesabı bağla",
   "Connect a PeerTube account": "PeerTube hesabı bağla",
   "the PeerTube channel is missing": "PeerTube kanalı eksik",
   "Check your PeerTube server URL, channel name and refresh token.": "PeerTube sunucu adresini, kanal adını ve yenileme belirtecini kontrol edin.",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Misskey hesabı bağla",
   "Misskey is disabled.": "Misskey devre dışı.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "YouTube veya Vimeo video görünürlüğü. Vimeo varsayılan olarak gizlidir. Liste dışı seçeneği uygun bir Vimeo planı gerektirir. PeerTube videoları varsayılan olarak gizlidir.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Vimeo için isteğe bağlı video başlığı. YouTube, Pinterest, TikTok, Hive, Lemmy ve Forem için de kullanılır. PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Vimeo için isteğe bağlı video başlığı. YouTube, Pinterest, TikTok, Hive, Steem, Lemmy ve Forem için de kullanılır. PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "Vimeo video açıklaması dahil platforma özel açıklama. Vimeo varsayılan olarak gönderi metnini kullanır. PeerTube (3–10,000).",
   "Connect a Discord destination": "Discord için bir paylaşım hedefi bağla",
   "Discord is not enabled in this environment": "Bu ortamda Discord etkin değil",

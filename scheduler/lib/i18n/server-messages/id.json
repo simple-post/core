@@ -1,4 +1,7 @@
 {
+  "Check your Steem username and dedicated private posting key.": "Periksa nama pengguna Steem dan kunci privat untuk posting.",
+  "Steem is disabled.": "Steem dinonaktifkan.",
+  "Connect a Steem account": "Hubungkan akun Steem",
   "Connect a PeerTube account": "Hubungkan akun PeerTube",
   "the PeerTube channel is missing": "saluran PeerTube tidak ditemukan",
   "Check your PeerTube server URL, channel name and refresh token.": "Periksa URL server PeerTube, nama kanal, dan token penyegaran.",
@@ -17,7 +20,7 @@
   "Connect a Misskey account": "Hubungkan akun Misskey",
   "Misskey is disabled.": "Misskey dinonaktifkan.",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan. PeerTube videos default to private.": "Visibilitas video di YouTube atau Vimeo. Vimeo menggunakan mode privat secara default. Mode tidak publik memerlukan paket Vimeo yang sesuai. Video PeerTube bersifat privat secara default.",
-  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Lemmy and Forem. PeerTube (3–120).": "Judul video opsional di Vimeo. Juga digunakan untuk YouTube, Pinterest, TikTok, Hive, Lemmy dan Forem. PeerTube (3–120).",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok, Hive, Steem, Lemmy and Forem. PeerTube (3–120).": "Judul video opsional di Vimeo. Juga digunakan untuk YouTube, Pinterest, TikTok, Hive, Steem, Lemmy dan Forem. PeerTube (3–120).",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo. PeerTube (3–10,000).": "Deskripsi platform, termasuk deskripsi video Vimeo. Vimeo menggunakan teks postingan secara default. PeerTube (3–10,000).",
   "Connect a Discord destination": "Hubungkan tujuan Discord",
   "Discord is not enabled in this environment": "Discord tidak diaktifkan di lingkungan ini",

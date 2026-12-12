@@ -18,6 +18,7 @@ import { LemmyOptions } from "@/features/platform-options/lemmy-options";
 import { MastodonOptions } from "@/features/platform-options/mastodon-options";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
 import { MisskeyOptions } from "@/features/platform-options/misskey-options";
+import { SteemFields } from "@/features/platform-options/steem-fields";
 import { VimeoOptions } from "@/features/platform-options/vimeo-options";
 import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
@@ -1412,6 +1413,15 @@ export function AccountOptionsView({
                   </p>
                 </div>
               </div>
+            )}
+            {account.platform === "steem" && (
+              <SteemFields
+                key={account.id}
+                id={account.id}
+                title={asString(accountOptions.title)}
+                tags={asStringArray(accountOptions.tags)}
+                onChange={(key, value) => updateOption(account.id, key, value)}
+              />
             )}
             {account.platform === "wordpress" && (
               <WordPressFields

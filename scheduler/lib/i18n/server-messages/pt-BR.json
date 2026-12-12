@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Visibilidade do vídeo no YouTube ou Vimeo. No Vimeo, o vídeo é privado por padrão. A opção de vídeo não listado exige um plano compatível do Vimeo.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Título opcional do vídeo no Vimeo. Também usado no YouTube, Pinterest, TikTok e Forem.",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Descrição para a plataforma, incluindo a descrição do vídeo no Vimeo. Por padrão, o Vimeo usa o texto da publicação.",
   "Connect a Discord destination": "Conectar um destino do Discord",
   "Discord is not enabled in this environment": "Discord não está habilitado neste ambiente",
   "Connect a Discourse destination": "Conectar um destino do Discourse",

@@ -1,4 +1,11 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": [
+    "../sdk/src/types/api.ts:45"
+  ],
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": ["../sdk/src/types/api.ts:80"],
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": [
+    "../sdk/src/types/api.ts:84"
+  ],
   "Connect a Discord destination": ["app/api/connect/discord/openapi.ts:15"],
   "Discord is not enabled in this environment": ["app/api/connect/discord/route.ts:33"],
   "Connect a Discourse destination": ["app/api/connect/discourse/openapi.ts:15"],
@@ -12,10 +19,10 @@
   ],
   "Connect a Mastodon account": ["app/api/connect/mastodon/openapi.ts:15"],
   "For Mastodon use public, unlisted or private (followers only). Omit to use the account default.": [
-    "../sdk/src/types/api.ts:58"
+    "../sdk/src/types/api.ts:66"
   ],
-  "Mark Mastodon attachments as sensitive.": ["../sdk/src/types/api.ts:60"],
-  "Mastodon content warning, counted toward the character limit.": ["../sdk/src/types/api.ts:59"],
+  "Mark Mastodon attachments as sensitive.": ["../sdk/src/types/api.ts:68"],
+  "Mastodon content warning, counted toward the character limit.": ["../sdk/src/types/api.ts:67"],
   "Mastodon is disabled.": ["app/api/connect/mastodon/route.ts:23"],
   "{{count, number}} queued posts need this connection. Reconnect before your next scheduled post.": [
     "lib/notifications/disconnect-email.ts:40"

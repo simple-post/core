@@ -533,6 +533,7 @@
   "mastodonToken": "Erişim belirteci",
   "mastodonWarning": "İçerik uyarısı",
   "mastodonSensitive": "Medyayı hassas olarak işaretle",
+  "platformPostVimeo": "Vimeo’ya video yükleyin",
   "platformPostForem": "DEV veya Forem’de makale yayınlayın",
   "foremKeyDescription": "Forem hesap ayarlarınızdan bir API anahtarı kullanın.",
   "foremSetupGuide": "Forem kurulum kılavuzu",

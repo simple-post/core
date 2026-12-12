@@ -35,6 +35,11 @@ export async function exchangeCodeForToken(
       body.client_secret = config.clientSecret;
       break;
     }
+    case "vimeo": {
+      // Both client credentials belong only in the HTTP Basic header.
+      delete body.client_id;
+      break;
+    }
     case "pinterest": {
       body.client_secret = config.clientSecret;
       break;
@@ -59,6 +64,11 @@ export async function exchangeCodeForToken(
     ...(platform === "wordpress" && { redirect: "error" as const, signal: AbortSignal.timeout(15_000) }),
     method: "POST",
     headers,
+    ...(platform === "vimeo" && {
+      redirect: "error" as const,
+      cache: "no-store" as const,
+      signal: AbortSignal.timeout(15_000),
+    }),
     body: new URLSearchParams(body),
   });
 
@@ -72,6 +82,16 @@ export async function exchangeCodeForToken(
   }
 
   const tokenData = await response.json();
+  if (platform === "vimeo") {
+    // Vimeo includes full user and application objects. Discard these here and
+    // verify the token separately before committing any workspace connection.
+    if (typeof tokenData?.access_token !== "string" || !tokenData.access_token.trim())
+      throw new OAuthCallbackError("no_access_token", "Vimeo returned no access token.");
+    return {
+      access_token: tokenData.access_token,
+      scope: typeof tokenData.scope === "string" ? tokenData.scope : undefined,
+    };
+  }
   if (platform === "instagram") {
     const token = tokenData.access_token ? tokenData : tokenData.data?.[0];
     if (typeof token?.access_token === "string") {

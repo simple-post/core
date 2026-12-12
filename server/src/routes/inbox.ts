@@ -32,6 +32,9 @@ function connectedAccount(account: ConfiguredAccount): SocialActivityAccount {
   if (account.platform === "mastodon" && typeof c.instanceUrl === "string" && typeof c.accessToken === "string") {
     return { ...base, platformAccountId: account.platformAccountId ?? account.id, accessToken: c.accessToken };
   }
+  if (account.platform === "vimeo" && typeof c.accessToken === "string") {
+    return { ...base, platformAccountId: account.platformAccountId ?? account.id, accessToken: c.accessToken };
+  }
   throw new BadRequestError("Inbox is unavailable for this account configuration.");
 }
 

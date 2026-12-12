@@ -120,6 +120,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   discourse: "Discourse",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",
+  vimeo: "Vimeo",
   facebook: "Facebook",
   instagram: "Instagram",
   linkedin: "LinkedIn",

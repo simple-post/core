@@ -209,6 +209,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "Mastodon",
     platform: "mastodon",
   },
+  vimeo: {
+    connectDescription: "Connect a Vimeo account with an authenticated personal access token.",
+    displayName: "Vimeo",
+    platform: "vimeo",
+  },
   forem: {
     connectDescription: "Connect DEV or another Forem with an API key.",
     displayName: "DEV/Forem",

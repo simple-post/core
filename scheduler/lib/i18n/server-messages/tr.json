@@ -1,4 +1,7 @@
 {
+  "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube veya Vimeo video görünürlüğü. Vimeo varsayılan olarak gizlidir. Liste dışı seçeneği uygun bir Vimeo planı gerektirir.",
+  "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo için isteğe bağlı video başlığı. YouTube, Pinterest, TikTok ve Forem için de kullanılır.",
+  "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Vimeo video açıklaması dahil platforma özel açıklama. Vimeo varsayılan olarak gönderi metnini kullanır.",
   "Connect a Discord destination": "Discord için bir paylaşım hedefi bağla",
   "Discord is not enabled in this environment": "Bu ortamda Discord etkin değil",
   "Connect a Discourse destination": "Discourse için bir paylaşım hedefi bağla",

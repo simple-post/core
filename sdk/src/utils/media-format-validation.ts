@@ -9,6 +9,7 @@ import type { Platform } from "../types/post";
 // X: https://docs.x.com/x-api/media/quickstart/best-practices
 // TikTok: https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide
 const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
+  vimeo: [],
   instagram: ["image/jpeg"],
   threads: ["image/jpeg", "image/png"],
   linkedin: ["image/jpeg", "image/png", "image/gif"],
@@ -41,6 +42,8 @@ export function mediaFormatFailure(
       { expectedType: String(expectedType), value2: String(inspection.contentType) },
     );
   }
+  if (platform === "vimeo" && expectedType === "image")
+    return { code: "video_required", message: "Vimeo requires one video and does not accept images." };
   if (expectedType === "image" && !IMAGE_FORMATS[platform].includes(inspection.contentType)) {
     const formats = IMAGE_FORMATS[platform].map((type) => type.replace("image/", "").toUpperCase()).join(", ");
     const format = inspection.contentType.replace("image/", "").toUpperCase();

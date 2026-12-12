@@ -526,6 +526,7 @@
   "platformPostLinkedIn": "プロフィールに投稿",
   "platformPostPinterest": "ピンを作成",
   "platformPostTelegram": "チャンネルにメッセージを送信",
+  "platformPostWordPress": "WordPress.com サイトに投稿する",
   "platformPostForem": "DEV または Forem に記事を公開",
   "foremKeyDescription": "Forem のアカウント設定にある API キーを使ってください。",
   "foremSetupGuide": "Forem 設定ガイド",

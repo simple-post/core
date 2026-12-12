@@ -528,6 +528,7 @@ export async function exchangeAuthorizationCode(input: {
   const response = await fetchJson<Record<string, unknown>>(
     input.appConfig.tokenUrl,
     {
+      ...(input.platform === "wordpress" && { redirect: "error" as const, signal: AbortSignal.timeout(15_000) }),
       method: "POST",
       headers,
       body,

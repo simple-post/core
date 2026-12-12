@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { PlatformOptions } from "@/types";
 
@@ -454,6 +455,18 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
           </div>
         </Card>
       )}
+      {selectedPlatforms.includes("wordpress") && (
+        <Card className="p-4 space-y-4 border-border">
+          <h4 className="text-sm font-medium">WordPress.com</h4>
+          <WordPressFields
+            id="wordpress"
+            title={options.wordpress?.title ?? ""}
+            tags={options.wordpress?.tags ?? []}
+            onChange={(key, value) => updateOption("wordpress", key, value)}
+          />
+        </Card>
+      )}
+
       {/* DEV/Forem Options */}
       {selectedPlatforms.includes("forem") && (
         <Card className="p-4 space-y-4 border-border">

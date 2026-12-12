@@ -283,6 +283,8 @@ export { DiscordPublisher } from "./publishers/discord";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { DiscoursePublisher } from "./publishers/discourse";
 export { ForemPublisher } from "./publishers/forem";
+export { WordPressPublisher } from "./publishers/wordpress";
+export { resolveWordPressSite } from "./publishers/wordpress/api";
 
 // Export all types for TypeScript and JavaScript users
 export type {
@@ -318,6 +320,7 @@ export type {
   DiscordOptions,
   DiscourseOptions,
   ForemOptions,
+  WordPressOptions,
   LogLevel,
 } from "./types/post";
 
@@ -442,6 +445,7 @@ export {
   DiscordOptionsSchema,
   DiscourseOptionsSchema,
   ForemOptionsSchema,
+  WordPressOptionsSchema,
 } from "./types/post";
 
 export { validatePostMedia } from "./utils/post-media-validation";

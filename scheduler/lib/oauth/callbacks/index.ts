@@ -7,6 +7,7 @@ import { handleFacebookCallback } from "./facebook";
 import { handleGenericCallback } from "./generic";
 import { handleInstagramCallback } from "./instagram";
 import { handleThreadsCallback } from "./threads";
+import { handleWordPressCallback } from "./wordpress";
 import { handleYouTubeCallback } from "./youtube";
 
 const platformHandlers: Record<string, (ctx: CallbackContext) => Promise<NextResponse>> = {
@@ -14,6 +15,7 @@ const platformHandlers: Record<string, (ctx: CallbackContext) => Promise<NextRes
   instagram: handleInstagramCallback,
   facebook: handleFacebookCallback,
   threads: handleThreadsCallback,
+  wordpress: handleWordPressCallback,
   youtube: handleYouTubeCallback,
 };
 

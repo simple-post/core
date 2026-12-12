@@ -526,6 +526,7 @@
   "platformPostLinkedIn": "Profilinizde gönderi yayınlayın",
   "platformPostPinterest": "Pin oluşturun",
   "platformPostTelegram": "Kanallara mesaj gönderin",
+  "platformPostWordPress": "WordPress.com sitenizde yazı yayınlayın",
   "platformPostForem": "DEV veya Forem’de makale yayınlayın",
   "foremKeyDescription": "Forem hesap ayarlarınızdan bir API anahtarı kullanın.",
   "foremSetupGuide": "Forem kurulum kılavuzu",

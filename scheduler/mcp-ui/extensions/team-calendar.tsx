@@ -411,10 +411,11 @@ function TeamDraftForm({
                   (platform === "youtube" ||
                     platform === "discourse" ||
                     platform === "forem" ||
+                    platform === "wordpress" ||
                     platform === "pinterest") ? (
                     <label>
                       {t("title")}
-                      <Input name={`title:${account.id}`} required={platform !== "pinterest"} />
+                      <Input name={`title:${account.id}`} required={platform === "youtube" || platform === "forem"} />
                     </label>
                   ) : null}
                   {chosen && platform === "pinterest" ? (

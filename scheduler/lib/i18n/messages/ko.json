@@ -526,6 +526,7 @@
   "platformPostLinkedIn": "프로필에 게시물 올리기",
   "platformPostPinterest": "핀 만들기",
   "platformPostTelegram": "채널에 메시지 보내기",
+  "platformPostWordPress": "WordPress.com 사이트에 글 게시",
   "platformPostForem": "DEV 또는 Forem에 글 게시",
   "foremKeyDescription": "Forem 계정 설정에 있는 API 키를 사용하세요.",
   "foremSetupGuide": "Forem 설정 가이드",

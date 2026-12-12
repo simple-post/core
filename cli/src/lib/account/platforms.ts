@@ -189,6 +189,21 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     displayName: "Discourse",
     platform: "discourse",
   },
+  wordpress: {
+    connectDescription: "Connect a WordPress.com site with your own WordPress.com app.",
+    displayName: "WordPress.com",
+    platform: "wordpress",
+    oauthApp: {
+      authorizationUrl: "https://public-api.wordpress.com/oauth2/authorize",
+      clientSecretRequired: true,
+      developerPortalUrl: "https://developer.wordpress.com/apps/",
+      pkce: false,
+      redirectUri: DEFAULT_OAUTH_REDIRECT_URI,
+      scopes: ["sites", "posts", "taxonomy", "media"],
+      tokenAuthMethod: "client_secret_post",
+      tokenUrl: "https://public-api.wordpress.com/oauth2/token",
+    },
+  },
   forem: {
     connectDescription: "Connect DEV or another Forem with an API key.",
     displayName: "DEV/Forem",
@@ -203,6 +218,7 @@ const ACCOUNT_PLATFORM_CONFIGS = {
  * login fail. See docs/post-analytics/platform-permissions.md.
  */
 export const ANALYTICS_SCOPES: Partial<Record<AccountPlatform, string[]>> = {
+  wordpress: ["stats"],
   facebook: ["pages_read_engagement", "read_insights"],
   instagram: ["instagram_manage_insights"],
   threads: ["threads_manage_insights"],

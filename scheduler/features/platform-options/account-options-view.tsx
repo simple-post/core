@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformById, getAccountDisplayName } from "@/components/visual/platforms";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
+import { WordPressFields } from "@/features/platform-options/wordpress-fields";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { privacyLabel } from "@/lib/i18n/tiktok-display";
@@ -1396,6 +1397,15 @@ export function AccountOptionsView({
                   </p>
                 </div>
               </div>
+            )}
+            {account.platform === "wordpress" && (
+              <WordPressFields
+                key={account.id}
+                id={account.id}
+                title={asString(accountOptions.title)}
+                tags={asStringArray(accountOptions.tags)}
+                onChange={(key, value) => updateOption(account.id, key, value)}
+              />
             )}
             {/* DEV/Forem Options */}
             {account.platform === "forem" && (

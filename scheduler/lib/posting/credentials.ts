@@ -87,6 +87,10 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     username: account.username,
     categoryId: Number(getTokenMetadata(account).categoryId),
   }),
+  wordpress: (account: ConnectedAccount) => ({
+    siteId: account.platformAccountId,
+    accessToken: account.accessToken,
+  }),
   forem: (account: ConnectedAccount) => ({
     instanceUrl: String(getTokenMetadata(account).instanceUrl ?? "https://dev.to"),
     apiKey: account.accessToken,

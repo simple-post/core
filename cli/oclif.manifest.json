@@ -19,6 +19,7 @@
             "telegram",
             "discord",
             "discourse",
+            "wordpress",
             "forem"
           ],
           "required": false
@@ -70,6 +71,7 @@
             "telegram",
             "discord",
             "discourse",
+            "wordpress",
             "forem"
           ],
           "required": false
@@ -833,6 +835,7 @@
             "telegram",
             "discord",
             "discourse",
+            "wordpress",
             "forem"
           ],
           "type": "option"
@@ -921,6 +924,7 @@
             "telegram",
             "discord",
             "discourse",
+            "wordpress",
             "forem"
           ],
           "type": "option"
@@ -1367,6 +1371,22 @@
           "description": "Discourse topic title",
           "helpGroup": "Discourse",
           "name": "discourse-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "wordpress-title": {
+          "description": "WordPress.com post title",
+          "helpGroup": "WordPress.com",
+          "name": "wordpress-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "wordpress-tags": {
+          "description": "Comma-separated WordPress.com tags (max 15)",
+          "helpGroup": "WordPress.com",
+          "name": "wordpress-tags",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"

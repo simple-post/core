@@ -89,6 +89,31 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
     if (settings?.boardId !== undefined && !/^\d+$/.test(settings.boardId))
       add("board_invalid", "boardId", displayMessage("Select a valid Pinterest board (a numeric board ID)."));
   }
+  if (platform === "wordpress") {
+    const settings = options?.wordpress;
+    // The shared account-options API also accepts fields intended for other
+    // destinations. Never silently turn a requested draft/private post public.
+    const extra = settings as Record<string, unknown> | undefined;
+    if (
+      extra?.published === false ||
+      extra?.publishMode === "draft" ||
+      extra?.publishAt ||
+      extra?.privacyStatus ||
+      extra?.privacyLevel ||
+      extra?.visibility ||
+      extra?.status
+    ) {
+      add(
+        "wordpress_visibility_unsupported",
+        "accountOptions",
+        "WordPress.com uses site visibility. Choose a SimplePost draft or schedule instead of platform-specific delivery options.",
+      );
+    }
+    length("title", settings?.title, 200);
+    const tags = settings?.tags ?? [];
+    if (tags.length > 15 || tags.some((tag) => !tag.trim() || tag.includes(",") || tag.length > 200))
+      add("tags_invalid", "tags", "Use up to 15 WordPress.com tags, each 1–200 characters without commas.");
+  }
   if (platform === "forem") {
     const settings = options?.forem;
     const article = getForemArticle(content, settings);

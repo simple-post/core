@@ -9,6 +9,7 @@ import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishe
 import { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
 import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
+import { WORDPRESS_VALIDATION_RULES, validateWordPressContent } from "./publishers/wordpress/validation";
 import { X_VALIDATION_RULES, validateXContent } from "./publishers/x/validation";
 import { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";
 import { describeDisplayMessage, getDisplayMessage } from "./validation/display-message";
@@ -39,6 +40,7 @@ export const PLATFORM_VALIDATORS: Record<Platform, PlatformValidator> = {
   discord: { rules: DISCORD_VALIDATION_RULES, validate: validateDiscordContent },
   discourse: { rules: DISCOURSE_VALIDATION_RULES, validate: validateDiscourseContent },
   forem: { rules: FOREM_VALIDATION_RULES, validate: validateForemContent },
+  wordpress: { rules: WORDPRESS_VALIDATION_RULES, validate: validateWordPressContent },
 };
 
 export function getValidationRulesForPlatform(platform: Platform): PlatformValidationRules {
@@ -146,6 +148,7 @@ export { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers
 export { DISCORD_VALIDATION_RULES, validateDiscordContent } from "./publishers/discord/validation";
 export { DISCOURSE_VALIDATION_RULES, validateDiscourseContent } from "./publishers/discourse/validation";
 export { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
+export { WORDPRESS_VALIDATION_RULES, validateWordPressContent } from "./publishers/wordpress/validation";
 export { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 export { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 export { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";

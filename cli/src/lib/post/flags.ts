@@ -177,6 +177,11 @@ export const postFlags = {
     helpGroup: "Pinterest",
   }),
   "discourse-title": Flags.string({ description: "Discourse topic title", helpGroup: "Discourse" }),
+  "wordpress-title": Flags.string({ description: "WordPress.com post title", helpGroup: "WordPress.com" }),
+  "wordpress-tags": Flags.string({
+    description: "Comma-separated WordPress.com tags (max 15)",
+    helpGroup: "WordPress.com",
+  }),
   "forem-title": Flags.string({ description: "Forem article title", helpGroup: "DEV/Forem" }),
   "forem-tags": Flags.string({ description: "Comma-separated Forem tags (max 4)", helpGroup: "DEV/Forem" }),
   "forem-published": Flags.boolean({ allowNo: true, description: "Publish or save as draft", helpGroup: "DEV/Forem" }),

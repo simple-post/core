@@ -20,6 +20,7 @@ export const PlatformSchema = z.enum([
   "discord",
   "discourse",
   "forem",
+  "wordpress",
 ]);
 
 const BaseImageSchema = z.object({
@@ -280,6 +281,12 @@ export const ForemOptionsSchema = z.object({
   credentials: z.object({ instanceUrl: z.url(), apiKey: z.string().min(1) }).optional(),
 });
 
+export const WordPressOptionsSchema = z.strictObject({
+  title: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  credentials: z.object({ siteId: z.string().regex(/^[1-9]\d{0,18}$/u), accessToken: z.string().min(1) }).optional(),
+});
+
 export const ContentSchema = z.object({
   text: z.string().optional(),
   media: z.array(MediaSchema).optional(),
@@ -300,6 +307,7 @@ export const PostOptionsSchema = z.object({
   discord: DiscordOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
+  wordpress: WordPressOptionsSchema.optional(),
 });
 
 export const PostSchema = z.object({
@@ -363,6 +371,7 @@ export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
+export type WordPressOptions = z.infer<typeof WordPressOptionsSchema>;
 export type Content = z.infer<typeof ContentSchema>;
 export type PostOptions = z.infer<typeof PostOptionsSchema>;
 export type Post = z.infer<typeof PostSchema>;
@@ -434,6 +443,9 @@ export type DiscourseOptionsWithCredentials = DiscourseOptions & {
   credentials: NonNullable<DiscourseOptions["credentials"]>;
 };
 export type ForemOptionsWithCredentials = ForemOptions & { credentials: NonNullable<ForemOptions["credentials"]> };
+export type WordPressOptionsWithCredentials = WordPressOptions & {
+  credentials: NonNullable<WordPressOptions["credentials"]>;
+};
 
 export type PostOptionsWithCredentials = PostOptions & {
   x?: XOptionsWithCredentials;
@@ -449,4 +461,5 @@ export type PostOptionsWithCredentials = PostOptions & {
   discord?: DiscordOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;
+  wordpress?: WordPressOptionsWithCredentials;
 };

@@ -9,6 +9,7 @@ import { PinterestAuthProvider } from "./pinterest.js";
 import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
 import { TikTokAuthProvider } from "./tiktok.js";
+import { WordPressAuthProvider } from "./wordpress.js";
 import { XAuthProvider } from "./x.js";
 
 import { assertCliPlatformSupported } from "../account/platforms.js";
@@ -29,6 +30,7 @@ const AUTH_PROVIDERS = {
   discord: new DiscordAuthProvider(),
   discourse: new DiscourseAuthProvider(),
   forem: new ForemAuthProvider(),
+  wordpress: new WordPressAuthProvider(),
 } satisfies Record<Exclude<AccountPlatform, "youtube">, AuthProvider>;
 
 export function getAuthProvider(platform: AccountPlatform): AuthProvider {

@@ -189,7 +189,13 @@ it("sends again for a genuinely new disconnect after a reconnect, never for repe
 
 it("recovers an expired worker lease, but leaves a live claim alone", async () => {
   await prisma.accountDisconnectNotification.create({
-    data: { accountId, disconnectedAt, leaseToken: "old-worker", leaseUntil: new Date(Date.now() + 90_000) },
+    data: {
+      accountId,
+      disconnectedAt,
+      nextAttemptAt: new Date(0),
+      leaseToken: "old-worker",
+      leaseUntil: new Date(Date.now() + 90_000),
+    },
   });
   await dispatchDisconnectNotifications();
   expect(sendNotificationEmail).not.toHaveBeenCalled();
@@ -201,7 +207,12 @@ it("recovers an expired worker lease, but leaves a live claim alone", async () =
 
 it("stops ambiguous delivery retries before the provider's idempotency key can expire", async () => {
   await prisma.accountDisconnectNotification.create({
-    data: { accountId, disconnectedAt, firstAttemptAt: new Date(Date.now() - DISCONNECT_EMAIL_RETRY_WINDOW_MS - 1000) },
+    data: {
+      accountId,
+      disconnectedAt,
+      nextAttemptAt: new Date(0),
+      firstAttemptAt: new Date(Date.now() - DISCONNECT_EMAIL_RETRY_WINDOW_MS - 1000),
+    },
   });
   await dispatchDisconnectNotifications();
   expect(sendNotificationEmail).not.toHaveBeenCalled();

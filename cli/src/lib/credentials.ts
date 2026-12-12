@@ -188,6 +188,21 @@ function buildStoredAccountPostOptions(
     case "discord": {
       return { discord: { credentials: { botToken: secret.accessToken, channelId: metadata.userId } } };
     }
+    case "github": {
+      return {
+        github: {
+          credentials: {
+            accessToken: secret.accessToken,
+            repository: String(metadata.settings?.repository ?? ""),
+            category: String(metadata.settings?.category ?? ""),
+            repositoryId:
+              typeof metadata.settings?.repositoryId === "string" ? metadata.settings.repositoryId : undefined,
+            categoryId: typeof metadata.settings?.categoryId === "string" ? metadata.settings.categoryId : undefined,
+            actorId: typeof metadata.settings?.actorId === "string" ? metadata.settings.actorId : undefined,
+          },
+        },
+      };
+    }
     case "discourse": {
       return {
         discourse: {

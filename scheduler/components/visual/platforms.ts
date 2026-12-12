@@ -94,6 +94,13 @@ export const ALL_SOCIAL_PLATFORMS: SocialPlatform[] = [
     connectionType: "manual",
   },
   {
+    id: "github",
+    name: "GitHub Discussions",
+    description: "Publish to a repository discussion category",
+    color: "bg-neutral-900",
+    connectionType: "manual",
+  },
+  {
     id: "discourse",
     name: "Discourse",
     description: "Publish topics in a forum category",

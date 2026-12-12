@@ -438,6 +438,31 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
         </Card>
       )}
 
+      {/* GitHub */}
+      {selectedPlatforms.includes("github") && (
+        <Card className="p-4 space-y-4 border-border">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-black flex-shrink-0" />
+            <h4 className="text-sm font-medium">GitHub Discussions</h4>
+          </div>
+
+          <div>
+            <Label htmlFor="github-title" className="text-sm text-muted-foreground">
+              {copy("Article title (optional)")}{" "}
+            </Label>
+            <Input
+              id="github-title"
+              placeholder={copy("My article title")}
+              value={options.github?.title || ""}
+              onChange={(event) => updateOption("github", "title", event.target.value || undefined)}
+              className="mt-1 border-border"
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              {copy("Defaults to the first Markdown heading or line")}
+            </p>
+          </div>
+        </Card>
+      )}
       {/* Discourse */}
       {selectedPlatforms.includes("discourse") && (
         <Card className="p-4 space-y-4 border-border">

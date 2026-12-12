@@ -184,6 +184,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "telegram",
   },
   discord: { connectDescription: "Publish to a server channel.", displayName: "Discord", platform: "discord" },
+  github: {
+    connectDescription: "Publish to a repository discussion category.",
+    displayName: "GitHub Discussions",
+    platform: "github",
+  },
   discourse: {
     connectDescription: "Publish topics in a forum category.",
     displayName: "Discourse",

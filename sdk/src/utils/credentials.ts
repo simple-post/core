@@ -165,6 +165,18 @@ export const getCredentialsFromEnv = (): PostOptions => {
       credentials: { instanceUrl: envVars.mastodon.instanceUrl, accessToken: envVars.mastodon.accessToken },
     };
   if (envVars.vimeo.accessToken) options.vimeo = { credentials: { accessToken: envVars.vimeo.accessToken } };
+  if (
+    process.env.GITHUB_DISCUSSIONS_ACCESS_TOKEN &&
+    process.env.GITHUB_DISCUSSIONS_REPOSITORY &&
+    process.env.GITHUB_DISCUSSIONS_CATEGORY
+  )
+    options.github = {
+      credentials: {
+        accessToken: process.env.GITHUB_DISCUSSIONS_ACCESS_TOKEN,
+        repository: process.env.GITHUB_DISCUSSIONS_REPOSITORY,
+        category: process.env.GITHUB_DISCUSSIONS_CATEGORY,
+      },
+    };
   if (envVars.forem.instanceUrl && envVars.forem.apiKey)
     options.forem = { credentials: { instanceUrl: envVars.forem.instanceUrl, apiKey: envVars.forem.apiKey } };
 
@@ -250,6 +262,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.discord.credentials || envOptions.discord?.credentials,
         }
       : envOptions.discord,
+    github: userOptions.github
+      ? {
+          ...envOptions.github,
+          ...userOptions.github,
+          credentials: userOptions.github.credentials || envOptions.github?.credentials,
+        }
+      : envOptions.github,
     discourse: userOptions.discourse
       ? {
           ...envOptions.discourse,

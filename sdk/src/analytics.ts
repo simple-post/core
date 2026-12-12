@@ -295,6 +295,16 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["followers"],
     notes: ["Reactions are counted per emoji. Followers show the approximate server membership, not channel reach."],
   },
+  github: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["likes", "comments"],
+    accountMetrics: ["posts", "followers"],
+    notes: [
+      "Likes are thumbs-up reactions. Comments count top-level comments. Watchers and discussions cover the repository.",
+    ],
+  },
   discourse: {
     posts: true,
     account: true,

@@ -11,6 +11,7 @@ export interface OAuthStatePayload {
   nonce?: string;
   source?: "assistant_handoff";
   inboxAccountId?: string;
+  githubTarget?: { repository: string; category: string };
   workspaceId?: string;
   reconnectAccountId?: string;
   instagramViaFacebook?: boolean;
@@ -31,13 +32,13 @@ export function createOAuthState(
   source?: "assistant_handoff",
   inboxAccountId?: string,
   pilotScopes?: OAuthStatePayload["pilotScopes"],
-  connection?: Pick<OAuthStatePayload, "workspaceId" | "reconnectAccountId" | "instagramViaFacebook">,
+  connection?: Pick<OAuthStatePayload, "workspaceId" | "reconnectAccountId" | "instagramViaFacebook" | "githubTarget">,
 ): string {
   const payload: OAuthStatePayload = {
     userId,
     platform,
     timestamp: Date.now(),
-    ...(platform === "bluesky" && { nonce: crypto.randomUUID() }),
+    ...((platform === "bluesky" || platform === "github") && { nonce: crypto.randomUUID() }),
     ...(source && { source }),
     ...(inboxAccountId && { inboxAccountId }),
     ...(pilotScopes && { pilotScopes }),

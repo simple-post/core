@@ -71,6 +71,7 @@ export type PostFlagValues = {
   "pinterest-description"?: string;
   "pinterest-link"?: string;
   "pinterest-alt-text"?: string;
+  "github-title"?: string;
   "discourse-title"?: string;
   "wordpress-title"?: string;
   "wordpress-tags"?: string;
@@ -140,6 +141,7 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
     };
   }
 
+  if (flags["github-title"]) options.github = { title: flags["github-title"] };
   if (flags["discourse-title"]) options.discourse = { title: flags["discourse-title"] };
   if (flags["wordpress-title"] || flags["wordpress-tags"]) {
     options.wordpress = {
@@ -245,6 +247,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   linkedin: "LinkedIn",
   pinterest: "Pinterest",
   discord: "Discord",
+  github: "GitHub Discussions",
   discourse: "Discourse",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",

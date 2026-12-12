@@ -89,6 +89,7 @@ export interface AccountPlatformOptions {
     title?: string;
     tags?: string[];
   };
+  github?: { title?: string };
   discourse?: { title?: string };
   forem?: {
     title?: string;
@@ -198,6 +199,7 @@ export interface PlatformOptions {
     link?: string;
     altText?: string;
   };
+  github?: { title?: string };
   discourse?: { title?: string };
   wordpress?: {
     title?: string;

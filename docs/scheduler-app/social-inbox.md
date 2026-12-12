@@ -9,6 +9,7 @@ Select the refresh icon to check newer posts. The inbox **…** menu contains **
 | Platform                    | Inbound activity                                                        | Reply                                                     | Like incoming item               |
 | --------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------- |
 | Bluesky                     | Replies and quotes                                                      | Yes                                                       | Yes                              |
+| GitHub Discussions | Visible comments and nested replies | In the selected discussion thread | Thumbs-up |
 | Mastodon                    | Visible descendants and, on Mastodon 4.5 or later, quotes              | With `write:statuses`                                     | With `write:favourites`          |
 | X                           | Recent conversation replies and quotes visible to the connected account | Subject to X access and reply rules                       | With `like.write`                |
 | Facebook Pages              | Page comments and supported nested replies                              | With Page permissions                                     | With Page permissions            |

@@ -117,6 +117,7 @@ type PreviewSource = {
 const PLATFORM_LABELS: Record<string, string> = {
   bluesky: "Bluesky",
   discord: "Discord",
+  github: "GitHub Discussions",
   discourse: "Discourse",
   wordpress: "WordPress.com",
   mastodon: "Mastodon",

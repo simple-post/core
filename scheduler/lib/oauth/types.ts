@@ -15,6 +15,7 @@ export type OAuthTokenResponse = Record<string, unknown> & {
 
 export interface CallbackContext {
   inboxIdentity?: string;
+  githubTarget?: { repository: string; category: string };
   workspaceId?: string;
   reconnectAccountId?: string;
   source?: "assistant_handoff";

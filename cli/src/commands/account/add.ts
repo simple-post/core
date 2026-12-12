@@ -57,6 +57,8 @@ export default class AccountAddCommand extends Command {
     }),
     "instance-url": Flags.string({ description: "Discourse, Forem or Mastodon instance URL" }),
     username: Flags.string({ description: "Discourse API username" }),
+    repository: Flags.string({ description: "GitHub owner/repository" }),
+    "discussion-category": Flags.string({ description: "GitHub discussion category slug" }),
     "category-id": Flags.integer({ min: 1, description: "Discourse category ID" }),
     "api-key": Flags.string({ description: "Discourse or Forem API key (prefer interactive entry)" }),
   };
@@ -99,6 +101,8 @@ export default class AccountAddCommand extends Command {
       redirectUri: flags["redirect-uri"],
       instanceUrl: flags["instance-url"],
       username: flags.username,
+      repository: flags.repository,
+      category: flags["discussion-category"],
       categoryId: flags["category-id"],
       apiKey: flags["api-key"],
     };

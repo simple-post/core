@@ -119,6 +119,7 @@ function platformLabel(platform: string): string {
     vimeo: "Vimeo",
     telegram: "Telegram",
     discord: "Discord",
+    github: "GitHub Discussions",
     discourse: "Discourse",
     mastodon: "Mastodon",
     forem: "DEV/Forem",
@@ -185,6 +186,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "telegram" ||
     platform === "facebook" ||
     platform === "discord" ||
+    platform === "github" ||
     platform === "discourse" ||
     platform === "mastodon" ||
     platform === "vimeo" ||
@@ -257,6 +259,12 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
       if (!process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
         return { supported: true, ready: false, reason: "LinkedIn client credentials are not configured" };
       }
+      return { supported: true, ready: true };
+    }
+    case "github": {
+      if (!account.refreshToken) return { supported: true, ready: false, reason: "no refresh token is stored" };
+      if (!process.env.GITHUB_DISCUSSIONS_CLIENT_ID || !process.env.GITHUB_DISCUSSIONS_CLIENT_SECRET)
+        return { supported: true, ready: false, reason: "GitHub App credentials are not configured" };
       return { supported: true, ready: true };
     }
     case "pinterest": {
@@ -892,6 +900,28 @@ async function refreshPlatformToken(account: ConnectedAccount, now: Date): Promi
     }
     case "linkedin": {
       return await refreshLinkedIn(account, now);
+    }
+    case "github": {
+      const clientId = process.env.GITHUB_DISCUSSIONS_CLIENT_ID,
+        clientSecret = process.env.GITHUB_DISCUSSIONS_CLIENT_SECRET;
+      if (!clientId || !clientSecret || !account.refreshToken) throw new Error("Missing GitHub refresh credentials.");
+      const response = await fetch("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(REFRESH_REQUEST_TIMEOUT_MS),
+        headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: "refresh_token",
+          refresh_token: account.refreshToken,
+        }),
+      });
+      const data = await expectTokenResponse("github", response);
+      if (!data.refresh_token || !data.expires_in)
+        throw new Error("GitHub did not rotate the user token. Reconnect GitHub.");
+      return buildRefreshResult(account, data, now);
     }
     case "pinterest": {
       return await refreshPinterest(account, now);

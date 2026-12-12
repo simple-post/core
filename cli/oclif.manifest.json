@@ -18,6 +18,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "github",
             "discourse",
             "wordpress",
             "mastodon",
@@ -72,6 +73,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "github",
             "discourse",
             "wordpress",
             "mastodon",
@@ -163,6 +165,20 @@
         "category-id": {
           "description": "Discourse category ID",
           "name": "category-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "repository": {
+          "description": "GitHub owner/repository",
+          "name": "repository",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "discussion-category": {
+          "description": "GitHub discussion category slug",
+          "name": "discussion-category",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -832,6 +848,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "github",
             "discourse",
             "wordpress",
             "mastodon",
@@ -923,6 +940,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "github",
             "discourse",
             "wordpress",
             "mastodon",
@@ -1440,6 +1458,14 @@
             "public",
             "unlisted"
           ],
+          "type": "option"
+        },
+        "github-title": {
+          "description": "GitHub topic title",
+          "helpGroup": "GitHub Discussions",
+          "name": "github-title",
+          "hasDynamicHelp": false,
+          "multiple": false,
           "type": "option"
         }
       },

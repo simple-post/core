@@ -219,6 +219,13 @@ export const getCredentialsFromEnv = (): PostOptions => {
         fid: process.env.FARCASTER_FID,
       },
     };
+  if (process.env.NOSTR_SOCIAL_NSEC && process.env.NOSTR_RELAYS)
+    options.nostr = {
+      credentials: {
+        accessToken: process.env.NOSTR_SOCIAL_NSEC,
+        relays: process.env.NOSTR_RELAYS.split(",").map((url) => url.trim()),
+      },
+    };
   if (process.env.MATRIX_ACCESS_TOKEN && process.env.MATRIX_INSTANCE_URL && process.env.MATRIX_ROOM_ID)
     options.matrix = {
       credentials: {
@@ -333,6 +340,13 @@ export const mergeOptions = (envOptions: PostOptions, userOptions?: PostOptions)
           credentials: userOptions.matrix.credentials || envOptions.matrix?.credentials,
         }
       : envOptions.matrix,
+    nostr: userOptions.nostr
+      ? {
+          ...envOptions.nostr,
+          ...userOptions.nostr,
+          credentials: userOptions.nostr.credentials || envOptions.nostr?.credentials,
+        }
+      : envOptions.nostr,
     discourse: userOptions.discourse
       ? {
           ...envOptions.discourse,

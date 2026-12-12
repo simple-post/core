@@ -215,6 +215,12 @@ function buildStoredAccountPostOptions(
         },
       };
     }
+    case "nostr": {
+      const relays = metadata.settings?.relays;
+      if (!Array.isArray(relays) || !relays.every((relay) => typeof relay === "string"))
+        throw new Error("Reconnect this Nostr account and choose its relays.");
+      return { nostr: { credentials: { accessToken: secret.accessToken, relays, publicKey: metadata.userId } } };
+    }
     case "matrix": {
       return {
         matrix: {

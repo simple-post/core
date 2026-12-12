@@ -195,6 +195,11 @@ const ACCOUNT_PLATFORM_CONFIGS = {
     platform: "farcaster",
   },
   matrix: { connectDescription: "Post in a public Matrix room.", displayName: "Matrix", platform: "matrix" },
+  nostr: {
+    connectDescription: "Publish signed public notes to your Nostr relays.",
+    displayName: "Nostr",
+    platform: "nostr",
+  },
   lemmy: {
     connectDescription: "Publish to a Lemmy community from your home server.",
     displayName: "Lemmy",

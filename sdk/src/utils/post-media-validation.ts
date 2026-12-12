@@ -25,7 +25,7 @@ export async function validatePostMedia(
   const failures: ValidationIssue[] = [];
   const inspect = (media: Media, platform: string): Promise<MediaInspection> => {
     const prefersUrl =
-      ["instagram", "threads", "forem", "farcaster"].includes(platform) ||
+      ["instagram", "threads", "forem", "farcaster", "nostr"].includes(platform) ||
       (platform === "pinterest" && media.type === "image");
     const url = media.url && (prefersUrl || !media.path) ? media.url : undefined;
     const direct = platform === "tiktok" && media.type === "image";

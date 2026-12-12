@@ -183,7 +183,7 @@ export class MediaResolver {
         }
       }
 
-      if (platforms.includes("farcaster") && item.url !== resolvedItem.url)
+      if ((platforms.includes("farcaster") || platforms.includes("nostr")) && item.url !== resolvedItem.url)
         rememberPermanentLink(resolvedItem, item.url);
       resolved.push(resolvedItem);
     }

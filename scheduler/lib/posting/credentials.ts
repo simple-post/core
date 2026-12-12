@@ -102,6 +102,11 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
     instanceUrl: getTokenMetadata(account).instanceUrl,
     fid: getTokenMetadata(account).fid,
   }),
+  nostr: (account: ConnectedAccount) => ({
+    accessToken: account.accessToken,
+    relays: getTokenMetadata(account).relays,
+    publicKey: account.platformAccountId,
+  }),
   matrix: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
     instanceUrl: getTokenMetadata(account).instanceUrl,

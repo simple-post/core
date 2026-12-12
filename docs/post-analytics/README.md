@@ -83,6 +83,7 @@ X `non_public.user_profile_clicks`, Pinterest `lifetime.clickthrough`) and a
 | Farcaster | Direct replies, likes and recasts | Followers, following and retained casts |
 | Matrix | Thumbs-up reactions and reported thread replies | Joined room members |
 | Misskey   | likes (all reactions), comments, shares (Renotes)                                                   | followers, following, posts |
+| Nostr | Verified replies, positive reactions and reposts on responding relays | Observed notes and public follows |
 | Mastodon  | likes, comments, shares, quotes (Mastodon 4.5 or later)                                           | followers, following, posts |
 | Forem/DEV | page views, reactions, comments                                                                   | followers                                |
 | Telegram  | none (bots cannot read views)                                                                     | members                                  |

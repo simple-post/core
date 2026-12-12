@@ -83,6 +83,7 @@ SimplePost supports these platform keys in the SDK and the interfaces built on t
 | Matrix | `matrix` | [Matrix](platforms/Matrix.md) |
 | Mastodon  | `mastodon`  | [Mastodon](platforms/Mastodon.md)                     |
 | Misskey   | `misskey`   | [Misskey](platforms/Misskey.md)                       |
+| Nostr | `nostr` | [Nostr](platforms/Nostr.md) |
 | DEV/Forem | `forem`     | [DEV/Forem](https://docs.simplepost.social/forem)     |
 | Lemmy | `lemmy` | [Lemmy](platforms/Lemmy.md) |
 | WordPress.com | `wordpress` | [WordPress.com](platforms/WordPress.md) |

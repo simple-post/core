@@ -163,6 +163,7 @@ const previewTools = new Set([
   "github",
   "farcaster",
   "matrix",
+  "nostr",
   "discourse",
   "lemmy",
   "mastodon",

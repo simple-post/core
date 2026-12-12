@@ -45,6 +45,11 @@ export const platformIcons: Record<string, IconDefinition> = {
     iconName: "farcaster" as IconDefinition["iconName"],
     icon: [32, 32, [], "", "M5 3h22v4H5zM1 8h30l-1 5h-2v13h2v3H19v-3h2v-8a5 5 0 0 0-10 0v8h2v3H2v-3h2V13H2z"],
   },
+  nostr: {
+    prefix: "fab",
+    iconName: "nostr" as IconDefinition["iconName"],
+    icon: [32, 32, [], "", "M3 27V5a3 3 0 0 1 5-2l15 16V5a3 3 0 0 1 6 0v22a3 3 0 0 1-5 2L9 13v14a3 3 0 0 1-6 0Z"],
+  },
   matrix: {
     prefix: "fab",
     iconName: "matrix" as IconDefinition["iconName"],

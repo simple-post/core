@@ -21,6 +21,7 @@
             "github",
             "farcaster",
             "matrix",
+            "nostr",
             "lemmy",
             "discourse",
             "wordpress",
@@ -81,6 +82,7 @@
             "github",
             "farcaster",
             "matrix",
+            "nostr",
             "lemmy",
             "discourse",
             "wordpress",
@@ -217,6 +219,13 @@
         "fid": {
           "description": "Farcaster account ID",
           "name": "fid",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "relays": {
+          "description": "One to three comma-separated public wss:// Nostr relay URLs",
+          "name": "relays",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -889,6 +898,7 @@
             "github",
             "farcaster",
             "matrix",
+            "nostr",
             "lemmy",
             "discourse",
             "wordpress",
@@ -986,6 +996,7 @@
             "github",
             "farcaster",
             "matrix",
+            "nostr",
             "lemmy",
             "discourse",
             "wordpress",

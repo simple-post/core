@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requestErrorContext } from "@/lib/error-reporting";
 import { createLogger, serializeError } from "@/lib/logger";
 import { isBrowserExtensionError } from "@/lib/logger/browser-extension";
+import { browserPagePath } from "@/lib/logger/browser-page";
 import { getSession } from "@/lib/middleware/auth";
 
 const log = createLogger("api:internal:client-errors");
@@ -67,6 +68,22 @@ function isAllowedOrigin(req: NextRequest): boolean {
   }
 }
 
+function clientPage(req: NextRequest, value?: string): URL | undefined {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+    if (url.origin !== new URL(req.url).origin) {
+      const publicUrl = process.env.NEXT_PUBLIC_APP_URL;
+      if (!publicUrl || url.origin !== new URL(publicUrl).origin) return;
+    }
+    return new URL(browserPagePath(url.pathname), url.origin);
+  } catch {
+    // Older clients may omit the page or supply an invalid URL.
+    return;
+  }
+}
+
 function isRateLimited(key: string): boolean {
   const now = Date.now();
   const bucket = rateLimitBuckets.get(key);
@@ -110,8 +127,9 @@ export async function POST(req: NextRequest) {
     const errorStack = getStringField(payload.error, "stack");
     const errorDigest = getStringField(payload.error, "digest") || getStringField(payload.context, "digest");
 
+    const page = clientPage(req, payload.url);
     const logPayload = {
-      ...requestErrorContext(req.headers, new URL(req.url).pathname, req.method),
+      ...requestErrorContext(req.headers, page?.pathname ?? new URL(req.url).pathname, req.method),
       surface: "web",
       errorSource: "browser",
       browserCritical: ["app.error-boundary", "app.global-error-boundary"].includes(
@@ -128,11 +146,11 @@ export async function POST(req: NextRequest) {
       errorDigest,
       userId,
       clientKey,
-      clientUrl: payload.url,
+      clientUrl: page?.href,
       clientUserAgent: payload.userAgent,
       clientTimestamp: payload.timestamp,
       client: {
-        url: payload.url,
+        url: page?.href,
         userAgent: payload.userAgent,
         timestamp: payload.timestamp,
       },

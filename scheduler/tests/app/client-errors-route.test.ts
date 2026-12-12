@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 
 import { POST } from "@/app/api/internal/client-errors/route";
+import { buildErrorReport } from "@/lib/error-reporting";
 import { createLogger } from "@/lib/logger";
 import { getSession } from "@/lib/middleware/auth";
 
@@ -95,5 +96,44 @@ it("only gives error-boundary reports critical browser priority", async () => {
       expect.objectContaining({ errorSource: "browser", browserCritical: expected }),
       "failed",
     );
+  }
+});
+
+it.each([
+  ["/", "/"],
+  ["/billing/plans?code=private#fragment", "/billing/plans"],
+  ["/invite/private", "/invite"],
+  ["/posts/private/edit/advanced/private", "/posts"],
+  ["/accounts/connect/private", "/accounts"],
+  ["/unknown/private", "/other"],
+])("attributes the exported report to a bounded browser page for %s", async (input, path) => {
+  const origin = "https://app.simplepost.social";
+  await POST(request({ url: origin + input, error: { message: "Page cannot render" } }));
+  const [details] = logger.error.mock.calls[0];
+  expect(details).toMatchObject({ path, clientUrl: origin + path, client: { url: origin + path } });
+  expect(JSON.stringify(details)).not.toContain("private");
+  expect(buildErrorReport("Simple Post", details.err, details).attributes["url.path"]).toBe(path);
+});
+
+it.each(["invalid", "https://other.invalid/posts", "https://user:pass@app.simplepost.social/"])(
+  "preserves the error without accepting an untrusted page URL %s",
+  async (url) => {
+    await POST(request({ url, message: "Page cannot render" }));
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "/api/internal/client-errors", clientUrl: undefined }),
+      "Page cannot render",
+    );
+  },
+);
+
+it("accepts the configured app origin behind a reverse proxy", async () => {
+  const previous = process.env.NEXT_PUBLIC_APP_URL;
+  process.env.NEXT_PUBLIC_APP_URL = "https://public.example";
+  try {
+    await POST(request({ url: "https://public.example/schedule/advanced/private" }));
+    expect(logger.error.mock.calls[0][0].path).toBe("/schedule");
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = previous;
   }
 });

@@ -1,4 +1,7 @@
 {
+  "Connect a Matrix destination": "連結 Matrix 發佈目標",
+  "Matrix is not enabled in this environment": "此環境中未啟用 Matrix",
+  "GitHub App credentials are not configured": "尚未設定 GitHub App 用戶端憑證",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "YouTube 或 Vimeo 影片的可見性。Vimeo 預設為私人。僅限連結觀看需要符合條件的 Vimeo 方案。",
   "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Vimeo 影片的選填標題。也適用於 YouTube、Pinterest、TikTok 和 Forem。",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "平台說明，包含 Vimeo 影片說明。Vimeo 預設使用貼文內文。",

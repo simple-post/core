@@ -1,4 +1,7 @@
 {
+  "Connect a Matrix destination": "Hubungkan tujuan Matrix",
+  "Matrix is not enabled in this environment": "Matrix tidak diaktifkan di lingkungan ini",
+  "GitHub App credentials are not configured": "Kredensial klien GitHub App belum dikonfigurasi",
   "Video visibility for YouTube or Vimeo. Vimeo defaults to private. Unlisted needs an eligible Vimeo plan.": "Visibilitas video di YouTube atau Vimeo. Vimeo menggunakan mode privat secara default. Mode tidak publik memerlukan paket Vimeo yang sesuai.",
   "Optional video title on Vimeo. Also used for YouTube, Pinterest, TikTok and Forem.": "Judul video opsional di Vimeo. Juga digunakan untuk YouTube, Pinterest, TikTok dan Forem.",
   "Platform description, including Vimeo video description. Defaults to the post message on Vimeo.": "Deskripsi platform, termasuk deskripsi video Vimeo. Vimeo menggunakan teks postingan secara default.",

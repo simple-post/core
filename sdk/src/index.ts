@@ -282,7 +282,9 @@ export { LinkedInPublisher } from "./publishers/linkedin";
 export { PinterestPublisher } from "./publishers/pinterest";
 export { verifyDiscordConnection } from "./publishers/discord/client";
 export { DiscordPublisher } from "./publishers/discord";
+export { verifyMatrixConnection } from "./publishers/matrix/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
+export { MatrixPublisher } from "./publishers/matrix";
 export { DiscoursePublisher } from "./publishers/discourse";
 export { verifyMastodonAccount } from "./publishers/mastodon/client";
 export { MastodonPublisher } from "./publishers/mastodon";
@@ -323,6 +325,7 @@ export type {
   LinkedInOptions,
   PinterestOptions,
   DiscordOptions,
+  MatrixOptions,
   DiscourseOptions,
   MastodonOptions,
   ForemOptions,
@@ -450,6 +453,7 @@ export {
   LinkedInOptionsSchema,
   PinterestOptionsSchema,
   DiscordOptionsSchema,
+  MatrixOptionsSchema,
   DiscourseOptionsSchema,
   MastodonOptionsSchema,
   ForemOptionsSchema,

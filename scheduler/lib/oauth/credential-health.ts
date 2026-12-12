@@ -120,6 +120,7 @@ function platformLabel(platform: string): string {
     vimeo: "Vimeo",
     telegram: "Telegram",
     discord: "Discord",
+    matrix: "Matrix",
     discourse: "Discourse",
     mastodon: "Mastodon",
     forem: "DEV/Forem",
@@ -186,6 +187,7 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
     platform === "telegram" ||
     platform === "facebook" ||
     platform === "discord" ||
+    platform === "matrix" ||
     platform === "discourse" ||
     platform === "mastodon" ||
     platform === "vimeo" ||

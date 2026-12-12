@@ -555,6 +555,8 @@
   "wordpressMarkdown": "تنسيق باستخدام Markdown",
   "wordpressMarkdownHelp": "استخدم العناوين والقوائم والتوكيد والروابط والأكواد. أرفق الصور بشكل منفصل. تبقى وسوم HTML والأكواد القصيرة نصًا عاديًا.",
   "discordChannelId": "معرّف القناة",
+  "matrixRoomId": "معرّف الغرفة",
+  "matrixDestination": "استخدم غرفة عامة غير مشفرة وحساب Matrix مخصصًا.",
   "discourseCategoryId": "معرّف الفئة",
   "chatId": "معرّف المحادثة",
   "botTokenHelp": "احصل عليه من {{link}}.",

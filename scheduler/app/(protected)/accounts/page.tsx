@@ -15,6 +15,7 @@ import { DiscordConnectDialog } from "@/components/accounts/discord-connect-dial
 import { DiscourseConnectDialog } from "@/components/accounts/discourse-connect-dialog";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { MastodonConnectDialog } from "@/components/accounts/mastodon-connect-dialog";
+import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -139,6 +140,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [telegramError, setTelegramError] = useState<MessageKey | "">("");
   const [showDiscordDialog, setShowDiscordDialog] = useState(false);
   const [discordReconnect, setDiscordReconnect] = useState<string>();
+  const [showMatrixDialog, setShowMatrixDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
   const [showForemDialog, setShowForemDialog] = useState(false);
@@ -261,6 +263,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowDiscordDialog(true);
             break;
           }
+          case "matrix": {
+            setShowMatrixDialog(true);
+            break;
+          }
           case "discourse": {
             setShowDiscourseDialog(true);
             break;
@@ -319,6 +325,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       case "discord": {
         setDiscordReconnect(undefined);
         setShowDiscordDialog(true);
+        break;
+      }
+      case "matrix": {
+        setShowMatrixDialog(true);
         break;
       }
       case "discourse": {
@@ -723,6 +733,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowDiscordDialog(false);
             router.replace(manualSuccessUrl("discord"), { scroll: false });
+          }}
+        />
+      )}
+      {showMatrixDialog && (
+        <MatrixConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "matrix" ? manualHandoff.token : undefined}
+          onClose={() => setShowMatrixDialog(false)}
+          onConnected={() => {
+            setShowMatrixDialog(false);
+            router.replace(manualSuccessUrl("matrix"), { scroll: false });
           }}
         />
       )}

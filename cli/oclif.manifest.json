@@ -18,6 +18,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "matrix",
             "discourse",
             "wordpress",
             "mastodon",
@@ -72,6 +73,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "matrix",
             "discourse",
             "wordpress",
             "mastodon",
@@ -133,7 +135,7 @@
           "type": "option"
         },
         "instance-url": {
-          "description": "Discourse, Forem or Mastodon instance URL",
+          "description": "Discourse, Forem, Matrix or Mastodon instance URL",
           "name": "instance-url",
           "hasDynamicHelp": false,
           "multiple": false,
@@ -169,6 +171,13 @@
         "category-id": {
           "description": "Discourse category ID",
           "name": "category-id",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "room-id": {
+          "description": "Matrix room ID",
+          "name": "room-id",
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
@@ -838,6 +847,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "matrix",
             "discourse",
             "wordpress",
             "mastodon",
@@ -929,6 +939,7 @@
             "pinterest",
             "telegram",
             "discord",
+            "matrix",
             "discourse",
             "wordpress",
             "mastodon",

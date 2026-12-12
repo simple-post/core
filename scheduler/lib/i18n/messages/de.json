@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Als Markdown formatieren",
   "wordpressMarkdownHelp": "Überschriften, Listen, Hervorhebungen, Links und Code sind möglich. Bilder separat anhängen. HTML und Shortcodes bleiben Klartext.",
   "discordChannelId": "Kanal-ID",
+  "matrixRoomId": "Raum-ID",
+  "matrixDestination": "Verwende einen öffentlichen, unverschlüsselten Raum und ein eigenes Matrix-Konto dafür.",
   "discourseCategoryId": "Kategorie-ID",
   "chatId": "Chat-ID",
   "botTokenHelp": "Du erhältst das Token von {{link}}.",

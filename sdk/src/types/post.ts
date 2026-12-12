@@ -19,6 +19,7 @@ export const PlatformSchema = z.enum([
   "linkedin",
   "pinterest",
   "discord",
+  "matrix",
   "discourse",
   "mastodon",
   "forem",
@@ -267,6 +268,16 @@ export const DiscordOptionsSchema = z.strictObject({
   credentials: z.object({ botToken: z.string().min(1), channelId: z.string().regex(/^\d{15,20}$/u) }).optional(),
 });
 
+export const MatrixOptionsSchema = z.strictObject({
+  credentials: z
+    .object({
+      accessToken: z.string().min(1),
+      instanceUrl: z.url(),
+      roomId: z.string().min(1),
+      userId: z.string().optional(),
+    })
+    .optional(),
+});
 export const DiscourseOptionsSchema = z.strictObject({
   title: z.string().trim().min(1).optional(),
   credentials: z
@@ -327,6 +338,7 @@ export const PostOptionsSchema = z.object({
   linkedin: LinkedInOptionsSchema.optional(),
   pinterest: PinterestOptionsSchema.optional(),
   discord: DiscordOptionsSchema.optional(),
+  matrix: MatrixOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
   mastodon: MastodonOptionsSchema.optional(),
   forem: ForemOptionsSchema.optional(),
@@ -393,6 +405,7 @@ export type ThreadsOptions = z.infer<typeof ThreadsOptionsSchema>;
 export type LinkedInOptions = z.infer<typeof LinkedInOptionsSchema>;
 export type PinterestOptions = z.infer<typeof PinterestOptionsSchema>;
 export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
+export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
 export type ForemOptions = z.infer<typeof ForemOptionsSchema>;
@@ -464,6 +477,9 @@ export type PinterestOptionsWithCredentials = PinterestOptions & {
 export type DiscordOptionsWithCredentials = DiscordOptions & {
   credentials: NonNullable<DiscordOptions["credentials"]>;
 };
+export type MatrixOptionsWithCredentials = MatrixOptions & {
+  credentials: NonNullable<MatrixOptions["credentials"]>;
+};
 export type DiscourseOptionsWithCredentials = DiscourseOptions & {
   credentials: NonNullable<DiscourseOptions["credentials"]>;
 };
@@ -488,6 +504,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   linkedin?: LinkedInOptionsWithCredentials;
   pinterest?: PinterestOptionsWithCredentials;
   discord?: DiscordOptionsWithCredentials;
+  matrix?: MatrixOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
   mastodon?: MastodonOptionsWithCredentials;
   forem?: ForemOptionsWithCredentials;

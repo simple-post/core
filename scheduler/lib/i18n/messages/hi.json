@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Markdown से फ़ॉर्मैट करें",
   "wordpressMarkdownHelp": "शीर्षक, सूचियाँ, ज़ोर, लिंक और कोड इस्तेमाल करें। छवियाँ अलग से अटैच करें। HTML और शॉर्टकोड सादे टेक्स्ट में रहेंगे।",
   "discordChannelId": "चैनल आईडी",
+  "matrixRoomId": "रूम आईडी",
+  "matrixDestination": "बिना एन्क्रिप्शन वाले सार्वजनिक रूम और अलग Matrix खाते का उपयोग करें।",
   "discourseCategoryId": "श्रेणी आईडी",
   "chatId": "चैट आईडी",
   "botTokenHelp": "यह टोकन {{link}} से पाएँ।",

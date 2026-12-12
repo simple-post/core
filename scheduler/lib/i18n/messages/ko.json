@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Markdown으로 서식 지정",
   "wordpressMarkdownHelp": "제목, 목록, 강조, 링크, 코드를 사용할 수 있습니다. 이미지는 별도로 첨부하세요. HTML과 쇼트코드는 일반 텍스트로 표시됩니다.",
   "discordChannelId": "채널 ID",
+  "matrixRoomId": "방 ID",
+  "matrixDestination": "암호화되지 않은 공개 방과 전용 Matrix 계정을 사용하세요.",
   "discourseCategoryId": "카테고리 ID",
   "chatId": "채팅 ID",
   "botTokenHelp": "{{link}}에서 받으세요.",

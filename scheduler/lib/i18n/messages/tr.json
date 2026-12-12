@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Markdown ile biçimlendir",
   "wordpressMarkdownHelp": "Başlık, liste, vurgu, bağlantı ve kod kullanabilirsiniz. Görselleri ayrı ekleyin. HTML ve kısa kodlar düz metin olarak kalır.",
   "discordChannelId": "Kanal kimliği",
+  "matrixRoomId": "Oda kimliği",
+  "matrixDestination": "Herkese açık, şifrelenmemiş bir oda ve ayrı bir Matrix hesabı kullanın.",
   "discourseCategoryId": "Kategori kimliği",
   "chatId": "Sohbet kimliği",
   "botTokenHelp": "Belirteci {{link}} üzerinden alın.",

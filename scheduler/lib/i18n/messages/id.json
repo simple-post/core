@@ -555,6 +555,8 @@
   "wordpressMarkdown": "Format dengan Markdown",
   "wordpressMarkdownHelp": "Gunakan judul, daftar, penekanan, tautan, dan kode. Lampirkan gambar secara terpisah. HTML dan shortcode tetap berupa teks biasa.",
   "discordChannelId": "ID saluran",
+  "matrixRoomId": "ID ruang",
+  "matrixDestination": "Gunakan ruang publik tanpa enkripsi dan akun Matrix khusus.",
   "discourseCategoryId": "ID kategori",
   "chatId": "ID chat",
   "botTokenHelp": "Dapatkan token dari {{link}}.",

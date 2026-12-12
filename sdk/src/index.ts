@@ -293,10 +293,12 @@ export { verifyGitHubConnection } from "./publishers/github/client";
 export { prepareFarcasterSigner, registerFarcasterSigner } from "./publishers/farcaster/authorization";
 export { verifyFarcasterConnection } from "./publishers/farcaster/client";
 export { verifyMatrixConnection } from "./publishers/matrix/client";
+export { verifyNostrConnection } from "./publishers/nostr/client";
 export { verifyDiscourseConnection } from "./publishers/discourse/client";
 export { GitHubPublisher } from "./publishers/github";
 export { FarcasterPublisher } from "./publishers/farcaster";
 export { MatrixPublisher } from "./publishers/matrix";
+export { NostrPublisher } from "./publishers/nostr";
 export { verifyLemmyConnection, loginLemmy } from "./publishers/lemmy/client";
 export { DiscoursePublisher } from "./publishers/discourse";
 export { LemmyPublisher } from "./publishers/lemmy";
@@ -345,6 +347,7 @@ export type {
   GitHubOptions,
   FarcasterOptions,
   MatrixOptions,
+  NostrOptions,
   DiscourseOptions,
   LemmyOptions,
   MastodonOptions,
@@ -478,6 +481,7 @@ export {
   GitHubOptionsSchema,
   FarcasterOptionsSchema,
   MatrixOptionsSchema,
+  NostrOptionsSchema,
   DiscourseOptionsSchema,
   LemmyOptionsSchema,
   MastodonOptionsSchema,

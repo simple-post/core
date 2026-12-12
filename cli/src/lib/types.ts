@@ -48,6 +48,7 @@ export interface CliConfigV1 {
   github: PlatformAccounts;
   farcaster: PlatformAccounts;
   matrix: PlatformAccounts;
+  nostr: PlatformAccounts;
   discourse: PlatformAccounts;
   lemmy: PlatformAccounts;
   mastodon: PlatformAccounts;

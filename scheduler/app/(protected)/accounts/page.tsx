@@ -19,6 +19,7 @@ import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconn
 import { InstanceTokenConnectDialog } from "@/components/accounts/instance-token-connect-dialog";
 import { LemmyConnectDialog } from "@/components/accounts/lemmy-connect-dialog";
 import { MatrixConnectDialog } from "@/components/accounts/matrix-connect-dialog";
+import { NostrConnectDialog } from "@/components/accounts/nostr-connect-dialog";
 import { PeerTubeConnectDialog } from "@/components/accounts/peertube-connect-dialog";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -147,6 +148,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [showGitHubDialog, setShowGitHubDialog] = useState(false);
   const [showFarcasterDialog, setShowFarcasterDialog] = useState(false);
   const [showMatrixDialog, setShowMatrixDialog] = useState(false);
+  const [showNostrDialog, setShowNostrDialog] = useState(false);
   const [showDiscourseDialog, setShowDiscourseDialog] = useState(false);
   const [showPeerTubeDialog, setShowPeerTubeDialog] = useState(false);
   const [showLemmyDialog, setShowLemmyDialog] = useState(false);
@@ -283,6 +285,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setShowMatrixDialog(true);
             break;
           }
+          case "nostr": {
+            setShowNostrDialog(true);
+            break;
+          }
           case "discourse": {
             setShowDiscourseDialog(true);
             break;
@@ -365,6 +371,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       }
       case "matrix": {
         setShowMatrixDialog(true);
+        break;
+      }
+      case "nostr": {
+        setShowNostrDialog(true);
         break;
       }
       case "discourse": {
@@ -810,6 +820,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           onConnected={() => {
             setShowMatrixDialog(false);
             router.replace(manualSuccessUrl("matrix"), { scroll: false });
+          }}
+        />
+      )}
+      {showNostrDialog && (
+        <NostrConnectDialog
+          workspaceId={workspaceId}
+          handoffToken={manualHandoff?.platform === "nostr" ? manualHandoff.token : undefined}
+          onClose={() => setShowNostrDialog(false)}
+          onConnected={() => {
+            setShowNostrDialog(false);
+            router.replace(manualSuccessUrl("nostr"), { scroll: false });
           }}
         />
       )}

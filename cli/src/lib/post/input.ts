@@ -286,6 +286,7 @@ const PLATFORM_LABELS: Record<Platform, string> = {
   github: "GitHub Discussions",
   farcaster: "Farcaster",
   matrix: "Matrix",
+  nostr: "Nostr",
   discourse: "Discourse",
   lemmy: "Lemmy",
   wordpress: "WordPress.com",

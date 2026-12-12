@@ -10,6 +10,7 @@ import { MastodonProvider } from "./mastodon";
 import { MatrixProvider } from "./matrix";
 import { MetaProvider } from "./meta";
 import { MisskeyProvider } from "./misskey";
+import { NostrProvider } from "./nostr";
 import { PeerTubeProvider } from "./peertube";
 import { unsupported } from "./shared";
 import { VimeoProvider } from "./vimeo";
@@ -44,6 +45,7 @@ const PROVIDERS: Readonly<Record<string, SocialActivityProvider>> = {
   github: new GitHubProvider(),
   farcaster: new FarcasterProvider(),
   matrix: new MatrixProvider(),
+  nostr: new NostrProvider(),
   discourse: new DiscourseProvider(),
   lemmy: new LemmyProvider(),
   mastodon: new MastodonProvider(),

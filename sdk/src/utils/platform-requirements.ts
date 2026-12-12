@@ -11,6 +11,7 @@ import { LinkedInPublisher } from "../publishers/linkedin";
 import { MastodonPublisher } from "../publishers/mastodon";
 import { MatrixPublisher } from "../publishers/matrix";
 import { MisskeyPublisher } from "../publishers/misskey";
+import { NostrPublisher } from "../publishers/nostr";
 import { PeerTubePublisher } from "../publishers/peertube";
 import { PinterestPublisher } from "../publishers/pinterest";
 import { TelegramPublisher } from "../publishers/telegram";
@@ -81,6 +82,9 @@ export function getPlatformMediaRequirement(platform: Platform): MediaRequiremen
     }
     case "matrix": {
       return MatrixPublisher.mediaRequirement;
+    }
+    case "nostr": {
+      return NostrPublisher.mediaRequirement;
     }
     case "discourse": {
       return DiscoursePublisher.mediaRequirement;

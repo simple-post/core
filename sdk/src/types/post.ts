@@ -23,6 +23,7 @@ export const PlatformSchema = z.enum([
   "github",
   "farcaster",
   "matrix",
+  "nostr",
   "discourse",
   "lemmy",
   "mastodon",
@@ -314,6 +315,23 @@ export const FarcasterOptionsSchema = z.strictObject({
     })
     .optional(),
 });
+export const NostrOptionsSchema = z.strictObject({
+  replyToId: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .optional(),
+  credentials: z
+    .strictObject({
+      accessToken: z.string().regex(/^nsec1[0-9a-z]{58}$/u),
+      relays: z.array(z.string().max(512)).min(1).max(3),
+      publicKey: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/u)
+        .optional(),
+    })
+    .optional(),
+});
+
 export const MatrixOptionsSchema = z.strictObject({
   credentials: z
     .object({
@@ -416,6 +434,7 @@ export const PostOptionsSchema = z.object({
   github: GitHubOptionsSchema.optional(),
   farcaster: FarcasterOptionsSchema.optional(),
   matrix: MatrixOptionsSchema.optional(),
+  nostr: NostrOptionsSchema.optional(),
   discourse: DiscourseOptionsSchema.optional(),
   lemmy: LemmyOptionsSchema.optional(),
   mastodon: MastodonOptionsSchema.optional(),
@@ -488,6 +507,7 @@ export type DiscordOptions = z.infer<typeof DiscordOptionsSchema>;
 export type GitHubOptions = z.infer<typeof GitHubOptionsSchema>;
 export type FarcasterOptions = z.infer<typeof FarcasterOptionsSchema>;
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
+export type NostrOptions = z.infer<typeof NostrOptionsSchema>;
 export type DiscourseOptions = z.infer<typeof DiscourseOptionsSchema>;
 export type LemmyOptions = z.infer<typeof LemmyOptionsSchema>;
 export type MastodonOptions = z.infer<typeof MastodonOptionsSchema>;
@@ -570,6 +590,9 @@ export type FarcasterOptionsWithCredentials = FarcasterOptions & {
 export type MatrixOptionsWithCredentials = MatrixOptions & {
   credentials: NonNullable<MatrixOptions["credentials"]>;
 };
+export type NostrOptionsWithCredentials = NostrOptions & {
+  credentials: NonNullable<NostrOptions["credentials"]>;
+};
 export type LemmyOptionsWithCredentials = LemmyOptions & {
   credentials: NonNullable<LemmyOptions["credentials"]>;
 };
@@ -604,6 +627,7 @@ export type PostOptionsWithCredentials = PostOptions & {
   github?: GitHubOptionsWithCredentials;
   farcaster?: FarcasterOptionsWithCredentials;
   matrix?: MatrixOptionsWithCredentials;
+  nostr?: NostrOptionsWithCredentials;
   discourse?: DiscourseOptionsWithCredentials;
   lemmy?: LemmyOptionsWithCredentials;
   mastodon?: MastodonOptionsWithCredentials;

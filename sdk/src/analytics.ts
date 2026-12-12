@@ -321,6 +321,16 @@ export const PLATFORM_ANALYTICS_CAPABILITIES: Record<Platform, PlatformAnalytics
     accountMetrics: ["followers", "following", "posts"],
     notes: ["Counts direct replies, likes and recasts. Totals beyond the pagination limit are omitted."],
   },
+  nostr: {
+    posts: true,
+    account: true,
+    batchSize: 1,
+    postMetrics: ["comments", "likes", "shares"],
+    accountMetrics: ["following", "posts"],
+    notes: [
+      "Observed on the selected relays only, up to 100 verified events per relay and query. Following comes from the newest public contact list.",
+    ],
+  },
   matrix: {
     posts: true,
     account: true,

@@ -24,6 +24,7 @@ const PLATFORM_MAP: Record<string, Platform> = {
   github: "github",
   farcaster: "farcaster",
   matrix: "matrix",
+  nostr: "nostr",
   discourse: "discourse",
   lemmy: "lemmy",
   mastodon: "mastodon",
@@ -68,6 +69,7 @@ export const THREAD_CAPABLE_PLATFORMS = [
   "mastodon",
   "misskey",
   "farcaster",
+  "nostr",
 ] as const;
 export type ThreadCapablePlatform = (typeof THREAD_CAPABLE_PLATFORMS)[number];
 

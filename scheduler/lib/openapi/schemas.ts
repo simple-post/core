@@ -576,6 +576,18 @@ export const FarcasterConnectResponseSchema = z
   ])
   .meta({ id: "FarcasterConnectResponse" });
 
+export const NostrConnectRequestSchema = z
+  .strictObject({
+    relays: z.array(z.string().trim().min(1).max(512)).min(1).max(3),
+    accessToken: z
+      .string()
+      .trim()
+      .regex(/^nsec1[0-9a-z]{58}$/u),
+    socialOnly: z.literal(true),
+    handoffToken: z.string().optional(),
+  })
+  .meta({ id: "NostrConnectRequest" });
+export const NostrConnectResponseSchema = z.object({ success: z.boolean() }).meta({ id: "NostrConnectResponse" });
 export const MatrixConnectRequestSchema = z
   .object({
     instanceUrl: z.url().max(512),

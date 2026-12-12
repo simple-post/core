@@ -16,6 +16,7 @@ const descriptions: Partial<Record<string, MessageKey>> = {
   github: "githubDestination",
   farcaster: "farcasterDestination",
   matrix: "matrixDestination",
+  nostr: "nostrDestination",
   wordpress: "platformPostWordPress",
   lemmy: "platformPostLemmy",
   mastodon: "platformPostMastodon",

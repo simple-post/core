@@ -323,7 +323,7 @@ const TRANSIENT_DOWNLOAD_ERROR_CODES = new Set([
   "ETIMEDOUT",
 ]);
 
-const isTransientDownloadError = (error: unknown): boolean => {
+export const isTransientDownloadError = (error: unknown): boolean => {
   const candidate = error as {
     code?: unknown;
     cause?: { code?: unknown };

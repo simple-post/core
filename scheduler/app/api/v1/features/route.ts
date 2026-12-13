@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { getUserFeatures, hasFeature } from "@/lib/features";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
+import { pilot } from "@/lib/partner/protocol";
 import { handleApiError, PaymentRequiredError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +11,14 @@ export const dynamic = "force-dynamic";
 async function featuresForRequest(req: NextRequest) {
   try {
     const session = await requireReadAuth(req);
-    return await getUserFeatures(session.user.id);
+    const features = await getUserFeatures(session.user.id);
+    if (
+      !req.headers.has("authorization") &&
+      "emailVerified" in session.user &&
+      pilot({ email: session.user.email, emailVerified: session.user.emailVerified === true })
+    )
+      return [...features, "PARTNER_CONNECTION"];
+    return features;
   } catch (error) {
     if (!(error instanceof PaymentRequiredError) || req.headers.has("authorization")) throw error;
     // Planning is available to the private pilot even without personal publishing access.
@@ -21,8 +30,10 @@ async function featuresForRequest(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const features = await featuresForRequest(req);
+    const instagramFacebookLogin = !req.headers.has("authorization") && allowsNewInstagramFacebookConnections();
     return NextResponse.json(
-      { features: await featuresForRequest(req) },
+      { features: instagramFacebookLogin ? [...features, "INSTAGRAM_FACEBOOK_LOGIN"] : features },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {

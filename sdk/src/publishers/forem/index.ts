@@ -141,11 +141,18 @@ export class ForemPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchForemPostAnalytics(this.credentials, targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchForemPostAnalytics(this.credentials, targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchForemAccountAnalytics(this.credentials);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchForemAccountAnalytics(this.credentials, signal);
   }
 }

@@ -2,23 +2,32 @@ import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
 import { Feature } from "@prisma/client";
+import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { env } from "@/lib/env";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { getAppBaseUrl, hasMcpScope, type McpScope } from "@/lib/mcp/config";
 import { getAccountConnectionLinks } from "@/lib/mcp/connect-guidance";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
+import { getEditorScheduleSlots } from "@/lib/mcp/tools/schedule";
 import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources";
+import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
+import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
+import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { listPinterestBoards } from "@/lib/pinterest/boards";
 import {
   publishingSettingsSchema,
+  timeZoneSchema,
   readPublishingPreferences,
   updatePublishingPreferences,
 } from "@/lib/preferences/publishing";
+import { getAccountTikTokCreatorInfo } from "@/lib/tiktok/account-creator-info";
 import { ForbiddenError } from "@/lib/utils/errors";
 
-import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionVersionSchema } from "./contracts";
+import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionValidationSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
 import {
@@ -31,6 +40,8 @@ import {
   validateEditor,
   workspaceInputSchema,
 } from "./workspace";
+
+const videoTools = new Set(["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]);
 
 type ErrorResult = (
   error: unknown,
@@ -65,7 +76,10 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     handler: (input: z.infer<S>) => Promise<unknown>,
     extraMeta: Record<string, unknown> = {},
     outputSchema?: z.ZodObject,
+    appPayload = false,
   ) {
+    const requiresVideoEditor = videoTools.has(name);
+    if (requiresVideoEditor && !context.videoEditorEnabled) return;
     registerMeasuredTool(
       context,
       server,
@@ -82,8 +96,16 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       async (input) => {
         try {
           await guard(scopes);
+          if (requiresVideoEditor && !(await hasFeature(context.userId, Feature.VIDEO_EDITOR)))
+            throw new ForbiddenError();
           const result = await handler(schema.parse(input));
 
+          if (appPayload)
+            return {
+              structuredContent: { ready: true },
+              content: [{ type: "text" as const, text: title }],
+              _meta: result as Record<string, unknown>,
+            };
           return {
             // eslint-disable-next-line unicorn/prefer-structured-clone -- Normalize Dates and undefined for MCP JSON.
             structuredContent: JSON.parse(JSON.stringify(result)) as Record<string, unknown>,
@@ -96,12 +118,21 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     );
   }
   const workspace = async (input: z.infer<typeof workspaceInputSchema>) => ({
-    ...(await loadWorkspace(context.userId, input)),
+    ...(await loadWorkspace(context.userId, input, context)),
     accountsUrl: `${getAppBaseUrl()}/accounts?onboarding=connect`,
     connectionLinks: getAccountConnectionLinks(context.userId),
-    canWrite: hasMcpScope(context.scope, "posts:write"),
+    trial: context.dashboardTrial ?? null,
+    profileInitial: context.workspaceActor?.name.trim().charAt(0) || null,
+    canWrite: !context.readOnly && hasMcpScope(context.scope, "posts:write"),
+    hostedBilling: !env.SELF_HOSTED,
     canValidate: hasMcpScope(context.scope, "posts:validate"),
+    analyticsEnabled: Boolean(context.postAnalyticsEnabled),
+    inboxEnabled: Boolean(context.socialInboxEnabled),
+    teamWorkspacesEnabled: Boolean(context.teamWorkspacesEnabled && context.workspaceActor),
+    canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
+    ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
+    ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),
     onboarding: context.readOnly
       ? null
       : {
@@ -132,14 +163,90 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
   tool(
     "open_post_editor",
     "Post editor",
-    z.object({ postId: z.string().optional() }),
+    z.object({ postId: z.string().optional(), editor: z.enum(["post", "video"]).optional() }),
     ["posts:read", "accounts:read"],
+    async ({ postId, editor }) => {
+      if (
+        editor === "video" &&
+        (!canCreatePhotoVideo(context.scope, context.videoEditorEnabled) ||
+          !(await hasPhotoVideoAccess(context.userId)))
+      ) {
+        throw new ForbiddenError();
+      }
+      return {
+        ...(await workspace(workspaceInputSchema.parse({}))),
+        requestedPostId: editor === "video" ? null : (postId ?? null),
+        ...(editor === "video" && { openPhotoVideo: true }),
+        kind: "editor_launch",
+      };
+    },
+    openerMeta(EDITOR_WIDGET_URI, "thread"),
+  );
+  tool(
+    "open_video_editor",
+    "Create video from draft photos",
+    z.object({ postId: z.string().min(1) }),
+    ["posts:read", "accounts:read", "posts:write"],
     async ({ postId }) => ({
       ...(await workspace(workspaceInputSchema.parse({}))),
-      requestedPostId: postId ?? null,
+      requestedPostId: postId,
+      openVideo: true,
+      videoEditorUrl: `${getAppBaseUrl()}/posts/${encodeURIComponent(postId)}/edit`,
       kind: "editor_launch",
     }),
     openerMeta(EDITOR_WIDGET_URI, "thread"),
+  );
+  tool(
+    "prepare_post_video_depth",
+    "Prepare depth for a draft photo",
+    z.object({ url: z.string().url().max(2048) }),
+    ["posts:read"],
+    async ({ url }) => {
+      if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
+      const endpoint = process.env.VIDEO_DEPTH_URL;
+      const token = process.env.VIDEO_DEPTH_TOKEN;
+      if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
+      const signal = AbortSignal.timeout(25_000);
+      const photo = await fetch(url, { redirect: "error", signal });
+      const type = photo.headers.get("content-type")?.split(";")[0];
+      if (!photo.ok || !photo.body || !type) throw new Error("Could not read the selected photo.");
+      const options: RequestInit & { duplex: "half" } = {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": type },
+        body: photo.body,
+        duplex: "half",
+        redirect: "error",
+        signal,
+      };
+      const response = await fetch(new URL("/v1/depth", endpoint), options);
+      if (!response.ok || response.headers.get("content-type") !== "image/png")
+        throw new Error("Could not prepare depth.");
+      return { depthPng: Buffer.from(await response.arrayBuffer()).toString("base64") };
+    },
+    { ui: { visibility: ["app"] } },
+    undefined,
+    true,
+  );
+  tool(
+    "prepare_post_video_upload",
+    "Prepare MP4 upload to draft",
+    z.object({ sessionId: z.string().uuid(), size: z.number().int().positive().max(API_UPLOAD_MAX_BYTES) }),
+    ["posts:write"],
+    async ({ sessionId, size }) => {
+      const current = await readEditor(context.userId, sessionId);
+      if (
+        ["published", "pending", "failed"].includes(current.status ?? "") ||
+        current.committing ||
+        current.remotelyChanged
+      )
+        throw new ForbiddenError();
+      return getPresignedUploadUrl(generateFileKey(context.userId, "photo-video.mp4"), "video/mp4", 300, {
+        contentLength: size,
+      });
+    },
+    { ui: { visibility: ["app"] } },
+    undefined,
+    true,
   );
   tool(
     "start_post_editor_session",
@@ -175,10 +282,49 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
   tool(
     "validate_post_editor_session",
     "Check the current editor against platform rules",
-    sessionVersionSchema.extend({ imageFit: z.enum(["crop", "blur"]).optional() }),
+    sessionValidationSchema,
     ["posts:read", "posts:validate"],
-    ({ sessionId, expectedRevision, imageFit }) =>
-      validateEditor(context.userId, sessionId, expectedRevision, imageFit),
+    (input) => validateEditor(context.userId, input),
+  );
+  registerMeasuredTool(
+    context,
+    server,
+    "read_post_editor_options",
+    {
+      title: "Post editor options",
+      description: "Read scheduling slots or platform settings for the post editor.",
+      inputSchema: z.object({
+        operation: z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal("boards"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
+          z.object({ kind: z.literal("tiktok"), accountId: z.string().min(1), workspaceId: mcpWorkspaceId }),
+          z.object({
+            kind: z.literal("schedule"),
+            timeZone: timeZoneSchema,
+            excludePostId: z.string().min(1).optional(),
+          }),
+        ]),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      _meta: { ui: { visibility: ["app"] }, securitySchemes: [{ type: "oauth2", scopes: ["posts:read"] }] },
+    },
+    async ({ operation: input }) => {
+      try {
+        await guard(input.kind === "schedule" ? ["posts:read"] : ["posts:read", "accounts:read"]);
+        let options: Record<string, unknown>;
+        if (input.kind === "schedule")
+          options = await getEditorScheduleSlots(context.userId, input.timeZone, input.excludePostId);
+        else {
+          const scope = await resolveMcpWorkspace(context, input.workspaceId);
+          options =
+            input.kind === "boards"
+              ? { boards: await listPinterestBoards(scope.userId, input.accountId, scope.workspaceId) }
+              : { creatorInfo: await getAccountTikTokCreatorInfo(scope.userId, input.accountId, scope.workspaceId) };
+        }
+        return { content: [{ type: "text", text: "Post editor options" }], structuredContent: options };
+      } catch (error) {
+        return errorResult(error, context);
+      }
+    },
   );
   tool(
     "read_simplepost_settings",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 
@@ -8,25 +8,30 @@ import { ArrowLeft, ArrowRight, X } from "lucide-react";
 
 import { AssistantSelector } from "@/components/assistant-selector";
 import { focusOnboardingTitle, OnboardingDialog, OnboardingGuide } from "@/components/onboarding/onboarding-guide";
-import { SetupReminderPreference } from "@/components/onboarding/setup-reminder-preference";
 import { useOnboardingDismissal, useOnboardingState } from "@/components/onboarding/use-onboarding";
 import { useStoredOnboardingDismissal } from "@/components/onboarding/use-stored-onboarding-dismissal";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useBillingStatus } from "@/hooks/use-billing";
 import { useSession } from "@/lib/auth/auth-client";
+import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { setupReminderDueAt } from "@/lib/onboarding/setup-reminder";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 
 export function OnboardingModal() {
   const { copy } = useUiCopy();
+  const { t } = useUiTranslation();
   const { data: session } = useSession();
   const { data: billing } = useBillingStatus();
   const { dismissed, dismiss, ready } = useOnboardingDismissal();
   const enabled = billing?.active === true && ready && !dismissed;
   const user = session?.user;
   const reminder = useStoredOnboardingDismissal(user ? `simplepost:onboarding:connect-reminder:v1:${user.id}` : null);
+  const { dismissed: assistantSkipped, dismiss: skipAssistant } = useStoredOnboardingDismissal(
+    user ? `simplepost:onboarding:assistant-skipped:v1:${user.id}` : null,
+  );
+  const manualLink = useRef<HTMLAnchorElement>(null);
   const [openedAt] = useState(Date.now);
   const isAtLeastTwoDaysOld = Boolean(user && setupReminderDueAt(new Date(user.createdAt)).getTime() <= openedAt);
   const checkReminder = billing?.active === true && isAtLeastTwoDaysOld && reminder.ready;
@@ -98,10 +103,8 @@ export function OnboardingModal() {
         trialDays={getOnboardingTrialDays(billing)}
         hasConnectedAccount={state.hasConnectedAccount}
         hasAiConnection={state.hasAiConnection}
+        assistantSkipped={assistantSkipped}
         onSkip={dismiss}
-        setupReminder={
-          user?.emailVerified && !isAtLeastTwoDaysOld && !state.hasConnectedAccount ? <SetupReminderPreference /> : null
-        }
         connectAccount={
           <Button asChild size="sm">
             <Link href="/accounts?onboarding=connect">
@@ -112,10 +115,27 @@ export function OnboardingModal() {
         }
         connectAssistant={
           <>
-            <Button type="button" size="sm" onClick={() => setAssistantView("chooser")}>
+            <Button
+              type="button"
+              size="sm"
+              variant={assistantSkipped ? "outline" : "default"}
+              onClick={() => setAssistantView("chooser")}>
               {copy("Choose an assistant")}
               <ArrowRight aria-hidden="true" className="rtl:rotate-180" />
             </Button>
+            {!assistantSkipped && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  skipAssistant();
+                  setAssistantView("setup");
+                  manualLink.current?.focus();
+                }}>
+                {t("maybeLater")}
+              </Button>
+            )}
             {assistantView === "checking" && (
               <p role="status" className="basis-full text-xs text-muted-foreground">
                 {copy("Checking for your assistant connection…")}
@@ -124,8 +144,10 @@ export function OnboardingModal() {
           </>
         }
         writeManually={
-          <Button asChild size="sm" variant="outline">
-            <Link href="/schedule">{copy("Write manually")}</Link>
+          <Button asChild size="sm" variant={assistantSkipped ? "default" : "outline"}>
+            <Link href="/schedule" ref={manualLink}>
+              {copy("Write manually")}
+            </Link>
           </Button>
         }
       />

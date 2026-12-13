@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
 
+import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
 import { PreviewSwitcher } from "@/components/visual/preview-switcher";
-import { getAccountDisplayName, getPlatformById } from "@/lib/config";
+import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizePreviewPlatform, type PreviewPlatform } from "@/lib/platform-preview";
 import type { AccountOptionsMap, ConnectedAccount, MediaFile, ThreadSegment } from "@/types";
@@ -18,10 +19,15 @@ type PreviewAccount = Pick<
 
 interface PlatformPostPreviewProps {
   activePlatform?: PreviewPlatform;
+  /** Account-level selection also shows separate previews for accounts on the same platform. */
+  byAccount?: boolean;
+  activeAccountId?: string;
+  onAccountChange?: (accountId: string) => void;
   onPlatformChange?: (platform: PreviewPlatform) => void;
   message: string;
   media: MediaFile[];
   selectedAccounts: PreviewAccount[];
+  showSavedContentWithoutPreview?: boolean;
   accountOptions?: AccountOptionsMap;
   accountOverrides?: PreviewAccountOverridesMap;
   thread?: ThreadSegment[];
@@ -61,6 +67,40 @@ function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
   }));
 }
 
+function SavedPostSegment({ message, media }: { message: string; media?: MediaFile[] }) {
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+      {message && (
+        <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+          {message}
+        </p>
+      )}
+      {media?.map((file) =>
+        file.type === "video" ? (
+          <video
+            key={file.id}
+            className="max-h-96 max-w-full rounded-lg"
+            src={file.url}
+            poster={file.thumbnailUrl}
+            aria-label={file.filename}
+            preload="metadata"
+            controls
+            playsInline
+          />
+        ) : (
+          <img
+            key={file.id}
+            className="max-h-96 max-w-full rounded-lg object-contain"
+            src={file.url}
+            alt={file.filename}
+            loading="lazy"
+          />
+        ),
+      )}
+    </div>
+  );
+}
+
 /**
  * Live preview of the composed post as it will appear on each selected
  * platform. Rendering is delegated to `@simple-post/preview-react`; this
@@ -69,35 +109,45 @@ function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
  */
 export function PlatformPostPreview({
   activePlatform,
+  byAccount,
+  activeAccountId,
+  onAccountChange,
   onPlatformChange,
   message,
   media,
   selectedAccounts,
+  showSavedContentWithoutPreview = false,
   accountOptions = {},
   accountOverrides = {},
   thread = [],
   previewDate: publishDate,
 }: PlatformPostPreviewProps) {
   const { copy } = useUiCopy();
+  const { t } = useUiTranslation();
   const platformAccounts = useMemo<PlatformAccount[]>(() => {
     const seen = new Set<PreviewPlatform>();
     const result: PlatformAccount[] = [];
     for (const account of selectedAccounts) {
       const platform = normalizePreviewPlatform(account.platform);
-      if (platform && !seen.has(platform)) {
+      if (platform && (byAccount || !seen.has(platform))) {
         seen.add(platform);
         result.push({ platform, account });
       }
     }
     return result;
-  }, [selectedAccounts]);
+  }, [byAccount, selectedAccounts]);
 
   const [selectedPlatform, setSelectedPlatform] = useState<PreviewPlatform | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [now] = useState(() => new Date());
   const previewDate = publishDate ?? now;
 
   const active =
-    platformAccounts.find((entry) => entry.platform === (activePlatform ?? selectedPlatform)) ?? platformAccounts[0];
+    platformAccounts.find((entry) =>
+      byAccount
+        ? entry.account.id === (activeAccountId ?? selectedAccountId)
+        : entry.platform === (activePlatform ?? selectedPlatform),
+    ) ?? platformAccounts[0];
   const platform = active?.platform;
   const activeAccount = active?.account;
   const platformConfig = platform ? getPlatformById(platform) : undefined;
@@ -135,6 +185,17 @@ export function PlatformPostPreview({
     };
   }, [activeAccount, effectiveMedia, effectiveMessage, effectiveThread, options, platform, previewDate]);
 
+  if (!active && showSavedContentWithoutPreview) {
+    return (
+      <section className="space-y-3" aria-label={copy("Post")}>
+        <SavedPostSegment message={message} media={media} />
+        {thread.map((segment, index) => (
+          <SavedPostSegment key={index} message={segment.message} media={segment.media} />
+        ))}
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-3" aria-label={copy("Post preview")}>
       <div className="flex items-center justify-between">
@@ -156,17 +217,27 @@ export function PlatformPostPreview({
 
       <PreviewSwitcher
         items={platformAccounts.map((entry) => ({
-          id: entry.platform,
+          id: byAccount ? entry.account.id : entry.platform,
           platform: entry.platform,
           platformLabel: getPlatformById(entry.platform)?.name ?? entry.platform,
           accountLabel: getAccountDisplayName(entry.account),
-          accessibleLabel: copy("Preview {{platform}}", {
-            platform: getPlatformById(entry.platform)?.name ?? entry.platform,
-          }),
-          data: entry.platform === platform ? previewData : undefined,
+          accessibleLabel: byAccount
+            ? t("previewAccount", {
+                platform: getPlatformById(entry.platform)?.name ?? entry.platform,
+                account: entry.account.displayName || getAccountDisplayName(entry.account),
+              })
+            : copy("Preview {{platform}}", {
+                platform: getPlatformById(entry.platform)?.name ?? entry.platform,
+              }),
+          data: entry === active ? previewData : undefined,
         }))}
-        selectedId={platform ?? null}
+        selectedId={(byAccount ? activeAccount?.id : platform) ?? null}
         onSelect={(id) => {
+          if (byAccount) {
+            setSelectedAccountId(id);
+            onAccountChange?.(id);
+            return;
+          }
           const platform = id as PreviewPlatform;
           setSelectedPlatform(platform);
           onPlatformChange?.(platform);

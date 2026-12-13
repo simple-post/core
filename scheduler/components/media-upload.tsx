@@ -1,20 +1,22 @@
 "use client";
 
 import type React from "react";
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
-
-import Link from "next/link";
+import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
 import { normalizeContentType } from "@simple-post/sdk/media-types";
-import { Upload, X, Video, ImageIcon, Images, AlertCircle, Info, Loader2 } from "lucide-react";
+import { Upload, X, Video, ImageIcon, AlertCircle, Info, Loader2 } from "lucide-react";
 
+import { PartnerUserContext } from "@/components/partner-context";
+import { PartnerLibrary, PartnerLibraryButton } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
+import { MediaAddStripLabel, mediaAddStripClassName } from "@/components/visual/media-add-strip";
+import { SectionLink as Link } from "@/components/visual/section-link";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError, logClientInfo, logClientWarning } from "@/lib/logger/client";
-import { WEB_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
+import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { generateThumbnail } from "@/lib/utils/client-thumbnail";
 import type { MediaFile } from "@/types";
 
@@ -159,7 +161,7 @@ async function uploadToR2(uploadUrl: string, file: File | Blob, contentType: str
   }
 }
 
-async function uploadViaServer(
+export async function uploadViaServer(
   file: File | Blob,
   filename: string,
   copy: SourceCopy,
@@ -229,7 +231,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   {
     media,
     onMediaChange,
-    maxFiles = 35,
+    maxFiles = WEB_UPLOAD_MAX_FILES,
     maxFileSize = WEB_UPLOAD_MAX_BYTES,
     acceptedTypes = ["image/*", "video/*"],
     compact = false,
@@ -373,10 +375,17 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [copy, storeFile],
   );
 
+  const userId = useContext(PartnerUserContext);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [partnerImporting, setPartnerImporting] = useState(false);
+  const latestMedia = useRef(media);
+  useLayoutEffect(() => {
+    latestMedia.current = media;
+  }, [media]);
   const privateUploadInFlight = useRef(false);
   const processFiles = useCallback(
     async (files: FileList | File[]) => {
-      if (storeFile && privateUploadInFlight.current) return;
+      if (partnerImporting || (storeFile && privateUploadInFlight.current)) return;
       const newErrors: string[] = [];
       const filesToUpload: File[] = [];
 
@@ -433,7 +442,18 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         onUploadingChange?.(false);
       }
     },
-    [media, uploading.length, maxFiles, onMediaChange, uploadFile, validateFile, copy, onUploadingChange, storeFile],
+    [
+      media,
+      partnerImporting,
+      uploading.length,
+      maxFiles,
+      onMediaChange,
+      uploadFile,
+      validateFile,
+      copy,
+      onUploadingChange,
+      storeFile,
+    ],
   );
 
   useImperativeHandle(ref, () => ({ processFiles }), [processFiles]);
@@ -489,7 +509,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bytes / Math.pow(k, i)) + " " + sizes[i];
   };
 
-  const isUploading = uploading.length > 0;
+  const isUploading = uploading.length > 0 || partnerImporting;
   const totalFiles = media.length + uploading.length;
 
   const canAddMore = totalFiles < maxFiles && !isUploading;
@@ -614,7 +634,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   // Strip upload area — used in compact mode when there's no media yet
   const stripUploadArea = (
     <div
-      className={`relative flex items-center gap-2 px-3 py-2 border border-dashed rounded-lg transition-colors ${
+      className={`${mediaAddStripClassName} ${
         dragActive ? "border-primary/50 bg-primary/5" : "border-border hover:border-border/80"
       } ${isUploading ? "pointer-events-none opacity-75" : "cursor-pointer"}`}
       onDragEnter={handleDrag}
@@ -635,24 +655,42 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         disabled={isUploading}
         ref={fileInputRef}
       />
-      {isUploading ? (
-        <Loader2 className="h-3.5 w-3.5 text-muted-foreground animate-spin flex-shrink-0" />
-      ) : (
-        <Images className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-      )}
-      <span className="text-xs text-muted-foreground">{isUploading ? copy("Uploading…") : copy("Add media")}</span>
+      <MediaAddStripLabel uploading={isUploading} />
     </div>
   );
 
+  const partnerButton =
+    !storeFile && userId ? <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} /> : null;
+  const addMediaRow = (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 min-w-0">{stripUploadArea}</div>
+      {partnerButton}
+      {uploadLimitsInfo()}
+    </div>
+  );
   return (
     <div className="space-y-4">
+      {libraryOpen && userId && (
+        <PartnerLibrary
+          userId={userId}
+          remaining={maxFiles - totalFiles}
+          close={() => setLibraryOpen(false)}
+          setImporting={(busy) => {
+            setPartnerImporting(busy);
+            onUploadingChange?.(busy);
+          }}
+          add={(files) => onMediaChange([...latestMedia.current, ...files])}
+        />
+      )}
       {/* Show upload area when no media and nothing uploading */}
       {media.length === 0 &&
         uploading.length === 0 &&
         (compact ? (
-          <div className="flex items-center gap-2">
-            <div className="flex-1 min-w-0">{stripUploadArea}</div>
-            {uploadLimitsInfo()}
+          addMediaRow
+        ) : partnerButton ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-40 flex-1">{largeUploadArea}</div>
+            {partnerButton}
           </div>
         ) : (
           largeUploadArea
@@ -759,7 +797,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           ))}
 
           {/* Compact add button at the end of the grid */}
-          {canAddMore && compactAddButton}
+          {canAddMore && (partnerButton ? <div className="col-span-full">{addMediaRow}</div> : compactAddButton)}
         </div>
       )}
     </div>

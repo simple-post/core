@@ -245,6 +245,15 @@ export async function dispatchPostWebhooks(
 
     if (endpoints.length === 0) return;
 
+    if (Object.values(post.accountResults ?? {}).some((result) => result.platform === "youtube")) return;
+    // Some failure notifications have no results yet.
+    if (
+      await prisma.post.findFirst({
+        where: { id: post.id, userId, accounts: { some: { platform: "youtube" } } },
+        select: { id: true },
+      })
+    )
+      return;
     const body = JSON.stringify({ event, createdAt: new Date().toISOString(), post });
     await Promise.all(endpoints.map((endpoint) => deliver(endpoint, event, body)));
   } catch (error) {

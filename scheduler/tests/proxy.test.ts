@@ -65,3 +65,12 @@ it("does not apply a page locale hint to API requests", () => {
   const response = proxy(new NextRequest("https://app.simplepost.social/api/v1/posts?ui_locale=ar"));
   expect(response.cookies.get("ui_locale")).toBeUndefined();
 });
+
+it.each(["like", "reply", "seen"])("checks the origin of Feed %s writes", (action) => {
+  const path = `/api/feed/items/item/${action}`;
+  expect(proxyMatches(path)).toBe(true);
+  const app = new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").origin;
+  const post = (origin: string) => proxy(new NextRequest(app + path, { method: "POST", headers: { origin } }));
+  expect(post("https://unrelated.invalid").status).toBe(403);
+  expect(post(app).status).toBe(200);
+});

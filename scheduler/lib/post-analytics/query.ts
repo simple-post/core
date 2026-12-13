@@ -8,6 +8,7 @@ import {
 } from "@simple-post/sdk/analytics";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { intersectPlatforms } from "@/lib/feature-platforms";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import type { AccountResultsMap } from "@/types";
@@ -206,9 +207,10 @@ export interface AnalyticsAccountInfo {
 export async function loadAnalyticsAccounts(
   userId: string,
   workspaceId: string | null = null,
+  allowedPlatforms?: string[],
 ): Promise<Map<string, AnalyticsAccountInfo>> {
   const accounts = await prisma.connectedAccount.findMany({
-    where: { userId, workspaceId, platform: { notIn: PAUSED_ANALYTICS_PLATFORMS } },
+    where: { userId, workspaceId, platform: { in: allowedPlatforms, notIn: PAUSED_ANALYTICS_PLATFORMS } },
     select: {
       id: true,
       platform: true,
@@ -289,12 +291,19 @@ export interface PostAnalyticsView {
   notPublished: boolean;
 }
 
-export async function getPostAnalyticsView(userId: string, postId: string): Promise<PostAnalyticsView | null> {
+export async function getPostAnalyticsView(
+  userId: string,
+  postId: string,
+  workspaceId: string | null = null,
+  allowedPlatforms?: string[],
+): Promise<PostAnalyticsView | null> {
   const post = await prisma.post.findFirst({
     where: {
       id: postId,
       userId,
-      OR: [{ workspaceReviewId: null }, { accounts: { some: { userId, workspaceId: null } } }],
+      ...(workspaceId
+        ? { workspaceReview: { post: { workspaceId } } }
+        : { OR: [{ workspaceReviewId: null }, { accounts: { some: { userId, workspaceId: null } } }] }),
     },
     select: { id: true, status: true, publishedAt: true, accountResults: true },
   });
@@ -305,13 +314,13 @@ export async function getPostAnalyticsView(userId: string, postId: string): Prom
       where: {
         postId,
         userId,
-        account: { userId, workspaceId: null },
-        platform: { notIn: PAUSED_ANALYTICS_PLATFORMS },
+        account: { userId, workspaceId },
+        platform: { in: allowedPlatforms, notIn: PAUSED_ANALYTICS_PLATFORMS },
       },
       select: { ...ROW_SELECT, platformMetrics: true, account: { select: { updatedAt: true } } },
       orderBy: { platform: "asc" },
     }),
-    loadAnalyticsAccounts(userId),
+    loadAnalyticsAccounts(userId, workspaceId, allowedPlatforms),
   ]);
   const results = (post.accountResults as AccountResultsMap | null) ?? {};
   const now = new Date();
@@ -383,11 +392,16 @@ async function postHistory(rowIds: string[]): Promise<Array<{ at: string } & Met
   return points;
 }
 
-async function earliestPublishedAt(userId: string, workspaceId?: string | null): Promise<Date | null> {
+async function earliestPublishedAt(userId: string, filters: SummaryFilters): Promise<Date | null> {
   const first = await prisma.postAnalytics.findFirst({
     where: {
       userId,
-      account: { workspaceId: workspaceId ?? null },
+      account: { workspaceId: filters.workspaceId ?? null },
+      platform: {
+        in: intersectPlatforms(filters.allowedPlatforms, filters.platforms?.length ? filters.platforms : undefined),
+        notIn: PAUSED_ANALYTICS_PLATFORMS,
+      },
+      ...(filters.accountIds?.length ? { accountId: { in: filters.accountIds } } : {}),
     },
     orderBy: { publishedAt: "asc" },
     select: { publishedAt: true },
@@ -407,6 +421,7 @@ export interface SummaryFilters {
   timeZone?: string;
   granularity?: AnalyticsGranularity;
   platforms?: string[];
+  allowedPlatforms?: string[];
   accountIds?: string[];
   /** published: lifetime metrics of posts published in the period. activity: metrics gained during the period. */
   mode?: SummaryMode;
@@ -499,6 +514,7 @@ export interface AnalyticsSummary {
     username: string | null;
     message: string;
     reconnectRecommended: boolean;
+    reconnectUrl?: string;
   }>;
 }
 
@@ -506,7 +522,7 @@ type SummaryRow = RowLike & { account: { updatedAt: Date } };
 
 async function loadRows(
   userId: string,
-  filters: Pick<SummaryFilters, "platforms" | "accountIds" | "workspaceId">,
+  filters: Pick<SummaryFilters, "platforms" | "allowedPlatforms" | "accountIds" | "workspaceId">,
   publishedRange: { gte?: Date; lt: Date },
 ): Promise<SummaryRow[]> {
   return prisma.postAnalytics.findMany({
@@ -516,7 +532,7 @@ async function loadRows(
       account: { workspaceId: filters.workspaceId ?? null },
       platform: {
         notIn: PAUSED_ANALYTICS_PLATFORMS,
-        ...(filters.platforms?.length ? { in: filters.platforms.map((p) => mapPlatformName(p)) } : {}),
+        in: intersectPlatforms(filters.allowedPlatforms, filters.platforms?.length ? filters.platforms : undefined),
       },
       ...(filters.accountIds?.length ? { accountId: { in: filters.accountIds } } : {}),
     },
@@ -633,7 +649,7 @@ async function totalsForPeriod(
 
 export async function getAnalyticsSummary(userId: string, filters: SummaryFilters = {}): Promise<AnalyticsSummary> {
   const mode = filters.mode ?? "published";
-  const earliest = filters.period === "all_time" ? await earliestPublishedAt(userId, filters.workspaceId) : null;
+  const earliest = filters.period === "all_time" ? await earliestPublishedAt(userId, filters) : null;
   const period: ResolvedPeriod = resolvePeriod({
     period: filters.period,
     from: filters.from,
@@ -646,7 +662,7 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
 
   const [rows, accounts] = await Promise.all([
     loadRows(userId, filters, mode === "published" ? { gte: start, lt: end } : { lt: end }),
-    loadAnalyticsAccounts(userId, filters.workspaceId),
+    loadAnalyticsAccounts(userId, filters.workspaceId, filters.allowedPlatforms),
   ]);
   const { values, buckets } = await valuesForPeriod(rows, mode, start, end, granularity, timeZone);
   const included = rows.filter((row) => values.has(row.id));
@@ -1049,7 +1065,7 @@ export async function listPostAnalytics(
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }> {
   const mode = filters.mode ?? "published";
-  const earliest = filters.period === "all_time" ? await earliestPublishedAt(userId, filters.workspaceId) : null;
+  const earliest = filters.period === "all_time" ? await earliestPublishedAt(userId, filters) : null;
   const period = resolvePeriod({ ...filters, earliest });
   const rows = await loadRows(
     userId,
@@ -1058,7 +1074,7 @@ export async function listPostAnalytics(
   );
   const { values } = await valuesForPeriod(rows, mode, period.start, period.end, "day", period.timeZone);
   const included = mode === "published" ? rows : rows.filter((row) => values.has(row.id));
-  const accounts = await loadAnalyticsAccounts(userId, filters.workspaceId);
+  const accounts = await loadAnalyticsAccounts(userId, filters.workspaceId, filters.allowedPlatforms);
   const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
   const page = Math.max(filters.page ?? 1, 1);
   const total = new Set(included.map((row) => row.postId)).size;
@@ -1108,12 +1124,19 @@ export interface AccountAnalyticsOverview {
 }
 
 /** Latest account-level analytics (followers, …) for each connected account. */
-export async function getAccountsAnalytics(userId: string): Promise<AccountAnalyticsOverview[]> {
+export async function getAccountsAnalytics(
+  userId: string,
+  workspaceId: string | null = null,
+  allowedPlatforms?: string[],
+): Promise<AccountAnalyticsOverview[]> {
   const [accounts, scopes, latest] = await Promise.all([
-    loadAnalyticsAccounts(userId),
-    prisma.connectedAccount.findMany({ where: { userId }, select: { id: true, platform: true, scope: true } }),
+    loadAnalyticsAccounts(userId, workspaceId, allowedPlatforms),
+    prisma.connectedAccount.findMany({
+      where: { userId, workspaceId, platform: { in: allowedPlatforms } },
+      select: { id: true, platform: true, scope: true },
+    }),
     prisma.accountAnalyticsSnapshot.findMany({
-      where: { userId },
+      where: { userId, account: { workspaceId, platform: { in: allowedPlatforms } } },
       orderBy: { capturedAt: "desc" },
       distinct: ["accountId"],
     }),

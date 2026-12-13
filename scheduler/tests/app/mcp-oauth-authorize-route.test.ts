@@ -1,14 +1,21 @@
 import { NextRequest } from "next/server";
 
+import { Feature } from "@prisma/client";
+
 import { POST } from "@/app/api/oauth/authorize/route";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
+import { hasFeature } from "@/lib/features";
+import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
 import { createAuthorizationCode, updateClientScope, validateClient } from "@/lib/mcp/oauth";
 import { requireBrowserSession } from "@/lib/middleware/auth";
+import { PaymentRequiredError } from "@/lib/utils/errors";
 
 jest.mock("@/lib/billing/subscriptions", () => ({
   assertActiveSubscription: jest.fn(),
 }));
+
+jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
 
 jest.mock("@/lib/billing/trial", () => ({ ensureTrialStarted: jest.fn() }));
 
@@ -34,6 +41,7 @@ beforeEach(() => {
   requireBrowserSessionMock.mockResolvedValue({ user: { id: "review-user" } } as never);
   assertActiveSubscriptionMock.mockResolvedValue({} as never);
   jest.mocked(ensureTrialStarted).mockResolvedValue(null);
+  jest.mocked(hasFeature).mockResolvedValue(false);
   validateClientMock.mockImplementation(
     async (clientId) =>
       ({
@@ -165,4 +173,64 @@ it("does not enable Muse consent when the server allowlist is unset", async () =
       enforceRestScopes: false,
     }),
   );
+});
+
+it.each([
+  { scope: ["workspaces:read workspaces:write", "posts:read"] },
+  { client_id: ["muse-client", "other-client"] },
+  { redirect_uri: ["https://example.com/callback"] },
+  { scope: "workspaces:write" },
+])("does not issue consent for ambiguous parameters or a write-only workspace grant: %j", async (params) => {
+  const response = await POST(consentRequest(params));
+  expect(response.status).toBe(400);
+  expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("reconnects with one standard grant for a user with team access %s", async (teamAccess) => {
+  jest.mocked(hasFeature).mockResolvedValue(teamAccess);
+  const response = await POST(
+    consentRequest({ client_id: "chatgpt-client", scope: `${DEFAULT_MCP_SCOPE} workspaces:read` }),
+  );
+  expect(response.status).toBe(200);
+  expect(updateClientScopeMock).not.toHaveBeenCalled();
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
+});
+
+it("lets an eligible team collaborator connect through standard consent without a personal plan", async () => {
+  jest.mocked(hasFeature).mockResolvedValue(true);
+  assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+  const response = await POST(consentRequest({ scope: DEFAULT_MCP_SCOPE }));
+  expect(response.status).toBe(200);
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
+});
+
+it("leaves retired scopes out when using a client's saved default scope", async () => {
+  validateClientMock.mockResolvedValueOnce({
+    clientId: "muse-client",
+    scope: "posts:read workspaces:read workspaces:write",
+  } as never);
+  const response = await POST(consentRequest({ scope: null }));
+  expect(response.status).toBe(200);
+  expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: "posts:read" }));
+});
+
+it.each([true, false])("requires the owner video grant for plan-independent OAuth (%s)", async (granted) => {
+  const priorEnv = process.env;
+  process.env = {
+    ...priorEnv,
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  };
+  try {
+    jest.mocked(hasFeature).mockImplementation(async (_user, feature) => granted && feature === Feature.VIDEO_EDITOR);
+    assertActiveSubscriptionMock.mockRejectedValue(new PaymentRequiredError("Choose a plan"));
+    const response = await POST(consentRequest({ client_id: "chatgpt-client", scope: DEFAULT_MCP_SCOPE }));
+    expect(response.status).toBe(granted ? 200 : 402);
+    if (granted)
+      expect(createAuthorizationCodeMock).toHaveBeenCalledWith(expect.objectContaining({ scope: DEFAULT_MCP_SCOPE }));
+    else expect(createAuthorizationCodeMock).not.toHaveBeenCalled();
+  } finally {
+    process.env = priorEnv;
+  }
 });

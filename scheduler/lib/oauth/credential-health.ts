@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "@simple-post/sdk";
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "@simple-post/sdk/validation";
 
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { createLogger, serializeError } from "@/lib/logger";
 import { addBlueskyClientAuthentication, getBlueskyClientId, getBlueskyOAuthIssuer } from "@/lib/oauth/bluesky-client";
 import {
@@ -173,8 +174,14 @@ export function getRefreshTokenExpiresAt(data: Record<string, unknown>, now: Dat
   );
 }
 
-function isNonExpiringPlatform(platform: string): boolean {
-  return platform === "telegram" || platform === "facebook" || platform === "forem";
+function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
+  const platform = account.platform.toLowerCase();
+  return (
+    platform === "telegram" ||
+    platform === "facebook" ||
+    platform === "forem" ||
+    (platform === "instagram" && Boolean(account.accessToken) && usesInstagramFacebookLogin(account.tokenMetadata))
+  );
 }
 
 function getXClientId(): string {
@@ -213,6 +220,9 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
     }
     case "instagram":
     case "threads": {
+      if (platform === "instagram" && usesInstagramFacebookLogin(metadata)) {
+        return { supported: false, ready: false, reason: "reconnect through Facebook to renew access" };
+      }
       return account.accessToken
         ? { supported: true, ready: true }
         : { supported: true, ready: false, reason: "no access token is stored" };
@@ -385,7 +395,7 @@ export function getConnectedAccountCredentialStatus(
   }
 
   if (!account.expiresAt) {
-    if (isNonExpiringPlatform(platform)) {
+    if (usesCredentialsWithoutKnownExpiry(account)) {
       return status(
         account,
         "non_expiring",
@@ -556,6 +566,27 @@ function isPermanentRefreshRejection(status: number, code: string | null, messag
   ].some((fragment) => normalizedMessage.includes(fragment));
 }
 
+// Only the refresh endpoint can establish that the credential used for
+// renewal is unusable. Expiry on a normal API call still permits a refresh.
+function rejectedRenewalCredential(platform: string, status: number, data: Record<string, unknown>): boolean {
+  if (status !== 400 && status !== 401) return false;
+  const error = isPlainObject(data.error) ? data.error : data;
+  if (error.is_transient === true) return false;
+
+  if (platform === "pinterest") {
+    const { message } = providerErrorDetails(data);
+    return !!message && /^the authorization grant is invalid\.?$/i.test(message.trim());
+  }
+  // Threads renews with the access token itself, unlike a provider with
+  // a separate refresh token. Code 190 alone is too broad.
+  return (
+    platform === "threads" &&
+    error.code === 190 &&
+    typeof error.message === "string" &&
+    /\bsession (?:has expired|key is malformed)\b/i.test(error.message)
+  );
+}
+
 async function expectTokenResponse(platform: string, response: Response): Promise<Record<string, unknown>> {
   const data = await parseJsonObject(response);
   const tiktokOAuthError = platform === "tiktok" && typeof data.error === "string" && Boolean(data.error);
@@ -571,8 +602,9 @@ async function expectTokenResponse(platform: string, response: Response): Promis
       response.status,
       details.code,
       details.subtype,
-      (isMetaCredentialPlatform(platform) &&
-        Boolean(getMetaCredentialRejection({ response: { status: response.status, data } }))) ||
+      rejectedRenewalCredential(platform, response.status, data) ||
+        (isMetaCredentialPlatform(platform) &&
+          Boolean(getMetaCredentialRejection({ response: { status: response.status, data } }))) ||
         isPermanentRefreshRejection(response.ok ? 400 : response.status, details.code, combinedMessage),
     );
   }
@@ -778,21 +810,29 @@ async function refreshBluesky(account: ConnectedAccount, now: Date): Promise<Tok
   };
 
   const storedNonce = typeof metadata.tokenDpopNonce === "string" ? metadata.tokenDpopNonce : undefined;
-  let response = await makeRequest(storedNonce);
+  let usedNonce = storedNonce;
+  let response = await makeRequest(usedNonce);
   if (!response.ok) {
     const nonce = response.headers.get("DPoP-Nonce");
     const challenge = providerErrorDetails(await parseJsonObject(response.clone()));
     // A DPoP-Nonce header can accompany unrelated OAuth errors. Reusing a
     // single-use refresh token is safe only for an explicit nonce challenge.
-    if (nonce && challenge.code?.toLowerCase() === "use_dpop_nonce") {
-      response = await makeRequest(nonce);
+    if (
+      dpopPublicJwk &&
+      dpopPrivateJwk &&
+      [400, 401].includes(response.status) &&
+      nonce &&
+      challenge.code?.toLowerCase() === "use_dpop_nonce"
+    ) {
+      usedNonce = nonce;
+      response = await makeRequest(usedNonce);
     }
   }
   const refreshed = buildRefreshResult(account, await expectTokenResponse("bluesky", response), now, {
     fallbackExpiresInSec: 3600,
     keepRefreshToken: true,
   });
-  const nextNonce = response.headers.get("DPoP-Nonce");
+  const nextNonce = response.headers.get("DPoP-Nonce") ?? usedNonce;
   if (nextNonce) {
     refreshed.tokenMetadataPatch = { tokenDpopNonce: nextNonce };
   }
@@ -998,7 +1038,7 @@ function shouldRefreshAccount(
     return true;
   }
   if (!account.expiresAt) {
-    return !isNonExpiringPlatform(account.platform.toLowerCase());
+    return !usesCredentialsWithoutKnownExpiry(account);
   }
   return account.expiresAt.getTime() <= options.now.getTime() + options.minValidityMs;
 }
@@ -1048,6 +1088,7 @@ async function refreshConnectedAccountWhileLocked(
     minValidityMs: number;
     now: Date;
     reason: "post" | "background" | "manual";
+    signal?: AbortSignal;
   },
 ): Promise<RefreshConnectedAccountResult> {
   const { minValidityMs, now, reason } = options;
@@ -1091,6 +1132,9 @@ async function refreshConnectedAccountWhileLocked(
     const failedStatus = getConnectedAccountCredentialStatus(failedAccount, { now, warningWindowMs: minValidityMs });
     return refreshFailureResult(failedAccount, failedStatus, now, message);
   }
+
+  // The caller may have given up while this request waited for the credential lock.
+  options.signal?.throwIfAborted();
 
   let refreshed: TokenRefreshResult;
   try {
@@ -1152,7 +1196,17 @@ async function refreshConnectedAccountWhileLocked(
 
 export async function refreshConnectedAccountIfNeeded(
   account: ConnectedAccount,
-  options?: { force?: boolean; minValidityMs?: number; now?: Date; reason?: "post" | "background" | "manual" },
+  options?: {
+    force?: boolean;
+    minValidityMs?: number;
+    now?: Date;
+    reason?: "post" | "background" | "manual";
+    /**
+     * Once aborted, no token request starts, including after waiting for the
+     * credential lock. The abort reason is thrown instead of a failure result.
+     */
+    signal?: AbortSignal;
+  },
 ): Promise<RefreshConnectedAccountResult> {
   const now = options?.now ?? new Date();
   const minValidityMs = options?.minValidityMs ?? POST_CREDENTIAL_MIN_VALIDITY_MS;
@@ -1166,6 +1220,7 @@ export async function refreshConnectedAccountIfNeeded(
     return { account, refreshed: false, status: currentStatus };
   }
 
+  options?.signal?.throwIfAborted();
   try {
     return await prisma.$transaction(async (transaction) => {
       await acquireConnectedAccountCredentialLock(transaction, account.id);
@@ -1184,9 +1239,12 @@ export async function refreshConnectedAccountIfNeeded(
         minValidityMs,
         now,
         reason,
+        signal: options?.signal,
       });
     }, CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS);
   } catch (error) {
+    // Abandoned by the caller: nothing was attempted, so this is not a credential failure.
+    if (options?.signal?.aborted) throw error;
     const errorMessage = `${platformLabel(account.platform)} credentials could not be refreshed safely. Try again shortly.`;
     log.error(
       { accountId: account.id, err: serializeError(error), platform: account.platform, reason },

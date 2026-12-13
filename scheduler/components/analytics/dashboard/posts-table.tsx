@@ -2,23 +2,19 @@
 
 import { useState } from "react";
 
-import Link from "next/link";
-
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Play } from "lucide-react";
 
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
-import {
-  useAnalyticsPosts,
-  type AnalyticsFilters,
-  type PostSummaryItem,
-  type SortableMetric,
-} from "@/hooks/use-analytics";
+import { SectionLink as Link } from "@/components/visual/section-link";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { PostSummaryItem, SortableMetric } from "@/lib/post-analytics/query";
 import { cn } from "@/lib/utils";
 
 import { formatMetricValue, formatPercent } from "../format";
 import { useAnalyticsLabels } from "../labels";
+
+import { useAnalyticsPosts, type AnalyticsFilters } from "./queries";
 
 import type { PostMetric } from "@simple-post/sdk/analytics";
 

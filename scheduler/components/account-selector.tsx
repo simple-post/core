@@ -6,6 +6,7 @@ import { Check, Settings } from "lucide-react";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { Button } from "@/components/ui/button";
+import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useAccounts } from "@/hooks/use-accounts";
 import { getPlatformById, getAccountDisplayName } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -23,6 +24,8 @@ interface AccountSelectorProps {
   getAdvancedHref?: (accountId: string) => string;
   layout?: "list" | "grid" | "row";
   compact?: boolean;
+  /** Lists this team workspace's accounts instead of Personal ones. */
+  workspaceId?: string | null;
 }
 
 export function AccountSelector({
@@ -35,9 +38,10 @@ export function AccountSelector({
   getAdvancedHref,
   layout = "list",
   compact = false,
+  workspaceId,
 }: AccountSelectorProps) {
   const { copy, locale } = useUiCopy();
-  const { data: accounts = [], isLoading: loading } = useAccounts();
+  const { data: accounts = [], isLoading: loading } = useAccounts(workspaceId);
 
   const handleAccountToggle = (accountId: string) => {
     const isSelected = selectedAccountIds.includes(accountId);
@@ -104,7 +108,7 @@ export function AccountSelector({
         <div className="p-6 border border-dashed border-border rounded-xl bg-card text-center">
           <p className="text-sm text-muted-foreground mb-3">{copy("No accounts connected yet")}</p>
           <Button variant="outline" size="sm" asChild>
-            <a href="/accounts">{copy("Connect accounts")}</a>
+            <a href={workspaceHref("/accounts", workspaceId)}>{copy("Connect accounts")}</a>
           </Button>
         </div>
       </div>

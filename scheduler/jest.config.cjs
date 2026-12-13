@@ -12,6 +12,7 @@ module.exports = {
   moduleNameMapper: {
     "\\.css$": "<rootDir>/tests/style-mock.cjs",
     "^@/(.*)$": "<rootDir>/$1",
+    "^@simple-post/video-core$": "<rootDir>/../node_modules/@simple-post/video-core/dist/index.js",
     "^@simple-post/sdk$": "<rootDir>/../sdk/src/index.ts",
     "^@simple-post/sdk/validation$": "<rootDir>/../sdk/src/validation.ts",
     "^@simple-post/sdk/media-types$": "<rootDir>/../sdk/src/media-types.ts",
@@ -19,7 +20,9 @@ module.exports = {
     "^@simple-post/sdk/platform-names$": "<rootDir>/../sdk/src/platform-names.ts",
     "^@simple-post/sdk/analytics$": "<rootDir>/../sdk/src/analytics.ts",
   },
+  transformIgnorePatterns: ["/node_modules/(?!@simple-post/video-core/)"],
   transform: {
+    "/@simple-post/video-core/dist/.*\\.js$": ["ts-jest", { tsconfig: { allowJs: true, module: "commonjs" } }],
     "^.+\\.tsx?$": [
       "ts-jest",
       {

@@ -2,8 +2,11 @@ import { PlatformSchema } from "@simple-post/sdk";
 import { POST_METRIC_DEFINITIONS, type PostMetric, type PostMetrics } from "@simple-post/sdk/analytics";
 import * as z from "zod";
 
+import { intersectPlatforms } from "@/lib/feature-platforms";
+import { serverMessage } from "@/lib/i18n/server";
 import { canRefreshAnalytics, requirePostAnalytics } from "@/lib/post-analytics/access";
 import { ANALYTICS_GRANULARITIES, resolvePeriod } from "@/lib/post-analytics/periods";
+import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import {
   getAccountsAnalytics,
   getAnalyticsSummary,
@@ -18,7 +21,9 @@ import {
 } from "@/lib/post-analytics/query";
 import {
   AccountAnalyticsOverviewSchema,
+  analyticsRefreshRequestSchema,
   AnalyticsModeSchema,
+  AnalyticsRefreshResponseSchema,
   AnalyticsPeriodSchema,
   AnalyticsSummarySchema,
   PostAnalyticsSchema,
@@ -29,8 +34,15 @@ import {
   refreshAccountAnalytics,
   refreshAnalyticsForUser,
 } from "@/lib/post-analytics/service";
+import { prisma } from "@/lib/prisma";
+import { ForbiddenError } from "@/lib/utils/errors";
 
+import { hasMcpScope } from "../config";
 import { platformLabel } from "../format";
+import { mcpReconnectUrl, mcpWorkspaceId, resolveMcpWorkspace } from "../workspace-scope";
+import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsNoticeSchema } from "../youtube-analytics";
+
+import type { McpToolAuthContext } from "../server";
 
 /* ------------------------------------------------------------------------ */
 /* Schemas                                                                   */
@@ -44,6 +56,7 @@ const RefreshSchema = z
   );
 
 const filterShape = {
+  workspaceId: mcpWorkspaceId,
   period: AnalyticsPeriodSchema.default("last_30d"),
   from: z
     .string()
@@ -60,16 +73,20 @@ const filterShape = {
 };
 
 export const getPostAnalyticsSchema = z.object({
+  workspaceId: mcpWorkspaceId,
   postIds: z
     .array(z.string())
     .min(1)
     .max(20)
-    .describe("Exact SimplePost post IDs (from inspect_posts or list_post_analytics)."),
+    .describe(
+      "Exact SimplePost delivery IDs from list_post_analytics or workspace review history. For personal posts, inspect_posts also returns these IDs.",
+    ),
   refresh: RefreshSchema,
 });
 
 export const getPostAnalyticsOutputSchema = z.object({
   kind: z.literal("post_analytics"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   posts: z.array(PostAnalyticsSchema),
   notFound: z.array(z.string()).describe("Post IDs that do not exist for this user."),
 });
@@ -78,13 +95,14 @@ export const getAnalyticsSummarySchema = z.object({
   ...filterShape,
   compare: z.boolean().default(true).describe("Include the previous period of equal length and percentage changes."),
   granularity: z.enum(ANALYTICS_GRANULARITIES).optional().describe("Timeline bucket size (auto by default)."),
-  topLimit: z.number().int().min(0).max(25).default(5).describe("How many top posts to include."),
+  topLimit: z.number().int().min(0).max(50).default(5).describe("How many top posts to include."),
   topSortBy: z.enum(SORTABLE_METRICS).default("engagements").describe("Metric used to rank top posts."),
   refresh: RefreshSchema,
 });
 
 export const getAnalyticsSummaryOutputSchema = z.object({
   kind: z.literal("analytics_summary"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   summary: AnalyticsSummarySchema,
 });
 
@@ -95,25 +113,33 @@ export const listPostAnalyticsSchema = z.object({
     .default("engagements")
     .describe("Ranking metric: views, likes, comments, shares, engagements, engagementRate, publishedAt, …"),
   order: z.enum(["desc", "asc"]).default("desc").describe("desc = best first; asc = weakest first."),
-  limit: z.number().int().min(1).max(50).default(10),
+  limit: z.number().int().min(1).max(100).default(10),
   page: z.number().int().min(1).default(1),
   refresh: RefreshSchema,
 });
 
 export const listPostAnalyticsOutputSchema = z.object({
   kind: z.literal("post_analytics_list"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   period: AnalyticsSummarySchema.shape.period,
   mode: AnalyticsModeSchema,
   posts: z.array(PostSummaryItemSchema),
   pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number() }),
 });
 
-export const getAccountAnalyticsSchema = z.object({ refresh: RefreshSchema });
+export const getAccountAnalyticsSchema = z.object({
+  workspaceId: mcpWorkspaceId,
+  refresh: RefreshSchema,
+  platforms: filterShape.platforms,
+});
 
 export const getAccountAnalyticsOutputSchema = z.object({
   kind: z.literal("account_analytics"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   accounts: z.array(AccountAnalyticsOverviewSchema),
 });
+
+export const refreshAnalyticsSchema = analyticsRefreshRequestSchema.extend({ workspaceId: mcpWorkspaceId });
 
 /* ------------------------------------------------------------------------ */
 /* Text formatting (model-facing)                                            */
@@ -286,37 +312,110 @@ function formatAccounts(accounts: AccountAnalyticsOverview[]): string {
 
 type RefreshMode = z.infer<typeof RefreshSchema>;
 
-async function shouldRefresh(userId: string, refresh: RefreshMode, readOnly?: boolean): Promise<boolean> {
-  return refresh !== "none" && !readOnly && (await canRefreshAnalytics(userId));
+async function analyticsScope(context: McpToolAuthContext, id?: string, write = false) {
+  await requirePostAnalytics(context.userId);
+  const scope = await resolveMcpWorkspace(context, id, write);
+  return { ...scope, allowedPlatforms: await analyticsPlatforms(context.userId, scope.userId) };
+}
+
+type AnalyticsScope = Awaited<ReturnType<typeof analyticsScope>>;
+
+async function shouldRefresh(context: McpToolAuthContext, scope: AnalyticsScope, refresh: RefreshMode) {
+  if (context.readOnly || refresh === "none" || !scope.canManage) return false;
+  if (!hasMcpScope(context.scope, "posts:write")) return false;
+  return canRefreshAnalytics(scope.userId);
+}
+
+function reconnectUrl(scope: AnalyticsScope, account: { accountId: string; reconnectRecommended: boolean }) {
+  return scope.canManage && account.reconnectRecommended
+    ? mcpReconnectUrl(account.accountId, "/analytics", scope.workspaceId)
+    : undefined;
 }
 
 export async function getPostAnalyticsTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof getPostAnalyticsSchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId, allowedPlatforms } = scope;
   const postIds = [...new Set(input.postIds)];
-  await ((await shouldRefresh(userId, input.refresh, options.readOnly))
+  await ((await shouldRefresh(context, scope, input.refresh))
     ? refreshAnalyticsForUser(userId, {
+        workspaceId,
         postIds,
+        platforms: allowedPlatforms,
         force: input.refresh === "force",
         budgetMs: 20_000,
         accounts: false,
       })
-    : ensureAnalyticsRowsForUser(userId, { postIds }));
-  const views = await Promise.all(postIds.map((postId) => getPostAnalyticsView(userId, postId)));
-  const posts = views.filter((view): view is PostAnalyticsView => view !== null);
+    : ensureAnalyticsRowsForUser(userId, { workspaceId, postIds, platforms: allowedPlatforms }));
+  const views = await Promise.all(
+    postIds.map((postId) => getPostAnalyticsView(userId, postId, workspaceId, allowedPlatforms)),
+  );
+  const posts = views
+    .filter((view): view is PostAnalyticsView => view !== null)
+    .map((view) => ({
+      ...view,
+      accounts: view.accounts.map((account) => ({ ...account, reconnectUrl: reconnectUrl(scope, account) })),
+    }));
+  const youtubePosts =
+    posts.length > 0
+      ? await prisma.post.findMany({
+          where: {
+            id: { in: posts.map((post) => post.postId) },
+            userId,
+            accounts: { some: { userId, workspaceId, platform: "youtube" } },
+          },
+          select: { id: true },
+        })
+      : [];
+  const youtubePostIds = new Set(youtubePosts.map((post) => post.id));
+  const visiblePosts = posts.filter((post) => post.accounts.length > 0 || !youtubePostIds.has(post.postId));
+  const youtubeAnalytics = youtubePostIds.size > 0 ? youtubeAnalyticsNotice(workspaceId) : undefined;
   const result = {
     kind: "post_analytics" as const,
-    posts,
+    posts: visiblePosts,
     notFound: postIds.filter((_, index) => views[index] === null),
+    ...(youtubeAnalytics && { youtubeAnalytics }),
   };
   const text = [
-    ...posts.map((view) => formatPostAnalytics(view)),
+    ...(youtubeAnalytics ? [youtubeAnalyticsMessage(workspaceId)] : []),
+    ...visiblePosts.map((post) => formatPostAnalytics(post)),
     ...(result.notFound.length > 0 ? [`Not found: ${result.notFound.join(", ")}.`] : []),
   ].join("\n\n");
   return { result, text };
+}
+
+async function analyticsHandoff(
+  scope: AnalyticsScope,
+  filters: { platforms?: readonly string[]; accountIds?: string[] },
+  text: string,
+  hasOtherResults: boolean,
+) {
+  const { platforms, accountIds } = filters;
+  if (platforms && platforms.length > 0 && !platforms.includes("youtube")) return { text };
+  const selectedYouTube = platforms?.includes("youtube");
+  const includesYouTube =
+    selectedYouTube ||
+    (await prisma.connectedAccount.findFirst({
+      where: {
+        userId: scope.userId,
+        workspaceId: scope.workspaceId,
+        platform: "youtube",
+        ...(accountIds?.length ? { id: { in: accountIds } } : {}),
+      },
+      select: { id: true },
+    }));
+  if (!includesYouTube) return { text };
+
+  const youtubeAnalytics = youtubeAnalyticsNotice(scope.workspaceId);
+  const message = youtubeAnalyticsMessage(scope.workspaceId);
+  return {
+    youtubeAnalytics,
+    text: hasOtherResults ? `${message}\n\n${text}` : message,
+  };
 }
 
 function sinceFor(input: {
@@ -332,41 +431,67 @@ function sinceFor(input: {
 }
 
 export async function getAnalyticsSummaryTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof getAnalyticsSummarySchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId, allowedPlatforms } = scope;
   const since = sinceFor(input);
-  await ((await shouldRefresh(userId, input.refresh, options.readOnly))
+  await ((await shouldRefresh(context, scope, input.refresh))
     ? refreshAnalyticsForUser(userId, {
+        workspaceId,
         since,
         force: input.refresh === "force",
         budgetMs: 20_000,
-        platforms: input.platforms,
+        platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+        accountIds: input.accountIds,
       })
-    : ensureAnalyticsRowsForUser(userId, { since }));
-  const summary = await getAnalyticsSummary(userId, { ...input, accountIds: input.accountIds });
-  return { result: { kind: "analytics_summary" as const, summary }, text: formatSummary(summary) };
+    : ensureAnalyticsRowsForUser(userId, {
+        workspaceId,
+        since,
+        platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+      }));
+  const data = await getAnalyticsSummary(userId, { ...input, workspaceId, allowedPlatforms });
+  const summary = {
+    ...data,
+    notices: data.notices.map((notice) => ({ ...notice, reconnectUrl: reconnectUrl(scope, notice) })),
+  };
+  const { text, ...notice } = await analyticsHandoff(
+    scope,
+    input,
+    formatSummary(summary),
+    summary.byAccount.length > 0,
+  );
+  return { result: { kind: "analytics_summary" as const, summary, ...notice }, text };
 }
 
 export async function listPostAnalyticsTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof listPostAnalyticsSchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId, allowedPlatforms } = scope;
   const since = sinceFor(input);
-  await ((await shouldRefresh(userId, input.refresh, options.readOnly))
+  await ((await shouldRefresh(context, scope, input.refresh))
     ? refreshAnalyticsForUser(userId, {
+        workspaceId,
         since,
         force: input.refresh === "force",
         budgetMs: 20_000,
         accounts: false,
-        platforms: input.platforms,
+        platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+        accountIds: input.accountIds,
       })
-    : ensureAnalyticsRowsForUser(userId, { since }));
-  const list = await listPostAnalytics(userId, input);
+    : ensureAnalyticsRowsForUser(userId, {
+        workspaceId,
+        since,
+        platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+      }));
+  const list = await listPostAnalytics(userId, { ...input, workspaceId, allowedPlatforms });
   const offset = (list.pagination.page - 1) * list.pagination.limit;
   const text =
     list.posts.length === 0
@@ -375,18 +500,64 @@ export async function listPostAnalyticsTool(
           `Posts ranked by ${input.sortBy} (${input.order === "desc" ? "highest first" : "lowest first"}), page ${list.pagination.page} of ${list.pagination.totalPages}, ${list.pagination.total} posts:`,
           ...list.posts.map((post, index) => postLine(post, offset + index, list.period.timeZone)),
         ].join("\n");
-  return { result: { kind: "post_analytics_list" as const, ...list }, text };
+  const handoff = await analyticsHandoff(scope, input, text, list.posts.length > 0);
+  const { text: responseText, ...notice } = handoff;
+  return { result: { kind: "post_analytics_list" as const, ...list, ...notice }, text: responseText };
 }
 
 export async function getAccountAnalyticsTool(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof getAccountAnalyticsSchema>,
-  options: { readOnly?: boolean } = {},
+  access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  await requirePostAnalytics(userId);
-  if (await shouldRefresh(userId, input.refresh, options.readOnly)) {
-    await refreshAccountAnalytics({ userId, force: input.refresh === "force", reason: "manual" });
+  const context = { ...access, userId: actorId };
+  const scope = await analyticsScope(context, input.workspaceId);
+  const { userId, workspaceId, allowedPlatforms } = scope;
+  if (await shouldRefresh(context, scope, input.refresh)) {
+    await refreshAccountAnalytics({
+      userId,
+      workspaceId,
+      force: input.refresh === "force",
+      reason: "manual",
+      platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+    });
   }
-  const accounts = await getAccountsAnalytics(userId);
-  return { result: { kind: "account_analytics" as const, accounts }, text: formatAccounts(accounts) };
+  const data = await getAccountsAnalytics(
+    userId,
+    workspaceId,
+    intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+  );
+  const accounts = data.map((account) => ({
+    ...account,
+    reconnectUrl: reconnectUrl(scope, account),
+  }));
+  const { text, ...notice } = await analyticsHandoff(scope, input, formatAccounts(accounts), accounts.length > 0);
+  return { result: { kind: "account_analytics" as const, accounts, ...notice }, text };
 }
+
+export async function refreshAnalyticsTool(context: McpToolAuthContext, input: z.infer<typeof refreshAnalyticsSchema>) {
+  const scope = await analyticsScope(context, input.workspaceId, true);
+  const { userId, workspaceId, allowedPlatforms } = scope;
+  if (!(await canRefreshAnalytics(userId))) {
+    throw new ForbiddenError(serverMessage("Analytics refresh requires an active plan or trial."));
+  }
+  const result = await refreshAnalyticsForUser(userId, {
+    workspaceId,
+    budgetMs: 20_000,
+    since: input.postIds ? undefined : sinceFor({ ...input, period: input.period ?? "last_90d" }),
+    postIds: input.postIds,
+    force: input.force,
+    platforms: intersectPlatforms(allowedPlatforms, input.platforms?.length ? input.platforms : undefined),
+  });
+  const { text, ...notice } = await analyticsHandoff(
+    scope,
+    input,
+    JSON.stringify(result),
+    result.posts.refreshed > 0 || result.accounts > 0,
+  );
+  return { result: { ...result, ...notice }, text };
+}
+
+export const refreshAnalyticsOutputSchema = AnalyticsRefreshResponseSchema.extend({
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
+});

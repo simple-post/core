@@ -1,7 +1,9 @@
+import { Readable } from "node:stream";
+
 import { type NextRequest, NextResponse } from "next/server";
 
 import { handleApiError } from "@/lib/utils/errors";
-import { readFile } from "@/lib/workspaces/files";
+import { fileStream, readFile } from "@/lib/workspaces/files";
 import { requireTeamWorkspaceSession } from "@/lib/workspaces/session";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string; fileId: string }> }) {
@@ -9,7 +11,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const { user } = await requireTeamWorkspaceSession(req);
     const { id, fileId } = await params;
     const file = await readFile(user, id, fileId);
-    const total = file.bytes.byteLength;
+    const total = file.size;
     const headers = new Headers({
       "Content-Type": file.mime,
       "Accept-Ranges": "bytes",
@@ -21,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const range = req.headers.get("range");
     if (!range) {
       headers.set("Content-Length", String(total));
-      return new NextResponse(new Uint8Array(file.bytes), { headers });
+      return new NextResponse(Readable.toWeb(fileStream(file)) as ReadableStream<Uint8Array>, { headers });
     }
     const match = /^bytes=(\d*)-(\d*)$/.exec(range);
     const start = match?.[1] ? Number(match[1]) : Math.max(0, total - Number(match?.[2]));
@@ -32,7 +34,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
     headers.set("Content-Range", `bytes ${start}-${end}/${total}`);
     headers.set("Content-Length", String(end - start + 1));
-    return new NextResponse(new Uint8Array(file.bytes.subarray(start, end + 1)), { headers, status: 206 });
+    return new NextResponse(Readable.toWeb(fileStream(file, start, end + 1)) as ReadableStream<Uint8Array>, {
+      headers,
+      status: 206,
+    });
   } catch (error) {
     return handleApiError(error, req);
   }

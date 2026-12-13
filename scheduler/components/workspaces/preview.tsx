@@ -1,44 +1,30 @@
 import { PlatformPostPreview } from "@/features/platform-preview/platform-post-preview";
 import type { Variant } from "@/lib/workspaces/contracts";
-import type { MediaFile } from "@/types";
 
-import type { FileInfo, Workspace } from "./types";
+import { variantMedia, workspaceFileUrl, workspaceThread } from "./media";
+import { variantKey, type FileInfo, type Workspace } from "./types";
 
-export function workspaceMedia(workspaceId: string, file: FileInfo, size = 0): MediaFile {
-  return {
-    id: file.id,
-    filename: file.filename,
-    contentType: file.mime,
-    type: file.mime.startsWith("video/") ? "video" : "image",
-    url: `/api/v1/workspaces/${workspaceId}/files/${file.id}`,
-    size,
-  };
-}
-export function variantMedia(id: string, files: FileInfo[], variant?: Variant) {
-  return (variant?.fileIds ?? []).flatMap((key) => {
-    const file = files.find((f) => f.id === key);
-    return file ? [workspaceMedia(id, file)] : [];
-  });
-}
+export { variantMedia, workspaceFileUrl, workspaceMedia, workspaceThread } from "./media";
+
 export function WorkspacePreview({
   workspace,
   variants,
-  activePlatform,
-  onPlatformChange,
+  activeId,
+  onAccountChange,
   files = workspace.files,
   date,
 }: {
   workspace: Workspace;
   variants: Variant[];
-  activePlatform?: Variant["platform"];
-  onPlatformChange?: (platform: Variant["platform"]) => void;
+  activeId?: string;
+  onAccountChange?: (accountId: string) => void;
   files?: FileInfo[];
   date?: Date;
 }) {
   const accounts = variants.map((v) => {
     const account = workspace.accounts.find((a) => a.id === v.accountId);
     return {
-      id: v.platform,
+      id: variantKey(v),
       platform: v.platform,
       username: account?.username ?? null,
       displayName: v.destination?.label ?? account?.displayName ?? workspace.name,
@@ -49,17 +35,30 @@ export function WorkspacePreview({
   });
   return (
     <PlatformPostPreview
-      activePlatform={activePlatform}
-      onPlatformChange={(platform) => {
-        const variant = variants.find((v) => v.platform === platform);
-        if (variant) onPlatformChange?.(variant.platform);
-      }}
+      byAccount
+      activeAccountId={activeId}
+      onAccountChange={onAccountChange}
       message=""
       media={[]}
       selectedAccounts={accounts}
-      accountOptions={Object.fromEntries(variants.map((v) => [v.platform, v.options]))}
+      accountOptions={Object.fromEntries(
+        variants.map((v) => {
+          const thumbnail = files.find((file) => file.id === v.thumbnailFileId);
+          return [
+            variantKey(v),
+            thumbnail ? { ...v.options, thumbnailUrl: workspaceFileUrl(workspace.id, thumbnail) } : v.options,
+          ];
+        }),
+      )}
       accountOverrides={Object.fromEntries(
-        variants.map((v) => [v.platform, { message: v.caption, media: variantMedia(workspace.id, files, v) }]),
+        variants.map((v) => [
+          variantKey(v),
+          {
+            message: v.caption,
+            media: variantMedia(workspace.id, files, v),
+            thread: workspaceThread(workspace.id, files, v),
+          },
+        ]),
       )}
       previewDate={date}
     />

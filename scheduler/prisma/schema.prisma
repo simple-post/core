@@ -16,11 +16,15 @@ enum Feature {
   POST_ANALYTICS
   SOCIAL_INBOX
   TEAM_WORKSPACES
+  VIDEO_EDITOR
+  FEED
 }
 
 model UserFeature {
   userId    String
   feature   Feature
+  restrictPlatforms Boolean @default(false)
+  platforms String[] @default([])
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -29,8 +33,10 @@ model UserFeature {
 }
 
 model User {
-  personalWorkspaceName String @default("Personal")
-  personalWorkspaceColor String @default("slate")
+  partnerConnections PartnerConnection[]
+  personalWorkspaceName String @default("Personal Workspace")
+  personalWorkspaceColor String @default("none")
+  personalWorkspaceLogo String?
   ownedWorkspaces TeamWorkspace[]
   teamMemberships TeamMember[]
   features                     UserFeature[]
@@ -65,18 +71,40 @@ model User {
   billingNotifications         BillingNotification[]
   redeemedComplimentaryInvites ComplimentaryAccessInvite[] @relation("RedeemedComplimentaryInvites")
   repostSettings               UserRepostSettings?
+  threadsScheduleMarkers        ThreadsScheduleMarker[]
   postingSlots                 PostingSlot[]
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
+  photoVideoProjects           PhotoVideoProject[]
+  videoVoiceoverGenerations    VideoVoiceoverGeneration[]
   postAnalytics                PostAnalytics[]
   accountAnalyticsSnapshots    AccountAnalyticsSnapshot[]
   activationMilestone          ActivationMilestone?
   openAiAdsMeasurement         OpenAiAdsMeasurement?
   socialActivityItems          SocialActivityItem[]
   socialActivityReplies        SocialActivityReply[]
+  feedItems                    FeedItem[]
+  deletionRequest              AccountDeletionRequest?
 
   @@unique([email])
   @@map("user")
+}
+
+// Detached after erasure so delivery of the confirmation can be retried.
+model AccountDeletionRequest {
+  id          String    @id @default(cuid())
+  userId      String?   @unique
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  recipient   String?
+  requestedAt DateTime @default(now())
+  startedAt   DateTime?
+  leaseUntil  DateTime?
+  leaseToken  String?
+  purgedAt    DateTime?
+  completedAt DateTime?
+
+  @@index([completedAt, requestedAt])
+  @@map("account_deletion_request")
 }
 
 // The automatic no-credit-card trial every user receives on first sign-in.
@@ -210,6 +238,25 @@ model PostingSlot {
   @@unique([userId, time])
   @@index([userId])
   @@map("posting_slot")
+}
+
+// Calendar reminders for schedules verified in the native Threads composer.
+model ThreadsScheduleMarker {
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idempotencyKey String
+  handle         String
+  message        String
+  scheduledFor   DateTime
+  threadsUrl     String
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, scheduledFor])
+  @@index([workspaceId, scheduledFor])
+  @@map("threads_schedule_marker")
 }
 
 model Session {
@@ -378,6 +425,8 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  // Transferred workspace deliveries retain their original media namespace.
+  storageOwnerId String?
   workspaceReviewId String?
   workspaceReview TeamReview? @relation(fields: [workspaceReviewId], references: [id], onDelete: NoAction)
   id           String    @id @default(cuid())
@@ -443,6 +492,7 @@ model Post {
   @@index([userId, scheduledFor])
   @@index([quotePostId])
   @@index([workspaceReviewId])
+  @@index([storageOwnerId])
   @@index([repostStatus, repostDueAt])
   @@map("post")
 }
@@ -504,6 +554,7 @@ model CliAuthorizationCode {
 
 // API keys for direct Scheduler API access
 model ApiKey {
+  partnerConnection PartnerConnection?
   id         String    @id @default(cuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -559,6 +610,7 @@ model SocialActivityItem {
   createdAtNative  DateTime?
   canReply         Boolean  @default(false)
   canLike          Boolean  @default(false)
+  isOwnActivity    Boolean  @default(false)
   liked            Boolean  @default(false)
   likeStatus       String?
   likeAttemptAt    DateTime?
@@ -573,6 +625,42 @@ model SocialActivityItem {
   @@index([userId, platform, eventAt, id])
   @@index([postId, createdAtNative])
   @@map("social_activity_item")
+}
+
+// Posts by other people that an agent queued for the user's Feed. The feed is
+// read oldest first. seenAt records progress, so reading resumes after a
+// restart and an item that arrives late with an older timestamp still appears.
+model FeedItem {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform       String
+  // Platform and native ID when known, otherwise the agent's own key.
+  dedupeKey      String
+  nativeId       String?
+  nativeUrl      String?
+  publishedAt    DateTime
+  // Author, text, media, reply context and quote, in the preview's shape.
+  content        Json
+  // Opaque platform references needed to reply, such as Bluesky CIDs.
+  providerData   Json?
+  seenAt         DateTime?
+  liked          Boolean   @default(false)
+  likeStatus     String?
+  likeAttemptAt  DateTime?
+  likeError      String?
+  likeAccountId  String?
+  replyBody      String?
+  replyStatus    String?
+  replyAttemptAt DateTime?
+  replyError     String?
+  replyNativeUrl String?
+  replyAccountId String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, seenAt, publishedAt, id])
+  @@map("feed_item")
 }
 
 // One cursor per connected account keeps the inbox resumable. A
@@ -792,12 +880,13 @@ model ActivationMilestone {
 
 // Publishing defaults are shared by MCP entrypoints and authenticated web settings.
 model UserPublishingPreferences {
-  userId            String   @id
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  timeZone          String?
-  calendarView      String   @default("week")
-  defaultAccountIds String[] @default([])
-  updatedAt         DateTime @updatedAt
+  userId                      String   @id
+  user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeZone                    String?
+  calendarView                String   @default("week")
+  defaultAccountIds           String[] @default([])
+  destinationDefaultsSavedAt  DateTime?
+  updatedAt                   DateTime @updatedAt
 
   @@map("user_publishing_preferences")
 }
@@ -822,6 +911,43 @@ model PostEditorSession {
 
   @@index([userId, expiresAt])
   @@map("post_editor_session")
+}
+
+// Standalone video work can be created without publishing access.
+model PhotoVideoProject {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestKey     String
+  project        Json
+  assets         Json
+  revision       Int      @default(0)
+  output         Json?
+  renderState    String   @default("draft")
+  renderAttempts Int      @default(0)
+  leaseUntil     DateTime?
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime
+
+  @@unique([userId, requestKey])
+  @@index([userId, expiresAt])
+  @@index([renderState, leaseUntil])
+  @@index([expiresAt])
+  @@map("photo_video_project")
+}
+
+// A generation is reserved before calling the speech provider.
+model VideoVoiceoverGeneration {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  url       String?
+  seconds   Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("video_voiceover_generation")
 }
 
 // One actual browser exposure, deduplicated using a hash of its signed assignment.
@@ -916,6 +1042,8 @@ model PostAnalytics {
   engagements             Int?
   platformMetrics         Json?
   fetchedAt               DateTime?
+  // When this post's last billed X read was reserved; counts against the daily X budget.
+  xReadReservedAt         DateTime?
   nextRefreshAt           DateTime                @default(now())
   failureCount            Int                     @default(0)
   leaseToken              String?
@@ -925,6 +1053,7 @@ model PostAnalytics {
   snapshots               PostAnalyticsSnapshot[]
 
   @@unique([postId, accountId])
+  @@index([userId, xReadReservedAt])
   @@index([userId, publishedAt])
   @@index([userId, platform, publishedAt])
   @@index([nextRefreshAt])
@@ -987,6 +1116,8 @@ model AccountAnalyticsSnapshot {
 }
 
 model TeamWorkspace {
+  threadsScheduleMarkers ThreadsScheduleMarker[]
+  logo String?
   color String @default("indigo")
   connectedAccounts ConnectedAccount[]
   id String @id @default(cuid())
@@ -1022,6 +1153,7 @@ model TeamInvite {
   role String
   approver Boolean
   expiresAt DateTime
+  emailSentAt DateTime?
   @@unique([workspaceId,email])
   @@index([email])
 }
@@ -1049,6 +1181,8 @@ model TeamPost {
   dueAt DateTime?
   plannedAt DateTime
   variants Json
+  quotePostId String?
+  repost Json?
   revision Int @default(1)
   currentReviewId String?
   deliveredAt DateTime?
@@ -1092,5 +1226,36 @@ model TeamFile {
   filename String
   mime String
   bytes Bytes
+  size Int?
+  chunks TeamFileChunk[]
   @@index([workspaceId])
+}
+
+
+model TeamFileChunk {
+  fileId String
+  file TeamFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  number Int
+  bytes Bytes
+
+  @@id([fileId, number])
+}
+
+model PartnerConnection {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner String
+  peerUserId String
+  peerEmail String
+  phase String
+  expiresAt DateTime
+  stagedKey String?
+  remoteKey String?
+  issuedKeyId String? @unique
+  issuedKey ApiKey? @relation(fields: [issuedKeyId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([userId, partner])
+  @@map("partner_connection")
 }

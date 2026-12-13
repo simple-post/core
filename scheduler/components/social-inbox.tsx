@@ -1,10 +1,8 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { createContext, useContext, useRef, useState, type FormEvent } from "react";
 
-import Link from "next/link";
-
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpRight, Eye, Heart, MessageSquare, RefreshCw } from "lucide-react";
 
 import { PlatformFilter } from "@/components/platform-filter";
@@ -12,10 +10,10 @@ import { PlatformIconBadge } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getPlatformById } from "@/components/visual/platforms";
-import { workspaceHref } from "@/components/workspaces/switcher";
+import { SectionLink as Link } from "@/components/visual/section-link";
+import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { PlatformPostPreview } from "@/features/platform-preview/platform-post-preview";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
-import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { SocialInbox as InboxPage, SocialInboxItem } from "@/lib/social/activity";
 import { cn } from "@/lib/utils";
@@ -38,6 +36,15 @@ function jsonPost(body: unknown): RequestInit {
 }
 
 type Receipt = { status: string; errorMessage?: string };
+type InboxFilters = { platforms: string[]; needsReply: boolean; cursor?: string };
+type InboxRefresh = { automatic?: boolean; reset?: boolean; platforms?: string[] };
+
+export const InboxTransport = createContext<{
+  list: (filters: InboxFilters) => Promise<InboxPage & { canManage?: boolean }>;
+  refresh: (input: InboxRefresh) => Promise<unknown>;
+  reply: (itemId: string, input: { body: string; idempotencyKey: string }) => Promise<Receipt>;
+  like: (itemId: string) => Promise<Receipt>;
+} | null>(null);
 
 function InboxRow({
   item,
@@ -45,6 +52,7 @@ function InboxRow({
   canManage,
   showAccount,
   refresh,
+  onLiked,
   focusNext,
 }: {
   item: SocialInboxItem;
@@ -52,9 +60,11 @@ function InboxRow({
   canManage: boolean;
   showAccount: boolean;
   refresh: () => Promise<unknown>;
+  onLiked: (itemId: string) => void;
   focusNext: () => void;
 }) {
   const { copy, locale } = useUiCopy();
+  const transport = useContext(InboxTransport);
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
   const [replyKey, setReplyKey] = useState<string>();
@@ -69,7 +79,8 @@ function InboxRow({
   const author = item.author?.name || item.author?.username || copy("Unknown author");
   const kind = item.kind === "quote" ? copy("Quote post") : item.kind === "reply" ? copy("Reply") : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
-  const isLiked = item.liked;
+  const isLiked = item.liked || liking;
+  const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
   const blocked = replyState === "pending" || replyState === "uncertain";
   const hasNativeItemLink = item.nativeUrl && item.nativeUrl !== item.sourceUrl;
   const actionUrl = `${base}/items/${encodeURIComponent(item.id)}`;
@@ -82,10 +93,10 @@ function InboxRow({
     setReplying(true);
     setReplyFeedback(undefined);
     try {
-      const receipt = await inboxRequest<Receipt>(
-        workspaceHref(`${actionUrl}/reply`, workspaceId),
-        jsonPost({ body, idempotencyKey: key }),
-      );
+      const input = { body, idempotencyKey: key };
+      const receipt = transport
+        ? await transport.reply(item.id, input)
+        : await inboxRequest<Receipt>(workspaceHref(`${actionUrl}/reply`, workspaceId), jsonPost(input));
       if (receipt.status === "sent") {
         setSent(true);
         setOpen(false);
@@ -104,13 +115,16 @@ function InboxRow({
   }
 
   async function likeItem() {
+    if (isLiked) return;
     setLiking(true);
     setLikeFeedback(undefined);
     try {
-      const receipt = await inboxRequest<Receipt>(workspaceHref(`${actionUrl}/like`, workspaceId), { method: "PUT" });
-      if (receipt.status !== "sent")
-        setLikeFeedback(receipt.errorMessage ?? copy("Check the platform to confirm your like."));
-      await refresh();
+      const receipt = transport
+        ? await transport.like(item.id)
+        : await inboxRequest<Receipt>(workspaceHref(`${actionUrl}/like`, workspaceId), { method: "PUT" });
+      if (receipt.status === "sent") onLiked(item.id);
+      else setLikeFeedback(receipt.errorMessage ?? copy("Check the platform to confirm your like."));
+      void refresh();
     } catch (error) {
       setLikeFeedback(error instanceof Error ? error.message : copy("Could not like this item."));
     } finally {
@@ -157,7 +171,7 @@ function InboxRow({
                   size="sm"
                   onClick={likeItem}
                   aria-pressed={isLiked}
-                  disabled={isLiked || liking}
+                  disabled={isLiked}
                   className={cn("gap-1.5 px-2", isLiked && "text-rose-400 disabled:opacity-100")}>
                   <Heart className={cn("size-4", isLiked && "fill-current")} aria-hidden />
                   {isLiked ? copy("Liked") : copy("Like")}
@@ -189,9 +203,9 @@ function InboxRow({
             </div>
           )}
 
-          {(likeFeedback ?? item.likeError) && (
+          {likeError && (
             <p role="status" className="mt-2 text-xs text-amber-300">
-              {likeFeedback ?? item.likeError}
+              {likeError}
             </p>
           )}
           {blocked && (
@@ -315,24 +329,30 @@ function InboxRow({
 export function SocialInbox({
   connection,
   workspaceId,
-  canManage = true,
+  canManage: canWrite = true,
+  viewerId,
+  embedded = false,
 }: {
+  viewerId?: string;
+  embedded?: boolean;
   connection?: string | null;
   workspaceId?: string;
   canManage?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
-  const { data: session } = useSession();
+  const transport = useContext(InboxTransport);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
   const queryClient = useQueryClient();
-  const queryKey = ["social-inbox", session?.user.id, workspaceId];
+  const queryKey = ["social-inbox", viewerId, workspaceId];
   const feed = useInfiniteQuery({
     queryKey: [...queryKey, selectedPlatforms, needsReply],
     initialPageParam: "",
-    queryFn: ({ pageParam }) => {
+    queryFn: ({ pageParam }): Promise<InboxPage & { canManage?: boolean }> => {
+      if (transport)
+        return transport.list({ platforms: selectedPlatforms, needsReply, cursor: pageParam || undefined });
       const query = new URLSearchParams();
       if (workspaceId) query.set("workspace", workspaceId);
       for (const platform of selectedPlatforms) query.append("platform", platform);
@@ -341,11 +361,13 @@ export function SocialInbox({
       return inboxRequest<InboxPage>(`${base}/inbox?${query}`);
     },
     getNextPageParam: (page) => page.nextCursor,
+    refetchInterval: canWrite ? false : 60_000,
     placeholderData: keepPreviousData,
     retry: false,
   });
   const items = feed.isPlaceholderData ? [] : (feed.data?.pages.flatMap((page) => page.items) ?? []);
   const accounts = feed.data?.pages[0]?.accounts ?? [];
+  const canManage = canWrite && feed.data?.pages[0]?.canManage !== false;
   const accountCounts = new Map<string, number>();
   for (const account of accounts) {
     accountCounts.set(account.platform, (accountCounts.get(account.platform) ?? 0) + 1);
@@ -367,19 +389,35 @@ export function SocialInbox({
     );
   const refresh = () => queryClient.invalidateQueries({ queryKey });
 
+  function confirmLike(itemId: string) {
+    queryClient.setQueriesData<InfiniteData<InboxPage>>(
+      { queryKey },
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((item) =>
+              item.id === itemId ? { ...item, liked: true, likeStatus: "sent", likeError: undefined } : item,
+            ),
+          })),
+        },
+    );
+  }
+
   const autoSync = useQuery({
-    queryKey: ["social-inbox-sync", session?.user.id, workspaceId],
-    enabled: Boolean(session?.user.id) && canSync && !syncing,
+    queryKey: ["social-inbox-sync", viewerId, workspaceId],
+    enabled: Boolean(viewerId) && canSync && !syncing,
     staleTime: 60_000,
     refetchInterval: 60_000,
     retry: false,
     queryFn: async () => {
-      const result = await inboxRequest<{ accounts: unknown[] }>(
-        workspaceHref(`${base}/inbox/refresh`, workspaceId),
-        jsonPost({ automatic: true }),
-      );
-      if (result.accounts.length > 0) await refresh();
-      return result;
+      await (transport
+        ? transport.refresh({ automatic: true })
+        : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost({ automatic: true })));
+      // A server-side sync may have updated the cache since our last read.
+      await refresh();
+      return true;
     },
   });
 
@@ -387,10 +425,10 @@ export function SocialInbox({
     setSyncing(true);
     setSyncError(undefined);
     try {
-      await inboxRequest(
-        workspaceHref(`${base}/inbox/refresh`, workspaceId),
-        jsonPost({ reset, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) }),
-      );
+      const input = { reset, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) };
+      await (transport
+        ? transport.refresh(input)
+        : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
       await refresh();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : copy("Could not refresh the inbox."));
@@ -417,8 +455,9 @@ export function SocialInbox({
     }
   }
 
+  const Root = embedded ? "section" : "main";
   return (
-    <main className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] pt-6 pb-16">
+    <Root className={cn("mx-auto max-w-6xl pb-16", !embedded && "px-[clamp(18px,4vw,48px)] pt-6")}>
       <header className="mb-5 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{copy("Inbox")}</h1>
         <div className="flex items-center gap-2.5">
@@ -478,7 +517,11 @@ export function SocialInbox({
               </span>
               {(account.permissionUrl || account.needsLikePermission) && canManage && (
                 <Button asChild variant="outline" size="sm">
-                  <Link href={reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)}>
+                  <Link
+                    href={
+                      (transport && account.permissionUrl) ||
+                      reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)
+                    }>
                     {copy("Reconnect")}
                   </Link>
                 </Button>
@@ -510,6 +553,7 @@ export function SocialInbox({
             canManage={canManage}
             showAccount={(accountCounts.get(item.platform) ?? 0) > 1}
             refresh={refresh}
+            onLiked={confirmLike}
             focusNext={() => focusNext(index)}
           />
         ))}
@@ -550,6 +594,6 @@ export function SocialInbox({
           </Button>
         </div>
       )}
-    </main>
+    </Root>
   );
 }

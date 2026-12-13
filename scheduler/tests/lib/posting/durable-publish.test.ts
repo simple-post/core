@@ -53,6 +53,19 @@ it("does not resubmit an existing unknown outcome", async () => {
   expect(publish).not.toHaveBeenCalled();
 });
 
+it("passes a failed checkpoint to the retry only for the same payload", async () => {
+  const previous = { details: { code: "threads_video_processing", parentContainerId: "container" } };
+  db.publishCheckpoint.findUnique.mockResolvedValue({
+    state: "failed",
+    fingerprint: input.fingerprint,
+    result: previous,
+  });
+  const publish = jest.fn().mockResolvedValue({ accountId: "account", platform: "threads", success: true });
+  await runDurablePublish({ ...input, platform: "threads" }, publish);
+  await runDurablePublish({ ...input, platform: "threads", fingerprint: "changed" }, publish);
+  expect(publish.mock.calls).toEqual([[previous], [undefined]]);
+});
+
 it("allows a fresh attempt after TikTok confirms a terminal photo-download failure", async () => {
   const publish = jest
     .fn()

@@ -30,6 +30,7 @@ interface PostLinksModalProps {
   onOpenChange: (open: boolean) => void;
   results: PostingProgressResult[];
   posting?: boolean;
+  requestError?: string;
   outcomeUncertain?: boolean;
   /** The saved SimplePost post, rather than a provider's post ID. */
   postId?: string;
@@ -52,6 +53,7 @@ export function PostLinksModal({
   onOpenChange,
   results,
   posting = false,
+  requestError,
   outcomeUncertain = false,
   postId,
   onRecover,
@@ -95,25 +97,28 @@ export function PostLinksModal({
             {isPosting ? copy("Posting your content") : copy("Posting results")}
           </DialogTitle>
           <DialogDescription aria-live="polite">
-            {isPosting
-              ? completedPosts === results.length
-                ? copy("Posting complete. Finishing up…")
-                : copy("{{completed, number}} of {{count, number}} platforms complete.", {
-                    completed: completedPosts,
-                    count: results.length,
-                  })
-              : hasUncertainOutcome
-                ? copy("Final posting status could not be confirmed. Check Posts before retrying.")
-                : failedPosts.length > 0 && successfulPosts.length > 0
-                  ? copy("{{completed, number}} completed. {{count, number}} destinations need attention.", {
-                      completed: successfulPosts.length,
-                      count: failedPosts.length,
+            {requestError ??
+              (isPosting
+                ? completedPosts === results.length
+                  ? copy("Posting complete. Finishing up…")
+                  : copy("{{completed, number}} of {{count, number}} platforms complete.", {
+                      completed: completedPosts,
+                      count: results.length,
                     })
-                  : successfulPosts.length > 0
-                    ? copy("Successfully completed for {{count, number}} platforms.", { count: successfulPosts.length })
-                    : failedPosts.length > 0
-                      ? copy("Your post needs attention. Review the details below.")
-                      : copy("Posting completed.")}
+                : hasUncertainOutcome
+                  ? copy("Final posting status could not be confirmed. Check Posts before retrying.")
+                  : failedPosts.length > 0 && successfulPosts.length > 0
+                    ? copy("{{completed, number}} completed. {{count, number}} destinations need attention.", {
+                        completed: successfulPosts.length,
+                        count: failedPosts.length,
+                      })
+                    : successfulPosts.length > 0
+                      ? copy("Successfully completed for {{count, number}} platforms.", {
+                          count: successfulPosts.length,
+                        })
+                      : failedPosts.length > 0
+                        ? copy("Your post needs attention. Review the details below.")
+                        : copy("Posting completed."))}
           </DialogDescription>
         </DialogHeader>
 

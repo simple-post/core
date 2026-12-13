@@ -1,44 +1,65 @@
 "use client";
 
-import { TrialScheduleNotice } from "@/components/billing/trial-post-allowance";
-import { CreatePostWebMcp } from "@/components/create-post-webmcp";
+import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
+
 import { Navbar } from "@/components/navbar";
-import { PreviewImport } from "@/components/preview-import";
+import { PhotoComposerImport } from "@/components/photo-composer-import";
+import { PhotoVideoComposerImport } from "@/components/photo-video-composer-import";
+import { usePostDraft } from "@/components/post-draft-context";
 import { SchedulePostForm } from "@/components/schedule-post-form";
-import { UiCopy } from "@/components/ui-copy";
+import { ComposerHeading } from "@/components/visual/post-composer";
 import { TeamScreen } from "@/components/workspaces/team-screen";
+import { useBillingStatus } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
-import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
+const ComposerVideo = dynamic(() => import("@/components/create-video").then((module) => module.ComposerVideo));
 
 export default function SchedulePage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const handoff = params.get("fromPhoto");
+  const video = params.get("fromVideo");
+  const revision = params.get("revision");
   const id = useWorkspaceScope().id;
-  const { copy } = useUiCopy();
+  const { data: billing } = useBillingStatus();
+  const { hasFeature } = useFeatures();
+  const draft = usePostDraft();
+  const startVideo = !id && params.get("createVideo") === "1" && hasFeature("VIDEO_EDITOR");
+  const canPublish = !!(billing?.active || billing?.selfHosted);
+  const showComposer = !startVideo || canPublish;
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
       <main className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
-        <div className="mb-6 animate-reveal">
-          <div className="flex items-center gap-3">
-            <div className="section-kicker !mb-0">
-              <span className="section-kicker-dot" />
-              <span className="section-kicker-label">{copy("Compose")}</span>
-            </div>
-            <span className="h-3 w-px bg-border" />
-            <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
-              <UiCopy source="Create a <part1>post</part1>" components={{ part1: <span className="text-primary" /> }} />
-            </h1>
+        {showComposer && (video || id || handoff) && (
+          <div className="mb-6 animate-reveal">
+            <ComposerHeading />
           </div>
-        </div>
-        {id ? (
-          <TeamScreen key={id} id={id} view="compose" embedded />
-        ) : (
-          <>
-            <CreatePostWebMcp />
-            <TrialScheduleNotice />
-            <PreviewImport />
+        )}
+        {showComposer &&
+          (video ? (
+            <PhotoVideoComposerImport key={video + revision} id={video} revision={revision} />
+          ) : id ? (
+            <TeamScreen key={id} id={id} view="compose" embedded />
+          ) : handoff ? (
+            <PhotoComposerImport key={handoff} id={handoff} />
+          ) : (
             <SchedulePostForm />
-          </>
+          ))}
+        {startVideo && (
+          <ComposerVideo
+            media={draft.media}
+            onMediaChange={draft.setMedia}
+            onScheduleVideo={draft.isHydrated && canPublish ? () => draft.setPostingMode("schedule") : undefined}
+            onCloseStandalone={() => {
+              const next = new URLSearchParams(params.toString());
+              next.delete("createVideo");
+              router.replace(canPublish ? (next.size > 0 ? `/schedule?${next}` : "/schedule") : "/", { scroll: false });
+            }}
+          />
         )}
       </main>
     </div>

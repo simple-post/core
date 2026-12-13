@@ -256,7 +256,12 @@ export class InstagramPublisher extends Publisher {
 
   private failureMessage(error: unknown): string {
     const err = error as InstagramPublishErrorLike | undefined;
-    return this.redact(err?.response?.data?.error?.message || err?.message || "Unknown error");
+    const providerError = err?.response?.data?.error;
+    // Meta can return a generic application-limit message for this spam check.
+    if (providerError?.error_subcode === 2_207_051) {
+      return "Instagram flagged this publishing action as suspected spam.";
+    }
+    return this.redact(providerError?.message || err?.message || "Unknown error");
   }
 
   /**
@@ -443,7 +448,13 @@ export class InstagramPublisher extends Publisher {
     }
   }
 
-  private async createMediaObject(media: Media, isCarousel: boolean, caption?: string, story = false): Promise<string> {
+  private async createMediaObject(
+    media: Media,
+    isCarousel: boolean,
+    caption?: string,
+    story = false,
+    paidPartnership = false,
+  ): Promise<string> {
     // Get the Instagram media type
     // Standalone videos are Reels, while a video inside a carousel is a
     // carousel video child. Meta rejects a REELS child in a mixed carousel.
@@ -463,6 +474,7 @@ export class InstagramPublisher extends Publisher {
             media_type: mediaType,
             caption: isCarousel ? undefined : caption,
             is_carousel_item: story ? undefined : isCarousel,
+            ...(paidPartnership && { is_paid_partnership: true }),
             ...(media.type === "video" ? { video_url: mediaUrl } : { image_url: mediaUrl }),
           }),
         { shouldRetry: (error) => this.retryPreparation(error) },
@@ -483,11 +495,19 @@ export class InstagramPublisher extends Publisher {
     }
   }
 
-  private async createMediaContainer(content: Content): Promise<string> {
+  private async createMediaContainer(content: Content, paidPartnership = false): Promise<string> {
     // Create containers for each object
     const mediaObjectIds: string[] = [];
     for (const media of content.media!) {
-      const mediaObjectId = await this.createMediaObject(media, content.media!.length > 1, content.text);
+      const isCarousel = content.media!.length > 1;
+      // A carousel carries the label on its parent container, like its caption.
+      const mediaObjectId = await this.createMediaObject(
+        media,
+        isCarousel,
+        content.text,
+        false,
+        paidPartnership && !isCarousel,
+      );
       // A carousel cannot reference a video child that is still processing.
       if (content.media!.length > 1 && media.type === "video") await this.waitForMediaReady(mediaObjectId);
       mediaObjectIds.push(mediaObjectId);
@@ -505,6 +525,7 @@ export class InstagramPublisher extends Publisher {
               media_type: "CAROUSEL",
               caption: content.text,
               children: mediaObjectIds.join(","),
+              ...(paidPartnership && { is_paid_partnership: true }),
             }),
           { shouldRetry: (error) => this.retryPreparation(error) },
         );
@@ -532,6 +553,12 @@ export class InstagramPublisher extends Publisher {
   }
 
   async postContent(content: Content, _options: PostOptionsWithCredentials): Promise<PostResult> {
+    if (_options?.instagram?.paidPartnership && this.graphApi !== "facebook") {
+      throw new PostError(
+        PostErrorType.INVALID_CONTENT,
+        "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+      );
+    }
     if (_options?.instagram?.placement === "both") return this.post(content, _options);
     await this.ensureValidToken();
 
@@ -560,7 +587,7 @@ export class InstagramPublisher extends Publisher {
       const story = _options?.instagram?.placement === "story";
       containerId = story
         ? await this.createMediaObject(normalizedContent.media![0], false, undefined, true)
-        : await this.createMediaContainer(normalizedContent);
+        : await this.createMediaContainer(normalizedContent, _options?.instagram?.paidPartnership);
 
       // Wait for the container to be ready
       await this.waitForMediaReady(containerId);
@@ -618,11 +645,18 @@ export class InstagramPublisher extends Publisher {
       : {};
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchInstagramPostAnalytics(this.client, this.analyticsAuthParams(), targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchInstagramPostAnalytics(this.client, this.analyticsAuthParams(), targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchInstagramAccountAnalytics(this.client, this.analyticsAuthParams(), this.businessAccountId);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchInstagramAccountAnalytics(this.client, this.analyticsAuthParams(), this.businessAccountId, signal);
   }
 }

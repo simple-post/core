@@ -22,6 +22,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { useIsMobile } from "@/components/ui/use-mobile";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { localDateTime } from "@/lib/posting/local-date-time";
 import { cn } from "@/lib/utils";
 
 interface ScheduleDateTimePickerProps {
@@ -32,6 +33,7 @@ interface ScheduleDateTimePickerProps {
   className?: string;
   /** Hide the built-in "Schedule" label when a parent (e.g. SchedulePicker) renders its own. */
   hideLabel?: boolean;
+  timeZone?: string;
 }
 
 interface SchedulePickerContentProps extends ScheduleDateTimePickerProps {
@@ -54,15 +56,18 @@ function ScheduleDateTimePicker({
   onScheduledTimeChange,
   className,
   hideLabel,
+  timeZone,
 }: ScheduleDateTimePickerProps) {
   const { copy, locale } = useUiCopy();
   const labelId = useId();
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(() => new Date());
+  const [instant, setInstant] = useState(() => new Date());
+  // The picker compares wall times. Project the clock into the same zone as its inputs.
+  const now = useMemo(() => (timeZone ? new Date(localDateTime(instant, timeZone)) : instant), [instant, timeZone]);
 
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(new Date()), 30_000);
+    const interval = window.setInterval(() => setInstant(new Date()), 30_000);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -95,7 +100,7 @@ function ScheduleDateTimePicker({
     () => combineDateAndTime(scheduledDate, scheduledTime),
     [scheduledDate, scheduledTime],
   );
-  const timeZoneLabel = useMemo(() => getTimeZoneLabel(copy), [copy]);
+  const timeZoneLabel = timeZone ?? getTimeZoneLabel(copy);
   const hasCompleteDateTime = Boolean(selectedDateTime);
   const isPastSelection = selectedDateTime ? selectedDateTime <= now : false;
   const triggerLabel = getTriggerLabel(scheduledDate, scheduledTime, selectedDateTime, locale, copy);
@@ -204,6 +209,12 @@ function SchedulePickerContent({
   const [timeOpen, setTimeOpen] = useState(false);
   const activeTimeRef = useRef<HTMLButtonElement>(null);
 
+  const timeInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const input = timeInputRef.current;
+    if (input && input.value !== scheduledTime) input.value = scheduledTime;
+  }, [scheduledDate, scheduledTime]);
+
   const commitDateTime = (dateTime: Date, closeAfterCommit = false) => {
     onScheduledDateChange(formatDateValue(dateTime));
     onScheduledTimeChange(formatTimeValue(dateTime));
@@ -284,13 +295,18 @@ function SchedulePickerContent({
             <PopoverAnchor asChild>
               <div className="flex w-44 items-center rounded-lg border border-border bg-input/60 pe-1.5 transition-colors focus-within:border-primary/40 focus-within:ring-[3px] focus-within:ring-primary/20">
                 <input
+                  ref={timeInputRef}
                   type="time"
                   aria-label={copy("Time")}
                   step={60}
-                  value={scheduledTime}
+                  // Keep native digit entry intact while a partially typed time is in the past.
+                  defaultValue={scheduledTime}
                   min={minTime}
                   onChange={(event) => {
-                    if (event.target.value) commitTime(event.target.value);
+                    if (event.currentTarget.value) commitTime(event.currentTarget.value);
+                  }}
+                  onBlur={(event) => {
+                    if (event.currentTarget.value !== scheduledTime) event.currentTarget.value = scheduledTime;
                   }}
                   className="w-full min-w-0 flex-1 bg-transparent px-3 py-2 text-base font-medium tabular-nums text-foreground outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
                 />

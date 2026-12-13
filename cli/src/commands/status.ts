@@ -40,9 +40,9 @@ export default class StatusCommand extends Command {
       "",
     );
 
-    const localAccounts = getAccountPlatformValues().flatMap((platform) =>
-      config[platform].accounts.map((account) => ({ account, platform })),
-    );
+    const localAccounts = getAccountPlatformValues()
+      .filter((platform) => platform !== "youtube")
+      .flatMap((platform) => config[platform].accounts.map((account) => ({ account, platform })));
     if (localAccounts.length > 0) {
       lines.push(`${c.lime("●")} Local accounts (${localAccounts.length}):`);
       for (const { account, platform } of localAccounts) {
@@ -55,7 +55,9 @@ export default class StatusCommand extends Command {
       lines.push(`${c.dim("○")} Local accounts: none ${c.dim('(run "simplepost account add")')}`);
     }
 
-    const envPlatforms = getAccountPlatformValues().filter((platform) => hasOAuthAppEnvConfig(platform));
+    const envPlatforms = getAccountPlatformValues().filter(
+      (platform) => platform !== "youtube" && hasOAuthAppEnvConfig(platform),
+    );
     if (envPlatforms.length > 0) {
       lines.push("", `${c.lime("●")} Own OAuth apps configured via environment:`);
       for (const platform of envPlatforms) {

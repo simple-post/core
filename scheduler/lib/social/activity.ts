@@ -1,21 +1,24 @@
 import { randomUUID } from "node:crypto";
 
-import { Prisma } from "@prisma/client";
+import { Feature, Prisma } from "@prisma/client";
 import {
   getSocialActivityCapabilities,
   likeSocialItem,
   listSocialPostComments,
   listSocialPostQuotes,
+  PlatformSchema,
   replyToSocialComment,
 } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
-import { requireSocialInbox } from "@/lib/features";
+import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
+import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { reloadAccountSecrets, withAccountLock } from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
+import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
 import { enabledInboxScopes, hasInboxScopes } from "./permissions";
@@ -24,9 +27,15 @@ import type { SocialActivityAccount, SocialActivityError, SocialComment } from "
 
 const MAX_REQUESTS = 8;
 const RECENT_SYNC_INTERVAL_MS = 2 * 60_000;
+const AUTH_RETRY_INTERVAL_MS = 30 * 60_000;
 const X_SYNC_INTERVAL_MS = 5 * 60_000;
 const SYNC_BUDGET_MS = 20_000;
 const MAX_ACCOUNTS = 12;
+const MAX_BACKGROUND_READS = 24;
+const MAX_BACKGROUND_ACCOUNTS = 24;
+const MAX_BACKGROUND_READS_PER_ACCOUNT = 6;
+const DEFAULT_X_BACKGROUND_INTERVAL_MINUTES = 360;
+const X_RECENT_PAGE_SIZE = 10;
 const POSTS_PER_SNAPSHOT = 25;
 const RECENT_POSTS_PER_SNAPSHOT = 5;
 const MAX_CURSOR_LENGTH = 2048;
@@ -38,6 +47,8 @@ class InboxReconnectRequiredError extends BadRequestError {}
 export type SocialActivityKind = "comment" | "reply" | "quote";
 
 export interface SocialInboxQuery {
+  excludeYouTube?: boolean;
+  actorId?: string;
   workspaceId?: string | null;
   kind?: SocialActivityKind;
   platform?: string;
@@ -79,7 +90,7 @@ function isUsableNativeId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 1000 && !hasControlCharacter(value);
 }
 
-function safeNativeUrl(value: string | undefined): string | undefined {
+export function safeNativeUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
     const url = new URL(value);
@@ -89,7 +100,7 @@ function safeNativeUrl(value: string | undefined): string | undefined {
   }
 }
 
-function socialAccount(account: ConnectedAccount): SocialActivityAccount {
+export function socialAccount(account: ConnectedAccount): SocialActivityAccount {
   return {
     platform: account.platform,
     accountId: account.id,
@@ -233,17 +244,18 @@ async function ownedTargetPage(
   };
 }
 
-async function refreshedAccount(
+export async function refreshedAccount(
   userId: string,
   accountId: string,
   workspaceId: string | null,
+  reason: "manual" | "background" = "manual",
 ): Promise<ConnectedAccount> {
   const stored = await prisma.connectedAccount.findFirst({ where: { id: accountId, userId, workspaceId } });
   if (!stored) throw new NotFoundError("Connected account not found");
   const decrypted = decryptConnectedAccountSecrets(stored);
   const result = await withAccountLock(accountId, async () => {
     const latest = await reloadAccountSecrets(decrypted);
-    return refreshConnectedAccountIfNeeded(latest, { reason: "manual" });
+    return refreshConnectedAccountIfNeeded(latest, { reason });
   });
   if (result.error && result.status.state === "reauth_required") throw new InboxReconnectRequiredError(result.error);
   if (result.error) throw new BadRequestError(result.error);
@@ -341,6 +353,10 @@ function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComm
   );
 }
 
+function isMetaCommentPlatform(platform: string): boolean {
+  return platform === "instagram" || platform === "facebook";
+}
+
 async function saveItems(
   tx: Prisma.TransactionClient,
   userId: string,
@@ -356,14 +372,53 @@ async function saveItems(
     }))
   )
     return;
+  const platform = mapPlatformName(account.platform);
+  const meta = isMetaCommentPlatform(platform);
+  const recordNativeReplies = meta || platform === "x";
+  const ownReplies: Array<SocialComment & { parentNativeId: string }> = [];
+  const ownNativeIds: string[] = [];
+  const pendingNativeIds = meta ? items.map((item) => item.nativeId).filter((id) => isUsableNativeId(id)) : [];
+  const [cachedItems, sentReplies] =
+    pendingNativeIds.length > 0
+      ? await Promise.all([
+          tx.socialActivityItem.findMany({
+            where: { userId, accountId: account.id, nativeId: { in: pendingNativeIds } },
+            select: { nativeId: true, author: true, isOwnActivity: true },
+          }),
+          tx.socialActivityReply.findMany({
+            where: { userId, accountId: account.id, status: "sent", nativeReplyId: { in: pendingNativeIds } },
+            select: { nativeReplyId: true },
+          }),
+        ])
+      : [[], []];
+  const cachedById = new Map(cachedItems.map((item) => [item.nativeId, item]));
+  const sentIds = new Set(sentReplies.map((reply) => reply.nativeReplyId));
+
   for (const item of items) {
-    if (!isUsableNativeId(item.nativeId) || isSelf(account, target, item)) continue;
+    if (!isUsableNativeId(item.nativeId)) continue;
+    const cached = cachedById.get(item.nativeId);
+    const currentAuthor = boundedJson(item.author);
+    // A later page can contain an ID alone or omit the author entirely.
+    const author = meta ? boundedJson({ ...object(cached?.author), ...currentAuthor }) : currentAuthor;
+    const alreadySent = sentIds.has(item.nativeId);
+    if (alreadySent || cached?.isOwnActivity || isSelf(account, target, meta ? { ...item, author } : item)) {
+      if (meta) ownNativeIds.push(item.nativeId);
+      const parentNativeId = item.parentNativeId;
+      if (
+        recordNativeReplies &&
+        !alreadySent &&
+        item.nativeId !== target.nativePostId &&
+        isUsableNativeId(parentNativeId)
+      )
+        ownReplies.push({ ...item, parentNativeId });
+      continue;
+    }
     const kind = phase === "quotes" ? "quote" : (item.kind ?? "comment");
     const liked = item.liked === true;
     const data = {
       nativeUrl: safeNativeUrl(item.nativeUrl),
       body: item.body.slice(0, 10_000),
-      author: boundedJson(item.author) as Prisma.InputJsonValue | undefined,
+      author: author as Prisma.InputJsonValue | undefined,
       providerData: boundedJson(item.replyTarget) as Prisma.InputJsonValue | undefined,
       canReply: item.canReply,
       canLike: item.canLike ?? false,
@@ -377,7 +432,7 @@ async function saveItems(
         userId,
         accountId: account.id,
         postId: target.postId,
-        platform: mapPlatformName(account.platform),
+        platform,
         kind,
         nativeId: item.nativeId,
         nativePostId: target.nativePostId,
@@ -388,19 +443,23 @@ async function saveItems(
       update: { ...data, ...(kind === "quote" ? { kind } : {}) },
     });
   }
-  // Conversation reads include replies written directly on X. Match only a
-  // reply by the connected identity to its explicit parent in this inbox.
-  if (mapPlatformName(account.platform) !== "x") return;
-  for (const item of items) {
-    if (
-      !isUsableNativeId(item.nativeId) ||
-      !isUsableNativeId(item.parentNativeId) ||
-      !isSelf(account, target, item) ||
-      item.nativeId === target.nativePostId
-    )
-      continue;
+  if (ownNativeIds.length > 0) {
+    await tx.socialActivityItem.updateMany({
+      where: { userId, accountId: account.id, nativeId: { in: ownNativeIds }, isOwnActivity: false },
+      data: { isOwnActivity: true },
+    });
+  }
+
+  // Keep native replies as history on the incoming item's explicit parent.
+  for (const item of ownReplies) {
     const parent = await tx.socialActivityItem.findFirst({
-      where: { accountId: account.id, nativeId: item.parentNativeId, userId },
+      where: {
+        userId,
+        accountId: account.id,
+        ...(meta && { nativePostId: target.nativePostId }),
+        nativeId: item.parentNativeId,
+        isOwnActivity: false,
+      },
       select: { id: true },
     });
     if (!parent) continue;
@@ -409,7 +468,7 @@ async function saveItems(
       select: { id: true },
     });
     if (!recorded) {
-      const idempotencyKey = `native:x:${account.id}:${item.nativeId}`;
+      const idempotencyKey = `native:${platform}:${account.id}:${item.nativeId}`;
       await tx.socialActivityReply.upsert({
         where: { userId_idempotencyKey: { userId, idempotencyKey } },
         update: {},
@@ -429,7 +488,13 @@ async function saveItems(
   }
 }
 
-async function syncXLikes(account: ConnectedAccount, leaseToken: string, maxPages: number, signal: AbortSignal) {
+async function syncXLikes(
+  account: ConnectedAccount,
+  leaseToken: string,
+  maxPages: number,
+  signal: AbortSignal,
+  pageSize = 100,
+) {
   if (
     mapPlatformName(account.platform) !== "x" ||
     !/^\d+$/.test(account.platformAccountId) ||
@@ -438,7 +503,7 @@ async function syncXLikes(account: ConnectedAccount, leaseToken: string, maxPage
     return false;
 
   const startedAt = new Date();
-  const url = new URL(`https://api.x.com/2/users/${account.platformAccountId}/liked_tweets?max_results=100`);
+  const url = new URL(`https://api.x.com/2/users/${account.platformAccountId}/liked_tweets?max_results=${pageSize}`);
   const ids = new Set<string>();
   let hadValidPage = false;
   let complete = false;
@@ -536,7 +601,18 @@ function accountLabel(account: { displayName: string | null; username: string | 
 }
 
 export async function getSocialInbox(userId: string, options: SocialInboxQuery = {}) {
+  const actorId = options.actorId ?? userId;
   await requireSocialInbox(userId);
+  if (actorId !== userId) await requireSocialInbox(actorId);
+  const selected = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : undefined;
+  if (options.excludeYouTube && selected?.includes("youtube")) youtubeUnsupported();
+  const allowedPlatforms = await scopedFeaturePlatforms(
+    "SOCIAL_INBOX",
+    actorId,
+    userId,
+    options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined,
+  );
+  const platforms = intersectPlatforms(allowedPlatforms, selected);
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
   if (options.cursor && !cursor) throw new BadRequestError("Invalid inbox cursor");
@@ -545,8 +621,9 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
       where: {
         userId,
         account: { workspaceId: options.workspaceId ?? null },
+        isOwnActivity: false,
         kind: options.kind,
-        platform: options.platforms?.length ? { in: options.platforms } : options.platform,
+        platform: { in: platforms },
         accountId: options.accountId,
         ...(options.needsReply ? { canReply: true, replies: { none: { status: "sent" } } } : {}),
         ...(cursor
@@ -572,7 +649,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
       take: limit + 1,
     }),
     prisma.connectedAccount.findMany({
-      where: { userId, workspaceId: options.workspaceId ?? null },
+      where: { userId, workspaceId: options.workspaceId ?? null, platform: { in: allowedPlatforms } },
       select: feedAccountSelect,
       orderBy: { id: "asc" },
     }),
@@ -678,6 +755,8 @@ function hasMoreInboxWork(
 }
 
 function supportsInbox(platform: string) {
+  // LinkedIn comment reads require a feed permission that our app is awaiting.
+  if (mapPlatformName(platform) === "linkedin") return false;
   const capabilities = getSocialActivityCapabilities(platform);
   return capabilities.has("comments") || capabilities.has("quotes");
 }
@@ -688,71 +767,202 @@ function retryAt(error: SocialActivityError) {
   return new Date(Date.now() + Math.min(error.retryAfterSeconds ?? 60, 86_400) * 1000);
 }
 
+const syncAccountSelect = {
+  id: true,
+  userId: true,
+  workspaceId: true,
+  platform: true,
+  scope: true,
+  socialActivitySync: { select: { lastAttemptAt: true } },
+} satisfies Prisma.ConnectedAccountSelect;
+
+type SyncAccount = Prisma.ConnectedAccountGetPayload<{ select: typeof syncAccountSelect }>;
+
+function dueBefore(platform: string, now: Date, xIntervalMs = X_SYNC_INTERVAL_MS) {
+  return new Date(now.getTime() - (mapPlatformName(platform) === "x" ? xIntervalMs : RECENT_SYNC_INTERVAL_MS));
+}
+
+// A manual retry should still work. Reconnecting clears the error and last attempt.
+function authBackoffElapsed(now: Date): Prisma.SocialActivitySyncWhereInput {
+  return {
+    OR: [
+      { lastErrorCode: null },
+      { lastErrorCode: { not: "authentication" } },
+      { lastAttemptAt: null },
+      { lastAttemptAt: { lte: new Date(now.getTime() - AUTH_RETRY_INTERVAL_MS) } },
+    ],
+  };
+}
+
+function syncAvailable(now: Date, before?: Date): Prisma.SocialActivitySyncWhereInput {
+  return {
+    AND: [
+      { OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] },
+      { OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
+      ...(before
+        ? [{ OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lte: before } }] }, authBackoffElapsed(now)]
+        : []),
+    ],
+  };
+}
+
+function backgroundXIntervalMinutes() {
+  const value = Number(
+    process.env.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES?.trim() || DEFAULT_X_BACKGROUND_INTERVAL_MINUTES,
+  );
+  if (!Number.isSafeInteger(value) || value < 0 || value > 1440) return DEFAULT_X_BACKGROUND_INTERVAL_MINUTES;
+  return value === 0 ? 0 : Math.max(60, value);
+}
+
+export async function runBackgroundInboxRefresh() {
+  if (process.env.SOCIAL_INBOX_BACKGROUND_REFRESH?.toLowerCase() === "false") return;
+  const now = new Date();
+  const xIntervalMinutes = backgroundXIntervalMinutes();
+  const xIntervalMs = xIntervalMinutes * 60_000;
+  const platforms = PlatformSchema.options.filter((platform) => platform !== "x" && supportsInbox(platform));
+  const accounts = await prisma.connectedAccount.findMany({
+    where: {
+      user: usersWithFeature(Feature.SOCIAL_INBOX),
+      credentialRefreshBlockedAt: null,
+      posts: { some: { status: { in: ["published", "failed"] } } },
+      AND: [
+        { OR: platformGrantWhere("SOCIAL_INBOX") },
+        {
+          OR: [{ workspaceId: null }, { user: usersWithFeature(Feature.TEAM_WORKSPACES) }],
+        },
+        {
+          OR: [
+            {
+              platform: { in: platforms },
+              OR: [
+                { socialActivitySync: null },
+                { socialActivitySync: { is: syncAvailable(now, new Date(now.getTime() - RECENT_SYNC_INTERVAL_MS)) } },
+              ],
+            },
+            ...(xIntervalMinutes === 0
+              ? []
+              : [
+                  {
+                    platform: { in: ["x", "twitter"] },
+                    OR: [
+                      { socialActivitySync: null },
+                      { socialActivitySync: { is: syncAvailable(now, dueBefore("x", now, xIntervalMs)) } },
+                    ],
+                  },
+                ]),
+          ],
+        },
+      ],
+    },
+    orderBy: [{ socialActivitySync: { lastAttemptAt: { sort: "asc", nulls: "first" } } }, { id: "asc" }],
+    select: {
+      ...syncAccountSelect,
+      workspace: { select: { creatorId: true, members: { where: { role: "Admin" }, select: { userId: true } } } },
+    },
+    take: MAX_BACKGROUND_ACCOUNTS,
+  });
+  const eligible = accounts.filter(
+    ({ userId, workspace }) =>
+      !workspace || (workspace.creatorId === userId && workspace.members.some((member) => member.userId === userId)),
+  );
+  return refreshInboxAccounts(eligible, { automatic: true, background: true, xIntervalMs });
+}
+
 export async function refreshSocialInbox(
   userId: string,
   options: {
     reset?: boolean;
+    excludeYouTube?: boolean;
+    actorId?: string;
     platform?: string;
     platforms?: string[];
     automatic?: boolean;
     workspaceId?: string | null;
   } = {},
 ) {
-  await requireSocialInbox(userId);
-  const stale = new Date(0);
+  const actorId = options.actorId ?? userId;
+  await requireSocialInbox(actorId);
+  const now = new Date();
   const workspaceId = options.workspaceId ?? null;
-  const platforms = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : [];
+  const selected = options.platforms?.length ? options.platforms : options.platform ? [options.platform] : undefined;
+  if (options.excludeYouTube && selected?.includes("youtube")) youtubeUnsupported();
+  const platforms = await scopedFeaturePlatforms(
+    "SOCIAL_INBOX",
+    actorId,
+    userId,
+    selected ??
+      (options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined),
+  );
   const connected = await prisma.connectedAccount.findMany({
     where: {
       userId,
       workspaceId,
-      platform:
-        platforms.length > 0
-          ? { in: platforms.flatMap((platform) => (platform === "x" ? ["x", "twitter"] : [platform])) }
-          : undefined,
+      platform: { in: platforms },
+      // Exclude cooling accounts before applying the per-request account limit.
+      ...(options.automatic
+        ? { OR: [{ socialActivitySync: null }, { socialActivitySync: { is: authBackoffElapsed(now) } }] }
+        : {}),
     },
-    select: feedAccountSelect,
+    select: syncAccountSelect,
   });
-  const dueBefore = (platform: string) =>
-    new Date(Date.now() - (mapPlatformName(platform) === "x" ? X_SYNC_INTERVAL_MS : RECENT_SYNC_INTERVAL_MS));
   const accounts = connected
     .filter((account) => supportsInbox(account.platform))
     .filter(
       (account) =>
         !options.automatic ||
         !account.socialActivitySync?.lastAttemptAt ||
-        account.socialActivitySync.lastAttemptAt <= dueBefore(account.platform),
+        account.socialActivitySync.lastAttemptAt <= dueBefore(account.platform, now),
     )
     .sort(
       (a, b) =>
-        (a.socialActivitySync?.lastAttemptAt ?? stale).getTime() -
-          (b.socialActivitySync?.lastAttemptAt ?? stale).getTime() || a.id.localeCompare(b.id),
+        (a.socialActivitySync?.lastAttemptAt?.getTime() ?? 0) - (b.socialActivitySync?.lastAttemptAt?.getTime() ?? 0) ||
+        a.id.localeCompare(b.id),
     );
-  let remaining = MAX_REQUESTS;
+  const result = await refreshInboxAccounts(accounts.slice(0, MAX_ACCOUNTS), {
+    automatic: options.automatic,
+    reset: options.reset,
+    focusedPlatform: selected?.length === 1,
+  });
+  return { ...result, hasMore: result.hasMore || accounts.length > MAX_ACCOUNTS };
+}
+
+async function refreshInboxAccounts(
+  accounts: SyncAccount[],
+  options: {
+    automatic?: boolean;
+    reset?: boolean;
+    background?: boolean;
+    xIntervalMs?: number;
+    focusedPlatform?: boolean;
+  },
+) {
+  let remaining = options.background ? MAX_BACKGROUND_READS : MAX_REQUESTS;
   const deadline = Date.now() + SYNC_BUDGET_MS;
   const statuses: { accountId: string; platform: string; processed: number; hasMore: boolean; error?: string }[] = [];
-  for (const account of accounts.slice(0, MAX_ACCOUNTS)) {
+  for (const account of accounts) {
     if (remaining <= 0 || Date.now() >= deadline) break;
-    const accountId = account.id;
+    const { id: accountId, userId, workspaceId } = account;
     const token = randomUUID();
     const now = new Date();
-    await prisma.socialActivitySync.upsert({ where: { accountId }, create: { accountId }, update: {} });
+    if (!account.socialActivitySync) {
+      try {
+        await prisma.socialActivitySync.createMany({ data: { accountId }, skipDuplicates: true });
+      } catch (error) {
+        // The connection can be deleted between selection and the first sync.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") continue;
+        throw error;
+      }
+    }
+    const before = options.automatic ? dueBefore(account.platform, now, options.xIntervalMs) : undefined;
     const claim = await prisma.socialActivitySync.updateMany({
-      where: {
-        accountId,
-        AND: [
-          { OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] },
-          { OR: [{ retryAt: null }, { retryAt: { lte: now } }] },
-          ...(options.automatic
-            ? [{ OR: [{ lastAttemptAt: null }, { lastAttemptAt: { lte: dueBefore(account.platform) } }] }]
-            : []),
-        ],
-      },
+      where: { accountId, account: { userId, workspaceId }, ...syncAvailable(now, before) },
       data: { leaseToken: token, leaseUntil: new Date(now.getTime() + LEASE_MS), lastAttemptAt: now },
     });
     if (!claim.count) continue;
-    const sync = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
-    const recent = object(object(sync.targetSnapshot).recent);
+    const sync = await prisma.socialActivitySync.findUnique({ where: { accountId } });
+    if (!sync) continue;
+    const persistedSnapshot = object(sync.targetSnapshot);
+    const recent = object(persistedSnapshot.recent);
     const snapshot = options.automatic ? recent.snapshot : sync.targetSnapshot;
     const hasSnapshot = Array.isArray(object(snapshot).targets);
     let stored = targetSnapshot(snapshot);
@@ -771,7 +981,7 @@ export async function refreshSocialInbox(
       if (options.automatic) {
         return {
           targetSnapshot: {
-            ...object(sync.targetSnapshot),
+            ...persistedSnapshot,
             recent: { snapshot: stored, index, cursor: cursor ?? null, phase },
           } as unknown as Prisma.InputJsonValue,
         };
@@ -814,7 +1024,8 @@ export async function refreshSocialInbox(
       }
       const capabilities = getSocialActivityCapabilities(account.platform);
       const hasTargets = index < stored.targets.length;
-      const canReadLikes = mapPlatformName(account.platform) === "x" && hasInboxScopes(account.scope, ["like.read"]);
+      const isX = mapPlatformName(account.platform) === "x";
+      const canReadLikes = isX && hasInboxScopes(account.scope, ["like.read"]);
       const syncLikes =
         canReadLikes &&
         (hasTargets ||
@@ -824,13 +1035,20 @@ export async function refreshSocialInbox(
               select: { id: true },
             }),
           ));
-      const fresh = hasTargets || syncLikes ? await refreshedAccount(userId, accountId, workspaceId) : undefined;
-      // A small per-account budget keeps busy destinations from starving others.
+      if (options.background) await requireSocialInbox(userId);
+      const fresh =
+        hasTargets || syncLikes
+          ? await refreshedAccount(userId, accountId, workspaceId, options.background ? "background" : "manual")
+          : undefined;
+      // Keep one account from monopolizing the sweep, and cap billed reads on X.
+      const accountReadLimit = options.background ? (isX ? 1 : MAX_BACKGROUND_READS_PER_ACCOUNT) : 3;
+      // Browser and worker resume the same recent cursor with the same page size.
+      const pageSize = options.automatic && isX ? X_RECENT_PAGE_SIZE : 50;
       while (
         fresh &&
         index < stored.targets.length &&
         remaining > Number(syncLikes) &&
-        attempted < 3 &&
+        attempted < accountReadLimit &&
         Date.now() < deadline
       ) {
         await requireSocialInbox(userId);
@@ -841,7 +1059,7 @@ export async function refreshSocialInbox(
         else if (phase === "comments" && !capabilities.has("comments")) phase = "quotes";
         const list = phase === "quotes" ? listSocialPostQuotes : listSocialPostComments;
         const itemPhase = phase;
-        const response = await list(socialAccount(fresh), target, { cursor, limit: 50 });
+        const response = await list(socialAccount(fresh), target, { cursor, limit: pageSize });
         const skippable =
           !response.ok &&
           ["not_found", "unsupported", "invalid_request", "permission_required"].includes(response.error.code);
@@ -877,16 +1095,24 @@ export async function refreshSocialInbox(
         );
         if (!saved || (!response.ok && !skippable)) break;
       }
-      if (fresh && remaining > 0 && Date.now() < deadline && syncLikes && hasInboxScopes(fresh.scope, ["like.read"])) {
+      if (
+        fresh &&
+        remaining > 0 &&
+        Date.now() < deadline &&
+        syncLikes &&
+        (!options.background || !failure) &&
+        hasInboxScopes(fresh.scope, ["like.read"])
+      ) {
         // A manual refresh focused on X can look further back without taking
         // requests away from other platforms during routine polling.
-        const pages = !options.automatic && platforms.length === 1 ? Math.min(2, remaining) : 1;
+        const pages = !options.automatic && options.focusedPlatform ? Math.min(2, remaining) : 1;
         remaining -= pages;
         const synced = await syncXLikes(
           fresh,
           token,
           pages,
           AbortSignal.timeout(Math.max(1, Math.min(5000, deadline - Date.now()))),
+          options.background ? X_RECENT_PAGE_SIZE : undefined,
         ).catch(() => false);
         if (!synced && !failure) {
           failure = "X could not sync likes. Replies and quotes are still available.";
@@ -941,10 +1167,13 @@ export async function refreshSocialInbox(
 }
 
 async function ownedItem(userId: string, itemId: string, workspaceId: string | null) {
+  const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", userId);
   const item = await prisma.socialActivityItem.findFirst({
     where: {
       id: itemId,
       userId,
+      platform: { in: platforms },
+      isOwnActivity: false,
       account: { userId, workspaceId },
       post: { userId },
     },
@@ -964,7 +1193,7 @@ function providerTarget(item: Awaited<ReturnType<typeof ownedItem>>): SocialComm
   };
 }
 
-function definitelyFailed(error: SocialActivityError): boolean {
+export function definitelyFailed(error: SocialActivityError): boolean {
   return [
     "permission_required",
     "app_permission_required",
@@ -1001,7 +1230,13 @@ function replyReceipt(reply: {
 
 export async function sendSocialReply(
   userId: string,
-  input: { itemId: string; body: string; idempotencyKey: string; workspaceId?: string | null },
+  input: {
+    itemId: string;
+    body: string;
+    idempotencyKey: string;
+    workspaceId?: string | null;
+    excludeYouTube?: boolean;
+  },
 ) {
   await requireSocialInbox(userId);
   const body = input.body.trim();
@@ -1009,18 +1244,23 @@ export async function sendSocialReply(
   if (!/^[a-zA-Z0-9_-]{12,160}$/u.test(input.idempotencyKey)) throw new BadRequestError("Invalid reply key");
   const workspaceId = input.workspaceId ?? null;
   const item = await ownedItem(userId, input.itemId, workspaceId);
+  if (input.excludeYouTube && item.platform === "youtube") youtubeUnsupported();
   const key = { userId_idempotencyKey: { userId, idempotencyKey: input.idempotencyKey } };
   let reply = await prisma.socialActivityReply.findUnique({ where: key });
   if (reply && (reply.activityItemId !== item.id || reply.body !== body))
     throw new ConflictError("This reply key belongs to a different reply.");
   if (reply && reply.status !== "failed") return replyReceipt(reply);
-  if (
-    await prisma.socialActivityReply.findFirst({
-      where: { activityItemId: item.id, status: "sent" },
-      select: { id: true },
-    })
-  )
+  const sent = await prisma.socialActivityReply.findFirst({
+    where: { activityItemId: item.id, status: "sent" },
+  });
+  if (sent) {
+    // A concurrent retry can finish delivery between the key lookup and this read.
+    if (sent.userId === userId && sent.idempotencyKey === input.idempotencyKey) {
+      if (sent.body !== body) throw new ConflictError("This reply key belongs to a different reply.");
+      return replyReceipt(sent);
+    }
     throw new ConflictError("This inbox item already has a reply.");
+  }
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);
   await requireSocialInbox(userId);
@@ -1057,7 +1297,7 @@ export async function sendSocialReply(
     ok: false as const,
     error: { code: "uncertain" as const, message: "Check the platform to confirm delivery." },
   }));
-  const result = await prisma.socialActivityReply.update({
+  const replyUpdate = {
     where: { id: reply.id },
     data: response.ok
       ? {
@@ -1070,13 +1310,36 @@ export async function sendSocialReply(
           errorCode: response.error.code,
           errorMessage: response.error.message,
         },
-  });
+  };
+  if (!response.ok || !isMetaCommentPlatform(mapPlatformName(account.platform))) {
+    return replyReceipt(await prisma.socialActivityReply.update(replyUpdate));
+  }
+
+  const result = await prisma.$transaction(
+    async (tx) => {
+      // The sync transaction locks this row before it reads receipts and saves a page.
+      await tx.$queryRaw`SELECT id FROM social_activity_sync WHERE "accountId" = ${account.id} FOR UPDATE`;
+      const updated = await tx.socialActivityReply.update(replyUpdate);
+      await tx.socialActivityItem.updateMany({
+        where: { userId, accountId: account.id, nativeId: response.data.nativeId, isOwnActivity: false },
+        data: { isOwnActivity: true },
+      });
+      return updated;
+    },
+    { timeout: 15_000 },
+  );
   return replyReceipt(result);
 }
 
-export async function sendSocialLike(userId: string, itemId: string, workspaceId: string | null = null) {
+export async function sendSocialLike(
+  userId: string,
+  itemId: string,
+  workspaceId: string | null = null,
+  excludeYouTube = false,
+) {
   await requireSocialInbox(userId);
   const item = await ownedItem(userId, itemId, workspaceId);
+  if (excludeYouTube && item.platform === "youtube") youtubeUnsupported();
   if (item.liked) return { liked: true, status: "sent" };
   if (!item.canLike) throw new BadRequestError("Likes are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);

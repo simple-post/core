@@ -53,6 +53,56 @@ describe("InstagramPublisher", () => {
     });
   });
 
+  it("sets the sponsor-free label on the Facebook Graph Reel container", async () => {
+    const options: PostOptionsWithCredentials = {
+      instagram: {
+        paidPartnership: true,
+        credentials: { accessToken: "test", businessAccountId: "business", graphApi: "facebook" },
+      },
+    };
+    const facebookPublisher = new InstagramPublisher(options);
+    mockAxiosInstance.post
+      .mockResolvedValueOnce({ data: { id: "container" } })
+      .mockResolvedValueOnce({ data: { id: "published" } });
+    mockAxiosInstance.get
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/reel/fixture/" } });
+
+    await expect(
+      facebookPublisher.postContent(
+        {
+          text: "Affiliate video",
+          media: [{ type: "video", url: "https://example.invalid/reel.mp4" }],
+        },
+        options,
+      ),
+    ).resolves.toMatchObject({ id: "published" });
+    expect(mockAxiosInstance.post.mock.calls[0][1]).toMatchObject({
+      media_type: "REELS",
+      is_paid_partnership: true,
+    });
+    expect(mockAxiosInstance.post.mock.calls[0][1]).not.toHaveProperty("branded_content_sponsor_ids");
+  });
+
+  it("rejects a labeled Reel with a direct Instagram connection before creating a container", async () => {
+    const options: PostOptionsWithCredentials = {
+      instagram: {
+        paidPartnership: true,
+        credentials: { accessToken: "test", businessAccountId: "business" },
+      },
+    };
+    await expect(
+      publisher.postContent(
+        {
+          text: "Affiliate video",
+          media: [{ type: "video", url: "https://example.invalid/reel.mp4" }],
+        },
+        options,
+      ),
+    ).rejects.toMatchObject({ errorType: PostErrorType.INVALID_CONTENT });
+    expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+  });
+
   it("bounds the token refresh request before any publishing operation", async () => {
     const options: PostOptionsWithCredentials = {
       instagram: {
@@ -943,6 +993,26 @@ describe("InstagramPublisher", () => {
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(1);
     });
 
+    it("explains Instagram's suspected-spam subcode without retrying an uncertain publish", async () => {
+      const providerError = {
+        code: 4,
+        error_subcode: 2_207_051,
+        message: "Application request limit reached",
+        is_transient: false,
+      };
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "container_1" } })
+        .mockRejectedValueOnce({ response: { status: 403, data: { error: providerError } } });
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { status_code: "FINISHED" } });
+
+      await expect(publisher.postContent(video, options)).rejects.toMatchObject({
+        errorType: PostErrorType.API_ERROR,
+        message: "Failed to publish post: Instagram flagged this publishing action as suspected spam.",
+        details: { phase: "publish", containerId: "container_1", httpStatus: 403, error: providerError },
+      });
+      expect(calls("/media_publish")).toHaveLength(1);
+    });
+
     it("keeps a transient failure of the final publish as an uncertain API error", async () => {
       mockAxiosInstance.post
         .mockResolvedValueOnce({ data: { id: "container_1" } })
@@ -1089,5 +1159,103 @@ it("publishes the same video as a Reel and a separate Story and returns both out
       { placement: "post", success: true, postId: "reel" },
       { placement: "story", success: false, error: PostErrorType.PUBLISH_REJECTED },
     ],
+  });
+});
+
+describe("Paid Partnership label beyond single Reels", () => {
+  const labeled = (placement?: "post" | "story" | "both"): PostOptionsWithCredentials => ({
+    instagram: {
+      ...(placement && { placement }),
+      paidPartnership: true,
+      credentials: { accessToken: "test", businessAccountId: "business", graphApi: "facebook" },
+    },
+  });
+
+  it("labels a single photo", async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { id: "photo-container" } })
+      .mockResolvedValueOnce({ data: { id: "photo" } });
+    const get = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/photo/" } });
+    mockedAxios.create.mockReturnValue({ post, get } as never);
+    const options = labeled();
+    const publisher = new InstagramPublisher(options);
+
+    await expect(
+      publisher.postContent(
+        { text: "Sponsored photo", media: [{ type: "image", url: "https://example.com/a.jpg" }] },
+        options,
+      ),
+    ).resolves.toMatchObject({ id: "photo" });
+    expect(post.mock.calls[0][1]).toMatchObject({ image_url: expect.any(String), is_paid_partnership: true });
+  });
+
+  it("labels a carousel on its parent container only", async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { id: "child-1" } })
+      .mockResolvedValueOnce({ data: { id: "child-2" } })
+      .mockResolvedValueOnce({ data: { id: "carousel" } })
+      .mockResolvedValueOnce({ data: { id: "published" } });
+    const get = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/carousel/" } });
+    mockedAxios.create.mockReturnValue({ post, get } as never);
+    const options = labeled();
+    const publisher = new InstagramPublisher(options);
+
+    await expect(
+      publisher.postContent(
+        {
+          text: "Sponsored carousel",
+          media: [
+            { type: "image", url: "https://example.com/a.jpg" },
+            { type: "image", url: "https://example.com/b.jpg" },
+          ],
+        },
+        options,
+      ),
+    ).resolves.toMatchObject({ id: "published" });
+    expect(post.mock.calls[0][1]).not.toHaveProperty("is_paid_partnership");
+    expect(post.mock.calls[1][1]).not.toHaveProperty("is_paid_partnership");
+    expect(post.mock.calls[2][1]).toMatchObject({ media_type: "CAROUSEL", is_paid_partnership: true });
+  });
+
+  it("labels the Reel and publishes the Story of Reel and Story without the label", async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { id: "reel-container" } })
+      .mockResolvedValueOnce({ data: { id: "reel" } })
+      .mockResolvedValueOnce({ data: { id: "story-container" } })
+      .mockResolvedValueOnce({ data: { id: "story" } });
+    const get = jest.fn().mockResolvedValue({
+      data: { status_code: "FINISHED", permalink: "https://www.instagram.com/reel/test/" },
+    });
+    mockedAxios.create.mockReturnValue({ post, get } as never);
+    const options = labeled("both");
+    const publisher = new InstagramPublisher(options);
+    const validate = jest
+      .spyOn(publisher as unknown as { validateBeforeSend(): Promise<void> }, "validateBeforeSend")
+      .mockResolvedValue();
+
+    const result = await publisher.post(
+      { text: "Sponsored video", media: [{ type: "video", url: "https://example.com/video.mp4" }] },
+      options,
+    );
+
+    expect(post.mock.calls[0][1]).toMatchObject({ media_type: "REELS", is_paid_partnership: true });
+    expect(post.mock.calls[2][1]).toMatchObject({ media_type: "STORIES" });
+    expect(post.mock.calls[2][1]).not.toHaveProperty("is_paid_partnership");
+    const storyOptions = (validate.mock.calls as unknown[][])[2][1] as PostOptionsWithCredentials;
+    expect(storyOptions.instagram).toMatchObject({ placement: "story" });
+    expect(storyOptions.instagram).not.toHaveProperty("paidPartnership");
+    expect(result.placementResults).toEqual([
+      expect.objectContaining({ placement: "post", success: true }),
+      expect.objectContaining({ placement: "story", success: true }),
+    ]);
   });
 });

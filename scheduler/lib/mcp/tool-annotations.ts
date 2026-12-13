@@ -47,6 +47,13 @@ export const MCP_TOOL_ANNOTATIONS = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  record_threads_schedule: {
+    title: "Record a Threads calendar placeholder",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
   create_post: {
     title: "Create or publish a SimplePost post",
     readOnlyHint: false,
@@ -67,6 +74,13 @@ export const MCP_TOOL_ANNOTATIONS = {
     destructiveHint: false,
     idempotentHint: true,
     openWorldHint: false,
+  },
+  refresh_analytics: {
+    title: "Refresh analytics",
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: true,
+    idempotentHint: false,
   },
   get_analytics_summary: {
     title: "Get a SimplePost analytics summary",

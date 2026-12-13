@@ -6,26 +6,32 @@ import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account
 import { fetchTikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 import { NotFoundError, ForbiddenError, BadRequestError } from "@/lib/utils/errors";
 
-export async function getAccountTikTokCreatorInfo(userId: string, accountId: string) {
+export async function getAccountTikTokCreatorInfo(userId: string, accountId: string, workspaceId?: string | null) {
   const storedAccount = await prisma.connectedAccount.findUnique({ where: { id: accountId } });
-  const account = storedAccount ? decryptConnectedAccountSecrets(storedAccount) : null;
-
-  if (!account) {
+  if (!storedAccount || (workspaceId !== undefined && storedAccount.workspaceId !== workspaceId)) {
     throw new NotFoundError(serverMessage("Account not found"));
   }
 
-  if (account.userId !== userId) {
+  if (storedAccount.userId !== userId) {
     throw new ForbiddenError(serverMessage("You don't have permission to access this account"));
   }
 
-  if (account.platform.toLowerCase() !== "tiktok") {
+  if (storedAccount.platform.toLowerCase() !== "tiktok") {
     throw new BadRequestError(serverMessage("This endpoint only supports TikTok accounts"));
   }
 
+  const account = decryptConnectedAccountSecrets(storedAccount);
   // TikTok rotates refresh tokens; the lock keeps this refresh from racing
   // a concurrent publish for the same account.
   const refreshResult = await withAccountLock(account.id, async () => {
-    const freshAccount = await reloadAccountSecrets(account);
+    let freshAccount;
+    if (workspaceId === undefined) {
+      freshAccount = await reloadAccountSecrets(account);
+    } else {
+      const current = await prisma.connectedAccount.findFirst({ where: { id: accountId, userId, workspaceId } });
+      if (!current) throw new NotFoundError(serverMessage("Account not found"));
+      freshAccount = decryptConnectedAccountSecrets(current);
+    }
     return refreshConnectedAccountIfNeeded(freshAccount, {
       minValidityMs: POST_CREDENTIAL_MIN_VALIDITY_MS,
       reason: "post",

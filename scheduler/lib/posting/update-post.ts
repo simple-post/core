@@ -18,6 +18,7 @@ import type { PostingResultCallback } from "@/lib/posting";
 import { mergeAccountResults, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { isConfirmedUnattemptedScheduledPost } from "@/lib/posting/scheduled-preflight-failure";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
 import { prisma } from "@/lib/prisma";
@@ -43,6 +44,7 @@ import {
   parseScheduledForValue,
 } from "@/lib/validations/scheduled-time";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
+import { assertSupportedAccounts, assertSupportedPost } from "@/lib/youtube/api-access";
 import type { AccountResultsMap, MediaFile, PostingMode, ThreadSegmentResult } from "@/types";
 
 function resolveScheduledFor(
@@ -90,11 +92,12 @@ export async function executePostUpdate(
   id: string,
   body: unknown,
   onPostingResult?: PostingResultCallback,
+  external = false,
 ) {
   const repository = new PostsModel(userId);
 
   // Get the current post
-  const currentPost = await repository.getPostById(id);
+  const currentPost = await repository.getPostById(id, external);
   if (!currentPost) {
     throw new NotFoundError(serverMessage("Post not found"));
   }
@@ -104,6 +107,11 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
+  if (external) {
+    await assertSupportedAccounts(userId, validated.accountIds);
+    const quoteId = validated.quotePostId ?? currentPost.quotePostId;
+    if (quoteId) await assertSupportedPost(userId, quoteId);
+  }
   if (validated.expectedUpdatedAt && validated.expectedUpdatedAt !== currentPost.updatedAt.toISOString()) {
     throw new ConflictError(serverMessage("This post changed. Reload it before saving or publishing."));
   }
@@ -128,7 +136,7 @@ export async function executePostUpdate(
         currentPost.accountResults?.[accountId]?.error ?? "",
       ),
     );
-    if (!checkpoints && !safelyUnattempted)
+    if (!checkpoints && !safelyUnattempted && !(await isConfirmedUnattemptedScheduledPost(currentPost)))
       throw new BadRequestError(
         serverMessage(
           "This post has no durable publishing record. Check its platform results, then explicitly duplicate only the content that still needs publishing.",
@@ -408,7 +416,7 @@ export async function executePostUpdate(
       });
     }
 
-    const updatedPost = await repository.getPostById(post.id);
+    const updatedPost = await repository.getPostById(post.id, external);
     const sanitizedResults = results.map((result) => sanitizePostingResult(result));
 
     return {

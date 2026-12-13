@@ -147,6 +147,25 @@ export function validateInspectedMedia(
           undefined,
           "warning",
         );
+    } else {
+      if (!["video/mp4", "video/quicktime"].includes(media.contentType))
+        add("video_container_unsupported", displayMessage("Threads videos must use an MP4 or MOV container."));
+      range("width", video.width, 1, 1920);
+      range("aspect_ratio", ratio, 0.01, 10);
+      if (video.audioSampleRate) range("audio_sample_rate", video.audioSampleRate, 1, 48_000);
+      if (video.audioChannels) range("audio_channels", video.audioChannels, 1, 2);
+      if (["tt", "bb", "tb", "bt"].includes(video.fieldOrder ?? ""))
+        add("video_interlaced", displayMessage("Threads requires progressive video. Re-export without interlacing."));
+      if (video.mp4Layout?.hasEditList || video.mp4Layout?.fastStart === false)
+        add(
+          "threads_video_container_layout",
+          displayMessage(
+            "Threads may reject this video layout. Re-export as a fast-start MP4 with no edit lists before posting.",
+          ),
+          undefined,
+          undefined,
+          "warning",
+        );
     }
     audio();
     const maxDuration = platform === "threads" ? 300 : 900;
@@ -159,7 +178,7 @@ export function validateInspectedMedia(
       );
     range("frames_per_second", video.fps, 23, 60);
     if (platform === "instagram" && context.mediaCount > 1) range("aspect_ratio", ratio, 0.8, 1.91);
-    if (video.bitrate) range("bitrate", video.bitrate, 1, 25_000_000);
+    if (video.bitrate) range("bitrate", video.bitrate, 1, platform === "threads" ? 100_000_000 : 25_000_000);
   }
   if (story && platform === "instagram") {
     range("story_duration_seconds", video.durationSec, 3, 60);

@@ -8,7 +8,7 @@ const accountIds = {
   list: true,
   required: true,
   dynamic: 'account_list.id.name',
-  helpText: 'Social accounts to post to. Connect accounts in SimplePost first.',
+  helpText: 'Choose the connected social accounts for this post.',
 };
 
 const message = {
@@ -25,7 +25,7 @@ const mediaUrls = {
   type: 'file',
   list: true,
   required: false,
-  helpText: 'Images or videos to attach, as files from an earlier step or public URLs. SimplePost copies each file before publishing.',
+  helpText: 'Attach images or videos from an earlier step or from public URLs. Files are copied before publishing.',
 };
 
 const imageFit = {
@@ -46,7 +46,7 @@ const threadMessages = {
   type: 'text',
   list: true,
   required: false,
-  helpText: 'Additional posts that follow the message as a thread on X, Threads, Bluesky, and Telegram.',
+  helpText: 'Add replies after the main message on accounts that support threads.',
 };
 
 const advancedFields = [
@@ -55,7 +55,7 @@ const advancedFields = [
     label: 'Media (JSON)',
     type: 'text',
     required: false,
-    helpText: 'Advanced. A JSON array of SimplePost media objects with `id`, `url`, `type`, `filename`, and `size`. Added after the media above.',
+    helpText: 'Advanced. A JSON array of media objects with `id`, `url`, `type`, `filename`, and `size`. Added after the media above.',
   },
   {
     key: 'threadJson',

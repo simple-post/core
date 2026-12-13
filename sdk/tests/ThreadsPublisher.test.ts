@@ -2,6 +2,7 @@ import axios from "axios";
 
 import { ThreadsPublisher } from "../src/publishers/threads";
 import { PostError, PostErrorType } from "../src/types";
+import { getThreadsVideoProcessing } from "../src/types/threads-processing";
 
 import type { Content } from "../src/types/post";
 
@@ -267,7 +268,7 @@ describe("ThreadsPublisher", () => {
     it("waits longer than the old 24-second limit without creating duplicate containers", async () => {
       jest.useFakeTimers();
       mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: "user_123" } });
-      for (let i = 0; i < 20; i += 1) mockAxiosInstance.get.mockResolvedValueOnce({ data: { status: "IN_PROGRESS" } });
+      for (let i = 0; i < 5; i += 1) mockAxiosInstance.get.mockResolvedValueOnce({ data: { status: "IN_PROGRESS" } });
       mockAxiosInstance.get
         .mockResolvedValueOnce({ data: { status: "FINISHED" } })
         .mockResolvedValueOnce({ data: { permalink: "https://www.threads.net/@test/post/video" } });
@@ -275,12 +276,14 @@ describe("ThreadsPublisher", () => {
         .mockResolvedValueOnce({ data: { id: "container" } })
         .mockResolvedValueOnce({ data: { id: "video" } });
       try {
+        const started = Date.now();
         const result = publisher.postContent({
           text: "Slow video",
           media: [{ type: "video", url: "https://cdn.example.com/video.mp4" }],
         });
         await jest.runAllTimersAsync();
         expect(await result).toMatchObject({ id: "video", error: PostErrorType.NO_ERROR });
+        expect(Date.now() - started).toBe(180_000);
         expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
       } finally {
         jest.useRealTimers();
@@ -498,7 +501,146 @@ describe("ThreadsPublisher", () => {
     const calls = (suffix: string) =>
       mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.endsWith(suffix));
     const statusReads = () =>
-      mockAxiosInstance.get.mock.calls.filter(([, config]: [string, any]) => config?.params?.fields === "status");
+      mockAxiosInstance.get.mock.calls.filter(
+        ([, config]: [string, any]) => config?.params?.fields === "status,error_message",
+      );
+
+    const managedOptions = (resume?: ReturnType<typeof getThreadsVideoProcessing>) => ({
+      threads: { credentials: { accessToken: "test_access_token", userId: "user_123" }, videoProcessing: { resume } },
+    });
+
+    it("resumes a video carousel across worker calls without replacing its child or parent", async () => {
+      jest.useFakeTimers();
+      const carousel: Content = {
+        ...video,
+        media: [...video.media!, { type: "image", url: "https://cdn.example.com/image.jpg" }],
+      };
+      async function pending(resume?: ReturnType<typeof getThreadsVideoProcessing>) {
+        const result = publisher.postContent(carousel, managedOptions(resume)).catch((error: unknown) => error);
+        await jest.runAllTimersAsync();
+        const error = await result;
+        expect(error).toBeInstanceOf(PostError);
+        const state = getThreadsVideoProcessing((error as PostError).details);
+        expect(state).toBeDefined();
+        return state!;
+      }
+      try {
+        const startedAt = Date.now();
+        const checks: number[] = [];
+        mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: "user_123" } }).mockImplementation(async () => {
+          checks.push(Date.now() - startedAt);
+          return { data: { status: "IN_PROGRESS" } };
+        });
+        mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "child_video" } });
+        const child = await pending();
+        expect(child).toMatchObject({ stage: "wait_child", childContainerIds: ["child_video"], status: "IN_PROGRESS" });
+        expect(child.nextCheckAt - Date.now()).toBe(60_000);
+        expect(child.processingDeadlineAt - startedAt).toBe(30 * 60_000);
+        expect(checks).toEqual([0, 30_000, 60_000, 90_000, 120_000]);
+        expect(calls("/threads")).toHaveLength(1);
+        expect(calls("/threads_publish")).toHaveLength(0);
+
+        mockAxiosInstance.get.mockResolvedValueOnce({ data: { id: "user_123" } });
+        expect(await pending(child)).toEqual(child);
+        expect(statusReads()).toHaveLength(5);
+
+        jest.setSystemTime(child.nextCheckAt);
+        mockAxiosInstance.get
+          .mockResolvedValueOnce({ data: { id: "user_123" } })
+          .mockResolvedValueOnce({ data: { status: "FINISHED" } })
+          .mockResolvedValueOnce({ data: { status: "FINISHED" } })
+          .mockResolvedValueOnce({ data: { status: "IN_PROGRESS" } });
+        mockAxiosInstance.post
+          .mockResolvedValueOnce({ data: { id: "child_image" } })
+          .mockResolvedValueOnce({ data: { id: "parent" } });
+        const parent = await pending(child);
+        expect(parent).toMatchObject({
+          stage: "wait_parent",
+          parentContainerId: "parent",
+          childContainerIds: ["child_video", "child_image"],
+        });
+        expect(calls("/threads")[2][1]).toMatchObject({ children: "child_video,child_image" });
+
+        jest.setSystemTime(parent.nextCheckAt);
+        mockSuccessfulGetSequence("posted_carousel");
+        mockAxiosInstance.post.mockResolvedValueOnce({ data: { id: "posted_carousel" } });
+        await expect(publisher.postContent(carousel, managedOptions(parent))).resolves.toMatchObject({
+          id: "posted_carousel",
+        });
+        expect(calls("/threads")).toHaveLength(3);
+        expect(calls("/threads_publish")).toHaveLength(1);
+        expect(calls("/threads_publish")[0][1]).toMatchObject({ creation_id: "parent" });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("records the provider error and does not publish an already published container", async () => {
+      const deadline = Date.now();
+      const resume = {
+        stage: "wait_parent" as const,
+        childContainerIds: [],
+        parentContainerId: "container",
+        processingDeadlineAt: deadline,
+        nextCheckAt: deadline,
+      };
+      for (const [status, errorMessage, errorType] of [
+        ["ERROR", "FAILED_DOWNLOADING_VIDEO", PostErrorType.PREPARATION_ERROR],
+        ["PUBLISHED", undefined, PostErrorType.API_ERROR],
+      ] as const) {
+        mockAxiosInstance.get
+          .mockResolvedValueOnce({ data: { id: "user_123" } })
+          .mockResolvedValueOnce({ data: { status, error_message: errorMessage } });
+        await expect(publisher.postContent(video, managedOptions(resume))).rejects.toMatchObject({
+          errorType,
+          details: { status, ...(errorMessage ? { error_message: errorMessage } : {}) },
+        });
+      }
+      expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+    });
+
+    it("keeps checking the same container every minute after five minutes and stops at minute 30", async () => {
+      jest.useFakeTimers();
+      try {
+        const checkAt = Date.now();
+        const deadline = checkAt + 25 * 60_000;
+        let resume: ReturnType<typeof getThreadsVideoProcessing> = {
+          stage: "wait_parent",
+          childContainerIds: [],
+          parentContainerId: "container",
+          processingDeadlineAt: deadline,
+          nextCheckAt: checkAt,
+        };
+        for (let now = checkAt; now < deadline; now += 60_000) {
+          jest.setSystemTime(now);
+          mockAxiosInstance.get
+            .mockResolvedValueOnce({ data: { id: "user_123" } })
+            .mockResolvedValueOnce({ data: { status: "IN_PROGRESS" } });
+          const error = await publisher.postContent(video, managedOptions(resume)).catch((error: unknown) => error);
+          resume = getThreadsVideoProcessing((error as PostError).details);
+          expect(resume).toMatchObject({
+            nextCheckAt: now + 60_000,
+            parentContainerId: "container",
+            processingDeadlineAt: deadline,
+          });
+        }
+        jest.setSystemTime(deadline);
+        mockAxiosInstance.get
+          .mockResolvedValueOnce({ data: { id: "user_123" } })
+          .mockResolvedValueOnce({ data: { status: "IN_PROGRESS" } });
+        const terminal = await publisher.postContent(video, managedOptions(resume)).catch((error: unknown) => error);
+        expect(terminal).toMatchObject({
+          errorType: PostErrorType.PREPARATION_ERROR,
+          message: "Threads media processing timed out.",
+          details: { status: "IN_PROGRESS", parentContainerId: "container" },
+        });
+        expect(getThreadsVideoProcessing((terminal as PostError).details)).toBeUndefined();
+        expect(statusReads()).toHaveLength(26);
+        expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
 
     it("retries a transient container creation failure and publishes exactly once", async () => {
       jest.useFakeTimers();
@@ -653,12 +795,12 @@ describe("ThreadsPublisher", () => {
         });
         await jest.runAllTimersAsync();
         await result;
-        expect(Date.now() - started).toBe(2 * 60_000);
+        expect(Date.now() - started).toBe(5 * 60_000);
         expect(calls("/threads")).toHaveLength(1);
         expect(calls("/threads_publish")).toHaveLength(0);
         // Each status read's HTTP timeout is capped at 30 seconds and never outlives the deadline.
         expect(statusReads()[0][1].timeout).toBe(30_000);
-        expect(statusReads().at(-1)[1].timeout).toBe(2000);
+        expect(statusReads()).toHaveLength(7);
       } finally {
         jest.useRealTimers();
       }

@@ -1,6 +1,7 @@
 import { PostError, PostErrorType } from "@simple-post/sdk";
 
 import {
+  assertCliPlatformSupported,
   getAccountPlatformConfig,
   getClientIdEnvVar,
   getClientSecretEnvVar,
@@ -15,7 +16,6 @@ import type { Platform, Post, PostOptions } from "@simple-post/sdk";
 
 export type AccountSelections = Partial<Record<Platform, string[]>>;
 
-const YOUTUBE_TOKEN_BUFFER_SEC = 5 * 60;
 const TIKTOK_TOKEN_BUFFER_SEC = 5 * 60;
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -79,42 +79,6 @@ function buildStoredAccountPostOptions(
             clientId: getStoredClientId("x", secret),
             expiresAt: secret.expiresAt,
             refreshToken: secret.refreshToken,
-          },
-        },
-      };
-    }
-    case "youtube": {
-      const nowSec = Math.floor(Date.now() / 1000);
-      const clientSecret = process.env[getClientSecretEnvVar("youtube")];
-      const accessTokenValid =
-        typeof secret.expiresAt === "number" ? secret.expiresAt > nowSec + YOUTUBE_TOKEN_BUFFER_SEC : true;
-
-      if (accessTokenValid) {
-        return {
-          youtube: {
-            credentials: {
-              accessToken: secret.accessToken,
-            },
-          },
-        };
-      }
-
-      if (secret.refreshToken && clientSecret) {
-        return {
-          youtube: {
-            credentials: {
-              clientId: getStoredClientId("youtube", secret),
-              clientSecret,
-              refreshToken: secret.refreshToken,
-            },
-          },
-        };
-      }
-
-      return {
-        youtube: {
-          credentials: {
-            accessToken: secret.accessToken,
           },
         },
       };
@@ -246,6 +210,7 @@ export function parseAccountSelections(rawValues?: string[]): AccountSelections 
     }
 
     const normalizedPlatform = platformPart.trim();
+    assertCliPlatformSupported(normalizedPlatform);
     if (!isAccountPlatform(normalizedPlatform)) {
       throw new Error(`Stored accounts are not supported for platform "${normalizedPlatform}".`);
     }
@@ -269,6 +234,7 @@ export class CredentialResolver {
   ) {}
 
   public async resolveAccount(platform: Platform, alias: string): Promise<ResolvedStoredAccount> {
+    assertCliPlatformSupported(platform);
     if (!isAccountPlatform(platform)) {
       throw new Error(`Stored account resolution is not implemented for ${platform}.`);
     }

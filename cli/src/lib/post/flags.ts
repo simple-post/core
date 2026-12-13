@@ -74,10 +74,12 @@ export const postFlags = {
   }),
   "youtube-tags": Flags.string({
     description: "Comma-separated YouTube tags",
+    hidden: true,
     helpGroup: "YouTube",
   }),
   "youtube-category-id": Flags.string({
     description: "YouTube category ID",
+    hidden: true,
     helpGroup: "YouTube",
   }),
   "youtube-playlist-id": Flags.string({
@@ -88,14 +90,17 @@ export const postFlags = {
   "youtube-made-for-kids": Flags.boolean({
     allowNo: true,
     description: "Mark YouTube content as made for kids (use --no-youtube-made-for-kids to disable)",
+    hidden: true,
     helpGroup: "YouTube",
   }),
   "youtube-publish-at": Flags.string({
     description: "YouTube scheduled publish timestamp",
+    hidden: true,
     helpGroup: "YouTube",
   }),
   "youtube-privacy-status": Flags.string({
     description: "YouTube privacy status",
+    hidden: true,
     helpGroup: "YouTube",
   }),
   "facebook-publish-at": Flags.string({

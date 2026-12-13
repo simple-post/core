@@ -2,14 +2,17 @@ import { Feature, Prisma } from "@prisma/client";
 import {
   ImageFitSchema,
   canFitImageIssue,
+  getThreadsVideoProcessing,
   IMAGE_FIT_HELP,
   AccountIdsSchema,
   AccountOptionsMapSchema,
   PlacementResultSchema,
   StoryPlacementSchema,
+  type RepostSettings,
 } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { postStepForMode, recordPostStep } from "@/lib/analytics/post-steps";
 import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
 import {
   assertCanCreatePost,
@@ -43,6 +46,8 @@ import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
+
+import { youtubeAnalyticsNoticeSchema } from "../youtube-analytics";
 
 import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
@@ -357,7 +362,7 @@ const managedPostSchema = z.object({
     .nullable()
     .optional()
     .describe(
-      "Cached totals across accounts for posted posts (may be stale). Use get_post_analytics for fresh, per-platform numbers.",
+      "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
     ),
 });
 
@@ -374,6 +379,7 @@ const paginationSchema = z
 
 export const inspectPostsOutputSchema = z.object({
   kind: z.literal("posts"),
+  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
   status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
   posts: z.array(managedPostSchema),
   pagination: paginationSchema,
@@ -1216,14 +1222,30 @@ export async function discardScheduledPost(userId: string, input: z.infer<typeof
 
 type PostToAccountsResults = Awaited<ReturnType<typeof postToAccounts>>;
 
-function mapPostingResultsForMcp(results: PostToAccountsResults): z.infer<typeof postingResultSchema>[] {
+function mapPostingResultsForMcp(
+  results: PostToAccountsResults,
+  retryScheduled: boolean,
+): z.infer<typeof postingResultSchema>[] {
   return results.map((r) => ({
     accountId: r.accountId,
     platform: r.platform,
     success: r.success,
     error: r.error,
     message: r.message,
-    recovery: recoveryForResult(r),
+    recovery:
+      retryScheduled && r.platform === "threads" && getThreadsVideoProcessing(r.details)
+        ? {
+            code: "threads_video_processing",
+            title: "Waiting for Threads to process the video",
+            message: "SimplePost will check the same Threads container again automatically.",
+            state: "waiting",
+            automaticRetry: true,
+            canScheduleRetry: false,
+            actions: [],
+            tool: "inspect_posts",
+            instructions: "Inspect this post for the final outcome. The existing post is already queued.",
+          }
+        : recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
     postId: r.postId,
     placementResults: r.placementResults,
@@ -1287,6 +1309,7 @@ function buildReplayResponse(
 export async function createPost(
   userId: string,
   input: z.infer<typeof createPostSchema>,
+  repost?: RepostSettings,
 ): Promise<z.infer<typeof createPostOutputSchema>> {
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const repository = new PostsModel(userId);
@@ -1320,7 +1343,7 @@ export async function createPost(
   const threadSegmentCount = threadSegments.length;
   let accountOverrides = toAccountOverrides(input.accountOverrides);
   assertOverridesTargetAccounts(accountOverrides, input.accountIds);
-  const repostSettings = await resolvePostRepostSettings(userId, undefined);
+  const repostSettings = await resolvePostRepostSettings(userId, repost);
   const quoteSource = await validateQuoteSource({
     userId,
     quotePostId: input.quotePostId,
@@ -1461,6 +1484,7 @@ export async function createPost(
     }
 
     post = creation.post;
+    await recordPostStep(userId, postStepForMode(postingMode), "chat");
   } catch (createError) {
     // A concurrent call with the same idempotency key won the insert: return
     // the winner's post.
@@ -1571,12 +1595,7 @@ export async function createPost(
       }
 
       const updatedPost = await repository.getPostById(post.id);
-      const sanitizedResults = mapPostingResultsForMcp(results).map((result) => ({
-        ...result,
-        ...(deferred && result.recovery
-          ? { recovery: { ...result.recovery, automaticRetry: true, state: "waiting" } }
-          : {}),
-      }));
+      const sanitizedResults = mapPostingResultsForMcp(results, deferred);
 
       return {
         kind: "post" as const,

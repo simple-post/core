@@ -132,20 +132,53 @@ describe("social activity adapters", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ tweet_id: "789" });
   });
 
-  it("uses Facebook's per-comment reply permission", async () => {
+  it("lets Bluesky generate a valid like record key and skips an existing like", async () => {
+    const connection = account("bluesky", "did:plc:owner");
+    const uri = "at://did:plc:author/app.bsky.feed.post/3jzfcijpj2z2a";
+    const cid = "bafyreigwnxqttkhzha2ig4io6wwht3qiugtor4ruglceyfdbnyq53a55fe";
+    const likeUri = "at://did:plc:owner/app.bsky.feed.like/3msx2efqdxs27";
+    const target = { nativeId: uri, nativePostId: uri, body: "", canReply: true, canLike: true };
+    fetchMock
+      .mockResolvedValueOnce(json({ posts: [{ uri, cid }] }))
+      .mockImplementationOnce(async (url, options) => {
+        const input = JSON.parse(String(options?.body));
+        if (!String(url).endsWith("/com.atproto.repo.createRecord") || "rkey" in input)
+          return json({ error: "InvalidRequest", message: "Invalid like record key" }, 400);
+        return json({ uri: likeUri });
+      })
+      .mockResolvedValueOnce(json({ posts: [{ uri, cid, viewer: { like: likeUri } }] }));
+
+    await expect(likeSocialItem({ account: connection, target })).resolves.toEqual({ ok: true, data: { liked: true } });
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+      repo: connection.platformAccountId,
+      collection: "app.bsky.feed.like",
+      record: { $type: "app.bsky.feed.like", subject: { uri, cid }, createdAt: expect.any(String) },
+    });
+    await expect(likeSocialItem({ account: connection, target })).resolves.toEqual({ ok: true, data: { liked: true } });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("requests Facebook comment names and preserves each reply’s parent and permissions", async () => {
     fetchMock.mockResolvedValueOnce(
       json({
         data: [
-          { id: "11", can_comment: false },
-          { id: "12", can_comment: true, parent: { id: "11" } },
+          { id: "11", can_comment: false, from: { id: "21", name: "Page visitor" } },
+          { id: "12", can_comment: true, parent: { id: "11" }, from: { id: "22", name: "Page profile" } },
         ],
       }),
     );
     const result = await listSocialPostComments(account("facebook"), post("123_456"));
-    expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields")?.split(",")).toContain("can_comment");
+    const fields = new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields");
+    expect(fields).toContain("from{id,name}");
+    expect(fields).toContain("can_comment");
     expect(result).toMatchObject({
       ok: true,
-      data: { data: [{ canReply: false }, { kind: "reply", canReply: true }] },
+      data: {
+        data: [
+          { author: { id: "21", name: "Page visitor" }, canReply: false },
+          { author: { id: "22", name: "Page profile" }, kind: "reply", parentNativeId: "11", canReply: true },
+        ],
+      },
     });
   });
 
@@ -191,7 +224,8 @@ describe("social activity adapters", () => {
           {
             id: "111",
             text: "Top level",
-            replies: { data: [{ id: "222", text: "Nested" }] },
+            from: { id: "511", username: "top.author" },
+            replies: { data: [{ id: "222", text: "Nested", from: { id: "522", username: "nested.author" } }] },
           },
         ],
         paging: { cursors: { after: "leaked-on-final-page" } },
@@ -201,7 +235,18 @@ describe("social activity adapters", () => {
       ...post("999"),
       nativeUrl: "https://www.instagram.com/p/example/",
     });
-    expect(comments).toMatchObject({ ok: true, data: { data: [{ nativeId: "111" }, { nativeId: "222" }] } });
+    expect(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields")).toContain(
+      "from,username,like_count,replies.limit(50){id,text,timestamp,from,username,like_count}",
+    );
+    expect(comments).toMatchObject({
+      ok: true,
+      data: {
+        data: [
+          { nativeId: "111", author: { id: "511", username: "top.author", name: "top.author" } },
+          { nativeId: "222", author: { id: "522", username: "nested.author" }, parentNativeId: "111" },
+        ],
+      },
+    });
     if (!comments.ok) throw new Error("expected comments");
     expect(comments.data.nextCursor).toBeUndefined();
     const nested = comments.data.data.find((value) => value.nativeId === "222");
@@ -312,5 +357,21 @@ describe("social activity adapters", () => {
     const proof = headers.DPoP.split(".")[1];
     const payload = JSON.parse(Buffer.from(proof, "base64url").toString("utf8"));
     expect(payload).toMatchObject({ nonce: "challenge", htu: "https://bsky.social/xrpc/app.bsky.feed.getQuotes" });
+
+    const target = post("at://did:plc:bob/app.bsky.feed.post/3k000");
+    fetchMock.mockResolvedValueOnce(json({ posts: [] }, 200, { "DPoP-Nonce": "rotated" }));
+    fetchMock.mockResolvedValue(json({ posts: [] }));
+    await listSocialPostQuotes(bskyAccount, target);
+    await listSocialPostQuotes(bskyAccount, target);
+    await listSocialPostQuotes({ ...bskyAccount, accountId: "another-account" }, target);
+    await listSocialPostQuotes(
+      { ...bskyAccount, credentials: { ...bskyAccount.credentials, pdsUrl: "https://another.bsky.network" } },
+      target,
+    );
+    const nonces = fetchMock.mock.calls.slice(2).map(([, init]) => {
+      const jwt = (init?.headers as Record<string, string>).DPoP;
+      return JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8")).nonce;
+    });
+    expect(nonces).toEqual(["challenge", "rotated", undefined, undefined]);
   });
 });

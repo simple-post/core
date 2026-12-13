@@ -1,0 +1,38 @@
+name: Publish MCP Registry listing
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new registry version after validation
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install verified MCP publisher
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --output publisher.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21/mcp-publisher_linux_amd64.tar.gz
+          echo 'ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59  publisher.tar.gz' | sha256sum --check
+          tar -xzf publisher.tar.gz mcp-publisher
+      - name: Validate and authenticate using GitHub OIDC
+        working-directory: integrations/mcp-registry
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" validate server.json
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+      - name: Publish to the MCP Registry
+        if: inputs.publish
+        working-directory: integrations/mcp-registry
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" publish

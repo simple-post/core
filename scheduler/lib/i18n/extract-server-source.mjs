@@ -84,12 +84,19 @@ for (const sf of parsed) {
     file === "lib/notifications/disconnect-email.ts" ||
     file === "lib/auth/auth.ts" ||
     file.startsWith("app/api/v1/") ||
+    file.startsWith("app/api/partner-link/") ||
     file === "app/mcp/route.ts" ||
     file === "lib/mcp/ui/runtime.ts" ||
     file === "app/mcp-ui/runtime.js/route.ts" ||
     file === "lib/i18n/schema-display.ts" ||
     file === "lib/utils/errors.ts";
   function visit(node) {
+    if (
+      (file.startsWith("lib/partner/") || file.startsWith("app/api/partner-link/")) &&
+      ts.isNewExpression(node) &&
+      node.expression.getText(sf) === "LinkError"
+    )
+      add(node.arguments?.[0], sf);
     if (ts.isCallExpression(node)) {
       const name = node.expression.getText(sf);
       if (["displayMessage", "serverT", "serverMessage"].includes(name) || (copied && name === "copy"))

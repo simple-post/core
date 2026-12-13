@@ -1,5 +1,6 @@
 import { Args, Command, Flags } from "@oclif/core";
 
+import { assertCliPlatformSupported } from "../../lib/account/platforms.js";
 import {
   getAccountPlatformOptions,
   getAccountPlatformValues,
@@ -67,6 +68,7 @@ export default class AccountAddCommand extends Command {
       throw new Error('Platform is required in non-interactive mode. Run "simplepost account add <platform>".');
     }
 
+    assertCliPlatformSupported(platform);
     const paths = getCliPaths(this.config.configDir);
     let config = await loadCliConfig(paths);
 

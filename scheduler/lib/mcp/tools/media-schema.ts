@@ -35,7 +35,7 @@ function createMcpMediaItemSchema() {
 }
 
 function createMcpMediaArraySchema(description: string) {
-  return z.array(createMcpMediaItemSchema()).describe(description);
+  return z.array(createMcpMediaItemSchema()).max(50).describe(description);
 }
 
 export const mcpMediaItemSchema = createMcpMediaItemSchema();

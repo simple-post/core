@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { RepostSettingsSchema } from "@simple-post/sdk";
 
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
 import { getUserRepostSettings, updateUserRepostSettings } from "@/lib/repost/settings";
 import { handleApiError } from "@/lib/utils/errors";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireAuth(req);
+    const session = await requireReadAuth(req);
     const settings = await getUserRepostSettings(session.user.id);
     return NextResponse.json({ settings });
   } catch (error) {

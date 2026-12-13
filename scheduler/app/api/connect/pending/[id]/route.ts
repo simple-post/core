@@ -1,14 +1,20 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
+import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
 import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/connected-account-lock";
+import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
-import { handleApiError, BadRequestError, NotFoundError, GoneError } from "@/lib/utils/errors";
+import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
+import { handleApiError, BadRequestError, ConflictError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 type PendingAccount = {
   id: string;
@@ -24,7 +30,18 @@ type PendingData = {
   scope?: string | null;
   workspaceId?: string;
   reconnectAccountId?: string;
+  instagramViaFacebook?: boolean;
+  instagramLoginSwitch?: { platformAccountId: string; updatedAt: string };
 };
+
+function assertPendingFacebookLoginAllowed(data: PendingData, platform: string) {
+  if (
+    data.instagramViaFacebook &&
+    (platform !== "instagram" ||
+      (!allowsNewInstagramFacebookConnections() && (!data.reconnectAccountId || data.instagramLoginSwitch)))
+  )
+    throw new BadRequestError("New Instagram connections through Facebook Login are disabled.");
+}
 
 function sanitizeAccounts(accounts: PendingAccount[]) {
   return accounts.map(({ id, name, username, profilePicture }) => ({
@@ -51,6 +68,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       throw new NotFoundError(serverMessage("Pending connection not found"));
     }
 
+    if (isExternalRestSession(session) && pending.platform === "youtube") youtubeUnsupported();
     if (!isSocialPlatformEnabled(pending.platform)) {
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
@@ -65,19 +83,46 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
+    assertPendingFacebookLoginAllowed(data, pending.platform);
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     const reconnect = data.reconnectAccountId
       ? await prisma.connectedAccount.findFirst({
-          where: { id: data.reconnectAccountId, userId: session.user.id, workspaceId: data.workspaceId ?? null },
-          select: { platformAccountId: true },
+          where: {
+            id: data.reconnectAccountId,
+            userId: session.user.id,
+            workspaceId: data.workspaceId ?? null,
+            platform: pending.platform,
+          },
+          select: { platformAccountId: true, tokenMetadata: true },
         })
       : null;
-    const accounts = data.reconnectAccountId
-      ? data.accounts.filter((account) => account.id === reconnect?.platformAccountId)
-      : data.accounts;
-    if (data.reconnectAccountId && accounts.length === 0)
-      throw new GoneError(serverMessage("Pending connection expired"));
-    return NextResponse.json({ id: pending.id, platform: pending.platform, accounts: sanitizeAccounts(accounts) });
+    let accounts = data.accounts;
+    let scheduledPostCount: number | undefined;
+    if (data.reconnectAccountId) {
+      if (!reconnect) throw new GoneError(serverMessage("Pending connection expired"));
+      if (
+        data.instagramViaFacebook &&
+        !allowsNewInstagramFacebookConnections() &&
+        !usesInstagramFacebookLogin(decryptTokenMetadata(reconnect.tokenMetadata))
+      )
+        throw new GoneError(serverMessage("Pending connection expired"));
+      if (data.instagramLoginSwitch) {
+        if (reconnect.platformAccountId !== data.instagramLoginSwitch.platformAccountId)
+          throw new GoneError(serverMessage("Pending connection expired"));
+        const impact = await getReconnectImpact(session.user.id, [data.reconnectAccountId]);
+        scheduledPostCount = impact.get(data.reconnectAccountId) ?? 0;
+      } else {
+        accounts = accounts.filter((account) => account.id === reconnect.platformAccountId);
+      }
+      if (accounts.length === 0) throw new GoneError(serverMessage("Pending connection expired"));
+    }
+    return NextResponse.json({
+      id: pending.id,
+      platform: pending.platform,
+      accounts: sanitizeAccounts(accounts),
+      ...(data.instagramViaFacebook && { instagramViaFacebook: true }),
+      ...(scheduledPostCount !== undefined && { scheduledPostCount }),
+    });
   } catch (error) {
     return handleApiError(error, _req);
   }
@@ -108,6 +153,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       throw new NotFoundError(serverMessage("Pending connection not found"));
     }
 
+    if (isExternalRestSession(session) && pending.platform === "youtube") youtubeUnsupported();
     if (!isSocialPlatformEnabled(pending.platform)) {
       throw new BadRequestError(serverMessage("Social platform is not enabled in this environment"));
     }
@@ -125,6 +171,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       throw new BadRequestError(serverMessage("Invalid pending connection data"));
     }
 
+    assertPendingFacebookLoginAllowed(data, pending.platform);
     await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
     if (data.reconnectAccountId && selectedAccountIds.length !== 1)
       throw new BadRequestError("Select the account to reconnect.");
@@ -147,7 +194,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             reconnectAccountId: data.reconnectAccountId,
             platform: pending.platform,
             platformAccountId: account.id,
-            accessToken: account.accessToken,
+            ...(data.instagramLoginSwitch &&
+              data.instagramLoginSwitch.platformAccountId !== account.id && {
+                previousIdentity: {
+                  platformAccountId: data.instagramLoginSwitch.platformAccountId,
+                  updatedAt: new Date(data.instagramLoginSwitch.updatedAt),
+                },
+              }),
+            accessToken: data.instagramViaFacebook
+              ? decryptConnectedAccountSecrets({
+                  accessToken: account.accessToken,
+                  refreshToken: null,
+                  tokenMetadata: null,
+                }).accessToken
+              : account.accessToken,
+            ...(data.instagramViaFacebook && { tokenMetadata: { instagramLogin: "facebook" } }),
             refreshToken: null,
             expiresAt: null,
             scope,
@@ -178,6 +239,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await recordFunnelEvent(measurementUserId, "social_connection_failed", {
         properties: { platform: measurementPlatform, source, reason: measurementFailure(error) },
       });
+    if (error instanceof OAuthCallbackError && error.code === "reconnect_account_mismatch")
+      return handleApiError(new ConflictError(error.message), req);
+    if (error instanceof OAuthCallbackError && error.code === "profile_fetch_failed")
+      return handleApiError(new GoneError(serverMessage("Pending connection expired")), req);
     return handleApiError(error, req);
   }
 }

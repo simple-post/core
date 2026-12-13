@@ -2,12 +2,15 @@
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
 import { createElement, type ComponentProps } from "react";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 
 import { CreatePostForm } from "@/components/create-post-form";
 import { PostForm } from "@/components/post-form";
 import type { PostLinksModal } from "@/components/post-links-modal";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { rememberPostAccountIds } from "@/lib/posting/account-selection";
+import { ApiResponseError } from "@/lib/utils/api-response-error";
 import type { SocialPost } from "@/types";
 
 const mockPush = jest.fn();
@@ -15,13 +18,15 @@ const mockSubmit = jest.fn();
 const mockClear = jest.fn();
 const mockReset = jest.fn();
 const mockSelect = jest.fn();
+const mockDefaults = jest.fn();
 const mockValidation = {
   summary: { isValid: true, errors: [], warnings: [], errorCount: 0, warningCount: 0 },
   results: [],
   accounts: [],
 };
 let mockModal: ComponentProps<typeof PostLinksModal>;
-const mockAccounts = ["sent", "failed"].map((id) => ({ id, platform: "linkedin", username: id }));
+const fixtureAccounts = ["sent", "failed"].map((id) => ({ id, platform: "linkedin", username: id }));
+let mockAccounts = fixtureAccounts;
 const mockDraft = {
   message: "My post",
   media: [],
@@ -40,6 +45,7 @@ const mockDraft = {
   setMessage: jest.fn(),
   setMedia: jest.fn(),
   setSelectedAccountIds: mockSelect,
+  applyDefaultAccountIds: mockDefaults,
   setPostingMode: jest.fn(),
   setScheduledDate: jest.fn(),
   setScheduledTime: jest.fn(),
@@ -61,6 +67,7 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
   useSearchParams: () => new URLSearchParams(),
 }));
+jest.mock("@/lib/auth/auth-client", () => ({ useSession: () => ({ data: { user: { id: "composer-user" } } }) }));
 jest.mock("@/hooks/use-accounts", () => ({ useAccounts: () => ({ data: mockAccounts, isLoading: false }) }));
 jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
 jest.mock("@/hooks/use-posts", () => ({ usePost: () => ({ data: undefined }) }));
@@ -86,12 +93,23 @@ jest.mock("@/components/post-links-modal", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAccounts = fixtureAccounts;
+  window.localStorage.clear();
   global.ResizeObserver = class {
     observe() {}
     unobserve() {}
     disconnect() {}
   };
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => mockValidation });
+  global.fetch = jest.fn(
+    async (url) =>
+      ({
+        ok: true,
+        json: async () =>
+          url === "/api/v1/publishing-preferences"
+            ? { defaultAccountIds: [], hasSavedDestinations: false }
+            : mockValidation,
+      }) as Response,
+  );
   mockSubmit.mockResolvedValue({
     post: { id: "saved-post", status: "failed" },
     postingResults: [
@@ -103,8 +121,42 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function mountForm(element: React.ReactElement) {
-  return render(createElement(TooltipProvider, { children: element }));
+  return render(
+    createElement(QueryClientProvider, {
+      client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      children: createElement(TooltipProvider, { children: element }),
+    }),
+  );
 }
+
+it("offers the sole account as the new-post destination", () => {
+  mockAccounts = [fixtureAccounts[1]];
+  mountForm(createElement(CreatePostForm));
+  expect(mockDefaults).toHaveBeenCalledWith(["failed"]);
+});
+
+it("restores connected destinations from browser storage until a shared preference is saved", async () => {
+  rememberPostAccountIds(["sent", "disconnected"], "composer-user");
+  rememberPostAccountIds(["failed"], "other-user");
+  rememberPostAccountIds(["failed"], "composer-user", "another-workspace");
+  mountForm(createElement(CreatePostForm));
+  await waitFor(() => expect(mockDefaults).toHaveBeenCalledWith(["sent"]));
+});
+
+it("uses the cross-app destination preference in place of a prior browser selection", async () => {
+  rememberPostAccountIds(["sent"], "composer-user");
+  const defaultFetch = jest.mocked(fetch).getMockImplementation()!;
+  jest.mocked(fetch).mockImplementation((url, options) =>
+    url === "/api/v1/publishing-preferences"
+      ? Promise.resolve({
+          ok: true,
+          json: async () => ({ defaultAccountIds: ["failed", "disconnected"], hasSavedDestinations: true }),
+        } as Response)
+      : defaultFetch(url, options),
+  );
+  mountForm(createElement(CreatePostForm));
+  await waitFor(() => expect(mockDefaults).toHaveBeenCalledWith(["failed"]));
+});
 
 it.each(["create", "duplicate"])(
   "%s clears or leaves the composer and recovers through the saved post after a partial failure",
@@ -169,6 +221,24 @@ it("keeps an existing failed post's retry in its editor and selects only the fai
   expect(mockModal.onEditFailed).toBe(mockSelect);
   mockModal.onEditFailed?.(["failed"]);
   expect(mockSelect).toHaveBeenCalledWith(["failed"]);
+});
+
+it("shows a rejected retry once without marking the individual destinations as failed", async () => {
+  const error = "This post has no durable publishing record.";
+  mockSubmit.mockRejectedValueOnce(new ApiResponseError({ error }, "Retry failed", 400));
+  const existingPost = {
+    id: "saved-post",
+    status: "failed",
+    message: "Original",
+    media: [],
+    accountIds: ["sent", "failed"],
+  } as unknown as SocialPost;
+  const view = mountForm(createElement(PostForm, { mode: "retry", existingPost }));
+  fireEvent.submit(view.container.querySelector("form")!);
+  await waitFor(() => expect(mockModal.requestError).toBe(error));
+  expect(mockModal.open).toBe(true);
+  expect(mockModal.results).toEqual([]);
+  expect(mockModal.outcomeUncertain).toBe(false);
 });
 
 it.each(["create", "duplicate"])(

@@ -9,7 +9,7 @@ import { UiCopy } from "@/components/ui-copy";
 import { getUiCopy } from "@/lib/i18n/request-copy";
 import { getMcpResourceUrl } from "@/lib/mcp/config";
 
-const claudeDirectoryUrl = "https://claude.ai/directory/simplepost";
+const claudeDirectoryUrl = "https://simplepost.social/ai/claude";
 const chatgptPluginUrl = "https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795";
 
 export async function generateMetadata() {

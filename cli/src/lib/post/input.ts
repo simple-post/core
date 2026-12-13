@@ -2,9 +2,9 @@ import { access, readFile } from "node:fs/promises";
 
 import { PlatformSchema, PostSchema } from "@simple-post/sdk";
 
+import { assertCliPlatformSupported, type AccountPlatform } from "../account/platforms.js";
 import { parseAccountSelections } from "../credentials.js";
 
-import type { AccountPlatform } from "../account/platforms.js";
 import type { AccountSelections } from "../credentials.js";
 import type { PromptSession } from "../ux/prompt.js";
 import type { Platform, Post, PostOptions } from "@simple-post/sdk";
@@ -118,33 +118,6 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
     };
   }
 
-  const youtubeTags = flags["youtube-tags"]
-    ?.split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-  if (
-    youtubeTags?.length ||
-    flags["youtube-category-id"] ||
-    flags["youtube-playlist-id"] ||
-    flags["youtube-made-for-kids"] !== undefined ||
-    flags["youtube-publish-at"] ||
-    flags["youtube-privacy-status"]
-  ) {
-    options.youtube = {
-      ...(youtubeTags?.length ? { tags: youtubeTags } : {}),
-      ...(flags["youtube-category-id"] ? { categoryId: flags["youtube-category-id"] } : {}),
-      ...(flags["youtube-playlist-id"] ? { playlistId: flags["youtube-playlist-id"] } : {}),
-      ...(flags["youtube-made-for-kids"] === undefined
-        ? {}
-        : { selfDeclaredMadeForKids: flags["youtube-made-for-kids"] }),
-      ...(flags["youtube-publish-at"] ? { publishAt: flags["youtube-publish-at"] } : {}),
-      ...(flags["youtube-privacy-status"]
-        ? {
-            privacyStatus: flags["youtube-privacy-status"] as NonNullable<PostOptions["youtube"]>["privacyStatus"],
-          }
-        : {}),
-    };
-  }
   if (
     flags["forem-title"] ||
     flags["forem-tags"] ||
@@ -400,17 +373,6 @@ function describePlatformSettings(options: PostOptions | undefined, platforms: P
     parts.push(`Telegram chat ${options.telegram.chatId}`);
   }
 
-  if (
-    platforms.includes("youtube") &&
-    (options.youtube?.tags?.length ||
-      options.youtube?.categoryId ||
-      options.youtube?.playlistId ||
-      options.youtube?.publishAt ||
-      options.youtube?.privacyStatus)
-  ) {
-    parts.push("YouTube settings");
-  }
-
   if (platforms.includes("facebook") && options.facebook?.publishAt) {
     parts.push("Facebook schedule");
   }
@@ -568,53 +530,6 @@ async function collectInteractivePlatformOptions(
         ...(chatId ? { chatId } : {}),
       } as NonNullable<PostOptions["telegram"]>;
     }
-  }
-
-  if (platforms.includes("youtube") && (await prompt.confirm("Add YouTube-specific settings?", false))) {
-    logInteractiveSection(prompt, "YouTube", "Only the most common publishing settings are shown here.");
-    const tags = (
-      await prompt.text("Tags (comma-separated, optional)", {
-        defaultValue: currentOptions?.youtube?.tags?.join(", "),
-      })
-    ).trim();
-    const categoryId = (
-      await prompt.text("Category ID (optional)", {
-        defaultValue: currentOptions?.youtube?.categoryId,
-      })
-    ).trim();
-    const publishAt = (
-      await prompt.text("Publish at timestamp (optional)", {
-        defaultValue: currentOptions?.youtube?.publishAt,
-      })
-    ).trim();
-    const privacyStatus = await prompt.select(
-      "Privacy status",
-      [
-        { label: "Skip", value: "skip" },
-        { label: "Public", value: "public" },
-        { label: "Private", value: "private" },
-        { label: "Unlisted", value: "unlisted" },
-      ],
-      currentOptions?.youtube?.privacyStatus ?? "skip",
-    );
-
-    options.youtube = {
-      ...(tags
-        ? {
-            tags: tags
-              .split(",")
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-          }
-        : {}),
-      ...(categoryId ? { categoryId } : {}),
-      // Retain legacy input so publishing rejects it instead of silently ignoring it.
-      ...(currentOptions?.youtube?.playlistId ? { playlistId: currentOptions.youtube.playlistId } : {}),
-      ...(publishAt ? { publishAt } : {}),
-      ...(privacyStatus === "skip"
-        ? {}
-        : { privacyStatus: privacyStatus as NonNullable<PostOptions["youtube"]>["privacyStatus"] }),
-    };
   }
 
   if (platforms.includes("facebook") && (await prompt.confirm("Schedule the Facebook post?", false))) {
@@ -870,6 +785,8 @@ export async function collectPostInput(
   prompt: PromptSession,
   options: { accounts: InteractiveAccount[] },
 ): Promise<{ accountSelections: AccountSelections; appAccountIds: string[]; post: Post }> {
+  if (Object.entries(flags).some(([name, value]) => name.startsWith("youtube-") && value !== undefined))
+    assertCliPlatformSupported("youtube");
   const existingSelections = parseAccountSelections(flags.account);
   if (flags.interactive) {
     const interactive = await askInteractivePost(prompt, options, existingSelections);

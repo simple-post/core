@@ -5,12 +5,16 @@ import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { SocialInbox } from "@/components/social-inbox";
 import { useWorkspaceIndex } from "@/components/workspaces/switcher";
+import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
+import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function InboxPage() {
   const { hasFeature, isPending } = useFeatures();
+  const readOnly = useWorkspaceReadOnly();
   const { copy } = useUiCopy();
+  const { data: session } = useSession();
   const { id, requested, current, pending } = useWorkspaceIndex();
   const connection = useSearchParams().get("connection");
   return (
@@ -20,7 +24,8 @@ export default function InboxPage() {
         <SocialInbox
           key={id ?? "personal"}
           workspaceId={id ?? undefined}
-          canManage={!id || current?.canManage === true}
+          viewerId={session?.user.id}
+          canManage={!readOnly && (!id || current?.canManage === true)}
           connection={connection}
         />
       ) : (

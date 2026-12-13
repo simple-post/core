@@ -107,7 +107,7 @@ Configure `SCHEDULED_POST_DISPATCH_SECRET` in the scheduler environment and run 
 
 The Integrations page links directly to the
 [approved SimplePost plugin for ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795)
-and the [SimplePost listing for Claude](https://claude.ai/directory/simplepost). Install or connect it there, then
+and the [SimplePost custom connector guide for Claude](https://simplepost.social/ai/claude). Install or connect it there, then
 start a new chat.
 
 Other MCP-compatible clients such as Claude Code, Cursor, and Windsurf can use the MCP server URL directly:
@@ -119,6 +119,8 @@ https://your-scheduler-domain.example/mcp
 For details, read the [MCP server docs](../mcp-server/README.md).
 
 ### Use API keys
+
+The public REST API and CLI exclude YouTube accounts, actions, and upload results. A request that targets YouTube returns HTTP 403 with code `YOUTUBE_NOT_SUPPORTED`. Mixed-destination writes fail before any post is created.
 
 Open the Scheduler app and go to API Keys from the dashboard or user menu. Create a key, copy it immediately, and store it in your secret manager. The full key is shown only once; later the app only shows the saved prefix so you can identify it.
 

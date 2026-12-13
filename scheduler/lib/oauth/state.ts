@@ -8,10 +8,12 @@ export interface OAuthStatePayload {
   userId: string;
   platform: string;
   timestamp: number;
+  nonce?: string;
   source?: "assistant_handoff";
   inboxAccountId?: string;
   workspaceId?: string;
   reconnectAccountId?: string;
+  instagramViaFacebook?: boolean;
   pilotScopes?: { scope: string; analytics: boolean; inbox: boolean };
 }
 
@@ -29,12 +31,13 @@ export function createOAuthState(
   source?: "assistant_handoff",
   inboxAccountId?: string,
   pilotScopes?: OAuthStatePayload["pilotScopes"],
-  connection?: Pick<OAuthStatePayload, "workspaceId" | "reconnectAccountId">,
+  connection?: Pick<OAuthStatePayload, "workspaceId" | "reconnectAccountId" | "instagramViaFacebook">,
 ): string {
   const payload: OAuthStatePayload = {
     userId,
     platform,
     timestamp: Date.now(),
+    ...(platform === "bluesky" && { nonce: crypto.randomUUID() }),
     ...(source && { source }),
     ...(inboxAccountId && { inboxAccountId }),
     ...(pilotScopes && { pilotScopes }),

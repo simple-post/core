@@ -590,7 +590,7 @@ describe("BlueskyPublisher", () => {
       });
       await publisher.postContent(video);
       expect(mockAxiosInstance.get.mock.calls[0][1].headers.Authorization).toBe("Bearer app-token");
-      expect(mockedAxios.post.mock.calls[0][2]?.params.did).toBe("did:plc:app");
+      expect(mockedAxios.post.mock.calls[0][2]?.params).toMatchObject({ did: "did:plc:app" });
     });
 
     it("does not create a post when processing fails", async () => {

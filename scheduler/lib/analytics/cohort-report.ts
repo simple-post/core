@@ -1,6 +1,15 @@
 import { acquisitionLabels } from "./report";
 const DAY = 86_400_000;
-export const COHORT_GROUPS = ["source", "campaign", "entrypoint", "landing_page", "trial_days", "signup_week"] as const;
+export const COHORT_GROUPS = [
+  "source",
+  "campaign",
+  "entrypoint",
+  "landing_page",
+  "trial_days",
+  "signup_week",
+  "preview_tool",
+  "signup_week_source",
+] as const;
 export type CohortGroup = (typeof COHORT_GROUPS)[number];
 type Milestones = {
   aiConnectedAt?: Date | null;
@@ -65,6 +74,32 @@ function counters() {
     expiredUnpaidPublished: 0,
   };
 }
+function orderedCounters() {
+  return {
+    signups: 0,
+    knownSource: 0,
+    eligible7d: 0,
+    eligible30d: 0,
+    connected7d: 0,
+    saved7d: 0,
+    published7d: 0,
+    published7dEligible30d: 0,
+    paid30d: 0,
+    allPaid30d: 0,
+  };
+}
+
+function withDenominators(counts: ReturnType<typeof orderedCounters>) {
+  return {
+    ...counts,
+    connected: { users: counts.connected7d, previous: counts.eligible7d },
+    saved: { users: counts.saved7d, previous: counts.connected7d },
+    published: { users: counts.published7d, previous: counts.saved7d },
+    paid: { users: counts.paid30d, previous: counts.published7dEligible30d },
+    signupToPaid: { users: counts.allPaid30d, previous: counts.eligible30d },
+  };
+}
+
 export function buildCohortReport(
   accounts: readonly CohortAccount[],
   options: {
@@ -81,6 +116,8 @@ export function buildCohortReport(
     groupBy = options.groupBy ?? "source";
   const totals = counters(),
     rows = new Map<string, ReturnType<typeof counters> & { dimensions: Record<string, string> }>();
+  const orderedTotals = orderedCounters();
+  const orderedWeeks = new Map<string, ReturnType<typeof orderedCounters>>();
   const quality = {
     signups: 0,
     unknownSource: 0,
@@ -110,6 +147,42 @@ export function buildCohortReport(
     const week = new Date(account.createdAt);
     week.setUTCHours(0, 0, 0, 0);
     week.setUTCDate(week.getUTCDate() - ((week.getUTCDay() + 6) % 7));
+    const signupWeek = week.toISOString().slice(0, 10);
+    const ordered = orderedWeeks.get(signupWeek) ?? orderedCounters();
+    orderedWeeks.set(signupWeek, ordered);
+    const countOrdered = (key: keyof typeof ordered) => {
+      ordered[key]++;
+      orderedTotals[key]++;
+    };
+    countOrdered("signups");
+    if (first.source !== "unknown") countOrdered("knownSource");
+    const day7 = account.createdAt.getTime() + 7 * DAY;
+    const day30 = account.createdAt.getTime() + 30 * DAY;
+    const paid = account.firstPayment?.paidAt.getTime();
+    if (day30 <= now.getTime()) {
+      countOrdered("eligible30d");
+      if (paid !== undefined && paid >= account.createdAt.getTime() && paid < day30) countOrdered("allPaid30d");
+    }
+    if (day7 <= now.getTime()) {
+      countOrdered("eligible7d");
+      const connected = account.activationMilestone?.socialConnectedAt?.getTime();
+      const saved = account.activationMilestone?.firstPostCreatedAt?.getTime();
+      const published = account.activationMilestone?.firstPostPublishedAt?.getTime();
+      if (connected !== undefined && connected >= account.createdAt.getTime() && connected < day7) {
+        countOrdered("connected7d");
+        if (saved !== undefined && saved >= connected && saved < day7) {
+          countOrdered("saved7d");
+          if (published !== undefined && published >= saved && published < day7) {
+            countOrdered("published7d");
+            if (day30 <= now.getTime()) {
+              countOrdered("published7dEligible30d");
+              if (paid !== undefined && paid >= published && paid < day30) countOrdered("paid30d");
+            }
+          }
+        }
+      }
+    }
+    const previewTool = typeof data.previewTool === "string" ? data.previewTool : "unknown";
     const dimensions: Record<string, string> =
       groupBy === "source"
         ? { source: sourceLabel, entrypoint }
@@ -121,7 +194,12 @@ export function buildCohortReport(
               ? { landingPage: source.landingPage }
               : groupBy === "trial_days"
                 ? { trialDays: duration }
-                : { signupWeek: week.toISOString().slice(0, 10) };
+                : groupBy === "preview_tool"
+                  ? { previewTool }
+                  : groupBy === "signup_week_source"
+                    ? // Week by source and campaign, so a paid-ad spike can be isolated from normal weeks.
+                      { signupWeek: week.toISOString().slice(0, 10), source: sourceLabel, campaign: source.campaign }
+                    : { signupWeek: week.toISOString().slice(0, 10) };
     const key = JSON.stringify(dimensions),
       row = rows.get(key) ?? { dimensions, ...counters() };
     rows.set(key, row);
@@ -174,7 +252,15 @@ export function buildCohortReport(
     groupBy,
     totals,
     quality,
+    orderedFunnel: {
+      totals: withDenominators(orderedTotals),
+      weeks: [...orderedWeeks.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([signupWeek, counts]) => ({ signupWeek, ...withDenominators(counts) })),
+    },
     definitions: {
+      orderedFunnel:
+        "UTC signup weeks. First connection, save and publish must be recorded in order within seven days. The paid denominator is those ordered publishers with a full 30-day observation, and payment must follow publish. The existing paid and eligible counts separately show all observed payments by signup window.",
       fixedWindow:
         "Only signups with the full window are eligible; counts are parallel milestones by signup plus the window, not a mandatory sequence.",
       newStages:

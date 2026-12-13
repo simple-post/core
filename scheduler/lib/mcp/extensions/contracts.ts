@@ -1,4 +1,10 @@
-import { AccountOptionsMapSchema, AccountOverridesMapSchema, MediaFileSchema, ThreadSchema } from "@simple-post/sdk";
+import {
+  AccountOptionsMapSchema,
+  AccountOverridesMapSchema,
+  MediaFileSchema,
+  RepostSettingsSchema,
+  ThreadSchema,
+} from "@simple-post/sdk";
 import { z } from "zod";
 
 import { timeZoneSchema } from "@/lib/preferences/publishing";
@@ -13,6 +19,7 @@ export const editorContentSchema = z
     accountOverrides: AccountOverridesMapSchema.default({}),
     accountOptions: AccountOptionsMapSchema.default({}),
     quotePostId: z.string().min(1).nullable().default(null),
+    repost: RepostSettingsSchema.optional(),
     plannedSchedule: z
       .object({
         localTime: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)]),
@@ -28,6 +35,14 @@ export const sessionVersionSchema = z.object({
   expectedRevision: z.number().int().nonnegative(),
 });
 export const sessionUpdateSchema = sessionVersionSchema.extend({ content: editorContentSchema });
+export const sessionValidationSchema = sessionVersionSchema.extend({
+  mediaPreflight: z.boolean().optional(),
+  imageFit: z.enum(["crop", "blur"]).optional(),
+  imageSource: editorContentSchema
+    .pick({ media: true, accountOptions: true, accountOverrides: true, thread: true })
+    .optional(),
+});
+
 export const proposalSchema = sessionVersionSchema.extend({
   patch: editorPatchSchema,
   explanation: z.string().max(2000),

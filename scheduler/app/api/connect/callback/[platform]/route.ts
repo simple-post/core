@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
-import { hasFeature, requireSocialInbox } from "@/lib/features";
+import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger, serializeError } from "@/lib/logger";
 import { requireAuth } from "@/lib/middleware/auth";
 import {
@@ -14,9 +14,11 @@ import {
   getErrorRedirectUrl,
   mapErrorToCode,
   exchangeCodeForToken,
-  exchangeCodeForBlueskyToken,
   handlePlatformCallback,
 } from "@/lib/oauth";
+import { exchangeCodeForBlueskyToken, readBlueskyAuthorization } from "@/lib/oauth/bluesky-authorization";
+import { getBlueskyOAuthIssuer, getBlueskyRedirectUri } from "@/lib/oauth/bluesky-client";
+import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
 import { getRefreshTokenExpiresAt } from "@/lib/oauth/credential-health";
 import { OAuthStateError } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
@@ -44,18 +46,21 @@ function mergeTokenMetadata(
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ platform: string }> }) {
-  const baseURL = env.NEXT_PUBLIC_APP_URL;
+  const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
   const { platform } = await params;
   let workspaceId: string | undefined;
   let pilotConnection = false;
+  let instagramReconnectId: string | undefined;
   let source: "assistant_handoff" | undefined;
   let measurementUserId: string | null = null;
+  let measurementPlatform = platform;
   try {
     const signed = request.nextUrl.searchParams.get("state");
     if (signed) {
       const context = verifyOAuthState(signed);
       if (context.platform === platform) {
         measurementUserId = context.userId;
+        if (context.instagramViaFacebook) measurementPlatform = "instagram";
         source = context.source;
         workspaceId = context.workspaceId;
         pilotConnection = Boolean(context.workspaceId || context.pilotScopes || context.reconnectAccountId);
@@ -68,6 +73,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const url = new URL(getErrorRedirectUrl(code, baseURL));
     if (source) url.searchParams.set("source", source);
     if (workspaceId) url.searchParams.set("workspace", workspaceId);
+    if (code === "reconnect_account_mismatch" && instagramReconnectId)
+      url.searchParams.set("instagramReconnect", instagramReconnectId);
     return url.href;
   };
   const failure = async (reason: string) =>
@@ -75,11 +82,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     recordFunnelEvent(
       measurementUserId,
       reason === "authorization_denied" ? "social_connection_cancelled" : "social_connection_failed",
-      { properties: { platform, reason, source } },
+      { properties: { platform: measurementPlatform, reason, source } },
     );
 
   try {
-    if (!isSocialPlatformEnabled(platform)) {
+    if (!isSocialPlatformEnabled(measurementPlatform)) {
       authLogger.warn({ platform }, "OAuth callback rejected for disabled platform");
       await failure("unknown_error");
       return NextResponse.redirect(errorRedirect("unknown_error"));
@@ -126,6 +133,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.redirect(errorRedirect("platform_mismatch"));
     }
 
+    if (stateData.instagramViaFacebook && platform !== "facebook") {
+      return NextResponse.redirect(errorRedirect("invalid_state"));
+    }
+
     // Validate session matches state userId
     const session = await requireAuth(request, { action: "connect_social_account_callback", platform });
     if (session.user.id !== userId) {
@@ -142,10 +153,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     await workspaceConnections(userId, stateData.workspaceId ?? null, true);
     const { pilotScopes } = stateData;
-    if (pilotScopes?.analytics && !(await hasFeature(userId, "POST_ANALYTICS"))) {
+    if (pilotScopes?.analytics && !(await hasPlatformFeature(userId, "POST_ANALYTICS", platform))) {
       return NextResponse.redirect(errorRedirect("invalid_state"));
     }
-    if (stateData.inboxAccountId || pilotScopes?.inbox) await requireSocialInbox(userId);
+    if (
+      (stateData.inboxAccountId || pilotScopes?.inbox) &&
+      !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))
+    ) {
+      return NextResponse.redirect(errorRedirect("invalid_state"));
+    }
 
     let inboxIdentity: string | undefined;
     const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];
@@ -158,38 +174,52 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       inboxIdentity = account.platformAccountId;
     }
 
-    // Read PKCE verifier from encrypted cookie
-    let codeVerifier: string | undefined;
+    // Recover PKCE and any provider-specific context from the encrypted cookie.
+    let pkceCookieValue: string | undefined;
     if (config.requiresPkce) {
-      const verifier = getPkceVerifier(request, platform);
-      if (!verifier) {
+      pkceCookieValue = getPkceVerifier(request, platform) ?? undefined;
+      if (!pkceCookieValue) {
         await failure("pkce_missing");
         return NextResponse.redirect(errorRedirect("pkce_missing"));
       }
-      codeVerifier = verifier;
     }
 
     // Exchange code for access token
-    const redirectUri = `${baseURL}/api/connect/callback/${platform}`;
+    let tokenData;
     let tokenMetadata: Prisma.InputJsonValue | null = null;
-
-    const tokenData =
-      platform === "bluesky"
-        ? await (async () => {
-            const exchange = await exchangeCodeForBlueskyToken(code, redirectUri, codeVerifier);
-            tokenMetadata = {
-              dpopPublicJwk: exchange.dpopPublicJwk,
-              dpopPrivateJwk: exchange.dpopPrivateJwk,
-            } as Prisma.InputJsonValue;
-            return exchange.tokenData;
-          })()
-        : await exchangeCodeForToken(platform, code, redirectUri, codeVerifier);
+    if (platform === "bluesky") {
+      const authorization = readBlueskyAuthorization(pkceCookieValue ?? "", state);
+      if (!authorization || searchParams.get("iss") !== getBlueskyOAuthIssuer()) {
+        await failure("invalid_state");
+        return NextResponse.redirect(errorRedirect("invalid_state"));
+      }
+      const exchange = await exchangeCodeForBlueskyToken(config.tokenUrl, code, getBlueskyRedirectUri(), authorization);
+      tokenData = exchange.tokenData;
+      tokenMetadata = exchange.tokenMetadata as Prisma.InputJsonValue;
+    } else {
+      tokenData = await exchangeCodeForToken(
+        platform,
+        code,
+        `${baseURL}/api/connect/callback/${platform}`,
+        pkceCookieValue,
+      );
+    }
 
     const accessToken = tokenData.access_token;
     if (!accessToken) {
       authLogger.warn({ platform, userId }, "OAuth token response did not contain an access token");
       await failure("no_access_token");
       return NextResponse.redirect(errorRedirect("no_access_token"));
+    }
+    if (stateData.instagramViaFacebook) {
+      return await handleInstagramFacebookCallback({
+        accessToken,
+        baseURL,
+        userId,
+        source,
+        workspaceId,
+        reconnectAccountId: stateData.reconnectAccountId,
+      });
     }
     if (platform === "tiktok" && (typeof tokenData.refresh_token !== "string" || !tokenData.refresh_token.trim())) {
       authLogger.warn({ platform, userId }, "OAuth token response did not contain a refresh token");
@@ -230,6 +260,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }
     }
     tokenMetadata = mergeTokenMetadata(tokenMetadata, tokenData);
+
+    // The dialog looks up this signed target in the user's scoped accounts list.
+    if (platform === "instagram") instagramReconnectId = stateData.reconnectAccountId;
 
     // Dispatch to platform-specific handler
     const response = await handlePlatformCallback({

@@ -521,11 +521,18 @@ export class PinterestPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchPinterestPostAnalytics(this.client, targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchPinterestPostAnalytics(this.client, targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchPinterestAccountAnalytics(this.client);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchPinterestAccountAnalytics(this.client, signal);
   }
 }

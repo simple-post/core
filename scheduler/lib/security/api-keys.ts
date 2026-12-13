@@ -18,3 +18,8 @@ export function getApiKeyPrefix(apiKey: string): string {
 export function isApiKey(apiKey: string): boolean {
   return apiKey.startsWith(API_KEY_PREFIX);
 }
+
+/** Persist only the lookup hash and display prefix, including for keys issued by partner consent. */
+export function apiKeyRecord(userId: string, name: string, key: string) {
+  return { userId, name, tokenHash: hashApiKey(key), keyPrefix: getApiKeyPrefix(key) };
+}

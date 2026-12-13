@@ -36,6 +36,14 @@ async function runCli(args: string[]): Promise<{ stderr: string; stdout: string 
 }
 
 describe("post command", () => {
+  it.each([
+    ["account", "add", "youtube"],
+    ["post", "--account", "x:main", "--account", "youtube:channel", "--text", "Mixed post"],
+    ["post", "--post-json", JSON.stringify({ platforms: ["youtube"], content: { text: "test" } })],
+  ])("rejects YouTube from %s before connecting or posting", async (...args) => {
+    await expect(runCli(args)).rejects.toThrow("YOUTUBE_NOT_SUPPORTED");
+  });
+
   it("renders help for the post command", async () => {
     const { stdout } = await runCli(["post", "--help"]);
 

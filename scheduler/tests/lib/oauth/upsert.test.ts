@@ -17,6 +17,7 @@ jest.mock("@/lib/prisma", () => ({
     postAnalytics: { updateMany: jest.fn() },
     connectedAccount: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },

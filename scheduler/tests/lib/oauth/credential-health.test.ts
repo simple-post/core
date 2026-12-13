@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import {
   getConnectedAccountCredentialStatus,
   getCredentialIssuesForPublishTime,
@@ -5,7 +7,7 @@ import {
   refreshExpiringConnectedAccounts,
 } from "@/lib/oauth/credential-health";
 import { prisma } from "@/lib/prisma";
-import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptTokenMetadata, encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import type { ConnectedAccount } from "@/types";
 
 jest.mock("@/lib/prisma", () => ({
@@ -146,7 +148,113 @@ it.each(["instagram", "threads"])(
   },
 );
 
+describe("rejections from the refresh endpoint", () => {
+  beforeEach(() => {
+    process.env.PINTEREST_CLIENT_ID = "test-client";
+    process.env.PINTEREST_CLIENT_SECRET = "test-secret";
+  });
+
+  afterEach(() => {
+    delete process.env.PINTEREST_CLIENT_ID;
+    delete process.env.PINTEREST_CLIENT_SECRET;
+  });
+
+  it.each([
+    { platform: "pinterest", status: 401, body: { message: "The authorization grant is invalid" } },
+    { platform: "pinterest", status: 400, body: { message: "The authorization grant is invalid." } },
+    {
+      platform: "threads",
+      status: 401,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
+    {
+      platform: "threads",
+      status: 400,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
+    {
+      platform: "threads",
+      status: 400,
+      body: { error: { code: 190, message: "Error validating access token: Session key is malformed because ..." } },
+    },
+  ])("stops scheduling rejected $platform credentials ($body)", async ({ platform, status, body }) => {
+    const stored = account({ platform, refreshToken: platform === "pinterest" ? "refresh" : null });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(stored));
+    fetchMock.mockResolvedValueOnce(Response.json(body, { status }));
+
+    const result = await refreshConnectedAccountIfNeeded(stored, { reason: "background" });
+    expect(result.status.action).toBe("reconnect");
+    expect(result.account.credentialRefreshBlockedAt).toEqual(now);
+    expect(result.account.credentialRefreshRetryAt).toBeNull();
+    const persisted = prismaMock.connectedAccount.updateMany.mock.calls[0][0].data;
+    expect(decryptTokenMetadata(persisted.tokenMetadata)).toMatchObject({
+      lastRefreshFailurePermanent: true,
+      lastRefreshErrorStatus: status,
+    });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue({
+      ...encryptConnectedAccountSecrets(stored),
+      ...persisted,
+    });
+    await refreshConnectedAccountIfNeeded(result.account, { force: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { platform: "pinterest", status: 503, body: { message: "The authorization grant is invalid" } },
+    { platform: "pinterest", status: 401, body: { message: "Invalid client credentials" } },
+    {
+      platform: "instagram",
+      status: 400,
+      body: { error: { code: 190, error_subcode: 463, message: "Error validating access token: Session has expired" } },
+    },
+    { platform: "threads", status: 400, body: { error: { code: 190, message: "Try again" } } },
+    {
+      platform: "threads",
+      status: 400,
+      body: { error: { code: 190, is_transient: true, message: "Session has expired" } },
+    },
+    { platform: "threads", status: 429, body: { error: { code: 190, message: "Session has expired" } } },
+  ])("keeps ambiguous or transient $platform errors retryable ($body)", async ({ platform, status, body }) => {
+    const stored = account({ platform, refreshToken: "refresh" });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(stored));
+    fetchMock.mockResolvedValueOnce(Response.json(body, { status }));
+
+    const result = await refreshConnectedAccountIfNeeded(stored, { reason: "background" });
+    expect(result.account.credentialRefreshBlockedAt).toBeNull();
+    expect(result.account.credentialRefreshRetryAt).toBeInstanceOf(Date);
+  });
+});
+
 describe("connected account credential health", () => {
+  it("uses a Page-linked Instagram token with no recorded expiry without asking the user to reconnect", async () => {
+    const linked = account({
+      platform: "instagram",
+      expiresAt: null,
+      tokenMetadata: { instagramLogin: "facebook" },
+    });
+
+    const result = await refreshConnectedAccountIfNeeded(linked);
+
+    expect(result).toMatchObject({
+      account: linked,
+      refreshed: false,
+      status: { state: "non_expiring", severity: "ok", action: "none", canRefresh: false },
+    });
+    expect(result.error).toBeUndefined();
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([{ credentialRefreshBlockedAt: now, expiresAt: null }, { expiresAt: new Date(now.getTime() - 1) }])(
+    "requires reconnect for blocked or expired Page-linked Instagram credentials (%j)",
+    (overrides) => {
+      const status = getConnectedAccountCredentialStatus(
+        account({ platform: "instagram", tokenMetadata: { instagramLogin: "facebook" }, ...overrides }),
+      );
+      expect(status).toMatchObject({ state: "reauth_required", severity: "error", action: "reconnect" });
+    },
+  );
+
   it.each([
     [400, { error: "invalid_grant" }],
     [200, { error: "invalid_grant" }],
@@ -166,6 +274,23 @@ describe("connected account credential health", () => {
     prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(result.account));
     await refreshConnectedAccountIfNeeded(result.account);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no token request once the caller gave up while waiting for the credential lock", async () => {
+    const storedAccount = account({ platform: "tiktok", refreshToken: "old-refresh" });
+    prismaMock.connectedAccount.findUnique.mockResolvedValue(encryptConnectedAccountSecrets(storedAccount));
+    const controller = new AbortController();
+    // The credential lock is only granted after the caller's deadline.
+    prismaMock.$queryRaw.mockImplementation(async () => {
+      controller.abort();
+      return [];
+    });
+
+    await expect(refreshConnectedAccountIfNeeded(storedAccount, { signal: controller.signal })).rejects.toThrow();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Nothing was attempted, so no failure is recorded on the account.
+    expect(prismaMock.connectedAccount.updateMany).not.toHaveBeenCalled();
   });
 
   it("requires TikTok reauthorization when the stored refresh lifetime has elapsed", async () => {
@@ -545,6 +670,34 @@ describe("refreshExpiringConnectedAccounts", () => {
     expect(result).toMatchObject({ checked: 1, failed: 0, refreshed: 0, skipped: 1 });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(prismaMock.connectedAccount.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("retains the accepted Bluesky token nonce when success omits a replacement", async () => {
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const { x, y, d } = privateKey.export({ format: "jwk" });
+    if (!x || !y || !d) throw new Error("Expected P-256 key coordinates");
+    const publicJwk = { kty: "EC", crv: "P-256", x, y };
+    const connection = account({
+      platform: "bluesky",
+      refreshToken: "refresh",
+      tokenMetadata: {
+        clientId: "test-client",
+        tokenUrl: "https://bsky.social/oauth/token",
+        dpopPrivateJwk: { ...publicJwk, d },
+        dpopPublicJwk: publicJwk,
+      },
+    });
+    prismaMock.connectedAccount.findUnique.mockResolvedValueOnce(encryptConnectedAccountSecrets(connection));
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ error: "use_dpop_nonce" }, { status: 400, headers: { "DPoP-Nonce": "accepted" } }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 }),
+    );
+    const result = await refreshConnectedAccountIfNeeded(connection, { force: true });
+    expect(result.error).toBeUndefined();
+    expect(result.account.tokenMetadata).toMatchObject({ tokenDpopNonce: "accepted" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("does not rotate a Bluesky refresh token thirty minutes before access-token expiry", async () => {

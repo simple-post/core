@@ -149,9 +149,34 @@ export function signupEntryPoint(href: string): SignupEntryPoint {
   return "web";
 }
 
+const previewTools = new Set([
+  "all",
+  "x",
+  "twitter",
+  "bluesky",
+  "facebook",
+  "threads",
+  "instagram",
+  "tiktok",
+  "linkedin",
+  "forem",
+  "telegram",
+  "youtube",
+  "pinterest",
+]);
+function previewToolFromCookie(cookieHeader: string) {
+  const match = cookieHeader
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("sp_preview_source_v1="));
+  const value = match?.slice("sp_preview_source_v1=".length);
+  return value && previewTools.has(value) ? value : null;
+}
+
 export function acquisitionContext(cookieHeader: string) {
   const first = readFirstTouch(cookieHeader);
   const last = readFirstTouch(cookieHeader, new Date(), LAST_NON_DIRECT_COOKIE);
+  const previewTool = previewToolFromCookie(cookieHeader);
   const entry = cookieHeader
     .split(";")
     .map((p) => p.trim())
@@ -161,6 +186,7 @@ export function acquisitionContext(cookieHeader: string) {
     ...(first || { version: 1, source: "unknown", reason: "no_valid_first_touch" }),
     ...(last && !["direct", "unknown"].includes(last.source) ? { lastNonDirect: last } : {}),
     signupEntryPoint: entry === "assistant_authorize" || entry === "cli_authorize" ? entry : "web",
+    ...(previewTool ? { previewTool } : {}),
     measurementVersion: MEASUREMENT_VERSION,
   };
 }

@@ -88,12 +88,19 @@ export class YouTubePublisher extends Publisher {
     );
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchYouTubePostAnalytics(this.youtube, this.authClient, targets, this.logger, this.analyticsKey);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchYouTubePostAnalytics(this.youtube, this.authClient, targets, this.logger, this.analyticsKey, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchYouTubeAccountAnalytics(this.youtube);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchYouTubeAccountAnalytics(this.youtube, signal);
   }
 
   /**

@@ -15,18 +15,27 @@ export async function fetchInstagramPostAnalytics(
   client: AxiosInstance,
   authParams: Record<string, string>,
   targets: AnalyticsTarget[],
+  signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const results: PostAnalytics[] = [];
   for (const target of targets) {
+    signal?.throwIfAborted();
     try {
       const fields = await client.get<Record<string, unknown>>(`/${target.postId}`, {
         params: { ...authParams, fields: "like_count,comments_count,timestamp,permalink,media_type" },
         timeout: 20_000,
+        signal,
       });
       const media = fields.data ?? {};
       const isVideo = target.mediaType === "video" || media.media_type === "VIDEO";
       const insights = await optionalInsights("Instagram", () =>
-        readMetaInsights(client, `/${target.postId}/insights`, isVideo ? REELS_METRICS : FEED_METRICS, authParams),
+        readMetaInsights(
+          client,
+          `/${target.postId}/insights`,
+          isVideo ? REELS_METRICS : FEED_METRICS,
+          authParams,
+          signal,
+        ),
       );
       const value = (name: string) => insightTotal(insights.values.get(name));
 
@@ -76,10 +85,12 @@ export async function fetchInstagramAccountAnalytics(
   client: AxiosInstance,
   authParams: Record<string, string>,
   businessAccountId: string,
+  signal?: AbortSignal,
 ): Promise<AccountAnalytics> {
   const response = await client.get<Record<string, unknown>>(`/${businessAccountId}`, {
     params: { ...authParams, fields: "followers_count,follows_count,media_count" },
     timeout: 20_000,
+    signal,
   });
   const account = response.data ?? {};
   const value = (name: string) => toFiniteNumber(account[name]);

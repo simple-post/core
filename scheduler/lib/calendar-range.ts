@@ -76,7 +76,23 @@ export function getCalendarRange(view: CalendarView, anchorDate: Date): Calendar
   };
 }
 
-export function getPeriodLabel(view: CalendarView, range: CalendarRange): string {
+export function getPeriodLabel(view: CalendarView, range: CalendarRange, locale = "en"): string {
+  if (locale !== "en") {
+    if (view === "month")
+      return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(range.periodStart);
+    if (view === "day")
+      return new Intl.DateTimeFormat(locale, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      }).format(range.periodStart);
+    return new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric" }).formatRange(
+      range.periodStart,
+      addDays(range.periodEnd, -1),
+    );
+  }
+
   if (view === "month") return format(range.periodStart, "MMMM yyyy");
   if (view === "day") return format(range.periodStart, "EEEE, MMMM d, yyyy");
 

@@ -11,6 +11,7 @@ import { escapeHtml } from "@/lib/resend/email-layout";
 import type { McpServer } from "@modelcontextprotocol/server";
 
 export const WORKSPACE_WIDGET_URI = "ui://simplepost/workspace-v1.html";
+export const PHOTO_VIDEO_WIDGET_URI = "ui://simplepost/photo-video-v2.html";
 export const EDITOR_WIDGET_URI = "ui://simplepost/post-editor-v1.html";
 
 export const SCHEDULE_WIDGET_URI = "ui://simplepost/schedule-v2.html";
@@ -166,11 +167,24 @@ function widgetOrigin(): string {
   return new URL(getAppBaseUrl()).origin;
 }
 
-function widgetUiMeta() {
+function widgetUiMeta(supportsVideo = false) {
+  const origins = resourceDomains();
+  const storage = URL.parse(process.env.S3_STORAGE_BASE_URL ?? "");
+  const connectDomains = supportsVideo ? [widgetOrigin()] : undefined;
+  if (connectDomains && storage?.protocol === "https:") connectDomains.push(storage.origin);
+  const endpoint = URL.parse(process.env.S3_STORAGE_ENDPOINT ?? "");
+  if (connectDomains && endpoint?.protocol === "https:") {
+    connectDomains.push(endpoint.origin);
+    if (process.env.S3_STORAGE_BUCKET) {
+      endpoint.hostname = `${process.env.S3_STORAGE_BUCKET}.${endpoint.hostname}`;
+      connectDomains.push(endpoint.origin);
+    }
+  }
   return {
     prefersBorder: true,
     csp: {
-      resourceDomains: resourceDomains(),
+      resourceDomains: origins,
+      ...(connectDomains ? { connectDomains: [...new Set(connectDomains)] } : {}),
     },
   };
 }
@@ -182,10 +196,17 @@ type WidgetResourceOptions = {
   widgetDescription: string;
   widgetName: WidgetName;
   fullscreen?: boolean;
+  videoEditorEnabled?: boolean;
 };
 
 function registerWidgetResource(server: McpServer, options: WidgetResourceOptions): void {
   const locale = mcpUiTranslation().locale;
+  const ui = {
+    ...widgetUiMeta(options.videoEditorEnabled),
+    ...((options.widgetName === "workspace" || options.widgetName === "post-editor") && {
+      permissions: { clipboardWrite: {} },
+    }),
+  };
   registerAppResource(
     server,
     options.name,
@@ -194,7 +215,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
       title: serverT(options.name),
       description: serverT(options.description),
       _meta: {
-        ui: widgetUiMeta(),
+        ui,
         "openai/widgetDomain": widgetOrigin(),
       },
     },
@@ -208,7 +229,7 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
               mimeType: RESOURCE_MIME_TYPE,
               text: widgetHtml(options.widgetName),
               _meta: {
-                ui: widgetUiMeta(),
+                ui,
                 ...(options.fullscreen
                   ? { "openai/ui": { availableDisplayModes: ["fullscreen"], preferredDisplayMode: "fullscreen" } }
                   : {}),
@@ -224,7 +245,26 @@ function registerWidgetResource(server: McpServer, options: WidgetResourceOption
   );
 }
 
-export function registerMcpUiResources(server: McpServer, extensionsEnabled = false): void {
+export function registerMcpUiResources(
+  server: McpServer,
+  extensionsEnabled = false,
+  videoEditorEnabled = false,
+  photoVideo = false,
+  videoOnly = false,
+): void {
+  if (photoVideo) {
+    for (const uri of [PHOTO_VIDEO_WIDGET_URI, "ui://simplepost/photo-video-v1.html"]) {
+      registerWidgetResource(server, {
+        name: "Simple Video",
+        uri,
+        description: "Edit and preview a photo video.",
+        widgetDescription: "A photo video editor with an MP4 export.",
+        widgetName: "photo-video",
+        videoEditorEnabled: true,
+      });
+    }
+  }
+  if (videoOnly) return;
   if (extensionsEnabled) {
     registerWidgetResource(server, {
       name: "SimplePost workspace",
@@ -233,6 +273,7 @@ export function registerMcpUiResources(server: McpServer, extensionsEnabled = fa
       widgetDescription: "Interactive publishing workspace.",
       widgetName: "workspace",
       fullscreen: true,
+      videoEditorEnabled,
     });
     registerWidgetResource(server, {
       name: "Post editor",
@@ -241,6 +282,7 @@ export function registerMcpUiResources(server: McpServer, extensionsEnabled = fa
       widgetDescription: "A working copy and live previews for every destination.",
       widgetName: "post-editor",
       fullscreen: true,
+      videoEditorEnabled,
     });
   }
   const scheduleOptions = {

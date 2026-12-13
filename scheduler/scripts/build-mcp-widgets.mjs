@@ -13,6 +13,7 @@ const outdir = path.resolve(schedulerRoot, "public/mcp-widgets");
 const generatedAssetsPath = path.resolve(schedulerRoot, "lib/mcp/ui/widget-assets.ts");
 const entryPoints = {
   workspace: path.resolve(schedulerRoot, "mcp-ui/extensions/workspace.tsx"),
+  "photo-video": path.resolve(schedulerRoot, "mcp-ui/extensions/photo-video.tsx"),
   "post-editor": path.resolve(schedulerRoot, "mcp-ui/extensions/post-editor.tsx"),
   schedule: path.resolve(schedulerRoot, "mcp-ui/schedule.tsx"),
   "post-preview": path.resolve(schedulerRoot, "mcp-ui/post-preview.tsx"),
@@ -89,12 +90,13 @@ const result = await build({
   ],
   entryPoints,
   bundle: true,
+  splitting: true,
   entryNames: "[name]-[hash]",
   assetNames: "[name]-[hash]",
   outdir,
   format: "esm",
   platform: "browser",
-  loader: { ".woff2": "file" },
+  loader: { ".woff2": "file", ".webp": "dataurl" },
   target: "es2022",
   jsx: "automatic",
   sourcemap: false,

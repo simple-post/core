@@ -1,6 +1,6 @@
 import { Command, Flags } from "@oclif/core";
 
-import { getAccountPlatformValues } from "../../lib/account/platforms.js";
+import { assertCliPlatformSupported, getAccountPlatformValues } from "../../lib/account/platforms.js";
 import { inboxApi, type InboxRefresh } from "../../lib/scheduler/inbox.js";
 
 export default class InboxRefreshCommand extends Command {
@@ -15,6 +15,7 @@ export default class InboxRefreshCommand extends Command {
 
   public async run(): Promise<InboxRefresh> {
     const { flags } = await this.parse(InboxRefreshCommand);
+    assertCliPlatformSupported(flags.platform);
     const result = await inboxApi<InboxRefresh>(this.config.configDir, "inbox/refresh", "POST", {
       platform: flags.platform,
       reset: flags.reset,

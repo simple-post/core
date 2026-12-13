@@ -4,6 +4,8 @@ import path from "node:path";
 import { PlatformSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { ApiError } from "../utils/errors.js";
+
 import type { Platform } from "@simple-post/sdk";
 
 const AccountConfigSchema = z.object({
@@ -86,17 +88,20 @@ export async function loadAccounts(): Promise<ConfiguredAccount[]> {
 }
 
 export function getAccounts(): ConfiguredAccount[] {
-  return [...store.values()];
+  return [...store.values()].filter((account) => account.platform !== "youtube");
 }
 
 export function getAccountById(id: string): ConfiguredAccount | undefined {
-  return store.get(id);
+  const account = store.get(id);
+  if (account?.platform === "youtube")
+    throw new ApiError("YouTube is unavailable through the SimplePost API.", 403, "YOUTUBE_NOT_SUPPORTED");
+  return account;
 }
 
 export function getAccountsByIds(ids: string[]): ConfiguredAccount[] {
   const result: ConfiguredAccount[] = [];
   for (const id of ids) {
-    const account = store.get(id);
+    const account = getAccountById(id);
     if (account) result.push(account);
   }
   return result;

@@ -1,5 +1,5 @@
+import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 import { timeZoneSchema } from "@/lib/preferences/publishing";
-import { localDateTime, scheduledInstant } from "@/mcp-ui/extensions/timezone";
 
 it("round trips in the chosen timezone independently of machine time", () => {
   expect(scheduledInstant("2026-09-29T16:30", "Europe/Berlin")).toBe("2026-09-29T14:30:00.000Z");

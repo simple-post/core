@@ -3,7 +3,14 @@
 import type React from "react";
 
 import { PostDraftProvider } from "@/components/post-draft-context";
+import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 
 export default function ScheduleLayout({ children }: { children: React.ReactNode }) {
-  return <PostDraftProvider>{children}</PostDraftProvider>;
+  // Personal and each team workspace keep their own new-post draft.
+  const workspace = useWorkspaceScope().id ?? null;
+  return (
+    <PostDraftProvider key={workspace ?? "personal"} workspaceId={workspace}>
+      {children}
+    </PostDraftProvider>
+  );
 }

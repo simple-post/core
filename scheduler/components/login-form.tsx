@@ -1,13 +1,16 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
 
+import { REGEXP_ONLY_DIGITS } from "input-otp";
+
 import { PlatformIcon } from "@/components/platform-icons";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
 import { captureFirstTouch } from "@/lib/analytics/first-touch";
 import { trackEvent } from "@/lib/analytics/plausible";
@@ -50,6 +53,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
   const [success, setSuccess] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const verifying = useRef(false);
   const [codeSent, setCodeSent] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [testUserLoginConfig, setTestUserLoginConfig] = useState<TestUserLoginConfigResponse | null>(null);
@@ -152,17 +156,23 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       await sendCode();
       return;
     }
-    const validCode = isMuseReviewLogin ? isMuseReviewPassword(code) : /^\d{6}$/.test(code);
+    await verifyCode(code);
+  };
+
+  const verifyCode = async (value: string) => {
+    if (isLoading || verifying.current) return;
+    const validCode = isMuseReviewLogin ? isMuseReviewPassword(value) : /^\d{6}$/.test(value);
     if (!validCode) {
       setError(usesPassword ? t("enterPassword") : t("enterSixDigits"));
       return;
     }
 
+    verifying.current = true;
     setIsLoading(true);
     setError(null);
     setSuccess(null);
     try {
-      const result = await authClient.signIn.emailOtp({ email: normalizedEmail, otp: code });
+      const result = await authClient.signIn.emailOtp({ email: normalizedEmail, otp: value });
       if (result.error) {
         trackEvent("Sign In Failed", {
           method: "email",
@@ -180,6 +190,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       logClientError(error_, "Email code sign-in error");
       setError(t("signInFailed"));
     } finally {
+      verifying.current = false;
       setIsLoading(false);
     }
   };
@@ -201,33 +212,18 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       <div className="relative w-full max-w-4xl">
         {/* Title Section */}
         <div className="text-center mb-12 animate-reveal">
-          <div className="flex items-center justify-center gap-3 mb-4">
-            <img src="/simplepost-logo.png" alt="SimplePost" className="w-10 h-10 drop-shadow-2xl" />
-            <span className="font-mono text-base font-medium text-muted-foreground tracking-tight">SimplePost</span>
-          </div>
-          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-foreground mb-3">
-            {t("schedulePosts")}
-            <br />
-            <span className="text-primary">{t("shipFaster")}</span>
+          <a
+            href="https://simplepost.social"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-3 mb-4 font-mono text-base font-medium tracking-tight text-muted-foreground transition-colors hover:text-primary">
+            <img src="/simplepost-logo.png" alt="" className="w-10 h-10 drop-shadow-2xl" />
+            SimplePost
+          </a>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-foreground max-w-2xl mx-auto mb-3 text-balance">
+            {t("socialHero")}
           </h1>
-          <p className="text-base text-muted-foreground leading-relaxed max-w-lg mx-auto mb-6">
-            {t("ecosystem", { site: "⟦site⟧" })
-              .split(/(⟦site⟧)/)
-              .map((part, index) =>
-                part === "⟦site⟧" ? (
-                  <a
-                    key={index}
-                    href="https://simplepost.social"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground hover:text-primary transition-colors">
-                    simplepost.social
-                  </a>
-                ) : (
-                  <Fragment key={index}>{part}</Fragment>
-                ),
-              )}
-          </p>
+          <p className="text-base text-muted-foreground leading-relaxed max-w-lg mx-auto mb-6">{t("socialLead")}</p>
 
           {/* Platform Icons */}
           <div className="flex flex-wrap items-center justify-center gap-5">
@@ -257,11 +253,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
         {/* Login Form Card */}
         <Card className="max-w-md mx-auto border-border shadow-2xl bg-card animate-reveal animate-reveal-delay-2">
           <CardHeader className="text-center pb-4">
-            <div className="section-kicker justify-center">
-              <span className="section-kicker-dot" />
-              <span className="section-kicker-label">{t("signIn")}</span>
-            </div>
-            <CardTitle className="text-2xl font-semibold tracking-[-0.025em]">{t("welcomeBack")}</CardTitle>
+            <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signIn")}</h2>
           </CardHeader>
           <CardContent className="space-y-5">
             {error && (
@@ -327,27 +319,54 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
                     className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
                     {usesPassword ? t("password") : t("verificationCode")}
                   </Label>
-                  <Input
-                    key={usesPassword ? "password" : "otp"}
-                    id="code"
-                    name={usesPassword ? "password" : "code"}
-                    type={usesPassword ? "password" : "text"}
-                    inputMode={isMuseReviewLogin ? "text" : "numeric"}
-                    dir="ltr"
-                    autoComplete={usesPassword ? "current-password" : "one-time-code"}
-                    pattern={isMuseReviewLogin ? `[a-f0-9]{${MUSE_REVIEW_PASSWORD_LENGTH}}` : "[0-9]{6}"}
-                    maxLength={isMuseReviewLogin ? MUSE_REVIEW_PASSWORD_LENGTH : 6}
-                    placeholder={usesPassword ? t("password") : t("enterCode")}
-                    value={code}
-                    onChange={(event) =>
-                      setCode(isMuseReviewLogin ? event.target.value : event.target.value.replaceAll(/\D/g, ""))
-                    }
-                    disabled={isLoading}
-                    className="h-11 tabular-nums"
-                    autoFocus
-                    required
-                    aria-describedby={usesPassword ? undefined : "code-help"}
-                  />
+                  {usesPassword ? (
+                    <Input
+                      id="code"
+                      name="password"
+                      type="password"
+                      inputMode={isMuseReviewLogin ? "text" : "numeric"}
+                      dir="ltr"
+                      autoComplete="current-password"
+                      pattern={isMuseReviewLogin ? `[a-f0-9]{${MUSE_REVIEW_PASSWORD_LENGTH}}` : "[0-9]{6}"}
+                      maxLength={isMuseReviewLogin ? MUSE_REVIEW_PASSWORD_LENGTH : 6}
+                      placeholder={t("password")}
+                      value={code}
+                      onChange={(event) =>
+                        setCode(isMuseReviewLogin ? event.target.value : event.target.value.replaceAll(/\D/g, ""))
+                      }
+                      disabled={isLoading}
+                      className="h-11 tabular-nums"
+                      autoFocus
+                      required
+                    />
+                  ) : (
+                    <InputOTP
+                      id="code"
+                      name="code"
+                      maxLength={6}
+                      value={code}
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
+                      pattern={REGEXP_ONLY_DIGITS}
+                      aria-describedby="code-help"
+                      readOnly={isLoading}
+                      autoFocus
+                      onPasteCapture={(event) => {
+                        const pasted = event.clipboardData.getData("text/plain");
+                        if (pasted.match(/[0-9]/g)?.length === 6) event.currentTarget.select();
+                      }}
+                      pasteTransformer={(text) => text.replaceAll(/[^0-9]/g, "")}
+                      onChange={(value) => {
+                        setCode(value);
+                        if (value.length === 6) void verifyCode(value);
+                      }}>
+                      <InputOTPGroup aria-hidden="true" dir="ltr" className="w-full">
+                        {Array.from({ length: 6 }, (_, index) => (
+                          <InputOTPSlot key={index} index={index} className="h-11 min-w-0 flex-1 text-xl" />
+                        ))}
+                      </InputOTPGroup>
+                    </InputOTP>
+                  )}
                   {!usesPassword && (
                     <p id="code-help" className="text-xs text-muted-foreground">
                       {t("codeHelp")}

@@ -1,6 +1,6 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature, getUserFeatures, requireImageFitting } from "@/lib/features";
+import { hasFeature, getUserFeatures, requireFeed, requireImageFitting } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
@@ -59,6 +59,13 @@ describe("GLOBAL_FEATURES", () => {
     expect(await getUserFeatures("other")).toEqual([]);
   });
 
+  it("keeps the Feed pilot behind an individual grant", async () => {
+    process.env.GLOBAL_FEATURES = "FEED";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.FEED)).toBe(false);
+    await expect(requireFeed("other")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
   it("grants a globally enabled feature without consulting or needing a grant", async () => {
     process.env.GLOBAL_FEATURES = "IMAGE_FITTING";
     expect(await hasFeature("user-a", Feature.IMAGE_FITTING)).toBe(true);
@@ -95,6 +102,46 @@ it("requires an individual social inbox grant even when the global variable name
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValueOnce(null);
     expect(await hasFeature("user-a", Feature.SOCIAL_INBOX)).toBe(false);
   } finally {
+    if (original === undefined) delete process.env.GLOBAL_FEATURES;
+    else process.env.GLOBAL_FEATURES = original;
+  }
+});
+
+it("keeps video editor access limited to the granted account despite GLOBAL_FEATURES", async () => {
+  const original = process.env.GLOBAL_FEATURES;
+  process.env.GLOBAL_FEATURES = "VIDEO_EDITOR";
+  const runtime = {
+    PHOTO_VIDEO_ENABLED: process.env.PHOTO_VIDEO_ENABLED,
+    VIDEO_DEPTH_URL: process.env.VIDEO_DEPTH_URL,
+    VIDEO_DEPTH_TOKEN: process.env.VIDEO_DEPTH_TOKEN,
+  };
+  Object.assign(process.env, {
+    PHOTO_VIDEO_ENABLED: "true",
+    VIDEO_DEPTH_URL: "http://worker",
+    VIDEO_DEPTH_TOKEN: "test",
+  });
+  try {
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce({ userId: "pilot" } as never)
+      .mockResolvedValueOnce(null);
+    jest
+      .mocked(prisma.userFeature.findMany)
+      .mockResolvedValueOnce([{ feature: Feature.VIDEO_EDITOR }] as never)
+      .mockResolvedValue([]);
+    expect(await hasFeature("pilot", Feature.VIDEO_EDITOR)).toBe(true);
+    expect(await hasFeature("ordinary", Feature.VIDEO_EDITOR)).toBe(false);
+    expect(prisma.userFeature.findUnique).toHaveBeenLastCalledWith({
+      where: { userId_feature: { userId: "ordinary", feature: Feature.VIDEO_EDITOR } },
+      select: { userId: true },
+    });
+    expect(await getUserFeatures("pilot")).toEqual([Feature.VIDEO_EDITOR]);
+    expect(await getUserFeatures("ordinary")).toEqual([]);
+  } finally {
+    for (const [key, value] of Object.entries(runtime)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     if (original === undefined) delete process.env.GLOBAL_FEATURES;
     else process.env.GLOBAL_FEATURES = original;
   }

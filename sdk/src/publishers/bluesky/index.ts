@@ -878,13 +878,20 @@ export class BlueskyPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchBlueskyPostAnalytics(targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchBlueskyPostAnalytics(targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
     const actor = this.did || this.identifier;
     if (!actor) throw new PostError(PostErrorType.CREDENTIALS_ERROR, "Bluesky account identifier is missing.");
-    return fetchBlueskyAccountAnalytics(actor);
+    return fetchBlueskyAccountAnalytics(actor, signal);
   }
 }

@@ -56,6 +56,8 @@ Invoke the skill with a normal request that states the action, content, targets,
 
 Use the SimplePost MCP tools directly after loading the skill. Use `terminal` only for Hermes MCP installation, login, testing, or recovery.
 
+For a post that requires Threads' native Paid Partnership label, use the agent's signed-in Threads browser session to apply the label and publish or schedule there. Follow the MCP server's Threads instructions. If browser access or the requested label is unavailable, keep the SimplePost copy as a draft and explain the blocker.
+
 ## Quick Reference
 
 | Need | SimplePost MCP tool | Writes data? |

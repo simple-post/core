@@ -82,7 +82,7 @@ export function getStoredAccounts(config: CliConfigV1, platform?: AccountPlatfor
 
 export function remoteAccountsToAppRecords(remoteAccounts: RemoteAccount[]): AppAccountRecord[] {
   return remoteAccounts
-    .filter((account) => isAccountPlatform(account.platform))
+    .filter((account) => account.platform !== "youtube" && isAccountPlatform(account.platform))
     .map((account) => ({
       appAccountId: account.id,
       displayName: account.displayName,

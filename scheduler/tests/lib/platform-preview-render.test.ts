@@ -43,6 +43,22 @@ function renderPreview(props: Partial<Parameters<typeof PlatformPostPreview>[0]>
 }
 
 describe("scheduler post preview content", () => {
+  it("shows saved text, attachments and replies when a read-only post has no destination", () => {
+    const markup = renderToStaticMarkup(
+      createElement(PlatformPostPreview, {
+        message: "Saved draft",
+        media: [image("saved-photo")],
+        thread: [{ message: "Saved reply", media: [image("reply-photo")] }],
+        selectedAccounts: [],
+        showSavedContentWithoutPreview: true,
+      }),
+    );
+    expect(markup).toContain("Saved draft");
+    expect(markup).toContain('alt="saved-photo.jpg"');
+    expect(markup).toContain("Saved reply");
+    expect(markup).toContain('alt="reply-photo.jpg"');
+  });
+
   it("sends every root image and every reply image to an expanded preview", () => {
     const thread: ThreadSegment[] = Array.from({ length: 12 }, (_, index) => ({
       message: `Reply ${index + 1}`,

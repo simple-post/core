@@ -21,7 +21,7 @@ import { ScheduleCalendarView, type CalendarActionProps, type DayEntry } from ".
  * touch-friendly agendas on mobile.
  */
 export function ScheduleCalendar() {
-  const { copy } = useUiCopy();
+  const { copy, locale } = useUiCopy();
   const readOnly = useWorkspaceReadOnly();
   const { view, setView, anchorDate, setAnchorDate } = useScheduleCalendarState();
   const [now, setNow] = useState(() => new Date());
@@ -78,7 +78,12 @@ export function ScheduleCalendar() {
       for (const entry of entries) {
         if (entry.time < range.periodStart || entry.time >= range.periodEnd) continue;
         if (entry.isSlot && entry.posts.length === 0 && entry.time > now) open += 1;
-        scheduled += entry.posts.filter((post) => post.status === "scheduled" || post.status === "pending").length;
+        scheduled += entry.posts.filter(
+          (post) =>
+            post.status === "scheduled" ||
+            post.status === "pending" ||
+            (post.status === "external" && entry.time > now),
+        ).length;
         posted += entry.posts.filter((post) => post.status === "published").length;
       }
     }
@@ -94,7 +99,7 @@ export function ScheduleCalendar() {
   };
 
   const isLoading = slotsLoading || postsLoading;
-  const periodLabel = getPeriodLabel(view, range);
+  const periodLabel = getPeriodLabel(view, range, locale);
 
   return (
     <ScheduleCalendarView

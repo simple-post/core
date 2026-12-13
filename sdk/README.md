@@ -110,7 +110,7 @@ const { results } = await getPostAnalytics({
 const account = await getAccountAnalytics({ platform: "x", options: { x: { credentials: { accessToken } } } });
 ```
 
-Every target gets a `status` (`ok`, `not_found`, `missing_permission`, `rate_limited`, …); metrics a platform does not report are absent rather than `0`, and native metrics are kept in `platformMetrics`. `PLATFORM_ANALYTICS_CAPABILITIES` lists what each platform supports. Several platforms need extra OAuth permissions — see the [permissions guide](https://github.com/simple-post/core/blob/main/docs/post-analytics/platform-permissions.md).
+Every target gets a `status` (`ok`, `not_found`, `missing_permission`, `rate_limited`, …); metrics a platform does not report are absent rather than `0`, and native metrics are kept in `platformMetrics`. `PLATFORM_ANALYTICS_CAPABILITIES` lists what each platform supports. Pass `signal` (an `AbortSignal`) to cancel a read: no further request starts and requests in flight are cancelled. Several platforms need extra OAuth permissions — see the [permissions guide](https://github.com/simple-post/core/blob/main/docs/post-analytics/platform-permissions.md).
 
 ## Not managing raw credentials?
 

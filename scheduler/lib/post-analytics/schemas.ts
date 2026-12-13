@@ -134,6 +134,7 @@ export const PostAnalyticsAccountSchema = z
     nextRefreshAt: z.string().nullable(),
     isStale: z.boolean(),
     reconnectRecommended: z.boolean(),
+    reconnectUrl: z.string().url().optional(),
   })
   .meta({ id: "PostAnalyticsAccount" });
 
@@ -274,6 +275,7 @@ export const AnalyticsSummarySchema = z
         username: z.string().nullable(),
         message: z.string(),
         reconnectRecommended: z.boolean(),
+        reconnectUrl: z.string().url().optional(),
       }),
     ),
   })
@@ -311,6 +313,7 @@ export const AccountAnalyticsOverviewSchema = z
     postAnalytics: z.boolean(),
     accountAnalytics: z.boolean(),
     reconnectRecommended: z.boolean(),
+    reconnectUrl: z.string().url().optional(),
     notice: z.string().nullable(),
     supportedMetrics: z.array(z.enum(POST_METRICS)),
     supportedAccountMetrics: z.array(z.enum(ACCOUNT_METRICS)),

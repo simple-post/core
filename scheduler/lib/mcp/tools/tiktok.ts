@@ -34,6 +34,6 @@ export async function getTikTokCreatorInfo(
   return {
     kind: "tiktok_creator_info",
     accountId: input.accountId,
-    creatorInfo: await getAccountTikTokCreatorInfo(userId, input.accountId),
+    creatorInfo: await getAccountTikTokCreatorInfo(userId, input.accountId, null),
   };
 }

@@ -21,6 +21,10 @@ export function getBlueskyClientId(): string {
   return process.env.BLUESKY_CLIENT_ID || `${getAppBaseUrl()}${BLUESKY_CLIENT_METADATA_PATH}`;
 }
 
+export function getBlueskyRedirectUri(): string {
+  return `${getAppBaseUrl()}/api/connect/callback/bluesky`;
+}
+
 export function getBlueskyOAuthIssuer(): string {
   return (process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social").replace(/\/+$/, "");
 }
@@ -137,7 +141,7 @@ export function getBlueskyClientMetadata() {
     policy_uri: `${baseUrl}/privacy`,
     dpop_bound_access_tokens: true,
     grant_types: ["authorization_code", "refresh_token"],
-    redirect_uris: [`${baseUrl}/api/connect/callback/bluesky`],
+    redirect_uris: [getBlueskyRedirectUri()],
     response_types: ["code"],
     scope: "atproto transition:generic",
     token_endpoint_auth_method: clientKey ? "private_key_jwt" : "none",

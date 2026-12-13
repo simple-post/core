@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { ImageFitSchema } from "../image-fit";
 
+import type { ThreadsVideoProcessing } from "./threads-processing";
+
 export type LogLevel = "none" | "error" | "warn" | "info";
 
 export const PlatformSchema = z.enum([
@@ -138,6 +140,7 @@ export const FacebookOptionsSchema = z.object({
 
 export const InstagramOptionsSchema = z.object({
   placement: StoryPlacementSchema.optional(),
+  paidPartnership: z.boolean().optional(),
   credentials: z
     .object({
       accessToken: z.string(),
@@ -348,7 +351,29 @@ export type QuoteTargets = Partial<Record<Platform, QuoteTarget>>;
 export type Quote = z.infer<typeof QuoteSchema>;
 
 // Internal types for publishers that require credentials
-export type XOptionsWithCredentials = XOptions & { credentials: NonNullable<XOptions["credentials"]> };
+/**
+ * One billable X API request, reported after X answers. `accepted` means X returned
+ * a success status, `rejected` an error status, and `unknown` that no response arrived.
+ * `resources` is the number of objects returned by a read.
+ */
+export interface XApiRequest {
+  endpoint: "post_create" | "repost" | "user_lookup" | "analytics_read";
+  outcome: "accepted" | "rejected" | "unknown";
+  hasUrl?: boolean;
+  resources?: number;
+}
+export type XOptionsWithCredentials = XOptions & {
+  credentials: NonNullable<XOptions["credentials"]>;
+  /** Internal observation at the API request boundary. It never affects the request. */
+  onApiRequest?: (request: XApiRequest) => Promise<void> | void;
+  /**
+   * Internal: called right before each analytics read request with the post ids
+   * it would read, and returns the ids that may be read. The others are not
+   * requested and come back `pending`. Lets a caller apply a read budget to the
+   * moment each request is sent.
+   */
+  beforeAnalyticsRead?: (postIds: string[]) => Promise<string[]> | string[];
+};
 export type TelegramOptionsWithCredentials = TelegramOptions & {
   credentials: NonNullable<TelegramOptions["credentials"]>;
 };
@@ -371,6 +396,8 @@ export type BlueskyOptionsWithCredentials = BlueskyOptions & {
 };
 export type ThreadsOptionsWithCredentials = ThreadsOptions & {
   credentials: NonNullable<ThreadsOptions["credentials"]>;
+  /** Runtime-only continuation. HTTP input cannot supply provider container IDs. */
+  videoProcessing?: { resume?: ThreadsVideoProcessing };
 };
 export type LinkedInOptionsWithCredentials = LinkedInOptions & {
   credentials: NonNullable<LinkedInOptions["credentials"]>;

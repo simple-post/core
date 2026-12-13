@@ -1,0 +1,96 @@
+import { INSTAGRAM_FACEBOOK_SCOPES } from "@/lib/accounts/instagram-facebook";
+import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
+import { prisma } from "@/lib/prisma";
+
+jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
+  allowsNewInstagramFacebookConnections: () => true,
+}));
+jest.mock("@/lib/oauth/config", () => ({
+  getPlatformOAuthConfig: () => ({ clientId: "fixture-app", clientSecret: "fixture-secret" }),
+}));
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    connectedAccount: { findFirst: jest.fn() },
+    pendingOAuthConnection: { create: jest.fn() },
+  },
+}));
+jest.mock("@/lib/security/connected-account-secrets", () => ({
+  ...jest.requireActual("@/lib/security/connected-account-secrets"),
+  encryptConnectedAccountSecrets: ({ accessToken }: { accessToken: string }) => ({
+    accessToken: `encrypted:${accessToken}`,
+  }),
+}));
+
+const context = { userId: "fixture-user", baseURL: "https://simplepost.example", accessToken: "fixture-token" };
+const permissions = INSTAGRAM_FACEBOOK_SCOPES.map((permission) => ({ status: "granted", permission }));
+
+beforeEach(() => jest.resetAllMocks());
+afterEach(() => jest.restoreAllMocks());
+
+it("offers only publishable Page-linked profiles and stores encrypted Page tokens", async () => {
+  const fetchMock = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ access_token: "fixture-long-lived" }))
+    .mockResolvedValueOnce(Response.json({ data: permissions }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [
+          {
+            access_token: "page-token",
+            tasks: ["CREATE_CONTENT"],
+            instagram_business_account: { id: "123", username: "creator" },
+          },
+          { access_token: "moderator-token", tasks: ["MODERATE"], instagram_business_account: { id: "234" } },
+          { access_token: "unlinked-token", tasks: ["MANAGE"] },
+        ],
+      }),
+    );
+  jest.mocked(prisma.pendingOAuthConnection.create).mockResolvedValue({ id: "pending" } as never);
+
+  const response = await handleInstagramFacebookCallback(context);
+  expect(response.headers.get("location")).toBe(
+    "https://simplepost.example/accounts/connect/instagram?pendingId=pending",
+  );
+  expect(fetchMock.mock.calls[2][1]?.headers).toEqual({ Authorization: "Bearer fixture-long-lived" });
+  expect(prisma.pendingOAuthConnection.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      platform: "instagram",
+      data: expect.objectContaining({
+        instagramViaFacebook: true,
+        accounts: [{ id: "123", username: "creator", accessToken: "encrypted:page-token" }],
+      }),
+    }),
+  });
+});
+
+it("does not offer an account if the Facebook grant omitted Instagram publishing", async () => {
+  const fetchMock = jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ access_token: "fixture-long-lived" }))
+    .mockResolvedValueOnce(
+      Response.json({ data: permissions.filter(({ permission }) => permission !== "instagram_content_publish") }),
+    );
+
+  const response = await handleInstagramFacebookCallback(context);
+  expect(response.headers.get("location")).toContain("instagramFacebook=permissions");
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(prisma.pendingOAuthConnection.create).not.toHaveBeenCalled();
+});
+
+it("rejects a reconnect when Facebook granted a different Instagram account", async () => {
+  jest
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ access_token: "fixture-long-lived" }))
+    .mockResolvedValueOnce(Response.json({ data: permissions }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: [{ access_token: "page-token", tasks: ["MANAGE"], instagram_business_account: { id: "123" } }],
+      }),
+    );
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ platformAccountId: "456" } as never);
+
+  await expect(handleInstagramFacebookCallback({ ...context, reconnectAccountId: "stored" })).rejects.toMatchObject({
+    code: "reconnect_account_mismatch",
+  });
+  expect(prisma.pendingOAuthConnection.create).not.toHaveBeenCalled();
+});

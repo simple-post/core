@@ -201,11 +201,18 @@ export class FacebookPublisher extends Publisher {
     }
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchFacebookPostAnalytics(this.client, this.pageAccessToken, targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchFacebookPostAnalytics(this.client, this.pageAccessToken, targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchFacebookAccountAnalytics(this.client, this.pageId, this.pageAccessToken);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchFacebookAccountAnalytics(this.client, this.pageId, this.pageAccessToken, signal);
   }
 }

@@ -46,7 +46,7 @@ function failure(input: PublishIdentity, error: string, message: string): Postin
 /** Atomic budget reservation + durable intent, shared by every scheduler process. */
 export async function runDurablePublish(
   input: PublishIdentity,
-  publish: () => Promise<PostingResult>,
+  publish: (previousResult?: unknown) => Promise<PostingResult>,
   prepare?: () => Promise<void>,
 ): Promise<PostingResult> {
   const platform = mapPlatformName(input.platform);
@@ -70,30 +70,34 @@ export async function runDurablePublish(
       return failure(input, "PREPARATION_ERROR", "Media preparation failed. Check the media and retry this post.");
     }
   }
-  const cached = await prisma.$transaction(async (tx) => {
+  const claim = await prisma.$transaction(async (tx): Promise<{ cached?: PostingResult; previousResult?: unknown }> => {
     // Provider lock serializes both the sliding-window count and checkpoint claim.
     await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`publish:${platform}`}, 0))::text`);
     const previous = await tx.publishCheckpoint.findUnique({ where });
     if (previous) {
       if (previous.state !== "failed" && previous.fingerprint !== input.fingerprint)
-        return failure(
-          input,
-          "PUBLISH_CONTENT_CHANGED",
-          "This post has publishing progress for different content. Restore the original content to resume, or explicitly duplicate it as a new post.",
-        );
-      if (previous.state === "succeeded") return previous.result as unknown as PostingResult;
-      if (previous.state !== "failed") return failure(input, "PUBLISH_OUTCOME_UNKNOWN", UNKNOWN_MESSAGE);
+        return {
+          cached: failure(
+            input,
+            "PUBLISH_CONTENT_CHANGED",
+            "This post has publishing progress for different content. Restore the original content to resume, or explicitly duplicate it as a new post.",
+          ),
+        };
+      if (previous.state === "succeeded") return { cached: previous.result as unknown as PostingResult };
+      if (previous.state !== "failed") return { cached: failure(input, "PUBLISH_OUTCOME_UNKNOWN", UNKNOWN_MESSAGE) };
     }
     const [{ now }] = await tx.$queryRaw<Array<{ now: Date }>>(Prisma.sql`SELECT clock_timestamp() AS now`);
     const attempts = await tx.publishAttempt.count({
       where: { platform, createdAt: { gt: new Date(now.getTime() - RATE_WINDOW_MS) } },
     });
     if (attempts >= platformLimit(platform))
-      return failure(
-        input,
-        "LOCAL_RATE_LIMIT",
-        "Publishing capacity is temporarily full. Retry after one minute; completed segments will be reused.",
-      );
+      return {
+        cached: failure(
+          input,
+          "LOCAL_RATE_LIMIT",
+          "Publishing capacity is temporarily full. Retry after one minute; completed segments will be reused.",
+        ),
+      };
     await tx.publishAttempt.create({
       data: { platform, postId: input.postId, accountId: input.accountId, createdAt: now },
     });
@@ -102,13 +106,13 @@ export async function runDurablePublish(
       create: { ...key, fingerprint: input.fingerprint, state: "started" },
       update: { state: "started", fingerprint: input.fingerprint, result: Prisma.DbNull },
     });
-    return null;
+    return { previousResult: previous?.fingerprint === input.fingerprint ? previous.result : undefined };
   });
-  if (cached) return cached;
+  if (claim.cached) return claim.cached;
 
   let result: PostingResult;
   try {
-    result = await publish();
+    result = await publish(claim.previousResult);
   } catch {
     // Intent remains durable even if the provider or database connection drops.
     return failure(input, "PUBLISH_OUTCOME_UNKNOWN", UNKNOWN_MESSAGE);

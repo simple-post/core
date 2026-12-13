@@ -1,6 +1,6 @@
 import { Command, Flags } from "@oclif/core";
 
-import { getAccountPlatformValues } from "../../lib/account/platforms.js";
+import { assertCliPlatformSupported, getAccountPlatformValues } from "../../lib/account/platforms.js";
 import { inboxApi, type InboxPage } from "../../lib/scheduler/inbox.js";
 
 function terminalText(text: string): string {
@@ -22,6 +22,7 @@ export default class InboxListCommand extends Command {
 
   public async run(): Promise<InboxPage> {
     const { flags } = await this.parse(InboxListCommand);
+    assertCliPlatformSupported(flags.platform);
     const query = new URLSearchParams();
     if (flags.platform) query.set("platform", flags.platform);
     if (flags.kind) query.set("kind", flags.kind);

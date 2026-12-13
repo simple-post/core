@@ -26,9 +26,10 @@ async function fetchAccounts(copy: SourceCopy, workspaceId?: string | null): Pro
   return data.accounts || [];
 }
 
-export function useAccounts(workspaceId?: string | null) {
+export function useAccounts(workspaceId?: string | null, enabled = true) {
   const { copy } = useUiCopy();
   return useQuery({
+    enabled,
     queryKey: workspaceId ? [...queryKeys.accounts, workspaceId] : queryKeys.accounts,
     queryFn: () => fetchAccounts(copy, workspaceId),
   });

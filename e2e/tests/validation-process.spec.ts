@@ -184,8 +184,12 @@ for (const scenario of validationCases) {
       }
       expect(cli.code).toBe(1);
       const output = cli.stdout + cli.stderr;
-      expect(output).toContain("INVALID_CONTENT");
-      expect(output).toMatch(new RegExp(expectedError, "i"));
+      if (s.platform === "youtube") {
+        expect(output).toContain("YOUTUBE_NOT_SUPPORTED");
+      } else {
+        expect(output).toContain("INVALID_CONTENT");
+        expect(output).toMatch(new RegExp(expectedError, "i"));
+      }
       expect(output).not.toMatch(/\(id: /);
       expect(await readFile(networkLog, "utf8")).toBe("");
     } finally {

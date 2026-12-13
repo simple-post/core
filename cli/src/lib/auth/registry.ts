@@ -8,14 +8,14 @@ import { TelegramAuthProvider } from "./telegram.js";
 import { ThreadsAuthProvider } from "./threads.js";
 import { TikTokAuthProvider } from "./tiktok.js";
 import { XAuthProvider } from "./x.js";
-import { YouTubeAuthProvider } from "./youtube.js";
+
+import { assertCliPlatformSupported } from "../account/platforms.js";
 
 import type { AuthProvider } from "./provider.js";
 import type { AccountPlatform } from "../account/platforms.js";
 
 const AUTH_PROVIDERS = {
   x: new XAuthProvider(),
-  youtube: new YouTubeAuthProvider(),
   facebook: new FacebookAuthProvider(),
   instagram: new InstagramAuthProvider(),
   tiktok: new TikTokAuthProvider(),
@@ -25,8 +25,9 @@ const AUTH_PROVIDERS = {
   pinterest: new PinterestAuthProvider(),
   telegram: new TelegramAuthProvider(),
   forem: new ForemAuthProvider(),
-} satisfies Record<AccountPlatform, AuthProvider>;
+} satisfies Record<Exclude<AccountPlatform, "youtube">, AuthProvider>;
 
 export function getAuthProvider(platform: AccountPlatform): AuthProvider {
+  assertCliPlatformSupported(platform);
   return AUTH_PROVIDERS[platform];
 }

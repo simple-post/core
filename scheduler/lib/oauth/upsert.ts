@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 
+import { getVerifiedInstagramProfileIds, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { assertCanConnectAccount, lockUserForQuota } from "@/lib/billing/subscriptions";
 import {
   acquireConnectedAccountCredentialLock,
@@ -7,7 +9,7 @@ import {
 } from "@/lib/oauth/connected-account-lock";
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
-import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { decryptTokenMetadata, encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
 export interface UpsertAccountData {
   userId: string;
@@ -40,6 +42,13 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
 
   const client = tx;
 
+  const requiresExistingFacebookLogin =
+    data.platform === "instagram" &&
+    usesInstagramFacebookLogin(data.tokenMetadata) &&
+    !allowsNewInstagramFacebookConnections();
+  if (requiresExistingFacebookLogin && (!data.reconnectAccountId || data.previousIdentity))
+    throw new OAuthCallbackError("invalid_state", "New Instagram connections through Facebook Login are disabled.");
+
   // Always acquire the per-user quota lock before an account advisory lock.
   // Multi-account picker callbacks run these upserts in one transaction; a
   // consistent lock order prevents two reconnect requests from deadlocking.
@@ -65,8 +74,13 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
   )
     throw new OAuthCallbackError("invalid_state", "Workspace is unavailable.");
 
+  let migratedInstagramProfileId: string | undefined;
   if (data.previousIdentity && !(await client.connectedAccount.findFirst({ where: identity, select: { id: true } }))) {
-    const previous = { ...identity, platformAccountId: data.previousIdentity.platformAccountId };
+    const previous = {
+      ...identity,
+      platformAccountId: data.previousIdentity.platformAccountId,
+      ...(data.reconnectAccountId && { id: data.reconnectAccountId }),
+    };
     const legacyAccount = await client.connectedAccount.findFirst({ where: previous, select: { id: true } });
     if (!legacyAccount)
       throw new OAuthCallbackError("profile_fetch_failed", "Legacy account changed. Please connect again.");
@@ -77,6 +91,7 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
     });
     if (migrated.count !== 1)
       throw new OAuthCallbackError("profile_fetch_failed", "Legacy account changed. Please connect again.");
+    if (data.platform === "instagram") migratedInstagramProfileId = data.previousIdentity.platformAccountId;
   }
 
   // Reconnects replace the complete credential set. Serialize them with token
@@ -104,10 +119,31 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
     await acquireConnectedAccountCredentialLock(client, existingAccount.id);
   }
 
+  let tokenMetadata = data.tokenMetadata;
+  if (data.platform === "instagram" && existingAccount) {
+    const currentAccount = await client.connectedAccount.findUnique({
+      where: { id: existingAccount.id },
+      select: { tokenMetadata: true },
+    });
+    const currentMetadata = decryptTokenMetadata(currentAccount?.tokenMetadata ?? null);
+    if (requiresExistingFacebookLogin && !usesInstagramFacebookLogin(currentMetadata))
+      throw new OAuthCallbackError("profile_fetch_failed", "Instagram login changed. Please connect again.");
+
+    const verifiedIds = new Set(getVerifiedInstagramProfileIds(currentMetadata));
+    if (migratedInstagramProfileId) verifiedIds.add(migratedInstagramProfileId);
+    verifiedIds.delete(data.platformAccountId);
+    if (verifiedIds.size > 0) {
+      tokenMetadata = {
+        ...(tokenMetadata && typeof tokenMetadata === "object" && !Array.isArray(tokenMetadata) ? tokenMetadata : {}),
+        verifiedInstagramProfileIds: [...verifiedIds],
+      };
+    }
+  }
+
   const encryptedCredentials = encryptConnectedAccountSecrets({
     accessToken: data.accessToken,
     refreshToken: data.refreshToken,
-    tokenMetadata: data.tokenMetadata,
+    tokenMetadata,
   });
 
   const profile = {

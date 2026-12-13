@@ -1,23 +1,25 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { oauthError } from "@/lib/i18n/oauth-display";
-import { serverMessage } from "@/lib/i18n/server";
-
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
+import { oauthError } from "@/lib/i18n/oauth-display";
+import { serverMessage } from "@/lib/i18n/server";
 import {
   applyMcpAccessMode,
   canUpgradeLegacyMcpClientScope,
   getAppBaseUrl,
+  hasMcpScope,
   isMcpScopeSubset,
   resolveMcpResource,
   validateMcpScope,
 } from "@/lib/mcp/config";
 import { createAuthorizationCode, updateClientScope, validateClient } from "@/lib/mcp/oauth";
 import { isPersonalMuseClient } from "@/lib/mcp/personal-muse";
+import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { requireBrowserSession } from "@/lib/middleware/auth";
-import { handleApiError } from "@/lib/utils/errors";
+import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { handleApiError, PaymentRequiredError } from "@/lib/utils/errors";
 
 /**
  * POST /oauth/authorize — Process the consent form submission.
@@ -32,7 +34,10 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const { client_id, redirect_uri, state, code_challenge, code_challenge_method, scope, resource, nonce } = body;
-    if (!client_id || !redirect_uri || !state || !code_challenge) {
+    if (
+      [client_id, redirect_uri, state, code_challenge].some((value) => typeof value !== "string" || !value) ||
+      (scope != null && typeof scope !== "string")
+    ) {
       await recordFunnelEvent(measurementUserId, "assistant_authorization_failed", {
         properties: { reason: "invalid_request" },
       });
@@ -123,11 +128,19 @@ export async function POST(req: NextRequest) {
     // first trial. Validate the OAuth request before granting access, then use
     // the same idempotent one-trial-ever helper as the dashboard.
     await ensureTrialStarted(session.user.id);
-    await assertActiveSubscription(session.user.id, { action: "oauth_authorize" });
+    try {
+      await assertActiveSubscription(session.user.id, { action: "oauth_authorize" });
+    } catch (error) {
+      if (
+        !(error instanceof PaymentRequiredError) ||
+        (!(hasMcpScope(grantedScope, "posts:write") && (await hasPhotoVideoAccess(session.user.id))) &&
+          !(await hasTeamWorkspaceMcpAccess(session.user.id, grantedScope)))
+      )
+        throw error;
+    }
 
     if (!isMcpScopeSubset(scopeResult.scope, client.scope)) {
-      // Existing ChatGPT dynamic clients registered before posts:read need a
-      // one-time compatibility upgrade when the user approves the new scope.
+      // Older registrations can add identity and post-read scopes at consent.
       if (canUpgradeLegacyMcpClientScope(scopeResult.scope, client.scope)) {
         await updateClientScope(client_id, scopeResult.scope);
       } else {

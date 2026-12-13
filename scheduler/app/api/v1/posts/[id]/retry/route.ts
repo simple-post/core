@@ -10,8 +10,8 @@ import { handleApiError } from "@/lib/utils/errors";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAuth(req);
     const { id } = await params;
+    const session = await requireAuth(req, { postId: id });
     const input = z
       .object({ scheduledFor: z.iso.datetime({ offset: true }), expectedUpdatedAt: z.iso.datetime().optional() })
       .parse(await req.json());

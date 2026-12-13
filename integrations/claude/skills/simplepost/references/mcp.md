@@ -48,6 +48,17 @@ For scheduled posts, pass a future ISO 8601 datetime with timezone:
 
 Never pass date-only strings or naive local times. Resolve "tomorrow at 9" using the user's timezone before calling the tool.
 
+## Threads Paid Partnership label
+
+Use this workflow when the user requires Threads' native Paid Partnership label. SimplePost drafts and previews still work. Publish or schedule the labeled Threads target through Threads itself. Keep ordinary SimplePost publishing for other requested targets and report their outcomes separately.
+
+1. Reuse the user's exact caption, links, media, target profile, and requested time and timezone. If the user refers to a SimplePost draft or schedule, retrieve that record with `inspect_posts` and use its Threads-specific overrides. Preview or draft requests end with a preview or draft.
+2. Use the client's browser controls to open [Threads](https://www.threads.com/) in the user's signed-in session. Verify the active handle matches the requested profile. If browser control, sign-in, or the correct profile is unavailable, explain which step needs the user and point them to the [Threads app instructions](https://help.instagram.com/2467529163409127/).
+3. In the Threads composer, add the exact text and attachments. Open **Options → Mark as paid partnership** and verify the control is on. Preserve any requested brand mention. If this profile lacks the label, Threads requires a brand the user did not provide, or the requested scheduling option is unavailable with the label enabled, stop before submission and explain the blocker. A caption disclosure or Instagram cross-post does not apply the native Threads label.
+4. For scheduled posts, verify the account, date, time, and timezone in Threads before submitting. Use SimplePost's `create_post` in draft mode only if a SimplePost copy is needed. Before submitting in Threads, check for an existing matching schedule when moving an existing post or resuming an uncertain attempt. If the same delivery is still queued in SimplePost, resolve it before creating a Threads schedule and preserve other platform targets.
+5. For a Personal schedule, choose a stable key for the calendar entry before submitting. Submit once and read back the matching scheduled entry from Threads, or the live post for immediate publication. Report the confirmed outcome, profile, and scheduled time and timezone or live permalink. Distinguish a label observed in the composer from a label visible on the scheduled or live post. After a timeout or ambiguous result, check Threads before retrying. If the outcome remains uncertain, report it and stop.
+6. After confirming a scheduled entry, pass the explicitly selected team workspaceId or omit it for Personal. To record the entry, call `record_threads_schedule` with its exact caption, profile handle, scheduled time (including offset), and one stable idempotency key. Supply the verified post permalink if Threads exposes one. Otherwise omit it so the placeholder links to the profile. If recording fails, retry only the marker with the same key. Report both outcomes. Never record a placeholder for a draft, an immediate publication or an unconfirmed schedule.
+
 ## Media
 
 Uploads and imported media use public URLs that are internet-accessible to anyone with the URL; a saved draft does not make its media private. Explain this and obtain approval before exposing private, sensitive, or embargoed assets. `upload_media`, and validation or preview with media, can store files even when no post is saved or published. For a read-only smoke test, use text only and do not upload or supply media URLs.
@@ -123,7 +134,7 @@ Supported values are `PUBLIC_TO_EVERYONE` (everyone), `MUTUAL_FOLLOW_FRIENDS` (m
 
 TikTok enforces the creator's available audiences at publishing time. If public or another requested audience is unavailable, surface the error and call `get_tiktok_creator_info` to inspect supported choices and posting restrictions. Ask for an alternative; never silently fall back to a different audience.
 
-`postingMode: "draft"` saves a SimplePost draft without publishing. The separate TikTok inbox option, `accountOptions[accountId].publishMode: "draft"`, bypasses the direct-post privacy default. Comments, Duet and Stitch remain off unless explicitly enabled and allowed.
+`postingMode: "draft"` saves a SimplePost draft without publishing. The separate TikTok inbox option, `accountOptions[accountId].publishMode: "draft"`, bypasses the direct-post privacy default. TikTok comments, Duet and Stitch start unchecked. Before publishing or scheduling a TikTok video Direct Post, explicitly ask which available unchecked interactions to enable or whether to keep them off. Name the undecided options and wait for the user's answer. Honor choices already made for this post, including an explicit choice to keep all off. For a photo Direct Post, ask only about comments. Example: “Comments, Duet and Stitch are off for this TikTok video. Which would you like to enable, or should I leave all three off?” Set only the allowed choices the user enables to true in the TikTok account options. Drafts and TikTok inbox uploads can proceed without this question.
 
 ## TikTok photo carousels, music and inbox upload
 

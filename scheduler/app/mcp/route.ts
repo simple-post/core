@@ -11,13 +11,20 @@ import {
 import { Feature } from "@prisma/client";
 
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
-import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { assertActiveSubscription, type BillingStatus } from "@/lib/billing/subscriptions";
 import { withErrorContext, addErrorContext, requestErrorContext } from "@/lib/error-reporting";
+import { limitedBody } from "@/lib/experiments/body";
 import { hasFeature } from "@/lib/features";
 import { localeFromRequestHeaders, type Locale } from "@/lib/i18n/locales";
 import { createServerCopy, displayError } from "@/lib/i18n/server";
 import { createLogger, serializeError } from "@/lib/logger";
-import { DEFAULT_MCP_SCOPE, getAppBaseUrl, getMcpResourceUrl } from "@/lib/mcp/config";
+import {
+  DEFAULT_MCP_SCOPE,
+  getAppBaseUrl,
+  getMcpResourceUrl,
+  hasMcpScope,
+  parseMcpAuthorizationScopes,
+} from "@/lib/mcp/config";
 import { EXTENSION_INSTRUCTIONS } from "@/lib/mcp/extensions/instructions";
 import { mcpRequestLocale, withMcpLocale } from "@/lib/mcp/locale";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
@@ -26,14 +33,22 @@ import {
   registerTools,
   SERVER_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
+  WORKSPACE_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
+  THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
+import { TIKTOK_INTERACTION_GUIDANCE } from "@/lib/mcp/tiktok-interactions";
+import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
+import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
+import { pilot } from "@/lib/partner/protocol";
+import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 const log = createLogger("api:mcp");
+const maxRequestBodySize = 2 * 1024 * 1024;
 const MODERN_PROTOCOL_VERSION = "2026-07-28";
 const ADVERTISED_PROTOCOL_VERSIONS = [MODERN_PROTOCOL_VERSION, ...SUPPORTED_PROTOCOL_VERSIONS].filter(
   (version, index, versions) => versions.indexOf(version) === index,
@@ -65,20 +80,36 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     return null;
   }
 
-  const billing = await assertActiveSubscription(
-    session.user.id,
-    { action: "mcp_request" },
-    { allowExpiredTrialRead: true },
-  );
-  const readOnly = isExpiredTrialReadOnly(billing);
+  const { scope } = session.session;
+  let teamOnly = false;
+  let videoOnly = false;
+  let billing: BillingStatus | undefined;
+  try {
+    billing = await assertActiveSubscription(
+      session.user.id,
+      { action: "mcp_request" },
+      { allowExpiredTrialRead: true },
+    );
+  } catch (error) {
+    if (!(error instanceof PaymentRequiredError)) throw error;
+    teamOnly = await hasTeamWorkspaceMcpAccess(session.user.id, scope);
+    videoOnly = !teamOnly && hasMcpScope(scope, "posts:write") && (await hasPhotoVideoAccess(session.user.id));
+    if (!teamOnly && !videoOnly) throw error;
+  }
+  const readOnly = videoOnly || teamOnly || isExpiredTrialReadOnly(billing);
 
   return {
     readOnly,
+    teamOnly,
+    videoOnly,
     onboardingTrialDays: getOnboardingTrialDays(billing),
+    dashboardTrial: billing?.accessType === "trial" ? billing.trial : null,
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
-    scope: session.session.scope,
+    partnerPilot: pilot(session.user) && !readOnly,
+    workspaceActor: session.user,
+    scope,
     clientId: session.session.clientId,
   };
 }
@@ -133,11 +164,22 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 }
 
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
-  const [imageFittingEnabled, pluginExtensionsEnabled, postAnalyticsEnabled, socialInboxEnabled] = await Promise.all([
+  const [
+    imageFittingEnabled,
+    pluginExtensionsEnabled,
+    postAnalyticsEnabled,
+    socialInboxEnabled,
+    teamWorkspacesEnabled,
+    videoEditorEnabled,
+    feedEnabled,
+  ] = await Promise.all([
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
     hasFeature(authContext.userId, Feature.SOCIAL_INBOX),
+    hasFeature(authContext.userId, Feature.TEAM_WORKSPACES),
+    hasFeature(authContext.userId, Feature.VIDEO_EDITOR),
+    hasFeature(authContext.userId, Feature.FEED),
   ]);
   authContext = {
     ...authContext,
@@ -145,6 +187,9 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
+    teamWorkspacesEnabled,
+    videoEditorEnabled,
+    feedEnabled,
   };
   const copy = createServerCopy(locale);
   const server = new McpServer(
@@ -153,11 +198,30 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
       version: "1.0.0",
     },
     {
+      maxToolInputElements: 10_000,
       instructions:
-        copy(SERVER_INSTRUCTIONS) +
+        (authContext.videoOnly
+          ? "Use Simple Video for photo video projects, edits and MP4 downloads. To publish or schedule, open the SimplePost link returned with the finished video."
+          : [youtubeAnalyticsInstructions(), copy(TIKTOK_INTERACTION_GUIDANCE), copy(SERVER_INSTRUCTIONS)].join(
+              "\n\n",
+            )) +
+        (canCreatePhotoVideo(authContext.scope, videoEditorEnabled)
+          ? "\n\nUse show_photo_video_editor without an ID when asked to open Simple Video. Use create_photo_video with the current attachments when asked to turn photos into a video. It opens the standalone editor and defaults to depth-based parallax. Use the existing project ID and current revision for follow-up edits and renders. Render on the server with render_photo_video, check get_photo_video, and share the MP4 and optional post link. Only schedule or publish on request."
+          : "") +
+        "\n\n" +
+        copy(THREADS_PAID_PARTNERSHIP_INSTRUCTIONS) +
+        (!authContext.readOnly && !authContext.teamOnly && hasMcpScope(authContext.scope, "posts:write")
+          ? "\n" +
+            copy(
+              "For Personal, choose a stable key before scheduling. After verifying the scheduled entry in Threads, call record_threads_schedule with the same key on every retry. Report any calendar error separately and preserve the confirmed Threads schedule.",
+            )
+          : "") +
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
+        (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")
+          ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
+          : "") +
         (socialInboxEnabled
           ? "\n\n" +
             copy(
@@ -182,6 +246,7 @@ const mcpHandler = createMcpHandler(
   },
   {
     legacy: "reject",
+    maxRequestBodySize,
     onerror: (error) => log.error({ err: serializeError(error) }, "MCP handler error"),
   },
 );
@@ -192,7 +257,7 @@ function toSdkAuthInfo(authContext: McpToolAuthContext): AuthInfo {
     // duplicate the bearer credential in the per-request SDK context.
     token: "validated",
     clientId: authContext.clientId ?? "unknown",
-    scopes: authContext.scope?.split(/\s+/).filter(Boolean) ?? [],
+    scopes: parseMcpAuthorizationScopes(authContext.scope),
     resource: new URL(getMcpResourceUrl()),
     extra: { [SIMPLEPOST_AUTH_CONTEXT_KEY]: authContext },
   };
@@ -202,6 +267,7 @@ async function handleLegacyMcpRequest(req: Request, authContext: McpToolAuthCont
   const server = await createMcpServer(authContext, authContext.uiLocale ?? localeFromRequestHeaders(req.headers));
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
+    maxRequestBodySize,
     enableJsonResponse: true,
   });
   await server.connect(transport);
@@ -323,12 +389,14 @@ async function handlePost(req: NextRequest) {
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
   addErrorContext({ requestId });
-  // Clone before the MCP transport consumes the body. The server boundary only
-  // contains JSON-RPC tool payloads, not the complete ChatGPT conversation.
-  const reviewRequestBody = shouldLogReviewMcpExchange(authContext) ? req.clone().text() : undefined;
+  // Bound the bytes before protocol detection and optional review logging.
+  const body = await limitedBody(req, maxRequestBodySize);
+  if (body === null) return new Response("MCP request exceeds 2 MiB", { status: 413 });
+  const request = new Request(req.url, { method: req.method, headers: req.headers, signal: req.signal, body });
+  const reviewRequestBody = shouldLogReviewMcpExchange(authContext) ? Promise.resolve(body) : undefined;
 
   try {
-    const response = await handleMcpRequest(req, authContext);
+    const response = await handleMcpRequest(request, authContext);
     scheduleReviewExchange(authContext, reviewRequestBody, response, requestId, startedAt);
     return response;
   } catch (error) {

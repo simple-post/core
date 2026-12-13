@@ -16,6 +16,8 @@ import { validateStoryPlacement } from "./validation/story-placement";
 import type { Content, Platform, PostOptions } from "./types/post";
 import type { PlatformValidationRules, ValidationResult } from "./types/validation";
 
+export { MAX_THREAD_SEGMENTS } from "./types/api";
+
 interface PlatformValidator {
   rules: PlatformValidationRules;
   validate: (content: Content) => ValidationResult;
@@ -45,6 +47,32 @@ export function validateContentForPlatform(
   options?: PostOptions,
 ): ValidationResult {
   const placement = (options?.[platform] as { placement?: unknown } | undefined)?.placement;
+  if (platform === "instagram" && options?.instagram?.paidPartnership) {
+    const credentials = options.instagram.credentials;
+    let message: string | undefined;
+    if (credentials && credentials.graphApi !== "facebook") {
+      message = "Paid Partnership publishing requires Instagram connected through a Facebook Page.";
+    } else if (placement === "story") {
+      // Meta documents the label for feed media only. With placement "both"
+      // the Reel carries it and the Story is published without it.
+      message = "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.";
+    }
+    if (message) {
+      return {
+        isValid: false,
+        errors: [
+          {
+            platform,
+            severity: "error",
+            code: "instagram_paid_partnership_unavailable",
+            message,
+            field: "accountOptions.paidPartnership",
+          },
+        ],
+        warnings: [],
+      };
+    }
+  }
   const story = validateStoryPlacement(platform, content, placement, options?.facebook?.publishAt);
   if (placement === "story" && (platform === "instagram" || platform === "facebook")) return story;
 

@@ -57,7 +57,7 @@ import { AccountSelector } from "./account-selector";
 import { ComposerColumns } from "./composer-columns";
 import { CreatePostForm } from "./create-post-form";
 import { type ExistingPostMode, normalizeDelayHours } from "./edit-post-draft";
-import { ImageFitReview } from "./image-fit-review";
+import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
@@ -130,6 +130,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [outcomeUncertain, setOutcomeUncertain] = useState(false);
   const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
+  const [postingRequestError, setPostingRequestError] = useState<string>();
   const [postingSucceeded, setPostingSucceeded] = useState(false);
   const [serverValidation, setServerValidation] = useState<ValidationResponse | null>(null);
   const [showImageFit, setShowImageFit] = useState(false);
@@ -340,6 +341,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     }
 
     if (postingMode === "now") {
+      setPostingRequestError(undefined);
       setPostingResults(
         selectedAccounts.map((account) => ({
           accountId: account.id,
@@ -451,7 +453,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       }
 
       if (postingMode === "now" && data.post?.status === "scheduled") {
-        toast.info(copy("Queued — waiting for TikTok's request limit. We'll retry automatically."));
+        toast.info(copy("Your post is saved. Another attempt is scheduled automatically."));
         router.push("/?tab=scheduled");
       } else if (postingMode === "now" && data.postingResults && Array.isArray(data.postingResults)) {
         const completedResults = data.postingResults;
@@ -479,19 +481,23 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       if (postingMode === "schedule" && isScheduledTimeError(error)) {
         setScheduleError(errorMessage);
       }
+      const requestRejected = postingMode === "now" && !postingOutcomeUncertain(error);
       if (postingMode === "now") {
-        setOutcomeUncertain(postingOutcomeUncertain(error));
+        setOutcomeUncertain(!requestRejected);
         setPostingSucceeded(false);
-        setPostingResults((current) =>
-          failPendingPostingResults(current, errorMessage, postingOutcomeUncertain(error)),
-        );
+        if (requestRejected) {
+          setPostingRequestError(errorMessage);
+          setPostingResults((current) => current.filter((result) => result.success !== undefined));
+        } else {
+          setPostingResults((current) => failPendingPostingResults(current, errorMessage, true));
+        }
       }
       logClientError(error, `Failed to ${isRetry ? "retry" : mode} post`, {
         postId: existingPost.id,
         postingMode,
         accountCount: selectedAccountIds.length,
       });
-      toast.error(errorMessage);
+      if (!requestRejected) toast.error(errorMessage);
     }
   };
 
@@ -551,6 +557,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             onMessageChange={setMessage}
             media={media}
             onMediaChange={setMedia}
+            onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
             thread={{
@@ -566,7 +573,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           {/* Validation Feedback */}
           {/* Validation loading is shown in the submit button to avoid layout shift */}
           {imageFittingEnabled && showImageFit && (
-            <ImageFitReview
+            <WebImageFitReview
               content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
               accountIds={selectedAccountIds}
               message={message}
@@ -686,7 +693,6 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
                 ? { id: "tiktok-consent-edit", checked: tiktokConsent, onCheckedChange: setTikTokConsent }
                 : undefined
             }
-            shouldApplyInteractionDefaults={(accountId) => isDuplicate || !existingPost.accountIds.includes(accountId)}
           />
         ) : null}
 
@@ -744,6 +750,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       <PostLinksModal
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
+        requestError={postingRequestError}
         outcomeUncertain={outcomeUncertain}
         onOpenChange={(open) => {
           setShowPostLinksModal(open);

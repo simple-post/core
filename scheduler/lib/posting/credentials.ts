@@ -1,3 +1,4 @@
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import type { ConnectedAccount, AccountOptionsMap } from "@/types";
 
 import type { PostOptions } from "@simple-post/sdk";
@@ -48,6 +49,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   instagram: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,
     businessAccountId: account.platformAccountId,
+    ...(usesInstagramFacebookLogin(account.tokenMetadata) && { graphApi: "facebook" }),
   }),
   tiktok: (account: ConnectedAccount) => ({
     accessToken: account.accessToken,

@@ -19,14 +19,14 @@
     "report": "node --import tsx scripts/report.ts"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "^1.58.2",
     "@simple-post/sdk": "workspace:*",
     "@types/node": "^24.0.0",
     "prettier": "^3.4.2",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "tsx": "^4.21.0",
     "typescript": "^5.8.3",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   }
 }

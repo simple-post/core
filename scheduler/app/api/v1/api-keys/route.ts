@@ -5,7 +5,7 @@ import { z } from "zod";
 import { assertPlanFeature } from "@/lib/billing/subscriptions";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
-import { generateApiKey, getApiKeyPrefix, hashApiKey } from "@/lib/security/api-keys";
+import { apiKeyRecord, generateApiKey } from "@/lib/security/api-keys";
 import { handleApiError } from "@/lib/utils/errors";
 
 const createApiKeySchema = z.object({
@@ -44,7 +44,7 @@ async function readJsonBody(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const session = await requireBrowserSession(req);
-    await assertPlanFeature(session.user.id, "apiAccess", { action: "list_api_keys" });
+    await assertPlanFeature(session.user.id, "apiAccess", { action: "list_api_keys" }, { allowExpiredTrialRead: true });
     const apiKeys = await prisma.apiKey.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
@@ -65,12 +65,7 @@ export async function POST(req: NextRequest) {
     const apiKey = generateApiKey();
 
     const record = await prisma.apiKey.create({
-      data: {
-        userId: session.user.id,
-        name: validated.name || "API Key",
-        tokenHash: hashApiKey(apiKey),
-        keyPrefix: getApiKeyPrefix(apiKey),
-      },
+      data: apiKeyRecord(session.user.id, validated.name || "API Key", apiKey),
     });
 
     return NextResponse.json({ apiKey, key: serializeApiKey(record) }, { status: 201 });

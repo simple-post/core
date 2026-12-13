@@ -106,20 +106,32 @@ Refreshes happen:
    instantly and then refreshes stale ones in the background; API, MCP and CLI
    calls refresh within a time budget (`refresh=auto`).
 2. **In the background** — after each scheduled-post dispatch run, a small
-   bounded batch of due rows (100 posts, 20 accounts, 20 seconds) is refreshed.
-   X is excluded by default because every post read is billed.
+   bounded batch of due rows (100 posts, 20 accounts) is refreshed. Dispatch
+   waits at most 20 seconds for the whole run, seeding and slow provider calls
+   included. Requests still running then are cancelled, no new one (or OAuth
+   refresh) starts, and a later run retries the rest. X is excluded by default because every post read
+   is billed.
+
+Provider reads never hold the per-account publishing lock; only credential
+refreshes do.
 
 X reads are additionally capped per user per UTC day (posts already read that
-day are free to re-read).
+day are free to re-read). Each read is reserved right before it is sent and
+charged to that UTC day. The cap is enforced in PostgreSQL, so it holds
+across scheduler replicas.
 
 ### Configuration
 
-| Variable                              | Default                                     | Meaning                                                                                          |
-| ------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `OAUTH_ANALYTICS_SCOPES`              | `facebook,instagram,threads,tiktok,youtube` | Platforms (or `all`) whose analytics OAuth scopes are requested for users with `POST_ANALYTICS`. |
-| `POST_ANALYTICS_BACKGROUND_REFRESH`   | `true`                                      | Refresh due analytics after scheduled dispatch.                                                  |
-| `POST_ANALYTICS_BACKGROUND_PLATFORMS` | all except `x`                              | `all` or a platform list for the background refresh.                                             |
-| `X_ANALYTICS_DAILY_POST_READS`        | `300`                                       | Distinct X posts read per user per day; `0` disables X analytics.                                |
+| Variable                              | Default                             | Meaning                                                                                          |
+| ------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `OAUTH_ANALYTICS_SCOPES`              | `facebook,instagram,threads,tiktok` | Platforms (or `all`) whose analytics OAuth scopes are requested for users with `POST_ANALYTICS`. |
+| `POST_ANALYTICS_BACKGROUND_REFRESH`   | `true`                              | Refresh due analytics after scheduled dispatch.                                                  |
+| `POST_ANALYTICS_BACKGROUND_PLATFORMS` | all except `x`                      | `all` or a platform list for the background refresh.                                             |
+| `X_ANALYTICS_DAILY_POST_READS`        | `300`                               | Distinct X posts read per user per day; `0` disables X analytics.                                |
+
+Hosted production omits TikTok from the default OAuth analytics scope list
+until TikTok approves the extended scopes. TikTok connections still request
+the regular Login Kit and publishing scopes.
 
 Expired trials keep read access to cached analytics; refreshing requires an
 active plan or trial.
@@ -195,3 +207,15 @@ const { results } = await getPostAnalytics({
 });
 console.log(results[0].status, results[0].metrics.likes);
 ```
+
+### Per-user platform access
+
+Open `/admin/platform-access` as a SimplePost admin, find the user by email,
+and choose **Grant selected platforms** independently for Analytics and Social
+inbox. For example, select only Threads in both groups. Existing grants retain
+all their previous platforms until edited. Connections and saved metrics are
+retained. When a user needs an extra provider permission for a newly allowed
+platform, reconnect the account to grant it.
+
+YouTube analytics are dashboard-only even for users granted YouTube. The
+public API, CLI and MCP omit YouTube metrics from totals and results.

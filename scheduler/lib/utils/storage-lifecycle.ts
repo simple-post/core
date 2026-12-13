@@ -59,6 +59,7 @@ export async function collectUnusedStorage(): Promise<void> {
   const deadline = Date.now() + 30_000;
   // Expired scratch copies no longer retain uploads or occupy editor storage.
   await prisma.postEditorSession.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+  await prisma.photoVideoProject.deleteMany({ where: { expiresAt: { lte: new Date() } } });
   const candidates = await prisma.storageDeletion.findMany({
     where: { state: { in: ["queued", "deleting"] }, dueAt: { lte: new Date() } },
     orderBy: { dueAt: "asc" },
@@ -72,7 +73,7 @@ export async function collectUnusedStorage(): Promise<void> {
         const current = await tx.storageDeletion.findUnique({ where: { key: candidate.key } });
         if (!current || current.state === "deleted") return false;
         const posts = await tx.post.findMany({
-          where: { userId: candidate.userId },
+          where: { OR: [{ userId: candidate.userId }, { storageOwnerId: candidate.userId }] },
           select: { media: true, thread: true, accountOptions: true, accountOverrides: true },
         });
         const editors = await tx.postEditorSession.findMany({

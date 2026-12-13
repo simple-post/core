@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 
 import {
@@ -86,6 +85,16 @@ function validCid(value: string | undefined): value is string {
 
 export class BlueskyProvider implements SocialActivityProvider {
   readonly platform = "Bluesky";
+  private readonly resourceNonces = new Map<string, string>();
+
+  private rememberNonce(key: string, nonce: string) {
+    this.resourceNonces.delete(key);
+    this.resourceNonces.set(key, nonce);
+    if (this.resourceNonces.size > 512) {
+      const oldest = this.resourceNonces.keys().next();
+      if (!oldest.done) this.resourceNonces.delete(oldest.value);
+    }
+  }
 
   getCapabilities(): ReadonlySet<SocialActivityCapability> {
     return new Set(["comments", "replies", "quotes", "likes"]);
@@ -137,13 +146,21 @@ export class BlueskyProvider implements SocialActivityProvider {
       });
     };
 
-    const initial = await makeRequest();
-    const bodyError = string(initial.body?.error);
-    const nonce = initial.response?.headers.get("dpop-nonce") ?? initial.response?.headers.get("DPoP-Nonce");
-    // `use_dpop_nonce` is an explicit challenge. Retry exactly once with the
-    // response nonce; DPoP htu is built by the shared helper without query.
-    if (needsDpop && bodyError === "use_dpop_nonce" && nonce) return makeRequest(nonce);
-    return initial;
+    if (!needsDpop) return makeRequest();
+    const key = JSON.stringify([url.origin, account.accountId]);
+    let response = await makeRequest(this.resourceNonces.get(key));
+    const challenge = response.response?.headers.get("DPoP-Nonce");
+    if (
+      challenge &&
+      (response.response?.status === 400 || response.response?.status === 401) &&
+      string(response.body?.error) === "use_dpop_nonce"
+    ) {
+      this.rememberNonce(key, challenge);
+      response = await makeRequest(challenge);
+    }
+    const nextNonce = response.response?.headers.get("DPoP-Nonce");
+    if (response.response?.ok && nextNonce) this.rememberNonce(key, nextNonce);
+    return response;
   }
 
   private activity(
@@ -264,7 +281,7 @@ export class BlueskyProvider implements SocialActivityProvider {
     if (!DID.test(account.platformAccountId) || !AT_URI.test(uri))
       return invalidRequest(this.platform, "the Bluesky account or post is invalid.");
     const lookup = this.url(account, "xrpc/app.bsky.feed.getPosts", { uris: uri });
-    const write = this.url(account, "xrpc/com.atproto.repo.putRecord");
+    const write = this.url(account, "xrpc/com.atproto.repo.createRecord");
     if (!lookup || !write) return invalidRequest(this.platform, "the Bluesky PDS URL is invalid.");
     const current = await this.request(account, lookup);
     if (!current.result.ok) return current.result;
@@ -281,7 +298,6 @@ export class BlueskyProvider implements SocialActivityProvider {
       body: JSON.stringify({
         repo: account.platformAccountId,
         collection: "app.bsky.feed.like",
-        rkey: `simplepost-${createHash("sha256").update(uri).digest("hex")}`,
         record: { $type: "app.bsky.feed.like", subject: { uri, cid }, createdAt: new Date().toISOString() },
       }),
     });

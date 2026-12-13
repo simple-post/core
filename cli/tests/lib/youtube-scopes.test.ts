@@ -1,8 +1,9 @@
-import { getAccountPlatformConfig } from "../../src/lib/account/platforms.js";
+import { getAccountPlatformConfig, getAccountPlatformOptions } from "../../src/lib/account/platforms.js";
+import { getAuthProvider } from "../../src/lib/auth/registry.js";
 
-test("YouTube CLI OAuth requests only channel read and upload permissions", () => {
-  expect([...(getAccountPlatformConfig("youtube").oauthApp?.scopes ?? [])].sort()).toEqual([
-    "https://www.googleapis.com/auth/youtube.readonly",
-    "https://www.googleapis.com/auth/youtube.upload",
-  ]);
+test("the CLI retains the legacy account label without offering YouTube OAuth", () => {
+  expect(getAccountPlatformConfig("youtube").displayName).toBe("YouTube");
+  expect(getAccountPlatformConfig("youtube").oauthApp).toBeUndefined();
+  expect(getAccountPlatformOptions().map((option) => option.value)).not.toContain("youtube");
+  expect(() => getAuthProvider("youtube")).toThrow("YOUTUBE_NOT_SUPPORTED");
 });

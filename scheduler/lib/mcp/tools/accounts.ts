@@ -1,13 +1,9 @@
 import { z } from "zod";
 
-import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
+import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { normalizePlatformId } from "@/lib/config";
-import { credentialStatusDisplay } from "@/lib/i18n/validation-display";
 import { getAccountConnectionLinks, getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
-import { getConnectedAccountCredentialStatus } from "@/lib/oauth/credential-health";
-import { prisma } from "@/lib/prisma";
-import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 
 export const listAccountsSchema = z.object({});
 
@@ -76,22 +72,20 @@ export const listAccountsOutputSchema = z.object({
     ),
 });
 
-export async function listAccounts(userId: string): Promise<z.infer<typeof listAccountsOutputSchema>> {
-  const [accounts, billing] = await Promise.all([
-    prisma.connectedAccount.findMany({
-      where: { userId, workspaceId: null },
-      orderBy: { createdAt: "desc" },
-    }),
-    getBillingStatus(userId),
+export async function listAccounts(
+  userId: string,
+  workspaceId: string | null = null,
+): Promise<z.infer<typeof listAccountsOutputSchema>> {
+  const [connections, billing] = await Promise.all([
+    listConnectionSummaries(userId, workspaceId),
+    workspaceId ? null : getBillingStatus(userId),
   ]);
 
-  const mappedAccounts = accounts.map((storedAccount) => {
-    const account = decryptConnectedAccountSecrets(storedAccount);
-    const credentialStatus = credentialStatusDisplay(getConnectedAccountCredentialStatus(account));
-    const trialUsed = billing.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
+  const mappedAccounts = connections.map(({ account, credentialStatus }) => {
+    const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
-      ...(billing.accessType === "trial" &&
+      ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {
             limit: billing.trial.postsPerPlatform,
@@ -108,6 +102,9 @@ export async function listAccounts(userId: string): Promise<z.infer<typeof listA
         refreshTokenExpiresAt: credentialStatus.refreshTokenExpiresAt,
         severity: credentialStatus.severity,
         state: credentialStatus.state,
+        ...(credentialStatus.affectedQueuedPosts !== undefined && {
+          affectedQueuedPosts: credentialStatus.affectedQueuedPosts,
+        }),
       },
       displayName: account.displayName,
       platform: account.platform,
@@ -115,25 +112,14 @@ export async function listAccounts(userId: string): Promise<z.infer<typeof listA
       username: account.username,
     };
   });
-  const impact = await getReconnectImpact(
-    userId,
-    mappedAccounts
-      .filter((account) => account.credentialStatus.state === "reauth_required")
-      .map((account) => account.accountId),
-  );
-  for (const account of mappedAccounts) {
-    if (impact.has(account.accountId))
-      Object.assign(account.credentialStatus, { affectedQueuedPosts: impact.get(account.accountId) });
-  }
-
   return {
     kind: "accounts" as const,
-    connectionLinks: getAccountConnectionLinks(userId),
+    connectionLinks: workspaceId ? [] : getAccountConnectionLinks(userId),
     accounts: mappedAccounts,
     summary: {
       total: mappedAccounts.length,
       platforms: [...new Set(mappedAccounts.map((account) => account.platform))],
     },
-    ...(mappedAccounts.length === 0 && { connectAccountsUrl: getConnectAccountsUrl() }),
+    ...(!workspaceId && mappedAccounts.length === 0 && { connectAccountsUrl: getConnectAccountsUrl() }),
   };
 }

@@ -32,6 +32,12 @@ export const AccountOptionsValueSchema = z
     selfDeclaredMadeForKids: z.boolean().optional(),
     publishAt: z.string().optional(),
     placement: StoryPlacementSchema.optional(),
+    paidPartnership: z
+      .boolean()
+      .optional()
+      .describe(
+        'Instagram via Facebook Login only. Apply the native Paid Partnership label to a photo, carousel or Reel. Stories cannot carry it; with placement "both", only the Reel is labeled.',
+      ),
     privacyStatus: z.enum(["public", "private", "unlisted"]).optional(),
     publishMode: z
       .enum(["draft", "public"])

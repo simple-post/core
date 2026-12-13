@@ -108,6 +108,41 @@ it("applies dimension and animation boundaries to actual metadata", () => {
   );
 });
 
+it("flags a Threads MP4 layout that may stall while accepting a compatible silent export", () => {
+  const inspected = {
+    size: 1_039_012,
+    contentType: "video/mp4",
+    video: {
+      size: 1_039_012,
+      codec: "h264",
+      width: 1080,
+      height: 1920,
+      pixelFormat: "yuv420p",
+      fps: 24,
+      durationSec: 19,
+      sampleAspectRatio: "1:1",
+      fieldOrder: "progressive",
+      mp4Layout: { fastStart: true, hasEditList: false },
+    },
+  };
+  expect(validateInspectedMedia("threads", inspected, { mediaCount: 1 })).toEqual([]);
+  expect(
+    validateInspectedMedia(
+      "threads",
+      {
+        ...inspected,
+        video: { ...inspected.video, mp4Layout: { fastStart: true, hasEditList: true } },
+      },
+      { mediaCount: 1 },
+    ),
+  ).toContainEqual(
+    expect.objectContaining({
+      code: "threads_video_container_layout",
+      severity: "warning",
+    }),
+  );
+});
+
 it("validates a Story's attachment requirements and validates the Reel caption only when selected", () => {
   const content = { text: "x".repeat(2300), media: [video] };
   expect(validateContentForPlatform("instagram", content, { instagram: { placement: "story" } })).toMatchObject({

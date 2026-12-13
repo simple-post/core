@@ -137,7 +137,7 @@ export class SchedulerApi {
     const response = await fetch(presigned.uploadUrl, {
       method: "PUT",
       headers: { "content-type": mimeType, "content-length": String(bytes.length) },
-      body: bytes,
+      body: new Uint8Array(bytes),
       redirect: "error",
       signal: AbortSignal.timeout(this.config.publishTimeoutMs),
     });

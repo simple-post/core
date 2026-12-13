@@ -373,9 +373,12 @@ export class TelegramPublisher extends Publisher {
     return { id: messageId, error: PostErrorType.NO_ERROR };
   }
 
-  protected async fetchAccountAnalytics(options?: PostOptionsWithCredentials): Promise<AccountAnalytics> {
+  protected async fetchAccountAnalytics(
+    options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
     const chatId = options?.telegram?.chatId;
     if (!chatId) throw new PostError(PostErrorType.CREDENTIALS_ERROR, "Telegram chatId is required for analytics.");
-    return fetchTelegramAccountAnalytics(this.client, chatId, (text) => this.redact(text));
+    return fetchTelegramAccountAnalytics(this.client, chatId, (text) => this.redact(text), signal);
   }
 }

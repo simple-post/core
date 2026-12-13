@@ -4,6 +4,7 @@ import path from "node:path";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
+import { hasFeature } from "@/lib/features";
 import { applyMcpAccessMode, DEFAULT_MCP_SCOPE, MCP_SCOPES } from "@/lib/mcp/config";
 import { EXTENSION_TOOL_ANNOTATIONS } from "@/lib/mcp/extensions/tool-annotations";
 import { registerTools } from "@/lib/mcp/server";
@@ -26,16 +27,23 @@ it("never turns empty consent into a legacy full-access grant", () => {
   expect(applyMcpAccessMode("", "read_write")).toBeNull();
 });
 
-function register(scope = DEFAULT_MCP_SCOPE, extensions = true, fitting = true, analytics = true) {
+function register(
+  scope = DEFAULT_MCP_SCOPE,
+  extensions = true,
+  fitting = true,
+  analytics = true,
+  videoEditor = extensions,
+) {
   jest.mocked(registerAppTool).mockClear();
   registerTools(new McpServer({ name: "offline-muse-review", version: "1" }), {
     userId: "offline-muse-review",
     scope,
     pluginExtensionsEnabled: extensions,
+    videoEditorEnabled: videoEditor,
     imageFittingEnabled: fitting,
     postAnalyticsEnabled: analytics,
   });
-  return jest.mocked(registerAppTool).mock.calls;
+  return jest.mocked(registerAppTool).mock.calls.filter(([, name]) => name !== "read_post_editor_options");
 }
 
 function jsonSchema(schema: unknown, io: "input" | "output") {
@@ -44,6 +52,20 @@ function jsonSchema(schema: unknown, io: "input" | "output") {
   const standard = (schema as StandardSchemaWithJSON)["~standard"];
   return standard.jsonSchema[io]({ target: "draft-2020-12" });
 }
+
+it("keeps video tools out of ordinary workspaces and rechecks the grant before execution", async () => {
+  const ordinaryNames = register(DEFAULT_MCP_SCOPE, true, true, true, false).map((entry) => entry[1]);
+  expect(ordinaryNames).toContain("open_post_editor");
+  for (const name of ["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]) {
+    expect(ordinaryNames).not.toContain(name);
+  }
+  const enabled = register().find((entry) => entry[1] === "open_video_editor")!;
+  jest
+    .mocked(hasFeature)
+    .mockImplementationOnce(async () => true)
+    .mockImplementationOnce(async () => false);
+  await expect(enabled[3]({ postId: "draft" } as never, {} as never)).resolves.toMatchObject({ isError: true });
+});
 
 it("documents every current tool, including entitled extensions, with conservative risk classifications", () => {
   const calls = register();
@@ -69,8 +91,13 @@ it.each(
     .filter(([, entry]) => entry.class !== "read")
     .map(([name]) => name),
 )("denies %s under read-only consent before its service executes", async (name) => {
-  const call = register(readOnly).find((entry) => entry[1] === name)!;
-  const result = await call[3]({} as never, {} as never);
+  const call = register(readOnly).find((entry) => entry[1] === name);
+  if (name === "refresh_analytics" || name === "record_threads_schedule") {
+    expect(call).toBeUndefined();
+    return;
+  }
+  expect(call).toBeDefined();
+  const result = await call![3]({} as never, {} as never);
   expect(result).toMatchObject({ isError: true });
   expect(JSON.stringify(result)).toMatch(/scope|access|permission/i);
 });
@@ -116,7 +143,7 @@ it("exports the actual registered schemas for every entitlement profile without 
     }));
   for (const profile of profiles) {
     expect(profile.tools).toHaveLength(
-      12 + (profile.profile.startsWith("extensions") ? 11 : 0) + (profile.profile.includes("analytics") ? 4 : 0),
+      13 + (profile.profile.startsWith("extensions") ? 14 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
     );
     const validation = profile.tools.find((tool) => tool.name === "validate_post")!;
     if (profile.profile.includes("fitting")) expect(validation.inputSchema).toHaveProperty("properties.imageFit");

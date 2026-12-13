@@ -1,28 +1,33 @@
 import { randomUUID } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
+import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { z } from "zod";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
 import { serverMessage } from "@/lib/i18n/server";
+import { validationDisplay } from "@/lib/i18n/validation-display";
+import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { listAccounts } from "@/lib/mcp/tools/accounts";
 import { createPost, inspectPosts } from "@/lib/mcp/tools/posts";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { hasOnboardingPost } from "@/lib/onboarding/state";
+import { scheduledInstant } from "@/lib/posting/local-date-time";
 import { executePostUpdate } from "@/lib/posting/update-post";
 import { readPublishingPreferences, timeZoneSchema } from "@/lib/preferences/publishing";
 import { prisma } from "@/lib/prisma";
-import { ApiError, ConflictError, NotFoundError } from "@/lib/utils/errors";
+import { getUserRepostSettings, normalizeRepostSettings } from "@/lib/repost/settings";
+import { ApiError, BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import { scheduledInstant } from "@/mcp-ui/extensions/timezone";
 
 import {
   editorContentSchema,
   type proposalSchema,
   type sessionCommitSchema,
   type sessionUpdateSchema,
+  type sessionValidationSchema,
 } from "./contracts";
 
 export const workspaceInputSchema = z.object({
@@ -34,18 +39,27 @@ export const workspaceInputSchema = z.object({
   timeZone: timeZoneSchema.optional(),
   status: z.enum(["drafts", "scheduled", "posted", "failed"]).default("drafts"),
   page: z.number().int().min(1).default(1),
+  limit: z.number().int().min(1).max(100).optional(),
 });
 
-export async function loadWorkspace(userId: string, input: z.infer<typeof workspaceInputSchema>) {
+export async function loadWorkspace(
+  userId: string,
+  input: z.infer<typeof workspaceInputSchema>,
+  access: Omit<McpToolAuthContext, "userId"> = {},
+) {
   const preferences = await readPublishingPreferences(userId);
-  const [schedule, accounts, posts, sessions, hasPost] = await Promise.all([
-    getSchedule(userId, {
-      view: input.view ?? preferences.calendarView,
-      date: input.date,
-      timeZone: input.timeZone ?? preferences.timeZone,
-    }),
+  const [schedule, accounts, posts, sessions, hasPost, postCounts] = await Promise.all([
+    getSchedule(
+      userId,
+      {
+        view: input.view ?? preferences.calendarView,
+        date: input.date,
+        timeZone: input.timeZone ?? preferences.timeZone,
+      },
+      access,
+    ),
     listAccounts(userId),
-    inspectPosts(userId, { status: input.status, page: input.page, limit: 20 }),
+    inspectPosts(userId, { status: input.status, page: input.page, limit: input.limit ?? 25 }),
     prisma.postEditorSession.findMany({
       where: { userId, expiresAt: { gt: new Date() } },
       orderBy: { updatedAt: "desc" },
@@ -53,6 +67,7 @@ export async function loadWorkspace(userId: string, input: z.infer<typeof worksp
       select: { id: true, postId: true, payload: true, updatedAt: true, revision: true, committing: true },
     }),
     hasOnboardingPost(userId),
+    new PostsModel(userId).getPostCounts(),
   ]);
   return {
     kind: "workspace" as const,
@@ -61,6 +76,7 @@ export async function loadWorkspace(userId: string, input: z.infer<typeof worksp
     accounts: accounts.accounts,
     hasPost,
     posts,
+    postCounts,
     recovery: sessions.map((session) => ({
       id: session.id,
       postId: session.postId,
@@ -93,10 +109,15 @@ export async function startEditor(userId: string, postId?: string) {
           accountOverrides: post.accountOverrides ?? {},
           accountOptions: post.accountOptions ?? {},
           quotePostId: post.quotePostId ?? null,
+          repost: normalizeRepostSettings({ enabled: post.repostEnabled, delayHours: post.repostDelayHours }),
         }
       : {
           message: "",
-          accountIds: preferences.defaultAccountIds.filter((id) => accounts.accounts.some((a) => a.accountId === id)),
+          repost: await getUserRepostSettings(userId),
+          accountIds:
+            accounts.accounts.length === 1
+              ? [accounts.accounts[0].accountId]
+              : preferences.defaultAccountIds.filter((id) => accounts.accounts.some((a) => a.accountId === id)),
         },
   );
   const session = await prisma.$transaction(async (tx) => {
@@ -159,8 +180,15 @@ export async function readEditor(userId: string, sessionId: string) {
   if (!session)
     throw new NotFoundError(serverMessage("This working copy expired or is unavailable. Open the saved draft again."));
   const post = session.postId ? await new PostsModel(userId).getPostById(session.postId) : null;
+  const editor = editorResult(session, post?.status ?? "new", post?.scheduledFor?.toISOString() ?? null);
+  const repost =
+    editor.content.repost ??
+    (post
+      ? normalizeRepostSettings({ enabled: post.repostEnabled, delayHours: post.repostDelayHours })
+      : await getUserRepostSettings(userId));
   return {
-    ...editorResult(session, post?.status ?? "new", post?.scheduledFor?.toISOString() ?? null),
+    ...editor,
+    content: { ...editor.content, repost },
     remotelyChanged: !!post && post.updatedAt.toISOString() !== session.baseUpdatedAt?.toISOString(),
   };
 }
@@ -216,15 +244,37 @@ export async function proposeEdit(userId: string, input: z.infer<typeof proposal
 }
 export async function validateEditor(
   userId: string,
-  sessionId: string,
-  expectedRevision: number,
-  imageFit?: "crop" | "blur",
+  { sessionId, expectedRevision, imageFit, imageSource, mediaPreflight }: z.infer<typeof sessionValidationSchema>,
 ) {
   const editor = await readEditor(userId, sessionId);
   if (editor.revision !== expectedRevision)
     throw new ConflictError(serverMessage("The editor changed. Validate its current revision."));
   if (editor.content.accountIds.length === 0) throw new Error("Choose at least one connected destination.");
-  return validatePostForAccounts({ userId, ...editor.content, imageFit, checkAccountReadiness: true });
+  if (imageSource && !imageFit) throw new BadRequestError();
+  const { message, accountIds } = editor.content;
+  const { media, thread, accountOverrides, accountOptions } = imageSource ?? editor.content;
+  const validation = await validatePostForAccounts({
+    userId,
+    accountIds,
+    message,
+    media,
+    thread,
+    accountOverrides,
+    accountOptions,
+    imageFit,
+    checkAccountReadiness: !mediaPreflight,
+  });
+  const displayed = validationDisplay(validation);
+  return {
+    summary: displayed.summary,
+    results: displayed.results,
+    // Preserve fit eligibility before localizing provider messages.
+    fittingIssues: [
+      ...displayed.summary.errors.filter((_, index) => canFitImageIssue(validation.summary.errors[index])),
+      ...displayed.summary.warnings.filter((_, index) => canFitImageIssue(validation.summary.warnings[index])),
+    ],
+    ...(imageFit && { fittedContent: { media, thread, accountOverrides, accountOptions } }),
+  };
 }
 
 export async function commitEditor(userId: string, input: z.infer<typeof sessionCommitSchema>) {
@@ -264,13 +314,17 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
     let postId = session.postId;
     // First save always creates a draft, including Publish now. A lost response reuses the same record.
     if (!postId) {
-      const created = await createPost(userId, {
-        ...content,
-        quotePostId: content.quotePostId ?? undefined,
-        postingMode: "draft",
-        imageFit: input.imageFit,
-        idempotencyKey: `editor:${session.id}:first-draft`,
-      });
+      const created = await createPost(
+        userId,
+        {
+          ...content,
+          quotePostId: content.quotePostId ?? undefined,
+          postingMode: "draft",
+          imageFit: input.imageFit,
+          idempotencyKey: `editor:${session.id}:first-draft`,
+        },
+        content.repost,
+      );
       postId = created.post.id;
       session.postId = postId;
       const post = await new PostsModel(userId).getPostById(postId);
@@ -311,6 +365,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
         thread: saved.thread ?? [],
         accountOptions: saved.accountOptions ?? {},
         accountOverrides: saved.accountOverrides ?? {},
+        repost: normalizeRepostSettings({ enabled: saved.repostEnabled, delayHours: saved.repostDelayHours }),
       }),
       proposal: null,
     };

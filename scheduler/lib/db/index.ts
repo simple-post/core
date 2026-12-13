@@ -3,9 +3,11 @@ import { Prisma } from "@prisma/client";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import {
   type PostAnalyticsBadge,
   type AccountOptionsMap,
@@ -78,14 +80,49 @@ function summarizeAnalyticsBadge(
 export class PostsModel {
   private userId: string;
 
-  constructor(userId: string) {
+  constructor(
+    userId: string,
+    private readonly listFilter: Prisma.PostWhereInput = {},
+  ) {
     this.userId = userId;
+  }
+
+  async getPostCounts() {
+    const [drafts, scheduled, past, failed, failedLatest] = await Promise.all([
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "draft" },
+      }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "scheduled" },
+      }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "published" },
+      }),
+      prisma.post.count({
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
+      }),
+      prisma.post.aggregate({
+        _max: { updatedAt: true },
+        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
+      }),
+    ]);
+
+    return {
+      counts: {
+        drafts,
+        failed,
+        past,
+        scheduled,
+      },
+      latestFailedAt: failedLatest._max.updatedAt?.toISOString() ?? null,
+    };
   }
 
   async getScheduledPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "scheduled",
@@ -126,6 +163,7 @@ export class PostsModel {
   async getPostsBetween(start: Date, end: Date): Promise<PostSnapshot[]> {
     const posts = await prisma.post.findMany({
       where: {
+        ...this.listFilter,
         userId: this.userId,
         workspaceReviewId: null,
         status: { not: "draft" },
@@ -151,6 +189,7 @@ export class PostsModel {
     const skip = (page - 1) * limit;
 
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "draft",
@@ -187,16 +226,18 @@ export class PostsModel {
     };
   }
 
-  async getPastPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
-    return this.getPublishedPosts(options);
+  async getPastPosts(options: PaginationOptions = {}, web = false): Promise<PaginatedResult<PostSnapshot>> {
+    return this.getPublishedPosts(options, web);
   }
 
-  async getPublishedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
+  async getPublishedPosts(options: PaginationOptions = {}, web = false): Promise<PaginatedResult<PostSnapshot>> {
     const { page = 1, limit = 25 } = options;
     const skip = (page - 1) * limit;
 
     const analyticsEnabled = await hasFeature(this.userId, "POST_ANALYTICS");
+    const platforms = analyticsEnabled ? await analyticsPlatforms(this.userId, this.userId, web) : undefined;
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "published",
@@ -208,7 +249,10 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
-          analytics: analyticsEnabled && { select: POST_ANALYTICS_BADGE_SELECT },
+          analytics: analyticsEnabled && {
+            where: { platform: { in: platforms } },
+            select: POST_ANALYTICS_BADGE_SELECT,
+          },
         },
         orderBy: [
           {
@@ -247,6 +291,7 @@ export class PostsModel {
     const skip = (page - 1) * limit;
 
     const where = {
+      ...this.listFilter,
       userId: this.userId,
       workspaceReviewId: null,
       status: "failed",
@@ -346,7 +391,7 @@ export class PostsModel {
       )
     ) {
       const previous = await client.post.findFirst({ where: { id, userId: this.userId }, include: { media: true } });
-      await queueStorageDeletion(client, this.userId, previous);
+      await queueStorageDeletion(client, previous?.storageOwnerId ?? this.userId, previous);
     }
     const updateData: {
       message?: string;
@@ -463,7 +508,7 @@ export class PostsModel {
     return this.mapPostToSocialPost(post);
   }
 
-  async getPostById(id: string): Promise<PostSnapshot | null> {
+  async getPostById(id: string, excludeYouTube = false): Promise<PostSnapshot | null> {
     const post = await prisma.post.findFirst({
       where: {
         id,
@@ -480,7 +525,16 @@ export class PostsModel {
       return null;
     }
 
-    return this.mapPostToSocialPost(post);
+    const snapshot = this.mapPostToSocialPost(post);
+    if (
+      excludeYouTube &&
+      (post.accounts.some((account) => account.platform === "youtube") ||
+        Object.values({ ...snapshot.repostResults, ...snapshot.accountResults }).some(
+          (result) => result.platform === "youtube",
+        ))
+    )
+      youtubeUnsupported();
+    return snapshot;
   }
 
   async deletePost(id: string, expectedUpdatedAt?: Date, client: PostWriteClient = prisma): Promise<void> {

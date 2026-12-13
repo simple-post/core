@@ -9,6 +9,7 @@ export const WIDGET_RUNTIME_TIMEOUT_MS = 10_000;
 const WIDGET_RUNTIME_EXPORTS = {
   schedule: "mountScheduleWidget",
   workspace: "mountWorkspaceWidget",
+  "photo-video": "mountPhotoVideoWidget",
   "post-editor": "mountPostEditorWidget",
   "post-preview": "mountPostPreviewWidget",
 } as const satisfies Record<WidgetName, string>;

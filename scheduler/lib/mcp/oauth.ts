@@ -8,6 +8,7 @@ import {
   hasMcpAuthorizationScope,
   parseMcpScopes,
   resolveMcpResource,
+  validateMcpScope,
 } from "./config";
 import { createOidcIdToken } from "./oidc";
 
@@ -132,7 +133,9 @@ export async function exchangeCodeForToken(params: {
   const accessToken = generateAccessToken();
   const tokenHash = hashValue(accessToken);
   const expiresIn = 90 * 24 * 60 * 60; // 90 days in seconds
-  const scope = authCode.scope ?? DEFAULT_MCP_SCOPE;
+  const grant = validateMcpScope(authCode.scope);
+  if (!grant.ok) return { ok: false, error: "code_expired" };
+  const { scope } = grant;
   const includesOpenId = hasMcpAuthorizationScope(scope, "openid");
   const user = includesOpenId ? await prisma.user.findUnique({ where: { id: authCode.userId } }) : null;
   if (includesOpenId && !user) return { ok: false, error: "user_not_found" };
@@ -142,7 +145,7 @@ export async function exchangeCodeForToken(params: {
       tokenHash,
       clientId: authCode.clientId,
       userId: authCode.userId,
-      scope: authCode.scope ?? DEFAULT_MCP_SCOPE,
+      scope,
       enforceRestScopes: authCode.enforceRestScopes,
       resource,
       expiresAt: new Date(Date.now() + expiresIn * 1000),

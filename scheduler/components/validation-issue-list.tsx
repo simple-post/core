@@ -5,7 +5,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { useValidationCopy } from "@/lib/i18n/use-validation-copy";
 import { cn } from "@/lib/utils";
 import { groupValidationIssues } from "@/lib/validation/issue-display";
-import type { ConnectedAccount } from "@/types";
+import type { DisplayAccount } from "@/lib/validation/issue-display";
 
 import type { ValidationIssue } from "@simple-post/sdk";
 
@@ -15,7 +15,7 @@ export function ValidationIssueList({
   className,
 }: {
   issues: ValidationIssue[];
-  accounts?: ConnectedAccount[];
+  accounts?: DisplayAccount[];
   className?: string;
 }) {
   const { copy } = useUiCopy();

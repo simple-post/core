@@ -1,8 +1,15 @@
 import { likeSocialItem, listSocialPostComments, listSocialPostQuotes, replyToSocialComment } from "@simple-post/sdk";
 
+import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
-import { getSocialInbox, refreshSocialInbox, sendSocialLike, sendSocialReply } from "@/lib/social/activity";
+import {
+  getSocialInbox,
+  refreshSocialInbox,
+  runBackgroundInboxRefresh,
+  sendSocialLike,
+  sendSocialReply,
+} from "@/lib/social/activity";
 
 jest.mock("@simple-post/sdk", () => ({
   ...jest.requireActual("@simple-post/sdk"),
@@ -12,7 +19,10 @@ jest.mock("@simple-post/sdk", () => ({
   replyToSocialComment: jest.fn(),
 }));
 jest.mock("@/lib/oauth/credential-health", () => ({
-  refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
+  refreshConnectedAccountIfNeeded: async (account: { credentialRefreshBlockedAt: Date | null }) =>
+    account.credentialRefreshBlockedAt
+      ? { account, error: "Reconnect this account", status: { state: "reauth_required" } }
+      : { account },
 }));
 
 const userId = "social-review-owner";
@@ -94,6 +104,25 @@ it("requires a live grant and rejects another user's item before making provider
   expect(likeSocialItem).not.toHaveBeenCalled();
 });
 
+it("enforces platform grants for cached items, refreshes and direct inbox actions", async () => {
+  const unrestricted = await getSocialInbox(userId);
+  expect(unrestricted.items.map(({ id }) => id)).toContain(itemId);
+  await prisma.userFeature.update({
+    where: { userId_feature: { userId, feature: "SOCIAL_INBOX" } },
+    data: { restrictPlatforms: true, platforms: ["threads"] },
+  });
+  const inbox = await getSocialInbox(userId, { platform: "x", accountId });
+  expect(inbox.items).toEqual([]);
+  expect(inbox.accounts).toEqual([]);
+  await refreshSocialInbox(userId, { platform: "x" });
+  await runBackgroundInboxRefresh();
+  await expect(sendSocialReply(userId, input)).rejects.toThrow("Social inbox item not found");
+  await expect(sendSocialLike(userId, itemId)).rejects.toThrow("Social inbox item not found");
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+  expect(replyToSocialComment).not.toHaveBeenCalled();
+  expect(likeSocialItem).not.toHaveBeenCalled();
+});
+
 it("deduplicates concurrent writes and removes a confirmed reply from Needs reply", async () => {
   const results = await Promise.all(Array.from({ length: 6 }, () => sendSocialReply(userId, input)));
   expect(results.some((result) => result.status === "sent")).toBe(true);
@@ -163,6 +192,117 @@ it("advances reply and quote cursors on successful destinations, excluding self 
   expect(second.items).toMatchObject([{ body: "503", kind: "quote" }]);
   const bluesky = await getSocialInbox(userId, { platform: "bluesky" });
   expect(bluesky.items).toEqual([]);
+});
+
+it.each(["facebook", "instagram"])("keeps %s self-replies in history and out of the inbox", async (platform) => {
+  await prisma.connectedAccount.update({
+    where: { id: accountId },
+    data: {
+      platform,
+      username: "OurAccount",
+      displayName: "Our Display Name",
+      scope:
+        platform === "facebook"
+          ? "pages_read_engagement,pages_read_user_content,pages_manage_engagement"
+          : "instagram_business_manage_comments",
+    },
+  });
+  await prisma.socialActivityItem.update({ where: { id: itemId }, data: { platform } });
+
+  // Before the fix, an already synced reply without author data could appear as incoming.
+  const cachedOwnReply = await prisma.socialActivityItem.create({
+    data: {
+      userId,
+      accountId,
+      postId,
+      platform,
+      kind: "reply",
+      nativeId: "511",
+      nativePostId: "500",
+      body: "Previously cached self-reply",
+      canReply: true,
+      eventAt: new Date(),
+    },
+  });
+  const incoming = {
+    nativeId: "501",
+    nativePostId: "500",
+    author: { id: "801", name: "A reader" },
+    body: "First question",
+    canReply: true,
+  };
+  const ownReply = {
+    nativeId: "511",
+    nativePostId: "500",
+    parentNativeId: "501",
+    kind: "reply" as const,
+    author: platform === "instagram" ? { id: "999", username: "@ouraccount" } : { id: "101" },
+    body: "Answered on the platform",
+    canReply: true,
+  };
+  const otherReply = {
+    ...ownReply,
+    nativeId: "512",
+    author: { id: "803", name: "Our Display Name" },
+    body: "Follow-up from a different reader",
+  };
+  jest.mocked(listSocialPostComments).mockResolvedValueOnce({
+    ok: true,
+    data: { data: [ownReply, incoming, otherReply] },
+  });
+  await refreshSocialInbox(userId, { reset: true, platforms: [platform] });
+
+  const inbox = await getSocialInbox(userId, { platform });
+  expect(inbox.items).toHaveLength(2);
+  expect(inbox.items.find((item) => item.id === itemId)).toMatchObject({
+    author: { name: "A reader" },
+    reply: { status: "sent", body: "Answered on the platform" },
+  });
+  expect(await getSocialInbox(userId, { platform, needsReply: true })).toMatchObject({
+    items: [{ body: "Follow-up from a different reader" }],
+  });
+  await expect(sendSocialReply(userId, { ...input, itemId: cachedOwnReply.id })).rejects.toThrow(
+    "Social inbox item not found",
+  );
+
+  // A later provider page with fewer identity fields preserves the known name and receipt.
+  jest.mocked(listSocialPostComments).mockResolvedValueOnce({
+    ok: true,
+    data: {
+      data: [
+        { ...incoming, author: { id: "801" } },
+        { ...ownReply, author: undefined },
+      ],
+    },
+  });
+  await refreshSocialInbox(userId, { reset: true, platforms: [platform] });
+  const refreshed = await getSocialInbox(userId, { platform });
+  expect(refreshed.items.find((item) => item.id === itemId)?.author?.name).toBe("A reader");
+  expect(await prisma.socialActivityReply.count({ where: { activityItemId: itemId } })).toBe(1);
+
+  // If sync cached an unidentified reply before the send receipt arrived, hide it immediately.
+  await prisma.socialActivityItem.create({
+    data: {
+      userId,
+      accountId,
+      postId,
+      platform,
+      kind: "reply",
+      nativeId: "502",
+      nativePostId: "500",
+      body: "Local fixture reply",
+      canReply: true,
+      eventAt: new Date(),
+    },
+  });
+  const itemToReplyTo = inbox.items.find((item) => item.body === otherReply.body)!;
+  await expect(sendSocialReply(userId, { ...input, itemId: itemToReplyTo.id })).resolves.toMatchObject({
+    status: "sent",
+  });
+  const updated = await getSocialInbox(userId, { platform });
+  const unanswered = await getSocialInbox(userId, { platform, needsReply: true });
+  expect(updated.items).toHaveLength(2);
+  expect(unanswered.items).toEqual([]);
 });
 
 it("cascades inbox cache, cursors, and receipts when the account is disconnected", async () => {
@@ -242,7 +382,7 @@ it("resumes automatic reads without disturbing manual pagination or prompting re
 
   expect(listSocialPostComments).toHaveBeenNthCalledWith(4, expect.anything(), expect.anything(), {
     cursor: "3",
-    limit: 50,
+    limit: 10,
   });
   expect(listSocialPostQuotes).toHaveBeenCalled();
   const stored = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
@@ -434,5 +574,226 @@ it("finds a native X like on the second page during a focused manual refresh", a
     expect(inbox.items[0]).toMatchObject({ liked: true });
   } finally {
     provider.mockRestore();
+  }
+});
+
+it("syncs due personal and team accounts with no browser and claims them once across overlapping runs", async () => {
+  await prisma.userFeature.create({ data: { userId, feature: "TEAM_WORKSPACES" } });
+  const workspace = await prisma.teamWorkspace.create({
+    data: {
+      creatorId: userId,
+      name: "Inbox team",
+      icon: "team",
+      description: "",
+      members: { create: { userId, role: "Admin", approver: true } },
+    },
+  });
+  const accounts = [
+    { id: "background-bluesky", userId, workspaceId: null, platform: "bluesky" },
+    { id: "background-youtube", userId, workspaceId: workspace.id, platform: "youtube" },
+    { id: "background-no-grant", userId: otherUserId, workspaceId: null, platform: "bluesky" },
+    { id: "background-unsupported", userId, workspaceId: null, platform: "tiktok" },
+    { id: "background-backoff", userId, workspaceId: null, platform: "youtube" },
+  ];
+  for (const account of accounts) {
+    await prisma.connectedAccount.create({
+      data: { ...account, platformAccountId: account.id, accessToken: "local-fixture-token" },
+    });
+    await prisma.post.create({
+      data: {
+        userId: account.userId,
+        status: "published",
+        message: account.id,
+        publishedAt: new Date(),
+        accounts: { connect: { id: account.id } },
+        accountResults: { [account.id]: { accountId: account.id, success: true, postId: account.id } },
+      },
+    });
+  }
+  await prisma.socialActivitySync.create({
+    data: { accountId: "background-backoff", retryAt: new Date(Date.now() + 60_000) },
+  });
+
+  jest.mocked(listSocialPostComments).mockImplementation(async ({ accountId }, { nativePostId }) =>
+    accountId === "background-bluesky" || accountId === "background-youtube"
+      ? {
+          ok: true,
+          data: { data: [{ nativeId: `${nativePostId}-reply`, nativePostId, body: accountId, canReply: true }] },
+        }
+      : { ok: true, data: { data: [] } },
+  );
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await Promise.all([runBackgroundInboxRefresh(), runBackgroundInboxRefresh()]);
+  const expected = ["background-bluesky", "background-youtube", accountId].sort();
+  expect(
+    jest
+      .mocked(listSocialPostComments)
+      .mock.calls.map(([account]) => account.accountId)
+      .sort(),
+  ).toEqual(expected);
+  const personal = await getSocialInbox(userId, { platform: "bluesky" });
+  const team = await getSocialInbox(userId, { workspaceId: workspace.id });
+  expect(personal.items).toMatchObject([{ body: "background-bluesky" }]);
+  expect(team.items).toMatchObject([{ body: "background-youtube" }]);
+  await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
+});
+
+it.each(["worker", "browser"])("resumes automatic %s reads after the authentication cooldown", async (source) => {
+  const poll = () =>
+    source === "worker" ? runBackgroundInboxRefresh() : refreshSocialInbox(userId, { automatic: true });
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "instagram" } });
+  jest
+    .mocked(listSocialPostComments)
+    .mockResolvedValueOnce({ ok: false, error: { code: "authentication", message: "Reconnect this account" } })
+    .mockResolvedValue({ ok: true, data: { data: [] } });
+  await poll();
+  const setLastAttempt = (minutesAgo: number) =>
+    prisma.socialActivitySync.update({
+      where: { accountId },
+      data: { lastAttemptAt: new Date(Date.now() - minutesAgo * 60_000) },
+    });
+  await setLastAttempt(29);
+  await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [], hasMore: false });
+  await expect(refreshSocialInbox(userId, { automatic: true })).resolves.toMatchObject({
+    accounts: [],
+    hasMore: false,
+  });
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+
+  await setLastAttempt(30);
+  await poll();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(2);
+  await setLastAttempt(2);
+  await poll();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(3);
+});
+
+it("backs off reconnect errors in the browser and reads immediately after reconnecting", async () => {
+  await prisma.connectedAccount.update({
+    where: { id: accountId },
+    data: { platform: "threads", credentialRefreshBlockedAt: new Date() },
+  });
+  await refreshSocialInbox(userId, { automatic: true });
+  const sync = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
+  expect(sync.lastErrorCode).toBe("authentication");
+  await prisma.socialActivitySync.update({
+    where: { accountId },
+    data: { lastAttemptAt: new Date(Date.now() - 29 * 60_000) },
+  });
+  await expect(refreshSocialInbox(userId, { automatic: true })).resolves.toMatchObject({
+    accounts: [],
+    hasMore: false,
+  });
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+
+  await upsertConnectedAccount({
+    userId,
+    reconnectAccountId: accountId,
+    platform: "threads",
+    platformAccountId: "101",
+    accessToken: "reconnected-fixture",
+    refreshToken: null,
+    expiresAt: null,
+    scope: "threads_read_replies",
+    username: null,
+    displayName: null,
+    email: null,
+    profilePicture: null,
+  });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await runBackgroundInboxRefresh();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the longer X worker interval after the authentication cooldown expires", async () => {
+  const env = jest.replaceProperty(process, "env", {
+    ...process.env,
+    SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES: "360",
+  });
+  try {
+    await prisma.socialActivitySync.create({
+      data: { accountId, lastErrorCode: "authentication", lastAttemptAt: new Date(Date.now() - 31 * 60_000) },
+    });
+    jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+    await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
+    expect(listSocialPostComments).not.toHaveBeenCalled();
+    await prisma.socialActivitySync.update({
+      where: { accountId },
+      data: { lastAttemptAt: new Date(Date.now() - 361 * 60_000) },
+    });
+    await runBackgroundInboxRefresh();
+    expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+  } finally {
+    env.restore();
+  }
+});
+
+it("allows a manual retry after an authentication error while respecting leases and provider retry times", async () => {
+  const future = new Date(Date.now() + 60_000);
+  await prisma.socialActivitySync.create({
+    data: { accountId, lastErrorCode: "authentication", lastAttemptAt: new Date(), leaseUntil: future },
+  });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await refreshSocialInbox(userId);
+  await prisma.socialActivitySync.update({ where: { accountId }, data: { leaseUntil: null, retryAt: future } });
+  await refreshSocialInbox(userId);
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+
+  await prisma.socialActivitySync.update({ where: { accountId }, data: { retryAt: null } });
+  await refreshSocialInbox(userId);
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+});
+
+it("skips LinkedIn comment reads in both scheduler and manual inbox refreshes", async () => {
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "linkedin" } });
+  await runBackgroundInboxRefresh();
+  await refreshSocialInbox(userId, { platform: "linkedin", reset: true });
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+  expect(await prisma.socialActivitySync.findUnique({ where: { accountId } })).toBeNull();
+});
+
+it("checks X on a slower schedule with small pages and applies the background pause switch", async () => {
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { scope: "like.read" } });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  const provider = jest
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({ data: [{ id: "501" }], meta: { result_count: 1 } }));
+  const env = jest.replaceProperty(process, "env", {
+    ...process.env,
+    SOCIAL_INBOX_BACKGROUND_REFRESH: "true",
+    SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES: "360",
+  });
+  try {
+    await runBackgroundInboxRefresh();
+    expect(listSocialPostComments).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      cursor: undefined,
+      limit: 10,
+    });
+    expect(listSocialPostQuotes).not.toHaveBeenCalled();
+    const [url] = provider.mock.calls[0];
+    expect(String(url)).toContain("max_results=10");
+    const inbox = await getSocialInbox(userId);
+    expect(inbox.items[0].liked).toBe(true);
+
+    await prisma.socialActivitySync.update({
+      where: { accountId },
+      data: { lastAttemptAt: new Date(Date.now() - 10 * 60_000) },
+    });
+    await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
+    await prisma.socialActivitySync.update({ where: { accountId }, data: { lastAttemptAt: new Date(0) } });
+    process.env.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES = "0";
+    await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
+    process.env.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES = "360";
+    process.env.SOCIAL_INBOX_BACKGROUND_REFRESH = "false";
+    await expect(runBackgroundInboxRefresh()).resolves.toBeUndefined();
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+    expect(listSocialPostQuotes).not.toHaveBeenCalled();
+  } finally {
+    provider.mockRestore();
+    env.restore();
   }
 });

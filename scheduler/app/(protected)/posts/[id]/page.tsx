@@ -3,7 +3,7 @@
 import { use, useState } from "react";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Trash2, Calendar, CalendarClock, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +67,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const deletePostMutation = useDeletePost();
   const submitPostMutation = useSubmitPost();
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const requestedAction = useSearchParams().get("action");
+  const [showDeleteDialog, setShowDeleteDialog] = useState(requestedAction === "delete");
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
 
   const loading = postLoading || accountsLoading;
@@ -109,7 +110,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
 
       const allSucceeded = data.postingResults?.every((result) => result.success) ?? false;
       if (data.post?.status === "scheduled") {
-        toast.info(copy("Queued — waiting for TikTok's request limit. We'll retry automatically."), { id: toastId });
+        toast.info(copy("Your post is saved. Another attempt is scheduled automatically."), { id: toastId });
       } else if (allSucceeded) {
         toast.success(copy("Draft posted."), { id: toastId });
       } else {
@@ -219,7 +220,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
 
             {post.workspaceReviewId && hasFeature("TEAM_WORKSPACES") && (
               <Link href={`/workspaces?delivery=${encodeURIComponent(post.id)}`} className="text-sm underline">
-                Managed by team workspace
+                {copy("Managed by team workspace")}
               </Link>
             )}
             {!readOnly && (
@@ -357,6 +358,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               message={post.message}
               media={post.media}
               selectedAccounts={postAccounts}
+              showSavedContentWithoutPreview={readOnly}
               accountOptions={post.accountOptions}
               accountOverrides={post.accountOverrides}
               thread={post.thread}
@@ -420,7 +422,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
       </div>
 
       {/* Delete Confirmation */}
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <AlertDialog open={showDeleteDialog && !readOnly} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>

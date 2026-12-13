@@ -1,6 +1,25 @@
 import { recordFunnelEvent } from "./events";
+import { subscriptionPayment } from "./first-payment";
 
 import type Stripe from "stripe";
+
+const sum = (values: Array<{ amount: number }> | null | undefined) =>
+  (values ?? []).reduce((total, value) => total + (value.amount ?? 0), 0);
+
+/** Discount and tax split out of an invoice, so cash, promotions and net revenue are not mixed. */
+export function invoiceAdjustments(invoice: Stripe.Invoice) {
+  const amountDiscount = sum(invoice.total_discount_amounts);
+  return { amountDiscount, amountTax: sum(invoice.total_taxes), promotion: amountDiscount > 0 };
+}
+
+/** A paid-plan invoice fully covered by a discount: complimentary access, not revenue. */
+function compedInvoice(invoice: Stripe.Invoice) {
+  const details = invoice.parent?.type === "subscription_details" ? invoice.parent.subscription_details : null;
+  if (!invoice.livemode || invoice.status !== "paid" || invoice.amount_paid !== 0 || !details?.subscription)
+    return null;
+  const { amountDiscount } = invoiceAdjustments(invoice);
+  return amountDiscount > 0 ? { amountDiscount, planKey: details.metadata?.planKey } : null;
+}
 
 /** Signed webhook facts only. Renewals, failed attempts and zero-value invoices stay distinct. */
 export async function recordBillingWebhook(event: Stripe.Event, userId: string | undefined, canonicalStatus?: string) {
@@ -8,6 +27,35 @@ export async function recordBillingWebhook(event: Stripe.Event, userId: string |
   const at = new Date(event.created * 1000);
   if (event.type.startsWith("invoice.")) {
     const invoice = event.data.object as Stripe.Invoice;
+    if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
+      const payment = subscriptionPayment(invoice);
+      if (payment)
+        await recordFunnelEvent(userId, "invoice_paid", {
+          key: payment.stripeInvoiceId,
+          channel: "billing",
+          at: payment.paidAt,
+          properties: {
+            amountPaid: payment.amountPaid,
+            ...invoiceAdjustments(invoice),
+            currency: payment.currency,
+            plan: payment.planKey ?? "unknown",
+            billingReason: invoice.billing_reason,
+          },
+        });
+      const comped = payment ? null : compedInvoice(invoice);
+      if (comped)
+        await recordFunnelEvent(userId, "invoice_comped", {
+          key: invoice.id,
+          channel: "billing",
+          at,
+          properties: {
+            amountDiscount: comped.amountDiscount,
+            currency: invoice.currency,
+            plan: comped.planKey ?? "unknown",
+            billingReason: invoice.billing_reason,
+          },
+        });
+    }
     if (event.type === "invoice.payment_failed" || event.type === "invoice.payment_action_required") {
       await recordFunnelEvent(userId, "invoice_payment_failed", {
         key: `${invoice.id}:${invoice.attempt_count}:${event.type}`,
@@ -20,6 +68,16 @@ export async function recordBillingWebhook(event: Stripe.Event, userId: string |
         },
       });
     }
+  } else if (event.type === "charge.refunded") {
+    const charge = event.data.object as Stripe.Charge;
+    if (!charge.refunded) return;
+    await recordFunnelEvent(userId, "refund_recorded", {
+      key: charge.id,
+      channel: "billing",
+      at,
+      planAtTime: true,
+      properties: { amountRefunded: charge.amount_refunded, currency: charge.currency },
+    });
   } else if (event.type === "checkout.session.completed" || event.type === "checkout.session.expired") {
     const checkout = event.data.object as Stripe.Checkout.Session;
     if (checkout.mode !== "subscription") return;

@@ -2,7 +2,7 @@ import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
 
 export function getFirstDraftPrompt(copy: SourceCopy = sourceCopy): string {
   return copy(
-    "Help me write my first post with SimplePost. Ask what I want to share, then save a draft for me to review.",
+    "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview",
   );
 }
 

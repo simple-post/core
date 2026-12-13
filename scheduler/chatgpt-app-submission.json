@@ -385,6 +385,20 @@
         "destructive_justification": "Changes only preferences; existing scheduled instants, posts, and platform connections are unchanged.",
         "idempotent_justification": "Repeated updates may update bookkeeping; this operation is conservatively labeled non-idempotent."
       }
+    },
+    "record_threads_schedule": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "justifications": {
+        "read_only_justification": "Writes a calendar placeholder for the authenticated user.",
+        "open_world_justification": "Stores the reference inside SimplePost without contacting Threads.",
+        "destructive_justification": "Adds a calendar reference without changing or deleting a scheduled delivery.",
+        "idempotent_justification": "Reusing the same key and payload returns the existing calendar reference."
+      }
     }
   },
   "test_cases": [

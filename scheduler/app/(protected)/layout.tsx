@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Loader2 } from "lucide-react";
@@ -11,7 +12,10 @@ import { ActivationAnalytics } from "@/components/activation-analytics";
 import { SubscriptionGate } from "@/components/billing/subscription-gate";
 import { WebMcpProvider } from "@/components/create-post-webmcp";
 import { LoginForm } from "@/components/login-form";
+import { PartnerUserContext } from "@/components/partner-context";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
+import { SectionLinkComponent } from "@/components/visual/section-link";
+import { useFeatures } from "@/hooks/use-features";
 import { useLoginSession } from "@/lib/auth/use-login-session";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { SavedUiPreferenceSync } from "@/lib/i18n/saved-preference-sync";
@@ -95,6 +99,15 @@ function InviteRedemptionGate({ userId, children }: { userId: string; children: 
   return children;
 }
 
+function PartnerAccess({ userId, children }: { userId: string; children: React.ReactNode }) {
+  const { hasFeature } = useFeatures();
+  return (
+    <PartnerUserContext.Provider value={hasFeature("PARTNER_CONNECTION") ? userId : null}>
+      {children}
+    </PartnerUserContext.Provider>
+  );
+}
+
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const { t } = useUiTranslation();
   const { data: session, isPending } = useLoginSession();
@@ -125,7 +138,11 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
       <ActivationAnalytics />
       <WebMcpProvider key={session.user.id}>
         <ScheduleCalendarProvider>
-          <SubscriptionGate>{children}</SubscriptionGate>
+          <PartnerAccess userId={session.user.id}>
+            <SubscriptionGate>
+              <SectionLinkComponent.Provider value={Link}>{children}</SectionLinkComponent.Provider>
+            </SubscriptionGate>
+          </PartnerAccess>
         </ScheduleCalendarProvider>
       </WebMcpProvider>
     </InviteRedemptionGate>

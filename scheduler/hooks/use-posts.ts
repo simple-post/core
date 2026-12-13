@@ -61,7 +61,8 @@ async function fetchPaginatedPosts(
   limit: number,
   copy: SourceCopy,
 ): Promise<PaginatedPostsResult> {
-  const url = `/api/v1/posts?type=${type}&page=${page}&limit=${limit}`;
+  const postsPath = type === "past" ? "/api/dashboard/posts" : "/api/v1/posts";
+  const url = `${postsPath}?type=${type}&page=${page}&limit=${limit}`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new ApiResponseError(await response.json().catch(() => null), copy("Failed to fetch posts"), response.status);
@@ -80,7 +81,7 @@ async function fetchPaginatedPosts(
   };
 }
 
-async function fetchCalendarPosts(from: Date, to: Date, copy: SourceCopy): Promise<SocialPost[]> {
+async function fetchCalendarPosts(from: Date, to: Date, copy: SourceCopy) {
   const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
   const response = await fetch(`/api/v1/posts/calendar?${params.toString()}`);
   if (!response.ok) {
@@ -90,8 +91,19 @@ async function fetchCalendarPosts(from: Date, to: Date, copy: SourceCopy): Promi
       response.status,
     );
   }
-  const data: PostsResponse = await response.json();
-  return (data.posts || []).map((post) => parsePost(post));
+  const data: PostsResponse & {
+    threadsSchedules?: Array<{ id: string; message: string; scheduledFor: string; handle: string; threadsUrl: string }>;
+  } = await response.json();
+  return [
+    ...(data.posts ?? []).map((post) => parsePost(post)),
+    ...(data.threadsSchedules ?? []).map((marker) => ({
+      id: marker.id,
+      message: marker.message,
+      status: "external",
+      scheduledFor: new Date(marker.scheduledFor),
+      threadsSchedule: { handle: marker.handle, url: marker.threadsUrl },
+    })),
+  ];
 }
 
 async function fetchPost(id: string, copy: SourceCopy): Promise<SocialPost | null> {

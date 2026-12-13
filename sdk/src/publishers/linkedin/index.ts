@@ -421,11 +421,18 @@ export class LinkedInPublisher extends Publisher {
     return this.publishReshare(target.postId, "", options, "repost");
   }
 
-  protected async fetchPostAnalytics(targets: AnalyticsTarget[]): Promise<PostAnalytics[]> {
-    return fetchLinkedInPostAnalytics(this.accessToken, LINKEDIN_REST_VERSION, targets);
+  protected async fetchPostAnalytics(
+    targets: AnalyticsTarget[],
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<PostAnalytics[]> {
+    return fetchLinkedInPostAnalytics(this.accessToken, LINKEDIN_REST_VERSION, targets, signal);
   }
 
-  protected async fetchAccountAnalytics(): Promise<AccountAnalytics> {
-    return fetchLinkedInAccountAnalytics(this.accessToken, LINKEDIN_REST_VERSION);
+  protected async fetchAccountAnalytics(
+    _options?: PostOptionsWithCredentials,
+    signal?: AbortSignal,
+  ): Promise<AccountAnalytics> {
+    return fetchLinkedInAccountAnalytics(this.accessToken, LINKEDIN_REST_VERSION, signal);
   }
 }

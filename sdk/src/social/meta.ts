@@ -39,13 +39,13 @@ function comment(
   value: unknown,
   nativePostId: string,
   canReply: boolean,
-  fallbackUsername?: string,
   fallbackNativeUrl?: (nativeId: string) => string | undefined,
 ): SocialComment | null {
   const item = record(value);
   const id = string(item.id);
   if (!id) return null;
   const author = record(item.from);
+  const username = string(author.username) ?? string(item.username);
   return {
     nativeId: id,
     nativePostId,
@@ -54,8 +54,8 @@ function comment(
     createdAt: string(item.created_time) ?? string(item.timestamp),
     author: {
       id: string(author.id),
-      name: string(author.name) ?? string(item.username) ?? fallbackUsername,
-      username: string(item.username) ?? fallbackUsername,
+      name: string(author.name) ?? username,
+      username,
     },
     likeCount: number(item.like_count),
     replyCount: number(item.comment_count),
@@ -135,9 +135,11 @@ export class MetaProvider implements SocialActivityProvider {
     if (options.cursor && !cursor) return invalidRequest(this.platform, "the page cursor is invalid.");
     let fields: string;
     if (this.kind === "facebook") {
-      fields = "id,message,from,created_time,permalink_url,like_count,comment_count,can_comment,user_likes,parent";
+      fields =
+        "id,message,from{id,name},created_time,permalink_url,like_count,comment_count,can_comment,user_likes,parent";
     } else if (this.kind === "instagram") {
-      fields = "id,text,timestamp,username,like_count,replies.limit(50){id,text,timestamp,username,like_count}";
+      fields =
+        "id,text,timestamp,from,username,like_count,replies.limit(50){id,text,timestamp,from,username,like_count}";
     } else {
       fields = "id,text,timestamp,username,permalink,is_quote_post,quoted_post";
     }
@@ -159,14 +161,15 @@ export class MetaProvider implements SocialActivityProvider {
         row,
         post.nativePostId,
         true,
-        undefined,
         this.kind === "instagram" ? (id) => instagramCommentUrl(post.nativeUrl, id) : undefined,
       );
       if (!item) return null;
       if (this.kind === "facebook") {
+        const parentNativeId = string(record(row.parent).id);
         return {
           ...item,
-          kind: record(row.parent).id ? "reply" : "comment",
+          kind: parentNativeId ? "reply" : "comment",
+          parentNativeId,
           canReply: row.can_comment === true,
           canLike: true,
           liked: typeof row.user_likes === "boolean" ? row.user_likes : undefined,
@@ -199,14 +202,22 @@ export class MetaProvider implements SocialActivityProvider {
     if (!Array.isArray(rows)) return invalidResponse(this.platform);
     const nested: SocialComment[] = rows.flatMap((value) => {
       const parent = record(value);
-      const parentId = string(parent.id) ?? post.nativePostId;
+      const parentId = string(parent.id);
+      if (!parentId) return [];
       const replies = record(parent.replies).data;
       return Array.isArray(replies)
         ? replies.flatMap((reply) => {
-            const mapped = comment(reply, post.nativePostId, true, undefined, (id) =>
-              instagramCommentUrl(post.nativeUrl, id),
-            );
-            return mapped ? [{ ...mapped, kind: "reply" as const, replyTarget: { instagramParentId: parentId } }] : [];
+            const mapped = comment(reply, post.nativePostId, true, (id) => instagramCommentUrl(post.nativeUrl, id));
+            return mapped
+              ? [
+                  {
+                    ...mapped,
+                    kind: "reply" as const,
+                    parentNativeId: parentId,
+                    replyTarget: { instagramParentId: parentId },
+                  },
+                ]
+              : [];
           })
         : [];
     });

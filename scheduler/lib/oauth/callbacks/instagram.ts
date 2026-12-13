@@ -84,6 +84,10 @@ function profileIds(profile: InstagramProfile) {
   return [profile.user_id, profile.id].filter((id): id is string => typeof id === "string" && /^\d+$/u.test(id));
 }
 
+export async function fetchDirectInstagramProfileIds(accessToken: string): Promise<string[]> {
+  return profileIds(await fetchInstagramProfile(accessToken));
+}
+
 export async function handleInstagramCallback(ctx: CallbackContext): Promise<NextResponse> {
   const { accessToken: longLivedToken, expiresIn: longLivedExpiresIn } = await exchangeForLongLivedToken(
     ctx.accessToken,

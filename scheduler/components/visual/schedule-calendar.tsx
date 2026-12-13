@@ -22,6 +22,7 @@ export type CalendarPostData = {
   platforms?: string[];
   errorMessage?: string | null;
   details?: ReactNode;
+  threadsSchedule?: { handle: string; url: string; open?: () => void };
 };
 export interface DayEntry {
   key: string;
@@ -168,7 +169,7 @@ function CalendarBody({
               <ChevronRight className="h-4 w-4 rtl:rotate-180" />
             </Button>
 
-            <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold tracking-[-0.01em] text-foreground sm:text-base">
+            <h3 className="min-w-0 flex-1 px-1 text-sm leading-tight font-semibold tracking-[-0.01em] text-foreground wrap-anywhere sm:truncate sm:text-base">
               {displayPeriod}
             </h3>
 
@@ -227,7 +228,7 @@ function CalendarBody({
                 <Action
                   key={index}
                   target={{ kind: "settings" }}
-                  className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
+                  className="inline-block rounded-sm align-baseline font-medium text-foreground underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
                   {t("settings")}
                 </Action>
               ) : (
@@ -590,11 +591,17 @@ function DayAgenda({
   const showCreate = emptyAction && allowCreate;
   const isToday = isSameDay(day, now);
   const itemCount = entries.reduce((count, entry) => count + Math.max(1, entry.posts.length), 0);
+  const compactEmpty = showHeader && !emptyAction && entries.length === 0;
 
   return (
-    <section className="p-3 sm:p-4" aria-label={date(day, "EEEE, MMMM d")}>
+    <section
+      className={cn(
+        "p-3 sm:p-4",
+        compactEmpty && "max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-2",
+      )}
+      aria-label={date(day, "EEEE, MMMM d")}>
       {showHeader ? (
-        <div className="mb-3 flex items-center gap-3">
+        <div className={cn("mb-3 flex min-w-0 items-center gap-3", compactEmpty && "max-sm:mb-0")}>
           <button
             type="button"
             disabled={!onOpenDay}
@@ -617,7 +624,7 @@ function DayAgenda({
             <h4 className="truncate text-sm font-semibold text-foreground">
               {isToday ? t("today") : date(day, "EEEE")}
             </h4>
-            <p className="text-xs text-muted-foreground">{date(day, "MMMM d, yyyy")}</p>
+            <p className="text-xs text-muted-foreground wrap-anywhere">{date(day, "MMMM d, yyyy")}</p>
           </div>
           {entries.length > 0 ? (
             <span className="ms-auto rounded-full bg-secondary px-2 py-1 text-[10px] tabular-nums text-muted-foreground">
@@ -639,8 +646,14 @@ function DayAgenda({
             "flex min-h-20 items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3",
             !emptyAction && "min-h-0 border-0 px-1 py-1",
           )}>
-          <div>
-            <p className="text-sm font-medium text-foreground/80">{t("nothingPlanned")}</p>
+          <div className={cn("min-w-0", compactEmpty && "max-sm:text-end")}>
+            <p
+              className={cn(
+                "text-sm font-medium text-foreground/80",
+                compactEmpty && "max-sm:text-xs max-sm:font-normal max-sm:text-muted-foreground",
+              )}>
+              {t("nothingPlanned")}
+            </p>
             {showCreate ? <p className="mt-0.5 text-xs text-muted-foreground">{t("readyForNewPost")}</p> : null}
           </div>
           {showCreate ? (
@@ -738,18 +751,54 @@ function CalendarPost({
   variant: "compact" | "agenda";
 }) {
   const { t } = useCalendarCopy();
+  if (post.threadsSchedule) {
+    const { handle, url, open } = post.threadsSchedule;
+    return (
+      <details
+        className={cn(
+          "min-w-0 rounded-md border border-dashed border-muted-foreground/50 bg-secondary/30",
+          variant === "compact" ? "p-1.5 text-[11px]" : "p-3 text-sm",
+        )}>
+        <summary className="cursor-pointer">
+          <time className="tabular-nums">{timeLabel}</time>
+          {" · "}
+          {t("scheduledInThreads")}
+          <span className="block truncate" dir="auto">
+            {post.message || `@${handle}`}
+          </span>
+        </summary>
+        <p className="my-2">{t("threadsScheduleDetails", { handle: `@${handle}` })}</p>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline"
+          onClick={
+            open
+              ? (event) => {
+                  event.preventDefault();
+                  open();
+                }
+              : undefined
+          }>
+          {t("openInThreads")}
+        </a>
+      </details>
+    );
+  }
   const isFailed = post.status === "failed" || post.status === "past_due";
   const isPublished = post.status === "published";
+  const isInactive = isPublished || post.status === "canceled" || post.status === "draft";
   const message = post.message.trim() || t("untitledPost");
-  const statusLabel = isFailed
-    ? post.status === "past_due"
-      ? t("pastDue")
-      : t("postFailed")
-    : isPublished
-      ? t("postPublished")
-      : post.status === "pending"
-        ? t("publishing")
-        : t("postScheduled");
+  const statusLabels: Record<string, string> = {
+    past_due: t("pastDue"),
+    failed: t("postFailed"),
+    published: t("postPublished"),
+    pending: t("publishing"),
+    draft: t("postDraft"),
+    canceled: t("postCanceled"),
+  };
+  const statusLabel = statusLabels[post.status] ?? t("postScheduled");
 
   if (variant === "compact") {
     return (
@@ -760,7 +809,7 @@ function CalendarPost({
           "block min-w-0 rounded-md border px-1.5 py-1 text-[10px] transition-colors",
           isFailed
             ? "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20"
-            : isPublished
+            : isInactive
               ? "border-border bg-secondary text-muted-foreground hover:text-foreground"
               : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
         )}>
@@ -787,23 +836,23 @@ function CalendarPost({
     <Action
       target={{ kind: "post", id: post.id }}
       className={cn(
-        "group flex min-h-16 min-w-0 items-center gap-3 rounded-xl border px-3 py-3 transition-colors",
+        "group flex min-h-16 min-w-0 items-center gap-2 rounded-xl border px-3 py-3 transition-colors sm:gap-3",
         isFailed
           ? "border-destructive/35 bg-destructive/[0.06] hover:bg-destructive/10"
-          : isPublished
+          : isInactive
             ? "border-border bg-background/25 hover:bg-secondary/70"
             : "border-primary/25 bg-primary/[0.035] hover:border-primary/40 hover:bg-primary/[0.07]",
       )}>
       <time
         className={cn(
-          "w-16 shrink-0 text-xs font-semibold tabular-nums",
+          "w-14 shrink-0 text-xs font-semibold tabular-nums sm:w-16",
           isFailed ? "text-destructive" : isPublished ? "text-muted-foreground" : "text-primary",
         )}>
         {timeLabel}
       </time>
       <span
         className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
+          "flex size-7 shrink-0 items-center justify-center rounded-lg border sm:size-8",
           isFailed && "border-destructive/20 bg-destructive/10 text-destructive",
           isPublished && "border-border bg-secondary text-muted-foreground",
           !isFailed && !isPublished && "border-primary/20 bg-primary/10 text-primary",
@@ -817,7 +866,9 @@ function CalendarPost({
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-foreground" dir="auto">
+        <span
+          className="line-clamp-2 text-sm font-medium text-foreground wrap-anywhere sm:line-clamp-none sm:block sm:truncate"
+          dir="auto">
           {message}
         </span>
         <span className={cn("mt-0.5 block text-[11px]", isFailed ? "text-destructive" : "text-muted-foreground")}>

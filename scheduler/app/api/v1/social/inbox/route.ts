@@ -1,15 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { requireSocialInbox } from "@/lib/features";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireReadAuth } from "@/lib/middleware/auth";
 import { getSocialInbox } from "@/lib/social/activity";
 import { inboxQuerySchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
+import { assertSupportedAccounts, isExternalRestSession } from "@/lib/youtube/api-access";
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireAuth(req);
+    const session = await requireReadAuth(req);
     await requireSocialInbox(session.user.id);
     const { userId, workspaceId } = await workspaceConnections(
       session.user.id,
@@ -25,9 +26,18 @@ export async function GET(req: NextRequest) {
       needsReply: needsReply === "true" ? true : needsReply === "false" ? false : (needsReply ?? undefined),
       limit: query.has("limit") ? Number(query.get("limit")) : undefined,
     });
-    return NextResponse.json(await getSocialInbox(userId, { ...options, workspaceId }), {
-      headers: { "Cache-Control": "private, no-store" },
-    });
+    if (options.accountId && isExternalRestSession(session)) await assertSupportedAccounts(userId, [options.accountId]);
+    return NextResponse.json(
+      await getSocialInbox(userId, {
+        ...options,
+        excludeYouTube: isExternalRestSession(session),
+        workspaceId,
+        actorId: session.user.id,
+      }),
+      {
+        headers: { "Cache-Control": "private, no-store" },
+      },
+    );
   } catch (error) {
     return handleApiError(error, req);
   }

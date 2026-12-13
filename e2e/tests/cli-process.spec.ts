@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { cliCreate, checkCliIdentity } from "../src/adapters/cli.js";
+import { cliCreate, checkCliIdentity, runCli } from "../src/adapters/cli.js";
 import { materialize, catalog } from "../src/catalog.js";
 import { platforms, type Platform, type Options } from "../src/types.js";
 import { config, account, serve, json } from "./helpers.js";
@@ -47,7 +47,9 @@ for (const { platform, caseId } of [
     | "json"
     | "remote"
   )[]) {
-    test(`real CLI ${caseId}: ${input} reaches scheduler with exact options and attachments`, async () => {
+    const outcome =
+      platform === "youtube" ? "rejects YouTube before upload" : "reaches scheduler with exact options and attachments";
+    test(`real CLI ${caseId}: ${input} ${outcome}`, async () => {
       const dir = await mkdtemp(path.join(os.tmpdir(), "simplepost-cli-e2e-"));
       const a = account();
       const requests: Record<string, unknown>[] = [];
@@ -99,6 +101,23 @@ for (const { platform, caseId } of [
         "https://media.example.com",
       );
       try {
+        if (platform === "youtube") {
+          const discovery = await runCli(cfg, ["account", platform]);
+          expect(discovery.code).toBe(1);
+          expect(discovery.stdout + discovery.stderr).toContain("YOUTUBE_NOT_SUPPORTED");
+          const result = await cliCreate(
+            cfg,
+            { ...s, expectedError: "YOUTUBE_NOT_SUPPORTED" },
+            a,
+            await mediaFiles(cfg, s.media),
+            "cli-app",
+            dir,
+          );
+          expect(result.status).toBe("validation-rejected");
+          expect(requests).toHaveLength(0);
+          expect(uploads).toBe(0);
+          return;
+        }
         await checkCliIdentity(cfg, "cli-app", a, platform);
         const result = await cliCreate(cfg, s, a, await mediaFiles(cfg, s.media), "cli-app", dir);
         expect(result.results[0].postId).toBe("12345");

@@ -8,6 +8,12 @@ For self-hosting and required services, see [../docs/scheduler-app/README.md](..
 
 For production traces, metrics, and correlated logs, see [OBSERVABILITY.md](OBSERVABILITY.md).
 
+## Account deletion requests
+
+An authenticated user can request deletion from **Account settings** in iOS. An operator with the application administrator role can process a verified request at `/admin/account-deletion`. New requests should be checked regularly and verified requests are normally completed within 30 days. The shared App Review account can exercise the request and cancellation steps without entering the operator queue.
+
+Completing a request cancels billing, revokes any Sign in with Apple authorization, erases account records, and queues owned uploads for storage cleanup. Workspaces the user still owns close. The user can transfer a shared workspace before deletion to retain its data and membership. Retry a request from the queue after an upstream failure. The row stays available until the user’s completion email has been sent.
+
 ## Development
 
 From the repository root (Node.js 20.9+ and Yarn 4.9.2):

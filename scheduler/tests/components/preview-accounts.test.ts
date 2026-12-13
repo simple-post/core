@@ -70,7 +70,8 @@ it.each(["success=true", "error=access_denied"])("keeps the X preview through %s
   mockParams = new URLSearchParams(query);
   render(createElement(AccountsPage));
   expect(mockRouter.replace.mock.calls.at(-1)?.[0]).toBe(
-    path + (query.startsWith("success") ? "&connection=returned" : "&connection=cancelled"),
+    path +
+      (query.startsWith("success") ? "&connection=returned" : "&connection=cancelled&connectionError=access_denied"),
   );
   expect(sessionStorage.getItem("simplepost:account-connection:return")).toBeNull();
 });

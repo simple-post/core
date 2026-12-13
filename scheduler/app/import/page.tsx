@@ -23,9 +23,11 @@ export default function ImportPreviewPage() {
     const fragment = window.location.hash;
     window.history.replaceState(null, "", window.location.pathname);
     let preview;
-    const id = crypto.randomUUID();
+    let id: string | undefined;
     try {
       preview = decodePreview(fragment);
+      // Inside try: without randomUUID the page must still offer the copy fallback.
+      id = crypto.randomUUID();
       trackEvent("Preview Received", {
         arm: preview.arm ?? "off",
         placement: preview.placement ?? "unknown",
@@ -47,7 +49,7 @@ export default function ImportPreviewPage() {
     } catch {
       if (preview) {
         setBackup(preview.variants.flatMap((v) => [v.message, ...v.thread]).join("\n\n"));
-        recordPreviewStep(id, preview, "failed", 0);
+        if (id) recordPreviewStep(id, preview, "failed", 0);
       }
       setFailed(true);
     }

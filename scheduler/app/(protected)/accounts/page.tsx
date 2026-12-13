@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
 import { AccountPlatformChoices } from "@/components/visual/account-platform-picker";
+import { normalizePlatformId } from "@/components/visual/platforms";
 import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -187,7 +188,9 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       const back = previewReturn(path, workspaceId);
       if (back) {
         clearConnectionReturn();
-        router.replace(back + "&connection=cancelled");
+        // Keep the failure reason. PreviewImport renders only known OAuth messages.
+        const reason = new URLSearchParams({ connectionError: searchParams.get("error") ?? "" });
+        router.replace(`${back}&connection=cancelled&${reason}`);
         return;
       }
       setRecoveryReturnTo(path);
@@ -321,7 +324,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       !platform ||
       !consumePreviewSetup(previewPath, platform, previewOwner(session.user.id, workspaceId)) ||
       !SOCIAL_PLATFORMS.some((item) => item.id === platform) ||
-      accounts.some((account) => account.platform === platform && !account.previewOnly)
+      accounts.some((account) => normalizePlatformId(account.platform) === platform && !account.previewOnly)
     ) {
       router.replace(previewPath);
       return;

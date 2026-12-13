@@ -134,3 +134,16 @@ it("rebuilds only valid internal preview returns", () => {
   expect(previewReturn("https://example.org" + target, null)).toBeNull();
   expect(previewReturn("/schedule?preview=../invalid", null)).toBeNull();
 });
+it("explains a failed connection when setup returns cancelled", () => {
+  mockParams.set("connection", "cancelled");
+  mockParams.set("connectionError", "unrecognized provider text");
+  try {
+    mount();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).not.toContain("unrecognized provider text");
+    expect(alert.textContent?.length).toBeGreaterThan(0);
+  } finally {
+    mockParams.delete("connection");
+    mockParams.delete("connectionError");
+  }
+});

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
 import { trackOnce } from "@/lib/analytics/plausible";
 import { getAccountDisplayName, getPlatformName, isSocialPlatformEnabled } from "@/lib/config";
+import { oauthErrorKey } from "@/lib/oauth/error-messages";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -42,6 +43,7 @@ export function PreviewImport({
   const restoredPlatform = draft.preview?.id === id ? draft.preview?.platform : undefined;
 
   const result = params.get("connection");
+  const connectionError = result === "cancelled" ? params.get("connectionError") : null;
   const [loadedFor, setLoadedFor] = useState("");
   const key = JSON.stringify([id, owner]);
   useEffect(() => {
@@ -140,6 +142,7 @@ export function PreviewImport({
     const remaining = new URLSearchParams(params.toString());
     remaining.delete("preview");
     remaining.delete("connection");
+    remaining.delete("connectionError");
     router.replace(`/schedule${remaining.size > 0 ? `?${remaining}` : ""}`, { scroll: false });
   };
   return (
@@ -147,6 +150,11 @@ export function PreviewImport({
       <h2 id="preview-import-title" className="font-semibold">
         {copy("Your preview draft is ready")}{" "}
       </h2>
+      {connectionError !== null && !error && (
+        <p role="alert" className="my-3 text-sm text-destructive">
+          {t(oauthErrorKey(connectionError) ?? "accountConnectInterrupted")}
+        </p>
+      )}
       {error ? (
         <p role="alert" className="my-3">
           {previewError(error, copy)}

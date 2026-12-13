@@ -85,6 +85,13 @@ model User {
   socialActivityReplies        SocialActivityReply[]
   feedItems                    FeedItem[]
   deletionRequest              AccountDeletionRequest?
+  feedback                     Feedback[]
+  feedbackPromptStates         FeedbackPromptState[]
+  // In-app feedback prompts share one cooldown across every prompt key.
+  lastFeedbackPromptAt         DateTime?
+  // What's New: the web/app panel and connected agents track reading separately.
+  whatsNewSeenAt               DateTime?
+  agentWhatsNewSeenAt          DateTime?
 
   @@unique([email])
   @@map("user")
@@ -1258,4 +1265,40 @@ model PartnerConnection {
   updatedAt DateTime @updatedAt
   @@index([userId, partner])
   @@map("partner_connection")
+}
+
+/// A message for the SimplePost team from an in-app prompt, an agent or the support form.
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    String // "in_app_prompt", "mcp", "support_form"
+  promptKey String?
+  rating    String? // "GOOD", "OKAY", "BAD"
+  category  String? // "bug", "idea", "missing_feature", "confusing", "praise", "other"
+  issues    String[] @default([])
+  comment   String?
+  // Screen, object ID, error code, platform, app version, client and locale. Never post content unless opted in.
+  context   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([promptKey, createdAt])
+  @@map("feedback")
+}
+
+model FeedbackPromptState {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  promptKey   String
+  shownCount  Int       @default(0)
+  lastShownAt DateTime?
+  answeredAt  DateTime?
+  dismissedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, promptKey])
+  @@map("feedback_prompt_state")
 }

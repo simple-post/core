@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
 
 import { TrialBanner } from "@/components/billing/trial-banner";
 import { DashboardStatusTabs } from "@/components/dashboard-status-tabs";
+import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { OnboardingModal } from "@/components/onboarding/onboarding-modal";
 import { PostsDashboard } from "@/components/posts-dashboard";
 import { PostsList } from "@/components/posts-list";
@@ -15,6 +16,7 @@ import { TeamScreen } from "@/components/workspaces/team-screen";
 import { usePostCounts } from "@/hooks/use-posts";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useSession } from "@/lib/auth/auth-client";
+import { takeFeedbackMoment } from "@/lib/feedback/client";
 
 type TimelineTabType = "drafts" | "scheduled" | "past" | "failed";
 const TIMELINE_TABS = new Set<TimelineTabType>(["drafts", "scheduled", "past", "failed"]);
@@ -38,6 +40,7 @@ function PersonalDashboard() {
 
   const [activeTab, setActiveTab] = useState<TimelineTabType>(getTimelineTabFromParam(tabParam) ?? "drafts");
   const [lastSeenFailedAt, setLastSeenFailedAt] = useState<string | null>(null);
+  const [feedbackMoment, setFeedbackMoment] = useState<"post_scheduled" | undefined | null>(null);
   const [draftsPage, setDraftsPage] = useState(1);
   const [scheduledPage, setScheduledPage] = useState(1);
   const [postedPage, setPostedPage] = useState(1);
@@ -53,6 +56,15 @@ function PersonalDashboard() {
     activeTab !== "failed" &&
     failedCount > 0 &&
     Boolean(latestFailedAt && (!lastSeenFailedAt || latestFailedAt > lastSeenFailedAt));
+
+  // The composer leaves a one-time marker after a successful schedule.
+  // Read it once, even when effects run twice in development.
+  const momentRead = useRef(false);
+  useEffect(() => {
+    if (momentRead.current) return;
+    momentRead.current = true;
+    setFeedbackMoment(takeFeedbackMoment());
+  }, []);
 
   useEffect(() => {
     if (!failedSeenStorageKey) {
@@ -104,6 +116,12 @@ function PersonalDashboard() {
         <>
           <TrialBanner />
           <OnboardingModal />
+          {feedbackMoment !== null && (
+            <FeedbackPromptHost
+              keys={["first_publish_result", "first_post_scheduled", "planning_view"]}
+              moment={feedbackMoment}
+            />
+          )}
         </>
       }
       calendar={<ScheduleCalendar />}>

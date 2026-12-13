@@ -217,11 +217,16 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
   useEffect(() => {
     function restorePicker(event: PageTransitionEvent) {
-      if (event.persisted) setConnectingPlatform(null);
+      if (!event.persisted) return;
+      setConnectingPlatform(null);
+      if (previewSetup && connectingPlatform) {
+        clearConnectionReturn();
+        router.replace(previewSetup + "&connection=cancelled");
+      }
     }
     window.addEventListener("pageshow", restorePicker);
     return () => window.removeEventListener("pageshow", restorePicker);
-  }, []);
+  }, [connectingPlatform, previewSetup, router]);
 
   useEffect(() => {
     if (!connectingPlatform) return;

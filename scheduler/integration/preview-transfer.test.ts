@@ -28,6 +28,17 @@ it("binds a receipt once and counts real publication once across retries", async
   );
   await linkPreviewPost(id, userId, post.id);
   await linkPreviewPost(id, userId, post.id);
+  const receipts = await prisma.$queryRawUnsafe(readFileSync("prisma/preview-receipts.sql", "utf8"));
+  expect(receipts).toEqual([
+    expect.objectContaining({
+      received: BigInt(1),
+      local_saves: BigInt(1),
+      retrieved: BigInt(1),
+      applied: BigInt(1),
+      setup_returned: BigInt(1),
+      setup_without_return: BigInt(0),
+    }),
+  ]);
   const query = readFileSync("prisma/preview-cohorts.sql", "utf8");
   const report = () =>
     prisma.$queryRawUnsafe<

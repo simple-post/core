@@ -1,8 +1,8 @@
-# SimplePost 3.1.0 submission preparation
+# SimplePost public plugin submission
 
-This prepares version `3.1.0` for the existing SimplePost plugin in Creafex Lab's OpenAI organization. The public version comes from `listing.json`; the portable development manifest has its own version. Building or publishing the ZIP as a GitHub release does not submit or publish it in the OpenAI directory.
+This prepares version `3.2.0` for the existing SimplePost plugin in Creafex Lab's OpenAI organization. The public version comes from `listing.json`. The portable development manifest has its own version.
 
-Version 3.1.0 adds user-bound platform connection links to AI onboarding, automatic continuation after browser sign-in, a return-to-conversation confirmation, and connection-source measurement. The hosted changes also improve posting-failure recovery and allow expired trials to browse saved data. Keep the existing package identity, MCP connection, listing identity, and countries. The historical portal observations below describe earlier drafts; recheck the current saved version before uploading or submitting.
+Version 3.2.0 includes the Threads Paid Partnership browser workflow and describes the hosted team calendar, engagement analytics, and social inbox features. The submission uses the existing package identity, production MCP endpoint, publisher, and countries. The historical portal observations below describe earlier versions.
 
 ## Prepared artifacts
 
@@ -14,7 +14,7 @@ node scripts/prepare-plugin-submission.mjs
 
 Outputs under `dist/plugin-submission/`:
 
-- `simplepost-3.1.0-review-draft.zip`: Codex-format public upload copy with production MCP endpoint, two skills, onboarding reference, existing branding, listing, release notes, worldwide targeting, and five positive/three negative review cases.
+- `simplepost-3.2.0-review-draft.zip`: Codex-format public upload copy with production MCP endpoint, two skills, onboarding reference, existing branding, listing, release notes, worldwide targeting, and five positive/three negative review cases.
 - `PACKAGE-STATUS.md`: archive checksum, inventory, and outstanding preparation items.
 
 The single ZIP contains one enclosing plugin folder with `.codex-plugin/plugin.json`, `.mcp.json`, both skills, and the icon. The manifest explicitly declares `"skills": "./skills/"` and `"mcpServers": "./.mcp.json"` at the top level. The MCP server uses `"type": "http"` and the existing production HTTPS URL. Listing fields live in the top-level `interface`; onboarding, five positive/three negative review cases, commerce declaration, release notes, and country targeting remain under `extensions.com.openai`, as required by the Codex submission format. Paths resolve from the plugin root, begin with `./`, and remain inside that folder. Root portable `plugin.json` and `mcp.json` files are omitted to avoid format precedence. Do not upload skills separately in the current ZIP-based flow. The builder validates the actual archive. For old tooling only, `--legacy-exports` additionally emits the form importer and separate skill ZIPs; those files are not needed for the new flow.
@@ -23,7 +23,7 @@ The public upload excludes private app bindings, credentials, development URLs, 
 
 ## ZIP-based submission flow
 
-Follow the [current OpenAI submission guide](https://developers.openai.com/plugins/deploy/submission). Finish the replacement recording first, add its verified URL to `listing.json`, and rebuild. When upload is authorized, open the existing SimplePost plugin draft and use its package update/upload action; do not create a duplicate plugin. Choose the existing verified publisher identity. Upload `simplepost-3.1.0-review-draft.zip`, inspect **Metadata & Skills**, and resolve all scan findings by editing source and rebuilding the complete ZIP. Imported review cases are read-only: update them in source, not the portal.
+Open the existing SimplePost listing and use **Metadata & Skills → Create draft from ZIP** with `simplepost-3.2.0-review-draft.zip`. Keep the existing publisher identity and MCP connection. Check the imported metadata, review details, and skill scans. Update imported cases in the source ZIP. Before submitting, verify that any saved demo still covers the submitted behavior and add a verified recording URL to `listing.json` if it needs replacement. [OpenAI submission guide](https://developers.openai.com/plugins/deploy/submission)
 
 In **MCPs**, preserve the production endpoint and existing connection. Verify domain ownership, OAuth, and discovered tools; reconnect only if needed, and rescan deployed changes. Run the review cases against the saved version. Reviewer access goes only in secure portal fields. Reupload replaces the bundle and resets attestations; inspect the saved state again. The developer completes legal attestations. **Submit for review** and **Publish** after approval are separate authorized actions. Neither has been performed by this preparation.
 
@@ -50,7 +50,7 @@ Record actual interactions in the intended ChatGPT host using the new dev connec
 3. Focus the editor and ask: `Shorten this draft to one sentence. Show me a suggestion before changing it.` Show the separate AI proposal and unchanged current text. Apply it manually and verify the other variant remains intact.
 4. Select a future calendar slot and click its chat action. Show the selected time and timezone in chat context, then clear the selection. Demonstrate that selecting a slot does not schedule anything.
 5. On one explicitly chosen test destination, open schedule review for tomorrow at 14:00 Berlin time. Show content, destination, local time, and zone. If you confirm a test schedule, verify the saved timestamp, then return it to draft before its due time. Show a second view changing a saved draft and the editor's conflict message instead of an overwrite.
-6. Ask for the standalone preview and standalone week calendar to demonstrate legacy compatibility. Finish with `Show the impressions and follower growth for my last ten LinkedIn posts.` Show the unsupported-analytics explanation without fabricated metrics.
+6. Ask for the standalone preview and week calendar. Then ask to schedule a Threads post with the native Paid Partnership label through the SimplePost API only. Show the explanation that the label requires the Threads composer.
 
 Play back the recording to verify readability, actual results, and absence of secrets. Host it at a reviewer-accessible URL, verify playback without a private login, then add the new URL to `listing.json` as `demo_recording_url`, replace the old URL in the portal, and rebuild the ZIP. The existing legacy demo URL is deliberately omitted from the new public ZIP until the replacement is verified.
 
@@ -58,7 +58,7 @@ Play back the recording to verify readability, actual results, and absence of se
 
 All five positive and three negative portal cases are **Not run** against the saved version. Local unit, database integration, and fixture-host browser tests support the implementation but do not replace these live host tests. Case 2 requires two dedicated supported destinations for variant isolation; case 4 requires a ready X test account and a deliberate sample schedule. Confirm the reviewer account has this setup and remains accessible without emailed codes, MFA, or a private network.
 
-The drafted positive cases cover sidebar/calendar discovery, persistent draft/preview/recovery, selection and proposals, timezone/schedule review, and legacy interfaces. Negative cases cover engagement analytics, editing already-published social content, and direct messaging. Each case identifies actual tool calls, arguments, and observable results. Correct the setup or expectations if the designated reviewer account differs; do not replace failures with invented success.
+The positive cases cover sidebar/calendar discovery, persistent draft/preview/recovery, selection and proposals, timezone/schedule review, and standalone interfaces. Negative cases cover the API-only Threads Paid Partnership request, editing already-published posts, and direct messaging. Each case describes expected tool calls and observable results.
 
 ## Remaining preparation
 

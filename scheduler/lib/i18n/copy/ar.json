@@ -269,7 +269,6 @@
   "Confirm upgrade": "تأكيد الترقية",
   "Connect SimplePost": "ربط SimplePost",
   "Connect a social account": "اربط حسابًا اجتماعيًا",
-  "Connect a social account in a new tab": "اربط حساب تواصل اجتماعي في علامة تبويب جديدة",
   "Connect a social account to start using your {{count}} posts per platform.": "اربط حسابًا على شبكة اجتماعية لبدء استخدام حصتك البالغة {{count}} لكل منصة.",
   "Connect a social account to start using your {{count}} posts per platform._few": "اربط حسابًا على شبكة اجتماعية لبدء استخدام حصتك: {{count}} منشورات لكل منصة.",
   "Connect a social account to start using your {{count}} posts per platform._many": "اربط حسابًا على شبكة اجتماعية لبدء استخدام حصتك: {{count}} منشورًا لكل منصة.",
@@ -368,7 +367,6 @@
   "Draft could not be restored from this browser.": "تعذّر استعادة المسودة من هذا المتصفح.",
   "Draft could not be saved because browser storage is full.": "تعذّر حفظ المسودة لأن مساحة تخزين المتصفح ممتلئة.",
   "Draft could not be saved in this browser.": "تعذّر حفظ المسودة في هذا المتصفح.",
-  "Draft imported": "استُوردت المسودة",
   "Draft is not being saved": "المسودة لا تُحفظ",
   "Draft post text, target account IDs, scheduling mode, and scheduled times submitted through MCP clients": "نص مسودة المنشور ومعرّفات الحسابات المستهدفة ووضع الجدولة والأوقات المجدولة المُرسلة عبر عملاء MCP",
   "Draft posted.": "نُشرت المسودة.",
@@ -948,7 +946,7 @@
   "The SimplePost CLI is requesting access to your account.": "تطلب واجهة SimplePost CLI الوصول إلى حسابك.",
   "The SimplePost source repository is available under the MIT License. That license governs the open-source code; these Terms govern the hosted service. Self-hosted operators are responsible for their own deployments, users, data handling, and legal compliance.": "مستودع الشيفرة المصدرية لـ SimplePost متاح بموجب ترخيص MIT. يحكم هذا الترخيص الشيفرة مفتوحة المصدر، بينما تحكم هذه الشروط الخدمة المستضافة. يتحمّل مشغّلو الاستضافة الذاتية مسؤولية عمليات النشر والمستخدمين ومعالجة البيانات والامتثال للقانون الخاصة بهم.",
   "The action could not be completed.": "تعذّر إكمال الإجراء.",
-  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email support@simplepost.social.": "المتحكّم في بيانات الخدمة المستضافة هو Creafex Lab Vladimir Haltakov. إذا كانت لديك أسئلة عن سياسة الخصوصية هذه أو أردت ممارسة أحد حقوق الخصوصية، فراسل support@simplepost.social.",
+  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email <part1></part1>.": "المتحكّم في بيانات الخدمة المستضافة هو Creafex Lab Vladimir Haltakov. إذا كانت لديك أسئلة عن سياسة الخصوصية هذه أو أردت ممارسة أحد حقوق الخصوصية، فراسل <part1></part1>.",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>.": "في التجربة المجانية، الحد الأقصى لعدد المنشورات في السلسلة هو {{count, number}}. اختصر السلسلة أو <part1>اختر خطة</part1>.",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._few": "في التجربة المجانية، الحد الأقصى لعدد المنشورات في السلسلة هو {{count, number}}. اختصر السلسلة أو <part1>اختر خطة</part1>.",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._many": "في التجربة المجانية، الحد الأقصى لعدد المنشورات في السلسلة هو {{count, number}}. اختصر السلسلة أو <part1>اختر خطة</part1>.",
@@ -1016,7 +1014,7 @@
   "Tips": "نصائح",
   "Title (optional)": "العنوان (اختياري)",
   "Title (optional, 90 characters)": "العنوان (اختياري، 90 حرفًا)",
-  "To exercise these rights, email support@simplepost.social. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "لممارسة هذه الحقوق، راسل support@simplepost.social. يمكنك أيضًا فصل حسابات شبكات التواصل في صفحة «الحسابات»، وفصل عملاء MCP المصرّح لهم من إعدادات تطبيقاتهم أو موصّلاتهم. راجع <part1>صفحة حذف الحساب والبيانات</part1> للاطّلاع على تعليمات حذف الحساب بعد التحقق.",
+  "To exercise these rights, email <part2></part2>. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "لممارسة هذه الحقوق، راسل <part2></part2>. يمكنك أيضًا فصل حسابات شبكات التواصل في صفحة «الحسابات»، وفصل عملاء MCP المصرّح لهم من إعدادات تطبيقاتهم أو موصّلاتهم. راجع <part1>صفحة حذف الحساب والبيانات</part1> للاطّلاع على تعليمات حذف الحساب بعد التحقق.",
   "To use the Service, you must create an account. You agree to:": "لاستخدام الخدمة، يجب إنشاء حساب. توافق على ما يلي:",
   "Today, {{date}}": "اليوم، {{date}}",
   "Today, {{date}}, selected": "اليوم، {{date}}، محدّد",
@@ -1835,5 +1833,6 @@
   "The like could not be sent.": "تعذّر إرسال الإعجاب.",
   "The reply could not be sent.": "تعذّر إرسال الرد.",
   "Unread: {{count}}": "غير مقروءة: {{count}}",
-  "You're all caught up.": "لقد اطلعت على كل شيء."
+  "You're all caught up.": "لقد اطلعت على كل شيء.",
+  "Use this draft and connect {{platform}}": "استخدم هذه المسودة واربط {{platform}}"
 }

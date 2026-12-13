@@ -33,6 +33,7 @@ model UserFeature {
 }
 
 model User {
+  previewTransfers PreviewTransfer[]
   partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
   personalWorkspaceColor String @default("none")
@@ -425,6 +426,7 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  previewLink PreviewPost?
   // Transferred workspace deliveries retain their original media namespace.
   storageOwnerId String?
   workspaceReviewId String?
@@ -1258,4 +1260,38 @@ model PartnerConnection {
   updatedAt DateTime @updatedAt
   @@index([userId, partner])
   @@map("partner_connection")
+}
+
+model PreviewTransfer {
+  digest String @id
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform String
+  source String
+  origin String
+  arm String
+  placement String
+  receivedAt DateTime @default(now())
+  savedAt DateTime?
+  failedAt DateTime?
+  retrievedAt DateTime?
+  appliedAt DateTime?
+  connectingAt DateTime?
+  returnedAt DateTime?
+  cancelledAt DateTime?
+  posts PreviewPost[]
+
+  @@index([receivedAt])
+  @@index([userId])
+  @@map("preview_transfer")
+}
+
+model PreviewPost {
+  postId String @id
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  digest String
+  transfer PreviewTransfer @relation(fields: [digest], references: [digest], onDelete: Cascade)
+
+  @@index([digest])
+  @@map("preview_post")
 }

@@ -10,6 +10,19 @@ export async function generateMetadata() {
   return { title: copy("Privacy Policy - SimplePost"), description: copy("Privacy policy for SimplePost") };
 }
 
+// Keep this static public contact link intact through Cloudflare Email Address Obfuscation.
+// No runtime or translated string is inserted into the HTML.
+function SupportEmail() {
+  return (
+    <span
+      dangerouslySetInnerHTML={{
+        __html:
+          '<!--email_off--><a class="text-primary underline underline-offset-2" href="mailto:support@simplepost.social">support@simplepost.social</a><!--/email_off-->',
+      }}
+    />
+  );
+}
+
 export default async function PrivacyPage() {
   const { copy, locale } = await getUiCopy();
   return (
@@ -253,8 +266,11 @@ export default async function PrivacyPage() {
             </ul>
             <p className="text-muted-foreground leading-relaxed mt-4">
               <UiCopy
-                source="To exercise these rights, email support@simplepost.social. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions."
-                components={{ part1: <Link href="/deletion" className="text-primary hover:underline" /> }}
+                source="To exercise these rights, email <part2></part2>. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions."
+                components={{
+                  part1: <Link href="/deletion" className="text-primary hover:underline" />,
+                  part2: <SupportEmail />,
+                }}
               />
             </p>
             <p className="text-muted-foreground leading-relaxed mt-4">
@@ -270,11 +286,7 @@ export default async function PrivacyPage() {
                     />
                   ),
                   part2: <Link href="/deletion" className="text-primary underline underline-offset-2" />,
-                  part3: (
-                    <a href="mailto:support@simplepost.social" className="text-primary underline underline-offset-2">
-                      support@simplepost.social
-                    </a>
-                  ),
+                  part3: <SupportEmail />,
                 }}
               />
             </p>
@@ -351,9 +363,10 @@ export default async function PrivacyPage() {
           <section>
             <h2 className="text-xl font-semibold tracking-[-0.025em] mb-3">{copy("13. Contact Us")}</h2>
             <p className="text-muted-foreground leading-relaxed">
-              {copy(
-                "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email support@simplepost.social.",
-              )}{" "}
+              <UiCopy
+                source="The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email <part1></part1>."
+                components={{ part1: <SupportEmail /> }}
+              />
             </p>
           </section>
         </div>

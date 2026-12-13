@@ -1,101 +1,149 @@
 /** @jest-environment jsdom */
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
-
 import { createElement } from "react";
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { PreviewImport } from "@/components/preview-import";
-import { trackEvent } from "@/lib/analytics/plausible";
+import { trackOnce } from "@/lib/analytics/plausible";
 import { PREVIEW_KEY, PREVIEW_TTL } from "@/lib/preview/handoff";
+import { consumePreviewSetup, loadPreview, previewOwner, previewReturn } from "@/lib/preview/recovery";
+import type { ConnectedAccount } from "@/types";
 
-const mockParams = new URLSearchParams("preview=fixture");
-const mockRouter = { replace: jest.fn() };
+const id = "98765432-1111-4111-8111-111111111111";
+const mockParams = new URLSearchParams({ preview: id });
+const mockRouter = { replace: jest.fn(), push: jest.fn() };
 const mockDraft = {
   isHydrated: true,
+  workspaceId: null,
   hasDraftContent: false,
-  resetDraft: jest.fn(),
-  setMessage: jest.fn(),
-  setThread: jest.fn(),
+  applyPreview: jest.fn(),
+  selectedAccountIds: [],
+  setSelectedAccountIds: jest.fn(),
   setPostingMode: jest.fn(),
-  setRepostSettings: jest.fn(),
 };
 jest.mock("next/navigation", () => ({ useSearchParams: () => mockParams, useRouter: () => mockRouter }));
 jest.mock("@/components/post-draft-context", () => ({ usePostDraft: () => mockDraft }));
-jest.mock("@/lib/analytics/plausible", () => ({ trackEvent: jest.fn() }));
+jest.mock("@/lib/analytics/plausible", () => ({ trackOnce: jest.fn() }));
 jest.mock("@/lib/config", () => ({
-  getPlatformName: (platform: string) => platform,
+  getPlatformName: (p: string) => p,
+  getAccountDisplayName: () => "@test",
   isSocialPlatformEnabled: () => true,
 }));
-
-const preview = {
-  version: 1,
-  hasMedia: true,
-  source: "post-preview",
-  draftOrigin: "example",
-  variants: [
-    { platform: "x", message: "A fictional draft 🌍", thread: ["Second post"] },
-    { platform: "bluesky", message: "Another version", thread: [] },
-  ],
-};
-
+const variant = { platform: "x", message: "A fictional draft 🌍", thread: ["Second post"] };
+function save(platform = "x", multi = false, ttl = PREVIEW_TTL) {
+  localStorage.setItem(
+    PREVIEW_KEY + id,
+    JSON.stringify({
+      expiresAt: Date.now() + ttl,
+      preview: {
+        version: 1,
+        hasMedia: true,
+        source: "post-preview",
+        draftOrigin: "user",
+        variants: [{ ...variant, platform }, ...(multi ? [{ ...variant, platform: "bluesky" }] : [])],
+      },
+    }),
+  );
+}
+function mount(accounts: ConnectedAccount[] = []) {
+  return render(createElement(PreviewImport, { userId: "one", accounts }));
+}
 beforeEach(() => {
   jest.clearAllMocks();
   localStorage.clear();
-  mockParams.set("preview", "fixture");
+  mockDraft.applyPreview.mockReturnValue(true);
   mockDraft.hasDraftContent = false;
   mockDraft.isHydrated = true;
-  localStorage.setItem(`${PREVIEW_KEY}fixture`, JSON.stringify({ preview, expiresAt: Date.now() + PREVIEW_TTL }));
+  save();
 });
 afterEach(cleanup);
-
-it("requires explicit confirmation before replacing an unsaved composer draft", () => {
+it.each(["x", "telegram"])("uses a single action with a scoped same-tab return for %s", (platform) => {
+  save(platform);
+  mount();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.getByText("Second post")).toBeTruthy();
+  const action = screen.getByRole("button", { name: "Use this draft and connect " + platform });
+  fireEvent.click(action);
+  fireEvent.click(action);
+  expect(mockDraft.applyPreview).toHaveBeenCalledTimes(1);
+  expect(mockDraft.applyPreview).toHaveBeenCalledWith(id, platform, variant.message, variant.thread);
+  const url = new URL(mockRouter.push.mock.calls[0][0], "https://app.simplepost.social");
+  expect(url.searchParams.get("platform")).toBe(platform);
+  expect(previewReturn(url.searchParams.get("returnTo"), null)).toBe("/schedule?preview=" + id);
+  expect(url.href).not.toContain("fictional");
+  const path = "/schedule?preview=" + id;
+  expect(consumePreviewSetup(path, platform, previewOwner("one", null))).toBe(true);
+  expect(consumePreviewSetup(path, platform, previewOwner("one", null))).toBe(false);
+  expect(trackOnce).toHaveBeenCalledWith(
+    expect.any(String),
+    "Preview Draft Imported",
+    { platform, source: "post-preview", draft_origin: "user", arm: "off", placement: "unknown" },
+    true,
+  );
+});
+it("requires confirmation and resets it when changing versions", () => {
   mockDraft.hasDraftContent = true;
-  render(createElement(PreviewImport));
-  const button = screen.getByRole("button", { name: "Use this draft" }) as HTMLButtonElement;
-  expect(button.disabled).toBe(true);
-  fireEvent.click(button);
-  expect(mockDraft.resetDraft).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Replace my current unsaved composer draft" }));
-  fireEvent.click(button);
-  expect(mockDraft.setMessage).toHaveBeenCalledWith("A fictional draft 🌍");
-  expect(mockDraft.setThread).toHaveBeenCalledWith([{ message: "Second post" }]);
-  expect(mockDraft.setPostingMode).toHaveBeenCalledWith("draft");
-  expect(trackEvent).toHaveBeenCalledWith("Preview Draft Imported", {
-    platform: "x",
-    source: "post-preview",
-    draft_origin: "example",
-  });
+  save("x", true);
+  mount();
+  const action = screen.getByRole("button", { name: "Use this draft" }) as HTMLButtonElement;
+  expect(action.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(action.disabled).toBe(false);
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "1" } });
+  expect(action.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(action);
+  expect(mockDraft.applyPreview).toHaveBeenCalledWith(id, "bluesky", variant.message, variant.thread);
 });
-
-it("imports once for rapid repeated clicks and allows another explicitly selected version", () => {
-  render(createElement(PreviewImport));
-  const button = screen.getByRole("button", { name: "Use this draft" });
-  act(() => {
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  expect(mockDraft.resetDraft).toHaveBeenCalledTimes(1);
-  expect(trackEvent).toHaveBeenCalledTimes(1);
-  expect((screen.getByRole("button", { name: "Draft imported" }) as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.change(screen.getByRole("combobox", { name: "Platform version" }), { target: { value: "1" } });
+it("offers an explicit destination choice for a connected account", () => {
+  mount([{ id: "account", platform: "x" } as ConnectedAccount]);
   fireEvent.click(screen.getByRole("button", { name: "Use this draft" }));
-  expect(mockDraft.setMessage).toHaveBeenLastCalledWith("Another version");
-  expect(trackEvent).toHaveBeenCalledTimes(2);
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  expect(mockDraft.setSelectedAccountIds).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /@test/ }));
+  expect(mockDraft.setSelectedAccountIds).toHaveBeenCalledWith(["account"]);
 });
-
-it("does not import an expired transfer or send a conversion event", () => {
-  localStorage.setItem(`${PREVIEW_KEY}fixture`, JSON.stringify({ preview, expiresAt: Date.now() - 1 }));
-  render(createElement(PreviewImport));
-  expect(screen.getByRole("alert").textContent).toMatch(/expired/i);
-  expect(screen.queryByRole("button", { name: "Use this draft" })).toBeNull();
-  expect(trackEvent).not.toHaveBeenCalled();
+it("rechecks expiry at apply time", () => {
+  mount();
+  save("x", false, -1);
+  fireEvent.click(screen.getByRole("button", { name: /Use this draft/ }));
+  expect(screen.getByRole("alert").textContent).toMatch(/expired/);
+  expect(mockDraft.applyPreview).not.toHaveBeenCalled();
 });
-
-it("waits for composer hydration and displays the media transfer reminder", () => {
+it("retains a copy option on storage failure without tracking import", () => {
+  mockDraft.applyPreview.mockReturnValue(false);
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: /Use this draft/ }));
+  expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toContain("Second post");
+  expect(trackOnce).not.toHaveBeenCalled();
+  expect(mockRouter.push).not.toHaveBeenCalled();
+});
+it("waits for hydration and scopes recovery to the same user and workspace", () => {
   mockDraft.isHydrated = false;
-  render(createElement(PreviewImport));
-  expect((screen.getByRole("button", { name: "Use this draft" }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByText(/Upload your media again below/)).toBeTruthy();
-  expect(trackEvent).not.toHaveBeenCalled();
+  mount();
+  expect(screen.queryByText("Second post")).toBeNull();
+  loadPreview(id, previewOwner("one", null));
+  expect(() => loadPreview(id, previewOwner("two", null))).toThrow();
+  expect(() => loadPreview(id, previewOwner("one", "team"))).toThrow();
+});
+it("rebuilds only valid internal preview returns", () => {
+  const target = "/schedule?preview=" + id;
+  expect(previewReturn(target + "&next=evil", null)).toBe(target);
+  expect(previewReturn(target + "&workspace=team", null)).toBeNull();
+  expect(previewReturn("https://example.org" + target, null)).toBeNull();
+  expect(previewReturn("/schedule?preview=../invalid", null)).toBeNull();
+});
+it("explains a failed connection when setup returns cancelled", () => {
+  mockParams.set("connection", "cancelled");
+  mockParams.set("connectionError", "unrecognized provider text");
+  try {
+    mount();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).not.toContain("unrecognized provider text");
+    expect(alert.textContent?.length).toBeGreaterThan(0);
+  } finally {
+    mockParams.delete("connection");
+    mockParams.delete("connectionError");
+  }
 });

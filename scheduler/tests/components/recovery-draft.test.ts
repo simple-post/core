@@ -83,3 +83,44 @@ it("discards an abandoned snapshot after a successful save", () => {
   mount();
   expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Original");
 });
+
+it("restores the same imported work after connection, retains attribution on edits and drops it on clear", async () => {
+  const id = "98765432-1111-4111-8111-111111111111";
+  function Composer() {
+    const draft = usePostDraft();
+    return createElement(
+      "div",
+      null,
+      createElement(
+        "button",
+        { disabled: !draft.isHydrated, onClick: () => draft.applyPreview(id, "x", "First", ["Second"]) },
+        "Import",
+      ),
+      createElement("button", { onClick: () => draft.setMessage("Edited") }, "Edit"),
+      createElement("button", { onClick: draft.resetDraft }, "Clear"),
+      createElement(
+        "span",
+        { "data-testid": "composer" },
+        [
+          draft.preview?.id,
+          draft.message,
+          draft.thread[0]?.message,
+          draft.selectedAccountIds.join(","),
+          draft.postingMode,
+        ].join("|"),
+      ),
+    );
+  }
+  const open = () => render(createElement(PostDraftProvider, { children: createElement(Composer) }));
+  const editor = open();
+  fireEvent.click(screen.getByText("Import"));
+  fireEvent.click(screen.getByText("Edit"));
+  editor.unmount();
+  const restored = open();
+  await waitFor(() => expect(screen.getByTestId("composer").textContent).toBe(id + "|Edited|Second||draft"));
+  fireEvent.click(screen.getByText("Clear"));
+  expect(screen.getByTestId("composer").textContent).not.toContain(id);
+  restored.unmount();
+  open();
+  expect(screen.getByTestId("composer").textContent).not.toContain(id);
+});

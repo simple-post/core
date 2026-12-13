@@ -36,12 +36,14 @@ import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
 import { useConnectForem, useDisconnectAccount, useConnectTelegram } from "@/hooks/use-mutations";
 import { PILOT_CONNECTION_FEATURES, recoveryReturnPath, resumeRecoveryHref } from "@/lib/accounts/reconnect-navigation";
+import { useSession } from "@/lib/auth/auth-client";
 import { SOCIAL_PLATFORMS, getPlatformById, getAccountDisplayName } from "@/lib/config";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 import { oauthErrorKey } from "@/lib/oauth/error-messages";
+import { consumePreviewSetup, previewOwner, previewReturn } from "@/lib/preview/recovery";
 import { queryKeys } from "@/lib/query-client";
 import type { ConnectedAccount } from "@/types";
 
@@ -110,6 +112,14 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const queryClient = useQueryClient();
   const handledConnection = useRef(false);
   const onboardingConnection = useRef(false);
+  const { data: session } = useSession();
+  const previewPath = previewReturn(searchParams.get("returnTo"), workspaceId);
+  const [previewSetup, setPreviewSetup] = useState<string | null>(null);
+  const cancelPreview = () => {
+    if (!previewSetup) return;
+    clearConnectionReturn();
+    router.replace(previewSetup + "&connection=cancelled");
+  };
   const handledReconnect = useRef(false);
   const [manualHandoff, setManualHandoff] = useState<{ platform: string; token: string } | null>(null);
   const [connectionError, setConnectionError] = useState<MessageKey | null>(null);
@@ -159,23 +169,32 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     } catch {
       // Storage can be unavailable; connection success must still be usable.
     }
+    const back = previewReturn(destination, workspaceId);
+    if (back) destination = back + "&connection=returned";
     toast.success(t("accountConnected"));
     if (searchParams.get("source") === "assistant_handoff") return;
     router.replace(
       destination === WORKSPACE_RETURN_PATH ? `${destination}&connected=true` : resumeRecoveryHref(destination),
       { scroll: false },
     );
-  }, [connectionReturn, queryClient, router, searchParams, t]);
+  }, [connectionReturn, queryClient, router, searchParams, t, workspaceId]);
 
   useEffect(() => {
     if (!searchParams.get("error")) return;
     setConnectionError(oauthErrorKey(searchParams.get("error")) ?? "accountConnectInterrupted");
     try {
-      setRecoveryReturnTo(recoveryReturnPath(window.sessionStorage.getItem(CONNECTION_RETURN_KEY)));
+      const path = recoveryReturnPath(window.sessionStorage.getItem(CONNECTION_RETURN_KEY));
+      const back = previewReturn(path, workspaceId);
+      if (back) {
+        clearConnectionReturn();
+        router.replace(back + "&connection=cancelled");
+        return;
+      }
+      setRecoveryReturnTo(path);
     } catch {
       /* The account list remains usable without storage. */
     }
-  }, [searchParams]);
+  }, [router, searchParams, workspaceId]);
 
   // Display platform choices on Accounts when coming from the checklist or an assistant.
   useEffect(() => {
@@ -186,10 +205,11 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       searchParams.get("success") === "true"
     )
       return;
+    if (previewPath) return;
     onboardingConnection.current = true;
     setConnectStep("platform");
     router.replace(connectionReturn, { scroll: false });
-  }, [connectionReturn, readOnly, router, searchParams]);
+  }, [connectionReturn, previewPath, readOnly, router, searchParams]);
 
   useEffect(() => {
     if (connectStep === "instagram") directInstagramButton.current?.focus();
@@ -244,7 +264,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                 : connectionReturn),
         );
       } catch {
-        // Do not block account connection when storage is disabled.
+        const back = previewReturn(returnTo, workspaceId);
+        if (back) {
+          router.replace(back + "&connection=cancelled");
+          return;
+        }
+        // Unrelated connections can continue without recovery.
       }
 
       if (platformConfig?.connectionType === "manual") {
@@ -266,11 +291,53 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       loading,
       accounts.length,
       recoveryReturnTo,
+      router,
       workspaceId,
       fromLegacyWorkspace,
       connectionReturn,
     ],
   );
+
+  useEffect(() => {
+    if (
+      !previewPath ||
+      !session?.user.id ||
+      searchParams.get("onboarding") !== "connect" ||
+      onboardingConnection.current ||
+      searchParams.has("handoffToken") ||
+      loading ||
+      featuresPending ||
+      readOnly
+    )
+      return;
+    onboardingConnection.current = true;
+    const platform = searchParams.get("platform");
+    if (
+      !platform ||
+      !consumePreviewSetup(previewPath, platform, previewOwner(session.user.id, workspaceId)) ||
+      !SOCIAL_PLATFORMS.some((item) => item.id === platform) ||
+      accounts.some((account) => account.platform === platform && !account.previewOnly)
+    ) {
+      router.replace(previewPath);
+      return;
+    }
+    setPreviewSetup(previewPath);
+    setRecoveryReturnTo(previewPath);
+    if (platform === "instagram" && instagramFacebookEnabled) setConnectStep("instagram");
+    else handleConnect(platform, previewPath);
+  }, [
+    previewPath,
+    workspaceId,
+    session?.user.id,
+    searchParams,
+    loading,
+    featuresPending,
+    readOnly,
+    accounts,
+    router,
+    handleConnect,
+    instagramFacebookEnabled,
+  ]);
 
   useEffect(() => {
     const accountId = searchParams.get("reconnect");
@@ -406,6 +473,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       <Navbar />
 
       <main className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
+        {previewPath && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              clearConnectionReturn();
+              router.replace(previewPath + "&connection=cancelled");
+            }}>
+            {copy("Continue to the composer")}
+          </Button>
+        )}
         {connectionError && !instagramReconnectId && (
           <Alert variant="destructive" className="mb-4" role="alert">
             <AlertDescription className="space-y-3">
@@ -458,7 +536,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             <AlertDescription>{t("handoffComplete")}</AlertDescription>
           </Alert>
         )}
-        <Dialog open={connectStep !== null} onOpenChange={(open) => setConnectStep(open ? "platform" : null)}>
+        <Dialog
+          open={connectStep !== null}
+          onOpenChange={(open) => {
+            setConnectStep(open ? "platform" : null);
+            if (!open) cancelPreview();
+          }}>
           <AccountsSection
             platforms={SOCIAL_PLATFORMS}
             showPicker={false}
@@ -668,7 +751,15 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         reconnecting={Boolean(connectingPlatform?.accountId)}
       />
 
-      <Dialog open={showForemDialog} onOpenChange={(open) => (open ? setShowForemDialog(true) : closeForemDialog())}>
+      <Dialog
+        open={showForemDialog}
+        onOpenChange={(open) => {
+          if (open) setShowForemDialog(true);
+          else {
+            cancelPreview();
+            closeForemDialog();
+          }
+        }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <div className="section-kicker">
@@ -727,7 +818,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
           <div className="flex gap-3 mt-2">
             <Button
               variant="outline"
-              onClick={closeForemDialog}
+              onClick={() => {
+                cancelPreview();
+                closeForemDialog();
+              }}
               disabled={connectForemMutation.isPending}
               className="flex-1">
               {t("cancel")}
@@ -792,7 +886,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       </Dialog>
 
       {/* Telegram Connection Dialog */}
-      <Dialog open={showTelegramDialog} onOpenChange={setShowTelegramDialog}>
+      <Dialog
+        open={showTelegramDialog}
+        onOpenChange={(open) => {
+          setShowTelegramDialog(open);
+          if (!open) cancelPreview();
+        }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <div className="section-kicker">
@@ -870,6 +969,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             <Button
               variant="outline"
               onClick={() => {
+                cancelPreview();
                 setShowTelegramDialog(false);
                 setTelegramBotToken("");
                 setTelegramChatId("");

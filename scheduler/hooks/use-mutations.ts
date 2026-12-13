@@ -132,6 +132,7 @@ export function useConnectForem(workspaceId?: string | null) {
 
 // Create/Update post mutation
 interface PostMutationParams {
+  previewId?: string;
   body: {
     message: string;
     accountIds: string[];
@@ -255,7 +256,7 @@ async function readPostingProgress(
 }
 
 async function submitPost(
-  { body, mode, postId, onPostingResult }: PostMutationParams,
+  { body, mode, postId, onPostingResult, previewId }: PostMutationParams,
   copy: SourceCopy,
 ): Promise<PostMutationResult> {
   const url = mode === "edit" ? `/api/v1/posts/${postId}` : "/api/v1/posts";
@@ -265,6 +266,7 @@ async function submitPost(
   const response = await fetch(url, {
     method,
     headers: {
+      ...(mode === "create" && previewId ? { "X-SimplePost-Preview": previewId } : {}),
       ...(streamProgress ? { Accept: POSTING_PROGRESS_CONTENT_TYPE } : {}),
       "Content-Type": "application/json",
     },

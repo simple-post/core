@@ -25,6 +25,7 @@ import { toAccountResultsMap } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
 import { longestThreadLength } from "@/lib/posting/thread-length";
+import { linkPreviewPost } from "@/lib/preview/receipts";
 import { prisma } from "@/lib/prisma";
 import { validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
@@ -265,6 +266,11 @@ export async function createPost(
       }
 
       post = creation.post;
+      if (postInterface === "web" && req.headers?.get("X-SimplePost-Preview")) {
+        await linkPreviewPost(req.headers.get("X-SimplePost-Preview"), userId, post.id).catch(() => {
+          log.warn("Preview association unavailable");
+        });
+      }
     } catch (createError) {
       // Concurrent request with the same idempotency key won the insert:
       // return the winner's post.

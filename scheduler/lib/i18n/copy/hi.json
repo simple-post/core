@@ -265,7 +265,6 @@
   "Confirm upgrade": "अपग्रेड की पुष्टि करें",
   "Connect SimplePost": "SimplePost जोड़ें",
   "Connect a social account": "सोशल खाता कनेक्ट करें",
-  "Connect a social account in a new tab": "नए टैब में कोई सोशल खाता जोड़ें",
   "Connect a social account to start using your {{count}} posts per platform.": "हर प्लैटफ़ॉर्म पर मिलने वाली {{count}} पोस्ट का इस्तेमाल शुरू करने के लिए कोई सोशल खाता जोड़ें।",
   "Connect a social account to start using your {{count}} posts per platform._one": "हर प्लैटफ़ॉर्म पर मिलने वाली {{count}} पोस्ट का इस्तेमाल शुरू करने के लिए कोई सोशल खाता जोड़ें।",
   "Connect a social account to start using your {{count}} posts per platform._other": "हर प्लैटफ़ॉर्म पर मिलने वाली {{count}} पोस्ट का इस्तेमाल शुरू करने के लिए कोई सोशल खाता जोड़ें।",
@@ -360,7 +359,6 @@
   "Draft could not be restored from this browser.": "इस ब्राउज़र से ड्राफ़्ट वापस नहीं मिल सका।",
   "Draft could not be saved because browser storage is full.": "ब्राउज़र स्टोरेज भर गया है, इसलिए ड्राफ़्ट सेव नहीं हो सका।",
   "Draft could not be saved in this browser.": "इस ब्राउज़र में ड्राफ़्ट सेव नहीं हो सका।",
-  "Draft imported": "ड्राफ़्ट इंपोर्ट हुआ",
   "Draft is not being saved": "ड्राफ़्ट सेव नहीं हो रहा है",
   "Draft post text, target account IDs, scheduling mode, and scheduled times submitted through MCP clients": "MCP क्लाइंट से भेजे गए ड्राफ़्ट पोस्ट के टेक्स्ट, चुने गए खातों के ID, शेड्यूल करने का तरीका और तय समय",
   "Draft posted.": "ड्राफ़्ट पोस्ट हो गया।",
@@ -908,7 +906,7 @@
   "The SimplePost CLI is requesting access to your account.": "SimplePost CLI आपके खाते का ऐक्सेस माँग रहा है।",
   "The SimplePost source repository is available under the MIT License. That license governs the open-source code; these Terms govern the hosted service. Self-hosted operators are responsible for their own deployments, users, data handling, and legal compliance.": "SimplePost की सोर्स रिपॉज़िटरी MIT लाइसेंस के तहत उपलब्ध है। ओपन सोर्स कोड पर वह लाइसेंस लागू होता है और होस्ट की गई सेवा पर ये शर्तें लागू होती हैं। खुद होस्ट करने वाले ऑपरेटर अपनी डिप्लॉयमेंट, उपयोगकर्ताओं, डेटा के प्रबंधन और कानून के पालन के लिए ज़िम्मेदार हैं।",
   "The action could not be completed.": "कार्रवाई पूरी नहीं हो सकी।",
-  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email support@simplepost.social.": "होस्ट की गई सेवा के डेटा कंट्रोलर Creafex Lab Vladimir Haltakov हैं। अगर इस निजता नीति पर कोई सवाल है या आप निजता से जुड़े किसी अधिकार का इस्तेमाल करना चाहते हैं, तो support@simplepost.social पर ईमेल भेजें।",
+  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email <part1></part1>.": "होस्ट की गई सेवा के डेटा कंट्रोलर Creafex Lab Vladimir Haltakov हैं। अगर इस निजता नीति पर कोई सवाल है या आप निजता से जुड़े किसी अधिकार का इस्तेमाल करना चाहते हैं, तो <part1></part1> पर ईमेल भेजें।",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>.": "मुफ़्त ट्रायल में हर थ्रेड में {{count, number}} तक पोस्ट कर सकते हैं। थ्रेड छोटा करें या <part1>प्लान चुनें</part1>।",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._one": "मुफ़्त ट्रायल में हर थ्रेड में {{count, number}} तक पोस्ट कर सकते हैं। थ्रेड छोटा करें या <part1>प्लान चुनें</part1>।",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._other": "मुफ़्त ट्रायल में हर थ्रेड में {{count, number}} तक पोस्ट कर सकते हैं। थ्रेड छोटा करें या <part1>प्लान चुनें</part1>।",
@@ -972,7 +970,7 @@
   "Tips": "सुझाव",
   "Title (optional)": "शीर्षक (ज़रूरी नहीं)",
   "Title (optional, 90 characters)": "शीर्षक (ज़रूरी नहीं, 90 कैरेक्टर)",
-  "To exercise these rights, email support@simplepost.social. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "इन अधिकारों का इस्तेमाल करने के लिए support@simplepost.social पर ईमेल भेजें। आप “खाते” पेज पर सोशल मीडिया खातों का कनेक्शन और अधिकृत MCP क्लाइंट का कनेक्शन उनके ऐप या कनेक्टर की सेटिंग से हटा सकते हैं। पुष्टि के बाद खाता हटाने के निर्देशों के लिए <part1>खाता और डेटा हटाने वाला पेज</part1> देखें।",
+  "To exercise these rights, email <part2></part2>. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "इन अधिकारों का इस्तेमाल करने के लिए <part2></part2> पर ईमेल भेजें। आप “खाते” पेज पर सोशल मीडिया खातों का कनेक्शन और अधिकृत MCP क्लाइंट का कनेक्शन उनके ऐप या कनेक्टर की सेटिंग से हटा सकते हैं। पुष्टि के बाद खाता हटाने के निर्देशों के लिए <part1>खाता और डेटा हटाने वाला पेज</part1> देखें।",
   "To use the Service, you must create an account. You agree to:": "सेवा इस्तेमाल करने के लिए आपको खाता बनाना होगा। आप इन बातों पर सहमत हैं:",
   "Today, {{date}}": "आज, {{date}}",
   "Today, {{date}}, selected": "आज, {{date}}, चुना गया",
@@ -1687,5 +1685,6 @@
   "The like could not be sent.": "लाइक नहीं भेजा जा सका।",
   "The reply could not be sent.": "जवाब नहीं भेजा जा सका।",
   "Unread: {{count}}": "अपठित: {{count}}",
-  "You're all caught up.": "आपने सब कुछ देख लिया है।"
+  "You're all caught up.": "आपने सब कुछ देख लिया है।",
+  "Use this draft and connect {{platform}}": "इस ड्राफ़्ट का उपयोग करें और {{platform}} जोड़ें"
 }

@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSession } from "@/lib/auth/auth-client";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { previewId } from "@/lib/preview/recovery";
 import type { AccountOptionsMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
 export interface DraftAccountOverride {
@@ -35,6 +36,7 @@ export interface WorkspacePlanning {
 }
 
 export interface PostDraftState {
+  preview?: { id: string; platform: string };
   message: string;
   media: MediaFile[];
   selectedAccountIds: string[];
@@ -83,6 +85,7 @@ interface PostDraftContextValue extends PostDraftState {
   updateThreadSegmentMessage: (index: number, message: string) => void;
   updateThreadSegmentMedia: (index: number, media: MediaFile[]) => void;
   resetDraft: () => void;
+  applyPreview: (id: string, platform: string, message: string, thread: string[]) => boolean;
   importDraft: (fields: ImportedDraft) => void;
   saveRecoveryDraft: (returnTo: string, accountIds: string[]) => boolean;
   clearRecoveryDraft: () => void;
@@ -224,6 +227,13 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
   }
 
   return {
+    preview:
+      isRecord(candidate.preview) &&
+      typeof candidate.preview.id === "string" &&
+      previewId(candidate.preview.id) &&
+      typeof candidate.preview.platform === "string"
+        ? { id: candidate.preview.id, platform: candidate.preview.platform }
+        : undefined,
     message: typeof candidate.message === "string" ? candidate.message : DEFAULT_DRAFT.message,
     media: normalizeMedia(candidate.media),
     selectedAccountIds: Array.isArray(candidate.selectedAccountIds)
@@ -350,6 +360,7 @@ export function PostDraftProvider({
   const [repostSettings, setRepostSettingsState] = useState<DraftRepostSettings>(initial.repostSettings);
   const [thread, setThreadState] = useState<ThreadSegment[]>(initial.thread);
   const [quotePostId, setQuotePostIdState] = useState<string | null>(initial.quotePostId);
+  const [preview, setPreview] = useState(initial.preview);
   const [planning, setPlanningState] = useState<WorkspacePlanning | null>(initial.planning ?? null);
 
   const setDraftState = useCallback((draft: PostDraftState) => {
@@ -365,13 +376,14 @@ export function PostDraftProvider({
     setRepostSettingsState(draft.repostSettings);
     setThreadState(draft.thread);
     setQuotePostIdState(draft.quotePostId);
+    setPreview(draft.preview);
     setPlanningState(draft.planning ?? null);
   }, []);
 
   const persistDraft = useCallback(
     (nextDraft: PostDraftState) => {
       if (!storageKey || hydratedStorageKeyRef.current !== storageKey) {
-        return;
+        return false;
       }
 
       try {
@@ -381,8 +393,10 @@ export function PostDraftProvider({
           window.localStorage.removeItem(storageKey);
         }
         setStorageError(null);
+        return true;
       } catch (error) {
         setStorageError(getStorageErrorMessage(error));
+        return false;
       }
     },
     [storageKey],
@@ -391,6 +405,8 @@ export function PostDraftProvider({
   const updateDraft = useCallback(
     (updates: Partial<PostDraftState>) => {
       const nextDraft = { ...draftRef.current, ...updates };
+      if (!nextDraft.message.trim() && !nextDraft.thread.some((item) => item.message.trim()))
+        nextDraft.preview = undefined;
       setDraftState(nextDraft);
       persistDraft(nextDraft);
     },
@@ -445,6 +461,7 @@ export function PostDraftProvider({
       repostSettings,
       thread,
       quotePostId,
+      preview,
       planning,
     }),
     [
@@ -459,6 +476,7 @@ export function PostDraftProvider({
       selectedAccountIds,
       thread,
       quotePostId,
+      preview,
       planning,
     ],
   );
@@ -659,6 +677,24 @@ export function PostDraftProvider({
     setDraftState(DEFAULT_DRAFT);
   }, [setDraftState, storageKey]);
 
+  // Persist the replacement atomically. A quota failure must leave the prior draft intact.
+  const applyPreview = useCallback(
+    (id: string, platform: string, message: string, thread: string[]) => {
+      const next: PostDraftState = {
+        ...DEFAULT_DRAFT,
+        message,
+        postingMode: "draft",
+        thread: thread.map((text) => ({ message: text })),
+        preview: { id, platform },
+      };
+      if (!persistDraft(next)) return false;
+      clearRecoveryDraft();
+      setDraftState(next);
+      return true;
+    },
+    [clearRecoveryDraft, persistDraft, setDraftState],
+  );
+
   const importDraft = useCallback(
     (fields: ImportedDraft) => {
       const next = { ...DEFAULT_DRAFT, ...fields };
@@ -684,6 +720,7 @@ export function PostDraftProvider({
       repostSettings,
       thread,
       quotePostId,
+      preview,
       planning,
       setMessage,
       setMedia,
@@ -707,6 +744,7 @@ export function PostDraftProvider({
       removeThreadSegment,
       updateThreadSegmentMessage,
       updateThreadSegmentMedia,
+      applyPreview,
       importDraft,
       resetDraft,
       saveRecoveryDraft,
@@ -729,6 +767,7 @@ export function PostDraftProvider({
       storageError,
       thread,
       quotePostId,
+      preview,
       planning,
       setMessage,
       setMedia,
@@ -748,6 +787,7 @@ export function PostDraftProvider({
       setAccountOverrideMedia,
       setAccountOverrideMessage,
       setAccountOverrideThread,
+      applyPreview,
       importDraft,
       resetDraft,
       saveRecoveryDraft,

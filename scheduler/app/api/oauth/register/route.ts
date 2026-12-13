@@ -15,7 +15,10 @@ const log = createLogger("api:oauth:register");
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return oauthError(req, "invalid_client_metadata", serverMessage("Invalid request"), { status: 400 });
+    }
 
     const clientName =
       typeof body.client_name === "string" && body.client_name.trim()
@@ -99,10 +102,7 @@ export async function POST(req: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
     log.error({ err: serializeError(error) }, "Client registration error");
-    return oauthError(req, "server_error", serverMessage("Registration failed: {{detail}}", { detail: message }), {
-      status: 500,
-    });
+    return oauthError(req, "server_error", serverMessage("Internal server error"), { status: 500 });
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { isBrowserExtensionError } from "@/lib/logger/browser-extension";
+import { browserPagePath } from "@/lib/logger/browser-page";
 import { diagnosticText } from "@/lib/logger/error-fields";
 import { isSensitiveKey } from "@/lib/logger/sensitive-keys";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
@@ -149,7 +150,7 @@ function getClientUrl(): string | undefined {
 
   // Query strings and fragments can contain OAuth codes, invite tokens, or
   // other secrets that should not be copied into logs.
-  return `${window.location.origin}${window.location.pathname}`;
+  return `${window.location.origin}${browserPagePath(window.location.pathname)}`;
 }
 
 function getUserAgent(): string | undefined {

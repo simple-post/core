@@ -248,3 +248,11 @@ The website's free tools share the v1 preview handoff:
 The handoff now includes an optional `source` field. It must be one of `post-preview`, `post-checker`, `thread-generator` or `cross-post-generator`. Unknown values are dropped rather than rejected, so older links still import.
 
 `Preview Draft Imported` includes `source`, defaulting to `post-preview`. Together with the website's `Tool Used` and `Preview Schedule Click`, this shows which free tool leads to imported drafts. Deploy this before the website tools that send `source`. An older receiver ignores the field, so nothing breaks.
+
+## Preview transfers
+
+Apply the additive preview_transfers migration before the app. A browser-generated UUID is valid for 24 hours. The receiver removes the fragment before authentication, records a saved or failed receipt and binds the local transfer to the first signed-in user and workspace. Authenticated steps and post links use a private digest. No text, media or browser token belongs in external analytics. Anonymous receipts expire after 24 hours and are pruned on incoming anonymous requests. Account deletion cascades to authenticated receipts. Unavailable measurement must not prevent composing or publishing.
+
+Use `prisma/preview-receipts.sql` to check the last 24 hours of receipts, storage errors, retrievals and setup attempts. A setup without a return may still be in progress. Use `prisma/preview-cohorts.sql` for UTC cohorts. Returned means a connection callback, not a publication. Compare only mature transfers for the seven-day measure. The join follows saved posts through edits and delayed delivery. Only a published post with a real publication timestamp counts. Deleting a post also deletes its association. A network failure, opt-out or expired transfer can leave a valid post unlinked. Multiple destinations and versions count once per transfer. Do not sum distinct account counts across groups.
+
+Before rollout, use staging accounts to check X approval and cancellation, manual Telegram setup, a preexisting destination, a preexisting draft, mobile browser sign-in, expired links, and blocked storage. Confirm that no accounts are preselected on import and that choosing a time never submits a post. Verify the review text and each thread segment before any test delivery.

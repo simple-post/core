@@ -1,5 +1,6 @@
 import { likeSocialItem, listSocialPostComments, listSocialPostQuotes, replyToSocialComment } from "@simple-post/sdk";
 
+import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import {
@@ -18,7 +19,10 @@ jest.mock("@simple-post/sdk", () => ({
   replyToSocialComment: jest.fn(),
 }));
 jest.mock("@/lib/oauth/credential-health", () => ({
-  refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
+  refreshConnectedAccountIfNeeded: async (account: { credentialRefreshBlockedAt: Date | null }) =>
+    account.credentialRefreshBlockedAt
+      ? { account, error: "Reconnect this account", status: { state: "reauth_required" } }
+      : { account },
 }));
 
 const userId = "social-review-owner";
@@ -632,6 +636,114 @@ it("syncs due personal and team accounts with no browser and claims them once ac
   expect(personal.items).toMatchObject([{ body: "background-bluesky" }]);
   expect(team.items).toMatchObject([{ body: "background-youtube" }]);
   await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
+});
+
+it.each(["worker", "browser"])("resumes automatic %s reads after the authentication cooldown", async (source) => {
+  const poll = () =>
+    source === "worker" ? runBackgroundInboxRefresh() : refreshSocialInbox(userId, { automatic: true });
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "instagram" } });
+  jest
+    .mocked(listSocialPostComments)
+    .mockResolvedValueOnce({ ok: false, error: { code: "authentication", message: "Reconnect this account" } })
+    .mockResolvedValue({ ok: true, data: { data: [] } });
+  await poll();
+  const setLastAttempt = (minutesAgo: number) =>
+    prisma.socialActivitySync.update({
+      where: { accountId },
+      data: { lastAttemptAt: new Date(Date.now() - minutesAgo * 60_000) },
+    });
+  await setLastAttempt(29);
+  await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [], hasMore: false });
+  await expect(refreshSocialInbox(userId, { automatic: true })).resolves.toMatchObject({
+    accounts: [],
+    hasMore: false,
+  });
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+
+  await setLastAttempt(30);
+  await poll();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(2);
+  await setLastAttempt(2);
+  await poll();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(3);
+});
+
+it("backs off reconnect errors in the browser and reads immediately after reconnecting", async () => {
+  await prisma.connectedAccount.update({
+    where: { id: accountId },
+    data: { platform: "threads", credentialRefreshBlockedAt: new Date() },
+  });
+  await refreshSocialInbox(userId, { automatic: true });
+  const sync = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
+  expect(sync.lastErrorCode).toBe("authentication");
+  await prisma.socialActivitySync.update({
+    where: { accountId },
+    data: { lastAttemptAt: new Date(Date.now() - 29 * 60_000) },
+  });
+  await expect(refreshSocialInbox(userId, { automatic: true })).resolves.toMatchObject({
+    accounts: [],
+    hasMore: false,
+  });
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+
+  await upsertConnectedAccount({
+    userId,
+    reconnectAccountId: accountId,
+    platform: "threads",
+    platformAccountId: "101",
+    accessToken: "reconnected-fixture",
+    refreshToken: null,
+    expiresAt: null,
+    scope: "threads_read_replies",
+    username: null,
+    displayName: null,
+    email: null,
+    profilePicture: null,
+  });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await runBackgroundInboxRefresh();
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the longer X worker interval after the authentication cooldown expires", async () => {
+  const env = jest.replaceProperty(process, "env", {
+    ...process.env,
+    SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES: "360",
+  });
+  try {
+    await prisma.socialActivitySync.create({
+      data: { accountId, lastErrorCode: "authentication", lastAttemptAt: new Date(Date.now() - 31 * 60_000) },
+    });
+    jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+    await expect(runBackgroundInboxRefresh()).resolves.toMatchObject({ accounts: [] });
+    expect(listSocialPostComments).not.toHaveBeenCalled();
+    await prisma.socialActivitySync.update({
+      where: { accountId },
+      data: { lastAttemptAt: new Date(Date.now() - 361 * 60_000) },
+    });
+    await runBackgroundInboxRefresh();
+    expect(listSocialPostComments).toHaveBeenCalledTimes(1);
+  } finally {
+    env.restore();
+  }
+});
+
+it("allows a manual retry after an authentication error while respecting leases and provider retry times", async () => {
+  const future = new Date(Date.now() + 60_000);
+  await prisma.socialActivitySync.create({
+    data: { accountId, lastErrorCode: "authentication", lastAttemptAt: new Date(), leaseUntil: future },
+  });
+  jest.mocked(listSocialPostComments).mockResolvedValue({ ok: true, data: { data: [] } });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await refreshSocialInbox(userId);
+  await prisma.socialActivitySync.update({ where: { accountId }, data: { leaseUntil: null, retryAt: future } });
+  await refreshSocialInbox(userId);
+  expect(listSocialPostComments).not.toHaveBeenCalled();
+
+  await prisma.socialActivitySync.update({ where: { accountId }, data: { retryAt: null } });
+  await refreshSocialInbox(userId);
+  expect(listSocialPostComments).toHaveBeenCalledTimes(1);
 });
 
 it("skips LinkedIn comment reads in both scheduler and manual inbox refreshes", async () => {

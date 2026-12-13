@@ -262,7 +262,6 @@
   "Confirm upgrade": "確認升級",
   "Connect SimplePost": "連結 SimplePost",
   "Connect a social account": "連結社群帳號",
-  "Connect a social account in a new tab": "在新分頁中連結社群帳號",
   "Connect a social account to start using your {{count}} posts per platform.": "連結社群帳號後，每個平台可發佈 {{count}} 則貼文。",
   "Connect a social account to start using your {{count}} posts per platform._other": "連結社群帳號後，每個平台可發佈 {{count}} 則貼文。",
   "Connect accounts": "連結帳號",
@@ -356,7 +355,6 @@
   "Draft could not be restored from this browser.": "無法從此瀏覽器還原草稿。",
   "Draft could not be saved because browser storage is full.": "瀏覽器儲存空間已滿，無法儲存草稿。",
   "Draft could not be saved in this browser.": "無法在此瀏覽器中儲存草稿。",
-  "Draft imported": "已匯入草稿",
   "Draft is not being saved": "草稿未在儲存",
   "Draft post text, target account IDs, scheduling mode, and scheduled times submitted through MCP clients": "透過 MCP 用戶端提交的貼文草稿文字、目標帳號 ID、排程方式和排程時間",
   "Draft posted.": "草稿已發佈。",
@@ -896,7 +894,7 @@
   "The SimplePost CLI is requesting access to your account.": "SimplePost CLI 正在要求存取你的帳號。",
   "The SimplePost source repository is available under the MIT License. That license governs the open-source code; these Terms govern the hosted service. Self-hosted operators are responsible for their own deployments, users, data handling, and legal compliance.": "SimplePost 的原始碼儲存庫以 MIT 授權條款提供。該授權條款適用於開放原始碼；本條款適用於託管服務。自行託管的營運者須自行負責部署、使用者、資料處理和法規遵循。",
   "The action could not be completed.": "無法完成這項操作。",
-  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email support@simplepost.social.": "託管服務的資料控管者為 Creafex Lab Vladimir Haltakov。若對本隱私權政策有疑問，或想行使隱私權相關權利，請寄信至 support@simplepost.social。",
+  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email <part1></part1>.": "託管服務的資料控管者為 Creafex Lab Vladimir Haltakov。若對本隱私權政策有疑問，或想行使隱私權相關權利，請寄信至 <part1></part1>。",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>.": "免費試用期間，每個串文最多可包含 {{count, number}} 則貼文。請縮短串文或<part1>選擇方案</part1>。",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._other": "免費試用期間，每個串文最多可包含 {{count, number}} 則貼文。請縮短串文或<part1>選擇方案</part1>。",
   "The page you're looking for doesn't exist.": "你要找的頁面不存在。",
@@ -959,7 +957,7 @@
   "Tips": "提示",
   "Title (optional)": "標題（選填）",
   "Title (optional, 90 characters)": "標題（選填，90 個字元）",
-  "To exercise these rights, email support@simplepost.social. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "若要行使這些權利，請寄信至 support@simplepost.social。你也可以在「帳號」頁面解除連結社群媒體帳號，並透過應用程式或連接器設定解除連結已授權的 MCP 用戶端。請參閱<part1>帳號及資料刪除頁面</part1>，瞭解身分驗證後刪除帳號的方式。",
+  "To exercise these rights, email <part2></part2>. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "若要行使這些權利，請寄信至 <part2></part2>。你也可以在「帳號」頁面解除連結社群媒體帳號，並透過應用程式或連接器設定解除連結已授權的 MCP 用戶端。請參閱<part1>帳號及資料刪除頁面</part1>，瞭解身分驗證後刪除帳號的方式。",
   "To use the Service, you must create an account. You agree to:": "若要使用本服務，必須建立帳號。你同意：",
   "Today, {{date}}": "今天，{{date}}",
   "Today, {{date}}, selected": "今天，{{date}}，已選取",
@@ -1647,5 +1645,6 @@
   "The like could not be sent.": "無法送出讚。",
   "The reply could not be sent.": "無法送出回覆。",
   "Unread: {{count}}": "未讀：{{count}}",
-  "You're all caught up.": "你已看完所有內容。"
+  "You're all caught up.": "你已看完所有內容。",
+  "Use this draft and connect {{platform}}": "使用此草稿並連結 {{platform}}"
 }

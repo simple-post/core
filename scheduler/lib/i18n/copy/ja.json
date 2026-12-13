@@ -262,7 +262,6 @@
   "Confirm upgrade": "アップグレードを確定",
   "Connect SimplePost": "SimplePost を接続",
   "Connect a social account": "SNSアカウントを接続",
-  "Connect a social account in a new tab": "新しいタブで SNS アカウントを接続",
   "Connect a social account to start using your {{count}} posts per platform.": "SNS アカウントを接続すると、プラットフォームごとに {{count}} 件まで投稿できます。",
   "Connect a social account to start using your {{count}} posts per platform._other": "SNS アカウントを接続すると、プラットフォームごとに {{count}} 件まで投稿できます。",
   "Connect accounts": "アカウントを接続",
@@ -356,7 +355,6 @@
   "Draft could not be restored from this browser.": "このブラウザーから下書きを復元できませんでした。",
   "Draft could not be saved because browser storage is full.": "ブラウザーのストレージがいっぱいで、下書きを保存できませんでした。",
   "Draft could not be saved in this browser.": "このブラウザーでは下書きを保存できませんでした。",
-  "Draft imported": "下書きを取り込みました",
   "Draft is not being saved": "下書きが保存されていません",
   "Draft post text, target account IDs, scheduling mode, and scheduled times submitted through MCP clients": "MCP クライアント経由で送信された投稿の下書き本文、投稿先アカウント ID、予約モード、予約日時",
   "Draft posted.": "下書きを投稿しました。",
@@ -896,7 +894,7 @@
   "The SimplePost CLI is requesting access to your account.": "SimplePost CLI がアカウントへのアクセスを求めています。",
   "The SimplePost source repository is available under the MIT License. That license governs the open-source code; these Terms govern the hosted service. Self-hosted operators are responsible for their own deployments, users, data handling, and legal compliance.": "SimplePost のソースリポジトリは MIT ライセンスの下で公開されています。同ライセンスはオープンソースコードに適用され、本規約はホスト版サービスに適用されます。セルフホストの運用者は、自らのデプロイ、ユーザー、データの取り扱い、法令遵守について責任を負います。",
   "The action could not be completed.": "操作を完了できませんでした。",
-  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email support@simplepost.social.": "ホスト版サービスのデータ管理者は Creafex Lab Vladimir Haltakov です。このプライバシーポリシーに関する質問やプライバシーに関する権利の行使については、support@simplepost.social にメールでご連絡ください。",
+  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email <part1></part1>.": "ホスト版サービスのデータ管理者は Creafex Lab Vladimir Haltakov です。このプライバシーポリシーに関する質問やプライバシーに関する権利の行使については、<part1></part1> にメールでご連絡ください。",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>.": "無料トライアルでは、スレッドあたり最大 {{count, number}} 件まで投稿できます。スレッドを短くするか、<part1>プランを選択してください</part1>。",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._other": "無料トライアルでは、スレッドあたり最大 {{count, number}} 件まで投稿できます。スレッドを短くするか、<part1>プランを選択してください</part1>。",
   "The page you're looking for doesn't exist.": "お探しのページは存在しません。",
@@ -959,7 +957,7 @@
   "Tips": "ヒント",
   "Title (optional)": "タイトル（任意）",
   "Title (optional, 90 characters)": "タイトル（任意、90文字）",
-  "To exercise these rights, email support@simplepost.social. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "これらの権利を行使するには、support@simplepost.social にメールでご連絡ください。「アカウント」ページから SNS アカウントの接続を解除したり、各アプリやコネクターの設定から承認済み MCP クライアントの接続を解除したりすることもできます。本人確認を伴うアカウント削除の手順は、<part1>アカウントとデータの削除ページ</part1>をご覧ください。",
+  "To exercise these rights, email <part2></part2>. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "これらの権利を行使するには、<part2></part2> にメールでご連絡ください。「アカウント」ページから SNS アカウントの接続を解除したり、各アプリやコネクターの設定から承認済み MCP クライアントの接続を解除したりすることもできます。本人確認を伴うアカウント削除の手順は、<part1>アカウントとデータの削除ページ</part1>をご覧ください。",
   "To use the Service, you must create an account. You agree to:": "本サービスを利用するには、アカウントを作成する必要があります。利用者は次の事項に同意するものとします。",
   "Today, {{date}}": "今日、{{date}}",
   "Today, {{date}}, selected": "今日、{{date}}、選択済み",
@@ -1647,5 +1645,6 @@
   "The like could not be sent.": "いいねを送信できませんでした。",
   "The reply could not be sent.": "返信を送信できませんでした。",
   "Unread: {{count}}": "未読: {{count}}",
-  "You're all caught up.": "すべて確認済みです。"
+  "You're all caught up.": "すべて確認済みです。",
+  "Use this draft and connect {{platform}}": "この下書きを使って {{platform}} を接続"
 }

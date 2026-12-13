@@ -7,8 +7,12 @@ export interface PreviewVariant {
 /** Free website tool that produced the draft. Used only as an analytics label. */
 export const PREVIEW_SOURCES = ["post-preview", "post-checker", "thread-generator", "cross-post-generator"] as const;
 export type PreviewSource = (typeof PREVIEW_SOURCES)[number];
-export const PREVIEW_ORIGINS = ["user", "example", "agent", "unknown"] as const;
+export const PREVIEW_ORIGINS = ["user", "example", "agent", "restored", "unknown"] as const;
+export const PREVIEW_ARMS = ["off", "control", "variant"] as const;
+export const PREVIEW_PLACEMENTS = ["below", "toolbar", "offer", "generator"] as const;
 export interface PreviewHandoff {
+  arm?: (typeof PREVIEW_ARMS)[number];
+  placement?: (typeof PREVIEW_PLACEMENTS)[number];
   version: 1;
   variants: PreviewVariant[];
   hasMedia: boolean;
@@ -61,6 +65,8 @@ export function parsePreview(value: unknown): PreviewHandoff {
   const result: PreviewHandoff = { version: 1, hasMedia: data.hasMedia, variants };
   if ((PREVIEW_SOURCES as readonly unknown[]).includes(data.source)) result.source = data.source;
   if ((PREVIEW_ORIGINS as readonly unknown[]).includes(data.draftOrigin)) result.draftOrigin = data.draftOrigin;
+  if ((PREVIEW_ARMS as readonly unknown[]).includes(data.arm)) result.arm = data.arm;
+  if ((PREVIEW_PLACEMENTS as readonly unknown[]).includes(data.placement)) result.placement = data.placement;
   if (JSON.stringify(result).length > 200_000) throw new Error("Preview is too large");
   return result;
 }

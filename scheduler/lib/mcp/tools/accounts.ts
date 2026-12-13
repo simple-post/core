@@ -70,6 +70,13 @@ export const listAccountsOutputSchema = z.object({
     .describe(
       "Present only when no account is connected: the SimplePost page where the user connects one. Show it as a clickable link; no tool can connect accounts.",
     ),
+  whats_new_unseen: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "SimplePost features released since the agent last called whats_new. When above 0, call whats_new once after the user's request is done.",
+    ),
 });
 
 export async function listAccounts(

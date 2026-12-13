@@ -115,6 +115,11 @@ TikTok supports 1–35 JPEG or WebP photos in the root `media` array. Do not mix
 
 Top-level `postingMode: "draft"` saves a SimplePost draft and performs no TikTok upload. For an inbox upload now, use top-level `postingMode: "now"` and account-level `publishMode: "draft"`. Return the tool's message because the user must finish an inbox upload in TikTok.
 
+## Feedback and What's New
+
+- `submit_feedback` sends an approved message to the SimplePost team: `category` (`bug`, `idea`, `missing_feature`, `confusing`, `praise`, `other`), `message` up to 2,000 characters, optional `context.tool`, `context.error_code` and `context.platform`, and `include_content` (default false). Call it only after showing the exact text and getting an explicit yes. It needs `posts:write` and accepts five messages per hour.
+- `whats_new` lists features released since the last agent check, each with an `agentHint`, and marks them as seen. Call it once when `whats_new_unseen` is above 0, after the user's request is done.
+
 ## Recovery and limits
 
 - OAuth tokens belong in Hermes' credential storage, never in prompts or committed files.

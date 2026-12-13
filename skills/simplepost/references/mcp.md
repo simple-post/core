@@ -150,6 +150,14 @@ An immediate publish can take minutes. If a call times out or its result is unce
 
 `inspect_posts` includes cached engagement totals for posted posts. For fresh and detailed numbers use the analytics tools. Each result reports a `status` per account (`ok`, `pending`, `missing_permission`, `unsupported`, …); a missing metric means the platform does not report it, never zero. When `reconnectRecommended` is true or a notice asks for it, tell the user to reconnect that account in the SimplePost web app to unlock more analytics. `mode: "activity"` reports what all posts gained during the period and is approximate.
 
+## Feedback and What's New
+
+- **Feedback:** If the user seems frustrated, hits the same error twice, needs a workaround, or asks for something SimplePost can't do yet (for example an unsupported platform), offer once per conversation, after the task is handled: "Want me to send this to the SimplePost team as feedback? Here's what I'd send: …". Show the exact draft. Call `submit_feedback` only after an explicit yes, with `category`, the approved `message` (up to 2,000 characters) and, when they apply, `context.tool`, `context.error_code` and `context.platform`. Leave out post content unless the user agrees; then set `include_content: true` and pass it as `post_content`.
+- After a failed publish or schedule, offer to report it with the returned error code and platform, never the post text.
+- When the user asks for a platform SimplePost does not support, offer `submit_feedback` with `category: "missing_feature"` and the platform name in the message and `context.platform`.
+- `submit_feedback` needs the `posts:write` scope and accepts five messages per hour per user.
+- **What's New:** `list_accounts` returns `whats_new_unseen`. When it is above 0, call `whats_new` once and mention at most one relevant item in one sentence, after finishing the user's request. Never before the task is done, never twice in a conversation. `whats_new` returns each new feature's `agentHint` and marks the items as seen for agents.
+
 ## TikTok privacy
 
 TikTok posts through MCP default to public (`PUBLIC_TO_EVERYONE`) when privacy is omitted. The default is applied server-side only to TikTok targets and is preserved when saving drafts, scheduling, and publishing. Before publishing or scheduling, surface the selected audience. If the user has not chosen an audience and public visibility is not already clear from their request, explain that the default is public and ask them to choose. Do not change or broaden the audience without permission.

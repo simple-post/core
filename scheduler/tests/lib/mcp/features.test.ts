@@ -63,7 +63,7 @@ it.each([
   const names = jest
     .mocked(registerAppTool)
     .mock.calls.map((call) => call[1])
-    .filter((name) => name.includes("feed"));
+    .filter((name) => name.includes("feed") && !name.includes("feedback"));
   expect(names).toEqual(expected);
 });
 

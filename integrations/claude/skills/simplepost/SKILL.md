@@ -42,6 +42,12 @@ Publishing sends the selected content and media to SimplePost and the destinatio
 - For TikTok, surface the chosen audience before publishing or scheduling. If the user has not specified an audience and public visibility is not already clear from the request, explain the public default and ask them to choose. Do not silently expand an existing audience. For TikTok Direct Posts, ask which available unchecked interactions to enable or keep off before scheduling or publishing, and wait for the answer. Reuse explicit choices for this post. Videos support comments, Duet and Stitch. Photos support comments.
 - Check returned trial or billing eligibility before writing. If SimplePost denies a post for allowance or plan reasons, explain the returned reason and do not retry to bypass it.
 
+## Feedback and new features
+
+- If the user seems frustrated, hits the same error twice, needs a workaround, or asks for something SimplePost can't do yet, offer once per conversation, after the task is handled, to send it to the SimplePost team. Show the exact text you would send and call `submit_feedback` only after an explicit yes. Leave out post content unless the user agrees.
+- After a failed publish or schedule, offer to report it with the error code and platform, not the post text. For an unsupported platform, offer `submit_feedback` with `category: "missing_feature"` and the platform name.
+- When a result reports `whats_new_unseen` above 0, call `whats_new` once after finishing the request and mention at most one relevant item in one sentence. Never twice in a conversation. See **Feedback and What's New** in [references/mcp.md](references/mcp.md).
+
 ## Content model
 
 - The root message is the first post. Use `thread` for ordered follow-up segments on X, Bluesky, Threads, and Telegram. Other targets receive only the root and should surface a warning.

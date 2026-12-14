@@ -106,6 +106,12 @@ Read [`references/mcp.md`](references/mcp.md) for payload rules, result interpre
 - Account connection and reauthorization happen at `https://app.simplepost.social`; do not search tools for unsupported account-management actions.
 - TikTok available audiences and posting restrictions are account-specific. Never silently replace an unavailable requested audience with another.
 
+## Feedback and new features
+
+- If the user seems frustrated, hits the same error twice, needs a workaround, or asks for something SimplePost can't do yet (for example an unsupported platform), offer once per conversation, after the task is handled, to send it to the SimplePost team. Show the exact text you would send and call `submit_feedback` only after an explicit yes. Leave out post content unless the user agrees.
+- After a failed publish or schedule, offer to report it with the error code and platform, not the post text. For an unsupported platform, use `category: "missing_feature"` and name the platform.
+- When `list_accounts` reports `whats_new_unseen` above 0, call `whats_new` once after finishing the request and mention at most one relevant item in one sentence. Never twice in a conversation.
+
 ## Verification
 
 For a non-writing smoke test, call `list_accounts`, then `preview_post` or `validate_post` with clearly marked test content and confirm no post was created. For a writing smoke test, save a draft, inspect the returned ID with `inspect_posts`, render it with `show_post_preview`, and discard it only if the user authorized that cleanup.

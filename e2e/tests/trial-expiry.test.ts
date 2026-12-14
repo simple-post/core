@@ -70,6 +70,7 @@ test.beforeAll(async () => {
               "import React from 'react'; export default function Link(props) { return React.createElement('a', props); }",
             "@/components/user-menu": "export const UserMenu = () => null;",
             "@/components/help-link": "export const HelpLink = () => null;",
+            "@/components/whats-new/whats-new-button": "export const WhatsNewButton = () => null;",
           };
           builder.onResolve({ filter: /^(next\/|@\/)/ }, (args) =>
             args.path in mocks ? { path: args.path, namespace: "mock" } : undefined,

@@ -45,6 +45,9 @@ const SAVED_DATA_TOOLS = new Set([
   "get_team_workspace",
   "get_workspace_connections",
   "read_workspace_file",
+  // News and feedback stay available after a trial ends; feedback from people who left matters most.
+  "whats_new",
+  "submit_feedback",
 ]);
 /** Preserve the SDK's schema-derived callbacks and forward both supported schema forms unchanged. */
 export function registerMeasuredTool<Input extends StandardSchemaWithJSON, Output extends StandardSchemaWithJSON>(

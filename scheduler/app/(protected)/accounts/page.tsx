@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
+import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -49,6 +50,8 @@ import { queryKeys } from "@/lib/query-client";
 import type { ConnectedAccount } from "@/types";
 
 const CONNECTION_RETURN_KEY = "simplepost:account-connection:return";
+/** The platform of the last connection attempt, so a failure prompt can name it. */
+const CONNECTION_PLATFORM_KEY = "simplepost:account-connection:platform";
 const WORKSPACE_RETURN_PATH = "/accounts?source=workspace";
 
 function clearConnectionReturn() {
@@ -125,6 +128,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const [manualHandoff, setManualHandoff] = useState<{ platform: string; token: string } | null>(null);
   const [connectionError, setConnectionError] = useState<MessageKey | null>(null);
   const [recoveryReturnTo, setRecoveryReturnTo] = useState<string | null>(null);
+  const [failedPlatform, setFailedPlatform] = useState<string | null>(null);
   const { data: accounts = [], isLoading: loading, isError } = useAccounts(workspaceId);
   const disconnectAccountMutation = useDisconnectAccount(workspaceId);
   const connectTelegramMutation = useConnectTelegram(workspaceId);
@@ -194,6 +198,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         return;
       }
       setRecoveryReturnTo(path);
+      setFailedPlatform(window.sessionStorage.getItem(CONNECTION_PLATFORM_KEY));
     } catch {
       /* The account list remains usable without storage. */
     }
@@ -261,6 +266,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
       // Preserve the return destination through the provider's full-page OAuth navigation.
       // Reconnects and additional accounts stay on Accounts so their status is visible.
       try {
+        window.sessionStorage.setItem(CONNECTION_PLATFORM_KEY, platform);
         window.sessionStorage.setItem(
           CONNECTION_RETURN_KEY,
           recoveryReturnPath(returnTo) ??
@@ -476,11 +482,21 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     router.replace(params.size > 0 ? `/accounts?${params}` : "/accounts", { scroll: false });
   }
 
+  const connectFailed = connectionError && connectionError !== "accountDisconnectedSaved" ? connectionError : null;
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
 
       <main className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
+        {!workspaceId && (
+          <FeedbackPromptHost
+            key={connectFailed ? connectionError : "accounts"}
+            keys={connectFailed ? ["platform_connect_failed"] : ["platforms_first_visit"]}
+            errorCode={connectFailed ?? undefined}
+            platform={connectFailed ? (failedPlatform ?? undefined) : undefined}
+            paused={loading || Boolean(connectingPlatform)}
+          />
+        )}
         {previewPath && (
           <Button
             type="button"

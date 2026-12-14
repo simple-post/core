@@ -175,5 +175,15 @@
     "scopes": ["posts:write"],
     "extension": true,
     "effect": "Updates timezone, calendar view or default destinations. Does not move existing scheduled instants or publish."
+  },
+  "whats_new": {
+    "class": "read",
+    "scopes": ["posts:read"],
+    "effect": "Lists SimplePost feature announcements and records that the agent has seen them; changes no posts or accounts."
+  },
+  "submit_feedback": {
+    "class": "write",
+    "scopes": ["posts:write"],
+    "effect": "Sends a user-approved feedback message to the SimplePost team. Post content is stored only when the user opts in."
   }
 }

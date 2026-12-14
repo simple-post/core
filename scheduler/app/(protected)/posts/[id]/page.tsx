@@ -9,6 +9,7 @@ import { Trash2, Calendar, CalendarClock, Clock, Copy, Edit, AlertCircle, FileTe
 import { toast } from "sonner";
 
 import { PostAnalyticsPanel } from "@/components/analytics/post-analytics-panel";
+import { PublishFailedReport } from "@/components/feedback/publish-failed-report";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
@@ -321,6 +322,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                         })}
                       </ul>
                     )}
+                    <PublishFailedReport
+                      postId={post.id}
+                      errorCode={
+                        failedPlatforms.find((failure) => failure.error)?.error ??
+                        (post.errorDetails?.code as string | undefined) ??
+                        "PUBLISH_FAILED"
+                      }
+                      platform={failedPlatforms[0]?.platform?.toLowerCase()}
+                    />
                     {!readOnly && (
                       <div className="flex flex-wrap gap-2">
                         {postAccounts

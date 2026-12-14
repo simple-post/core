@@ -131,6 +131,20 @@ export const MCP_TOOL_ANNOTATIONS = {
     idempotentHint: false,
     openWorldHint: true,
   },
+  whats_new: {
+    title: "See what's new in SimplePost",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  submit_feedback: {
+    title: "Send feedback to the SimplePost team",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
 } as const satisfies Record<string, ToolAnnotations>;
 
 export type McpToolName = keyof typeof MCP_TOOL_ANNOTATIONS;

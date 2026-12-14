@@ -30,6 +30,7 @@ import { usePost } from "@/hooks/use-posts";
 import { useRepostSettings } from "@/hooks/use-repost-settings";
 import { useSession } from "@/lib/auth/auth-client";
 import { getAccountDisplayName } from "@/lib/config";
+import { rememberFeedbackMoment } from "@/lib/feedback/client";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
@@ -411,6 +412,7 @@ export function CreatePostForm() {
       } else {
         for (const warning of data.warnings ?? []) toast.warning(warning.message);
         resetDraftToDefaults();
+        rememberFeedbackMoment("post_scheduled");
         router.push("/?tab=scheduled");
       }
     } catch (error) {

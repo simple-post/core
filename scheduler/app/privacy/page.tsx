@@ -47,7 +47,7 @@ export default async function PrivacyPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
             {copy("Last updated: {{date}}", {
               date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
-                new Date("2026-12-09T12:00:00Z"),
+                new Date("2026-12-14T12:00:00Z"),
               ),
             })}{" "}
           </p>
@@ -151,6 +151,18 @@ export default async function PrivacyPage() {
               {copy(
                 "When one of our designated review/demo accounts is used, we log the MCP tool request payloads and tool results sent across the SimplePost server boundary so we can diagnose submission tests. These logs apply only to those accounts, redact known credential fields, and may be sent to a private SimplePost operator chat through Telegram. SimplePost does not receive or reconstruct the full ChatGPT conversation. Review logs are retained for up to 30 days unless they are needed longer to investigate an active security or reliability issue.",
               )}{" "}
+            </p>
+
+            <h3 className="text-base font-semibold tracking-[-0.02em] mb-2 mt-5">{copy("2.5 Feedback")}</h3>
+            <p className="text-muted-foreground leading-relaxed">
+              {copy(
+                "When you answer a feedback prompt or send us feedback, we store your rating, the topics you select, and an optional comment, together with basic context such as the screen, error code, platform, app version, and language. This feedback is linked to your account, and we use it to find problems and improve SimplePost. We also record which feedback prompts we showed you and whether you answered or dismissed them, so we do not ask too often. Feedback and these records are deleted when you delete your account.",
+              )}
+            </p>
+            <p className="text-muted-foreground leading-relaxed mt-4">
+              {copy(
+                "When feedback arrives, our team is alerted through a private Telegram chat. The alert includes your comment text and the context above, but never your email address or post content. An AI assistant connected through MCP can send feedback only after you approve the exact text, and it includes post text only if you agree to share it. Shared post text is stored with the feedback but is not included in the Telegram alert.",
+              )}
             </p>
           </section>
 

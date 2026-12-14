@@ -265,7 +265,6 @@
   "Confirm upgrade": "업그레이드 확인",
   "Connect SimplePost": "SimplePost 연결",
   "Connect a social account": "소셜 계정 연결",
-  "Connect a social account in a new tab": "새 탭에서 소셜 계정 연결",
   "Connect a social account to start using your {{count}} posts per platform.": "소셜 계정을 연결하면 플랫폼당 {{count}}개의 게시물을 올릴 수 있습니다.",
   "Connect a social account to start using your {{count}} posts per platform._other": "소셜 계정을 연결하면 플랫폼당 {{count}}개의 게시물을 올릴 수 있습니다.",
   "Connect accounts": "계정 연결",
@@ -365,7 +364,6 @@
   "Draft could not be restored from this browser.": "이 브라우저에서 초안을 복원할 수 없습니다.",
   "Draft could not be saved because browser storage is full.": "브라우저 저장 공간이 가득 차서 초안을 저장할 수 없습니다.",
   "Draft could not be saved in this browser.": "이 브라우저에서 초안을 저장할 수 없습니다.",
-  "Draft imported": "초안을 가져왔습니다",
   "Draft is not being saved": "초안이 저장되지 않고 있습니다",
   "Draft post text, target account IDs, scheduling mode, and scheduled times submitted through MCP clients": "MCP 클라이언트를 통해 제출한 게시물 초안 텍스트, 대상 계정 ID, 예약 방식 및 예약 시간",
   "Draft posted.": "초안을 게시했습니다.",
@@ -924,7 +922,7 @@
   "The SimplePost CLI is requesting access to your account.": "SimplePost CLI가 계정 액세스를 요청하고 있습니다.",
   "The SimplePost source repository is available under the MIT License. That license governs the open-source code; these Terms govern the hosted service. Self-hosted operators are responsible for their own deployments, users, data handling, and legal compliance.": "SimplePost 소스 코드 저장소는 MIT 라이선스로 제공됩니다. 해당 라이선스는 오픈 소스 코드에 적용되고, 이 약관은 호스팅 서비스에 적용됩니다. 자체 호스팅 운영자는 자신의 배포, 사용자, 데이터 처리 및 법률 준수에 대해 책임을 집니다.",
   "The action could not be completed.": "작업을 완료할 수 없습니다.",
-  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email support@simplepost.social.": "호스팅 서비스의 개인정보 처리 책임자는 Creafex Lab Vladimir Haltakov입니다. 이 개인정보 처리방침에 관해 궁금한 점이 있거나 개인정보 관련 권리를 행사하려면 support@simplepost.social로 이메일을 보내세요.",
+  "The data controller for the hosted service is Creafex Lab Vladimir Haltakov. If you have questions about this privacy policy or want to exercise a privacy right, email <part1></part1>.": "호스팅 서비스의 개인정보 처리 책임자는 Creafex Lab Vladimir Haltakov입니다. 이 개인정보 처리방침에 관해 궁금한 점이 있거나 개인정보 관련 권리를 행사하려면 <part1></part1>로 이메일을 보내세요.",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>.": "무료 체험에서는 스레드당 최대 {{count, number}}개의 게시물을 올릴 수 있습니다. 스레드를 줄이거나 <part1>요금제를 선택하세요</part1>.",
   "The free trial allows up to {{count, number}} posts in a thread. Shorten it or <part1>choose a plan</part1>._other": "무료 체험에서는 스레드당 최대 {{count, number}}개의 게시물을 올릴 수 있습니다. 스레드를 줄이거나 <part1>요금제를 선택하세요</part1>.",
   "The page you're looking for doesn't exist.": "찾으시는 페이지가 없습니다.",
@@ -989,7 +987,7 @@
   "Tips": "팁",
   "Title (optional)": "제목(선택 사항)",
   "Title (optional, 90 characters)": "제목(선택 사항, 90자)",
-  "To exercise these rights, email support@simplepost.social. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "이러한 권리를 행사하려면 support@simplepost.social로 이메일을 보내세요. ‘계정’ 페이지에서 소셜 미디어 계정 연결을 해제하고, 각 앱 또는 커넥터 설정에서 승인된 MCP 클라이언트 연결을 해제할 수도 있습니다. 본인 확인을 거쳐 계정을 삭제하는 방법은 <part1>계정 및 데이터 삭제 페이지</part1>에서 확인하세요.",
+  "To exercise these rights, email <part2></part2>. You can also disconnect social media accounts in the Accounts page and disconnect authorized MCP clients from their app or connector settings. See the <part1>account and data deletion page</part1> for verified account deletion instructions.": "이러한 권리를 행사하려면 <part2></part2>로 이메일을 보내세요. ‘계정’ 페이지에서 소셜 미디어 계정 연결을 해제하고, 각 앱 또는 커넥터 설정에서 승인된 MCP 클라이언트 연결을 해제할 수도 있습니다. 본인 확인을 거쳐 계정을 삭제하는 방법은 <part1>계정 및 데이터 삭제 페이지</part1>에서 확인하세요.",
   "To use the Service, you must create an account. You agree to:": "서비스를 이용하려면 계정을 만들어야 합니다. 사용자는 다음 사항에 동의합니다.",
   "Today, {{date}}": "오늘, {{date}}",
   "Today, {{date}}, selected": "오늘, {{date}}, 선택됨",
@@ -1699,5 +1697,6 @@
   "The like could not be sent.": "좋아요를 보낼 수 없습니다.",
   "The reply could not be sent.": "답글을 보낼 수 없습니다.",
   "Unread: {{count}}": "읽지 않음: {{count}}",
-  "You're all caught up.": "모두 확인했습니다."
+  "You're all caught up.": "모두 확인했습니다.",
+  "Use this draft and connect {{platform}}": "이 초안 사용 및 {{platform}} 연결"
 }

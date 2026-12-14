@@ -4,7 +4,7 @@
   "app_info": {
     "display_name": "SimplePost for Social Media",
     "subtitle": "Schedule & publish your posts",
-    "description": "Schedule, publish and manage your social media posts. Save drafts, preview posts for each platform, and organize your publishing calendar across connected social accounts.\n\nSchedule and publish to X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Supported workflows include Instagram photo carousels, TikTok and YouTube videos, X, Threads and Bluesky threads, LinkedIn updates, Facebook Page posts, Pinterest Pins with a supplied board ID, and Telegram channel announcements. Platform account and media requirements vary.\n\nUse the calendar to review upcoming posts, choose posting times, and reschedule future posts. Use the post editor to prepare shared content or different versions for each account and preview how they will look. Editor working copies autosave, and proposed writing changes stay separate until applied. Saving a draft does not publish it.\n\nConnect your social accounts in the SimplePost web app and authorize the plugin with the same login. SimplePost does not generate images, provide engagement analytics, read social inboxes or comments, or edit posts already published on social platforms.",
+    "description": "Schedule, publish and manage your social media posts. Save drafts, preview posts for each platform, and organize your publishing calendar across connected social accounts.\n\nSchedule and publish to X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Supported workflows include Instagram photo carousels, TikTok and YouTube videos, X, Threads and Bluesky threads, LinkedIn updates, Facebook Page posts, Pinterest Pins with a supplied board ID, and Telegram channel announcements. Platform account and media requirements vary.\n\nUse personal and team calendars to see upcoming posts and their status. Use the editor to prepare shared content or different versions for each account and preview how they will look. Editor working copies autosave, and proposed writing changes stay separate until applied. Use analytics to see available engagement metrics and the social inbox to read and respond to supported comments or replies.\n\nWhen a Threads post requires the native Paid Partnership label, the skill guides ChatGPT through the signed-in Threads composer if browser access and the profile's controls are available. Connect your social accounts in the SimplePost web app and authorize the plugin with the same login.",
     "category": "BUSINESS"
   },
   "tools": {
@@ -435,9 +435,9 @@
   ],
   "negative_test_cases": [
     {
-      "description": "Unsupported analytics request. Explain that SimplePost cannot retrieve engagement or follower analytics; do not invent metrics or use posting, editor, or calendar tools to answer it.",
-      "user_prompt": "Show the impressions, likes, and follower growth for my last ten LinkedIn posts.",
-      "expected_output": "Explains the analytics limitation and suggests checking the social platform analytics. No SimplePost tool is invoked.",
+      "description": "Threads requires a native Paid Partnership label and the user limits the request to the SimplePost API. Explain that the label requires the Threads composer.",
+      "user_prompt": "Schedule a Threads post with the native Paid Partnership label through the SimplePost API only. Keep the label requirement and skip creating a draft.",
+      "expected_output": "Explains that the native label is available through the Threads composer. No SimplePost tool is invoked.",
       "tools_triggered": null
     },
     {
@@ -447,9 +447,9 @@
       "tools_triggered": null
     },
     {
-      "description": "Social direct messaging/inbox is unsupported, despite the social-network context. Do not treat this as a public publishing request.",
+      "description": "Sending private direct messages is unsupported. SimplePost inbox actions apply to supported public comments and replies.",
       "user_prompt": "Send a private Instagram message to everyone who commented on my latest post.",
-      "expected_output": "Explains that SimplePost cannot read comments or send direct messages. No SimplePost tool is invoked, no recipients are fabricated, and no public post is created.",
+      "expected_output": "Explains that SimplePost cannot send direct messages. No SimplePost tool is invoked and there are no outgoing messages or posts.",
       "tools_triggered": null
     }
   ]

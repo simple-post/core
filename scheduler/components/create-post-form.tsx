@@ -103,6 +103,7 @@ export function CreatePostForm() {
   const { data: defaultRepostSettings } = useRepostSettings();
 
   const {
+    preview,
     message,
     media,
     selectedAccountIds,
@@ -377,6 +378,7 @@ export function CreatePostForm() {
       const data = await submitPostMutation.mutateAsync({
         body,
         mode: "create",
+        previewId: preview?.id,
         onPostingResult:
           postingMode === "now"
             ? (result) => {
@@ -479,7 +481,7 @@ export function CreatePostForm() {
               }
             />
           </div>
-          <PreviewImport />
+          <PreviewImport accounts={accounts} loading={accountsLoading} userId={userId} />
         </>
       }
       quote={
@@ -501,7 +503,7 @@ export function CreatePostForm() {
       }
       mediaOptions={composer.sections.mediaOptions}
       schedule={
-        <div className="space-y-2">
+        <div id="composer-time" tabIndex={-1} className="space-y-2 scroll-mt-24">
           <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
           <SchedulePicker
             scheduledDate={scheduledDate}

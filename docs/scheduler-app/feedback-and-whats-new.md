@@ -2,7 +2,7 @@
 
 SimplePost asks short, optional questions at a few points in the app and shows a list of recent product changes. Agents can read the same list through the MCP `whats_new` tool, and can send feedback through `submit_feedback`, but only after the user has approved the exact text.
 
-Apply database migrations before deploying. The migration `20261213120000_feedback_whats_new` adds the `feedback` and `feedback_prompt_state` tables, plus three nullable columns on `user`. No new cron jobs or credentials are needed.
+Apply database migrations before deploying. The migration `20261214090000_feedback_whats_new` adds the `feedback` and `feedback_prompt_state` tables, plus three nullable columns on `user`. No new cron jobs or credentials are needed.
 
 ## Prompts
 

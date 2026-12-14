@@ -1,0 +1,340 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "2026-12-10-instagram-paid-partnership",
+      "date": "2026-12-10",
+      "title": "Paid Partnership label on more Instagram posts",
+      "summary": "You can now add Instagram's Paid Partnership label to photos, carousels and Reels, not just a single Reel. Look for the checkbox on Instagram accounts connected through a Facebook Page.",
+      "agentHint": "Instagram photos, carousels and Reels can carry the Paid Partnership label; it is set per Instagram account in accountOptions.",
+      "surfaces": ["web", "agent"],
+      "importance": "normal",
+      "localized": {
+        "es": {
+          "title": "Etiqueta de colaboración pagada en más publicaciones de Instagram",
+          "summary": "Ahora puedes añadir la etiqueta de colaboración pagada de Instagram a fotos, carruseles y Reels, no solo a un único Reel. Busca la casilla en las cuentas de Instagram conectadas a través de una página de Facebook."
+        },
+        "pt-BR": {
+          "title": "Rótulo de parceria paga em mais publicações do Instagram",
+          "summary": "Agora você pode adicionar o rótulo de parceria paga do Instagram a fotos, carrosséis e Reels, não apenas a um único Reel. Procure a caixa de seleção nas contas do Instagram conectadas por meio de uma Página do Facebook."
+        },
+        "fr": {
+          "title": "Mention Partenariat rémunéré sur plus de publications Instagram",
+          "summary": "Vous pouvez désormais ajouter la mention Partenariat rémunéré d'Instagram aux photos, aux carrousels et aux Reels, et plus seulement à un Reel unique. Cherchez la case à cocher sur les comptes Instagram connectés via une Page Facebook."
+        },
+        "de": {
+          "title": "Label „Bezahlte Partnerschaft“ für mehr Instagram-Beiträge",
+          "summary": "Du kannst das Instagram-Label „Bezahlte Partnerschaft“ jetzt zu Fotos, Karussells und Reels hinzufügen, nicht nur zu einem einzelnen Reel. Das Kontrollkästchen findest du bei Instagram-Konten, die über eine Facebook-Seite verbunden sind."
+        },
+        "ja": {
+          "title": "より多くの Instagram 投稿に「タイアップ投稿」ラベル",
+          "summary": "Instagram の「タイアップ投稿」ラベルを、1つのリールだけでなく、写真、カルーセル、リールにも追加できるようになりました。Facebook ページ経由で接続した Instagram アカウントにチェックボックスが表示されます。"
+        },
+        "it": {
+          "title": "Etichetta Partnership retribuita su più post di Instagram",
+          "summary": "Ora puoi aggiungere l'etichetta Partnership retribuita di Instagram a foto, caroselli e Reel, non solo a un singolo Reel. Cerca la casella di controllo negli account Instagram collegati tramite una Pagina Facebook."
+        },
+        "ko": {
+          "title": "더 많은 Instagram 게시물에 유료 파트너십 레이블 지원",
+          "summary": "이제 릴스 한 개뿐 아니라 사진, 캐러셀, 릴스에도 Instagram의 유료 파트너십 레이블을 추가할 수 있어요. Facebook 페이지를 통해 연결된 Instagram 계정에서 체크박스를 찾아보세요."
+        },
+        "zh-Hans": {
+          "title": "更多 Instagram 帖子支持“付费合作”标签",
+          "summary": "现在，除了单条 Reel，你还可以为照片、轮播帖和 Reels 添加 Instagram 的“付费合作”标签。请在通过 Facebook 公共主页连接的 Instagram 账号上查找该复选框。"
+        },
+        "zh-Hant": {
+          "title": "更多 Instagram 貼文支援「付費合作」標籤",
+          "summary": "現在，除了單則 Reel，你也可以為相片、輪播貼文和 Reels 加上 Instagram 的「付費合作」標籤。請在透過 Facebook 粉絲專頁連結的 Instagram 帳號上尋找這個核取方塊。"
+        },
+        "ar": {
+          "title": "تصنيف الشراكة المدفوعة على المزيد من منشورات Instagram",
+          "summary": "يمكنك الآن إضافة تصنيف \"شراكة مدفوعة\" من Instagram إلى الصور والمنشورات الدوّارة ومقاطع Reels، وليس إلى مقطع Reel واحد فقط. ابحث عن مربع الاختيار في حسابات Instagram المرتبطة عبر صفحة Facebook."
+        },
+        "hi": {
+          "title": "और Instagram पोस्ट पर Paid Partnership लेबल",
+          "summary": "अब आप Instagram का Paid Partnership लेबल फ़ोटो, कैरोसेल और Reels पर जोड़ सकते हैं, सिर्फ़ एक Reel पर नहीं। Facebook पेज के ज़रिए जुड़े Instagram अकाउंट पर चेकबॉक्स देखें।"
+        },
+        "id": {
+          "title": "Label Paid Partnership di lebih banyak postingan Instagram",
+          "summary": "Kini Anda bisa menambahkan label Paid Partnership Instagram ke foto, carousel, dan Reels, bukan hanya satu Reel. Cari kotak centangnya di akun Instagram yang terhubung lewat Halaman Facebook."
+        },
+        "tr": {
+          "title": "Daha fazla Instagram gönderisinde Paid Partnership etiketi",
+          "summary": "Instagram'ın Paid Partnership etiketini artık yalnızca tek bir Reel'e değil, fotoğraflara, karusellere ve Reels'e de ekleyebilirsiniz. Onay kutusunu bir Facebook Sayfası üzerinden bağlanan Instagram hesaplarında bulabilirsiniz."
+        },
+        "bg": {
+          "title": "Етикет Paid Partnership на повече публикации в Instagram",
+          "summary": "Вече можете да добавяте етикета Paid Partnership на Instagram към снимки, карусели и Reels, а не само към един Reel. Отметката е при профилите в Instagram, свързани чрез Facebook страница."
+        }
+      }
+    },
+    {
+      "id": "2026-11-26-instagram-facebook-video-stories",
+      "date": "2026-11-26",
+      "title": "Post videos to Instagram and Facebook Stories",
+      "summary": "Pick Story as the placement for an Instagram or Facebook video, or send the same video as a Reel and a Story in one go.",
+      "agentHint": "Instagram and Facebook videos can be published or scheduled as Stories, or as a Reel and a Story together.",
+      "surfaces": ["web", "agent"],
+      "importance": "major",
+      "localized": {
+        "es": {
+          "title": "Publica videos en las historias de Instagram y Facebook",
+          "summary": "Elige Story como ubicación para un video de Instagram o Facebook, o envía el mismo video como Reel y como Story de una sola vez."
+        },
+        "pt-BR": {
+          "title": "Publique vídeos nos Stories do Instagram e do Facebook",
+          "summary": "Escolha Story como posicionamento de um vídeo do Instagram ou do Facebook, ou envie o mesmo vídeo como Reel e como Story de uma só vez."
+        },
+        "fr": {
+          "title": "Publiez des vidéos dans les Stories Instagram et Facebook",
+          "summary": "Choisissez Story comme emplacement pour une vidéo Instagram ou Facebook, ou envoyez la même vidéo en Reel et en Story en une seule fois."
+        },
+        "de": {
+          "title": "Videos in Instagram- und Facebook-Storys posten",
+          "summary": "Wähle Story als Platzierung für ein Instagram- oder Facebook-Video oder sende dasselbe Video in einem Schritt als Reel und als Story."
+        },
+        "ja": {
+          "title": "Instagram と Facebook のストーリーズに動画を投稿",
+          "summary": "Instagram や Facebook の動画の配置先としてストーリーズを選べます。同じ動画をリールとストーリーズに一度に送ることもできます。"
+        },
+        "it": {
+          "title": "Pubblica video nelle storie di Instagram e Facebook",
+          "summary": "Scegli Story come posizionamento per un video di Instagram o Facebook, oppure invia lo stesso video come Reel e come Story in un colpo solo."
+        },
+        "ko": {
+          "title": "Instagram 및 Facebook 스토리에 동영상 게시",
+          "summary": "Instagram 또는 Facebook 동영상의 게시 위치로 스토리를 선택하거나, 같은 동영상을 릴스와 스토리로 한 번에 보낼 수 있어요."
+        },
+        "zh-Hans": {
+          "title": "将视频发布到 Instagram 和 Facebook 快拍",
+          "summary": "为 Instagram 或 Facebook 视频选择快拍（Story）作为发布位置，或一次性将同一视频同时发布为 Reel 和快拍。"
+        },
+        "zh-Hant": {
+          "title": "將影片發佈到 Instagram 和 Facebook 限時動態",
+          "summary": "為 Instagram 或 Facebook 影片選擇限時動態（Story）作為發佈位置，或一次將同一部影片同時發佈為 Reel 和限時動態。"
+        },
+        "ar": {
+          "title": "انشر مقاطع الفيديو في قصص Instagram وFacebook",
+          "summary": "اختر Story موضعًا لفيديو Instagram أو Facebook، أو أرسل الفيديو نفسه كـ Reel وStory دفعة واحدة."
+        },
+        "hi": {
+          "title": "Instagram और Facebook Stories पर वीडियो पोस्ट करें",
+          "summary": "Instagram या Facebook वीडियो के लिए Story को प्लेसमेंट चुनें, या एक ही वीडियो को एक साथ Reel और Story के रूप में भेजें।"
+        },
+        "id": {
+          "title": "Posting video ke Story Instagram dan Facebook",
+          "summary": "Pilih Story sebagai penempatan untuk video Instagram atau Facebook, atau kirim video yang sama sebagai Reel dan Story sekaligus."
+        },
+        "tr": {
+          "title": "Instagram ve Facebook Hikayelerine video paylaşın",
+          "summary": "Bir Instagram veya Facebook videosu için yerleşim olarak Hikaye'yi seçin ya da aynı videoyu tek seferde hem Reel hem Hikaye olarak gönderin."
+        },
+        "bg": {
+          "title": "Публикувайте видеа в Stories на Instagram и Facebook",
+          "summary": "Изберете Story като разположение за видео в Instagram или Facebook или изпратете едно и също видео като Reel и Story наведнъж."
+        }
+      }
+    },
+    {
+      "id": "2026-11-26-zapier-make",
+      "date": "2026-11-26",
+      "title": "Zapier, Make and publishing webhooks",
+      "summary": "Create and schedule posts from Zapier or Make, and get a webhook when a post is published or fails.",
+      "agentHint": "SimplePost now works with Zapier and Make, and can send webhooks when posts publish or fail.",
+      "surfaces": ["web"],
+      "importance": "normal",
+      "localized": {
+        "es": {
+          "title": "Zapier, Make y webhooks de publicación",
+          "summary": "Crea y programa publicaciones desde Zapier o Make, y recibe un webhook cuando una publicación se publique o falle."
+        },
+        "pt-BR": {
+          "title": "Zapier, Make e webhooks de publicação",
+          "summary": "Crie e agende publicações pelo Zapier ou Make e receba um webhook quando uma publicação for publicada ou falhar."
+        },
+        "fr": {
+          "title": "Zapier, Make et webhooks de publication",
+          "summary": "Créez et programmez des publications depuis Zapier ou Make, et recevez un webhook quand une publication est publiée ou échoue."
+        },
+        "de": {
+          "title": "Zapier, Make und Webhooks für Veröffentlichungen",
+          "summary": "Erstelle und plane Beiträge aus Zapier oder Make und erhalte einen Webhook, wenn ein Beitrag veröffentlicht wird oder fehlschlägt."
+        },
+        "ja": {
+          "title": "Zapier・Make 連携と公開時の Webhook",
+          "summary": "Zapier や Make から投稿を作成・予約でき、投稿の公開時や失敗時に Webhook を受け取れます。"
+        },
+        "it": {
+          "title": "Zapier, Make e webhook di pubblicazione",
+          "summary": "Crea e programma post da Zapier o Make e ricevi un webhook quando un post viene pubblicato o non va a buon fine."
+        },
+        "ko": {
+          "title": "Zapier, Make 및 게시 웹훅",
+          "summary": "Zapier나 Make에서 게시물을 만들고 예약할 수 있으며, 게시물이 게시되거나 실패하면 웹훅을 받을 수 있어요."
+        },
+        "zh-Hans": {
+          "title": "Zapier、Make 和发布 Webhook",
+          "summary": "通过 Zapier 或 Make 创建和排期帖子，并在帖子发布成功或失败时接收 Webhook。"
+        },
+        "zh-Hant": {
+          "title": "Zapier、Make 與發佈 Webhook",
+          "summary": "從 Zapier 或 Make 建立和排程貼文，並在貼文發佈成功或失敗時收到 Webhook。"
+        },
+        "ar": {
+          "title": "Zapier وMake وخطافات ويب للنشر",
+          "summary": "أنشئ المنشورات وجدولها من Zapier أو Make، واستلم خطاف ويب (webhook) عند نشر منشور أو فشل نشره."
+        },
+        "hi": {
+          "title": "Zapier, Make और पब्लिशिंग वेबहुक",
+          "summary": "Zapier या Make से पोस्ट बनाएँ और शेड्यूल करें, और पोस्ट पब्लिश या फ़ेल होने पर वेबहुक पाएँ।"
+        },
+        "id": {
+          "title": "Zapier, Make, dan webhook publikasi",
+          "summary": "Buat dan jadwalkan postingan dari Zapier atau Make, dan terima webhook saat postingan terbit atau gagal."
+        },
+        "tr": {
+          "title": "Zapier, Make ve yayın webhook'ları",
+          "summary": "Zapier veya Make üzerinden gönderi oluşturup planlayın; bir gönderi yayınlandığında ya da başarısız olduğunda webhook alın."
+        },
+        "bg": {
+          "title": "Zapier, Make и уебкуки при публикуване",
+          "summary": "Създавайте и насрочвайте публикации от Zapier или Make и получавайте уебкука, когато публикация излезе или се провали."
+        }
+      }
+    },
+    {
+      "id": "2026-11-16-x-twenty-media",
+      "date": "2026-11-16",
+      "title": "Up to 20 photos and videos on X",
+      "summary": "X posts can now carry up to 20 photos and videos, including a mix of both. Animated GIFs still go out on their own.",
+      "agentHint": "X posts accept up to 20 photos and videos combined; GIFs must be posted alone.",
+      "surfaces": ["web", "agent"],
+      "importance": "normal",
+      "localized": {
+        "es": {
+          "title": "Hasta 20 fotos y videos en X",
+          "summary": "Las publicaciones de X ahora pueden incluir hasta 20 fotos y videos, incluso combinando ambos. Los GIF animados se siguen publicando por separado."
+        },
+        "pt-BR": {
+          "title": "Até 20 fotos e vídeos no X",
+          "summary": "As publicações no X agora podem ter até 20 fotos e vídeos, inclusive misturando os dois. GIFs animados continuam sendo enviados sozinhos."
+        },
+        "fr": {
+          "title": "Jusqu'à 20 photos et vidéos sur X",
+          "summary": "Les publications X peuvent désormais contenir jusqu'à 20 photos et vidéos, y compris un mélange des deux. Les GIF animés sont toujours publiés seuls."
+        },
+        "de": {
+          "title": "Bis zu 20 Fotos und Videos auf X",
+          "summary": "X-Beiträge können jetzt bis zu 20 Fotos und Videos enthalten, auch gemischt. Animierte GIFs werden weiterhin einzeln gepostet."
+        },
+        "ja": {
+          "title": "X で写真と動画を最大20件まで",
+          "summary": "X の投稿に写真と動画を組み合わせて最大20件まで添付できるようになりました。アニメーション GIF は引き続き単独で投稿されます。"
+        },
+        "it": {
+          "title": "Fino a 20 foto e video su X",
+          "summary": "I post su X ora possono contenere fino a 20 foto e video, anche combinati. Le GIF animate vengono comunque pubblicate da sole."
+        },
+        "ko": {
+          "title": "X에서 사진과 동영상 최대 20개",
+          "summary": "이제 X 게시물에 사진과 동영상을 섞어서 최대 20개까지 넣을 수 있어요. 애니메이션 GIF는 계속 단독으로 게시돼요."
+        },
+        "zh-Hans": {
+          "title": "X 支持最多 20 张照片和视频",
+          "summary": "X 帖子现在最多可包含 20 张照片和视频，也可以混合添加。GIF 动图仍需单独发布。"
+        },
+        "zh-Hant": {
+          "title": "X 支援最多 20 張相片和影片",
+          "summary": "X 貼文現在最多可包含 20 張相片和影片，也能混合使用。GIF 動畫仍須單獨發佈。"
+        },
+        "ar": {
+          "title": "ما يصل إلى 20 صورة وفيديو على X",
+          "summary": "يمكن لمنشورات X الآن أن تضم ما يصل إلى 20 صورة وفيديو، بما في ذلك مزيج من الاثنين. ولا تزال صور GIF المتحركة تُنشر بمفردها."
+        },
+        "hi": {
+          "title": "X पर 20 तक फ़ोटो और वीडियो",
+          "summary": "X पोस्ट में अब 20 तक फ़ोटो और वीडियो हो सकते हैं, दोनों मिलाकर भी। एनिमेटेड GIF अब भी अकेले ही जाते हैं।"
+        },
+        "id": {
+          "title": "Hingga 20 foto dan video di X",
+          "summary": "Postingan X kini bisa memuat hingga 20 foto dan video, termasuk campuran keduanya. GIF animasi tetap dikirim sendiri."
+        },
+        "tr": {
+          "title": "X'te 20'ye kadar fotoğraf ve video",
+          "summary": "X gönderileri artık ikisinin karışımı da dahil olmak üzere 20'ye kadar fotoğraf ve video içerebilir. Hareketli GIF'ler yine tek başına gönderilir."
+        },
+        "bg": {
+          "title": "До 20 снимки и видеа в X",
+          "summary": "Публикациите в X вече могат да съдържат до 20 снимки и видеа, включително смесени. Анимираните GIF файлове пак се публикуват самостоятелно."
+        }
+      }
+    },
+    {
+      "id": "2026-11-06-fifteen-languages",
+      "date": "2026-11-06",
+      "title": "SimplePost speaks your language",
+      "summary": "The app and its emails are now available in 15 languages. Choose yours from the language menu at the bottom of any page.",
+      "agentHint": "SimplePost's app, emails and tool messages are available in 15 languages.",
+      "surfaces": ["web", "agent"],
+      "importance": "normal",
+      "localized": {
+        "es": {
+          "title": "SimplePost habla tu idioma",
+          "summary": "La app y sus correos ya están disponibles en 15 idiomas. Elige el tuyo en el menú de idioma, al pie de cualquier página."
+        },
+        "pt-BR": {
+          "title": "O SimplePost fala o seu idioma",
+          "summary": "O app e os e-mails agora estão disponíveis em 15 idiomas. Escolha o seu no menu de idiomas, no rodapé de qualquer página."
+        },
+        "fr": {
+          "title": "SimplePost parle votre langue",
+          "summary": "L'application et ses e-mails sont désormais disponibles en 15 langues. Choisissez la vôtre dans le menu des langues en bas de chaque page."
+        },
+        "de": {
+          "title": "SimplePost spricht deine Sprache",
+          "summary": "Die App und ihre E-Mails gibt es jetzt in 15 Sprachen. Wähle deine im Sprachmenü unten auf jeder Seite."
+        },
+        "ja": {
+          "title": "SimplePost があなたの言語に対応",
+          "summary": "アプリとメールが15言語に対応しました。各ページ下部の言語メニューから選択できます。"
+        },
+        "it": {
+          "title": "SimplePost parla la tua lingua",
+          "summary": "L'app e le sue email sono ora disponibili in 15 lingue. Scegli la tua dal menu della lingua in fondo a ogni pagina."
+        },
+        "ko": {
+          "title": "SimplePost가 여러분의 언어를 지원해요",
+          "summary": "이제 앱과 이메일을 15개 언어로 이용할 수 있어요. 모든 페이지 하단의 언어 메뉴에서 원하는 언어를 선택하세요."
+        },
+        "zh-Hans": {
+          "title": "SimplePost 支持你的语言",
+          "summary": "应用及其邮件现已支持 15 种语言。在任意页面底部的语言菜单中选择你的语言。"
+        },
+        "zh-Hant": {
+          "title": "SimplePost 支援你的語言",
+          "summary": "應用程式及其電子郵件現已提供 15 種語言。請在任一頁面底部的語言選單中選擇你的語言。"
+        },
+        "ar": {
+          "title": "SimplePost يتحدث لغتك",
+          "summary": "أصبح التطبيق ورسائله الإلكترونية متاحين الآن بـ 15 لغة. اختر لغتك من قائمة اللغات أسفل أي صفحة."
+        },
+        "hi": {
+          "title": "SimplePost अब आपकी भाषा में",
+          "summary": "ऐप और उसके ईमेल अब 15 भाषाओं में उपलब्ध हैं। किसी भी पेज के नीचे भाषा मेनू से अपनी भाषा चुनें।"
+        },
+        "id": {
+          "title": "SimplePost kini berbahasa Anda",
+          "summary": "Aplikasi dan emailnya kini tersedia dalam 15 bahasa. Pilih bahasa Anda dari menu bahasa di bagian bawah halaman mana pun."
+        },
+        "tr": {
+          "title": "SimplePost artık sizin dilinizde",
+          "summary": "Uygulama ve e-postaları artık 15 dilde. Dilinizi herhangi bir sayfanın altındaki dil menüsünden seçin."
+        },
+        "bg": {
+          "title": "SimplePost говори вашия език",
+          "summary": "Приложението и имейлите му вече са на 15 езика. Изберете своя от менюто за език в долната част на всяка страница."
+        }
+      }
+    }
+  ]
+}

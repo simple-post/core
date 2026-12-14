@@ -16,6 +16,8 @@ import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 import { callTool, modernRequest, POST } from "@/tests/mcp-request";
 
 const TOOL_NAMES = [
+  "whats_new",
+  "submit_feedback",
   "list_accounts",
   "get_tiktok_creator_info",
   "upload_media",

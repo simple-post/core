@@ -10,6 +10,7 @@ import { Film, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/user-menu";
+import { WhatsNewButton } from "@/components/whats-new/whats-new-button";
 import { WorkspaceSwitcher, useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useBillingStatus, useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
@@ -157,6 +158,7 @@ export function Navbar({ actions }: NavbarProps) {
                   </Link>
                 </Button>
               )}
+              <WhatsNewButton />
               <UserMenu />
             </>
           }

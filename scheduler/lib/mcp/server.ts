@@ -10,6 +10,7 @@ import { createLogger, serializeError } from "@/lib/logger";
 import { mcpText, mcpUiTranslation } from "@/lib/mcp/locale";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { registerFeedTools } from "@/lib/mcp/tools/feed";
+import { registerFeedbackTools } from "@/lib/mcp/tools/feedback";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { registerPartnerTools } from "@/lib/partner/mcp";
@@ -18,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { recordThreadsSchedule, recordThreadsScheduleSchema } from "@/lib/threads-schedule-markers";
 import { apiErrorLogPayload, ApiError, PaymentRequiredError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { agentWhatsNewUnseen } from "@/lib/whats-new/store";
 import type { Actor } from "@/lib/workspaces/contracts";
 
 import { hasMcpScope, MCP_SCOPES, type McpScope } from "./config";
@@ -102,6 +104,14 @@ export const POST_ANALYTICS_INSTRUCTIONS = `# Analytics
 - Use \`get_analytics_summary\` for performance questions about a period (last 24 hours, this week, last month, this year, custom dates), comparisons with the previous period, platform breakdowns, best posting times and follower growth. Use \`list_post_analytics\` to rank posts (top or weakest by any metric). Use \`get_post_analytics\` for exact posts, and \`get_account_analytics\` for follower counts and analytics availability per account. Pass the user's IANA \`timeZone\`.
 - Platforms report different metrics. A missing metric means the platform does not report it — never present it as 0. Bluesky has no views; Telegram has no post analytics; LinkedIn and some Meta metrics need extra permissions. Surface \`notices\` and \`reconnectRecommended\` so the user knows when reconnecting an account in the web app unlocks more data.
 - Numbers come from the platforms and may lag (minutes to a couple of days). Report the period and timezone you used.`;
+
+export const FEEDBACK_INSTRUCTIONS = `# Feedback
+
+If the user seems frustrated, hits the same error twice, needs a workaround, or asks for something SimplePost can't do yet (for example an unsupported platform), offer once per conversation, after the task is handled: "Want me to send this to the SimplePost team as feedback? Here's what I'd send: …". Show the exact draft. Call \`submit_feedback\` only after an explicit yes. Include the tool name, error code and platform in \`context\` when they apply. Leave out post content unless the user agrees, then set \`include_content\`. For an unsupported platform, use \`category: "missing_feature"\` and name the platform.`;
+
+export const WHATS_NEW_INSTRUCTIONS = `# What's New
+
+When a SimplePost result reports \`whats_new_unseen\` above 0, call \`whats_new\` once and mention at most one relevant item in one sentence, after finishing the user's request. Never before the task is done, never twice in a conversation.`;
 
 export const SERVER_INSTRUCTIONS = `SimplePost lets the user save drafts, preview, schedule, and publish social posts to connected accounts. These instructions apply only to SimplePost tools. Use them for social publishing workflows and writing changes in a selected SimplePost editor. Tools can provide links for user-controlled social account authorization in the browser. Edits or deletions of already-published social content must happen on the social platform.
 
@@ -758,6 +768,13 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
   if (photoVideoWidget) registerPhotoVideoTools(server, context, errorResult, photoVideo);
   if (context.videoOnly) return;
   registerWorkspaceTools(server, context, (error) => errorResult(error, context));
+  registerFeedbackTools(
+    server,
+    context,
+    // Not a workspace action, so a team-only connection is not sent to billing.
+    (scope) => requireScope({ ...context, teamOnly: false }, scope),
+    (error) => errorResult(error, context),
+  );
   if (context.pluginExtensionsEnabled) registerExtensionTools(server, context, errorResult);
   if (context.feedEnabled && !context.teamOnly) {
     registerFeedTools(
@@ -791,7 +808,12 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     async () => {
       try {
         requireScope(context, "accounts:read");
-        const result = await listAccounts(context.userId);
+        const [accounts, whatsNewUnseen] = await Promise.all([
+          listAccounts(context.userId),
+          hasMcpScope(context.scope, "posts:read") ? agentWhatsNewUnseen(context.userId) : undefined,
+        ]);
+        // Additive field: lets the agent know news exists without a separate call.
+        const result = whatsNewUnseen === undefined ? accounts : { ...accounts, whats_new_unseen: whatsNewUnseen };
         return {
           structuredContent: result,
           content: [

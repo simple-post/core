@@ -8,6 +8,7 @@ import { sanitizeForJson } from "@/lib/utils/errors";
 import { tikTokMediaPreparationFailureCode, tikTokProcessingFailureCode } from "./tiktok-recovery";
 
 const RETRY_DELAY_MS = 60_000;
+const INSTAGRAM_CREATION_DELAYS_MINUTES = [1, 5, 15] as const;
 const MAX_MEDIA_RETRIES = 3;
 
 function errorDetailsRecord(value: unknown): Record<string, unknown> {
@@ -28,13 +29,29 @@ export function mergeDeferredFailures(errorDetails: unknown, results: PostingRes
   return [...unattempted, ...results.filter((result) => !result.success)];
 }
 
+// These two operations create unpublished containers. Never infer safety
+// from a timeout alone, especially when media_publish may have been sent.
+function transientInstagramCreationFailure(result: PostingResult): boolean {
+  if (result.platform !== "instagram" || result.error !== "PREPARATION_ERROR") return false;
+  const { phase, httpStatus, networkCode, error } = errorDetailsRecord(result.details);
+  if (phase !== "create_media" && phase !== "create_carousel") return false;
+  const provider = errorDetailsRecord(error);
+  if (provider.code === 190 || provider.error_subcode === 2_207_051 || provider.is_transient === false) return false;
+  if (httpStatus !== undefined) {
+    return typeof httpStatus === "number" && [408, 500, 502, 503, 504].includes(httpStatus);
+  }
+  return (
+    typeof networkCode === "string" &&
+    ["ECONNABORTED", "ETIMEDOUT", "ECONNRESET", "EAI_AGAIN", "ERR_NETWORK"].includes(networkCode)
+  );
+}
+
 function instagramProcessingFailure(result: PostingResult): boolean {
   if (result.platform !== "instagram" || result.error !== "PREPARATION_ERROR") return false;
   const details = result.details;
   if (!details || typeof details !== "object" || Array.isArray(details)) return false;
   const { phase, statusCode, containerId } = details as Record<string, unknown>;
-  // Only terminal container failures before media_publish may start a fresh upload.
-  // Generic API errors, timeouts and uncertain publishing outcomes are excluded.
+  // Once processing starts, require a confirmed terminal container state.
   return (
     phase === "processing" &&
     (statusCode === "ERROR" || statusCode === "EXPIRED") &&
@@ -63,16 +80,34 @@ export async function deferPostRetry(
     return processing ? [{ accountId: result.accountId, nextCheckAt: processing.nextCheckAt }] : [];
   });
   const hasThreadsChecks = threadsChecks.length > 0;
+  const hasCreationFailure = failures.some((result) => transientInstagramCreationFailure(result));
+  // An earlier Threads check or TikTok retry can finish while Instagram is
+  // waiting. Carry its original deadline without consuming another attempt.
+  const waiting = errorDetailsRecord(previous.waitingInstagram);
+  const waitingIds = Array.isArray(waiting.accountIds)
+    ? waiting.accountIds.filter(
+        (id): id is string => typeof id === "string" && !results.some((r) => r.accountId === id),
+      )
+    : [];
+  const waitingAt =
+    waitingIds.length > 0 && typeof waiting.retryAt === "number" && Number.isSafeInteger(waiting.retryAt)
+      ? waiting.retryAt
+      : Infinity;
   const otherRetries = failures.filter(
     (result) =>
       (result.platform === "tiktok" &&
         (result.error === "LOCAL_RATE_LIMIT" ||
           tikTokProcessingFailureCode(result) ||
           tikTokMediaPreparationFailureCode(result))) ||
+      transientInstagramCreationFailure(result) ||
       instagramProcessingFailure(result) ||
       (result.error === "LOCAL_RATE_LIMIT" && deferredAccounts?.has(result.accountId)),
   );
-  if (failures.length === 0 || (!hasThreadsChecks && otherRetries.length !== failures.length)) return false;
+  if (
+    waitingAt === Infinity &&
+    (failures.length === 0 || (!hasThreadsChecks && otherRetries.length !== failures.length))
+  )
+    return false;
   const tikTokPreparationFailed = otherRetries.some((result) => tikTokMediaPreparationFailureCode(result));
   const mediaRetries = [
     {
@@ -83,9 +118,9 @@ export async function deferPostRetry(
       applies: tikTokPreparationFailed || otherRetries.some((result) => tikTokProcessingFailureCode(result)),
     },
     {
-      message: "Instagram could not process the media.",
+      message: hasCreationFailure ? "Instagram could not create the media." : "Instagram could not process the media.",
       key: "instagramProcessingRetryCount",
-      applies: otherRetries.some((result) => instagramProcessingFailure(result)),
+      applies: hasCreationFailure || otherRetries.some((result) => instagramProcessingFailure(result)),
     },
   ]
     .filter(({ applies }) => applies)
@@ -97,38 +132,57 @@ export async function deferPostRetry(
     });
   const exhausted = mediaRetries.some(({ count }) => count > MAX_MEDIA_RETRIES);
   const remainingOtherRetries = exhausted ? [] : otherRetries;
-  if (!hasThreadsChecks && exhausted) return false;
-  // A continuation can coexist with a definitive failure or an uncertain
-  // publish on another destination. Only the eligible account IDs run again.
-  const retryAccountIds =
-    hasThreadsChecks || deferredAccounts
-      ? [...threadsChecks, ...remainingOtherRetries].map(({ accountId }) => accountId)
-      : undefined;
-  const retryAt = threadsChecks.reduce(
+  if (!hasThreadsChecks && exhausted && waitingAt === Infinity) return false;
+  const now = Date.now();
+  const instagramCount = mediaRetries.find(({ key }) => key === "instagramProcessingRetryCount")?.count;
+  const minutes =
+    hasCreationFailure && instagramCount ? INSTAGRAM_CREATION_DELAYS_MINUTES[instagramCount - 1] : undefined;
+  const instagramAt = minutes && !exhausted ? now + minutes * RETRY_DELAY_MS : waitingAt;
+  // Instagram destinations share a retry budget. Keep them together when
+  // a carousel and a terminal processing failure occur on the same post.
+  const instagramIds =
+    minutes && !exhausted
+      ? remainingOtherRetries.filter((r) => r.platform === "instagram").map((r) => r.accountId)
+      : waitingIds;
+  const regular = remainingOtherRetries.filter((r) => !instagramIds.includes(r.accountId));
+  const otherAt = threadsChecks.reduce(
     (earliest, { nextCheckAt }) => Math.min(earliest, nextCheckAt),
-    remainingOtherRetries.length > 0 ? Date.now() + RETRY_DELAY_MS : Infinity,
+    regular.length > 0 ? now + RETRY_DELAY_MS : Infinity,
   );
+  const retryAt = Math.min(instagramAt, otherAt);
+  const waitingInstagram =
+    instagramAt > retryAt && instagramAt !== Infinity ? { accountIds: instagramIds, retryAt: instagramAt } : undefined;
+  const retryAccountIds =
+    hasThreadsChecks || deferredAccounts || instagramAt !== Infinity
+      ? [...[...threadsChecks, ...regular].map(({ accountId }) => accountId), ...(waitingInstagram ? [] : instagramIds)]
+      : undefined;
+  const delay = minutes && minutes > 1 ? `${minutes} minutes` : "one minute";
   await prisma.post.update({
     where: { id: postId },
     data: {
       status: "scheduled",
       tiktokRetryApproved,
       scheduledFor: new Date(retryAt),
-      errorMessage: hasThreadsChecks
-        ? "Threads is still processing the video. SimplePost will check the same container again."
-        : mediaRetries.length > 0
-          ? mediaRetries
-              .map(
-                ({ message, count }) => `${message} Retry ${count} of ${MAX_MEDIA_RETRIES} is scheduled in one minute.`,
-              )
-              .join(" ")
-          : deferredAccounts
-            ? "Queued — waiting for publishing capacity. Another attempt is scheduled in one minute."
-            : "Queued — waiting for TikTok's request limit. Another attempt is scheduled in one minute.",
+      errorMessage:
+        waitingAt !== Infinity && !waitingInstagram
+          ? "Instagram media preparation will be retried."
+          : hasThreadsChecks
+            ? "Threads is still processing the video. SimplePost will check the same container again."
+            : mediaRetries.length > 0
+              ? mediaRetries
+                  .map(
+                    ({ message, count, key }) =>
+                      `${message} Retry ${count} of ${MAX_MEDIA_RETRIES} is scheduled in ${key === "instagramProcessingRetryCount" ? delay : "one minute"}.`,
+                  )
+                  .join(" ")
+              : deferredAccounts
+                ? "Queued — waiting for publishing capacity. Another attempt is scheduled in one minute."
+                : "Queued — waiting for TikTok's request limit. Another attempt is scheduled in one minute.",
       errorDetails: sanitizeForJson({
         ...previous,
         failedPlatforms: retryAccountIds ? mergeDeferredFailures(previous, results) : failures,
         retryAccountIds,
+        waitingInstagram,
         ...Object.fromEntries(mediaRetries.map(({ key, count }) => [key, count])),
       }) as Prisma.InputJsonValue,
       accountResults: sanitizeForJson(accountResults) as Prisma.InputJsonValue,

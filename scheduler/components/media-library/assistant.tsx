@@ -1,158 +1,377 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
+import {
+  ArrowUp,
+  CalendarDays,
+  Ellipsis,
+  Images,
+  LoaderCircle,
+  MapPin,
+  PanelRightClose,
+  ScanSearch,
+  Undo2,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetTitle, SheetContent, SheetDescription } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
-import { mediaRequest, type Album } from "./client";
+import { mediaRequest, type Album, type Shelf } from "./client";
 
 type Proposal = {
   status: string;
   summary?: string;
   sections?: { title: string; items: { id: string; name: string; thumbnailUrl: string | null }[] }[];
 };
-function proposalStatus(data?: Proposal) {
-  if (data?.summary) return data.summary;
-  switch (data?.status) {
+type Conversation = { messages: { id: string; role: string; content: string }[]; jobId: string | null };
+
+const suggestions = [
+  { title: "Group by place", icon: MapPin, prompt: "Group photos by place and give each section a short name." },
+  { title: "Sort by date", icon: CalendarDays, prompt: "Sort the photos chronologically and group them by day." },
+  {
+    title: "Find similar shots",
+    icon: ScanSearch,
+    prompt: "Which photos look similar? Describe the best shots in each group.",
+  },
+  {
+    title: "Tell a story",
+    icon: Images,
+    prompt: "Arrange this album as a story. Open with a strong image and group related scenes.",
+  },
+];
+function statusText(proposal?: Proposal) {
+  if (proposal?.summary) return proposal.summary;
+  switch (proposal?.status) {
     case "conflict": {
-      return "Album changed. Ask for a new proposal.";
-    }
-    case "completed_with_errors":
-    case "failed": {
-      return "Sorting failed. Try another request.";
+      return "The album changed. Ask for a new arrangement.";
     }
     case "cancelled": {
-      return "Sorting was cancelled.";
+      return "The request was cancelled.";
+    }
+    case "failed":
+    case "completed_with_errors": {
+      return "I couldn’t finish that request. Try again.";
     }
     case "applied": {
-      return "Already applied.";
+      return "Changes applied.";
     }
     default: {
-      return "Preparing proposal…";
+      return "Looking through your album…";
     }
   }
 }
-export function Assistant({ album, refresh }: { album: Album; refresh: () => void }) {
-  const [prompt, setPrompt] = useState("");
-  const [jobId, setJob] = useState("");
-  const [error, setError] = useState("");
+type Props = { data: Shelf; album?: Album; refresh: () => void; close: () => void; userId?: string };
+
+export function Assistant(props: Props) {
+  const { data, album, close } = props;
+  const [target, setTarget] = useState(
+    () => data.albums.find((a) => a.sections.some((s) => s._count.sectionAssets > 0))?.id ?? data.albums[0]?.id,
+  );
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  const current = album ?? data.albums.find((a) => a.id === target) ?? data.albums[0];
+  const panel = (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex items-center gap-2 border-b px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold tracking-tight">Media assistant</h2>
+          {album ? (
+            <p className="truncate text-xs text-muted-foreground">{album.name}</p>
+          ) : (
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
+              Album
+              <select
+                aria-label="Assistant album"
+                value={current?.id}
+                onChange={(e) => setTarget(e.target.value)}
+                className="min-w-0 max-w-48 truncate bg-card py-1 text-foreground">
+                {data.albums.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {wide ? (
+          <Button type="button" size="icon" variant="ghost" aria-label="Close assistant" onClick={close}>
+            <PanelRightClose />
+          </Button>
+        ) : (
+          <span className="w-6" />
+        )}
+      </header>
+      {current && <Chat key={current.id} {...props} album={current} />}
+    </div>
+  );
+  return wide ? (
+    <aside
+      aria-label="Media assistant"
+      className="sticky top-20 h-[calc(100dvh-6rem)] min-h-0 overflow-hidden rounded-2xl border bg-card shadow-sm motion-safe:animate-in motion-safe:slide-in-from-right-2">
+      {panel}
+    </aside>
+  ) : (
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}>
+      <SheetContent className="w-full gap-0 bg-card p-0 text-sm sm:max-w-sm">
+        <SheetTitle className="sr-only">Media assistant</SheetTitle>
+        <SheetDescription className="sr-only">Ask questions or organize an album</SheetDescription>
+        {panel}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState("");
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [dismissed, setDismissed] = useState("");
+  const scroll = useRef<HTMLDivElement>(null);
+  const thread = useQuery({
+    queryKey: ["media-conversation", userId, album.id],
+    queryFn: () => mediaRequest<Conversation>({ action: "conversation", albumId: album.id }),
+    enabled: !!data.consent,
+    retry: false,
+  });
+  const jobId = thread.data?.jobId;
   const preview = useQuery({
-    queryKey: ["media-sort", album.id, jobId],
-    enabled: !!jobId,
+    queryKey: ["media-sort", userId, album.id, jobId],
+    enabled: !!data.consent && !!jobId && dismissed !== jobId,
     queryFn: () => mediaRequest<Proposal>({ action: "preview", jobId, albumId: album.id }),
     retry: false,
     refetchInterval: (q) => (["queued", "processing"].includes(q.state.data?.status ?? "") ? 2500 : false),
   });
-  async function run(action: string) {
-    setBusy(true);
+  const pending =
+    !!jobId &&
+    jobId !== dismissed &&
+    !preview.error &&
+    (!preview.data || ["queued", "processing"].includes(preview.data.status));
+  const messages = thread.data?.messages ?? [];
+  const empty = album.sections.every((s) => !s._count.sectionAssets);
+  const busy = !!sending || pending;
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [messages.length, jobId, sending, notice, error]);
+  async function run(action: string, prompt = draft.trim()) {
+    if (busy) return;
+    setSending(action);
     setError("");
     setNotice("");
     try {
-      const result = await mediaRequest<{ jobId?: string; status?: string; summary?: string; total?: number }>({
+      const result = await mediaRequest<{ status?: string; summary?: string; total?: number }>({
         action,
-        jobId,
         albumId: album.id,
+        jobId,
         version: album.version,
         prompt,
+        ...(action === "consent" ? { enabled: true } : {}),
       });
-      if (result.status === "conflict") throw new Error("Album changed. Ask for a new proposal.");
-      if (action === "sort") setJob(result.jobId ?? "");
-      else if (action === "analyze") {
-        setNotice(
-          result.status === "completed" || result.status === "completed_with_errors"
-            ? "No new files were queued for analysis."
-            : "Analysis queued for " + result.total + (result.total === 1 ? " file." : " files."),
-        );
-      } else if (action === "undo" && result.status === "nothing_to_undo") {
-        setNotice(result.summary ?? "No sort to undo.");
-      } else {
-        setJob("");
-        setNotice(
-          result.summary ??
-            (action === "undo"
-              ? "Previous layout restored."
-              : result.status === "applied"
-                ? "Sort applied."
-                : "The suggestion is no longer available."),
-        );
-      }
+      if (result.status === "conflict") throw new Error("The album changed. Ask for a new arrangement.");
+      if (action === "sort") setDraft("");
+      if (action === "analyze")
+        setNotice(result.total ? "Analysis queued for " + result.total + " files." : "No new files to analyze.");
+      if (action === "undo") setNotice(result.summary ?? "Previous layout restored.");
+      if (action === "apply" && result.status !== "applied") setNotice(result.summary ?? "Ask for a new arrangement.");
+      if (action !== "consent") await thread.refetch();
       refresh();
     } catch (error_) {
       setError((error_ as Error).message);
     } finally {
-      setBusy(false);
+      setSending("");
     }
   }
-  const data = preview.data;
-  return (
-    <details className="rounded-xl border bg-card p-3 text-sm">
-      <summary className="cursor-pointer font-medium">
-        <Sparkles className="mr-2 inline size-4" />
-        Sorting assistant
-      </summary>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <input
-          aria-label="Sorting instructions"
-          className="min-w-40 flex-1 rounded-md border bg-background px-3 py-2"
-          placeholder="Group by place and put the landscapes first"
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-        />
-        <Button type="button" disabled={busy || !prompt.trim()} onClick={() => run("sort")}>
-          Suggest sections
+  const alert = error && (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  );
+  if (!data.consent)
+    return (
+      <div className="space-y-3 p-5">
+        <h3 className="font-medium">Organize photos with AI</h3>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Allow AI providers to analyze photos and sampled video frames for descriptions and sorting. You can change
+          this in Media settings.
+        </p>
+        <Button disabled={busy} onClick={() => run("consent")}>
+          Enable AI
         </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => run("undo")}>
-          Undo last sort
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => run("analyze")}>
-          Analyze missing files
-        </Button>
+        {alert}
       </div>
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
-      {jobId && (
-        <div className="mt-3 space-y-3">
-          {preview.isError ? (
-            <span role="alert">{preview.error.message}</span>
-          ) : data?.status === "ready" ? (
-            <>
-              <p>{data.summary}</p>
-              {data.sections?.map((s, i) => (
-                <div key={i}>
-                  <strong>
-                    {s.title} ({s.items.length})
-                  </strong>
-                  <div className="flex gap-1 overflow-x-auto">
-                    {s.items.map((item) =>
-                      item.thumbnailUrl ? (
-                        <img
-                          className="size-14 rounded object-cover"
-                          key={item.id}
-                          alt={item.name}
-                          src={item.thumbnailUrl}
-                        />
-                      ) : (
-                        <span key={item.id}>{item.name}</span>
-                      ),
-                    )}
-                  </div>
-                </div>
-              ))}
-              <Button type="button" disabled={busy} onClick={() => run("apply")}>
-                Apply changes
-              </Button>
-            </>
-          ) : (
-            <span role="status">{proposalStatus(data)}</span>
-          )}
-          <Button type="button" variant="ghost" onClick={() => setJob("")}>
-            Dismiss
+    );
+  const canSend = !busy && !empty && !thread.isPending && !thread.isError && data.ai.configured;
+  return (
+    <>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4" ref={scroll}>
+        {thread.isPending ? (
+          <p role="status">Opening conversation…</p>
+        ) : thread.isError ? (
+          <Button variant="outline" onClick={() => thread.refetch()}>
+            Retry loading chat
           </Button>
+        ) : data.ai.configured ? (
+          empty ? (
+            <p className="text-muted-foreground">Upload photos or choose an album with files to start.</p>
+          ) : (
+            messages.length === 0 &&
+            !jobId && (
+              <div className="pt-4">
+                <h3 className="text-xl font-medium tracking-tight">What would you like to do?</h3>
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  Ask about this album or try a new arrangement. You’ll see a preview before anything changes.
+                </p>
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  {suggestions.map(({ title, prompt, icon: Icon }) => (
+                    <button
+                      type="button"
+                      key={title}
+                      className="flex min-h-20 flex-col items-start justify-between gap-3 rounded-xl border bg-background p-3 text-left text-xs hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring"
+                      disabled={!canSend}
+                      onClick={() => run("sort", prompt)}>
+                      <Icon className="size-4 text-muted-foreground" />
+                      {title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          )
+        ) : (
+          <p>AI is unavailable right now.</p>
+        )}
+        <ol className="space-y-4" aria-live="polite">
+          {messages.map((m) => (
+            <li
+              key={m.id}
+              className={cn(
+                "whitespace-pre-wrap break-words leading-relaxed",
+                m.role === "user" && "ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-secondary px-3 py-2",
+              )}>
+              {m.content}
+            </li>
+          ))}
+          {sending === "sort" && <li role="status">Sending…</li>}
+        </ol>
+        {jobId && jobId !== dismissed && (
+          <div className="space-y-3">
+            {preview.isError ? (
+              <Button variant="outline" onClick={() => preview.refetch()}>
+                Retry response
+              </Button>
+            ) : (
+              <p role="status" className="leading-relaxed">
+                {statusText(preview.data)}
+              </p>
+            )}
+            {preview.data?.status === "ready" && (
+              <>
+                {preview.data.sections?.map((s, i) => (
+                  <div key={i}>
+                    <p className="mb-1 text-xs font-medium">
+                      {s.title || "Main"} · {s.items.length}
+                    </p>
+                    <div className="flex gap-1 overflow-x-auto">
+                      {s.items.map((item) =>
+                        item.thumbnailUrl ? (
+                          <img
+                            key={item.id}
+                            alt={item.name}
+                            src={item.thumbnailUrl}
+                            loading="lazy"
+                            className="h-16 w-auto shrink-0 rounded-sm"
+                          />
+                        ) : (
+                          <span key={item.id}>{item.name}</span>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                ))}
+                <Button size="sm" disabled={busy} onClick={() => run("apply")}>
+                  Apply changes
+                </Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDismissed(jobId)}>
+                  Dismiss
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {alert}
+      </div>
+      <form
+        className="border-t p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSend && draft.trim()) void run("sort");
+        }}>
+        <div className="rounded-xl border bg-background p-1 focus-within:border-foreground/40">
+          <Textarea
+            value={draft}
+            aria-label="Message the assistant"
+            placeholder="Ask about this album…"
+            maxLength={2000}
+            maxAutoHeight={160}
+            rows={2}
+            className="min-h-14 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+          <div className="flex justify-between">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="icon" variant="ghost" className="size-8" aria-label="Assistant actions">
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem disabled={busy || empty} onSelect={() => run("analyze")}>
+                  <ScanSearch />
+                  Analyze missing files
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={busy} onSelect={() => run("undo")}>
+                  <Undo2 />
+                  Undo last sort
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              type="submit"
+              className="size-8"
+              size="icon"
+              disabled={!canSend || !draft.trim()}
+              aria-label="Send message">
+              {busy ? <LoaderCircle className="motion-safe:animate-spin" /> : <ArrowUp />}
+            </Button>
+          </div>
         </div>
-      )}
-    </details>
+      </form>
+    </>
   );
 }

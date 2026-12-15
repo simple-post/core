@@ -9,7 +9,7 @@ export default function MediaPage() {
   return (
     <>
       <Navbar />
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <main className="w-full min-w-0 px-3 pt-2 pb-24 sm:px-6 lg:px-8">
         {!id && hasFeature("MEDIA") ? <Library /> : isPending ? "Loading…" : "Media is unavailable."}
       </main>
     </>

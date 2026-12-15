@@ -642,3 +642,37 @@ it.each([modernRequest, legacyRequest])("keeps hosted video private when the wor
     process.env = priorEnv;
   }
 });
+
+it("requires both the pilot and explicit scopes to expose media operations", async () => {
+  const previous = { ...process.env };
+  try {
+    process.env.POST_MEDIA_SECRET = "p".repeat(32);
+    process.env.PARTNER_LINK_SECRET = "k".repeat(32);
+    const protocol = await import("@/lib/partner/protocol");
+    const check = jest.spyOn(protocol, "pilot").mockReturnValue(true);
+    try {
+      const list = async (scope: string, enabled: boolean) => {
+        jest.mocked(hasFeature).mockImplementation(async (_user, feature) => enabled && feature === Feature.MEDIA);
+        jest.mocked(authenticateMcpToken).mockResolvedValue({
+          user: { id: "user", email: "test@example.com", emailVerified: true },
+          session: { scope, clientId: "test-client" },
+        } as never);
+        const res = await POST(modernRequest("tools/list"));
+        const body = await res.json();
+        return body.result.tools.map((t: { name: string }) => t.name);
+      };
+      expect(await list("posts:write media:read media:write", false)).not.toContain("list_media");
+      expect(await list("posts:write", true)).not.toContain("list_media");
+      const read = await list("posts:read media:read", true);
+      expect(read).toContain("list_media");
+      expect(read).not.toContain("organize_media");
+      expect(await list("posts:write media:read media:write", true)).toEqual(
+        expect.arrayContaining(["list_media", "organize_media", "attach_library_media", "suggest_media_sort"]),
+      );
+    } finally {
+      check.mockRestore();
+    }
+  } finally {
+    process.env = previous;
+  }
+});

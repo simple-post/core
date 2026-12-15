@@ -1738,5 +1738,8 @@
   "The reply could not be sent.": "Отговорът не можа да бъде изпратен.",
   "Unread: {{count}}": "Непрочетени: {{count}}",
   "You're all caught up.": "Видяхте всичко.",
-  "Use this draft and connect {{platform}}": "Използвай черновата и свържи {{platform}}"
+  "Use this draft and connect {{platform}}": "Използвай черновата и свържи {{platform}}",
+  "Attached to the post, but saving to Media failed.": "Файлът е прикачен към публикацията, но не беше запазен в Медия.",
+  "Browse your private media library and AI descriptions": "Преглед на личната ви медийна библиотека и описанията от ИИ",
+  "Upload and organize media and request AI sorting": "Качване и организиране на файлове и заявяване на сортиране с ИИ"
 }

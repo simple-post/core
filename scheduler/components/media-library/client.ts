@@ -1,0 +1,58 @@
+import type { MediaFile } from "@/types";
+export type Item = {
+  id: string;
+  name: string;
+  mimeType: string;
+  status: string;
+  url: string | null;
+  thumbnailUrl: string | null;
+  analysis: { description: string; status: string } | null;
+  pending: boolean;
+  memberships: { albumId: string; sectionId: string; order: number }[];
+};
+export type Album = {
+  id: string;
+  name: string;
+  version: number;
+  unsorted: boolean;
+  sections: { id: string; title: string; _count: { sectionAssets: number } }[];
+};
+export type Shelf = {
+  items: Item[];
+  albums: Album[];
+  total: number;
+  consent: boolean | null;
+  storageBytes: number;
+  storageMiB: number;
+  waiting: number;
+  ai: { monthlyRemaining: number; monthlyLimit: number; configured: boolean };
+};
+export async function mediaRequest<T>(input: Record<string, unknown>): Promise<T> {
+  const response = await fetch("/api/media", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Media is unavailable. Try again.");
+  return data;
+}
+export async function saveToMedia(file: File, albumId?: string) {
+  if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
+  const ticket = await mediaRequest<{ url: string; uploadId: string }>({
+    action: "prepare",
+    albumId,
+    file: { filename: file.name, size: file.size, mimeType: file.type, requestKey: crypto.randomUUID() },
+  });
+  const transfer = await fetch(ticket.url, {
+    method: "PUT",
+    body: file,
+    headers: { "Content-Type": file.type },
+    credentials: "omit",
+  });
+  if (!transfer.ok) throw new Error("Upload failed. Try again.");
+  return mediaRequest({ action: "complete", uploadId: ticket.uploadId });
+}
+export function attachMedia(assetIds: string[]) {
+  return mediaRequest<{ media: MediaFile[] }>({ action: "import", assetIds });
+}

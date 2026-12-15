@@ -1738,5 +1738,8 @@
   "The reply could not be sent.": "जवाब नहीं भेजा जा सका।",
   "Unread: {{count}}": "अपठित: {{count}}",
   "You're all caught up.": "आपने सब कुछ देख लिया है।",
-  "Use this draft and connect {{platform}}": "इस ड्राफ़्ट का उपयोग करें और {{platform}} जोड़ें"
+  "Use this draft and connect {{platform}}": "इस ड्राफ़्ट का उपयोग करें और {{platform}} जोड़ें",
+  "Attached to the post, but saving to Media failed.": "पोस्ट में जोड़ दिया गया, लेकिन मीडिया में सेव नहीं हो सका।",
+  "Browse your private media library and AI descriptions": "अपनी निजी मीडिया लाइब्रेरी और AI विवरण देखें",
+  "Upload and organize media and request AI sorting": "मीडिया अपलोड और व्यवस्थित करें और AI से क्रमबद्ध करने को कहें"
 }

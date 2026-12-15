@@ -3,10 +3,12 @@
 import type React from "react";
 import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
+import dynamic from "next/dynamic";
+
 import { normalizeContentType } from "@simple-post/sdk/media-types";
 import { Upload, X, Video, ImageIcon, AlertCircle, Info, Loader2 } from "lucide-react";
 
-import { PartnerUserContext } from "@/components/partner-context";
+import { PartnerUserContext, MediaEnabledContext } from "@/components/partner-context";
 import { PartnerLibrary, PartnerLibraryButton } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -20,6 +22,7 @@ import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { generateThumbnail } from "@/lib/utils/client-thumbnail";
 import type { MediaFile } from "@/types";
 
+const MediaPicker = dynamic(() => import("./media-library/library").then((m) => m.MediaPicker));
 interface UploadingFile {
   id: string;
   filename: string;
@@ -376,6 +379,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   );
 
   const userId = useContext(PartnerUserContext);
+  const mediaEnabled = useContext(MediaEnabledContext) && !storeFile;
+  const [saveUploads, save] = useState(false);
+  const Picker = mediaEnabled ? MediaPicker : PartnerLibrary;
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [partnerImporting, setPartnerImporting] = useState(false);
   const latestMedia = useRef(media);
@@ -417,7 +423,16 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         // Upload files in parallel
         const uploadPromises = filesToUpload.map(async (file) => {
           try {
-            return await uploadFile(file);
+            const result = await uploadFile(file);
+            if (result && mediaEnabled && saveUploads) {
+              try {
+                const { saveToMedia } = await import("./media-library/client");
+                await saveToMedia(file);
+              } catch {
+                setErrors((prev) => [...prev, copy("Attached to the post, but saving to Media failed.")]);
+              }
+            }
+            return result;
           } catch (error) {
             logClientError(error, "Failed to upload media file", { filename: file.name, size: file.size });
             setErrors((prev) => [
@@ -445,6 +460,8 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [
       media,
       partnerImporting,
+      mediaEnabled,
+      saveUploads,
       uploading.length,
       maxFiles,
       onMediaChange,
@@ -615,7 +632,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
             ? copy("Uploading...")
             : dragActive
               ? copy("Drop files here")
-              : copy("Click to upload or drag and drop")}
+              : mediaEnabled
+                ? "Upload from device"
+                : copy("Click to upload or drag and drop")}
         </p>
         <p className="text-xs text-muted-foreground">
           {copy("Images and videos up to {{size, number}} MiB each", {
@@ -655,15 +674,24 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         disabled={isUploading}
         ref={fileInputRef}
       />
-      <MediaAddStripLabel uploading={isUploading} />
+      {mediaEnabled && !isUploading ? (
+        <span className="text-xs">Upload from device</span>
+      ) : (
+        <MediaAddStripLabel uploading={isUploading} />
+      )}
     </div>
   );
 
-  const partnerButton =
-    !storeFile && userId ? <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} /> : null;
+  const partnerButton = mediaEnabled ? (
+    <Button type="button" size="sm" variant="outline" disabled={!canAddMore} onClick={() => setLibraryOpen(true)}>
+      Choose from Media
+    </Button>
+  ) : !storeFile && userId ? (
+    <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} />
+  ) : null;
   const addMediaRow = (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 min-w-0">{stripUploadArea}</div>
+    <div className={mediaEnabled ? "flex flex-wrap items-center gap-2" : "flex items-center gap-2"}>
+      <div className={mediaEnabled ? "min-w-36 flex-1" : "flex-1 min-w-0"}>{stripUploadArea}</div>
       {partnerButton}
       {uploadLimitsInfo()}
     </div>
@@ -671,7 +699,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   return (
     <div className="space-y-4">
       {libraryOpen && userId && (
-        <PartnerLibrary
+        <Picker
           userId={userId}
           remaining={maxFiles - totalFiles}
           close={() => setLibraryOpen(false)}
@@ -681,6 +709,12 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           }}
           add={(files) => onMediaChange([...latestMedia.current, ...files])}
         />
+      )}
+      {mediaEnabled && (
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={saveUploads} onChange={(e) => save(e.target.checked)} />
+          Save device uploads to Media
+        </label>
       )}
       {/* Show upload area when no media and nothing uploading */}
       {media.length === 0 &&

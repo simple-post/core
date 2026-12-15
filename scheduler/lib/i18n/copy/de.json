@@ -1738,5 +1738,8 @@
   "The reply could not be sent.": "Die Antwort konnte nicht gesendet werden.",
   "Unread: {{count}}": "Ungelesen: {{count}}",
   "You're all caught up.": "Du bist auf dem neuesten Stand.",
-  "Use this draft and connect {{platform}}": "Entwurf verwenden und {{platform}} verbinden"
+  "Use this draft and connect {{platform}}": "Entwurf verwenden und {{platform}} verbinden",
+  "Attached to the post, but saving to Media failed.": "An den Beitrag angehängt, aber das Speichern in Medien ist fehlgeschlagen.",
+  "Browse your private media library and AI descriptions": "Private Mediathek und KI-Beschreibungen ansehen",
+  "Upload and organize media and request AI sorting": "Medien hochladen, organisieren und von der KI sortieren lassen"
 }

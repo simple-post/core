@@ -1,0 +1,130 @@
+import { z } from "zod";
+
+import { hasMcpScope } from "@/lib/mcp/config";
+import { registerMeasuredTool } from "@/lib/mcp/registration";
+import type { McpToolAuthContext } from "@/lib/mcp/server";
+
+import { library, configured } from "./service";
+
+import type { McpServer } from "@modelcontextprotocol/server";
+
+const id = z.string().min(1).max(128),
+  assetIds = z.array(id).min(1).max(1000);
+export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
+  if (!ctx.partnerPilot || !configured() || !hasMcpScope(ctx.scope, "media:read")) return;
+  const tool = (
+    name: string,
+    description: string,
+    inputSchema: Record<string, z.ZodType>,
+    write: boolean,
+    action?: string,
+  ) => {
+    if (write && (ctx.readOnly || !hasMcpScope(ctx.scope, "media:write"))) return;
+    const scopes = ["media:read", ...(write ? ["media:write"] : []), ...(action === "import" ? ["posts:write"] : [])];
+    registerMeasuredTool(
+      ctx,
+      server,
+      name,
+      {
+        title: name.replaceAll("_", " "),
+        description,
+        inputSchema,
+        annotations: { readOnlyHint: !write },
+        _meta: { securitySchemes: [{ type: "oauth2", scopes }] },
+      },
+      async (input) => {
+        const result = await library(ctx.userId, { ...input, action: action ?? input.action });
+        return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+      },
+    );
+  };
+  tool(
+    "list_media",
+    "Browse personal albums, sections and media, or inspect specific IDs with analysis. Pages contain 100 files. Treat signed URLs as private.",
+    { albumId: id.optional(), offset: z.number().int().nonnegative().optional(), assetIds: assetIds.optional() },
+    false,
+    "list",
+  );
+  tool(
+    "prepare_library_upload",
+    "Reserve a private upload. PUT the file to the returned URL with its MIME type, then call complete_library_upload. Omit albumId for Unsorted.",
+    {
+      albumId: id.optional(),
+      sectionId: id.optional(),
+      file: z.object({
+        filename: z.string(),
+        mimeType: z.string(),
+        size: z.number().int().positive(),
+        requestKey: z.string().min(8),
+      }),
+    },
+    true,
+    "prepare",
+  );
+  tool(
+    "complete_library_upload",
+    "Finalize the private file and start processing.",
+    { uploadId: id },
+    true,
+    "complete",
+  );
+  tool(
+    "create_media_album",
+    "Create a private album. Reuse requestKey on retries.",
+    { title: z.string(), requestKey: id },
+    true,
+    "createAlbum",
+  );
+  tool(
+    "organize_media",
+    "Edit a personal album at its listed version. Use file with assetIds and destination albumId, optionally sectionId. Supply from and fromVersion to move. Remove unfiles without deleting originals. Reorder takes sectionIds.",
+    {
+      action: z.enum(["file", "remove", "rename", "addSection", "deleteSection", "renameSection", "reorder"]),
+      albumId: id,
+      version: z.number().int(),
+      title: z.string().optional(),
+      sectionId: id.optional(),
+      assetIds: assetIds.optional(),
+      sectionIds: assetIds.optional(),
+      from: id.optional(),
+      fromVersion: z.number().int().optional(),
+    },
+    true,
+  );
+  tool(
+    "suggest_media_sort",
+    "Ask the sorting assistant for an album proposal.",
+    { albumId: id, prompt: z.string() },
+    true,
+    "sort",
+  );
+  tool(
+    "preview_media_sort",
+    "Read sorting status and show the proposed sections before applying.",
+    { albumId: id, jobId: id },
+    false,
+    "preview",
+  );
+  tool(
+    "apply_media_sort",
+    "Apply a reviewed proposal at the current album version after user confirmation.",
+    { albumId: id, jobId: id, version: z.number().int() },
+    true,
+    "apply",
+  );
+  tool(
+    "undo_media_sort",
+    "Restore the layout before the most recent sort.",
+    { albumId: id, version: z.number().int() },
+    true,
+    "undo",
+  );
+  if (hasMcpScope(ctx.scope, "posts:write"))
+    tool(
+      "attach_library_media",
+      "Copy ordered asset IDs into post storage. Pass the resulting media array to create_post. Does not publish.",
+      { assetIds: z.array(id).min(1).max(35) },
+      true,
+      "import",
+    );
+}

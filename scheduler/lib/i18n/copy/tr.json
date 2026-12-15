@@ -1738,5 +1738,8 @@
   "The reply could not be sent.": "Yanıt gönderilemedi.",
   "Unread: {{count}}": "Okunmamış: {{count}}",
   "You're all caught up.": "Hepsini gördünüz.",
-  "Use this draft and connect {{platform}}": "Bu taslağı kullan ve {{platform}} hesabını bağla"
+  "Use this draft and connect {{platform}}": "Bu taslağı kullan ve {{platform}} hesabını bağla",
+  "Attached to the post, but saving to Media failed.": "Gönderiye eklendi ancak Medya bölümüne kaydedilemedi.",
+  "Browse your private media library and AI descriptions": "Özel medya kitaplığınıza ve yapay zekâ açıklamalarına göz atma",
+  "Upload and organize media and request AI sorting": "Medya yükleme, düzenleme ve yapay zekâdan sıralama isteme"
 }

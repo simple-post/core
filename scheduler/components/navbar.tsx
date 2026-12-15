@@ -59,23 +59,26 @@ export function Navbar({ actions }: NavbarProps) {
       return response.json();
     },
   });
-  const activeSection = pathname.startsWith("/accounts")
-    ? "accounts"
-    : pathname.startsWith("/analytics")
-      ? "analytics"
-      : pathname.startsWith("/inbox")
-        ? "inbox"
-        : pathname.startsWith("/feed")
-          ? "feed"
-          : pathname === "/" || pathname.startsWith("/posts") || pathname.startsWith("/schedule")
-            ? "posts"
-            : null;
+  const activeSection = pathname.startsWith("/media")
+    ? "media"
+    : pathname.startsWith("/accounts")
+      ? "accounts"
+      : pathname.startsWith("/analytics")
+        ? "analytics"
+        : pathname.startsWith("/inbox")
+          ? "inbox"
+          : pathname.startsWith("/feed")
+            ? "feed"
+            : pathname === "/" || pathname.startsWith("/posts") || pathname.startsWith("/schedule")
+              ? "posts"
+              : null;
   const navigation = (
     <WorkspaceNavigation
       mobileBar
       showAnalytics={hasFeature("POST_ANALYTICS")}
       active={activeSection}
       includeInbox={hasFeature("SOCIAL_INBOX")}
+      includeMedia={!id && hasFeature("MEDIA")}
       includeFeed={feedEnabled}
       feedUnread={feedUnread?.unreadCount ?? 0}
       renderItem={({ id: section, label, className, children }) => (

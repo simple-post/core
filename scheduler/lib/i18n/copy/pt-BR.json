@@ -1775,5 +1775,8 @@
   "The reply could not be sent.": "Não foi possível enviar a resposta.",
   "Unread: {{count}}": "Não lidas: {{count}}",
   "You're all caught up.": "Você está em dia.",
-  "Use this draft and connect {{platform}}": "Usar este rascunho e conectar {{platform}}"
+  "Use this draft and connect {{platform}}": "Usar este rascunho e conectar {{platform}}",
+  "Attached to the post, but saving to Media failed.": "Anexado à publicação, mas não foi possível salvar em Mídia.",
+  "Browse your private media library and AI descriptions": "Navegar pela sua biblioteca de mídia privada e descrições da IA",
+  "Upload and organize media and request AI sorting": "Enviar e organizar mídias e solicitar a classificação por IA"
 }

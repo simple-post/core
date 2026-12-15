@@ -31,3 +31,29 @@ it("rejects unknown types before starting a reservation", async () => {
   await expect(saveToMedia(new File(["data"], "file.xyz"))).rejects.toThrow("Unsupported file format");
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it.each([{ url: null }, { url: "https://photo.test/put", received: true }])(
+  "resumes a transferred upload without sending it twice",
+  async (ticket) => {
+    const fetcher = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(Response.json({ ...ticket, uploadId: "ticket" }))
+      .mockResolvedValueOnce(Response.json({ assetId: "done" }));
+    const requestKey = crypto.randomUUID();
+    const result = await saveToMedia(
+      new File(["img"], "frame.jpg", { type: "image/jpeg" }),
+      "album",
+      "section",
+      requestKey,
+    );
+    expect(result.assetId).toBe("done");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({
+      action: "prepare",
+      albumId: "album",
+      sectionId: "section",
+      file: { requestKey },
+    });
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ action: "complete", uploadId: "ticket" });
+  },
+);

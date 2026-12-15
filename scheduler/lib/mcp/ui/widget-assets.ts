@@ -2,19 +2,19 @@
 export const WIDGET_ASSETS = {
   workspace: {
     script: "workspace-RRAYBHT5.js",
-    stylesheet: "workspace-HJCAYYRK.css",
+    stylesheet: "workspace-T5PPAJE6.css",
   },
   "photo-video": {
     script: "photo-video-SF26UKHX.js",
-    stylesheet: "photo-video-STG3CGQJ.css",
+    stylesheet: "photo-video-IV4TV7IE.css",
   },
   "post-editor": {
     script: "post-editor-Y64EZE5E.js",
-    stylesheet: "post-editor-YN7JC4WC.css",
+    stylesheet: "post-editor-FJWXHYXX.css",
   },
   schedule: {
     script: "schedule-7C3TXLDS.js",
-    stylesheet: "schedule-WLMNYBZI.css",
+    stylesheet: "schedule-GAM2JVLT.css",
   },
   "post-preview": {
     script: "post-preview-B6MW4YJG.js",

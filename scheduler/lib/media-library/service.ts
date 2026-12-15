@@ -23,6 +23,7 @@ const actions = [
   "remove",
   "prepare",
   "complete",
+  "conversation",
   "sort",
   "apply",
   "undo",

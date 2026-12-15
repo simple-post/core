@@ -1092,7 +1092,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           !context.teamOnly &&
           !context.videoOnly &&
           hasMcpScope(context.scope, "media:read") &&
-          hasMcpScope(context.scope, "media:write")
+          hasMcpScope(context.scope, "posts:write")
           ? {
               libraryAssetIds: z
                 .array(z.string())
@@ -1112,7 +1112,6 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         requireScope(context, "posts:write");
         if ("libraryAssetIds" in input && input.libraryAssetIds) {
           requireScope(context, "media:read");
-          requireScope(context, "media:write");
           if (input.media?.length) throw new Error("Choose libraryAssetIds or media.");
           const copied = await library(context.userId, { action: "import", assetIds: input.libraryAssetIds });
           input.media = copied.media;

@@ -666,6 +666,38 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
       const read = await list("posts:read media:read", true);
       expect(read).toContain("list_media");
       expect(read).not.toContain("organize_media");
+      expect(read).not.toContain("attach_library_media");
+      const attach = await list("media:read posts:write", true);
+      expect(attach).toContain("attach_library_media");
+      expect(attach).not.toContain("organize_media");
+      const response = await POST(modernRequest("tools/list"));
+      const {
+        result: { tools },
+      } = await response.json();
+      expect(
+        tools.find((t: { name: string }) => t.name === "create_post").inputSchema.properties.libraryAssetIds,
+      ).toBeDefined();
+      expect(
+        tools.find((t: { name: string }) => t.name === "attach_library_media")._meta.securitySchemes[0].scopes,
+      ).toEqual(["media:read", "posts:write"]);
+      const service = await import("@/lib/media-library/service");
+      const run = jest
+        .spyOn(service, "library")
+        .mockRejectedValueOnce(new protocol.LinkError("Quota exceeded.", 409))
+        .mockRejectedValueOnce(new Error("internal host error"));
+      try {
+        const call = async () => {
+          const res = await POST(modernRequest("tools/call", { name: "list_media", arguments: {} }));
+          const { result } = await res.json();
+          return result;
+        };
+        expect(await call()).toMatchObject({ isError: true, content: [{ type: "text", text: "Quota exceeded." }] });
+        const failed = await call();
+        expect(failed.isError).toBe(true);
+        expect(JSON.stringify(failed)).not.toContain("internal host error");
+      } finally {
+        run.mockRestore();
+      }
       expect(await list("posts:write media:read media:write", true)).toEqual(
         expect.arrayContaining(["list_media", "organize_media", "attach_library_media", "suggest_media_sort"]),
       );

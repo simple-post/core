@@ -1,3 +1,5 @@
+import { ALLOWED_MEDIA_TYPES, normalizeContentType } from "@simple-post/sdk/media-types";
+
 import type { MediaFile } from "@/types";
 export type Item = {
   id: string;
@@ -37,17 +39,38 @@ export async function mediaRequest<T>(input: Record<string, unknown>): Promise<T
   if (!response.ok) throw new Error(typeof data?.error === "string" ? data.error : "Media is unavailable. Try again.");
   return data;
 }
+// Photo accepts more originals than the publishing SDK. Keep those formats
+// local to the library so a storage upload never widens the posting allowlist.
+const libraryFormats = new Map([
+  ["heic", "image/heic"],
+  ["heif", "image/heif"],
+  ["avif", "image/avif"],
+  ["tif", "image/tiff"],
+  ["tiff", "image/tiff"],
+]);
+const supported = new Set([...ALLOWED_MEDIA_TYPES, ...libraryFormats.values()]);
+export function libraryMimeType(file: Pick<File, "type" | "name">) {
+  const reported = file.type.split(";")[0].trim().toLowerCase();
+  const type =
+    normalizeContentType(reported === "application/octet-stream" ? "" : reported, file.name) ??
+    libraryFormats.get(file.name.split(".").pop()?.toLowerCase() ?? "");
+  if (!type || !supported.has(type))
+    throw new Error("Unsupported file format. Choose a photo or video supported by Media.");
+  return type;
+}
+
 export async function saveToMedia(file: File, albumId?: string) {
   if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
+  const mimeType = libraryMimeType(file);
   const ticket = await mediaRequest<{ url: string; uploadId: string }>({
     action: "prepare",
     albumId,
-    file: { filename: file.name, size: file.size, mimeType: file.type, requestKey: crypto.randomUUID() },
+    file: { filename: file.name, size: file.size, mimeType, requestKey: crypto.randomUUID() },
   });
   const transfer = await fetch(ticket.url, {
     method: "PUT",
     body: file,
-    headers: { "Content-Type": file.type },
+    headers: { "Content-Type": mimeType },
     credentials: "omit",
   });
   if (!transfer.ok) throw new Error("Upload failed. Try again.");

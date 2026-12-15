@@ -12,10 +12,32 @@ type Proposal = {
   summary?: string;
   sections?: { title: string; items: { id: string; name: string; thumbnailUrl: string | null }[] }[];
 };
+function proposalStatus(data?: Proposal) {
+  if (data?.summary) return data.summary;
+  switch (data?.status) {
+    case "conflict": {
+      return "Album changed. Ask for a new proposal.";
+    }
+    case "completed_with_errors":
+    case "failed": {
+      return "Sorting failed. Try another request.";
+    }
+    case "cancelled": {
+      return "Sorting was cancelled.";
+    }
+    case "applied": {
+      return "Already applied.";
+    }
+    default: {
+      return "Preparing proposal…";
+    }
+  }
+}
 export function Assistant({ album, refresh }: { album: Album; refresh: () => void }) {
   const [prompt, setPrompt] = useState("");
   const [jobId, setJob] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const preview = useQuery({
     queryKey: ["media-sort", album.id, jobId],
@@ -27,8 +49,9 @@ export function Assistant({ album, refresh }: { album: Album; refresh: () => voi
   async function run(action: string) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      const result = await mediaRequest<{ jobId?: string; status?: string }>({
+      const result = await mediaRequest<{ jobId?: string; status?: string; summary?: string; total?: number }>({
         action,
         jobId,
         albumId: album.id,
@@ -36,7 +59,26 @@ export function Assistant({ album, refresh }: { album: Album; refresh: () => voi
         prompt,
       });
       if (result.status === "conflict") throw new Error("Album changed. Ask for a new proposal.");
-      setJob(action === "sort" ? (result.jobId ?? "") : "");
+      if (action === "sort") setJob(result.jobId ?? "");
+      else if (action === "analyze") {
+        setNotice(
+          result.status === "completed" || result.status === "completed_with_errors"
+            ? "No new files were queued for analysis."
+            : "Analysis queued for " + result.total + (result.total === 1 ? " file." : " files."),
+        );
+      } else if (action === "undo" && result.status === "nothing_to_undo") {
+        setNotice(result.summary ?? "No sort to undo.");
+      } else {
+        setJob("");
+        setNotice(
+          result.summary ??
+            (action === "undo"
+              ? "Previous layout restored."
+              : result.status === "applied"
+                ? "Sort applied."
+                : "The suggestion is no longer available."),
+        );
+      }
       refresh();
     } catch (error_) {
       setError((error_ as Error).message);
@@ -69,11 +111,12 @@ export function Assistant({ album, refresh }: { album: Album; refresh: () => voi
           Analyze missing files
         </Button>
       </div>
+      {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {jobId && (
         <div className="mt-3 space-y-3">
           {preview.isError ? (
-            "Could not load a proposal."
+            <span role="alert">{preview.error.message}</span>
           ) : data?.status === "ready" ? (
             <>
               <p>{data.summary}</p>
@@ -103,7 +146,7 @@ export function Assistant({ album, refresh }: { album: Album; refresh: () => voi
               </Button>
             </>
           ) : (
-            <span>{data?.status ?? "Preparing proposal…"}</span>
+            <span role="status">{proposalStatus(data)}</span>
           )}
           <Button type="button" variant="ghost" onClick={() => setJob("")}>
             Dismiss

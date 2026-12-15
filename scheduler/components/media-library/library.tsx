@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Check, Eye, Folder, Images, Upload, Video } from "lucide-react";
 
-import { PartnerUserContext } from "@/components/partner-context";
+import { MediaContext } from "@/components/partner-context";
 import {
   usePartnerStatus,
   PartnerLibrary,
@@ -24,7 +24,7 @@ type Picker = ComponentProps<typeof PartnerLibrary>;
 export function Library({ picker }: { picker?: Picker }) {
   const router = useRouter(),
     client = useQueryClient();
-  const userId = useContext(PartnerUserContext);
+  const userId = useContext(MediaContext)?.userId;
   const [albumId, select] = useState(""),
     [selected, set] = useState<string[]>([]),
     [destination, choose] = useState(""),
@@ -64,11 +64,15 @@ export function Library({ picker }: { picker?: Picker }) {
   const album = data?.albums.find((a) => a.id === albumId);
   const max = picker?.remaining ?? 35;
   const refresh = () => client.invalidateQueries({ queryKey });
-  function navigate(key: string) {
-    select(key);
-    page(0);
+  function changePage(next: number) {
+    page(next);
     set([]);
     choose("");
+    show(undefined);
+  }
+  function navigate(key: string) {
+    select(key);
+    changePage(0);
     fail("");
   }
   async function perform(task: () => Promise<void>) {
@@ -343,7 +347,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 disabled={
                   !!busy ||
                   selected.length > max ||
-                  data.items.some((i) => selected.includes(i.id) && i.status !== "ready")
+                  selected.some((id) => !data.items.some((i) => i.id === id && i.status === "ready"))
                 }
                 onClick={submit}>
                 {picker ? "Attach" : "Use in post"} {selected.length > max ? "(max " + max + ")" : ""}
@@ -463,11 +467,11 @@ export function Library({ picker }: { picker?: Picker }) {
           })}
           {data.total > 100 && (
             <div className="flex justify-between">
-              <button type="button" disabled={!offset} onClick={() => page(offset - 100)}>
+              <button type="button" disabled={!offset} onClick={() => changePage(offset - 100)}>
                 Previous
               </button>
               {offset + 1}–{Math.min(data.total, offset + 100)}
-              <button type="button" disabled={offset + 100 >= data.total} onClick={() => page(offset + 100)}>
+              <button type="button" disabled={offset + 100 >= data.total} onClick={() => changePage(offset + 100)}>
                 Next
               </button>
             </div>

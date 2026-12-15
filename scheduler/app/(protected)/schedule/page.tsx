@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Navbar } from "@/components/navbar";
-import { PartnerUserContext } from "@/components/partner-context";
+import { MediaContext } from "@/components/partner-context";
 import { PhotoComposerImport } from "@/components/photo-composer-import";
 import { PhotoVideoComposerImport } from "@/components/photo-video-composer-import";
 import { usePostDraft } from "@/components/post-draft-context";
@@ -29,7 +29,7 @@ export default function SchedulePage() {
   const { data: billing } = useBillingStatus();
   const { hasFeature } = useFeatures();
   const draft = usePostDraft();
-  const userId = useContext(PartnerUserContext);
+  const userId = useContext(MediaContext)?.userId;
   const consumed = useRef(false);
   useEffect(() => {
     if (

@@ -112,7 +112,9 @@ function PartnerAccess({ userId, children }: { userId: string; children: React.R
   const { hasFeature } = useFeatures();
   return (
     <PartnerUserContext.Provider value={hasFeature("PARTNER_CONNECTION") ? userId : null}>
-      <MediaContext.Provider value={hasFeature("MEDIA") ? media : null}>{children}</MediaContext.Provider>
+      <MediaContext.Provider value={hasFeature("MEDIA") ? { ...media, userId } : null}>
+        {children}
+      </MediaContext.Provider>
     </PartnerUserContext.Provider>
   );
 }

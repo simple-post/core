@@ -375,8 +375,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [copy, storeFile],
   );
 
-  const userId = useContext(PartnerUserContext);
+  const partnerId = useContext(PartnerUserContext);
   const mediaService = useContext(MediaContext);
+  const userId = mediaService?.userId ?? partnerId;
   const mediaEnabled = !!mediaService && !storeFile;
   const [saveUploads, save] = useState(false);
   const Picker = mediaEnabled ? mediaService.Picker : PartnerLibrary;

@@ -5,6 +5,7 @@ import type { PartnerLibrary } from "./partner-library";
 
 // Shared upload controls also render in standalone widgets without the dashboard router.
 export const MediaContext = createContext<{
+  userId: string;
   Picker: ComponentType<ComponentProps<typeof PartnerLibrary>>;
   save: (file: File) => Promise<unknown>;
 } | null>(null);

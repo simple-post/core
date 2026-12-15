@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hasMcpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
+import { LinkError } from "@/lib/partner/protocol";
 
 import { library, configured } from "./service";
 
@@ -19,8 +20,10 @@ export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
     write: boolean,
     action?: string,
   ) => {
-    if (write && (ctx.readOnly || !hasMcpScope(ctx.scope, "media:write"))) return;
-    const scopes = ["media:read", ...(write ? ["media:write"] : []), ...(action === "import" ? ["posts:write"] : [])];
+    // Attaching writes only to post storage. It never mutates the source.
+    const writeScope = action === "import" ? "posts:write" : "media:write";
+    if (write && (ctx.readOnly || !hasMcpScope(ctx.scope, writeScope))) return;
+    const scopes = ["media:read", ...(write ? [writeScope] : [])];
     registerMeasuredTool(
       ctx,
       server,
@@ -33,8 +36,18 @@ export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
         _meta: { securitySchemes: [{ type: "oauth2", scopes }] },
       },
       async (input) => {
-        const result = await library(ctx.userId, { ...input, action: action ?? input.action });
-        return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+        try {
+          const result = await library(ctx.userId, { ...input, action: action ?? input.action });
+          return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+        } catch (error) {
+          const message =
+            error instanceof LinkError
+              ? error.message
+              : error instanceof z.ZodError
+                ? "Invalid Media input. Check the selection and try again."
+                : "Media is unavailable. Check your access and try again.";
+          return { isError: true, content: [{ type: "text" as const, text: message }] };
+        }
       },
     );
   };

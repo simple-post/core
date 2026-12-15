@@ -59,6 +59,12 @@ describe("GLOBAL_FEATURES", () => {
     expect(await getUserFeatures("other")).toEqual([]);
   });
 
+  it("does not grant the Media pilot globally", async () => {
+    process.env.GLOBAL_FEATURES = "MEDIA";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.MEDIA)).toBe(false);
+  });
+
   it("keeps the Feed pilot behind an individual grant", async () => {
     process.env.GLOBAL_FEATURES = "FEED";
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);

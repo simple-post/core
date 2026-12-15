@@ -1698,5 +1698,8 @@
   "The reply could not be sent.": "Balasan tidak dapat dikirim.",
   "Unread: {{count}}": "Belum dibaca: {{count}}",
   "You're all caught up.": "Anda sudah melihat semuanya.",
-  "Use this draft and connect {{platform}}": "Gunakan draf ini dan hubungkan {{platform}}"
+  "Use this draft and connect {{platform}}": "Gunakan draf ini dan hubungkan {{platform}}",
+  "Attached to the post, but saving to Media failed.": "Terpasang di postingan, tetapi gagal disimpan ke Media.",
+  "Browse your private media library and AI descriptions": "Jelajahi pustaka media pribadi dan deskripsi AI Anda",
+  "Upload and organize media and request AI sorting": "Unggah dan atur media serta minta AI mengurutkannya"
 }

@@ -1883,5 +1883,8 @@
   "The reply could not be sent.": "تعذّر إرسال الرد.",
   "Unread: {{count}}": "غير مقروءة: {{count}}",
   "You're all caught up.": "لقد اطلعت على كل شيء.",
-  "Use this draft and connect {{platform}}": "استخدم هذه المسودة واربط {{platform}}"
+  "Use this draft and connect {{platform}}": "استخدم هذه المسودة واربط {{platform}}",
+  "Attached to the post, but saving to Media failed.": "تم الإرفاق بالمنشور، لكن تعذّر الحفظ في الوسائط.",
+  "Browse your private media library and AI descriptions": "تصفح مكتبة وسائطك الخاصة وأوصاف الذكاء الاصطناعي",
+  "Upload and organize media and request AI sorting": "تحميل الوسائط وتنظيمها وطلب فرزها بالذكاء الاصطناعي"
 }

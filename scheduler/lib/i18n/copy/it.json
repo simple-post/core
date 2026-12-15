@@ -1772,5 +1772,8 @@
   "The reply could not be sent.": "Impossibile inviare la risposta.",
   "Unread: {{count}}": "Da leggere: {{count}}",
   "You're all caught up.": "Sei in pari.",
-  "Use this draft and connect {{platform}}": "Usa questa bozza e collega {{platform}}"
+  "Use this draft and connect {{platform}}": "Usa questa bozza e collega {{platform}}",
+  "Attached to the post, but saving to Media failed.": "Allegato al post, ma il salvataggio in Media non è riuscito.",
+  "Browse your private media library and AI descriptions": "Sfoglia la tua libreria multimediale privata e le descrizioni IA",
+  "Upload and organize media and request AI sorting": "Carica e organizza i file multimediali e chiedi all’IA di ordinarli"
 }

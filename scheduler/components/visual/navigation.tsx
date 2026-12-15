@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { BarChart3, Inbox, LayoutGrid, Rows3, Users } from "lucide-react";
+import { BarChart3, Images, Inbox, LayoutGrid, Rows3, Users } from "lucide-react";
 
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -40,13 +40,14 @@ export function WorkspaceHeader({
   );
 }
 
-export type WorkspaceSection = "posts" | "analytics" | "accounts" | "inbox" | "feed";
+export type WorkspaceSection = "posts" | "analytics" | "accounts" | "inbox" | "feed" | "media";
 
 export function WorkspaceNavigation({
   active,
   renderItem,
   showAnalytics = false,
   includeInbox = false,
+  includeMedia = false,
   includeFeed = false,
   feedUnread = 0,
   includeAccounts = true,
@@ -57,6 +58,7 @@ export function WorkspaceNavigation({
   showAnalytics?: boolean;
   includeInbox?: boolean;
   /** The personal Feed pilot. */
+  includeMedia?: boolean;
   includeFeed?: boolean;
   feedUnread?: number;
   includeAccounts?: boolean;
@@ -76,6 +78,7 @@ export function WorkspaceNavigation({
       aria-label={t("workspaceSections")}>
       {[
         { id: "posts" as const, label: t("posts"), Icon: LayoutGrid },
+        ...(includeMedia ? [{ id: "media" as const, label: copy("Media"), Icon: Images }] : []),
         ...(includeInbox ? [{ id: "inbox" as const, label: copy("Inbox"), Icon: Inbox }] : []),
         ...(includeFeed ? [{ id: "feed" as const, label: copy("Feed"), Icon: Rows3 }] : []),
         ...(showAnalytics ? [{ id: "analytics" as const, label: t("analytics"), Icon: BarChart3 }] : []),

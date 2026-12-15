@@ -20,13 +20,14 @@ async function json(url: string, options?: RequestInit) {
   if (!response.ok) throw new Error(body.error || "Library unavailable.");
   return body;
 }
-function usePartnerStatus() {
+export function usePartnerStatus() {
   const userId = useContext(PartnerUserContext);
   const status = useQuery({
     queryKey: ["partner-connection", userId],
     enabled: !!userId,
     retry: false,
-    queryFn: async (): Promise<{ connected: boolean; peerEmail?: string }> => json("/api/partner-link/manage"),
+    queryFn: async (): Promise<{ connected: boolean; connection?: { id: string } | null; peerEmail?: string }> =>
+      json("/api/partner-link/manage"),
   });
   return { userId, status };
 }
@@ -43,7 +44,15 @@ export function PartnerSettingsLink() {
     </section>
   ) : null;
 }
-export function PartnerLibraryButton({ disabled, open }: { disabled: boolean; open: () => void }) {
+export function PartnerLibraryButton({
+  disabled,
+  open,
+  showLabel,
+}: {
+  disabled: boolean;
+  open: () => void;
+  showLabel?: boolean;
+}) {
   const { copy } = useUiCopy();
   const { status } = usePartnerStatus();
   return status.data?.connected ? (
@@ -57,7 +66,7 @@ export function PartnerLibraryButton({ disabled, open }: { disabled: boolean; op
       onClick={open}
       className="shrink-0 gap-1.5 px-2 font-normal text-muted-foreground">
       <Images className="size-4 shrink-0" />
-      <span className="hidden sm:inline">{copy("Add from Simple Photo")}</span>
+      <span className={showLabel ? undefined : "hidden sm:inline"}>{copy("Add from Simple Photo")}</span>
     </Button>
   ) : null;
 }

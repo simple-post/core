@@ -7,6 +7,15 @@ import {
   validateMcpScope,
 } from "@/lib/mcp/config";
 
+it("requires explicit library permissions even for legacy and full posting grants", () => {
+  for (const scope of [undefined, "", DEFAULT_MCP_SCOPE, "posts:write"]) {
+    expect(hasMcpScope(scope, "media:read")).toBe(false);
+    expect(hasMcpScope(scope, "media:write")).toBe(false);
+  }
+  expect(applyMcpAccessMode("media:read media:write posts:write", "read_only")).toBe("media:read");
+  expect(validateMcpScope("media:read media:write").ok).toBe(true);
+});
+
 const originalNodeEnv = process.env.NODE_ENV;
 
 function setNodeEnv(value: typeof process.env.NODE_ENV) {

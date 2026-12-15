@@ -1,5 +1,5 @@
 "use client";
-import { useContext, useRef, useState } from "react";
+import { useContext, useRef, useState, type ComponentProps } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -20,12 +20,7 @@ import type { MediaFile } from "@/types";
 import { Assistant } from "./assistant";
 import { attachMedia, mediaRequest, saveToMedia, type Shelf, type Item } from "./client";
 
-type Picker = {
-  remaining: number;
-  close: () => void;
-  add: (files: MediaFile[]) => void;
-  setImporting: (busy: boolean) => void;
-};
+type Picker = ComponentProps<typeof PartnerLibrary>;
 export function Library({ picker }: { picker?: Picker }) {
   const router = useRouter(),
     client = useQueryClient();

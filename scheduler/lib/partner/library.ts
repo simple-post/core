@@ -55,7 +55,7 @@ export async function importAsset(userId: string, id: string) {
   const result = await copyMedia(userId, [file]);
   return result[0];
 }
-function copyMedia(userId: string, media: z.infer<typeof MediaFileSchema>[]) {
+export function copyMedia(userId: string, media: z.infer<typeof MediaFileSchema>[]) {
   return ingestPostMedia(
     userId,
     { media },

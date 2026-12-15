@@ -1701,5 +1701,8 @@
   "The reply could not be sent.": "无法发送回复。",
   "Unread: {{count}}": "未读：{{count}}",
   "You're all caught up.": "你已看完所有内容。",
-  "Use this draft and connect {{platform}}": "使用此草稿并连接 {{platform}}"
+  "Use this draft and connect {{platform}}": "使用此草稿并连接 {{platform}}",
+  "Attached to the post, but saving to Media failed.": "已附加到帖子，但未能保存到媒体库。",
+  "Browse your private media library and AI descriptions": "浏览你的私人媒体库和 AI 描述",
+  "Upload and organize media and request AI sorting": "上传和整理媒体并请求 AI 排序"
 }

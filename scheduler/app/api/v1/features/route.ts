@@ -11,7 +11,16 @@ export const dynamic = "force-dynamic";
 async function featuresForRequest(req: NextRequest) {
   try {
     const session = await requireReadAuth(req);
-    const features = await getUserFeatures(session.user.id);
+    const grants = await getUserFeatures(session.user.id);
+    const features = grants.filter(
+      (f) =>
+        f !== "MEDIA" ||
+        ((process.env.POST_MEDIA_SECRET?.length ?? 0) >= 32 &&
+          pilot({
+            email: session.user.email,
+            emailVerified: "emailVerified" in session.user && session.user.emailVerified === true,
+          })),
+    );
     if (
       !req.headers.has("authorization") &&
       "emailVerified" in session.user &&

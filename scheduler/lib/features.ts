@@ -17,6 +17,7 @@ function globallyEnabledFeatures(): Set<Feature> {
 
   // Private pilots require a user_feature row even if listed in GLOBAL_FEATURES.
   const privatePilots = new Set<Feature>([
+    Feature.MEDIA,
     Feature.FEED,
     Feature.SOCIAL_INBOX,
     Feature.TEAM_WORKSPACES,

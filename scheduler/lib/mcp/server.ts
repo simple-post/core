@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
@@ -13,6 +14,8 @@ import { registerFeedTools } from "@/lib/mcp/tools/feed";
 import { registerFeedbackTools } from "@/lib/mcp/tools/feedback";
 import { registerInboxTools } from "@/lib/mcp/tools/inbox";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
+import { library, configured } from "@/lib/media-library/service";
+import { registerMediaTools } from "@/lib/media-library/tools";
 import { registerPartnerTools } from "@/lib/partner/mcp";
 import { canCreatePhotoVideo, photoVideoEnabled } from "@/lib/photo-video/access";
 import { prisma } from "@/lib/prisma";
@@ -75,7 +78,6 @@ import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } 
 import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
 import type { PlacementResult } from "@simple-post/sdk";
-import type { z } from "zod";
 
 const log = createLogger("mcp:tools");
 
@@ -234,6 +236,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
+  mediaEnabled?: boolean;
   partnerPilot?: boolean;
   uiLocale?: Locale;
   readOnly?: boolean;
@@ -329,6 +332,10 @@ function errorResult(error: unknown, context: McpToolAuthContext) {
 
 const scopeMessage = (scope: McpScope) => {
   switch (scope) {
+    case "media:write":
+    case "media:read": {
+      return serverMessage("Reconnect SimplePost to grant access to Media.");
+    }
     case "accounts:read": {
       return serverMessage(
         "SimplePost doesn't have permission to view your connected accounts for this connection. Please reconnect SimplePost and approve the requested access (missing OAuth scope: {{scope}}).",
@@ -747,6 +754,7 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
  * The userId is bound to tool handlers so they operate on the authenticated user's data.
  */
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
+  if (context.mediaEnabled && !context.teamOnly && !context.videoOnly) registerMediaTools(server, context);
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
   const photoVideo = canCreatePhotoVideo(context.scope, context.videoEditorEnabled);
@@ -1077,7 +1085,24 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("createPost"),
       description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}`,
-      inputSchema: fittingSchema(createPostSchema, context.imageFittingEnabled),
+      inputSchema: fittingSchema(createPostSchema, context.imageFittingEnabled).extend(
+        context.mediaEnabled &&
+          context.partnerPilot &&
+          configured() &&
+          !context.teamOnly &&
+          !context.videoOnly &&
+          hasMcpScope(context.scope, "media:read") &&
+          hasMcpScope(context.scope, "posts:write")
+          ? {
+              libraryAssetIds: z
+                .array(z.string())
+                .min(1)
+                .max(35)
+                .optional()
+                .describe("Ordered personal Media asset IDs instead of media URLs."),
+            }
+          : {},
+      ),
       outputSchema: createPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.create_post,
       _meta: toolMeta("mcpWorkingPost", "mcpWorkedPost"),
@@ -1085,6 +1110,12 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     async (input) => {
       try {
         requireScope(context, "posts:write");
+        if ("libraryAssetIds" in input && input.libraryAssetIds) {
+          requireScope(context, "media:read");
+          if (input.media?.length) throw new Error("Choose libraryAssetIds or media.");
+          const copied = await library(context.userId, { action: "import", assetIds: input.libraryAssetIds });
+          input.media = copied.media;
+        }
         const result = await createPost(context.userId, input);
         const threadSuffix =
           result.summary.threadSegmentCount > 0

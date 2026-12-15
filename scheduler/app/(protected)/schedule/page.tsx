@@ -1,9 +1,12 @@
 "use client";
 
+import { useContext, useEffect, useRef } from "react";
+
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Navbar } from "@/components/navbar";
+import { MediaContext } from "@/components/partner-context";
 import { PhotoComposerImport } from "@/components/photo-composer-import";
 import { PhotoVideoComposerImport } from "@/components/photo-video-composer-import";
 import { usePostDraft } from "@/components/post-draft-context";
@@ -26,6 +29,26 @@ export default function SchedulePage() {
   const { data: billing } = useBillingStatus();
   const { hasFeature } = useFeatures();
   const draft = usePostDraft();
+  const userId = useContext(MediaContext)?.userId;
+  const consumed = useRef(false);
+  useEffect(() => {
+    if (
+      consumed.current ||
+      !userId ||
+      id ||
+      !hasFeature("MEDIA") ||
+      !draft.isHydrated ||
+      params.get("fromMedia") !== "1"
+    )
+      return;
+    const key = "media-handoff-" + userId;
+    const value = sessionStorage.getItem(key);
+    if (!value) return;
+    consumed.current = true;
+    sessionStorage.removeItem(key);
+    draft.setMedia([...draft.media, ...JSON.parse(value)]);
+    router.replace("/schedule");
+  }, [userId, id, hasFeature, draft, params, router]);
   const startVideo = !id && params.get("createVideo") === "1" && hasFeature("VIDEO_EDITOR");
   const canPublish = !!(billing?.active || billing?.selfHosted);
   const showComposer = !startVideo || canPublish;

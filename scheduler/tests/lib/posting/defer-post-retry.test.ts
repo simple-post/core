@@ -200,3 +200,88 @@ it("does not hide another destination's permanent or uncertain failure behind In
   expect(await deferPostRetry("original", [{ ...instagramFailure, success: true }], {}, {})).toBe(false);
   expect(update).not.toHaveBeenCalled();
 });
+
+const timeout = { ...instagramFailure, details: { phase: "create_media", networkCode: "ECONNABORTED" } };
+
+it.each([timeout, { ...instagramFailure, details: { phase: "create_carousel", httpStatus: 503 } }])(
+  "backs off container creation after immediate retries are exhausted: %j",
+  async (result) => {
+    let details: unknown;
+    for (const [index, minutes] of [1, 5, 15].entries()) {
+      expect(await deferPostRetry("original", [result], {}, {}, false, details)).toBe(true);
+      const data = update.mock.calls.at(-1)![0].data;
+      expect(data.scheduledFor).toEqual(new Date(Date.now() + minutes * 60_000));
+      expect(data.errorMessage).toContain(minutes === 1 ? "one minute" : `${minutes} minutes`);
+      expect(data.errorDetails).toMatchObject({
+        instagramProcessingRetryCount: index + 1,
+        retryAccountIds: ["instagram"],
+      });
+      details = data.errorDetails;
+      jest.advanceTimersByTime(minutes * 60_000);
+    }
+    expect(await deferPostRetry("original", [result], {}, {}, false, details)).toBe(false);
+    expect(update).toHaveBeenCalledTimes(3);
+  },
+);
+
+it.each([
+  { phase: "publish", networkCode: "ECONNABORTED" },
+  { phase: "processing", httpStatus: 500 },
+  { phase: "create_media", httpStatus: 400, networkCode: "ECONNRESET" },
+  { phase: "create_media", httpStatus: 500, error: { is_transient: false } },
+  { phase: "create_carousel", httpStatus: 401 },
+  { networkCode: "ETIMEDOUT" },
+])("rejects uncertain or permanent errors: %j", async (details) => {
+  expect(await deferPostRetry("original", [{ ...timeout, details }], {}, {})).toBe(false);
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("keeps the original Instagram deadline when a faster destination finishes", async () => {
+  const due = Date.now() + 300_000;
+  expect(
+    await deferPostRetry("original", [timeout, failure], {}, {}, false, { instagramProcessingRetryCount: 1 }),
+  ).toBe(true);
+  const first = update.mock.calls.at(-1)![0].data;
+  expect(first.scheduledFor).toEqual(new Date(Date.now() + 60_000));
+  expect(getDeferredAccountIds(first.errorDetails)).toEqual(new Set(["tiktok"]));
+  jest.advanceTimersByTime(60_000);
+  expect(await deferPostRetry("original", [{ ...failure, success: true }], {}, {}, false, first.errorDetails)).toBe(
+    true,
+  );
+  const next = update.mock.calls.at(-1)![0].data;
+  expect(next.scheduledFor).toEqual(new Date(due));
+  expect(next.errorDetails).toMatchObject({
+    instagramProcessingRetryCount: 2,
+    failedPlatforms: [timeout],
+    retryAccountIds: ["instagram"],
+  });
+});
+
+it("checks Threads first without replaying Instagram or an uncertain destination", async () => {
+  const pending = {
+    ...timeout,
+    accountId: "threads",
+    platform: "threads",
+    details: {
+      code: "threads_video_processing",
+      stage: "wait_parent",
+      parentContainerId: "container",
+      childContainerIds: [],
+      nextCheckAt: Date.now() + 50_000,
+      processingDeadlineAt: Date.now() + 300_000,
+    },
+  };
+  const unknown = { ...timeout, accountId: "other", error: "PUBLISH_OUTCOME_UNKNOWN" };
+  const due = Date.now() + 60_000;
+  expect(await deferPostRetry("original", [pending, timeout, unknown], {}, {})).toBe(true);
+  const first = update.mock.calls.at(-1)![0].data;
+  expect(getDeferredAccountIds(first.errorDetails)).toEqual(new Set(["threads"]));
+  jest.advanceTimersByTime(50_000);
+  expect(await deferPostRetry("original", [{ ...pending, success: true }], {}, {}, false, first.errorDetails)).toBe(
+    true,
+  );
+  const next = update.mock.calls.at(-1)![0].data;
+  expect(next.scheduledFor).toEqual(new Date(due));
+  expect(getDeferredAccountIds(next.errorDetails)).toEqual(new Set(["instagram"]));
+  expect(mergeDeferredFailures(next.errorDetails, [{ ...timeout, success: true }])).toEqual([unknown]);
+});

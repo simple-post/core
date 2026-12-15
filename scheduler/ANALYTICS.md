@@ -160,8 +160,9 @@ The first-touch `landingPage` allowlist accepts the public SEO sections with one
 grammar shared with the website (`lib/analytics/landing-category.ts`, mirrored in
 `website-social/lib/seo/categories.ts`):
 
-- `/platforms`, `/ai`, `/guides`, `/tools` and `/compare`, each with an optional
-  lowercase slug;
+- `/platforms`, `/ai`, `/guides`, `/tools`, `/compare`, `/alternatives`, `/best` and
+  `/blog`, each with an optional lowercase slug (`/alternatives` and `/best` count as
+  `comparison`, `/blog` as `guide`);
 - the standalone workflow pages;
 - `/social-media-mcp-server` and `/social-media-scheduler-for-ai-agents`;
 - `/pricing`;

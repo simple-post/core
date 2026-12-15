@@ -36,10 +36,14 @@ const SECTION_CATEGORIES: Record<string, LandingCategory> = {
   guides: "guide",
   tools: "tool",
   compare: "comparison",
+  alternatives: "comparison",
+  best: "comparison",
+  // Blog posts count as guides so the app's attribution enum stays unchanged.
+  blog: "guide",
 };
 
 const SLUG = "[a-z0-9]+(?:-[a-z0-9]+){0,11}";
-const SECTION_ROUTE = new RegExp(`^/(platforms|ai|guides|tools|compare)(?:/(${SLUG}))?$`);
+const SECTION_ROUTE = new RegExp(`^/(platforms|ai|guides|tools|compare|alternatives|best|blog)(?:/(${SLUG}))?$`);
 
 /** Normalizes to the route shape stored in attribution: no trailing slash, `/` for home. */
 export function normalizeRoute(pathname: string): string {

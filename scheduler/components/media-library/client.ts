@@ -5,6 +5,8 @@ export type Item = {
   id: string;
   name: string;
   mimeType: string;
+  width: number | null;
+  height: number | null;
   status: string;
   url: string | null;
   thumbnailUrl: string | null;
@@ -20,6 +22,7 @@ export type Album = {
   sections: { id: string; title: string; _count: { sectionAssets: number } }[];
 };
 export type Shelf = {
+  positionedMoves?: boolean;
   items: Item[];
   albums: Album[];
   total: number;
@@ -59,22 +62,25 @@ export function libraryMimeType(file: Pick<File, "type" | "name">) {
   return type;
 }
 
-export async function saveToMedia(file: File, albumId?: string) {
+export async function saveToMedia(file: File, albumId?: string, sectionId?: string, requestKey = crypto.randomUUID()) {
   if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
   const mimeType = libraryMimeType(file);
-  const ticket = await mediaRequest<{ url: string; uploadId: string }>({
+  const ticket = await mediaRequest<{ url: string | null; uploadId: string; received?: boolean }>({
     action: "prepare",
     albumId,
-    file: { filename: file.name, size: file.size, mimeType, requestKey: crypto.randomUUID() },
+    sectionId,
+    file: { filename: file.name, size: file.size, mimeType, requestKey },
   });
-  const transfer = await fetch(ticket.url, {
-    method: "PUT",
-    body: file,
-    headers: { "Content-Type": mimeType },
-    credentials: "omit",
-  });
-  if (!transfer.ok) throw new Error("Upload failed. Try again.");
-  return mediaRequest({ action: "complete", uploadId: ticket.uploadId });
+  if (ticket.url && !ticket.received) {
+    const transfer = await fetch(ticket.url, {
+      method: "PUT",
+      body: file,
+      headers: { "Content-Type": mimeType },
+      credentials: "omit",
+    });
+    if (!transfer.ok) throw new Error("Upload failed. Try again.");
+  }
+  return mediaRequest<{ assetId: string }>({ action: "complete", uploadId: ticket.uploadId });
 }
 export function attachMedia(assetIds: string[]) {
   return mediaRequest<{ media: MediaFile[] }>({ action: "import", assetIds });

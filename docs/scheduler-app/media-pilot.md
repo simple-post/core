@@ -17,10 +17,10 @@ Remove the individual grant to stop new requests and block queued AI jobs at the
 Simple Photo stores drafts, originals, AI metadata and analysis jobs for a dedicated non-login owner derived from the SimplePost user ID. No email match grants access. Sharing is optional, uses the existing connection and requires a separate opt-in to show SimplePost files in Photo. Copies survive disconnect. SimplePost imports each attachment into post storage, recording a source ID by URL hash. Device uploads stay post-only unless explicitly saved.
 
 | SimplePost tier | Storage | Monthly analyzed files |
-| --- | ---: | ---: |
-| Trial | 1 GiB | 50 |
-| Basic | 5 GiB | 250 |
-| Advanced | 25 GiB | 1,000 |
-| Pro | 100 GiB | 5,000 |
+| --------------- | ------: | ---------------------: |
+| Trial           |   1 GiB |                     50 |
+| Basic           |   5 GiB |                    250 |
+| Advanced        |  25 GiB |                  1,000 |
+| Pro             | 100 GiB |                  5,000 |
 
 Media accepts up to 100 MiB per file. Platform limits still apply. The Photo backend enforces these provisional limits independently of any consumer Photo plan. AI consent is specific to the library.

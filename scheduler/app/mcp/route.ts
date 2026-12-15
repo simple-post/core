@@ -174,6 +174,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     teamWorkspacesEnabled,
     videoEditorEnabled,
     feedEnabled,
+    mediaEnabled,
   ] = await Promise.all([
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
@@ -182,6 +183,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     hasFeature(authContext.userId, Feature.TEAM_WORKSPACES),
     hasFeature(authContext.userId, Feature.VIDEO_EDITOR),
     hasFeature(authContext.userId, Feature.FEED),
+    hasFeature(authContext.userId, Feature.MEDIA),
   ]);
   authContext = {
     ...authContext,
@@ -192,6 +194,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     teamWorkspacesEnabled,
     videoEditorEnabled,
     feedEnabled,
+    mediaEnabled,
   };
   const copy = createServerCopy(locale);
   const server = new McpServer(

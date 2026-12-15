@@ -11,6 +11,7 @@ datasource db {
 }
 
 enum Feature {
+  MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS
   POST_ANALYTICS
@@ -32,7 +33,19 @@ model UserFeature {
   @@map("user_feature")
 }
 
+// Source link survives post edits without modifying the public SDK attachment contract.
+model MediaSource {
+  urlHash String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assetId String
+  @@index([userId, assetId])
+  @@map("media_source")
+}
+
 model User {
+  mediaSources MediaSource[]
+  mediaOwnerId String? @unique
   previewTransfers PreviewTransfer[]
   partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
@@ -1251,6 +1264,7 @@ model TeamFileChunk {
 }
 
 model PartnerConnection {
+  shareMedia Boolean @default(false)
   id String @id
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

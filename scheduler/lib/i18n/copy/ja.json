@@ -1698,5 +1698,8 @@
   "The reply could not be sent.": "返信を送信できませんでした。",
   "Unread: {{count}}": "未読: {{count}}",
   "You're all caught up.": "すべて確認済みです。",
-  "Use this draft and connect {{platform}}": "この下書きを使って {{platform}} を接続"
+  "Use this draft and connect {{platform}}": "この下書きを使って {{platform}} を接続",
+  "Attached to the post, but saving to Media failed.": "投稿に添付しましたが、メディアへの保存に失敗しました。",
+  "Browse your private media library and AI descriptions": "非公開のメディアライブラリとAIの説明を閲覧する",
+  "Upload and organize media and request AI sorting": "メディアのアップロードと整理、AIによる並べ替えの依頼"
 }

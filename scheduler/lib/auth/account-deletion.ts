@@ -15,6 +15,7 @@ import { lockWorkspace } from "@/lib/workspaces/access";
 import type { Prisma } from "@prisma/client";
 
 const userSelection = {
+  mediaOwnerId: true,
   id: true,
   email: true,
   stripeCustomerId: true,
@@ -156,6 +157,10 @@ export async function processAccountDeletion(id: string) {
     if (deletion.user && !deletion.purgedAt) {
       await ensurePublishingIdle(prisma, deletion.user.id);
       const uploads = process.env.S3_STORAGE_BUCKET ? await listUserUploadKeys(deletion.user.id) : [];
+      if (deletion.user.mediaOwnerId) {
+        const { removeLibrary } = await import("@/lib/media-library/service");
+        await removeLibrary(deletion.user.id);
+      }
       await stopStripeBilling(deletion.user.stripeCustomerId);
       await revokeAppleTokens(deletion.user.accounts);
       await purgeAccount(id, leaseToken, deletion.user, uploads);

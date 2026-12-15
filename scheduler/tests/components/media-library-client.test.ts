@@ -1,0 +1,33 @@
+import { saveToMedia } from "@/components/media-library/client";
+
+afterEach(() => jest.restoreAllMocks());
+
+it.each([
+  ["shot.jpg", "image/jpg", "image/jpeg"],
+  ["video.MOV", "", "video/quicktime"],
+  ["video.mp4", "VIDEO/MP4; codecs=h264", "video/mp4"],
+  ["shot.HEIC", "", "image/heic"],
+  ["shot.heif", "application/octet-stream", "image/heif"],
+  ["shot.avif", "", "image/avif"],
+  ["shot.tif", "", "image/tiff"],
+])("uses a single canonical MIME type to reserve and transfer %s", async (name, type, mimeType) => {
+  const fetcher = jest
+    .spyOn(global, "fetch")
+    .mockResolvedValueOnce(Response.json({ url: "https://photo.test/put", uploadId: "ticket" }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(Response.json({ assetId: "file" }));
+  const file = new File(["data"], name, { type });
+  await saveToMedia(file);
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toMatchObject({ action: "prepare", file: { mimeType } });
+  expect(fetcher.mock.calls[1]).toEqual([
+    "https://photo.test/put",
+    expect.objectContaining({ method: "PUT", body: file, headers: { "Content-Type": mimeType } }),
+  ]);
+  expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({ action: "complete", uploadId: "ticket" });
+});
+
+it("rejects unknown types before starting a reservation", async () => {
+  const fetcher = jest.spyOn(global, "fetch");
+  await expect(saveToMedia(new File(["data"], "file.xyz"))).rejects.toThrow("Unsupported file format");
+  expect(fetcher).not.toHaveBeenCalled();
+});

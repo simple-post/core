@@ -1698,5 +1698,8 @@
   "The reply could not be sent.": "답글을 보낼 수 없습니다.",
   "Unread: {{count}}": "읽지 않음: {{count}}",
   "You're all caught up.": "모두 확인했습니다.",
-  "Use this draft and connect {{platform}}": "이 초안 사용 및 {{platform}} 연결"
+  "Use this draft and connect {{platform}}": "이 초안 사용 및 {{platform}} 연결",
+  "Attached to the post, but saving to Media failed.": "게시물에 첨부했지만 미디어에 저장하지 못했습니다.",
+  "Browse your private media library and AI descriptions": "비공개 미디어 라이브러리 및 AI 설명 보기",
+  "Upload and organize media and request AI sorting": "미디어 업로드 및 정리와 AI 정렬 요청"
 }

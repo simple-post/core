@@ -1772,5 +1772,8 @@
   "The reply could not be sent.": "Impossible d’envoyer la réponse.",
   "Unread: {{count}}": "Non lus : {{count}}",
   "You're all caught up.": "Vous êtes à jour.",
-  "Use this draft and connect {{platform}}": "Utiliser ce brouillon et connecter {{platform}}"
+  "Use this draft and connect {{platform}}": "Utiliser ce brouillon et connecter {{platform}}",
+  "Attached to the post, but saving to Media failed.": "Fichier joint à la publication, mais impossible de l’enregistrer dans Médias.",
+  "Browse your private media library and AI descriptions": "Parcourir votre médiathèque privée et les descriptions de l’IA",
+  "Upload and organize media and request AI sorting": "Importer et organiser les médias et demander un tri par IA"
 }

@@ -5,8 +5,11 @@ export const MCP_SCOPES = ["accounts:read", "posts:read", "posts:validate", "pos
 export const DEFAULT_MCP_AUTHORIZATION_SCOPES = [...OIDC_SCOPES, ...MCP_SCOPES] as const;
 export const DEFAULT_MCP_SCOPE = DEFAULT_MCP_AUTHORIZATION_SCOPES.join(" ");
 
-export type McpScope = (typeof MCP_SCOPES)[number];
-export type McpAuthorizationScope = (typeof DEFAULT_MCP_AUTHORIZATION_SCOPES)[number];
+const optionalMediaScopes = ["media:read", "media:write"] as const;
+const allowedScopes = [...MCP_SCOPES, ...optionalMediaScopes];
+const authorizationScopes = [...OIDC_SCOPES, ...allowedScopes];
+export type McpScope = (typeof allowedScopes)[number];
+export type McpAuthorizationScope = (typeof authorizationScopes)[number];
 export type McpAccessMode = "read_only" | "read_write";
 
 /** Consent can narrow the requested grant, never add permissions to it. */
@@ -15,7 +18,7 @@ export function applyMcpAccessMode(scope: string, mode: McpAccessMode): string |
   // MCP validation/preview can import media even without imageFit, so they are
   // mixed read/write tools and are excluded from a genuinely read-only grant.
   const scopes = parseMcpAuthorizationScopes(scope).filter(
-    (item) => mode !== "read_only" || (item !== "posts:write" && item !== "posts:validate"),
+    (item) => mode !== "read_only" || (item !== "posts:write" && item !== "posts:validate" && item !== "media:write"),
   );
   // An empty persisted scope is interpreted as a legacy full grant. Never emit one.
   return scopes.length > 0 ? scopes.join(" ") : null;
@@ -52,7 +55,7 @@ export function parseMcpScopes(scope?: string | null): McpScope[] {
     .map((item) => item.trim())
     .filter(Boolean);
 
-  return requested.filter((item): item is McpScope => MCP_SCOPES.includes(item as McpScope));
+  return requested.filter((item): item is McpScope => allowedScopes.includes(item as McpScope));
 }
 
 export function parseMcpAuthorizationScopes(scope?: string | null): McpAuthorizationScope[] {
@@ -64,7 +67,7 @@ export function parseMcpAuthorizationScopes(scope?: string | null): McpAuthoriza
     .filter(Boolean);
 
   return requested.filter((item): item is McpAuthorizationScope =>
-    DEFAULT_MCP_AUTHORIZATION_SCOPES.includes(item as McpAuthorizationScope),
+    authorizationScopes.includes(item as McpAuthorizationScope),
   );
 }
 
@@ -80,9 +83,7 @@ export function validateMcpScope(
   // Older clients can replay a cached authorization request. Drop the retired
   // scopes without treating such a request as consent to any additional access.
   const supportedRequest = requested.filter((item) => !isRetiredMcpScope(item));
-  const unsupported = supportedRequest.filter(
-    (item) => !DEFAULT_MCP_AUTHORIZATION_SCOPES.includes(item as McpAuthorizationScope),
-  );
+  const unsupported = supportedRequest.filter((item) => !authorizationScopes.includes(item as McpAuthorizationScope));
 
   if (supportedRequest.length === 0) return { ok: false, unsupported: requested };
 

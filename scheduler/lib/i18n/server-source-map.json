@@ -736,6 +736,7 @@
   "Options keyed by account ID, including Instagram and Facebook video placement. Ignored when postId is provided.": [
     "lib/mcp/tools/post-preview-ui.ts:35"
   ],
+  "Ordered personal Media asset IDs instead of media URLs.": ["lib/mcp/server.ts:1102"],
   "Organization membership and series eligibility are not fully exposed by this Forem check. Confirm access in your Forem dashboard.": [
     "../sdk/src/publishers/forem/index.ts:79"
   ],
@@ -907,6 +908,7 @@
   "Reconnect account": ["lib/notifications/disconnect-email.ts:57"],
   "Reconnect before publishing to this account again.": ["lib/notifications/disconnect-email.ts:43"],
   "Reconnect SimplePost to approve the required access ({{scope}}).": ["lib/mcp/extensions/register.ts:68"],
+  "Reconnect SimplePost to grant access to Media.": ["lib/mcp/server.ts:337"],
   "Reconnect your {{platform}} account": ["lib/notifications/disconnect-email.ts:55"],
   "Reconnect your {{platform}} account in SimplePost": ["lib/notifications/disconnect-email.ts:54"],
   "Record a Threads calendar placeholder": ["lib/mcp/server.ts:1012", "lib/mcp/tool-annotations.ts:51"],

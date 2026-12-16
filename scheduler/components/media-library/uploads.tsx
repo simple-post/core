@@ -27,6 +27,35 @@ export function MediaUploads({ userId, children }: { userId: string; children: R
   return (
     <UploadContext.Provider value={queue}>
       {children}
+      {queue.remaining > 0 && (
+        <div className="pointer-events-none fixed right-4 bottom-24 z-40 w-56 rounded-xl border bg-card p-3 text-xs shadow-xl xl:bottom-5">
+          <div className="mb-2 flex justify-between">
+            <span>Uploading</span>
+            <span className="font-mono tabular-nums">
+              {queue.remaining} of {queue.total} left
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Media uploads"
+            aria-valuenow={queue.total - queue.remaining}
+            aria-valuemin={0}
+            aria-valuemax={queue.total}
+            className="h-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className={
+                queue.total === queue.remaining
+                  ? "h-full bg-primary/40 motion-safe:animate-pulse"
+                  : "h-full bg-primary transition-[width]"
+              }
+              style={{
+                width:
+                  queue.total === queue.remaining ? "25%" : (100 * (queue.total - queue.remaining)) / queue.total + "%",
+              }}
+            />
+          </div>
+        </div>
+      )}
       {queue.dialog}
     </UploadContext.Provider>
   );
@@ -39,6 +68,7 @@ function useQueue(refresh: () => void) {
   const [error, setError] = useState("");
   const urls = useRef(new Set<string>());
   const queue = useRef<UploadTask[]>([]);
+  const [total, setTotal] = useState(0);
   const workers = useRef(0);
   const waiting = useRef<UploadTask[]>([]);
   const active = tasks.some((t) => !t.error && !t.assetId);
@@ -78,6 +108,8 @@ function useQueue(refresh: () => void) {
   }, [active, tasks, discard]);
 
   function enqueue(batch: UploadTask[]) {
+    const continuing = workers.current > 0;
+    setTotal((old) => (continuing ? old : 0) + batch.length);
     queue.current.push(...batch);
     async function run() {
       workers.current++;
@@ -159,7 +191,8 @@ function useQueue(refresh: () => void) {
       </DialogContent>
     </Dialog>
   );
-  return { tasks, add, dialog, retry, discard, dismiss: (t: UploadTask) => discard([t]) };
+  const remaining = tasks.filter((t) => !t.error && !t.assetId).length - waiting.current.length;
+  return { total, remaining, tasks, add, dialog, retry, discard, dismiss: (t: UploadTask) => discard([t]) };
 }
 
 export function useUploads(items: Item[]) {

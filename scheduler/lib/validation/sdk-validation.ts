@@ -12,6 +12,7 @@ import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { recordFittedSource } from "@/lib/media-library/usage";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { BadRequestError } from "@/lib/utils/errors";
@@ -81,9 +82,17 @@ export async function validatePostForAccounts(params: {
     if (resolvedAccounts.length !== new Set(params.accountIds).size)
       throw new BadRequestError(serverMessage("One or more accounts were not found"));
     try {
-      await fitRemoteImagesForAccounts(params, resolvedAccounts, params.imageFit, params.userId, async (url) => {
-        await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
-      });
+      await fitRemoteImagesForAccounts(
+        params,
+        resolvedAccounts,
+        params.imageFit,
+        params.userId,
+        async (url, original) => {
+          await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
+          if (original && !params.workspaceId && process.env.POST_MEDIA_SECRET)
+            await recordFittedSource(params.userId, original, url);
+        },
+      );
     } catch (error) {
       // The SDK writes these for the person who asked to fit. Keep the guidance
       // instead of letting it fall through as an unexpected 500.

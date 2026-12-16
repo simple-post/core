@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -107,6 +107,43 @@ export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }
   );
 }
 
+export function AlbumRail({ albums, album, navigate, create, connected, browse }: ComponentProps<typeof Albums>) {
+  const row =
+    "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
+  return (
+    <nav
+      aria-label="Albums"
+      className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border bg-card p-2 lg:block">
+      <button type="button" className={row} aria-current={album ? undefined : "page"} onClick={() => navigate("")}>
+        <Images /> All media
+      </button>
+      <div className="mx-2 mt-4 mb-2 border-t pt-4 text-xs font-medium text-muted-foreground">Albums</div>
+      {albums.map((a) => (
+        <button
+          type="button"
+          key={a.id}
+          className={row}
+          aria-current={album?.id === a.id ? "page" : undefined}
+          title={a.name}
+          onClick={() => navigate(a.id)}>
+          <Folder />
+          <span className="truncate">{a.name}</span>
+          <span className="ml-auto font-mono text-xs text-muted-foreground">
+            {a.sections.reduce((sum, s) => sum + s._count.sectionAssets, 0)}
+          </span>
+        </button>
+      ))}
+      <button type="button" className={row} onClick={create}>
+        <FolderPlus /> New album
+      </button>
+      {connected && (
+        <button type="button" className={cn(row, "mt-3 border-t")} onClick={browse}>
+          <Images /> Simple Photo
+        </button>
+      )}
+    </nav>
+  );
+}
 export function Albums({
   albums,
   album,
@@ -378,12 +415,13 @@ export function Selection(props: SelectionProps) {
         </Button>
         <Button
           type="button"
-          size="icon"
+          size="sm"
           variant="ghost"
-          className="size-8 rounded-full"
+          className="rounded-full px-2 text-xs"
           aria-label="Clear selection"
           onClick={props.clear}>
-          <X />
+          <X className="hidden sm:block" />
+          Clear<span className="hidden sm:inline"> selection</span>
         </Button>
       </div>
       {filing && (

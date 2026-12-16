@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { keepDialogFocus } from "./controls";
+import { History, UsageBadge } from "./discovery";
 import { insertionAnchor, type gallerySections } from "./gallery";
 import { tileStyle, UploadTile, type UploadTask, type useUploads } from "./uploads";
 
@@ -58,6 +59,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
           <span className="font-mono text-xs">
             {index + 1} / {items.length}
           </span>
+          <History key={item.id} item={item} />
           <DialogClose aria-label="Close preview" className="rounded-full p-2 hover:bg-white/15">
             <X />
           </DialogClose>
@@ -262,7 +264,7 @@ export function GalleryView(props: Props) {
         const over = drop?.section === s.id;
         return (
           <section
-            key={s.id}
+            key={s.id || s.title}
             aria-label={s.title || "Media files"}
             className={cn(
               "relative min-h-20",
@@ -296,10 +298,10 @@ export function GalleryView(props: Props) {
               }
               finish();
             }}>
-            {s.id && (sections.length > 1 || s.title) && (
+            {(s.title || (s.id && sections.length > 1)) && (
               <div className="mb-2 flex items-center gap-2">
                 <h2 className="truncate text-base font-semibold tracking-tight">{s.title || "Main"}</h2>
-                {!picker && <SectionMenu section={s} index={si} props={props} />}
+                {s.id && !picker && <SectionMenu section={s} index={si} props={props} />}
               </div>
             )}
             <div className="flex flex-wrap gap-1 [--row-height:6rem] sm:[--row-height:8rem] md:[--row-height:9rem] lg:[--row-height:10rem] 2xl:[--row-height:12rem]">
@@ -365,6 +367,7 @@ export function GalleryView(props: Props) {
                           number ? "ring-3 ring-primary ring-inset" : "group-hover:bg-black/10",
                         )}
                       />
+                      {item.usage && <UsageBadge usage={item.usage} />}
                       {number > 0 && (
                         <span className="absolute top-2 left-2 flex size-6 items-center justify-center rounded-full bg-primary font-mono text-xs font-semibold text-primary-foreground">
                           {number}

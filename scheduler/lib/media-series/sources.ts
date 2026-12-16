@@ -74,6 +74,7 @@ export async function summaries(userId: string) {
     return {
       ...rest,
       pending: queueSchema.parse(queue).map((item) => ({ slot: item.row.at, error: item.error })),
+      brief: parsed.brief,
       count: _count.outputs,
       repeat: !!parsed.repeat,
       action: parsed.action,
@@ -87,6 +88,17 @@ export async function inventory(userId: string, source: Source) {
     sectionId: source.sectionId,
   })) as Inventory;
 }
+export async function filterPhotos(userId: string, source: Source, list: Inventory) {
+  if (!source.query) return list;
+  const result = (await library(userId, { action: "discover", mode: "search", query: source.query })) as {
+    ids: string[];
+  };
+  const matches = new Set(result.ids);
+  return {
+    sections: list.sections.map((section) => ({ ...section, photos: section.photos.filter((p) => matches.has(p.id)) })),
+  };
+}
+
 export async function exclusions(userId: string, list: Inventory) {
   const { counts } = await mediaUsage(userId);
   const keys = new Set(Object.keys(counts));
@@ -118,8 +130,8 @@ export function reserve(list: Inventory, ids: string[], skip: Set<string>) {
   }
   return [...used];
 }
-export function pick(list: Inventory, source: Source, skip: Set<string>, limit: number) {
-  return chooseBatches(list, source, skip, limit, () => randomInt(0x1_00_00_00) / 0x1_00_00_00);
+export function pick(list: Inventory, source: Source, skip: Set<string>, limit: number, keepRemainder = false) {
+  return chooseBatches(list, source, skip, limit, () => randomInt(0x1_00_00_00) / 0x1_00_00_00, keepRemainder);
 }
 export async function originals(userId: string, assetIds: string[]) {
   const items: Shelf["items"] = [];

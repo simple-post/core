@@ -11,6 +11,7 @@ import { MediaContext } from "@/components/partner-context";
 import { PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import type { PlanSummary } from "@/lib/media-series/plan";
 import { cn } from "@/lib/utils";
 import type { MediaFile } from "@/types";
 
@@ -35,6 +36,11 @@ export function Library({ picker }: { picker?: Picker }) {
   const anchor = useRef("");
   const [connected, setConnected] = useState(false);
   const [series, setSeries] = useState<Item[]>();
+  const [activity, openActivity] = useState<string>();
+  function showSeries(id = "") {
+    openActivity(id);
+    setSeries([]);
+  }
   const [assistant, setAssistant] = useState(false);
   const picking = !!picker;
   useEffect(() => {
@@ -54,16 +60,16 @@ export function Library({ picker }: { picker?: Picker }) {
   const destination = useRef("");
   const connection = usePartnerStatus().status.data;
   const queryKey = ["media-library", userId];
-  const attention = useQuery({
+  const history = useQuery({
     queryKey: [...queryKey, "series-notice"],
-    queryFn: async () => {
-      const plans = await seriesRequest<{ status: string }[]>("status");
-      return Array.isArray(plans) && plans.some((p) => p.status === "waiting" || p.status === "failed");
-    },
-    enabled: !picker && !!userId,
+    queryFn: () => seriesRequest<PlanSummary[]>("status"),
+    enabled: !picker && !!userId && !series,
     retry: false,
-    refetchInterval: 120_000,
+    refetchInterval: (state) =>
+      state.state.data?.some((s) => s.status === "active" && s.pending?.length) ? 8000 : 120_000,
   });
+  const plans = history.data ?? [];
+  const attention = plans.some((p) => p.status === "waiting" || p.status === "failed");
   const [switching, setSwitching] = useState(false);
   const navigationId = useRef(0);
   const shelfOptions = (id: string) => ({
@@ -343,23 +349,6 @@ export function Library({ picker }: { picker?: Picker }) {
             )}
             <Button
               type="button"
-              size="sm"
-              className="px-2 sm:px-3"
-              variant="ghost"
-              aria-label="Create series"
-              onClick={() => setSeries([])}>
-              <Layers3 />
-              <span className="hidden sm:inline">Series</span>
-              {attention.data && (
-                <span
-                  title="Check Series activity for missing photos or failed posts"
-                  className="size-2 rounded-full bg-amber-400">
-                  <span className="sr-only">Series needs attention</span>
-                </span>
-              )}
-            </Button>
-            <Button
-              type="button"
               className="px-2 sm:px-3"
               size="sm"
               variant={assistant ? "secondary" : "ghost"}
@@ -380,10 +369,14 @@ export function Library({ picker }: { picker?: Picker }) {
                 e.target.value = "";
               }}
             />
-            <Button type="button" size="sm" onClick={() => choose()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => choose()}>
               <Upload />
               <span className="hidden sm:inline">Upload files</span>
               <span className="sm:hidden">Upload</span>
+            </Button>
+            <Button className="hidden px-5 lg:inline-flex" onClick={() => setSeries([])}>
+              <Layers3 />
+              Create series
             </Button>
             <Options
               album={album}
@@ -401,6 +394,18 @@ export function Library({ picker }: { picker?: Picker }) {
           </>
         )}
       </div>
+      {!picker && (
+        <div className="mb-3 flex items-center justify-between gap-2 lg:hidden">
+          <Button variant="outline" onClick={() => showSeries()}>
+            My series {plans.length > 0 ? String(plans.length) : null}
+            {attention && <span className="size-2 rounded-full bg-amber-400" />}
+          </Button>
+          <Button onClick={() => setSeries([])}>
+            <Layers3 />
+            Create series
+          </Button>
+        </div>
+      )}
       {(error || query.error) && (
         <p role="alert" className="mb-3 text-destructive">
           {error || query.error?.message}
@@ -414,7 +419,53 @@ export function Library({ picker }: { picker?: Picker }) {
               ? "lg:grid-cols-[11rem_minmax(0,1fr)_19rem] xl:grid-cols-[13rem_minmax(0,1fr)_21rem]"
               : "lg:grid-cols-[13rem_minmax(0,1fr)]"),
         )}>
-        {!picker && <AlbumRail {...navigation} />}
+        {!picker && (
+          <AlbumRail {...navigation}>
+            <div className="mt-2 border-t pt-2">
+              <button
+                type="button"
+                onClick={() => showSeries()}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-muted">
+                <Layers3 className="size-4 text-primary" />
+                My series
+                <span className="ml-auto font-mono text-xs text-muted-foreground">
+                  {plans.length > 0 ? plans.length : ""}
+                </span>
+              </button>
+              {plans.slice(0, 3).map((s) => (
+                <button
+                  type="button"
+                  key={s.id}
+                  onClick={() => showSeries(s.id)}
+                  className="grid w-full cursor-pointer gap-1 rounded-lg px-2 py-2 text-left hover:bg-muted">
+                  <span className="truncate text-sm">{s.name}</span>
+                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span
+                      className={cn(
+                        "size-1.5 rounded-full",
+                        ["waiting", "failed"].includes(s.status)
+                          ? "bg-amber-400"
+                          : s.status === "active"
+                            ? "bg-primary"
+                            : "bg-muted-foreground",
+                      )}
+                    />
+                    <span className="capitalize">{s.status}</span> · {s.count}
+                    {s.pending?.length ? "/" + (s.pending.length + s.count) : ""}{" "}
+                    {s.action === "schedule" ? "scheduled" : s.action === "review" ? "submitted" : "drafts"}
+                  </span>
+                </button>
+              ))}
+              {plans.length > 3 && (
+                <button
+                  className="w-full cursor-pointer rounded-lg py-1 text-xs text-primary hover:bg-muted"
+                  onClick={() => showSeries()}>
+                  View all series
+                </button>
+              )}
+            </div>
+          </AlbumRail>
+        )}
         <div
           aria-busy={switching}
           className={cn(
@@ -602,9 +653,11 @@ export function Library({ picker }: { picker?: Picker }) {
           albums={data.albums}
           albumId={albumId}
           selected={series}
+          activity={activity}
           ai={!!(data.consent && data.ai.configured)}
           close={() => {
             setSeries(undefined);
+            openActivity(undefined);
             void refresh();
           }}
         />

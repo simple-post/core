@@ -297,3 +297,25 @@ test("a blocked second date leaves the third scheduled and retry only creates th
   await runSeries(id);
   expect(await prisma.post.count({ where: { userId } })).toBe(3);
 });
+
+test("a recurring photo filter intersects album membership, skips used photos and never fills gaps with nonmatches", async () => {
+  const plan = await input(false, true);
+  plan.config.repeat!.query = "beach";
+  (seriesRpc as jest.Mock).mockResolvedValue({
+    sections: [{ id: "s", photos: ["a", "b", "c"].map((id) => ({ id, key: id })) }],
+  });
+  const id = await start(userId, plan);
+  await runSeries(id);
+  await prisma.mediaSeries.update({
+    where: { id },
+    data: { lastSlot: new Date(Date.now() - 3_600_000), nextAt: new Date(0) },
+  });
+  (library as jest.Mock).mockResolvedValueOnce({ ids: ["a", "outside"] });
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({ status: "waiting" });
+  await control(userId, id, "resume");
+  (library as jest.Mock).mockResolvedValueOnce({ ids: ["c", "outside"] });
+  await runSeries(id);
+  const outputs = await prisma.mediaSeriesOutput.findMany({ where: { seriesId: id }, orderBy: { slot: "asc" } });
+  expect(outputs.map((output) => output.assetIds)).toEqual([["a"], ["c"]]);
+});

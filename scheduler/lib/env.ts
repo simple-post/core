@@ -1,3 +1,4 @@
+import { hostedConfig } from "../hosted-config/runtime";
 function getRequired(name: string): string {
   const value = getRuntimeEnvironmentVariable(name);
   if (!value) {
@@ -55,7 +56,7 @@ export const env = {
     return getRuntimeEnvironmentVariable("NEXT_PUBLIC_APP_URL") || "http://localhost:3000";
   },
   get RESEND_FROM_ADDRESS() {
-    return process.env.RESEND_FROM_ADDRESS || "auth@simplepost.social";
+    return hostedConfig.RESEND_FROM_ADDRESS || "auth@simplepost.social";
   },
   get BILLING_EMAIL_REPLY_TO() {
     return getRuntimeEnvironmentVariable("BILLING_EMAIL_REPLY_TO") || "support@simplepost.social";

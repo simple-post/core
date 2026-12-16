@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../../hosted-config/runtime";
 import { NextResponse } from "next/server";
 
 import { authLogger } from "@/lib/logger";
@@ -8,7 +9,7 @@ import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 
 import type { Prisma } from "@prisma/client";
 
-const BLUESKY_OAUTH_ISSUER = process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
+const BLUESKY_OAUTH_ISSUER = hostedConfig.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
 
 const decodeJwtPayload = (token: string): Record<string, unknown> | null => {
   const parts = token.split(".");

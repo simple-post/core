@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../../hosted-config/runtime";
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 
 import { direction } from "@/lib/i18n/locales";
@@ -156,7 +157,7 @@ function widgetHtml(name: WidgetName): string {
 
 function resourceDomains(): string[] {
   const domains = [widgetOrigin(), ...SOCIAL_MEDIA_RESOURCE_DOMAINS];
-  const storage = URL.parse(process.env.S3_STORAGE_BASE_URL ?? "");
+  const storage = URL.parse(hostedConfig.S3_STORAGE_BASE_URL ?? "");
   if (storage && (storage.protocol === "https:" || storage.protocol === "http:")) {
     domains.push(storage.origin);
   }
@@ -169,14 +170,14 @@ function widgetOrigin(): string {
 
 function widgetUiMeta(supportsVideo = false) {
   const origins = resourceDomains();
-  const storage = URL.parse(process.env.S3_STORAGE_BASE_URL ?? "");
+  const storage = URL.parse(hostedConfig.S3_STORAGE_BASE_URL ?? "");
   const connectDomains = supportsVideo ? [widgetOrigin()] : undefined;
   if (connectDomains && storage?.protocol === "https:") connectDomains.push(storage.origin);
-  const endpoint = URL.parse(process.env.S3_STORAGE_ENDPOINT ?? "");
+  const endpoint = URL.parse(hostedConfig.S3_STORAGE_ENDPOINT ?? "");
   if (connectDomains && endpoint?.protocol === "https:") {
     connectDomains.push(endpoint.origin);
-    if (process.env.S3_STORAGE_BUCKET) {
-      endpoint.hostname = `${process.env.S3_STORAGE_BUCKET}.${endpoint.hostname}`;
+    if (hostedConfig.S3_STORAGE_BUCKET) {
+      endpoint.hostname = `${hostedConfig.S3_STORAGE_BUCKET}.${endpoint.hostname}`;
       connectDomains.push(endpoint.origin);
     }
   }

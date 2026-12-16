@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import {
   createCipheriv,
   createDecipheriv,
@@ -24,7 +25,7 @@ const pilotDigest = "3d9d82478f4488975088e1a0ac1cc091b8ddb955fc407fe7c2c887c5c9d
 export function pilot(user?: { email: string; emailVerified: boolean } | null) {
   return (
     !!user?.emailVerified &&
-    (process.env.PARTNER_LINK_SECRET?.length ?? 0) >= 32 &&
+    (hostedConfig.PARTNER_LINK_SECRET?.length ?? 0) >= 32 &&
     createHash("sha256").update(user.email.trim().toLowerCase()).digest("hex") === pilotDigest
   );
 }
@@ -42,7 +43,7 @@ export function peerOrigin() {
   return url.origin;
 }
 function secret(label: string) {
-  const value = process.env.PARTNER_LINK_SECRET;
+  const value = hostedConfig.PARTNER_LINK_SECRET;
   if (!value || value.length < 32) throw new LinkError("Connection unavailable.", 404);
   return createHmac("sha256", value)
     .update("partner-link/v1/" + label)

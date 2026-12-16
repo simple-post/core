@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { createHmac } from "node:crypto";
 import { unlink } from "node:fs/promises";
 
@@ -26,7 +27,7 @@ export async function video(userId: string, row: Batch) {
   // Only a project created for this exact shot list can satisfy a preview or a retry.
   const requestKey =
     "series:" +
-    createHmac("sha256", process.env.POST_MEDIA_SECRET!)
+    createHmac("sha256", hostedConfig.POST_MEDIA_SECRET!)
       .update(JSON.stringify([userId, row.assetIds, row.motion, new Date().toISOString().slice(0, 10)]))
       .digest("hex");
   const existing = await prisma.photoVideoProject.findUnique({ where: { userId_requestKey: { userId, requestKey } } });

@@ -1,0 +1,5 @@
+{
+  "NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS": "x,youtube,instagram,facebook,tiktok,bluesky,threads,linkedin,pinterest,telegram",
+  "NEXT_PUBLIC_APP_URL": "https://app.simplepost.social",
+  "NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN": "true"
+}

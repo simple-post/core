@@ -1,3 +1,4 @@
+import { hostedPublic } from "../hosted-config/public";
 import type React from "react";
 import { Suspense } from "react";
 
@@ -17,7 +18,7 @@ import { QueryClientProvider } from "@/lib/query-client";
 import type { Metadata } from "next";
 import "./globals.css";
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+const appUrl = hostedPublic.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 const inter = Inter({
   subsets: ["latin"],

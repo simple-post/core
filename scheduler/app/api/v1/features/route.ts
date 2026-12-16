@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../../../hosted-config/runtime";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
@@ -15,7 +16,7 @@ async function featuresForRequest(req: NextRequest) {
     const features = grants.filter(
       (f) =>
         f !== "MEDIA" ||
-        ((process.env.POST_MEDIA_SECRET?.length ?? 0) >= 32 &&
+        ((hostedConfig.POST_MEDIA_SECRET?.length ?? 0) >= 32 &&
           pilot({
             email: session.user.email,
             emailVerified: "emailVerified" in session.user && session.user.emailVerified === true,

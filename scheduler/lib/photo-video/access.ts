@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { Feature } from "@prisma/client";
 
 import { hasFeature } from "@/lib/features";
@@ -19,7 +20,7 @@ export const PHOTO_VIDEO_TOOLS = new Set([
 
 export function photoVideoEnabled(): boolean {
   return (
-    process.env.PHOTO_VIDEO_ENABLED === "true" && Boolean(process.env.VIDEO_DEPTH_URL && process.env.VIDEO_DEPTH_TOKEN)
+    hostedConfig.PHOTO_VIDEO_ENABLED === "true" && Boolean(hostedConfig.VIDEO_DEPTH_URL && hostedConfig.VIDEO_DEPTH_TOKEN)
   );
 }
 

@@ -118,3 +118,6 @@ CMD ["docker-entrypoint.mjs"]
 FROM runtime-${RUNTIME_FLAVOR:-distroless} AS runtime
 # The entrypoint finishes migrations before starting Next. Wait for it to serve traffic.
 HEALTHCHECK --interval=10s --timeout=4s --start-period=5s --retries=12 CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/favicon.ico', { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(2500) }).then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+
+COPY scheduler/hosted-config/ /opt/hosted-config/
+CMD ["--require", "/opt/hosted-config/server.cjs", "docker-entrypoint.mjs"]

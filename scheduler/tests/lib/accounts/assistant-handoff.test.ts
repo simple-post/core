@@ -1,3 +1,5 @@
+import "../../hosted-origin-fixture";
+
 import { createConnectionHandoff, verifyConnectionHandoff } from "@/lib/accounts/assistant-handoff";
 import { getAccountConnectionLinks } from "@/lib/mcp/connect-guidance";
 

@@ -20,7 +20,8 @@ export const PHOTO_VIDEO_TOOLS = new Set([
 
 export function photoVideoEnabled(): boolean {
   return (
-    hostedConfig.PHOTO_VIDEO_ENABLED === "true" && Boolean(hostedConfig.VIDEO_DEPTH_URL && hostedConfig.VIDEO_DEPTH_TOKEN)
+    hostedConfig.PHOTO_VIDEO_ENABLED === "true" &&
+    Boolean(hostedConfig.VIDEO_DEPTH_URL && hostedConfig.VIDEO_DEPTH_TOKEN)
   );
 }
 

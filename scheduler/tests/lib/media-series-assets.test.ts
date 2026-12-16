@@ -1,0 +1,43 @@
+import { checkVideos, video } from "@/lib/media-series/assets";
+import { batchSchema } from "@/lib/media-series/plan";
+import { cutFor } from "@/lib/media-series/video";
+import { createPhotoVideo } from "@/lib/photo-video/service";
+import { prisma } from "@/lib/prisma";
+
+jest.mock("../../hosted-config/runtime", () => ({ hostedConfig: { POST_MEDIA_SECRET: "test-only" } }));
+jest.mock("@/lib/features", () => ({}));
+jest.mock("@/lib/prisma", () => ({ prisma: { photoVideoProject: { findMany: jest.fn(), findUnique: jest.fn() } } }));
+jest.mock("@/lib/utils/storage-lifecycle", () => ({}));
+jest.mock("@/lib/media-library/service", () => ({
+  library: async () => ({ media: [{ url: "first" }, { url: "second" }] }),
+}));
+jest.mock("@/lib/photo-video/access", () => ({ hasPhotoVideoAccess: async () => true }));
+jest.mock("@/lib/photo-video/service", () => ({
+  maxProjects: 5,
+  createPhotoVideo: jest.fn(async () => ({ id: "project", revision: 0, status: "queued" })),
+}));
+const row = batchSchema.parse({
+  format: "video",
+  assetIds: ["a", "b"],
+  motion: "still",
+  caption: "",
+  crop: "original",
+  accountId: "account",
+  privacy: "private",
+  at: "2027-01-01T10:00:00.000Z",
+});
+test("the hosted renderer gets the saved editor cut and never reuses a different cut", async () => {
+  const cut = cutFor(row);
+  await video("user", { ...row, cut });
+  await video("user", { ...row, cut: { ...cut, aspectRatio: "1:1" } });
+  const calls = jest.mocked(createPhotoVideo).mock.calls;
+  expect(calls[0][1]).toMatch(/^series:/);
+  expect(calls[1][1]).not.toEqual(calls[0][1]);
+  expect(calls[1][4]).toMatchObject({ aspectRatio: "1:1", shots: cut.shots });
+});
+test("check the whole video lineup before scheduling any posts", async () => {
+  (prisma.photoVideoProject.findMany as jest.Mock).mockResolvedValue([{ requestKey: "other" }]);
+  const videos = Array.from({ length: 5 }, (_, i) => ({ ...row, assetIds: ["a", "photo-" + i] }));
+  await expect(checkVideos("user", videos)).rejects.toThrow("4 more");
+  await expect(checkVideos("user", videos.slice(0, 4))).resolves.toBeUndefined();
+});

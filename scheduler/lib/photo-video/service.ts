@@ -1,4 +1,3 @@
-import { hostedConfig } from "../../hosted-config/runtime";
 import { readFile, unlink } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -24,6 +23,8 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 
+import { hostedConfig } from "../../hosted-config/runtime";
+
 import { photoVideoEnabled } from "./access";
 import {
   assetsSchema,
@@ -43,7 +44,7 @@ const day = 24 * 60 * 60 * 1000;
 const leaseTime = 16 * 60_000;
 const renderTimeout = 15 * 60_000;
 const maxOutputBytes = 64 * 1024 * 1024;
-const maxProjects = 5;
+export const maxProjects = 5;
 const maxRenders = 20;
 
 async function getRecord(userId: string, id: string) {
@@ -165,11 +166,20 @@ export async function createPhotoVideo(
   requestKey: string,
   inputs: UploadMediaInput[],
   settings: z.infer<typeof settingsSchema>,
+  cut?: VideoProject,
 ) {
   const placeholderAssets = inputs.map((_, index) => ({ id: `photo-${index + 1}`, url: "", name: "" }));
   let project: VideoProject;
   try {
-    project = makeVideoProject(placeholderAssets, settings);
+    project = cut ? hostedProjectSchema.parse(cut) : makeVideoProject(placeholderAssets, settings);
+    if (
+      cut &&
+      (project.music ||
+        project.voiceover ||
+        project.shots.length !== inputs.length ||
+        project.shots.some((shot, i) => shot.assetId !== placeholderAssets[i].id))
+    )
+      throw new Error("Invalid series cut");
   } catch {
     throw new BadRequestError("Set a valid shot order and timing, up to 30 seconds in total.");
   }

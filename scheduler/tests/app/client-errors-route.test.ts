@@ -1,3 +1,5 @@
+import "../hosted-origin-fixture";
+
 import { NextRequest } from "next/server";
 
 import { POST } from "@/app/api/internal/client-errors/route";

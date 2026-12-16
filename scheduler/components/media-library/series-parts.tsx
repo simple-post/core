@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { ArrowLeft, ArrowRight, Film, Images, LoaderCircle, Play } from "lucide-react";
+import { ArrowLeft, ArrowRight, Film, Images } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { Batch, Destination, PlanSummary } from "@/lib/media-series/plan";
@@ -181,53 +181,6 @@ export function Strip({ row, items, change }: { row: Batch; items: Item[]; chang
     </div>
   );
 }
-export function Render({ row }: { row: Batch }) {
-  const [state, set] = useState("");
-  const [error, fail] = useState("");
-  useEffect(() => {
-    if (state !== "busy") return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function check() {
-      try {
-        const { url } = await api<{ url: string | null }>("render", { row });
-        if (!live) return;
-        if (url) set(url);
-        else timer = setTimeout(check, 4500);
-      } catch (error_) {
-        if (live) {
-          fail((error_ as Error).message);
-          set("");
-        }
-      }
-    }
-    void check();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [state, row]);
-  return (
-    <div>
-      {state && state !== "busy" ? (
-        <video controls playsInline src={state} className="mx-auto max-h-64 rounded-xl" />
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={state === "busy" || row.assetIds.length < 2}
-          onClick={() => {
-            fail("");
-            set("busy");
-          }}>
-          {state === "busy" ? <LoaderCircle className="animate-spin" /> : <Play />}{" "}
-          {state === "busy" ? "Rendering…" : "Render preview"} · {row.assetIds.length * 2}s
-        </Button>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </div>
-  );
-}
 export function Activity({
   series,
   update,
@@ -249,8 +202,10 @@ export function Activity({
               {s.name}{" "}
               <span className="ml-1 rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">{s.status}</span>
             </p>
+            {s.brief && <p className="my-1 max-w-prose break-words text-sm text-muted-foreground">{s.brief}</p>}
             <p className={soft}>
-              {s.count}{" "}
+              {s.count}
+              {s.pending?.length ? " of " + (s.count + s.pending.length) : ""}{" "}
               {s.action === "draft" ? "drafts created" : s.action === "review" ? "sent for approval" : "scheduled"}
               {s.repeat && s.status === "active" ? " · Next check " + shortDate(s.nextAt) : ""}
             </p>
@@ -270,7 +225,15 @@ export function Activity({
                 ))}
               </div>
             )}
-            {s.error && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{s.error}</p>}
+            {s.status !== "cancelled" &&
+              s.pending?.map((item, i) => (
+                <p key={i} className={item.error ? "mt-2 text-xs text-amber-700 dark:text-amber-300" : soft}>
+                  {shortDate(item.slot)} · {item.error || (s.status === "paused" ? "Paused" : "Preparing")}
+                </p>
+              ))}
+            {s.error && !s.pending?.some((item) => item.error === s.error) && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{s.error}</p>
+            )}
           </div>
           {!["done", "cancelled"].includes(s.status) && (
             <div className="flex gap-1">

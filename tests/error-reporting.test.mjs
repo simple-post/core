@@ -1,13 +1,18 @@
 import { afterEach, test, mock } from "node:test";
 import assert from "node:assert/strict";
-import {
-  buildErrorReport,
-  sendErrorReport,
-  withErrorContext,
-  addErrorContext,
-  requestErrorContext,
-  flushErrorReports,
-} from "../scheduler/lib/error-reporting.ts";
+import { registerHooks } from "node:module";
+
+// The standalone Node contract runs without Next’s extension resolution.
+const runtime = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "../hosted-config/runtime")
+      return { shortCircuit: true, url: new URL("../scheduler/hosted-config/runtime.ts", import.meta.url).href };
+    return nextResolve(specifier, context);
+  },
+});
+const { buildErrorReport, sendErrorReport, withErrorContext, addErrorContext, requestErrorContext, flushErrorReports } =
+  await import("../scheduler/lib/error-reporting.ts");
+runtime.deregister();
 
 const environment = { ...process.env };
 afterEach(() => {

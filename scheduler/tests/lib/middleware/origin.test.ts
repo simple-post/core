@@ -1,3 +1,5 @@
+import "../../hosted-origin-fixture";
+
 import { NextRequest } from "next/server";
 
 import { hasAllowedOrigin } from "@/lib/middleware/origin";

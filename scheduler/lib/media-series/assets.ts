@@ -1,4 +1,3 @@
-import { hostedConfig } from "../../hosted-config/runtime";
 import { createHmac } from "node:crypto";
 import { unlink } from "node:fs/promises";
 
@@ -9,10 +8,20 @@ import { requireImageFitting } from "@/lib/features";
 import { library } from "@/lib/media-library/service";
 import { LinkError } from "@/lib/partner/protocol";
 import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
-import { createPhotoVideo, readPhotoVideo, queuePhotoVideo, photoVideoAttachment } from "@/lib/photo-video/service";
+import {
+  maxProjects,
+  createPhotoVideo,
+  readPhotoVideo,
+  queuePhotoVideo,
+  photoVideoAttachment,
+} from "@/lib/photo-video/service";
 import { prisma } from "@/lib/prisma";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import type { MediaFile } from "@/types";
+
+import { hostedConfig } from "../../hosted-config/runtime";
+
+import { cutFor } from "./video";
 
 import type { Batch } from "./plan";
 
@@ -21,15 +30,43 @@ async function imports(userId: string, assetIds: string[]) {
   return media;
 }
 
+function cutKey(userId: string, row: Batch) {
+  // Only a project created for this exact shot list can satisfy a preview or a retry.
+  const cut = row.cut ? cutFor(row) : undefined;
+  return (
+    "series:" +
+    createHmac("sha256", hostedConfig.POST_MEDIA_SECRET!)
+      .update(JSON.stringify([userId, row.assetIds, cut ?? row.motion, new Date().toISOString().slice(0, 10)]))
+      .digest("hex")
+  );
+}
+
+// Reject an oversized initial plan before any day reaches the calendar.
+// The hosted service still enforces the limit transactionally at render time.
+export async function checkVideos(userId: string, rows: Batch[]) {
+  if (!(await hasPhotoVideoAccess(userId))) throw new LinkError("Video creation is unavailable.", 403);
+  const projects = await prisma.photoVideoProject.findMany({
+    where: { userId, expiresAt: { gt: new Date() } },
+    select: { requestKey: true },
+  });
+  const existing = new Set(projects.map((p) => p.requestKey));
+  const needed = new Set(rows.map((row) => cutKey(userId, row)).filter((key) => !existing.has(key)));
+  if (projects.length + needed.size > maxProjects)
+    throw new LinkError(
+      "This series needs " +
+        needed.size +
+        " new videos. You can create " +
+        Math.max(0, maxProjects - projects.length) +
+        " more right now. Use fewer videos or try again later.",
+      429,
+    );
+}
+
 export async function video(userId: string, row: Batch) {
   if (row.format !== "video" || !(await hasPhotoVideoAccess(userId)))
     throw new LinkError("Video creation is unavailable.", 403);
-  // Only a project created for this exact shot list can satisfy a preview or a retry.
-  const requestKey =
-    "series:" +
-    createHmac("sha256", hostedConfig.POST_MEDIA_SECRET!)
-      .update(JSON.stringify([userId, row.assetIds, row.motion, new Date().toISOString().slice(0, 10)]))
-      .digest("hex");
+  const cut = row.cut ? cutFor(row) : undefined;
+  const requestKey = cutKey(userId, row);
   const existing = await prisma.photoVideoProject.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
   const inputs = existing ? [] : await imports(userId, row.assetIds);
   let view = existing
@@ -39,6 +76,7 @@ export async function video(userId: string, row: Batch) {
         requestKey,
         inputs.map((f) => ({ url: f.url, filename: f.filename })),
         { aspectRatio: "9:16", motion: row.motion, secondsPerPhoto: 2 },
+        cut,
       );
   if (
     view.revision !== 0 ||

@@ -7,6 +7,7 @@ import { NextRequest } from "next/server";
 import { exportPKCS8, generateKeyPair, jwtVerify } from "jose";
 
 import { DELETE, GET, POST } from "../app/api/v1/account-deletion/route";
+import { hostedPublic } from "../hosted-config/public";
 import { processAccountDeletion } from "../lib/auth/account-deletion";
 import { auth } from "../lib/auth/auth";
 import { prisma } from "../lib/prisma";
@@ -23,6 +24,8 @@ async function main() {
   assert.ok(!process.env.S3_STORAGE_BUCKET, "External storage must be disabled in this fixture");
 
   const origin = "http://localhost:3000";
+  // The fixture runs in its own Node process with the local auth server.
+  hostedPublic.NEXT_PUBLIC_APP_URL = origin;
   const email = `deletion-${randomUUID()}@example.invalid`;
   const otherId = randomUUID();
   const otherEmail = `${otherId}@example.invalid`;

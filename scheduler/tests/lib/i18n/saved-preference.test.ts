@@ -1,4 +1,6 @@
 /* eslint-disable unicorn/no-await-expression-member -- Compact HTTP response assertions. */
+import "../../hosted-origin-fixture";
+
 import { NextRequest } from "next/server";
 
 import { GET, PATCH } from "@/app/api/ui-preference/route";

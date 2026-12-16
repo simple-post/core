@@ -1,0 +1,238 @@
+import { randomUUID } from "node:crypto";
+
+import { library, seriesRpc } from "@/lib/media-library/service";
+import { mediaUsage } from "@/lib/media-library/usage";
+import { assets } from "@/lib/media-series/assets";
+import { startSchema } from "@/lib/media-series/plan";
+import { control, runSeries, start } from "@/lib/media-series/runner";
+import { prisma } from "@/lib/prisma";
+import { createWorkspace } from "@/lib/workspaces/access";
+import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
+
+// Keep account, quota, content validation and transaction boundaries real.
+// Substitute network inspection, provider credentials and the rendering service.
+jest.mock("@simple-post/sdk", () => ({
+  ...jest.requireActual("@simple-post/sdk"),
+  uploadFromBuffer: async () => "https://media.example.invalid/approved.jpg",
+  hydrateRemoteMediaSizesForAccounts: async () => [],
+  validatePostReadiness: async () => [],
+}));
+jest.mock("@/lib/oauth/credential-health", () => ({
+  refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
+  getCredentialIssuesForPublishTime: async () => [],
+}));
+jest.mock("@/lib/security/connected-account-secrets", () => ({
+  ...jest.requireActual("@/lib/security/connected-account-secrets"),
+  decryptConnectedAccountSecrets: (account: unknown) => account,
+}));
+jest.mock("@/lib/media-library/service", () => ({ library: jest.fn(), mediaAccess: jest.fn(), seriesRpc: jest.fn() }));
+jest.mock("@/lib/media-series/assets", () => ({
+  assets: jest.fn(),
+  temporary: async (_: unknown, work: (bytes: Buffer) => Promise<unknown>) =>
+    work(
+      Buffer.from(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000000020001e221bc330000000049454e44ae426082",
+        "hex",
+      ),
+    ),
+}));
+jest.mock("@/lib/photo-video/access", () => ({ hasPhotoVideoAccess: async () => false }));
+const userId = "media-series-test";
+const actor = { id: userId, name: "Series test", email: "series@example.invalid", emailVerified: true };
+async function clear() {
+  await prisma.post.deleteMany({ where: { userId } });
+  await prisma.user.deleteMany({ where: { id: userId } });
+}
+beforeEach(async () => {
+  await clear();
+  await prisma.user.create({ data: actor });
+  await prisma.userFeature.create({ data: { userId, feature: "TEAM_WORKSPACES" } });
+  await prisma.complimentaryAccess.create({ data: { userId, planKey: "advanced", expiresAt: new Date("2040-01-01") } });
+  (library as jest.Mock).mockResolvedValue({
+    items: ["a", "b", "c"].map((id) => ({ id, mimeType: "image/jpeg", status: "ready" })),
+  });
+  (assets as jest.Mock).mockResolvedValue([
+    { id: "image", url: "https://media.example.invalid/series.jpg", type: "image", filename: "shoot.jpg", size: 67 },
+  ]);
+});
+afterAll(async () => {
+  await clear();
+  await prisma.$disconnect();
+});
+async function input(team: boolean, repeat = false) {
+  const space = team ? await createWorkspace(actor, { name: "Editorial", icon: "E", description: "" }) : null;
+  const workspaceId = space?.id ?? null;
+  const account = await prisma.connectedAccount.create({
+    data: {
+      userId,
+      workspaceId,
+      platform: "linkedin",
+      platformAccountId: "test",
+      accessToken: "fixture",
+      displayName: "Brand",
+    },
+  });
+  const row = {
+    assetIds: ["a"],
+    accountId: account.id,
+    caption: "Test",
+    at: new Date(Date.now() + 3_600_000).toISOString(),
+    format: "photos",
+    motion: "still",
+    privacy: "private",
+    crop: "original",
+  };
+  const rule = {
+    ...row,
+    days: 1,
+    zone: "Europe/Berlin",
+    albumId: "album",
+    order: "ordered",
+    size: 1,
+    generate: false,
+    brief: "",
+  };
+  return startSchema.parse({
+    name: "Shoot",
+    requestKey: randomUUID(),
+    rows: [row],
+    config: { workspaceId, action: team ? "review" : "draft", repeat: repeat ? rule : null },
+  });
+}
+test("a team review is requested once and never approved or released by the worker", async () => {
+  const plan = await input(true);
+  const id = await start(userId, plan);
+  expect(await start(userId, plan)).toBe(id);
+  await Promise.all([runSeries(id), runSeries(id)]);
+  const workspaceId = plan.config.workspaceId!;
+  const series = await prisma.mediaSeries.findUniqueOrThrow({ where: { id }, include: { outputs: true } });
+  expect(series).toMatchObject({ status: "done", error: null });
+  expect(series.outputs).toHaveLength(1);
+  const item = await prisma.teamPost.findFirstOrThrow({
+    where: { workspaceId },
+    include: { reviews: true, state: true },
+  });
+  expect(item).toMatchObject({
+    deliveredAt: null,
+    state: { kind: "review" },
+    reviews: [{ outcome: null, requestedBy: userId }],
+  });
+  expect(await prisma.teamFile.count({ where: { workspaceId } })).toBe(1);
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  const decision = {
+    action: "decide" as const,
+    postId: item.id,
+    reviewId: item.reviews[0].id,
+    outcome: "approved" as const,
+    body: "",
+  };
+  await prisma.teamMember.updateMany({ where: { workspaceId, userId }, data: { approver: false } });
+  await expect(applyWorkspaceCommand(actor, workspaceId, decision)).rejects.toThrow();
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  await prisma.teamMember.updateMany({ where: { workspaceId, userId }, data: { approver: true } });
+  await applyWorkspaceCommand(actor, workspaceId, decision);
+  await applyWorkspaceCommand(actor, workspaceId, decision);
+  expect(await prisma.post.findMany({ where: { userId } })).toMatchObject([
+    { status: "scheduled", scheduledFor: new Date(plan.rows[0].at), workspaceReviewId: decision.reviewId },
+  ]);
+});
+test("deleting the destination workspace removes pending rules without personal fallback", async () => {
+  const plan = await input(true);
+  const id = await start(userId, plan);
+  await applyWorkspaceCommand(actor, plan.config.workspaceId!, { action: "deleteWorkspace", name: "Editorial" });
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toBeNull();
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+});
+test("team drafts stay editable and revoking the editor stops further creation", async () => {
+  const plan = await input(true);
+  plan.config.action = "draft";
+  const workspaceId = plan.config.workspaceId!;
+  await runSeries(await start(userId, plan));
+  const item = await prisma.teamPost.findFirstOrThrow({
+    where: { workspaceId },
+    include: { reviews: true, state: true },
+  });
+  expect(item).toMatchObject({ state: { kind: "draft" }, reviews: [] });
+  const id = await start(userId, { ...plan, requestKey: randomUUID() });
+  await prisma.teamMember.updateMany({ where: { workspaceId, userId }, data: { role: "Viewer" } });
+  await runSeries(id);
+  expect(await prisma.teamPost.count({ where: { workspaceId } })).toBe(1);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({ status: "failed" });
+});
+test("a pause wins over an in-flight batch and a resumed draft commits once", async () => {
+  const plan = await input(false);
+  const id = await start(userId, plan);
+  await expect(control("other", id, "pause")).rejects.toThrow();
+  (assets as jest.Mock).mockImplementationOnce(async () => {
+    await control(userId, id, "pause");
+    return null;
+  });
+  await runSeries(id);
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  await control(userId, id, "resume");
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({ status: "done", error: null });
+  expect(await prisma.post.findMany({ where: { userId } })).toMatchObject([{ status: "draft" }]);
+});
+test("automatic batches wait on exhaustion and skip a duplicate when new uploads arrive", async () => {
+  const plan = await input(false, true);
+  const initial = { id: "a", key: "same" };
+  (seriesRpc as jest.Mock).mockResolvedValue({ sections: [{ photos: [initial] }] });
+  const id = await start(userId, plan);
+  await expect(start(userId, { ...plan, requestKey: randomUUID() })).rejects.toThrow(/selection changed/i);
+  await runSeries(id);
+  await prisma.mediaSeries.update({
+    where: { id },
+    data: { lastSlot: new Date(Date.now() - 3_600_000), nextAt: new Date(0) },
+  });
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({ status: "waiting" });
+  (seriesRpc as jest.Mock).mockResolvedValue({
+    sections: [{ photos: [initial, { id: "b", key: "same" }, { id: "c", key: "new" }] }],
+  });
+  await control(userId, id, "resume");
+  await runSeries(id);
+  const outputs = await prisma.mediaSeriesOutput.findMany({ where: { seriesId: id }, orderBy: { slot: "asc" } });
+  expect(outputs.map((o) => o.assetIds)).toEqual([["a"], ["c"]]);
+});
+test("personal scheduling creates one scheduled post with its original source and future slot", async () => {
+  const plan = await input(false);
+  plan.config.action = "schedule";
+  const id = await start(userId, plan);
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({ status: "done", error: null });
+  expect(await prisma.post.findMany({ where: { userId } })).toMatchObject([
+    { status: "scheduled", scheduledFor: new Date(plan.rows[0].at) },
+  ]);
+  expect(await mediaUsage(userId, "a")).toMatchObject({ counts: { a: { scheduled: 1 } } });
+});
+test("team usage follows the released file and disappears when membership ends", async () => {
+  const plan = await input(true);
+  const workspaceId = plan.config.workspaceId!;
+  const seriesId = await start(userId, plan);
+  await runSeries(seriesId);
+  const output = await prisma.mediaSeriesOutput.findFirstOrThrow({ where: { seriesId } });
+  const review = await prisma.teamReview.findFirstOrThrow({ where: { postId: output.postId } });
+  const accountId = plan.rows[0].accountId;
+  await prisma.teamReview.update({ where: { id: review.id }, data: { outcome: "approved", decidedBy: userId } });
+  await prisma.post.create({
+    data: {
+      userId,
+      workspaceReviewId: review.id,
+      message: "Review",
+      status: "scheduled",
+      scheduledFor: output.slot,
+      accounts: { connect: { id: accountId } },
+      accountOverrides: {
+        [accountId]: { media: [{ url: "https://media.example.invalid/released.jpg", id: output.fileIds[0] }] },
+      },
+    },
+  });
+  expect(await mediaUsage(userId, "a")).toMatchObject({
+    counts: { a: { scheduled: 1 } },
+    history: [{ id: output.postId, workspaceId }],
+  });
+  await prisma.teamMember.deleteMany({ where: { userId, workspaceId } });
+  expect(await mediaUsage(userId, "a")).toMatchObject({ counts: {}, history: [] });
+});

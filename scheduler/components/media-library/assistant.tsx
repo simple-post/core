@@ -26,20 +26,25 @@ import { cn } from "@/lib/utils";
 
 import { mediaRequest, type Album, type Shelf } from "./client";
 
+import type { AssistantFilter } from "./discovery";
+
 type Proposal = {
   status: string;
   summary?: string;
   sections?: { title: string; items: { id: string; name: string; thumbnailUrl: string | null }[] }[];
 };
-type Conversation = { messages: { id: string; role: string; content: string }[]; jobId: string | null };
+type Conversation = {
+  messages: { id: string; role: string; content: string; matches?: { jobId: string | null; filterView: boolean } }[];
+  jobId: string | null;
+};
 
 const suggestions = [
   { title: "Group by place", icon: MapPin, prompt: "Group photos by place and give each section a short name." },
   { title: "Sort by date", icon: CalendarDays, prompt: "Sort the photos chronologically and group them by day." },
   {
-    title: "Find similar shots",
+    title: "Find photos",
     icon: ScanSearch,
-    prompt: "Which photos look similar? Describe the best shots in each group.",
+    prompt: "Show me photos with similar scenery and explain what they have in common.",
   },
   {
     title: "Tell a story",
@@ -68,12 +73,23 @@ function statusText(proposal?: Proposal) {
     }
   }
 }
-type Props = { data: Shelf; album?: Album; refresh: () => void; close: () => void; userId?: string };
+type Props = {
+  activeFilter?: AssistantFilter;
+  onFilter: (match?: AssistantFilter) => void;
+  data: Shelf;
+  album?: Album;
+  refresh: () => void;
+  close: () => void;
+  userId?: string;
+};
 
 export function Assistant(props: Props) {
   const { data, album, close } = props;
   const [target, setTarget] = useState(
-    () => data.albums.find((a) => a.sections.some((s) => s._count.sectionAssets > 0))?.id ?? data.albums[0]?.id,
+    () =>
+      props.activeFilter?.albumId ??
+      data.albums.find((a) => a.sections.some((s) => s._count.sectionAssets > 0))?.id ??
+      data.albums[0]?.id,
   );
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
   useEffect(() => {
@@ -97,7 +113,10 @@ export function Assistant(props: Props) {
               <select
                 aria-label="Assistant album"
                 value={current?.id}
-                onChange={(e) => setTarget(e.target.value)}
+                onChange={(e) => {
+                  if (props.activeFilter) props.onFilter();
+                  setTarget(e.target.value);
+                }}
                 className="min-w-0 max-w-48 truncate bg-card py-1 text-foreground">
                 {data.albums.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -116,7 +135,17 @@ export function Assistant(props: Props) {
           <span className="w-6" />
         )}
       </header>
-      {current && <Chat key={current.id} {...props} album={current} />}
+      {current && (
+        <Chat
+          key={current.id}
+          {...props}
+          album={current}
+          onFilter={(match) => {
+            props.onFilter(match);
+            if (!wide && match) close();
+          }}
+        />
+      )}
     </div>
   );
   return wide ? (
@@ -140,12 +169,13 @@ export function Assistant(props: Props) {
   );
 }
 
-function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
+function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & { album: Album }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [dismissed, setDismissed] = useState("");
+  const submitted = useRef<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const thread = useQuery({
     queryKey: ["media-conversation", userId, album.id],
@@ -167,6 +197,18 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
     !preview.error &&
     (!preview.data || ["queued", "processing"].includes(preview.data.status));
   const messages = thread.data?.messages ?? [];
+  const { refetch: reloadThread } = thread;
+  useEffect(() => {
+    if (preview.data?.status === "answered" && jobId) void reloadThread();
+  }, [jobId, preview.data?.status, reloadThread]);
+  useEffect(() => {
+    // A cached answer must never replace a new view or reapply a cleared filter.
+    if (!submitted.current || !data.consent) return;
+    const answer = thread.data?.messages.find((m) => m.matches?.jobId === submitted.current);
+    if (!answer) return;
+    submitted.current = null;
+    if (answer.matches?.filterView) onFilter({ albumId: album.id, messageId: answer.id });
+  }, [thread.data, album.id, onFilter, data.consent]);
   const empty = album.sections.every((s) => !s._count.sectionAssets);
   const busy = !!sending || pending;
   useEffect(() => {
@@ -178,7 +220,7 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
     setError("");
     setNotice("");
     try {
-      const result = await mediaRequest<{ status?: string; summary?: string; total?: number }>({
+      const result = await mediaRequest<{ status?: string; summary?: string; total?: number; jobId?: string }>({
         action,
         albumId: album.id,
         jobId,
@@ -187,7 +229,10 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
         ...(action === "consent" ? { enabled: true } : {}),
       });
       if (result.status === "conflict") throw new Error("The album changed. Ask for a new arrangement.");
-      if (action === "sort") setDraft("");
+      if (action === "sort") {
+        submitted.current = result.jobId ?? null;
+        setDraft("");
+      }
       if (action === "analyze")
         setNotice(result.total ? "Analysis queued for " + result.total + " files." : "No new files to analyze.");
       if (action === "undo") setNotice(result.summary ?? "Previous layout restored.");
@@ -238,7 +283,7 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
               <div className="pt-4">
                 <h3 className="text-xl font-medium tracking-tight">What would you like to do?</h3>
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  Ask about this album or try a new arrangement. You’ll see a preview before anything changes.
+                  Ask me to find photos in this album or preview a new arrangement.
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   {suggestions.map(({ title, prompt, icon: Icon }) => (
@@ -268,11 +313,22 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
                 m.role === "user" && "ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-secondary px-3 py-2",
               )}>
               {m.content}
+              {m.matches && (
+                <button
+                  type="button"
+                  className="mt-1 flex cursor-pointer items-center gap-1 text-xs font-medium underline underline-offset-4"
+                  onClick={() =>
+                    onFilter(activeFilter?.messageId === m.id ? undefined : { albumId: album.id, messageId: m.id })
+                  }>
+                  <ScanSearch className="size-3.5" />
+                  {activeFilter?.messageId === m.id ? "Restore previous view" : "Show matches"}
+                </button>
+              )}
             </li>
           ))}
           {sending === "sort" && <li role="status">Sending…</li>}
         </ol>
-        {jobId && jobId !== dismissed && (
+        {jobId && jobId !== dismissed && preview.data?.status !== "answered" && (
           <div className="space-y-3">
             {preview.isError ? (
               <Button variant="outline" onClick={() => preview.refetch()}>
@@ -330,7 +386,7 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
           <Textarea
             value={draft}
             aria-label="Message the assistant"
-            placeholder="Ask about this album…"
+            placeholder="Find photos or organize this album…"
             maxLength={2000}
             maxAutoHeight={160}
             rows={2}
@@ -351,7 +407,7 @@ function Chat({ data, album, userId, refresh }: Props & { album: Album }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                <DropdownMenuItem disabled={busy || empty} onSelect={() => run("analyze")}>
+                <DropdownMenuItem className="cursor-pointer" disabled={busy || empty} onSelect={() => run("analyze")}>
                   <ScanSearch />
                   Analyze missing files
                 </DropdownMenuItem>

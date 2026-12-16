@@ -14,6 +14,7 @@ import { decryptTokenMetadata, encryptConnectedAccountSecrets } from "@/lib/secu
 export interface UpsertAccountData {
   userId: string;
   workspaceId?: string;
+  initiatorId?: string;
   reconnectAccountId?: string;
   platform: string;
   platformAccountId: string;
@@ -67,7 +68,7 @@ export async function upsertConnectedAccount(data: UpsertAccountData, tx?: Trans
       where: {
         id: data.workspaceId,
         creatorId: data.userId,
-        members: { some: { userId: data.userId, role: "Admin" } },
+        members: { some: { userId: data.initiatorId ?? data.userId, role: "Admin" } },
       },
       select: { id: true },
     }))

@@ -53,9 +53,18 @@ export default function WorkspaceInvitationPage() {
           {pending ? (
             <p role="status">{copy("Loading invitation…")}</p>
           ) : invite ? (
-            <Button disabled={busy} onClick={() => void accept()}>
-              {copy("Accept invitation")}
-            </Button>
+            <>
+              <p className="wrap-anywhere">
+                {invite.inviterEmail && copy("Invited by {{email}}", { email: invite.inviterEmail })}
+              </p>
+              <p>
+                {invite.role}
+                {invite.approver && copy(" · Approver")}
+              </p>
+              <Button disabled={busy} onClick={() => void accept()}>
+                {copy("Accept invitation")}
+              </Button>
+            </>
           ) : (
             <p className="text-sm text-muted-foreground">
               {copy("This invitation is unavailable. Sign in with the invited email address and workspace access.")}

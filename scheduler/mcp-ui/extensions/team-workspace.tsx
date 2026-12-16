@@ -114,11 +114,13 @@ export function WidgetTeamWorkspace({
     setBusy(true);
     try {
       const result = await callTool<{ postId?: string }>(app, "update_workspace_post", { workspaceId, command });
+      if (command.action === "deletePost") onChange(null);
       await query.refetch();
       if ((command.action === "createPost" || command.action === "edit") && result.postId)
         onChange({ kind: "post", id: result.postId });
       return true;
     } catch (error_) {
+      void query.refetch();
       setError(error_ instanceof Error ? error_.message : copy("Could not save changes"));
       return false;
     } finally {

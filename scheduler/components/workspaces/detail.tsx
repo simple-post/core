@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { ArrowRightLeft, ChevronDown, Circle, Clock, Link2, MessageSquare, Paperclip, Pencil } from "lucide-react";
+import { ChevronDown, Circle, Clock, Link2, Paperclip, Pencil } from "lucide-react";
 
 import {
   AlertDialog,
@@ -13,14 +13,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
@@ -74,7 +69,11 @@ export function Content({ workspace: w, snapshot }: { workspace: Workspace; snap
   const { copy } = useUiCopy();
   return (
     <div className="grid gap-3">
-      <WorkspacePreview workspace={w} variants={snapshot.variants} date={new Date(snapshot.plannedAt)} />
+      <WorkspacePreview
+        workspace={w}
+        variants={snapshot.variants}
+        date={snapshot.plannedAt ? new Date(snapshot.plannedAt) : undefined}
+      />
       {snapshot.quotePostId ? (
         <p className="text-xs text-muted-foreground">
           {copy("Quote post")} ·{" "}
@@ -133,16 +132,17 @@ export function PostDetail({
   const { copy, locale } = useUiCopy();
   const [feedback, setFeedback] = useState("");
   const [requesting, setRequesting] = useState(false);
-  const [moveTarget, setMoveTarget] = useState<Workspace["states"][number]>();
+  const [confirmMove, setConfirmMove] = useState(false);
+  const [scheduleTime, setScheduleTime] = useState("");
   const review = p.reviews.find((r) => r.id === p.currentReviewId);
   const state = w.states.find((s) => s.id === p.stateId)!;
   const editor = !readOnly && w.member.role !== "Viewer";
   const pending = state.kind === "review" && review && !review.outcome;
   const reviewToDecide = !readOnly && w.member.approver && pending ? review : undefined;
-  const canEdit = editor && !queue;
-  const moveTargets = w.states.filter((s) => !["review", "approved"].includes(s.kind) && s.id !== p.stateId);
+
+  const moveTarget = w.states.find((s) => s.kind === (state.kind === "draft" ? "progress" : "draft"));
   const snapshot = queue && review ? review.snapshot : p;
-  const ownsConnections = w.creatorId === w.member.userId;
+  const ownsConnections = w.member.role === "Admin";
   const { label, missingPlatforms, timePassed } = workspacePostStatus(w, p, snapshot, copy);
   const hasDestinations = missingPlatforms.length === 0;
   const needsConnection = missingPlatforms.some(
@@ -150,9 +150,16 @@ export function PostDetail({
   );
   const missingNames = missingPlatforms.map((platform) => platformName[platform]).join(", ");
   const publishable = hasDestinations && !timePassed;
-  const canSubmit = editor && !p.deliveredAt && !pending && state.kind !== "approved" && publishable;
-  const canSchedule = editor && ownsConnections;
+  const canSubmit =
+    !readOnly &&
+    (editor || w.member.approver) &&
+    !p.deliveredAt &&
+    !pending &&
+    state.kind !== "approved" &&
+    publishable;
+  const canSchedule = editor || (!readOnly && w.member.approver && review?.decidedBy === w.member.userId);
   const deliveries = review?.deliveries ?? [];
+  const canReset = !p.deliveredAt || (deliveries.length > 0 && deliveries.every((d) => d.status === "scheduled"));
   const move = (stateId: string) => run({ action: "move", postId: p.id, revision: p.revision, stateId });
   return (
     <article className="@container min-w-0 space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-6">
@@ -160,40 +167,51 @@ export function PostDetail({
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 space-y-2">
             <Badge variant="secondary">{label}</Badge>
-            <h2 className="text-lg font-semibold tracking-tight wrap-anywhere">{snapshot.title}</h2>
           </div>
-          {canEdit && (
+          {editor && (
             <div className="flex flex-wrap gap-1">
               <Button variant="ghost" size="sm" onClick={edit}>
                 <Pencil aria-hidden /> {copy("Edit post")}
               </Button>
-              {!p.deliveredAt && moveTargets.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm">
-                      <ArrowRightLeft aria-hidden /> {copy("Move to")} <ChevronDown aria-hidden />
+              {canReset && moveTarget && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => (state.kind === "draft" ? void move(moveTarget.id) : setConfirmMove(true))}>
+                  {state.kind === "draft" ? copy("Start work") : copy("Move back to draft")}
+                </Button>
+              )}
+              {canReset && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button size="sm" variant="ghost" className="text-destructive">
+                      {copy("Delete")}
                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {moveTargets.map((target) => (
-                      <DropdownMenuItem
-                        key={target.id}
-                        onSelect={() => {
-                          if (pending || state.kind === "approved") setMoveTarget(target);
-                          else void move(target.id);
-                        }}>
-                        {target.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        {copy("This will permanently delete this post. This action cannot be undone.")}
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{copy("Cancel")}</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => void run({ action: "deletePost", postId: p.id, revision: p.revision })}>
+                        {copy("Delete")}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               )}
             </div>
           )}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
           <span>
-            {copy("Planned")} <b>{displayDate(snapshot.plannedAt, locale)}</b>
+            {copy("Planned")}{" "}
+            <b>{snapshot.plannedAt ? displayDate(snapshot.plannedAt, locale) : copy("Unscheduled")}</b>
           </span>
           <span>
             {copy("Owner")} <b>{w.members.find((m) => m.userId === p.ownerId)?.user.name ?? copy("Unassigned")}</b>
@@ -211,16 +229,20 @@ export function PostDetail({
           )}
         </div>
       </header>
-      <AlertDialog open={Boolean(moveTarget)} onOpenChange={(open) => !open && setMoveTarget(undefined)}>
+      <AlertDialog open={confirmMove} onOpenChange={setConfirmMove}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {moveTarget ? copy("Move to {{state}}?", { state: moveTarget.name }) : copy("Move post?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {pending
-                ? copy("This will withdraw the current review request.")
-                : copy("This version will need approval again.")}
+              {p.deliveredAt
+                ? copy("This removes the scheduled delivery and clears approval.")
+                : pending
+                  ? copy("This will withdraw the current review request.")
+                  : state.kind === "progress"
+                    ? copy("Move back to draft")
+                    : copy("This version will need approval again.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -248,13 +270,9 @@ export function PostDetail({
                   ? editor
                     ? copy("Choose a future publication time to continue.")
                     : copy("An editor needs to set a new publication time.")
-                  : needsConnection && !ownsConnections
-                    ? copy("The workspace owner needs to connect an account for {{platforms}}.", {
-                        platforms: missingNames,
-                      })
-                    : copy("A connected workspace account must be selected for {{platforms}}.", {
-                        platforms: missingNames,
-                      })}
+                  : copy("A connected workspace account must be selected for {{platforms}}.", {
+                      platforms: missingNames,
+                    })}
               </p>
             </div>
           </div>
@@ -341,26 +359,51 @@ export function PostDetail({
         <p className="text-sm text-muted-foreground">{copy("Waiting for an approver to review this version.")}</p>
       )}
       {canSubmit && (
-        <div className="flex justify-end">
-          <Button size="sm" onClick={() => void run({ action: "submit", postId: p.id, revision: p.revision })}>
-            {copy("Submit for review")}
-          </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {editor && (
+            <Button
+              variant={w.member.approver ? "outline" : "default"}
+              size="sm"
+              onClick={() => void run({ action: "submit", postId: p.id, revision: p.revision })}>
+              {copy("Submit for review")}
+            </Button>
+          )}
+          {w.member.approver && (
+            <Button size="sm" onClick={() => void run({ action: "approve", postId: p.id, revision: p.revision })}>
+              {copy("Approve")}
+            </Button>
+          )}
         </div>
       )}
       {!p.deliveredAt && state.kind === "approved" && review && publishable && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3.5 sm:p-4">
-          <div>
-            <h3 className="text-sm font-semibold">{copy("Ready to schedule")}</h3>
-            {!canSchedule && (
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {copy("The workspace owner can schedule this post.")}
-              </p>
-            )}
-          </div>
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-4">
+          <h3 className="text-sm font-semibold">
+            {p.plannedAt ? copy("Failed to schedule post.") : copy("Choose a future publication time to continue.")}
+          </h3>
           {canSchedule && (
-            <Button size="sm" onClick={() => void run({ action: "release", postId: p.id, reviewId: review.id })}>
-              {copy("Schedule post")}
-            </Button>
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run({
+                  action: "release",
+                  postId: p.id,
+                  reviewId: review.id,
+                  ...(!p.plannedAt && { plannedAt: new Date(scheduleTime).toISOString() }),
+                });
+              }}>
+              {!p.plannedAt && (
+                <input
+                  className="rounded-md border px-2 text-sm"
+                  required
+                  type="datetime-local"
+                  aria-label={copy("Planned publication date and time")}
+                  value={scheduleTime}
+                  onChange={(e) => setScheduleTime(e.target.value)}
+                />
+              )}
+              <Button size="sm">{p.plannedAt ? copy("Retry") : copy("Schedule post")}</Button>
+            </form>
           )}
         </section>
       )}
@@ -380,33 +423,6 @@ export function PostDetail({
                   <span className="text-sm font-medium wrap-anywhere">{destination || copy("Delivery")}</span>
                   <Badge variant="secondary">{deliveryStatuses(copy)[delivery.status] ?? delivery.status}</Badge>
                 </div>
-                {ownsConnections && delivery.status === "scheduled" && (
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={destination ? copy("Cancel {{destination}} delivery", { destination }) : undefined}>
-                        {copy("Cancel delivery")}
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>{copy("Cancel scheduled delivery?")}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          {copy("The approved post stays in your workspace.")}
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>{copy("Keep scheduled")}</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => void run({ action: "cancelDelivery", postId: p.id, deliveryId: delivery.id })}>
-                          {copy("Cancel delivery")}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
-                )}
                 {delivery.status === "failed" && delivery.errorMessage && (
                   <p className="basis-full text-sm text-destructive wrap-anywhere">{delivery.errorMessage}</p>
                 )}
@@ -417,7 +433,12 @@ export function PostDetail({
       )}
       <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <Content workspace={w} snapshot={snapshot} />
-        <PostDiscussion post={p} run={run} canComment={editor || (!readOnly && w.member.approver)} />
+        <PostDiscussion
+          members={w.members}
+          post={p}
+          run={run}
+          canComment={editor || (!readOnly && w.member.approver)}
+        />
       </div>
       {p.reviews.length > 0 && (
         <section className="space-y-3">
@@ -443,9 +464,9 @@ export function PostDetail({
                   />
                 </summary>
                 <div className="space-y-2 border-t border-border px-3.5 py-3">
-                  <p className="font-medium wrap-anywhere">{r.snapshot.title}</p>
                   <p className="text-xs text-muted-foreground">
-                    {copy("Planned")} {displayDate(r.snapshot.plannedAt, locale)}
+                    {copy("Planned")}{" "}
+                    {r.snapshot.plannedAt ? displayDate(r.snapshot.plannedAt, locale) : copy("Unscheduled")}
                   </p>
                   <Content workspace={w} snapshot={r.snapshot} />
                 </div>
@@ -458,7 +479,17 @@ export function PostDetail({
   );
 }
 
-function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canComment: boolean }) {
+function PostDiscussion({
+  members,
+  post,
+  run,
+  canComment,
+}: {
+  members: Workspace["members"];
+  post: Item;
+  run: Run;
+  canComment: boolean;
+}) {
   const { copy } = useUiCopy();
   const [comment, setComment] = useState("");
   const discussion = post.events.filter(
@@ -470,7 +501,7 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
       {(discussion.length > 0 || canComment) && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">{copy("Discussion")}</h3>
-          {discussion.length > 0 && <PostEvents events={discussion} />}
+          {discussion.length > 0 && <PostEvents events={discussion} members={members} />}
           {canComment && (
             <form
               className="min-w-0 rounded-xl border border-border bg-input/35 p-1 focus-within:border-ring/60"
@@ -511,20 +542,23 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
   );
 }
 
-function PostEvents({ events }: { events: Item["events"] }) {
+function PostEvents({ events, members }: { members?: Workspace["members"]; events: Item["events"] }) {
   const { copy, locale } = useUiCopy();
   const labels = activity(copy);
   return (
     <ol className="relative space-y-3 before:absolute before:start-3 before:top-3 before:bottom-3 before:w-px before:bg-border">
       {events.map((event) => (
         <li key={event.id} className="relative flex items-start gap-2.5">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
-            {event.kind === "comment" ? (
-              <MessageSquare className="size-3" aria-hidden />
-            ) : (
+          {members ? (
+            <Avatar className="size-7">
+              <AvatarImage alt="" src={members.find((m) => m.userId === event.actorId)?.user.image ?? undefined} />
+              <AvatarFallback className="text-xs">{event.actorName.trim().slice(0, 1).toUpperCase()}</AvatarFallback>
+            </Avatar>
+          ) : (
+            <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
               <Circle className="size-1.5 fill-current" aria-hidden />
-            )}
-          </span>
+            </span>
+          )}
           <div className="min-w-0 pt-0.5 text-sm wrap-anywhere">
             <p>
               <strong className="font-medium">{event.actorName}</strong>{" "}

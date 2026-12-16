@@ -112,7 +112,7 @@ export function TeamCalendar({
   const post = selected?.workspace.posts[0];
   const state = selected?.workspace.states.find((value) => value.id === post?.stateId);
   const review = post?.reviews.find((item) => item.id === post.currentReviewId);
-  const upcoming = post && Date.parse(post.plannedAt) > Date.now();
+  const upcoming = post?.plannedAt && Date.parse(post.plannedAt) > Date.now();
   const disabled = working || busy;
 
   return (
@@ -174,7 +174,7 @@ export function TeamCalendar({
           onNavigate(input);
         }}
       />
-      {post && selected ? (
+      {post?.plannedAt && selected ? (
         <section className="sp-team-surface sp-team-post" aria-label={post.title}>
           <header>
             <div>
@@ -227,8 +227,16 @@ export function TeamCalendar({
           })}
           {!post.deliveredAt && upcoming ? (
             <div className="sp-team-calendar-tools">
-              {permissions?.canEdit &&
-              (state?.kind === "draft" || state?.kind === "progress" || state?.kind === "custom") ? (
+              {permissions?.canApprove && (state?.kind === "draft" || state?.kind === "progress") && (
+                <Button
+                  disabled={disabled}
+                  onClick={() =>
+                    void act(() => update({ action: "approve", postId: post.id, revision: post.revision }))
+                  }>
+                  {copy("Approve")}
+                </Button>
+              )}
+              {permissions?.canEdit && (state?.kind === "draft" || state?.kind === "progress") ? (
                 <Button
                   disabled={disabled}
                   onClick={() =>
@@ -248,7 +256,7 @@ export function TeamCalendar({
                   {copy("Approve")}
                 </Button>
               ) : null}
-              {permissions?.canSchedule && state?.kind === "approved" && review?.outcome === "approved" ? (
+              {permissions?.canEdit && state?.kind === "approved" && review?.outcome === "approved" ? (
                 <Button
                   disabled={disabled}
                   onClick={() => void act(() => update({ action: "release", postId: post.id, reviewId: review.id }))}>
@@ -333,7 +341,7 @@ function TeamDraftForm({
             throw new Error(copy("Maximum {{count, number}} files allowed.", { count: WEB_UPLOAD_MAX_FILES }));
           onSave({
             action: "createPost",
-            title: String(form.get("title")).trim(),
+
             plannedAt: scheduledInstant(String(form.get("plannedAt")), data.timeZone),
             ownerId: null,
             dueAt: null,
@@ -346,10 +354,6 @@ function TeamDraftForm({
       <fieldset disabled={busy}>
         <legend>{t("newDraft")}</legend>
         <div className="sp-team-draft-fields">
-          <label>
-            {t("title")}
-            <Input name="title" maxLength={80} required />
-          </label>
           <label>
             {t("scheduleAction")} · {data.timeZone}
             <Input

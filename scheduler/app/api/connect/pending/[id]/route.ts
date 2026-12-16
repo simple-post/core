@@ -55,7 +55,7 @@ function sanitizeAccounts(accounts: PendingAccount[]) {
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const session = await requireAuth(_req, { action: "view_pending_social_accounts" });
+    const session = await requireAuth(_req, { action: "view_pending_social_accounts" }, true);
 
     const pending = await prisma.pendingOAuthConnection.findFirst({
       where: {
@@ -84,12 +84,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     assertPendingFacebookLoginAllowed(data, pending.platform);
-    await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
+    const owner = await workspaceConnections(session.user.id, data.workspaceId ?? null, "connect");
     const reconnect = data.reconnectAccountId
       ? await prisma.connectedAccount.findFirst({
           where: {
             id: data.reconnectAccountId,
-            userId: session.user.id,
+            userId: owner.userId,
             workspaceId: data.workspaceId ?? null,
             platform: pending.platform,
           },
@@ -109,7 +109,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       if (data.instagramLoginSwitch) {
         if (reconnect.platformAccountId !== data.instagramLoginSwitch.platformAccountId)
           throw new GoneError(serverMessage("Pending connection expired"));
-        const impact = await getReconnectImpact(session.user.id, [data.reconnectAccountId]);
+        const impact = await getReconnectImpact(owner.userId, [data.reconnectAccountId]);
         scheduledPostCount = impact.get(data.reconnectAccountId) ?? 0;
       } else {
         accounts = accounts.filter((account) => account.id === reconnect.platformAccountId);
@@ -134,7 +134,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   let source: "assistant_handoff" | undefined;
   try {
     const { id } = await params;
-    const session = await requireAuth(req, { action: "connect_pending_social_accounts" });
+    const session = await requireAuth(req, { action: "connect_pending_social_accounts" }, true);
     const body = await req.json();
     const selectedAccountIds = Array.isArray(body.selectedAccountIds) ? body.selectedAccountIds : [];
 
@@ -172,7 +172,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     assertPendingFacebookLoginAllowed(data, pending.platform);
-    await workspaceConnections(session.user.id, data.workspaceId ?? null, true);
+    const owner = await workspaceConnections(session.user.id, data.workspaceId ?? null, "connect");
     if (data.reconnectAccountId && selectedAccountIds.length !== 1)
       throw new BadRequestError("Select the account to reconnect.");
     const selectedAccounts = data.accounts.filter((account) => selectedAccountIds.includes(account.id));
@@ -189,8 +189,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
         await upsertConnectedAccount(
           {
-            userId: session.user.id,
+            userId: owner.userId,
             workspaceId: data.workspaceId,
+            initiatorId: session.user.id,
             reconnectAccountId: data.reconnectAccountId,
             platform: pending.platform,
             platformAccountId: account.id,

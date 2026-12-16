@@ -41,7 +41,7 @@ interface WorkspacePostFormProps {
  * Creates and edits team workspace posts with the Personal composer. The
  * shared composer supplies destinations, content, per-account settings,
  * platform options, validation and preview; this form only adds what a team
- * post has on top: a planned publication instead of posting now, the title,
+ * post has on top: a planned publication instead of posting now,
  * owner and internal deadline, the review notice, the workspace file library
  * and quoting another workspace post.
  */
@@ -65,7 +65,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
   const composer = useSharedComposer({
     // Approved team posts are scheduled, so show every issue as a scheduled post would.
     postingMode: "schedule",
-    // Saving is a draft; the owner publishes the approved version later.
+    // Saving is a draft; approval schedules a timed post.
     requireTikTokConsent: false,
     tiktokConsentId: "tiktok-consent-workspace",
     advancedHref: (accountId) => workspaceHref(`${composerPath}/advanced/${accountId}`, w.id),
@@ -115,15 +115,15 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
   const time = scheduledTime || fallbackPlan.scheduledTime;
   const planned = `${date}T${time}`;
   const validDate = Number.isFinite(Date.parse(planned)) ? new Date(planned) : undefined;
-  const initialPlan = post ? localTime(post.plannedAt) : undefined;
+  const initialPlan = post?.plannedAt ? localTime(post.plannedAt) : undefined;
 
   const plan = {
-    title: planning?.title ?? "",
+    timed: planning?.timed ?? !!(post?.plannedAt || plannedDay || plannedDayApplied.current),
     ownerId: planning?.ownerId === undefined ? userId : planning.ownerId,
     dueAt: planning?.dueAt ?? "",
   };
-  const updatePlanning = (change: Partial<typeof plan>) =>
-    setPlanning({ title: "", dueAt: "", ...planning, ...change });
+  const timed = plan.timed;
+  const updatePlanning = (change: Partial<typeof plan>) => setPlanning({ ...plan, ...planning, ...change });
 
   // The revision this edit started from, so a concurrent change is reported instead of overwritten.
   const baseRevision = planning?.baseRevision ?? post?.revision;
@@ -166,18 +166,17 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       ? post.variants
       : workspaceVariantsFromDraft({ workspaceId: w.id, files: w.files, draft, accounts, previous });
     if (variants.length === 0) return;
-    const firstCaption = variants
-      .find((variant) => variant.caption.trim())
-      ?.caption.trim()
-      .slice(0, 80);
     const repost = repostSettings.enabled
       ? { enabled: true, delayHours: normalizeDelayHours(repostSettings.delayHours) }
       : post?.repost?.enabled === false
         ? post.repost
         : null;
     const fields = {
-      title: locked ? post.title : plan.title.trim() || firstCaption || "Untitled post",
-      plannedAt: post && (locked || planned === initialPlan) ? post.plannedAt : validDate.toISOString(),
+      plannedAt: timed
+        ? post && (locked || planned === initialPlan)
+          ? post.plannedAt
+          : validDate.toISOString()
+        : null,
       dueAt: plan.dueAt ? new Date(plan.dueAt).toISOString() : null,
       ownerId: plan.ownerId || null,
       quotePostId: locked ? (post.quotePostId ?? null) : quotePostId || null,
@@ -206,7 +205,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
 
   return (
     <PostComposer
-      // A team post is saved as a draft and goes through review before the owner schedules it.
+      // A team post is saved as a draft and goes through review before publication.
       postingMode="draft"
       onPostingModeChange={() => undefined}
       submitLabel={post ? copy("Save changes") : copy("Save draft")}
@@ -294,28 +293,36 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       when={
         <fieldset disabled={locked} className="space-y-2">
           <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
-          <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
-          {post && initialPlan && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
-            // The date picker only offers future days; keep a past plan editable.
-            <Input
-              aria-label={copy("Planned publication date and time")}
-              type="datetime-local"
-              required
-              value={planned}
-              onChange={(event) => {
-                const next = splitLocalTime(event.target.value);
-                setScheduledDate(next.scheduledDate);
-                setScheduledTime(next.scheduledTime);
-              }}
-            />
-          ) : (
-            <ScheduleDateTimePicker
-              hideLabel
-              scheduledDate={date}
-              scheduledTime={time}
-              onScheduledDateChange={setScheduledDate}
-              onScheduledTimeChange={setScheduledTime}
-            />
+          <Label>
+            <input type="checkbox" checked={timed} onChange={(e) => updatePlanning({ timed: e.target.checked })} />
+            {copy("Set publication time")}
+          </Label>
+          {timed && (
+            <>
+              <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
+              {post && initialPlan && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
+                // The date picker only offers future days; keep a past plan editable.
+                <Input
+                  aria-label={copy("Planned publication date and time")}
+                  type="datetime-local"
+                  required
+                  value={planned}
+                  onChange={(event) => {
+                    const next = splitLocalTime(event.target.value);
+                    setScheduledDate(next.scheduledDate);
+                    setScheduledTime(next.scheduledTime);
+                  }}
+                />
+              ) : (
+                <ScheduleDateTimePicker
+                  hideLabel
+                  scheduledDate={date}
+                  scheduledTime={time}
+                  onScheduledDateChange={setScheduledDate}
+                  onScheduledTimeChange={setScheduledTime}
+                />
+              )}
+            </>
           )}
         </fieldset>
       }
@@ -323,15 +330,6 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       addons={
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
-          <Label className="min-w-0 flex-col items-stretch">
-            {copy("Post title (optional)")}
-            <Input
-              maxLength={80}
-              value={locked ? post.title : plan.title}
-              disabled={locked}
-              onChange={(event) => updatePlanning({ title: event.target.value })}
-            />
-          </Label>
           <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
             <Label className="min-w-0 flex-col items-stretch">
               {copy("Owner")}

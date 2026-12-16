@@ -5,7 +5,7 @@ import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
 import { createLogger, serializeError } from "@/lib/logger";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { handleApiError, BadRequestError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -16,12 +16,15 @@ export async function POST(req: NextRequest) {
   let source: "assistant_handoff" | undefined;
   let measurementUserId: string | null = null;
   try {
-    const session = await requireAuth(req, { action: "connect_social_account", platform: "telegram" });
+    const session =
+      req.nextUrl.searchParams.get("workspace") && !req.headers.has("authorization")
+        ? await requireBrowserSession(req)
+        : await requireAuth(req, { action: "connect_social_account", platform: "telegram" });
     measurementUserId = session.user.id;
-    const { workspaceId } = await workspaceConnections(
+    const { workspaceId, userId } = await workspaceConnections(
       session.user.id,
       req.nextUrl.searchParams.get("workspace"),
-      true,
+      "connect",
     );
     const body = await req.json();
     source = handoffSource(body.handoffToken, session.user.id, "telegram");
@@ -86,8 +89,8 @@ export async function POST(req: NextRequest) {
       const chatUsername = chatInfo.result.username || null;
 
       await upsertConnectedAccount({
-        userId: session.user.id,
-        ...(workspaceId && { workspaceId }),
+        userId,
+        ...(workspaceId && { workspaceId, initiatorId: session.user.id }),
         platform: "telegram",
         platformAccountId: numericChatId,
         accessToken: trimmedToken,

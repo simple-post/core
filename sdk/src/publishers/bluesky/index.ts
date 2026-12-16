@@ -667,7 +667,7 @@ export class BlueskyPublisher extends Publisher {
           const blob = await this.uploadImage(image, resolvedPath);
           uploadedImages.push({
             image: blob,
-            alt: image.caption ?? "",
+            alt: image.altText ?? image.caption ?? "",
           });
         }
 

@@ -88,7 +88,7 @@ describe("ThreadsPublisher", () => {
         {
           text: "Carousel caption",
           media: [
-            { type: "image", url: "https://cdn.example.com/one.jpg" },
+            { type: "image", url: "https://cdn.example.com/one.jpg", altText: "Blue sky" },
             { type: "video", url: "https://cdn.example.com/two.mp4" },
           ],
         },
@@ -116,6 +116,8 @@ describe("ThreadsPublisher", () => {
       });
       expect(mockAxiosInstance.post.mock.calls[3][1]).toMatchObject({ creation_id: "parent" });
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(4);
+      expect(mockAxiosInstance.post.mock.calls[0][1].alt_text).toBe("Blue sky");
+      expect(mockAxiosInstance.post.mock.calls[1][1]).not.toHaveProperty("alt_text");
     });
 
     it("does not publish a partial carousel when a child fails processing", async () => {

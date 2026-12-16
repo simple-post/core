@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { keepDialogFocus } from "./controls";
+import { Description } from "./description";
 import { History, UsageBadge } from "./discovery";
 import { insertionAnchor, type gallerySections } from "./gallery";
 import { tileStyle, UploadTile, type UploadTask, type useUploads } from "./uploads";
@@ -83,7 +84,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
           ) : item.url || item.thumbnailUrl ? (
             <img
               key={item.id}
-              alt={item.name}
+              alt={item.description || item.name}
               src={item.url ?? item.thumbnailUrl ?? undefined}
               className="size-full object-contain"
               onError={(e) => {
@@ -109,10 +110,18 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
               </button>
             ))}
         </div>
-        <DialogDescription className="mx-auto max-h-[15dvh] max-w-3xl overflow-auto px-6 py-2 text-center text-sm text-white/80">
-          {item.analysis?.description ||
-            (item.pending ? "Analyzing…" : item.width && item.height ? item.width + " × " + item.height : item.status)}
-        </DialogDescription>
+        <footer className="mx-auto flex min-w-0 max-w-3xl flex-col items-center gap-2 px-4 py-2 sm:flex-row sm:gap-4">
+          <DialogDescription className="max-h-[13dvh] min-w-0 overflow-auto text-center text-sm break-words text-white/80 sm:text-left">
+            {item.description ||
+              item.analysis?.description ||
+              (item.pending
+                ? "Analyzing…"
+                : item.width && item.height
+                  ? item.width + " × " + item.height
+                  : item.status)}
+          </DialogDescription>
+          {item.mimeType?.startsWith("image/") && item.status === "ready" && <Description key={item.id} item={item} />}
+        </footer>
       </DialogContent>
     </Dialog>
   );
@@ -350,7 +359,7 @@ export function GalleryView(props: Props) {
                       {item.thumbnailUrl ? (
                         <img
                           draggable={false}
-                          alt={item.name}
+                          alt={item.description || item.name}
                           src={item.thumbnailUrl}
                           loading="lazy"
                           className="pointer-events-none size-full object-contain"

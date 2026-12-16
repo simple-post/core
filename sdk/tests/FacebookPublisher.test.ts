@@ -133,7 +133,7 @@ describe("FacebookPublisher", () => {
     it("should post single image successfully", async () => {
       const content: Content = {
         text: "Check out this image!",
-        media: [{ type: "image", path: "/path/to/image.jpg" }],
+        media: [{ type: "image", path: "/path/to/image.jpg", altText: "Blue sky" }],
       };
 
       // Mock uploadImage to return an image ID
@@ -145,6 +145,7 @@ describe("FacebookPublisher", () => {
 
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
       expect(result).toEqual({ id: "post_id_456", error: PostErrorType.NO_ERROR });
+      expect(mockAxiosInstance.post.mock.calls[0][1].append).toHaveBeenCalledWith("alt_text_custom", "Blue sky");
     });
 
     it("should post multiple images successfully", async () => {

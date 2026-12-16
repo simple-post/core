@@ -103,9 +103,9 @@ function InviteRedemptionGate({ userId, children }: { userId: string; children: 
 
 const media = {
   Picker: dynamic(() => import("@/components/media-library/library").then((m) => m.MediaPicker)),
-  save: async (file: File) => {
+  save: async (file: File, sourceUrl: string) => {
     const { saveToMedia } = await import("@/components/media-library/client");
-    return saveToMedia(file);
+    return saveToMedia(file, undefined, undefined, undefined, sourceUrl);
   },
 };
 

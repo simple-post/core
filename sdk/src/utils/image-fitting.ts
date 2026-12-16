@@ -246,7 +246,7 @@ export async function fitRemoteImagesForAccounts(
   accounts: { id: string; platform: string }[],
   mode: ImageFit,
   userId: string,
-  onUploaded?: (url: string) => Promise<void>,
+  onUploaded?: (url: string, originalUrl: string) => Promise<void>,
 ): Promise<void> {
   ImageFitSchema.parse(mode);
   const prepared = structuredClone(content);
@@ -269,7 +269,7 @@ export async function fitRemoteImagesForAccounts(
     const storageKey = generateFileKey(userId, "fitted-image.jpg");
     const fittedUrl = await uploader.uploadStream(Readable.from(result.bytes), storageKey, "image/jpeg");
     uploaded.push(storageKey);
-    await onUploaded?.(fittedUrl);
+    await onUploaded?.(fittedUrl, url);
     // The byte count is known here, so the derivative never carries a
     // placeholder size that a later inspection has to correct.
     const fitted: FittedImage = { url: fittedUrl, size: result.bytes.length };

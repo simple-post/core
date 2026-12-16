@@ -21,6 +21,14 @@ export const batchSchema = z
     at: z.iso.datetime(),
   })
   .refine((row) => row.format !== "video" || row.assetIds.length >= 2, "A video needs at least two photos.");
+export const queueSchema = z.array(
+  z.object({
+    row: batchSchema,
+    generate: z.boolean(),
+    error: z.string().optional(),
+    retryAt: z.number().optional(),
+  }),
+);
 export type Batch = z.infer<typeof batchSchema>;
 export const sourceSchema = z.object({
   albumId: id,
@@ -72,6 +80,7 @@ export type PlanSummary = {
   action: Config["action"];
   workspaceId: string | null;
   lastSlot: string | null;
+  pending?: { slot: string; error?: string }[];
   outputs?: { postId: string; slot: string }[];
 };
 export type Setup = { spaces: Space[]; series: PlanSummary[]; video: boolean; fitting: boolean };

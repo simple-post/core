@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import { env } from "@/lib/env";
@@ -7,11 +8,11 @@ import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
-  const secret = process.env.HOMEPAGE_EXPERIMENT_SECRET || "";
+  const secret = appSettings.HOMEPAGE_EXPERIMENT_SECRET || "";
   const digest = (value: string) => createHash("sha256").update(value).digest();
   if (
     env.SELF_HOSTED ||
-    process.env.EXPERIMENT_INGEST_ENABLED !== "true" ||
+    appSettings.EXPERIMENT_INGEST_ENABLED !== "true" ||
     secret.length < 32 ||
     !timingSafeEqual(digest(request.headers.get("authorization") || ""), digest(`Bearer ${secret}`))
   )

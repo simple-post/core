@@ -42,7 +42,10 @@ async function readGraph<T>(url: URL, accessToken?: string): Promise<T> {
 }
 
 export async function handleInstagramFacebookCallback(
-  ctx: Pick<CallbackContext, "accessToken" | "baseURL" | "userId" | "source" | "workspaceId" | "reconnectAccountId">,
+  ctx: Pick<
+    CallbackContext,
+    "initiatorId" | "accessToken" | "baseURL" | "userId" | "source" | "workspaceId" | "reconnectAccountId"
+  >,
 ) {
   const accountsUrl = new URL("/accounts", ctx.baseURL);
   if (ctx.workspaceId) accountsUrl.searchParams.set("workspace", ctx.workspaceId);
@@ -149,7 +152,7 @@ export async function handleInstagramFacebookCallback(
 
   const pending = await prisma.pendingOAuthConnection.create({
     data: {
-      userId: ctx.userId,
+      userId: ctx.initiatorId ?? ctx.userId,
       platform: "instagram",
       data: {
         accounts: eligibleAccounts,

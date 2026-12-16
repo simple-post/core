@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
@@ -54,7 +55,7 @@ function isAllowedOrigin(req: NextRequest): boolean {
   try {
     const originHost = new URL(origin).host;
     const allowedHosts = new Set<string>([new URL(req.url).host]);
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+    const appUrl = appSettings.NEXT_PUBLIC_APP_URL;
     if (appUrl) {
       try {
         allowedHosts.add(new URL(appUrl).host);
@@ -74,7 +75,7 @@ function clientPage(req: NextRequest, value?: string): URL | undefined {
     const url = new URL(value);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
     if (url.origin !== new URL(req.url).origin) {
-      const publicUrl = process.env.NEXT_PUBLIC_APP_URL;
+      const publicUrl = appSettings.NEXT_PUBLIC_APP_URL;
       if (!publicUrl || url.origin !== new URL(publicUrl).origin) return;
     }
     return new URL(browserPagePath(url.pathname), url.origin);

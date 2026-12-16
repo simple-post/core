@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { createHash, randomUUID } from "node:crypto";
 
 import { env } from "@/lib/env";
@@ -47,11 +48,11 @@ export interface OpenAiAdsEvent {
 /** Production configuration enables delivery; saved account opt-outs still win. */
 export function openAiAdsConfigured(): boolean {
   return (
-    process.env.OPENAI_ADS_MEASUREMENT_ENABLED === "true" &&
-    process.env.NODE_ENV === "production" &&
+    appSettings.OPENAI_ADS_MEASUREMENT_ENABLED === "true" &&
+    appSettings.NODE_ENV === "production" &&
     env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "") === "https://app.simplepost.social" &&
     !env.SELF_HOSTED &&
-    Boolean(process.env.OPENAI_ADS_PIXEL_ID && process.env.OPENAI_CONVERSIONS_API_KEY)
+    Boolean(appSettings.OPENAI_ADS_PIXEL_ID && appSettings.OPENAI_CONVERSIONS_API_KEY)
   );
 }
 
@@ -174,11 +175,11 @@ async function deliverEvents(events: OpenAiAdsEvent[]) {
       requests++;
       try {
         const response = await fetch(
-          `https://bzr.openai.com/v1/events?pid=${encodeURIComponent(process.env.OPENAI_ADS_PIXEL_ID!)}`,
+          `https://bzr.openai.com/v1/events?pid=${encodeURIComponent(appSettings.OPENAI_ADS_PIXEL_ID!)}`,
           {
             method: "POST",
             headers: {
-              Authorization: `Bearer ${process.env.OPENAI_CONVERSIONS_API_KEY}`,
+              Authorization: `Bearer ${appSettings.OPENAI_CONVERSIONS_API_KEY}`,
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ events: group }),

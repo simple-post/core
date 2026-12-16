@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { NextResponse } from "next/server";
 
 import { authLogger } from "@/lib/logger";
@@ -8,7 +9,7 @@ import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 
 import type { Prisma } from "@prisma/client";
 
-const BLUESKY_OAUTH_ISSUER = process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
+const BLUESKY_OAUTH_ISSUER = appSettings.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
 
 const decodeJwtPayload = (token: string): Record<string, unknown> | null => {
   const parts = token.split(".");
@@ -81,7 +82,7 @@ export async function handleBlueskyCallback(ctx: CallbackContext): Promise<NextR
 
   await upsertConnectedAccount({
     userId: ctx.userId,
-    ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),
+    ...(ctx.workspaceId && { workspaceId: ctx.workspaceId, initiatorId: ctx.initiatorId }),
     ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),
     platform: "bluesky",
     platformAccountId: did,

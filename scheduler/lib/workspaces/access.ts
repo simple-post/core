@@ -110,7 +110,10 @@ export async function readWorkspace(
       const workspace = await tx.teamWorkspace.findUniqueOrThrow({
         where: { id },
         include: {
-          members: { include: { user: { select: { name: true, email: true } } }, orderBy: { user: { name: "asc" } } },
+          members: {
+            include: { user: { select: { name: true, email: true, image: true } } },
+            orderBy: { user: { name: "asc" } },
+          },
           states: { orderBy: [{ position: "asc" }, { id: "asc" }] },
           threadsScheduleMarkers: { select: calendarMarkerSelect },
           posts: {

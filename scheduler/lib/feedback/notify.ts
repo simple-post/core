@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { createLogger, serializeError } from "@/lib/logger";
 import { sendTelegramOperatorAlert } from "@/lib/logger/telegram";
 
@@ -36,7 +37,7 @@ export function formatFeedbackNotification(feedback: FeedbackNotification): stri
 
 /** Best effort: never awaited by the request, never throws, never runs in tests. */
 export function notifyOperatorOfFeedback(feedback: FeedbackNotification): void {
-  if (process.env.JEST_WORKER_ID || process.env.FEEDBACK_OPERATOR_ALERTS === "false") return;
+  if (appSettings.JEST_WORKER_ID || appSettings.FEEDBACK_OPERATOR_ALERTS === "false") return;
   void sendTelegramOperatorAlert(formatFeedbackNotification(feedback)).catch((error: unknown) =>
     log.warn({ err: serializeError(error) }, "Feedback operator alert failed"),
   );

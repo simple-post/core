@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import type { ConnectedAccount, AccountOptionsMap } from "@/types";
 
@@ -40,7 +41,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   // cross-process account lock.
   youtube: (account: ConnectedAccount) => ({ accessToken: account.accessToken }),
   telegram: (account: ConnectedAccount) => ({
-    botToken: account.accessToken || process.env.TELEGRAM_BOT_TOKEN || "",
+    botToken: account.accessToken || appSettings.TELEGRAM_BOT_TOKEN || "",
   }),
   facebook: (account: ConnectedAccount) => ({
     pageAccessToken: account.accessToken,
@@ -56,7 +57,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   }),
   bluesky: (account: ConnectedAccount) => {
     const metadata = getTokenMetadata(account);
-    const issuer = process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
+    const issuer = appSettings.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
     return {
       accessToken: account.accessToken,
       expiresAt: account.expiresAt ? Math.floor(account.expiresAt.getTime() / 1000) : 0,

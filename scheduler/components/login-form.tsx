@@ -1,5 +1,6 @@
 "use client";
 
+import { appSettings } from "@/lib/config/runtime";
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
@@ -102,7 +103,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       trackEvent("Sign In Started", { method: "google" });
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: loginCallbackUrl(callbackURL, process.env.NEXT_PUBLIC_APP_URL || window.location.origin),
+        callbackURL: loginCallbackUrl(callbackURL, appSettings.NEXT_PUBLIC_APP_URL || window.location.origin),
       });
       if (result.error) throw new Error("Google sign-in failed");
     } catch (error_) {
@@ -184,7 +185,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
         );
         return;
       }
-      window.location.assign(loginCallbackUrl(callbackURL, process.env.NEXT_PUBLIC_APP_URL || window.location.origin));
+      window.location.assign(loginCallbackUrl(callbackURL, appSettings.NEXT_PUBLIC_APP_URL || window.location.origin));
     } catch (error_) {
       trackEvent("Sign In Failed", { method: "email", reason: "verification_failed" });
       logClientError(error_, "Email code sign-in error");

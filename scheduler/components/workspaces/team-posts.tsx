@@ -79,7 +79,7 @@ export function TeamPosts({
               }}
               draftLabel={workspacePostStatus(workspace, p, p, copy).label}
               platforms={p.variants.map((v) => v.platform)}
-              dateLabel={displayDate(p.plannedAt, locale)}
+              dateLabel={p.plannedAt ? displayDate(p.plannedAt, locale) : copy("Unscheduled")}
               accountLabels={p.variants.map((v) => v.destination?.label).filter((name): name is string => !!name)}
             />
           </Link>

@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { context as otelContext, isSpanContextValid, trace } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import pino, { type Logger } from "pino";
@@ -6,7 +7,7 @@ import { buildErrorReport, sendErrorReport } from "@/lib/error-reporting";
 import { flatErrorFields } from "@/lib/logger/error-fields";
 import { SENSITIVE_KEYS } from "@/lib/logger/sensitive-keys";
 
-const isDevelopment = process.env.NODE_ENV !== "production";
+const isDevelopment = appSettings.NODE_ENV !== "production";
 const ERROR_LEVEL = pino.levels.values.error;
 const MAX_CAUSE_DEPTH = 5;
 const LEVEL_LABELS = new Map(Object.entries(pino.levels.values).map(([label, value]) => [value, label]));
@@ -61,10 +62,10 @@ function extractLogError(inputArgs: unknown[], context: Record<string, unknown>)
  * - In production: JSON output for log aggregation systems
  */
 const baseLogger = pino({
-  level: process.env.LOG_LEVEL || (isDevelopment ? "debug" : "info"),
+  level: appSettings.LOG_LEVEL || (isDevelopment ? "debug" : "info"),
   base: {
     service: "simplepost-scheduler",
-    env: process.env.NODE_ENV || "development",
+    env: appSettings.NODE_ENV || "development",
   },
   redact: {
     paths: REDACT_PATHS,

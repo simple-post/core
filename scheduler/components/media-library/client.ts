@@ -1,7 +1,9 @@
 import { ALLOWED_MEDIA_TYPES, normalizeContentType } from "@simple-post/sdk/media-types";
 
+import type { Counts } from "@/lib/media-library/usage";
 import type { MediaFile } from "@/types";
 export type Item = {
+  usage?: Counts;
   id: string;
   name: string;
   mimeType: string;
@@ -62,7 +64,13 @@ export function libraryMimeType(file: Pick<File, "type" | "name">) {
   return type;
 }
 
-export async function saveToMedia(file: File, albumId?: string, sectionId?: string, requestKey = crypto.randomUUID()) {
+export async function saveToMedia(
+  file: File,
+  albumId?: string,
+  sectionId?: string,
+  requestKey = crypto.randomUUID(),
+  sourceUrl?: string,
+) {
   if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
   const mimeType = libraryMimeType(file);
   const ticket = await mediaRequest<{ url: string | null; uploadId: string; received?: boolean }>({
@@ -80,7 +88,7 @@ export async function saveToMedia(file: File, albumId?: string, sectionId?: stri
     });
     if (!transfer.ok) throw new Error("Upload failed. Try again.");
   }
-  return mediaRequest<{ assetId: string }>({ action: "complete", uploadId: ticket.uploadId });
+  return mediaRequest<{ assetId: string }>({ action: "complete", uploadId: ticket.uploadId, sourceUrl });
 }
 export function attachMedia(assetIds: string[]) {
   return mediaRequest<{ media: MediaFile[] }>({ action: "import", assetIds });

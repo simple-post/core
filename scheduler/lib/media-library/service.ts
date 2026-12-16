@@ -10,7 +10,10 @@ import { copyMedia } from "@/lib/partner/library";
 import { LinkError, peerOrigin } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 
+import { recordSource } from "./usage";
+
 const actions = [
+  "discover",
   "list",
   "createAlbum",
   "addSection",
@@ -84,11 +87,7 @@ export async function library(userId: string, raw: unknown) {
   for (const assetId of ids) {
     const file = MediaFileSchema.parse(await rpc(userId, tier, { action: "export", assetId }));
     const [copy] = await copyMedia(userId, [file]);
-    await prisma.mediaSource.upsert({
-      where: { urlHash: createHash("sha256").update(copy.url).digest("hex") },
-      create: { urlHash: createHash("sha256").update(copy.url).digest("hex"), userId, assetId },
-      update: { assetId },
-    });
+    await recordSource(userId, copy.url, assetId);
     media.push({ ...copy, id: randomUUID() });
   }
   return { media };

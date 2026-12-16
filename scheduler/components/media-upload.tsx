@@ -28,6 +28,7 @@ interface UploadingFile {
 }
 
 interface MediaUploadProps {
+  postText?: string;
   media: MediaFile[];
   onMediaChange: (media: MediaFile[]) => void;
   maxFiles?: number;
@@ -230,6 +231,7 @@ function CircularProgress({ progress, type }: { progress: number; type: "image" 
 export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(function MediaUpload(
   {
     media,
+    postText,
     onMediaChange,
     maxFiles = WEB_UPLOAD_MAX_FILES,
     maxFileSize = WEB_UPLOAD_MAX_BYTES,
@@ -425,7 +427,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
             const result = await uploadFile(file);
             if (result && mediaEnabled && saveUploads) {
               try {
-                await mediaService.save(file);
+                await mediaService.save(file, result.url);
               } catch {
                 setErrors((prev) => [...prev, copy("Attached to the post, but saving to Media failed.")]);
               }
@@ -699,6 +701,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     <div className="space-y-4">
       {libraryOpen && userId && (
         <Picker
+          {...(mediaEnabled ? { postText } : {})}
           userId={userId}
           remaining={maxFiles - totalFiles}
           close={() => setLibraryOpen(false)}

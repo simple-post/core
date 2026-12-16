@@ -43,7 +43,7 @@ export const variantSchema = z.object({
 });
 export const snapshotSchema = z.object({
   title: name,
-  plannedAt: timestamp,
+  plannedAt: timestamp.nullable(),
   quotePostId: id.nullish(),
   repost: RepostSettingsSchema.nullish(),
   variants: z
@@ -54,19 +54,12 @@ export const snapshotSchema = z.object({
       "Choose each account once",
     ),
 });
-const fields = snapshotSchema.extend({ ownerId: id.nullable(), dueAt: timestamp.nullable() });
+const fields = snapshotSchema.omit({ title: true }).extend({ ownerId: id.nullable(), dueAt: timestamp.nullable() });
 const postRef = { postId: id, revision: z.int().positive() };
 const membership = { role, approver: z.boolean() };
 const settingsCommands = [
   workspaceFields.extend({ action: z.literal("settings"), logo }),
-  z.object({
-    action: z.literal("workflow"),
-    expected: z.array(z.object({ id, name, position: z.int() })).max(1002),
-    states: z
-      .array(z.object({ id: id.optional(), name }))
-      .min(3)
-      .max(1001),
-  }),
+  z.object({ action: z.literal("deleteWorkspace"), name }),
   z.object({
     action: z.literal("invite"),
     email: z
@@ -80,13 +73,13 @@ const settingsCommands = [
   z.object({ action: z.literal("removeFile"), fileId: id }),
   z.object({ action: z.literal("member"), userId: id, ...membership }),
   z.object({ action: z.literal("remove"), userId: id }),
-  z.object({ action: z.literal("state"), stateId: id.optional(), name, position: z.int().min(1).max(999) }),
-  z.object({ action: z.literal("deleteState"), stateId: id }),
 ] as const;
 
 const postCommands = [
   fields.extend({ action: z.literal("createPost") }),
   fields.extend({ action: z.literal("edit"), ...postRef }),
+  z.object({ action: z.literal("approve"), ...postRef }),
+  z.object({ action: z.literal("deletePost"), ...postRef }),
   z.object({ action: z.literal("move"), ...postRef, stateId: id }),
   z.object({ action: z.literal("submit"), ...postRef }),
   z
@@ -102,8 +95,7 @@ const postCommands = [
       message: "Describe the changes you’re requesting.",
     }),
   z.object({ action: z.literal("comment"), postId: id, body: z.string().trim().min(1).max(4000) }),
-  z.object({ action: z.literal("release"), postId: id, reviewId: id }),
-  z.object({ action: z.literal("cancelDelivery"), postId: id, deliveryId: id }),
+  z.object({ action: z.literal("release"), postId: id, reviewId: id, plannedAt: timestamp.optional() }),
 ] as const;
 
 export const workspaceSettingsCommandSchema = z.discriminatedUnion("action", settingsCommands);

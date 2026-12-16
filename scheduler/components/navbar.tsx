@@ -91,7 +91,6 @@ export function Navbar({ actions }: NavbarProps) {
             workspaceAccent && section === activeSection
               ? {
                   backgroundColor: `color-mix(in srgb, ${workspaceAccent} 19%, var(--background))`,
-                  boxShadow: `inset 0 -2px 0 ${workspaceAccent}`,
                 }
               : undefined
           }>

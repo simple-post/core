@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET as start } from "@/app/api/connect/[platform]/route";
 import { GET as callback } from "@/app/api/connect/callback/[platform]/route";
 import { INSTAGRAM_FACEBOOK_SCOPES } from "@/lib/accounts/instagram-facebook";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import { exchangeCodeForToken, handlePlatformCallback } from "@/lib/oauth";
 import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
 import { createOAuthState, verifyOAuthState } from "@/lib/oauth/state";
@@ -15,10 +15,15 @@ jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
   allowsNewInstagramFacebookConnections: () => mockAllowNewFacebookConnections,
 }));
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
-jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn() }));
+jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireBrowserSession: jest.fn() }));
 jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
-jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: async () => ({ workspaceId: null }) }));
+jest.mock("@/lib/workspaces/connections", () => ({
+  workspaceConnections: async (userId: string, workspaceId: string | null) => ({
+    workspaceId,
+    userId: workspaceId ? "owner" : userId,
+  }),
+}));
 jest.mock("@/lib/oauth/callbacks/instagram-facebook", () => ({ handleInstagramFacebookCallback: jest.fn() }));
 jest.mock("@/lib/oauth", () => ({
   ...jest.requireActual("@/lib/oauth/state"),
@@ -109,4 +114,21 @@ it("lets existing Page-linked accounts reconnect while new Facebook Login connec
     instagramViaFacebook: true,
     reconnectAccountId: "stored",
   });
+});
+
+it("keeps the invited admin as OAuth initiator while targeting the workspace owner", async () => {
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "invited-admin" } } as never);
+  const state = createOAuthState("invited-admin", "facebook", undefined, undefined, undefined, {
+    instagramViaFacebook: true,
+    workspaceId: "studio",
+  });
+  const url = new URL("https://simplepost.example/api/connect/callback/facebook");
+  url.search = new URLSearchParams({ state, code: "fixture-code" }).toString();
+  jest
+    .mocked(handleInstagramFacebookCallback)
+    .mockResolvedValue(NextResponse.redirect("https://simplepost.example/accounts"));
+  await callback(new NextRequest(url), { params: Promise.resolve({ platform: "facebook" }) });
+  expect(handleInstagramFacebookCallback).toHaveBeenCalledWith(
+    expect.objectContaining({ workspaceId: "studio", userId: "owner", initiatorId: "invited-admin" }),
+  );
 });

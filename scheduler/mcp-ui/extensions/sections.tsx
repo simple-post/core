@@ -56,7 +56,7 @@ export function WorkspaceTeamAccounts({ app, workspaceId, canManage }: SectionPr
     queryFn: () => callTool<TeamConnectionList>(app, "get_workspace_connections", { workspaceId }),
   });
   const accounts = query.data?.accounts ?? [];
-  const connect = canManage && query.data?.connectUrl;
+  const connect = query.data?.connectUrl;
   const showActions = Boolean(connect);
 
   return (
@@ -96,12 +96,16 @@ export function WorkspaceTeamAccounts({ app, workspaceId, canManage }: SectionPr
             connect && (
               <AccountCardActions
                 reconnect={account.reconnectUrl ? () => void app.openLink({ url: account.reconnectUrl! }) : undefined}
-                disconnect={() => {
-                  const link = new URL(connect);
-                  link.searchParams.delete("onboarding");
-                  link.searchParams.set("disconnect", account.accountId);
-                  void app.openLink({ url: link.href });
-                }}
+                disconnect={
+                  canManage
+                    ? () => {
+                        const link = new URL(connect);
+                        link.searchParams.delete("onboarding");
+                        link.searchParams.set("disconnect", account.accountId);
+                        void app.openLink({ url: link.href });
+                      }
+                    : undefined
+                }
               />
             )
           }
@@ -190,7 +194,10 @@ export function ScopedWorkspaceSettings({
         workspaceId,
         command,
       });
-      if (command.action === "remove" && command.userId === workspace?.member.userId) {
+      if (
+        command.action === "deleteWorkspace" ||
+        (command.action === "remove" && command.userId === workspace?.member.userId)
+      ) {
         await index.refetch();
         await onLeave();
         return true;
@@ -221,12 +228,7 @@ export function ScopedWorkspaceSettings({
       }
       sections={[
         { id: "general", label: copy("General") },
-        ...(workspace
-          ? [
-              { id: "members", label: copy("Members") },
-              { id: "workflow", label: copy("Approval workflow") },
-            ]
-          : []),
+        ...(workspace ? [{ id: "members", label: copy("Members") }] : []),
         ...(workspace?.files.length ? [{ id: "files", label: copy("Files") }] : []),
       ]}>
       {workspace ? (

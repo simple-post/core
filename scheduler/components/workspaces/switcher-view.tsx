@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 import { Check, ChevronDown, Plus, Settings } from "lucide-react";
 
@@ -39,6 +39,7 @@ export function WorkspaceSwitcherView({
   onSubmit?: (command: WorkspaceSwitcherCommand) => Promise<void>;
 }) {
   const { copy } = useUiCopy();
+  const createAfterClose = useRef(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,7 +74,17 @@ export function WorkspaceSwitcherView({
             <ChevronDown className="size-3 shrink-0" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-64">
+        <DropdownMenuContent
+          onCloseAutoFocus={(event) => {
+            // Wait for the menu to release its modal pointer lock before mounting the dialog.
+            if (createAfterClose.current) {
+              event.preventDefault();
+              createAfterClose.current = false;
+              setCreating(true);
+            }
+          }}
+          align="start"
+          className="min-w-64">
           <WorkspaceMenuRow
             name={data.personal.name}
             color={data.personal.color}
@@ -99,7 +110,14 @@ export function WorkspaceSwitcherView({
                 disabled={busy}
                 key={i.id}
                 onSelect={() => void submit({ action: "accept", workspaceId: i.workspaceId, inviteId: i.id })}>
-                {copy("Join {{workspace}}", { workspace: i.workspace.name })}
+                <span className="grid">
+                  <strong>{copy("Join {{workspace}}", { workspace: i.workspace.name })}</strong>
+                  <span className="text-xs wrap-anywhere">
+                    {i.inviterEmail && <>{i.inviterEmail} · </>}
+                    {i.role}
+                    {i.approver && copy(" · Approver")}
+                  </span>
+                </span>
               </DropdownMenuItem>
             ))}
           {onSubmit && (
@@ -108,7 +126,7 @@ export function WorkspaceSwitcherView({
               <DropdownMenuItem
                 onSelect={() => {
                   setError("");
-                  setCreating(true);
+                  createAfterClose.current = true;
                 }}>
                 <Plus /> {copy("Create workspace")}
               </DropdownMenuItem>

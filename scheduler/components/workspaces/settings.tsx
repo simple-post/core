@@ -25,7 +25,6 @@ import type { WorkspaceColor } from "@/lib/workspaces/colors";
 import { roles } from "@/lib/workspaces/roles";
 
 import { WorkspaceGeneralFields, workspaceLogoInput } from "./appearance";
-import { WorkflowSettings } from "./workflow-settings";
 
 import type { Member, Run, Workspace } from "./types";
 type Role = (typeof roles)[number];
@@ -55,6 +54,8 @@ export function TeamSettings({
   actionError: string;
 }) {
   const { copy } = useUiCopy();
+  const [deleting, setDeleting] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState(false);
   const [removing, setRemoving] = useState<Member>();
@@ -300,7 +301,47 @@ export function TeamSettings({
           </DialogContent>
         </Dialog>
       </Card>
-      <WorkflowSettings workspace={w} run={run} />
+      {w.member.role === "Admin" && (
+        <Card className="p-5">
+          <Button
+            className="self-start"
+            variant="destructive"
+            onClick={() => {
+              setConfirmation("");
+              setDeleting(true);
+            }}>
+            {copy("Delete workspace")}
+          </Button>
+          <Dialog open={deleting} onOpenChange={setDeleting}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{copy("Delete workspace")}</DialogTitle>
+                <DialogDescription>
+                  {copy(
+                    "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.",
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+              <Label className="flex-col items-stretch">
+                {copy("Type {{name}} to confirm", { name: w.name })}
+                <Input value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+              </Label>
+              {actionError && <p role="alert">{actionError}</p>}
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button variant="outline">{copy("Cancel")}</Button>
+                </DialogClose>
+                <Button
+                  variant="destructive"
+                  disabled={busy || confirmation !== w.name}
+                  onClick={() => void run({ action: "deleteWorkspace", name: confirmation })}>
+                  {copy("Delete workspace")}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </Card>
+      )}
       {w.files.length > 0 && (
         <Card id="files" className="scroll-mt-28 gap-4 px-5 sm:px-6 lg:scroll-mt-20">
           <h2 className="text-lg font-semibold tracking-tight">{copy("Workspace files")}</h2>

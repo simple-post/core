@@ -4,6 +4,7 @@ import type { Counts } from "@/lib/media-library/usage";
 import type { MediaFile } from "@/types";
 export type Item = {
   usage?: Counts;
+  analysisState?: "ready" | "pending" | "failed" | "missing";
   description?: string | null;
   id: string;
   name: string;
@@ -26,6 +27,7 @@ export type Album = {
 };
 export type Shelf = {
   positionedMoves?: boolean;
+  coverage?: Record<NonNullable<Item["analysisState"]>, number>;
   items: Item[];
   albums: Album[];
   total: number;

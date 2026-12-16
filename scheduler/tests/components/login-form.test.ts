@@ -1,6 +1,8 @@
 /** @jest-environment jsdom */
 Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true });
 
+import "../hosted-origin-fixture";
+
 import { createElement } from "react";
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

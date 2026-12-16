@@ -1,3 +1,5 @@
+import "./hosted-origin-fixture";
+
 import { unstable_doesMiddlewareMatch } from "next/dist/experimental/testing/server/middleware-testing-utils";
 import { NextRequest } from "next/server";
 

@@ -864,9 +864,9 @@ async function refreshPinterest(account: ConnectedAccount, now: Date): Promise<T
     throw new Error("Pinterest refresh token or client credentials are missing. Reconnect the Pinterest account.");
   }
 
-  const credentials = Buffer.from(`${hostedConfig.PINTEREST_CLIENT_ID}:${hostedConfig.PINTEREST_CLIENT_SECRET}`).toString(
-    "base64",
-  );
+  const credentials = Buffer.from(
+    `${hostedConfig.PINTEREST_CLIENT_ID}:${hostedConfig.PINTEREST_CLIENT_SECRET}`,
+  ).toString("base64");
   const response = await fetch("https://api.pinterest.com/v5/oauth/token", {
     body: new URLSearchParams({
       grant_type: "refresh_token",

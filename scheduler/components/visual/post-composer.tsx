@@ -66,7 +66,9 @@ export function PostComposer({
   platformOptions,
   quote,
   schedule,
-  when,
+  hidePostingMode,
+  disablePostNow,
+  scheduleLabel,
   addons,
   feedback,
   preview,
@@ -90,8 +92,9 @@ export function PostComposer({
   platformOptions?: ReactNode;
   quote?: ReactNode;
   schedule?: ReactNode;
-  /** Replaces the posting-mode choice and schedule, e.g. a team post's planned publication. */
-  when?: ReactNode;
+  hidePostingMode?: boolean;
+  disablePostNow?: boolean;
+  scheduleLabel?: string;
   /** Extra sections after the platform options, e.g. team planning. */
   addons?: ReactNode;
   feedback?: ReactNode;
@@ -110,7 +113,7 @@ export function PostComposer({
   submitLabel?: string;
 }) {
   const { copy } = useUiCopy();
-  const id = useId();
+
   return (
     <div className="simplepost-visual">
       {header}
@@ -127,38 +130,8 @@ export function PostComposer({
           {content}
           {mediaOptions}
 
-          {when ?? (
-            <div className="space-y-4">
-              <Label id={id} className="text-sm font-medium">
-                {copy("When to Post")}
-              </Label>
-              <RadioGroup
-                aria-labelledby={id}
-                value={postingMode}
-                onValueChange={(value) => onPostingModeChange(value as PostingMode)}>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="now" id="post-now" />
-                  <Label htmlFor="post-now" className="font-normal cursor-pointer">
-                    {copy("Post Now")}
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="schedule" id="post-schedule" />
-                  <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
-                    {copy("Schedule for Later")}
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="draft" id="post-draft" />
-                  <Label htmlFor="post-draft" className="font-normal cursor-pointer">
-                    {copy("Save as Draft")}
-                  </Label>
-                </div>
-              </RadioGroup>
-            </div>
-          )}
-
-          {!when && postingMode === "schedule" && schedule}
+          {!hidePostingMode && <PostingModeChoice {...{ postingMode, onPostingModeChange, disablePostNow }} />}
+          {postingMode === "schedule" && schedule}
           {platformOptions}
           {addons}
 
@@ -179,7 +152,7 @@ export function PostComposer({
                     ? copy("Validating...")
                     : postingMode === "now"
                       ? copy("Post Now")
-                      : copy("Schedule Post")}
+                      : (scheduleLabel ?? copy("Schedule Post"))}
             </Button>
           </div>
         </form>
@@ -191,6 +164,51 @@ export function PostComposer({
 
         {children}
       </ComposerColumns>
+    </div>
+  );
+}
+
+export function PostingModeChoice({
+  postingMode,
+  onPostingModeChange,
+  disablePostNow,
+}: {
+  postingMode: PostingMode;
+  onPostingModeChange: (mode: PostingMode) => void;
+  disablePostNow?: boolean;
+}) {
+  const id = useId();
+  const { copy } = useUiCopy();
+  return (
+    <div className="space-y-4">
+      <Label id={id} className="text-sm font-medium">
+        {copy("When to Post")}
+      </Label>
+      <RadioGroup
+        aria-labelledby={id}
+        value={postingMode}
+        onValueChange={(value) => onPostingModeChange(value as PostingMode)}>
+        <div className="flex items-center space-x-2">
+          <RadioGroupItem className="peer" disabled={disablePostNow} value="now" id="post-now" />
+          <Label
+            htmlFor="post-now"
+            className="font-normal cursor-pointer peer-disabled:opacity-50 peer-disabled:cursor-not-allowed">
+            {copy("Post Now")}
+          </Label>
+        </div>
+        <div className="flex items-center space-x-2">
+          <RadioGroupItem value="schedule" id="post-schedule" />
+          <Label htmlFor="post-schedule" className="font-normal cursor-pointer">
+            {copy("Schedule for Later")}
+          </Label>
+        </div>
+        <div className="flex items-center space-x-2">
+          <RadioGroupItem value="draft" id="post-draft" />
+          <Label htmlFor="post-draft" className="font-normal cursor-pointer">
+            {copy("Save as Draft")}
+          </Label>
+        </div>
+      </RadioGroup>
     </div>
   );
 }

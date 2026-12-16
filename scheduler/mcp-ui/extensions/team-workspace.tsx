@@ -113,7 +113,11 @@ export function WidgetTeamWorkspace({
     setError("");
     setBusy(true);
     try {
-      const result = await callTool<{ postId?: string }>(app, "update_workspace_post", { workspaceId, command });
+      const result = await callTool<{ postId?: string; deliveryError?: string }>(app, "update_workspace_post", {
+        workspaceId,
+        command,
+      });
+      if (result.deliveryError) setError(result.deliveryError);
       if (command.action === "deletePost") onChange(null);
       await query.refetch();
       if ((command.action === "createPost" || command.action === "edit") && result.postId)

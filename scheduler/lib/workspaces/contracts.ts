@@ -54,7 +54,11 @@ export const snapshotSchema = z.object({
       "Choose each account once",
     ),
 });
-const fields = snapshotSchema.omit({ title: true }).extend({ ownerId: id.nullable(), dueAt: timestamp.nullable() });
+const fields = snapshotSchema.omit({ title: true }).extend({
+  intent: z.enum(["now", "schedule", "review"]).optional(),
+  ownerId: id.nullable(),
+  dueAt: timestamp.nullable(),
+});
 const postRef = { postId: id, revision: z.int().positive() };
 const membership = { role, approver: z.boolean() };
 const settingsCommands = [

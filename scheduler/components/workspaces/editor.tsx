@@ -5,27 +5,33 @@ import {
   isRepostCapablePlatform,
   isThreadCapablePlatform,
 } from "@simple-post/sdk/platform-names";
+import { toast } from "sonner";
 
 import { AccountRowPicker } from "@/components/account-row-picker";
 import { ComposerColumns } from "@/components/composer-columns";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { PostContentEditorFields, type PostContentEditorProps } from "@/components/post-content-editor-fields";
-import { ScheduleDateTimePicker } from "@/components/schedule-date-time-picker";
+import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { PostingModeChoice } from "@/components/visual/post-composer";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import type { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
+import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
+import { getLocalScheduledDateTimeError } from "@/lib/validations/scheduled-time";
 import type { Variant } from "@/lib/workspaces/contracts";
+import type { PostingMode } from "@/types";
 
 import { WorkspacePreview, variantMedia, workspaceFileUrl, workspaceMedia, workspaceThread } from "./preview";
 import {
+  workspacePostIntent,
   localTime,
   platformName,
   platforms,
@@ -193,7 +199,8 @@ export function PostEditor({
   );
   const canRepost = variants.some((variant) => isRepostCapablePlatform(variant.platform));
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
-  const [timed, setTimed] = useState(!!(post?.plannedAt || plannedDay));
+  const [mode, setMode] = useState<PostingMode>(post?.plannedAt || plannedDay ? "schedule" : "draft");
+  const timed = mode === "schedule";
   const [initialPlan] = useState(() => {
     if (post?.plannedAt) return localTime(post.plannedAt);
     const next = new Date(Date.now() + 3_600_000);
@@ -257,9 +264,15 @@ export function PostEditor({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!validDate) return;
+          const error = timed && !post?.deliveredAt && getLocalScheduledDateTimeError(date, time);
+          if (error) {
+            toast.error(scheduledTimeMessage(error, copy));
+            return;
+          }
           const data = new FormData(e.currentTarget);
           const value = (k: string) => String(data.get(k) ?? "");
           const fields = {
+            intent: post?.deliveredAt ? undefined : workspacePostIntent(mode, w.member.approver),
             plannedAt: timed
               ? post && (post.deliveredAt || planned === initialPlan)
                 ? post.plannedAt
@@ -489,40 +502,19 @@ export function PostEditor({
             </div>
           ) : null}
         </fieldset>
-        <fieldset disabled={!!post?.deliveredAt} className="space-y-2">
-          <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
-          <Label>
-            <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
-            {copy("Set publication time")}
-          </Label>
-          {timed && (
-            <>
-              {post && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
-                <Label>
-                  <Input
-                    aria-label={copy("Planned publication date and time")}
-                    type="datetime-local"
-                    required
-                    value={planned}
-                    onChange={(e) => {
-                      const [d, t] = e.target.value.split("T");
-                      setDate(d);
-                      setTime(t);
-                    }}
-                  />
-                </Label>
-              ) : (
-                <ScheduleDateTimePicker
-                  hideLabel
-                  scheduledDate={date}
-                  scheduledTime={time}
-                  onScheduledDateChange={setDate}
-                  onScheduledTimeChange={setTime}
-                />
-              )}
-            </>
-          )}
-        </fieldset>
+        {!post?.deliveredAt && (
+          <>
+            <PostingModeChoice postingMode={mode} onPostingModeChange={setMode} disablePostNow={!w.member.approver} />
+            {timed && (
+              <SchedulePickerView
+                scheduledDate={date}
+                scheduledTime={time}
+                onScheduledDateChange={setDate}
+                onScheduledTimeChange={setTime}
+              />
+            )}
+          </>
+        )}
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
           <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
@@ -550,7 +542,17 @@ export function PostEditor({
         )}
         <div className="flex flex-wrap items-end gap-3">
           <Button size="sm" disabled={variants.length === 0 || uploading || !validDate}>
-            {uploading ? copy("Uploading…") : post ? copy("Save changes") : copy("Save draft")}
+            {uploading
+              ? copy("Uploading…")
+              : !post?.deliveredAt && timed
+                ? w.member.approver
+                  ? copy("Schedule Post")
+                  : copy("Submit for review")
+                : mode === "now"
+                  ? copy("Post Now")
+                  : post
+                    ? copy("Save changes")
+                    : copy("Save draft")}
           </Button>
           <Button variant="outline" size="sm" type="button" onClick={close}>
             {copy("Cancel")}

@@ -2,6 +2,12 @@ import { ALL_SOCIAL_PLATFORMS, getPlatformName, normalizePlatformId } from "@/co
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import type { WorkspaceColor } from "@/lib/workspaces/colors";
 import type { Snapshot, Variant, WorkspaceCommand } from "@/lib/workspaces/contracts";
+import type { PostingMode } from "@/types";
+
+export function workspacePostIntent(mode: PostingMode, approver: boolean): "now" | "review" | "schedule" | undefined {
+  if (mode === "draft") return;
+  return mode === "schedule" && !approver ? "review" : mode;
+}
 export type WorkspaceIndex = {
   personal: { name: string; color: WorkspaceColor; logo?: string | null };
   workspaces: {
@@ -163,7 +169,7 @@ export function workspacePostStatus(
   const stage = state?.kind === "approved" ? copy("Approved") : (state?.name ?? copy("Draft"));
   const delivery = deliveryStatus(post);
   let label = stage;
-  if (post.deliveredAt && delivery !== "scheduled")
+  if (post.deliveredAt)
     label = post.variants.every((variant) => !variant.accountId)
       ? copy("Published outside SimplePost")
       : deliveryLabels(copy)[delivery];

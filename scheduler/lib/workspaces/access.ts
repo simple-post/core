@@ -72,7 +72,6 @@ export async function createWorkspace(actor: Actor, input: unknown) {
       states: {
         create: [
           { kind: "draft", name: "Draft", position: 0 },
-          { kind: "progress", name: "In progress", position: 10 },
           { kind: "review", name: "In review", position: 1000 },
           { kind: "approved", name: "Approved", position: 1001 },
         ],

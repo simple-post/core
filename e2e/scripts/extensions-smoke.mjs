@@ -1154,7 +1154,7 @@ try {
   await expect(ui.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
   await expect(ui.getByText("editor@example.test")).toBeVisible();
   await ui.getByRole("button", { name: "Back to posts", exact: true }).click();
-  await expect(ui.getByRole("tab", { name: /Approvals/ })).toBeVisible();
+  await expect(ui.getByRole("tab", { name: /Needs Review/ })).toBeVisible();
   await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await ui.getByLabel("Message", { exact: true }).fill("Parity test draft");
   await ui.getByLabel("Attach an existing file").selectOption("private-image");

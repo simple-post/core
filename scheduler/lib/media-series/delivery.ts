@@ -47,7 +47,6 @@ export async function prepare(
       const newPostId = randomUUID();
       const cmd = commandSchema.parse({
         action: "createPost",
-        title: name,
         plannedAt: row.at,
         ownerId: userId,
         dueAt: null,

@@ -7,11 +7,13 @@ import { startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
 import { prisma } from "@/lib/prisma";
 import { createWorkspace } from "@/lib/workspaces/access";
+import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 
 // Keep account, quota, content validation and transaction boundaries real.
 // Substitute network inspection, provider credentials and the rendering service.
 jest.mock("@simple-post/sdk", () => ({
   ...jest.requireActual("@simple-post/sdk"),
+  uploadFromBuffer: async () => "https://media.example.invalid/approved.jpg",
   hydrateRemoteMediaSizesForAccounts: async () => [],
   validatePostReadiness: async () => [],
 }));
@@ -116,6 +118,30 @@ test("a team review is requested once and never approved or released by the work
     reviews: [{ outcome: null, requestedBy: userId }],
   });
   expect(await prisma.teamFile.count({ where: { workspaceId } })).toBe(1);
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  const decision = {
+    action: "decide" as const,
+    postId: item.id,
+    reviewId: item.reviews[0].id,
+    outcome: "approved" as const,
+    body: "",
+  };
+  await prisma.teamMember.updateMany({ where: { workspaceId, userId }, data: { approver: false } });
+  await expect(applyWorkspaceCommand(actor, workspaceId, decision)).rejects.toThrow();
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+  await prisma.teamMember.updateMany({ where: { workspaceId, userId }, data: { approver: true } });
+  await applyWorkspaceCommand(actor, workspaceId, decision);
+  await applyWorkspaceCommand(actor, workspaceId, decision);
+  expect(await prisma.post.findMany({ where: { userId } })).toMatchObject([
+    { status: "scheduled", scheduledFor: new Date(plan.rows[0].at), workspaceReviewId: decision.reviewId },
+  ]);
+});
+test("deleting the destination workspace removes pending rules without personal fallback", async () => {
+  const plan = await input(true);
+  const id = await start(userId, plan);
+  await applyWorkspaceCommand(actor, plan.config.workspaceId!, { action: "deleteWorkspace", name: "Editorial" });
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toBeNull();
   expect(await prisma.post.count({ where: { userId } })).toBe(0);
 });
 test("team drafts stay editable and revoking the editor stops further creation", async () => {

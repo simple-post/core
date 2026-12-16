@@ -1142,6 +1142,7 @@ model AccountAnalyticsSnapshot {
 }
 
 model TeamWorkspace {
+  mediaSeries MediaSeries[]
   threadsScheduleMarkers ThreadsScheduleMarker[]
   logo String?
   color String @default("indigo")
@@ -1365,6 +1366,7 @@ model MediaSeries {
   name String
   requestKey String
   workspaceId String?
+  workspace TeamWorkspace? @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
   config Json
   queue Json
   used String[] @default([])
@@ -1378,6 +1380,7 @@ model MediaSeries {
   outputs MediaSeriesOutput[]
   @@unique([userId,requestKey])
   @@index([status,nextAt])
+  @@index([workspaceId])
   @@map("media_series")
 }
 

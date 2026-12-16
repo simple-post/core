@@ -6,6 +6,7 @@ import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { mediaAccess } from "@/lib/media-library/service";
 import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
+import { lockWorkspace } from "@/lib/workspaces/access";
 
 import { assets } from "./assets";
 import { prepare } from "./delivery";
@@ -176,6 +177,8 @@ async function processClaim(plan: MediaSeries, claim: string) {
   const nextAt = more || !repeat ? new Date() : new Date(following(slot, repeat).getTime() - day);
   await prisma.$transaction(
     async (tx) => {
+      // Workspace deletion locks the workspace before cascading to its rules.
+      if (config.workspaceId) await lockWorkspace(tx, config.workspaceId);
       // Compare-and-swap before delivery. A paused or reclaimed worker cannot commit a post.
       const changed = await tx.mediaSeries.updateMany({
         where,

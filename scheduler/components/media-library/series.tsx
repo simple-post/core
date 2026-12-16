@@ -599,7 +599,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                         {a === "draft"
                           ? "Edit and schedule each post later."
                           : a === "review"
-                            ? "Team approvers review each post before the owner releases it."
+                            ? "Each post is scheduled automatically when a team approver accepts it."
                             : "Publish at the times below."}
                       </span>
                     </span>

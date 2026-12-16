@@ -4,6 +4,7 @@ import { unlink } from "node:fs/promises";
 import { downloadToTempFile, generateFileKey, uploadFromBuffer } from "@simple-post/sdk";
 import sharp from "sharp";
 
+import { appSettings } from "@/lib/config/runtime";
 import { requireImageFitting } from "@/lib/features";
 import { library } from "@/lib/media-library/service";
 import { LinkError } from "@/lib/partner/protocol";
@@ -26,7 +27,7 @@ export async function video(userId: string, row: Batch) {
   // Only a project created for this exact shot list can satisfy a preview or a retry.
   const requestKey =
     "series:" +
-    createHmac("sha256", process.env.POST_MEDIA_SECRET!)
+    createHmac("sha256", appSettings.POST_MEDIA_SECRET!)
       .update(JSON.stringify([userId, row.assetIds, row.motion, new Date().toISOString().slice(0, 10)]))
       .digest("hex");
   const existing = await prisma.photoVideoProject.findUnique({ where: { userId_requestKey: { userId, requestKey } } });

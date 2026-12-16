@@ -19,6 +19,7 @@ import type { MediaFile } from "@/types";
 
 import { BrowserVideoEditor } from "./browser-video-editor";
 import { uploadViaServer } from "./media-upload";
+import { depthPreview } from "./video-depth-preview";
 import { VideoProgressDialog } from "./video-progress-dialog";
 
 const localPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
@@ -121,32 +122,7 @@ export function ComposerVideo({
           return asset;
         },
       }),
-      async prepareDepth(assetId, signal, progress) {
-        signal.throwIfAborted();
-        const cached = depthUrls.get(assetId);
-        if (cached) return cached;
-        progress(copy("Preparing depth map"));
-        const source = await fetch(latestAssets.current[assetId].url, { signal });
-        if (!source.ok) throw new Error(copy("Could not read the selected photo."));
-        const photo = await source.blob();
-        let depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
-        for (let retry = 0; depth.status === 429 && retry < 10; retry += 1) {
-          await depth.body?.cancel();
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
-        }
-        if (!depth.ok) {
-          const problem = await depth.json().catch(() => null);
-          throw new Error(problem?.error || copy("Could not prepare the depth map."));
-        }
-        const png = await depth.blob();
-        signal.throwIfAborted();
-        const prepared = depthUrls.get(assetId);
-        if (prepared) return prepared;
-        const url = URL.createObjectURL(png);
-        depthUrls.set(assetId, url);
-        return url;
-      },
+      prepareDepth: depthPreview((id) => latestAssets.current[id].url, depthUrls, copy),
     }),
     [copy, depthUrls, localUrls, standalone],
   );

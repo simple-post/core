@@ -236,3 +236,86 @@ test("team usage follows the released file and disappears when membership ends",
   await prisma.teamMember.deleteMany({ where: { userId, workspaceId } });
   expect(await mediaUsage(userId, "a")).toMatchObject({ counts: {}, history: [] });
 });
+
+async function threeDays() {
+  const plan = await input(false);
+  plan.config.action = "schedule";
+  const first = plan.rows[0];
+  plan.rows = ["a", "b", "c"].map((id, i) => ({
+    ...first,
+    assetIds: [id],
+    caption: id,
+    at: new Date(Date.parse(first.at) + i * 86_400_000).toISOString(),
+  }));
+  return plan;
+}
+
+test("all dates appear in the calendar exactly once across competing workers and replay", async () => {
+  const plan = await threeDays();
+  const id = await start(userId, plan);
+  await Promise.all([runSeries(id), runSeries(id)]);
+  await runSeries(await start(userId, plan));
+  expect(await prisma.post.findMany({ where: { userId }, orderBy: { scheduledFor: "asc" } })).toMatchObject(
+    plan.rows.map((row) => ({ status: "scheduled", message: row.caption, scheduledFor: new Date(row.at) })),
+  );
+});
+test("a pending render does not block later dates and completing it keeps the last calendar slot", async () => {
+  const plan = await threeDays();
+  const id = await start(userId, plan);
+  (assets as jest.Mock).mockResolvedValueOnce(null);
+  await runSeries(id);
+  expect(await prisma.post.count({ where: { userId } })).toBe(2);
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 65_000);
+  try {
+    await runSeries(id);
+  } finally {
+    clock.mockRestore();
+  }
+  expect(await prisma.mediaSeries.findUniqueOrThrow({ where: { id } })).toMatchObject({
+    status: "done",
+    lastSlot: new Date(plan.rows[2].at),
+  });
+  expect(await prisma.post.count({ where: { userId } })).toBe(3);
+});
+test("a blocked second date leaves the third scheduled and retry only creates the missing post", async () => {
+  const plan = await threeDays();
+  const id = await start(userId, plan);
+  const image = [
+    { id: "f", url: "https://media.example.invalid/one.jpg", type: "image", filename: "shoot.jpg", size: 67 },
+  ];
+  (assets as jest.Mock).mockResolvedValueOnce(image).mockRejectedValueOnce(new Error("broken file"));
+  await runSeries(id);
+  expect(await prisma.post.findMany({ where: { userId }, orderBy: { scheduledFor: "asc" } })).toMatchObject([
+    { message: "a" },
+    { message: "c" },
+  ]);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({
+    status: "failed",
+    queue: [{ row: { caption: "b" } }],
+  });
+  await control(userId, id, "resume");
+  await runSeries(id);
+  expect(await prisma.post.count({ where: { userId } })).toBe(3);
+});
+
+test("a recurring photo filter intersects album membership, skips used photos and never fills gaps with nonmatches", async () => {
+  const plan = await input(false, true);
+  plan.config.repeat!.query = "beach";
+  (seriesRpc as jest.Mock).mockResolvedValue({
+    sections: [{ id: "s", photos: ["a", "b", "c"].map((id) => ({ id, key: id })) }],
+  });
+  const id = await start(userId, plan);
+  await runSeries(id);
+  await prisma.mediaSeries.update({
+    where: { id },
+    data: { lastSlot: new Date(Date.now() - 3_600_000), nextAt: new Date(0) },
+  });
+  (library as jest.Mock).mockResolvedValueOnce({ ids: ["a", "outside"] });
+  await runSeries(id);
+  expect(await prisma.mediaSeries.findUnique({ where: { id } })).toMatchObject({ status: "waiting" });
+  await control(userId, id, "resume");
+  (library as jest.Mock).mockResolvedValueOnce({ ids: ["c", "outside"] });
+  await runSeries(id);
+  const outputs = await prisma.mediaSeriesOutput.findMany({ where: { seriesId: id }, orderBy: { slot: "asc" } });
+  expect(outputs.map((output) => output.assetIds)).toEqual([["a"], ["c"]]);
+});

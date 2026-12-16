@@ -9,6 +9,7 @@ import { control, runSeries, start } from "@/lib/media-series/runner";
 import {
   captions,
   exclusions,
+  filterPhotos,
   inventory,
   originals,
   pick,
@@ -25,7 +26,12 @@ import { handleApiError } from "@/lib/utils/errors";
 const requests = z.discriminatedUnion("action", [
   z.object({ action: z.literal("setup") }),
   z.object({ action: z.literal("status") }),
-  z.object({ action: z.literal("preview"), source: sourceSchema, limit: z.int().min(1).max(12) }),
+  z.object({
+    action: z.literal("preview"),
+    source: sourceSchema,
+    limit: z.int().min(1).max(12),
+    browse: z.int().min(0).optional(),
+  }),
   z.object({
     action: z.literal("captions"),
     workspaceId: z.string().min(1).max(128).nullable(),
@@ -42,12 +48,28 @@ async function execute(userId: string, input: z.infer<typeof requests>) {
       return setup(userId);
     }
     case "status": {
-      return summaries(userId);
+      const plans = await summaries(userId);
+      // Continue a long batch after the worker time budget, even between cron ticks.
+      const due = plans.find((p) => p.status === "active" && p.pending.length > 0 && p.nextAt.getTime() <= Date.now());
+      if (due) after(() => runSeries(due.id));
+      return plans;
     }
     case "preview": {
       const list = await inventory(userId, input.source);
       const used = await exclusions(userId, list);
-      const groups = pick(list, input.source, new Set([...used, ...(await reservations(userId))]), input.limit);
+      const matches = await filterPhotos(userId, input.source, list);
+      const excluded = new Set([...used, ...(await reservations(userId))]);
+      if (input.browse !== undefined) {
+        const ids = pick(
+          matches,
+          { ...input.source, order: "ordered", size: 1 },
+          excluded,
+          Number.MAX_SAFE_INTEGER,
+        ).flat();
+        const page = ids.slice(input.browse, input.browse + 40);
+        return { total: ids.length, items: await originals(userId, page) };
+      }
+      const groups = pick(matches, input.source, excluded, input.limit, true);
       if (groups.some((g) => g.length > 10))
         throw new LinkError("A section has more than 10 unused photos. Choose smaller batches.");
       return { groups, items: await originals(userId, groups.flat()) };

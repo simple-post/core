@@ -8,16 +8,52 @@ import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 import { lockWorkspace } from "@/lib/workspaces/access";
 
-import { assets } from "./assets";
+import { assets, checkVideos } from "./assets";
 import { prepare } from "./delivery";
-import { batchSchema, configSchema, nextSlot, type startSchema, validateSlots, type Batch, type Config } from "./plan";
-import { captions, exclusions, inventory, originals, pick, reservations, reserve, targets } from "./sources";
+import {
+  batchSchema,
+  configSchema,
+  queueSchema,
+  nextSlot,
+  type startSchema,
+  validateSlots,
+  type Batch,
+  type Config,
+} from "./plan";
+import {
+  captions,
+  exclusions,
+  filterPhotos,
+  inventory,
+  originals,
+  pick,
+  reservations,
+  reserve,
+  targets,
+} from "./sources";
+import { fitCut } from "./video";
 
 import type { MediaSeries } from "@prisma/client";
 
 const minute = 60_000;
 const day = 1440 * minute;
-const queueSchema = z.array(z.object({ row: batchSchema, generate: z.boolean() }));
+type Queue = z.infer<typeof queueSchema>;
+
+// Keep failed dates for manual retry. A render still in flight should only
+// delay its own date, never the rest of the reviewed lineup.
+function pending(queue: Queue) {
+  const ready = queue.filter((item) => !item.error);
+  return {
+    queue,
+    claim: null,
+    status: ready.length > 0 ? "active" : "failed",
+    error: queue.find((item) => item.error)?.error ?? null,
+    nextAt: new Date(ready.length > 0 ? Math.min(...ready.map((item) => item.retryAt ?? Date.now())) : Date.now()),
+  };
+}
+function dueIndex(queue: Queue, claimedAt: number) {
+  return queue.findIndex((item) => !item.error && (!item.retryAt || item.retryAt <= claimedAt));
+}
 function following(last: Date, rule: NonNullable<Config["repeat"]>) {
   let at = last.toISOString();
   // Skip missed dates while paused. Never catch up by publishing immediately.
@@ -52,6 +88,8 @@ export async function start(userId: string, input: z.infer<typeof startSchema>) 
     throw new LinkError("Check your time zone and use increasing future dates.");
   }
   const profiles = await destinations(userId, config, rows);
+  const videos = rows.filter((row) => row.format === "video");
+  if (videos.length > 0) await checkVideos(userId, videos);
   const ids = rows.flatMap((r) => r.assetIds);
   await originals(userId, [...new Set(ids)]);
   const list = config.repeat ? await inventory(userId, config.repeat) : null;
@@ -86,9 +124,18 @@ export async function control(userId: string, id: string, action: "pause" | "res
       : action === "resume"
         ? ["paused", "failed", "waiting"]
         : ["paused", "active", "waiting", "failed"];
+  const previous =
+    action === "resume"
+      ? await prisma.mediaSeries.findFirst({
+          where: { id, userId, status: { in: from } },
+          select: { queue: true, updatedAt: true },
+        })
+      : null;
+  if (action === "resume" && !previous) throw new LinkError("Refresh the series list.", 409);
   const change = await prisma.mediaSeries.updateMany({
-    where: { id, userId, status: { in: from } },
+    where: { id, userId, status: { in: from }, updatedAt: previous?.updatedAt },
     data: {
+      ...(previous && { queue: queueSchema.parse(previous.queue).map(({ row, generate }) => ({ row, generate })) }),
       status: action === "resume" ? "active" : action === "pause" ? "paused" : "cancelled",
       claim: null,
       nextAt: new Date(),
@@ -98,7 +145,7 @@ export async function control(userId: string, id: string, action: "pause" | "res
   if (!change.count) throw new LinkError("Refresh the series list.", 409);
 }
 
-async function processClaim(plan: MediaSeries, claim: string) {
+async function processClaim(plan: MediaSeries, claim: string, claimedAt: number) {
   const { id, userId, lastSlot } = plan;
   const where = { id, claim, status: "active" };
   const config = configSchema.parse(plan.config);
@@ -113,10 +160,11 @@ async function processClaim(plan: MediaSeries, claim: string) {
       await prisma.mediaSeries.updateMany({ where, data: { nextAt: new Date(at.getTime() - day), claim: null } });
       return;
     }
+    const matches = await filterPhotos(userId, repeat, list);
     const reserved = await prisma.$transaction(async (tx) => {
       await lockUserForQuota(tx, userId);
       const exclude = new Set([...skip, ...(await reservations(userId, tx))]);
-      const [ids] = pick(list, repeat, exclude, 1);
+      const [ids] = pick(matches, repeat, exclude, 1);
       if (!ids) {
         await tx.mediaSeries.updateMany({
           where,
@@ -132,7 +180,12 @@ async function processClaim(plan: MediaSeries, claim: string) {
       if (ids.length > 10 || (repeat.format === "video" && ids.length < 2))
         throw new LinkError("A section needs 1–10 photos, or 2–10 for video. Adjust the section and retry.");
       queue.push({
-        row: batchSchema.parse({ ...repeat, assetIds: ids, at: at.toISOString() }),
+        row: batchSchema.parse({
+          ...repeat,
+          cut: repeat.cut ? fitCut(repeat.cut, ids.length) : undefined,
+          assetIds: ids,
+          at: at.toISOString(),
+        }),
         generate: repeat.generate,
       });
       const saved = await tx.mediaSeries.updateMany({
@@ -143,7 +196,12 @@ async function processClaim(plan: MediaSeries, claim: string) {
     });
     if (!reserved) return;
   }
-  const current = queue[0];
+  const index = dueIndex(queue, claimedAt);
+  if (index < 0) {
+    await prisma.mediaSeries.updateMany({ where, data: pending(queue) });
+    return;
+  }
+  const current = queue[index];
   const { row } = current;
   if (list) reserve(list, row.assetIds, skip);
   const [destination] = await destinations(userId, config, [row]);
@@ -168,13 +226,24 @@ async function processClaim(plan: MediaSeries, claim: string) {
   }
   const media = await assets(userId, row);
   if (!media) {
-    await prisma.mediaSeries.updateMany({ where, data: { claim: null, nextAt: new Date(Date.now() + minute) } });
+    current.retryAt = Date.now() + minute;
+    await prisma.mediaSeries.updateMany({ where, data: pending(queue) });
     return;
   }
   const deliver = await prepare(userId, plan.name, config, row, destination.platform, media);
   const slot = new Date(row.at);
-  const more = queue.length > 1;
-  const nextAt = more || !repeat ? new Date() : new Date(following(slot, repeat).getTime() - day);
+  const latest = lastSlot && lastSlot > slot ? lastSlot : slot;
+  queue.splice(index, 1);
+  const next =
+    queue.length > 0
+      ? pending(queue)
+      : {
+          queue,
+          claim: null,
+          error: null,
+          status: repeat ? "active" : "done",
+          nextAt: repeat ? new Date(following(latest, repeat).getTime() - day) : new Date(),
+        };
   await prisma.$transaction(
     async (tx) => {
       // Workspace deletion locks the workspace before cascading to its rules.
@@ -182,13 +251,7 @@ async function processClaim(plan: MediaSeries, claim: string) {
       // Compare-and-swap before delivery. A paused or reclaimed worker cannot commit a post.
       const changed = await tx.mediaSeries.updateMany({
         where,
-        data: {
-          queue: queue.slice(1),
-          lastSlot: slot,
-          nextAt,
-          claim: null,
-          status: more || repeat ? "active" : "done",
-        },
+        data: { ...next, lastSlot: latest },
       });
       if (!changed.count) return;
       const [account] = await tx.$queryRaw<
@@ -206,7 +269,7 @@ async function processClaim(plan: MediaSeries, claim: string) {
 export async function runSeries(seriesId?: string) {
   const end = Date.now() + 40_000;
   for (let attempt = 0; attempt < 12 && Date.now() < end; attempt++) {
-    const due = { id: seriesId, status: { in: ["active", "waiting"] }, nextAt: { lte: new Date() } };
+    const due = { id: seriesId, status: { in: ["active", "waiting"] }, nextAt: { lte: new Date(Date.now()) } };
     const plan = await prisma.mediaSeries.findFirst({ where: due, orderBy: { nextAt: "asc" } });
     if (!plan) return;
     const claim = randomUUID();
@@ -215,16 +278,24 @@ export async function runSeries(seriesId?: string) {
       data: { claim, status: "active", error: null, nextAt: new Date(Date.now() + 15 * minute) },
     });
     if (!locked.count) continue;
+    const claimedAt = Date.now();
     try {
-      await processClaim(plan, claim);
+      await processClaim(plan, claim, claimedAt);
     } catch (error_) {
       const error =
         error_ instanceof LinkError
           ? error_.message
           : "Could not create this post. Check access, media and plan limits before retrying.";
+      // Read back any caption or reservation persisted by this claim.
+      const current = await prisma.mediaSeries.findFirst({ where: { id: plan.id, claim }, select: { queue: true } });
+      if (!current) continue;
+      const parsed = queueSchema.safeParse(current.queue);
+      const queue = parsed.success ? parsed.data : [];
+      const index = dueIndex(queue, claimedAt);
+      if (index >= 0) queue[index].error = error;
       await prisma.mediaSeries.updateMany({
         where: { id: plan.id, claim },
-        data: { status: "failed", claim: null, error },
+        data: index >= 0 ? pending(queue) : { status: "failed", claim: null, error },
       });
     }
   }

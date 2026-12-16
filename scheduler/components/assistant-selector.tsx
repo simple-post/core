@@ -1,5 +1,6 @@
 "use client";
 
+import { hostedPublic } from "../hosted-config/public";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { ArrowLeft, Check, ChevronRight, Copy, Cpu, ExternalLink, MoreHorizontal, Plug, Terminal } from "lucide-react";
@@ -29,7 +30,7 @@ type AssistantOption = {
 };
 
 const HOSTED_APP_URL = "https://app.simplepost.social";
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || HOSTED_APP_URL;
+const APP_URL = hostedPublic.NEXT_PUBLIC_APP_URL || HOSTED_APP_URL;
 const connectors = [
   {
     id: "chatgpt",

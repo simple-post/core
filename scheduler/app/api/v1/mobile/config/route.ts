@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../../../../hosted-config/runtime";
 import { nativeAppleSignInEnabled } from "@/lib/auth/native-apple";
 import { BILLING_PLANS } from "@/lib/billing/plans";
 import { SOCIAL_PLATFORMS } from "@/lib/config";
@@ -15,7 +16,7 @@ export function GET() {
       prices,
       features,
     })),
-    googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    googleSignIn: Boolean(hostedConfig.GOOGLE_CLIENT_ID && hostedConfig.GOOGLE_CLIENT_SECRET),
     appleSignIn: nativeAppleSignInEnabled(),
     platforms: SOCIAL_PLATFORMS.filter(
       (platform) => platform.connectionType === "manual" || getPlatformOAuthConfig(platform.id)?.clientId,

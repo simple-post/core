@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import crypto from "node:crypto";
 
 import { env } from "@/lib/env";
@@ -18,7 +19,7 @@ function getAppBaseUrl(): string {
 }
 
 export function getBlueskyClientId(): string {
-  return process.env.BLUESKY_CLIENT_ID || `${getAppBaseUrl()}${BLUESKY_CLIENT_METADATA_PATH}`;
+  return hostedConfig.BLUESKY_CLIENT_ID || `${getAppBaseUrl()}${BLUESKY_CLIENT_METADATA_PATH}`;
 }
 
 export function getBlueskyRedirectUri(): string {
@@ -26,11 +27,11 @@ export function getBlueskyRedirectUri(): string {
 }
 
 export function getBlueskyOAuthIssuer(): string {
-  return (process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social").replace(/\/+$/, "");
+  return (hostedConfig.BLUESKY_OAUTH_ISSUER || "https://bsky.social").replace(/\/+$/, "");
 }
 
 function getBlueskyClientKey(): BlueskyClientKey | null {
-  const encoded = process.env.BLUESKY_CLIENT_PRIVATE_JWK;
+  const encoded = hostedConfig.BLUESKY_CLIENT_PRIVATE_JWK;
   if (!encoded) {
     return null;
   }

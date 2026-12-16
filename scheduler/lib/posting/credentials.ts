@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import type { ConnectedAccount, AccountOptionsMap } from "@/types";
 
@@ -56,7 +57,7 @@ const credentialBuilders: Record<string, (account: ConnectedAccount) => Credenti
   }),
   bluesky: (account: ConnectedAccount) => {
     const metadata = getTokenMetadata(account);
-    const issuer = process.env.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
+    const issuer = hostedConfig.BLUESKY_OAUTH_ISSUER || "https://bsky.social";
     return {
       accessToken: account.accessToken,
       expiresAt: account.expiresAt ? Math.floor(account.expiresAt.getTime() / 1000) : 0,

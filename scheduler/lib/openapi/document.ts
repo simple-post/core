@@ -1,10 +1,11 @@
+import { hostedPublic } from "../../hosted-config/public";
 import { createDocument } from "zod-openapi";
 
 import { buildPaths } from "./helpers";
 import { schedulerOpenApiRoutes } from "./routes";
 
 export function createSchedulerOpenApiDocument() {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const baseUrl = hostedPublic.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
   return createDocument(
     {

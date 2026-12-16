@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { context as otelContext, isSpanContextValid, trace } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 import pino, { type Logger } from "pino";
@@ -61,7 +62,7 @@ function extractLogError(inputArgs: unknown[], context: Record<string, unknown>)
  * - In production: JSON output for log aggregation systems
  */
 const baseLogger = pino({
-  level: process.env.LOG_LEVEL || (isDevelopment ? "debug" : "info"),
+  level: hostedConfig.LOG_LEVEL || (isDevelopment ? "debug" : "info"),
   base: {
     service: "simplepost-scheduler",
     env: process.env.NODE_ENV || "development",

@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
 import { MediaFileSchema } from "@simple-post/sdk";
@@ -39,10 +40,10 @@ const actions = [
 ] as const;
 export const command = z.object({ action: z.enum(actions) }).passthrough();
 export function configured() {
-  return (process.env.POST_MEDIA_SECRET?.length ?? 0) >= 32;
+  return (hostedConfig.POST_MEDIA_SECRET?.length ?? 0) >= 32;
 }
 async function rpc(subject: string, tier: string, input: Record<string, unknown>) {
-  const secret = process.env.POST_MEDIA_SECRET;
+  const secret = hostedConfig.POST_MEDIA_SECRET;
   if (!secret || !configured()) throw new LinkError("Media is unavailable.", 503);
   const body = JSON.stringify({ subject, tier, time: Date.now(), nonce: randomUUID(), input });
   const signature = createHmac("sha256", secret)

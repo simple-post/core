@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { handleOAuthUserInfo } from "better-auth/oauth2";
@@ -12,9 +13,9 @@ const keys = createRemoteJWKSet(new URL("/auth/keys", issuer));
 export const nativeAppleSignInPath = "/sign-in/apple-native";
 
 function credentials() {
-  const teamId = process.env.APPLE_SIGN_IN_TEAM_ID;
-  const keyId = process.env.APPLE_SIGN_IN_KEY_ID;
-  const privateKey = process.env.APPLE_SIGN_IN_PRIVATE_KEY;
+  const teamId = hostedConfig.APPLE_SIGN_IN_TEAM_ID;
+  const keyId = hostedConfig.APPLE_SIGN_IN_KEY_ID;
+  const privateKey = hostedConfig.APPLE_SIGN_IN_PRIVATE_KEY;
   if (!teamId || !keyId || !privateKey) return null;
 
   return {

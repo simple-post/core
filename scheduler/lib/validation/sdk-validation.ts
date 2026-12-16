@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import {
   fitRemoteImagesForAccounts,
   hydrateRemoteMediaSizesForAccounts,
@@ -94,7 +95,7 @@ export async function validatePostForAccounts(params: {
         params.userId,
         async (url, original) => {
           await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
-          if (original && !params.workspaceId && process.env.POST_MEDIA_SECRET)
+          if (original && !params.workspaceId && hostedConfig.POST_MEDIA_SECRET)
             await recordFittedSource(params.userId, original, url);
         },
       );

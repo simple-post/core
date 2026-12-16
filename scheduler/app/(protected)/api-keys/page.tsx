@@ -1,5 +1,6 @@
 "use client";
 
+import { hostedPublic } from "../../../hosted-config/public";
 import { useCallback, useEffect, useState } from "react";
 
 import { Ban, Check, Copy, ExternalLink, KeyRound, Plus, RefreshCw } from "lucide-react";
@@ -20,7 +21,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 
 const MAX_KEY_NAME_LENGTH = 80;
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://app.simplepost.social";
+const APP_URL = hostedPublic.NEXT_PUBLIC_APP_URL || "https://app.simplepost.social";
 
 interface ApiKeyRecord {
   id: string;

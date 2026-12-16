@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { readFile, unlink } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -279,9 +280,9 @@ export async function preparePhotoVideoDepth(userId: string, id: string, assetId
   const photo = await loadPhoto(userId, asset.url);
   const signal = AbortSignal.timeout(25_000);
   for (;;) {
-    const response = await fetch(new URL("/v1/depth", process.env.VIDEO_DEPTH_URL), {
+    const response = await fetch(new URL("/v1/depth", hostedConfig.VIDEO_DEPTH_URL), {
       method: "POST",
-      headers: { authorization: `Bearer ${process.env.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
+      headers: { authorization: `Bearer ${hostedConfig.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
       body: new Uint8Array(photo),
       redirect: "error",
       signal,
@@ -435,9 +436,9 @@ async function renderProject(record: PhotoVideoProject, claim: Date) {
       const bytes = await loadPhoto(userId, asset.url);
       photos[asset.id] = bytes.toString("base64");
     }
-    const response = await fetch(new URL("/v1/render", process.env.VIDEO_DEPTH_URL), {
+    const response = await fetch(new URL("/v1/render", hostedConfig.VIDEO_DEPTH_URL), {
       method: "POST",
-      headers: { authorization: `Bearer ${process.env.VIDEO_DEPTH_TOKEN}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${hostedConfig.VIDEO_DEPTH_TOKEN}`, "content-type": "application/json" },
       body: JSON.stringify({ project, photos, audio }),
       redirect: "error",
       signal: AbortSignal.timeout(renderTimeout),

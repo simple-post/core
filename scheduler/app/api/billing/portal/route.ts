@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../../../hosted-config/runtime";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
@@ -95,8 +96,8 @@ export async function POST(req: NextRequest) {
       });
     }
     const portalSession = await stripe.billingPortal.sessions.create({
-      ...(process.env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID
-        ? { configuration: process.env.STRIPE_BILLING_PORTAL_CONFIGURATION_ID }
+      ...(hostedConfig.STRIPE_BILLING_PORTAL_CONFIGURATION_ID
+        ? { configuration: hostedConfig.STRIPE_BILLING_PORTAL_CONFIGURATION_ID }
         : {}),
       customer: customerId,
       return_url: purpose === "invoices" ? `${billingUrl}?portal=invoices` : billingUrl,

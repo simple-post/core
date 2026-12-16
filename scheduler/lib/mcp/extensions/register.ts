@@ -1,3 +1,4 @@
+import { hostedConfig } from "../../../hosted-config/runtime";
 import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
@@ -203,8 +204,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     ["posts:read"],
     async ({ url }) => {
       if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
-      const endpoint = process.env.VIDEO_DEPTH_URL;
-      const token = process.env.VIDEO_DEPTH_TOKEN;
+      const endpoint = hostedConfig.VIDEO_DEPTH_URL;
+      const token = hostedConfig.VIDEO_DEPTH_TOKEN;
       if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
       const signal = AbortSignal.timeout(25_000);
       const photo = await fetch(url, { redirect: "error", signal });

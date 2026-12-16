@@ -1,3 +1,4 @@
+import { hostedPublic } from "../../hosted-config/public";
 import type { NextRequest } from "next/server";
 
 /**
@@ -9,7 +10,7 @@ export function hasAllowedOrigin(req: Pick<NextRequest, "headers">): boolean {
   if (!origin) return true;
 
   try {
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const appUrl = hostedPublic.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     return origin === new URL(appUrl).origin;
   } catch {
     return false;

@@ -1,9 +1,10 @@
+import { hostedConfig } from "../../hosted-config/runtime";
 import { getBoolean } from "@/lib/env";
 
 export type OtelSignal = "TRACES" | "METRICS" | "LOGS";
 
 function hasEndpoint(signal: OtelSignal): boolean {
-  return !!(process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`]);
+  return !!(hostedConfig.OTEL_EXPORTER_OTLP_ENDPOINT || process.env[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`]);
 }
 
 /**

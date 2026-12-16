@@ -27,6 +27,7 @@ const BaseImageSchema = z.object({
   url: z.url().optional(),
   size: z.number().int().nonnegative().optional(),
   caption: z.string().optional(),
+  altText: z.string().trim().max(500).optional(),
 });
 
 export const ImageSchema = BaseImageSchema.refine((data) => data.path || data.url, {

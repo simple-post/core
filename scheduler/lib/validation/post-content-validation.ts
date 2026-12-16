@@ -35,6 +35,7 @@ const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
     file.type === "image"
       ? {
           type: "image",
+          altText: file.altText,
           url: file.url,
           size: file.size,
           contentType: file.contentType,

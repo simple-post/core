@@ -5,7 +5,7 @@ import { useContext, useEffect, useRef, useState, type ComponentProps } from "re
 import { useRouter } from "next/navigation";
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderPlus, Plus, Sparkles, Upload, X } from "lucide-react";
+import { LoaderCircle, FolderPlus, Plus, Sparkles, Upload, X } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
 import { PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
@@ -50,14 +50,21 @@ export function Library({ picker }: { picker?: Picker }) {
   const destination = useRef("");
   const connection = usePartnerStatus().status.data;
   const queryKey = ["media-library", userId];
-  const query = useInfiniteQuery({
-    queryKey: [...queryKey, albumId],
+  const [switching, setSwitching] = useState(false);
+  const navigationId = useRef(0);
+  const shelfOptions = (id: string) => ({
+    queryKey: [...queryKey, id],
+    staleTime: 15_000,
+    gcTime: 5 * 60_000,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
-      mediaRequest<Shelf>({ action: "list", albumId: albumId || undefined, offset: pageParam }),
+    queryFn: ({ pageParam }: { pageParam: number }) =>
+      mediaRequest<Shelf>({ action: "list", albumId: id || undefined, offset: pageParam }),
+    retry: false,
+  });
+  const query = useInfiniteQuery({
+    ...shelfOptions(albumId),
     getNextPageParam: (last, _pages, offset) =>
       last.items.length > 0 && offset + last.items.length < last.total ? offset + last.items.length : undefined,
-    retry: false,
     refetchInterval: (q) =>
       q.state.data?.pages.some(
         (data) =>
@@ -109,7 +116,25 @@ export function Library({ picker }: { picker?: Picker }) {
     setSelected([]);
     anchor.current = "";
   }
-  function navigate(id: string, next = initial) {
+  async function navigate(id: string, next = initial) {
+    // Keep the current shelf mounted until its replacement is ready. A late
+    // response must never undo a more recent album or filter choice.
+    const request = ++navigationId.current;
+    setError("");
+    if (id === albumId) {
+      setSwitching(false);
+    } else {
+      setSwitching(true);
+      try {
+        await client.fetchInfiniteQuery(shelfOptions(id));
+      } catch (error_) {
+        if (request === navigationId.current) setError((error_ as Error).message);
+        return;
+      } finally {
+        if (request === navigationId.current) setSwitching(false);
+      }
+      if (request !== navigationId.current) return;
+    }
     setView(next);
     setAlbumId(id);
     clear();
@@ -197,6 +222,7 @@ export function Library({ picker }: { picker?: Picker }) {
     upload.current?.click();
   }
   function add(files: File[], sectionId?: string) {
+    if (switching) return;
     if (discovery.active && files.length > 0) navigate("");
     if (data && !picker) uploads.add(files, data.consent, albumId || undefined, sectionId || undefined);
   }
@@ -241,6 +267,7 @@ export function Library({ picker }: { picker?: Picker }) {
           (!e.currentTarget.contains(e.target) || e.target.closest("input,textarea,select,aside,[role=menu]"))
         )
           return;
+        if (switching) return;
         if (e.key === "Escape" && !preview && !prompt) clear();
         if ((e.metaKey || e.ctrlKey) && e.key === "a") {
           e.preventDefault();
@@ -254,7 +281,9 @@ export function Library({ picker }: { picker?: Picker }) {
         e.preventDefault();
         if (!picker) add([...e.dataTransfer.files]);
       }}>
-      <div className={cn("mb-3 flex items-center gap-1 sm:mb-4 sm:gap-2", picker && "sticky -top-4 z-20 bg-card py-2")}>
+      <div
+        inert={switching && !picker}
+        className={cn("mb-3 flex items-center gap-1 sm:mb-4 sm:gap-2", picker && "sticky -top-4 z-20 bg-card py-2")}>
         <h1 className="mr-auto flex min-w-0 items-center gap-3">
           <div className={cn("min-w-0", !picker && "lg:hidden")}>
             <Albums {...navigation} />
@@ -350,106 +379,120 @@ export function Library({ picker }: { picker?: Picker }) {
         )}>
         {!picker && <AlbumRail {...navigation} />}
         <div
-          className={cn("min-w-0", !picker && "rounded-2xl border bg-card p-2 sm:p-3 lg:min-h-[calc(100dvh-8.25rem)]")}>
-          <DiscoverBar
-            key={albumId + String(view.suggest) + String(view.query)}
-            view={view}
-            change={(next) => navigate("", next)}
-            consent={data.consent}
-            postText={picker?.postText}
-          />
-          {discovery.error && (
-            <p className="mb-2 text-sm text-destructive" role="alert">
-              {discovery.error.message}{" "}
-              <button type="button" onClick={() => navigate("")}>
-                Back to all media
-              </button>
-            </p>
-          )}
-          {discovery.active && (
-            <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                {discovery.loading
-                  ? "Searching…"
-                  : view.filter === "duplicates"
-                    ? "Possible duplicates · Review before deleting"
-                    : discovery.textOnly && data.consent
-                      ? "Text matches only · AI search unavailable"
-                      : view.suggest
-                        ? "Suggestions for this post"
-                        : "Results across all albums"}
-              </span>
-              <button type="button" onClick={() => navigate("")} className="shrink-0 underline">
-                Clear filters
-              </button>
+          aria-busy={switching}
+          className={cn(
+            "relative min-w-0",
+            !picker && "rounded-2xl border bg-card p-2 sm:p-3 lg:min-h-[calc(100dvh-8.25rem)]",
+          )}>
+          {switching && (
+            <div role="status" className="absolute inset-0 z-20 rounded-[inherit] bg-background/45 backdrop-blur-[2px]">
+              <div className="sticky top-1/3 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full border bg-card px-4 py-2 text-sm shadow-lg">
+                <LoaderCircle className="size-4 text-primary motion-safe:animate-spin" />
+                Loading album…
+              </div>
             </div>
           )}
-          {discovery.active && items.length === 0 ? (
-            <div role="status" className="p-10 text-center text-muted-foreground">
-              {discovery.error ? "" : discovery.loading ? "Finding files…" : "No matching files."}
-            </div>
-          ) : (
-            <GalleryView
-              picker={!!picker}
-              positioned={!!data.positionedMoves}
-              sections={sections}
-              pending={discovery.active ? [] : pending}
-              uploads={uploads}
-              selected={chosen}
-              replace={(ids) => {
-                setSelected(ids);
-                anchor.current = ids.at(-1) ?? "";
-              }}
-              show={show}
-              onChoose={choose}
-              onUpload={add}
-              select={(id, shift) => {
-                setSelected(selectRange(selectable, chosen, anchor.current, id, shift));
-                if (!shift || !anchor.current) anchor.current = id;
-              }}
-              onMove={(ids, sectionId, before) => {
-                if (!busy) void file(sectionId, true, ids, before).catch((error_) => setError(error_.message));
-              }}
-              onSection={(action, s, index) => {
-                if (action === "renameSection") name(action, "Rename section", s.title, s.id);
-                else if (action === "deleteSection")
-                  setPrompt({
-                    title: "Remove section?",
-                    description: "Its files will move to another section in this album.",
-                    label: "Remove section",
-                    save: () => mutate(action, { sectionId: s.id }),
-                  });
-                else {
-                  const sectionIds = sections.map((section) => section.id);
-                  sectionIds.splice(index + (action === "up" ? -1 : 1), 0, ...sectionIds.splice(index, 1));
-                  void mutate("reorder", { sectionIds }).catch((error_) => setError(error_.message));
-                }
-              }}
+          <div inert={switching}>
+            <DiscoverBar
+              key={albumId + String(view.suggest) + String(view.query)}
+              view={view}
+              change={(next) => navigate("", next)}
+              consent={data.consent}
+              postText={picker?.postText}
             />
-          )}
-          {pagination.hasNextPage && (
-            <div className="mt-4 text-center">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pagination.isFetching}
-                onClick={() => pagination.fetchNextPage()}>
-                Show more
-              </Button>
-            </div>
-          )}
-          {album && !picker && (
-            <div className="mt-6 flex justify-center">
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-muted-foreground"
-                onClick={() => name("addSection", "Add section")}>
-                <Plus />
-                Add section
-              </Button>
-            </div>
-          )}
+            {discovery.error && (
+              <p className="mb-2 text-sm text-destructive" role="alert">
+                {discovery.error.message}{" "}
+                <button type="button" onClick={() => navigate("")}>
+                  Back to all media
+                </button>
+              </p>
+            )}
+            {discovery.active && (
+              <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  {discovery.loading
+                    ? "Searching…"
+                    : view.filter === "duplicates"
+                      ? "Possible duplicates · Review before deleting"
+                      : discovery.textOnly && data.consent
+                        ? "Text matches only · AI search unavailable"
+                        : view.suggest
+                          ? "Suggestions for this post"
+                          : "Results across all albums"}
+                </span>
+                <button type="button" onClick={() => navigate("")} className="shrink-0 underline">
+                  Clear filters
+                </button>
+              </div>
+            )}
+            {discovery.active && items.length === 0 ? (
+              <div role="status" className="p-10 text-center text-muted-foreground">
+                {discovery.error ? "" : discovery.loading ? "Finding files…" : "No matching files."}
+              </div>
+            ) : (
+              <GalleryView
+                picker={!!picker}
+                positioned={!!data.positionedMoves}
+                sections={sections}
+                pending={discovery.active ? [] : pending}
+                uploads={uploads}
+                selected={chosen}
+                replace={(ids) => {
+                  setSelected(ids);
+                  anchor.current = ids.at(-1) ?? "";
+                }}
+                show={show}
+                onChoose={choose}
+                onUpload={add}
+                select={(id, shift) => {
+                  setSelected(selectRange(selectable, chosen, anchor.current, id, shift));
+                  if (!shift || !anchor.current) anchor.current = id;
+                }}
+                onMove={(ids, sectionId, before) => {
+                  if (!busy) void file(sectionId, true, ids, before).catch((error_) => setError(error_.message));
+                }}
+                onSection={(action, s, index) => {
+                  if (action === "renameSection") name(action, "Rename section", s.title, s.id);
+                  else if (action === "deleteSection")
+                    setPrompt({
+                      title: "Remove section?",
+                      description: "Its files will move to another section in this album.",
+                      label: "Remove section",
+                      save: () => mutate(action, { sectionId: s.id }),
+                    });
+                  else {
+                    const sectionIds = sections.map((section) => section.id);
+                    sectionIds.splice(index + (action === "up" ? -1 : 1), 0, ...sectionIds.splice(index, 1));
+                    void mutate("reorder", { sectionIds }).catch((error_) => setError(error_.message));
+                  }
+                }}
+              />
+            )}
+            {pagination.hasNextPage && (
+              <div className="mt-4 text-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pagination.isFetching}
+                  onClick={() => pagination.fetchNextPage()}>
+                  Show more
+                </Button>
+              </div>
+            )}
+            {album && !picker && (
+              <div className="mt-6 flex justify-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  onClick={() => name("addSection", "Add section")}>
+                  <Plus />
+                  Add section
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
         {assistant && (
           <Assistant
@@ -468,7 +511,7 @@ export function Library({ picker }: { picker?: Picker }) {
           albums={data.albums}
           picker={!!picker}
           count={chosen.length}
-          busy={busy}
+          busy={busy || switching}
           max={max}
           ready={chosen.every((id) => items.some((i) => i.id === id && i.status === "ready"))}
           clear={clear}

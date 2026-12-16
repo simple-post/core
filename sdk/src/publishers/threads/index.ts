@@ -539,6 +539,7 @@ export class ThreadsPublisher extends Publisher {
           const child = await this.createContainer(threadsUserId, {
             media_type: resolved.type,
             is_carousel_item: true,
+            ...(item.type === "image" && item.altText ? { alt_text: item.altText } : {}),
             ...(resolved.type === "IMAGE" ? { image_url: resolved.url } : { video_url: resolved.url }),
           });
           const childId = String(child.data?.id ?? "");
@@ -558,6 +559,7 @@ export class ThreadsPublisher extends Publisher {
         basePayload.media_type = resolvedMedia.type;
         if (resolvedMedia.type === "IMAGE") {
           basePayload.image_url = resolvedMedia.url;
+          if (media.type === "image" && media.altText) basePayload.alt_text = media.altText;
         } else {
           basePayload.video_url = resolvedMedia.url;
         }

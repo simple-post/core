@@ -14,6 +14,7 @@ import { recordSource } from "./usage";
 
 const actions = [
   "discover",
+  "describe",
   "list",
   "createAlbum",
   "addSection",

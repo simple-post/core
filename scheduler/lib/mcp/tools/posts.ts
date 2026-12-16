@@ -512,6 +512,7 @@ function mapStoredMedia(media: MediaFile): z.infer<typeof storedMediaSchema> {
     type: media.type,
     url: media.url,
     thumbnailUrl: media.thumbnailUrl,
+    altText: media.altText,
     filename: media.filename,
     size: media.size,
   };

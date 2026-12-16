@@ -69,6 +69,7 @@ export class FacebookPublisher extends Publisher {
       formData.append("access_token", this.pageAccessToken);
       formData.append("published", "false");
 
+      if (image.altText) formData.append("alt_text_custom", image.altText);
       if (image.caption) formData.append("caption", image.caption);
 
       const response = await this.client.post(`/${this.pageId}/photos`, formData, {

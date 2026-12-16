@@ -473,6 +473,7 @@ export class InstagramPublisher extends Publisher {
           this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
             media_type: mediaType,
             caption: isCarousel ? undefined : caption,
+            ...(!story && media.type === "image" && media.altText ? { alt_text: media.altText } : {}),
             is_carousel_item: story ? undefined : isCarousel,
             ...(paidPartnership && { is_paid_partnership: true }),
             ...(media.type === "video" ? { video_url: mediaUrl } : { image_url: mediaUrl }),

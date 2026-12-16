@@ -8,6 +8,7 @@ export const MediaFileSchema = z.object({
   id: z.string(),
   url: z.url(),
   thumbnailUrl: z.url().optional(),
+  altText: z.string().trim().max(500).optional(),
   type: z.enum(["image", "video"]),
   contentType: z.string().optional(),
   filename: z.string(),

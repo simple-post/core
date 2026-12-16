@@ -263,3 +263,15 @@ it("sends Instagram's Paid Partnership label with the Reel but not the Story", a
   expect(sent[1]).toMatchObject({ placement: "story" });
   expect(sent[1]).not.toHaveProperty("paidPartnership");
 });
+
+it("passes the attached photo description to the publisher without changing the post text", async () => {
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([{ id: "b", platform: "bluesky" }] as never);
+  mockResolve.mockImplementationOnce(async (images) => images);
+  jest.mocked(sdkPost).mockResolvedValueOnce(new Map([["bluesky", { id: "published", error: "NO_ERROR" }]]) as never);
+  await postToAccounts("u1", "Trip", [{ ...media[0], altText: "Blue sky" }], ["b"]);
+  expect(sdkPost).toHaveBeenCalledWith(
+    expect.objectContaining({
+      content: expect.objectContaining({ text: "Trip", media: [expect.objectContaining({ altText: "Blue sky" })] }),
+    }),
+  );
+});

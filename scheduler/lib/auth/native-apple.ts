@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { handleOAuthUserInfo } from "better-auth/oauth2";
@@ -12,16 +13,16 @@ const keys = createRemoteJWKSet(new URL("/auth/keys", issuer));
 export const nativeAppleSignInPath = "/sign-in/apple-native";
 
 function credentials() {
-  const teamId = process.env.APPLE_SIGN_IN_TEAM_ID;
-  const keyId = process.env.APPLE_SIGN_IN_KEY_ID;
-  const privateKey = process.env.APPLE_SIGN_IN_PRIVATE_KEY;
+  const teamId = appSettings.APPLE_SIGN_IN_TEAM_ID;
+  const keyId = appSettings.APPLE_SIGN_IN_KEY_ID;
+  const privateKey = appSettings.APPLE_SIGN_IN_PRIVATE_KEY;
   if (!teamId || !keyId || !privateKey) return null;
 
   return {
     teamId,
     keyId,
     privateKey: privateKey.replaceAll(String.raw`\n`, "\n"),
-    bundleId: process.env.APPLE_SIGN_IN_BUNDLE_ID || "com.creafexlab.simplepost",
+    bundleId: appSettings.APPLE_SIGN_IN_BUNDLE_ID || "com.creafexlab.simplepost",
   };
 }
 

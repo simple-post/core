@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { mediaAccess } from "@/lib/media-library/service";
@@ -6,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 // A Photo worker can check one opaque owner before spending AI allowance.
 // This proof is deliberately distinct from commands sent in the other direction.
 export async function GET(req: Request) {
-  const secret = process.env.POST_MEDIA_SECRET;
+  const secret = appSettings.POST_MEDIA_SECRET;
   const owner = req.headers.get("x-media-owner") ?? "";
   const time = req.headers.get("x-media-time") ?? "";
   const signature = req.headers.get("x-media-signature") ?? "";

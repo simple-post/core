@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { speechSchema, type Speech } from "@simple-post/video-core";
 
 import { type PlanKey, isPlanKey } from "@/lib/billing/plans";
@@ -21,7 +22,7 @@ function planMinutes(billing: BillingStatus) {
 }
 
 function voiceoverWorker() {
-  const { VIDEO_DEPTH_URL, VIDEO_DEPTH_TOKEN } = process.env;
+  const { VIDEO_DEPTH_URL, VIDEO_DEPTH_TOKEN } = appSettings;
   if (!VIDEO_DEPTH_URL || !VIDEO_DEPTH_TOKEN) return;
   return { url: new URL("/v1/voiceover", VIDEO_DEPTH_URL), authorization: `Bearer ${VIDEO_DEPTH_TOKEN}` };
 }

@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 const permissions: Readonly<Record<string, readonly string[]>> = {
   x: ["like.read", "like.write"],
   facebook: ["pages_read_engagement", "pages_read_user_content", "pages_manage_engagement"],
@@ -8,7 +9,7 @@ const permissions: Readonly<Record<string, readonly string[]>> = {
 };
 
 export function enabledInboxScopes(platform: string): readonly string[] {
-  const configured = process.env.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
+  const configured = appSettings.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
   return platforms.has(platform) ? (permissions[platform] ?? []) : [];
 }

@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { ALL_SOCIAL_PLATFORMS, normalizePlatformId } from "@/components/visual/platforms";
 export * from "@/components/visual/platforms";
 
@@ -15,7 +16,7 @@ export function parseEnabledSocialProviderIds(value: string | undefined): Set<st
   return new Set(configured.filter((id) => supported.has(id)));
 }
 
-const enabledSocialProviderIds = parseEnabledSocialProviderIds(process.env.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS);
+const enabledSocialProviderIds = parseEnabledSocialProviderIds(appSettings.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS);
 
 /** Providers available for new connections in this deployment. Disabled by default. */
 export const SOCIAL_PLATFORMS = ALL_SOCIAL_PLATFORMS.filter((platform) => enabledSocialProviderIds.has(platform.id));

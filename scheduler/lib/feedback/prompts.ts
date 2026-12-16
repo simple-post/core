@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { ALL_SOCIAL_PLATFORMS } from "@/components/visual/platforms";
 
 /**
@@ -138,7 +139,7 @@ export function isFeedbackPromptKey(value: unknown): value is FeedbackPromptKey 
 }
 
 /** `FEEDBACK_PROMPTS_DISABLED=key1,key2` turns individual prompts off without a deploy of new code. */
-export function disabledFeedbackPrompts(value = process.env.FEEDBACK_PROMPTS_DISABLED): Set<string> {
+export function disabledFeedbackPrompts(value = appSettings.FEEDBACK_PROMPTS_DISABLED): Set<string> {
   return new Set(
     (value ?? "")
       .split(",")

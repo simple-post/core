@@ -231,6 +231,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
         name,
         status: "active",
         count: 0,
+        pending: rows.map((r) => ({ slot: r.at })),
         repeat,
         workspaceId,
         action,

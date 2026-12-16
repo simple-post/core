@@ -250,7 +250,8 @@ export function Activity({
               <span className="ml-1 rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">{s.status}</span>
             </p>
             <p className={soft}>
-              {s.count}{" "}
+              {s.count}
+              {s.pending?.length ? " of " + (s.count + s.pending.length) : ""}{" "}
               {s.action === "draft" ? "drafts created" : s.action === "review" ? "sent for approval" : "scheduled"}
               {s.repeat && s.status === "active" ? " · Next check " + shortDate(s.nextAt) : ""}
             </p>
@@ -270,7 +271,15 @@ export function Activity({
                 ))}
               </div>
             )}
-            {s.error && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{s.error}</p>}
+            {s.status !== "cancelled" &&
+              s.pending?.map((item, i) => (
+                <p key={i} className={item.error ? "mt-2 text-xs text-amber-700 dark:text-amber-300" : soft}>
+                  {shortDate(item.slot)} · {item.error || (s.status === "paused" ? "Paused" : "Preparing")}
+                </p>
+              ))}
+            {s.error && !s.pending?.some((item) => item.error === s.error) && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{s.error}</p>
+            )}
           </div>
           {!["done", "cancelled"].includes(s.status) && (
             <div className="flex gap-1">

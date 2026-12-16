@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { authorize, membership } from "@/lib/workspaces/access";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
-import { chooseBatches, configSchema, type Batch, type Inventory, type Source, type Space } from "./plan";
+import { chooseBatches, configSchema, queueSchema, type Batch, type Inventory, type Source, type Space } from "./plan";
 
 export async function targets(userId: string, workspaceId: string | null) {
   const scope = await workspaceConnections(userId, workspaceId);
@@ -64,13 +64,20 @@ export async function summaries(userId: string) {
       lastSlot: true,
       workspaceId: true,
       config: true,
+      queue: true,
       _count: { select: { outputs: true } },
       outputs: { select: { postId: true, slot: true }, orderBy: { slot: "desc" }, take: 12 },
     },
   });
-  return plans.map(({ config, _count, ...rest }) => {
+  return plans.map(({ config, queue, _count, ...rest }) => {
     const parsed = configSchema.parse(config);
-    return { ...rest, count: _count.outputs, repeat: !!parsed.repeat, action: parsed.action };
+    return {
+      ...rest,
+      pending: queueSchema.parse(queue).map((item) => ({ slot: item.row.at, error: item.error })),
+      count: _count.outputs,
+      repeat: !!parsed.repeat,
+      action: parsed.action,
+    };
   });
 }
 export async function inventory(userId: string, source: Source) {

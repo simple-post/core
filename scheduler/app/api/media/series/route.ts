@@ -42,7 +42,11 @@ async function execute(userId: string, input: z.infer<typeof requests>) {
       return setup(userId);
     }
     case "status": {
-      return summaries(userId);
+      const plans = await summaries(userId);
+      // Continue a long batch after the worker time budget, even between cron ticks.
+      const due = plans.find((p) => p.status === "active" && p.pending.length > 0 && p.nextAt.getTime() <= Date.now());
+      if (due) after(() => runSeries(due.id));
+      return plans;
     }
     case "preview": {
       const list = await inventory(userId, input.source);

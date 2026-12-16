@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mediaUsage } from "@/lib/media-library/usage";
 import { prisma } from "@/lib/prisma";
 
+jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
 jest.mock("@/lib/prisma", () => ({ prisma: { mediaSource: { findMany: jest.fn() }, post: { findMany: jest.fn() } } }));
 const media = [{ url: "first" }, { url: "second" }];
 const base = {
@@ -59,6 +60,18 @@ it("counts each effective post once including overrides, partial deliveries and 
   const second = await mediaUsage("me", "second");
   expect(second.history).toMatchObject([{ id: "one", platforms: ["x", "threads"] }]);
   expect(prisma.mediaSource.findMany).toHaveBeenLastCalledWith(
-    expect.objectContaining({ where: { userId: "me", assetId: "second" } }),
+    expect.objectContaining({
+      where: { userId: "me", OR: [{ assetId: "second" }, { additionalAssetIds: { has: "second" } }] },
+    }),
   );
+});
+
+it("attributes a rendered video once to every original image", async () => {
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue([
+    { assetId: "a", additionalAssetIds: ["b", "c"], urlHash: createHash("sha256").update("first").digest("hex") },
+  ]);
+  (prisma.post.findMany as jest.Mock).mockResolvedValue([{ ...base, id: "video" }]);
+  const { counts } = await mediaUsage("me");
+  expect(Object.keys(counts)).toEqual(["a", "b", "c"]);
+  expect(counts.c.published).toBe(1);
 });

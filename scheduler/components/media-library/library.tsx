@@ -4,8 +4,8 @@ import { useContext, useEffect, useRef, useState, type ComponentProps } from "re
 
 import { useRouter } from "next/navigation";
 
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle, FolderPlus, Plus, Sparkles, Upload, X } from "lucide-react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Layers3, LoaderCircle, FolderPlus, Plus, Sparkles, Upload, X } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
 import { PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
@@ -16,11 +16,13 @@ import type { MediaFile } from "@/types";
 
 import { AnalysisNotice } from "./analysis";
 import { Assistant } from "./assistant";
-import { attachMedia, mediaRequest, type Shelf } from "./client";
+import { attachMedia, mediaRequest, type Item, type Shelf } from "./client";
 import { AlbumRail, Albums, Confirm, Options, Selection, Settings, type Prompt } from "./controls";
 import { DiscoverBar, useDiscovery, initial, type View } from "./discovery";
 import { gallerySections, selectRange } from "./gallery";
 import { GalleryView, Lightbox } from "./gallery-view";
+import { Series } from "./series";
+import { api as seriesRequest } from "./series-parts";
 import { useUploads } from "./uploads";
 
 type Picker = ComponentProps<typeof PartnerLibrary> & { postText?: string };
@@ -32,6 +34,7 @@ export function Library({ picker }: { picker?: Picker }) {
   const [selected, setSelected] = useState<string[]>([]);
   const anchor = useRef("");
   const [connected, setConnected] = useState(false);
+  const [series, setSeries] = useState<Item[]>();
   const [assistant, setAssistant] = useState(false);
   const picking = !!picker;
   useEffect(() => {
@@ -51,6 +54,16 @@ export function Library({ picker }: { picker?: Picker }) {
   const destination = useRef("");
   const connection = usePartnerStatus().status.data;
   const queryKey = ["media-library", userId];
+  const attention = useQuery({
+    queryKey: [...queryKey, "series-notice"],
+    queryFn: async () => {
+      const plans = await seriesRequest<{ status: string }[]>("status");
+      return Array.isArray(plans) && plans.some((p) => p.status === "waiting" || p.status === "failed");
+    },
+    enabled: !picker && !!userId,
+    retry: false,
+    refetchInterval: 120_000,
+  });
   const [switching, setSwitching] = useState(false);
   const navigationId = useRef(0);
   const shelfOptions = (id: string) => ({
@@ -330,6 +343,23 @@ export function Library({ picker }: { picker?: Picker }) {
             )}
             <Button
               type="button"
+              size="sm"
+              className="px-2 sm:px-3"
+              variant="ghost"
+              aria-label="Create series"
+              onClick={() => setSeries([])}>
+              <Layers3 />
+              <span className="hidden sm:inline">Series</span>
+              {attention.data && (
+                <span
+                  title="Check Series activity for missing photos or failed posts"
+                  className="size-2 rounded-full bg-amber-400">
+                  <span className="sr-only">Series needs attention</span>
+                </span>
+              )}
+            </Button>
+            <Button
+              type="button"
               className="px-2 sm:px-3"
               size="sm"
               variant={assistant ? "secondary" : "ghost"}
@@ -537,6 +567,7 @@ export function Library({ picker }: { picker?: Picker }) {
       </div>
       {chosen.length > 0 && (
         <Selection
+          series={() => setSeries(chosen.map((id) => items.find((f) => f.id === id)!).filter(Boolean))}
           album={album}
           albums={data.albums}
           picker={!!picker}
@@ -564,6 +595,18 @@ export function Library({ picker }: { picker?: Picker }) {
               save: () => mutate("deleteFiles", { assetIds: chosen }),
             })
           }
+        />
+      )}
+      {series && !picker && (
+        <Series
+          albums={data.albums}
+          albumId={albumId}
+          selected={series}
+          ai={!!(data.consent && data.ai.configured)}
+          close={() => {
+            setSeries(undefined);
+            void refresh();
+          }}
         />
       )}
       {prompt && <Confirm prompt={prompt} close={() => setPrompt(undefined)} />}

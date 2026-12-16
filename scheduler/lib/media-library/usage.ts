@@ -1,10 +1,18 @@
 import { createHash } from "node:crypto";
 
+import { hasFeature } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 import type { AccountResultsMap, AccountOverridesMap, ThreadSegment, ThreadSegmentResult } from "@/types";
 
 export type Counts = { published: number; scheduled: number };
-export type UsageEntry = { id: string; status: keyof Counts; message: string; date: string; platforms: string[] };
+export type UsageEntry = {
+  workspaceId?: string;
+  id: string;
+  status: keyof Counts;
+  message: string;
+  date: string;
+  platforms: string[];
+};
 
 const hash = (url: string) => createHash("sha256").update(url).digest("hex");
 export async function recordSource(userId: string, url: string, assetId: string) {
@@ -28,6 +36,7 @@ const fields = {
   updatedAt: true,
   accounts: { select: { id: true, platform: true } },
   media: { select: { url: true } },
+  workspaceReview: { select: { postId: true, post: { select: { workspaceId: true } } } },
   accountResults: true,
   threadResults: true,
   accountOverrides: true,
@@ -38,18 +47,51 @@ const fields = {
 // An attachment, a draft and an unsuccessful delivery are not uses.
 export async function mediaUsage(userId: string, assetId?: string) {
   const links = await prisma.mediaSource.findMany({
-    where: { userId, assetId },
-    select: { urlHash: true, assetId: true },
+    where: { userId, ...(assetId ? { OR: [{ assetId }, { additionalAssetIds: { has: assetId } }] } : {}) },
+    select: { urlHash: true, assetId: true, additionalAssetIds: true },
   });
-  const sources = new Map(links.map((link) => [link.urlHash, link.assetId]));
+  const sources = new Map(
+    links.map((link) => [link.urlHash, assetId ? [assetId] : [link.assetId, ...(link.additionalAssetIds ?? [])]]),
+  );
+  // Team release re-uploads files to the workspace owner. Only match the
+  // original file IDs still present in an actual delivery for a current member.
+  const team = new Map<string, Map<string, string[]>>();
+  if (await hasFeature(userId, "TEAM_WORKSPACES")) {
+    const outputs = await prisma.mediaSeriesOutput.findMany({
+      where: { series: { userId, workspaceId: { not: null } }, ...(assetId ? { assetIds: { has: assetId } } : {}) },
+      select: { postId: true, assetIds: true, fileIds: true },
+    });
+    for (const out of outputs) {
+      const files = new Map<string, string[]>();
+      out.fileIds.forEach((id, index) => {
+        const ids = out.fileIds.length === 1 ? out.assetIds : [out.assetIds[index]];
+        files.set(
+          id,
+          ids.filter((source) => !assetId || source === assetId),
+        );
+      });
+      team.set(out.postId, files);
+    }
+  }
+  const personal = { userId, workspaceReviewId: null };
+  const scope =
+    team.size > 0
+      ? {
+          OR: [
+            personal,
+            {
+              workspaceReview: { post: { id: { in: [...team.keys()] }, workspace: { members: { some: { userId } } } } },
+            },
+          ],
+        }
+      : personal;
   const counts: Record<string, Counts> = Object.create(null);
   const history: UsageEntry[] = [];
   let cursor: string | undefined;
-  while (sources.size > 0) {
+  while (sources.size > 0 || team.size > 0) {
     const posts = await prisma.post.findMany({
       where: {
-        userId,
-        workspaceReviewId: null,
+        ...scope,
         status: { in: ["scheduled", "pending", "published", "failed"] },
         ...(cursor ? { id: { gt: cursor } } : {}),
       },
@@ -82,25 +124,29 @@ export async function mediaUsage(userId: string, assetId?: string) {
           if (!success && !queued) continue;
           for (const file of segment.media ?? []) {
             if (!file?.url) continue;
-            const source = sources.get(hash(file.url));
-            if (!source) continue;
-            const existing = uses.get(source);
-            if (existing?.status === "published" && !success) continue;
-            const status = success ? "published" : "scheduled";
-            const entry: UsageEntry =
-              existing?.status === status
-                ? existing
-                : {
-                    id: post.id,
-                    status,
-                    message: (override?.message ?? post.message).slice(0, 200),
-                    date: success
-                      ? (post.publishedAt?.toISOString() ?? outcome?.completedAt ?? post.updatedAt.toISOString())
-                      : (post.scheduledFor ?? post.updatedAt).toISOString(),
-                    platforms: [],
-                  };
-            if (platform && !entry.platforms.includes(platform)) entry.platforms.push(platform);
-            uses.set(source, entry);
+            const matches = post.workspaceReview
+              ? team.get(post.workspaceReview.postId)?.get("id" in file ? String(file.id) : "")
+              : sources.get(hash(file.url));
+            for (const source of matches ?? []) {
+              const existing = uses.get(source);
+              if (existing?.status === "published" && !success) continue;
+              const status = success ? "published" : "scheduled";
+              const entry: UsageEntry =
+                existing?.status === status
+                  ? existing
+                  : {
+                      id: post.workspaceReview?.postId ?? post.id,
+                      workspaceId: post.workspaceReview?.post.workspaceId,
+                      status,
+                      message: (override?.message ?? post.message).slice(0, 200),
+                      date: success
+                        ? (post.publishedAt?.toISOString() ?? outcome?.completedAt ?? post.updatedAt.toISOString())
+                        : (post.scheduledFor ?? post.updatedAt).toISOString(),
+                      platforms: [],
+                    };
+              if (platform && !entry.platforms.includes(platform)) entry.platforms.push(platform);
+              uses.set(source, entry);
+            }
           }
         }
       }

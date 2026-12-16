@@ -1,0 +1,154 @@
+import { randomInt } from "node:crypto";
+
+import type { Shelf } from "@/components/media-library/client";
+import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { hasFeature } from "@/lib/features";
+import { library, seriesRpc } from "@/lib/media-library/service";
+import { mediaUsage } from "@/lib/media-library/usage";
+import { LinkError } from "@/lib/partner/protocol";
+import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { prisma } from "@/lib/prisma";
+import { authorize, membership } from "@/lib/workspaces/access";
+import { workspaceConnections } from "@/lib/workspaces/connections";
+
+import { chooseBatches, configSchema, type Batch, type Inventory, type Source, type Space } from "./plan";
+
+export async function targets(userId: string, workspaceId: string | null) {
+  const scope = await workspaceConnections(userId, workspaceId);
+  if (workspaceId) authorize(await membership(prisma, workspaceId, userId), "edit");
+  return prisma.connectedAccount.findMany({
+    where: { userId: scope.userId, workspaceId },
+    select: { id: true, platform: true, displayName: true, username: true, platformAccountId: true },
+    orderBy: { id: "asc" },
+  });
+}
+
+export async function setup(userId: string) {
+  const memberships = (await hasFeature(userId, "TEAM_WORKSPACES"))
+    ? await prisma.teamMember.findMany({
+        where: { userId, role: { in: ["Admin", "Editor"] } },
+        select: { workspace: { select: { id: true, name: true } } },
+      })
+    : [];
+  const spaces: Space[] = await Promise.all(
+    [{ id: null, name: "Personal workspace" }, ...memberships.map((m) => m.workspace)].map(async (space) => {
+      const choices = await targets(userId, space.id);
+      return {
+        ...space,
+        accounts: choices.map((a) => ({
+          id: a.id,
+          platform: a.platform,
+          label: a.displayName || a.username || a.platformAccountId,
+        })),
+      };
+    }),
+  );
+  return {
+    spaces,
+    video: await hasPhotoVideoAccess(userId),
+    fitting: await hasFeature(userId, "IMAGE_FITTING"),
+    series: await summaries(userId),
+  };
+}
+export async function summaries(userId: string) {
+  const plans = await prisma.mediaSeries.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      name: true,
+      status: true,
+      error: true,
+      nextAt: true,
+      lastSlot: true,
+      workspaceId: true,
+      config: true,
+      _count: { select: { outputs: true } },
+      outputs: { select: { postId: true, slot: true }, orderBy: { slot: "desc" }, take: 12 },
+    },
+  });
+  return plans.map(({ config, _count, ...rest }) => {
+    const parsed = configSchema.parse(config);
+    return { ...rest, count: _count.outputs, repeat: !!parsed.repeat, action: parsed.action };
+  });
+}
+export async function inventory(userId: string, source: Source) {
+  return (await seriesRpc(userId, {
+    action: "albumOrder",
+    albumId: source.albumId,
+    sectionId: source.sectionId,
+  })) as Inventory;
+}
+export async function exclusions(userId: string, list: Inventory) {
+  const { counts } = await mediaUsage(userId);
+  const keys = new Set(Object.keys(counts));
+  for (const section of list.sections) for (const p of section.photos) if (keys.has(p.id)) keys.add(p.key);
+  return keys;
+}
+export async function reservations(userId: string, db: Pick<typeof prisma, "mediaSeries"> = prisma) {
+  const other = await db.mediaSeries.findMany({
+    where: { userId, status: { not: "cancelled" } },
+    select: { used: true },
+  });
+  const used = new Set(other.flatMap((p) => p.used));
+  const completed = await db.mediaSeries.findMany({
+    where: { userId, status: "cancelled" },
+    select: { outputs: { select: { assetIds: true } } },
+  });
+  for (const item of completed) for (const out of item.outputs) for (const id of out.assetIds) used.add(id);
+  return used;
+}
+export function reserve(list: Inventory, ids: string[], skip: Set<string>) {
+  const photos = new Map(list.sections.flatMap((s) => s.photos.map((p) => [p.id, p.key] as const)));
+  const used = new Set<string>();
+  for (const id of ids) {
+    const key = photos.get(id);
+    if (!key || skip.has(id) || skip.has(key) || used.has(id) || used.has(key))
+      throw new LinkError("The selection changed or includes a photo already used. Refresh the preview.", 409);
+    used.add(id);
+    used.add(key);
+  }
+  return [...used];
+}
+export function pick(list: Inventory, source: Source, skip: Set<string>, limit: number) {
+  return chooseBatches(list, source, skip, limit, () => randomInt(0x1_00_00_00) / 0x1_00_00_00);
+}
+export async function originals(userId: string, assetIds: string[]) {
+  const items: Shelf["items"] = [];
+  for (let i = 0; i < assetIds.length; i += 100) {
+    const page = (await library(userId, { action: "list", assetIds: assetIds.slice(i, i + 100) })) as Shelf;
+    items.push(...page.items);
+  }
+  if (
+    assetIds.some(
+      (id) =>
+        !items.some(
+          (item) =>
+            item.id === id &&
+            item.status === "ready" &&
+            ["image/jpeg", "image/png", "image/webp"].includes(item.mimeType),
+        ),
+    )
+  )
+    throw new LinkError("Choose ready JPEG, PNG or WebP photos.", 409);
+  return items;
+}
+export async function captions(userId: string, workspaceId: string | null, rows: Batch[], brief: string) {
+  const accounts = await targets(userId, workspaceId);
+  const groups = rows.map(({ accountId, assetIds }) => {
+    const account = accounts.find((a) => a.id === accountId);
+    if (!account) throw new LinkError("Choose a connected account.");
+    return { assetIds, platform: account.platform };
+  });
+  await prisma.$transaction(async (tx) => {
+    await lockUserForQuota(tx, userId);
+    const day = new Date(Date.now() - 86_400_000);
+    await tx.mediaCaptionRequest.deleteMany({ where: { userId, createdAt: { lt: day } } });
+    const usage = await tx.mediaCaptionRequest.aggregate({ where: { userId }, _sum: { count: true } });
+    if ((usage._sum.count ?? 0) + groups.length > 100)
+      throw new LinkError("Daily limit of 100 caption drafts reached.", 429);
+    await tx.mediaCaptionRequest.create({ data: { userId, count: groups.length } });
+  });
+  return (await seriesRpc(userId, { action: "draftCaptions", groups, brief })) as { captions: string[] };
+}

@@ -35,6 +35,7 @@ model UserFeature {
 
 // Source link survives post edits without modifying the public SDK attachment contract.
 model MediaSource {
+  additionalAssetIds String[] @default([])
   urlHash String @id
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -44,6 +45,8 @@ model MediaSource {
 }
 
 model User {
+  mediaSeries MediaSeries[]
+  captionRequests MediaCaptionRequest[]
   mediaSources MediaSource[]
   mediaOwnerId String? @unique
   previewTransfers PreviewTransfer[]
@@ -1352,4 +1355,50 @@ model PreviewPost {
 
   @@index([digest])
   @@map("preview_post")
+}
+
+model MediaSeries {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  name String
+  requestKey String
+  workspaceId String?
+  config Json
+  queue Json
+  used String[] @default([])
+  status String @default("active")
+  nextAt DateTime
+  lastSlot DateTime?
+  claim String?
+  error String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  outputs MediaSeriesOutput[]
+  @@unique([userId,requestKey])
+  @@index([status,nextAt])
+  @@map("media_series")
+}
+
+model MediaSeriesOutput {
+  id String @id @default(uuid())
+  seriesId String
+  series MediaSeries @relation(fields:[seriesId],references:[id],onDelete:Cascade)
+  postId String
+  slot DateTime
+  assetIds String[] @default([])
+  fileIds String[] @default([])
+  createdAt DateTime @default(now())
+  @@index([seriesId])
+  @@map("media_series_output")
+}
+
+model MediaCaptionRequest {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  count Int
+  createdAt DateTime @default(now())
+  @@index([userId,createdAt])
+  @@map("media_caption_request")
 }

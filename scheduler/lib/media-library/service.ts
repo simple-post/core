@@ -71,6 +71,14 @@ export async function mediaAccess(userId: string) {
   if (!billing.plan) throw new LinkError("A SimplePost plan is required.", 403);
   return billing.plan.key;
 }
+// Internal series RPCs never accept user-supplied subjects, tiers or signed media URLs.
+export async function seriesRpc(
+  userId: string,
+  input: { action: "albumOrder" | "draftCaptions" } & Record<string, unknown>,
+) {
+  return rpc(userId, await mediaAccess(userId), input);
+}
+
 export async function library(userId: string, raw: unknown) {
   const input = command.parse(raw);
   const tier = await mediaAccess(userId);

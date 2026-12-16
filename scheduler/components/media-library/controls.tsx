@@ -327,6 +327,7 @@ export function Settings({ data, close, refresh }: { data: Shelf; close: () => v
 }
 
 type SelectionProps = {
+  series: () => void;
   album?: Album;
   albums: Album[];
   count: number;
@@ -378,6 +379,15 @@ export function Selection(props: SelectionProps) {
               <FolderInput />
               <span className="hidden sm:inline">Organize</span>
             </Button>
+            <Button
+              type="button"
+              className="hidden rounded-full sm:inline-flex"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={props.series}>
+              Create series
+            </Button>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -391,6 +401,9 @@ export function Selection(props: SelectionProps) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent onCloseAutoFocus={keepDialogFocus}>
+                <DropdownMenuItem className="sm:hidden" onSelect={props.series}>
+                  Create series
+                </DropdownMenuItem>
                 {album && !album.unsorted && (
                   <DropdownMenuItem onSelect={props.remove}>
                     <MinusCircle />

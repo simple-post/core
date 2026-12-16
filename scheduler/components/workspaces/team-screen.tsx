@@ -47,7 +47,11 @@ export function TeamScreen({
     setBusy(true);
     setError("");
     try {
-      const result = await request<{ id: string | null; invitationEmailSent?: boolean }>(copy, path, json(cmd));
+      const result = await request<{ id: string | null; deliveryError?: string; invitationEmailSent?: boolean }>(
+        copy,
+        path,
+        json(cmd),
+      );
       if (cmd.action === "deleteWorkspace" || (cmd.action === "remove" && cmd.userId === session?.user.id)) {
         await refresh();
         router.replace("/");
@@ -60,6 +64,7 @@ export function TeamScreen({
         if (result.invitationEmailSent) toast.success(copy("Invitation email sent"));
         else toast.error(copy("Invitation saved. The email could not be sent. Try again from Members."));
       }
+      if (result.deliveryError) toast.error(result.deliveryError);
       if (cmd.action === "createPost" && result.id) router.push(postHref(result.id));
       return true;
     } catch (error_) {

@@ -26,7 +26,7 @@ export interface DraftRepostSettings {
 
 /** Team workspace planning fields. Personal drafts leave this null. */
 export interface WorkspacePlanning {
-  timed?: boolean;
+  mode?: PostingMode;
   /** Undefined means the current member, the default for a new post. */
   ownerId?: string | null;
   /** Local "YYYY-MM-DDTHH:mm", or empty for no deadline. */
@@ -254,7 +254,11 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
 function normalizePlanning(value: unknown): WorkspacePlanning | null {
   if (!isRecord(value)) return null;
   return {
-    ...(typeof value.timed === "boolean" ? { timed: value.timed } : {}),
+    ...(isPostingMode(value.mode)
+      ? { mode: value.mode }
+      : typeof value.timed === "boolean"
+        ? { mode: value.timed ? ("schedule" as const) : ("draft" as const) }
+        : {}),
     ...(typeof value.ownerId === "string" || value.ownerId === null ? { ownerId: value.ownerId } : {}),
     dueAt: typeof value.dueAt === "string" ? value.dueAt : "",
     ...(typeof value.baseRevision === "number" ? { baseRevision: value.baseRevision } : {}),
@@ -273,7 +277,8 @@ function hasPersistableDraft(draft: PostDraftState, defaultAccountIds?: string[]
     Object.keys(draft.accountOverrides).length > 0 ||
     draft.thread.length > 0 ||
     draft.quotePostId !== null ||
-    !!draft.planning?.timed ||
+    draft.planning?.mode === "schedule" ||
+    draft.planning?.mode === "now" ||
     !!draft.planning?.dueAt ||
     draft.planning?.ownerId !== undefined
   );

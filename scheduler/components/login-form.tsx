@@ -252,8 +252,9 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
 
         {/* Login Form Card */}
         <Card className="max-w-md mx-auto border-border shadow-2xl bg-card animate-reveal animate-reveal-delay-2">
-          <CardHeader className="text-center pb-4">
-            <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signIn")}</h2>
+          <CardHeader className="space-y-2 pb-4 text-center">
+            <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signInOrCreate")}</h2>
+            {!codeSent && <p className="text-sm leading-6 text-muted-foreground">{t("signInOrCreateHint")}</p>}
           </CardHeader>
           <CardContent className="space-y-5">
             {error && (

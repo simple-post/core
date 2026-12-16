@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
+import { ConnectionReturn, connectionReturnPlatform } from "@/components/accounts/connection-return";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { HelpLink } from "@/components/help-link";
@@ -127,6 +128,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const handledReconnect = useRef(false);
   const [manualHandoff, setManualHandoff] = useState<{ platform: string; token: string } | null>(null);
   const [connectionError, setConnectionError] = useState<MessageKey | null>(null);
+  const [connectionDone, setConnectionDone] = useState<{ platform: string; href: string } | null>(null);
   const [recoveryReturnTo, setRecoveryReturnTo] = useState<string | null>(null);
   const [failedPlatform, setFailedPlatform] = useState<string | null>(null);
   const { data: accounts = [], isLoading: loading, isError } = useAccounts(workspaceId);
@@ -176,8 +178,17 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     }
     const back = previewReturn(destination, workspaceId);
     if (back) destination = back + "&connection=returned";
+    if (searchParams.get("source") === "assistant_handoff") {
+      toast.success(t("accountConnected"));
+      return;
+    }
+    // A first connection continues to the dashboard checklist. Confirm the account there first.
+    const returnedFrom = connectionReturnPlatform("/accounts", searchParams);
+    if (destination === "/" && returnedFrom) {
+      setConnectionDone({ platform: returnedFrom, href: resumeRecoveryHref(destination) });
+      return;
+    }
     toast.success(t("accountConnected"));
-    if (searchParams.get("source") === "assistant_handoff") return;
     router.replace(
       destination === WORKSPACE_RETURN_PATH ? `${destination}&connected=true` : resumeRecoveryHref(destination),
       { scroll: false },
@@ -480,6 +491,31 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     params.delete("error");
     params.delete("instagramReconnect");
     router.replace(params.size > 0 ? `/accounts?${params}` : "/accounts", { scroll: false });
+  }
+
+  const continueAfterConnection = useCallback(() => {
+    if (connectionDone) router.replace(connectionDone.href, { scroll: false });
+  }, [connectionDone, router]);
+  useEffect(() => {
+    if (!connectionDone) return;
+    const timer = window.setTimeout(continueAfterConnection, 3500);
+    return () => window.clearTimeout(timer);
+  }, [connectionDone, continueAfterConnection]);
+
+  if (connectionDone) {
+    const connected = accounts
+      .filter((account) => normalizePlatformId(account.platform) === connectionDone.platform)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+    return (
+      <ConnectionReturn
+        platform={connectionDone.platform}
+        stage="connected"
+        accountLabel={
+          connected ? getAccountDisplayName({ ...connected, platform: normalizePlatformId(connected.platform) }) : null
+        }
+        onContinue={continueAfterConnection}
+      />
+    );
   }
 
   const connectFailed = connectionError && connectionError !== "accountDisconnectedSaved" ? connectionError : null;

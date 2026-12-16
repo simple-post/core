@@ -28,7 +28,7 @@ export function MediaUploads({ userId, children }: { userId: string; children: R
     <UploadContext.Provider value={queue}>
       {children}
       {queue.remaining > 0 && (
-        <div className="pointer-events-none fixed right-4 bottom-24 z-40 w-56 rounded-xl border bg-card p-3 text-xs shadow-xl xl:bottom-5">
+        <div className="pointer-events-none fixed right-4 bottom-24 z-40 w-56 rounded-xl border bg-card p-3 text-xs shadow-xl lg:right-auto lg:bottom-5 lg:left-5 lg:w-48 xl:left-8 xl:w-52">
           <div className="mb-2 flex justify-between">
             <span>Uploading</span>
             <span className="font-mono tabular-nums">

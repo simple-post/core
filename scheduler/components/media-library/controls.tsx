@@ -113,7 +113,7 @@ export function AlbumRail({ albums, album, navigate, create, connected, browse }
   return (
     <nav
       aria-label="Albums"
-      className="sticky top-20 hidden max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border bg-card p-2 lg:block">
+      className="sticky top-20 hidden max-h-[calc(100dvh-8.25rem)] overflow-y-auto rounded-2xl border bg-card p-2 lg:block">
       <button type="button" className={row} aria-current={album ? undefined : "page"} onClick={() => navigate("")}>
         <Images /> All media
       </button>

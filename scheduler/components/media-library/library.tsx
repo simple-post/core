@@ -350,7 +350,7 @@ export function Library({ picker }: { picker?: Picker }) {
         )}>
         {!picker && <AlbumRail {...navigation} />}
         <div
-          className={cn("min-w-0", !picker && "rounded-2xl border bg-card p-2 sm:p-3 lg:min-h-[calc(100dvh-10rem)]")}>
+          className={cn("min-w-0", !picker && "rounded-2xl border bg-card p-2 sm:p-3 lg:min-h-[calc(100dvh-8.25rem)]")}>
           <DiscoverBar
             key={albumId + String(view.suggest) + String(view.query)}
             view={view}

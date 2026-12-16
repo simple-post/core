@@ -27,8 +27,13 @@ const items = ["a", "b", "c"].map((id, order) => ({
 
 function mount(consent: boolean | null = true, prepare?: () => Promise<void>, listAlbum?: () => Promise<void>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  let repaired = false;
   const fetcher = jest.fn(async (_url: string, options: RequestInit) => {
     const input = JSON.parse(String(options.body));
+    if (input.action === "analyze") {
+      if (input.missingOnly && input.albumId === undefined) repaired = true;
+      return { ok: true, json: async () => ({ total: 1 }) };
+    }
     if (input.action === "describe")
       return { ok: true, json: async () => ({ description: input.description || null }) };
     if (input.action === "list" && input.albumId) await listAlbum?.();
@@ -51,7 +56,14 @@ function mount(consent: boolean | null = true, prepare?: () => Promise<void>, li
       };
     const result =
       input.action === "list"
-        ? { items, albums, total: 3, ai: { configured: true }, consent }
+        ? {
+            items: items.map((item, i) => ({ ...item, analysisState: i || repaired ? "ready" : "missing" })),
+            coverage: { ready: repaired ? 3 : 2, missing: repaired ? 0 : 1, failed: 0, pending: 0 },
+            albums,
+            total: 3,
+            ai: { configured: true, monthlyRemaining: 20 },
+            consent,
+          }
         : input.action === "conversation"
           ? { messages: [{ id: "answer", role: "assistant", content: "Try the forest photos first." }] }
           : input.action === "prepare"
@@ -212,4 +224,16 @@ it("shows usage on each tile and saves or removes a description in the preview",
   fireEvent.click(button("Remove description"));
   await screen.findByText("Add description");
   expect(actions().filter((action) => action === "describe")).toHaveLength(2);
+});
+
+it("marks AI coverage and repairs missing originals across albums only on request", async () => {
+  const { actions } = mount();
+  const action = await screen.findByRole("button", { name: "Analyze missing" });
+  expect(screen.getAllByTitle("Analyzed with AI")).toHaveLength(2);
+  expect(screen.getByTitle("Not analyzed with AI")).toBeTruthy();
+  expect(actions()).not.toContain("analyze");
+  fireEvent.click(action);
+  await waitFor(() => expect(screen.getAllByTitle("Analyzed with AI")).toHaveLength(3));
+  expect(screen.queryByText("Analyze missing")).toBeNull();
+  expect(actions().filter((a) => a === "analyze")).toHaveLength(1);
 });

@@ -1,6 +1,10 @@
 import { type NextRequest } from "next/server";
 
+import { getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
+import { z } from "zod";
+
 import { mediaAccess, library } from "@/lib/media-library/service";
+import { mediaUsage, recordSource } from "@/lib/media-library/usage";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { ownOrigin } from "@/lib/partner/local";
 import { LinkError } from "@/lib/partner/protocol";
@@ -12,6 +16,20 @@ export async function POST(req: NextRequest) {
     if (req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
     const session = await requireBrowserSession(req);
     const input = await req.json();
+    const headers = { "Cache-Control": "private, no-store" };
+    const userId = session.user.id;
+    if (input.action === "usage") {
+      await mediaAccess(userId);
+      const assetId = z.string().min(1).max(128).optional().parse(input.assetId);
+      return Response.json(await mediaUsage(userId, assetId), { headers });
+    }
+    if (input.action === "complete" && input.sourceUrl !== undefined) {
+      const source = z.string().max(4096).parse(input.sourceUrl);
+      if (!getOwnedStorageKeyFromUrl(source, userId)) throw new LinkError("Invalid upload source.", 400);
+      const result = await library(userId, { action: "complete", uploadId: input.uploadId });
+      await recordSource(userId, source, z.string().min(1).parse(result.assetId));
+      return Response.json(result, { headers });
+    }
     if (input.action === "share") {
       await mediaAccess(session.user.id);
       const match = {
@@ -29,7 +47,7 @@ export async function POST(req: NextRequest) {
         })),
       });
     }
-    return Response.json(await library(session.user.id, input), { headers: { "Cache-Control": "private, no-store" } });
+    return Response.json(await library(userId, input), { headers });
   } catch (error) {
     if (error instanceof LinkError) return Response.json({ error: error.message }, { status: error.status });
     return handleApiError(error, req);

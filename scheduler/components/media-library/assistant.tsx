@@ -122,7 +122,7 @@ export function Assistant(props: Props) {
   return wide ? (
     <aside
       aria-label="Media assistant"
-      className="sticky top-20 h-[calc(100dvh-6rem)] min-h-0 overflow-hidden rounded-2xl border bg-card shadow-sm motion-safe:animate-in motion-safe:slide-in-from-right-2">
+      className="sticky top-20 h-[calc(100dvh-8.25rem)] min-h-0 overflow-hidden rounded-2xl border bg-card shadow-sm motion-safe:animate-in motion-safe:slide-in-from-right-2">
       {panel}
     </aside>
   ) : (

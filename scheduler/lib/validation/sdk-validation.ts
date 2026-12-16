@@ -14,6 +14,7 @@ import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
+import { recordFittedSource } from "@/lib/media-library/usage";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { BadRequestError } from "@/lib/utils/errors";
@@ -86,9 +87,17 @@ export async function validatePostForAccounts(params: {
     if (await hasUnavailableStorage(prisma, params.userId, { media, thread, accountOverrides, accountOptions }))
       throw mediaSourceExpiredError();
     try {
-      await fitRemoteImagesForAccounts(params, resolvedAccounts, params.imageFit, params.userId, async (url) => {
-        await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
-      });
+      await fitRemoteImagesForAccounts(
+        params,
+        resolvedAccounts,
+        params.imageFit,
+        params.userId,
+        async (url, original) => {
+          await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
+          if (original && !params.workspaceId && process.env.POST_MEDIA_SECRET)
+            await recordFittedSource(params.userId, original, url);
+        },
+      );
     } catch (error) {
       if (error instanceof ImageFitSourceUnavailableError) throw mediaSourceExpiredError();
       // The SDK writes these for the person who asked to fit. Keep the guidance

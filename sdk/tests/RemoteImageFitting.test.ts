@@ -67,6 +67,7 @@ it("fits shared images to shared targets and account overrides independently, re
   expect(content.accountOverrides!.tt.media![0].url).toContain("/uploads/user-1/");
   expect(original.url).toContain("source.example.com");
   expect(registered).toHaveBeenCalledTimes(2);
+  expect(registered).toHaveBeenCalledWith(content.media[0].url, original.url);
   expect(downloadToTempFile).toHaveBeenCalledWith(original.url, undefined, 32 * 1024 * 1024);
 });
 

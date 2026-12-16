@@ -25,10 +25,27 @@ const items = ["a", "b", "c"].map((id, order) => ({
   memberships: [{ albumId: "trip", sectionId: "leaves", order }],
 }));
 
-function mount(consent: boolean | null = true) {
+function mount(consent: boolean | null = true, prepare?: () => Promise<void>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const fetcher = jest.fn(async (_url: string, options: RequestInit) => {
     const input = JSON.parse(String(options.body));
+    if (input.action === "prepare") await prepare?.();
+    if (input.action === "usage")
+      return {
+        ok: true,
+        json: async () => ({
+          counts: { a: { published: 1, scheduled: 0 }, b: { published: 0, scheduled: 1 } },
+          history: [{ id: "abc", platforms: ["x"], date: "2026-03-01", status: "published", message: "Hike" }],
+        }),
+      };
+    if (input.action === "discover")
+      return {
+        ok: true,
+        json: async () =>
+          input.mode === "duplicates"
+            ? { mode: "duplicates", groups: [["a", "b"]] }
+            : { mode: "semantic", ids: input.query ? ["c", "a"] : ["a", "b", "c"] },
+      };
     const result =
       input.action === "list"
         ? { items, albums, total: 3, ai: { configured: true }, consent }
@@ -41,6 +58,7 @@ function mount(consent: boolean | null = true) {
     return { ok: true, json: async () => result };
   });
   globalThis.fetch = fetcher as unknown as typeof fetch;
+  window.scrollTo = jest.fn();
   window.matchMedia = jest
     .fn()
     .mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
@@ -63,12 +81,11 @@ afterEach(() => {
 
 it("keeps the gallery quiet and opens an album-scoped chat from All media", async () => {
   const { actions } = mount();
-  await screen.findByText("All media");
+  await screen.findByRole("navigation", { name: "Albums" });
   expect(screen.queryByText("Usage")).toBeNull();
   expect(screen.queryByText("Connected apps")).toBeNull();
   expect(screen.queryByText("Turn off")).toBeNull();
-  expect(actions()).toEqual(["list"]);
-  fireEvent.click(screen.getByRole("button", { name: "Assistant" }));
+  expect(actions()).toContain("list");
   await screen.findByText("Try the forest photos first.");
   expect((screen.getByLabelText("Assistant album") as HTMLSelectElement).value).toBe("trip");
   fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
@@ -90,15 +107,60 @@ it("selects a range, then browses the lightbox without losing the selection", as
 
 it("shows a local preview but waits for an explicit first-upload choice before transfer", async () => {
   const { view, actions } = mount(null);
-  await screen.findByText("All media");
+  await screen.findByRole("navigation", { name: "Albums" });
   const input = view.container.querySelector("input[type=file]")!;
   fireEvent.change(input, { target: { files: [new File(["photo"], "new.jpg", { type: "image/jpeg" })] } });
   expect(view.container.querySelector("img[src='blob:photo']")).toBeTruthy();
-  expect(actions()).toEqual(["list"]);
+  expect(actions()).not.toContain("prepare");
   fireEvent.click(await screen.findByText("Upload without AI"));
   await waitFor(() => expect(actions()).toContain("complete"));
   expect(actions().indexOf("consent")).toBeLessThan(actions().indexOf("prepare"));
   expect(screen.queryByText("Enable AI and upload")).toBeNull();
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
+});
+
+it("shows usage and filters the whole selection before fetching ordered thumbnails", async () => {
+  const { actions } = mount();
+  const filter = await screen.findByLabelText("Filter all media");
+  expect(actions()).not.toContain("discover");
+  fireEvent.change(filter, { target: { value: "unused" } });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "a.jpg" })).toBeNull());
+  await screen.findByRole("button", { name: "c.jpg" });
+  fireEvent.change(filter, { target: { value: "duplicates" } });
+  await screen.findByText("Match group 1");
+  expect(screen.queryByRole("button", { name: "c.jpg" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Preview a.jpg" }));
+  fireEvent.click(screen.getByRole("button", { name: "Post history · 1" }));
+  const link = await screen.findByRole("link", { name: /Hike/ });
+  expect(link.getAttribute("href")).toBe("/posts/abc");
+});
+it("only submits a search on demand and preserves relevance order", async () => {
+  const { actions, view } = mount();
+  fireEvent.change(await screen.findByLabelText("Search all media"), { target: { value: "trees" } });
+  expect(actions()).not.toContain("discover");
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  await waitFor(() =>
+    expect(
+      Array.from(view.container.querySelectorAll<HTMLElement>("[data-asset]"), (node) => node.dataset.asset),
+    ).toEqual(["c", "a"]),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "a.jpg" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  expect(screen.queryByText("1 selected")).toBeNull();
+});
+
+it("keeps a stable transfer total while previews finish and workers take the next file", async () => {
+  const releases: Array<() => void> = [];
+  const { view } = mount(true, () => new Promise<void>((resolve) => releases.push(resolve)));
+  await screen.findByRole("navigation", { name: "Albums" });
+  const files = Array.from({ length: 4 }, (_, i) => new File(["photo"], i + ".jpg", { type: "image/jpeg" }));
+  fireEvent.change(view.container.querySelector("input[type=file]")!, { target: { files } });
+  await screen.findByText("4 of 4 left");
+  expect(releases).toHaveLength(3);
+  releases.shift()!();
+  await screen.findByText("3 of 4 left");
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+  for (const release of releases) release();
+  await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
 });

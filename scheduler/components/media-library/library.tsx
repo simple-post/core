@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef, useState, type ComponentProps } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -16,12 +16,13 @@ import type { MediaFile } from "@/types";
 
 import { Assistant } from "./assistant";
 import { attachMedia, mediaRequest, type Shelf } from "./client";
-import { Albums, Confirm, Options, Selection, Settings, type Prompt } from "./controls";
+import { AlbumRail, Albums, Confirm, Options, Selection, Settings, type Prompt } from "./controls";
+import { DiscoverBar, useDiscovery, initial, type View } from "./discovery";
 import { gallerySections, selectRange } from "./gallery";
 import { GalleryView, Lightbox } from "./gallery-view";
 import { useUploads } from "./uploads";
 
-type Picker = ComponentProps<typeof PartnerLibrary>;
+type Picker = ComponentProps<typeof PartnerLibrary> & { postText?: string };
 export function Library({ picker }: { picker?: Picker }) {
   const router = useRouter();
   const client = useQueryClient();
@@ -31,6 +32,15 @@ export function Library({ picker }: { picker?: Picker }) {
   const anchor = useRef("");
   const [connected, setConnected] = useState(false);
   const [assistant, setAssistant] = useState(false);
+  const picking = !!picker;
+  useEffect(() => {
+    if (picking) return;
+    const screen = window.matchMedia("(min-width: 1280px)");
+    const sync = () => setAssistant(screen.matches);
+    sync();
+    screen.addEventListener("change", sync);
+    return () => screen.removeEventListener("change", sync);
+  }, [picking]);
   const [settings, setSettings] = useState(false);
   const [prompt, setPrompt] = useState<Prompt>();
   const [busy, setBusy] = useState(false);
@@ -64,12 +74,31 @@ export function Library({ picker }: { picker?: Picker }) {
         : false,
   });
   const data = query.data?.pages[0];
-  const items = [...new Map(query.data?.pages.flatMap((page) => page.items.map((i) => [i.id, i] as const))).values()];
+  const [view, setView] = useState<View>(initial);
+  const discovery = useDiscovery(userId, view, data?.consent);
+  const pagination = discovery.active ? discovery.pages : query;
+  const allItems = [
+    ...new Map(query.data?.pages.flatMap((page) => page.items.map((i) => [i.id, i] as const))).values(),
+  ];
+  const items = (discovery.active ? discovery.items : allItems).map((item) => ({
+    ...item,
+    usage: discovery.counts ? (discovery.counts[item.id] ?? { published: 0, scheduled: 0 }) : undefined,
+  }));
   const album = data?.albums.find((a) => a.id === albumId);
   const max = picker?.remaining ?? 35;
   const refresh = () => client.invalidateQueries({ queryKey });
-  const uploads = useUploads(items);
-  const sections = gallerySections(items, album);
+  const uploads = useUploads(allItems);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const sections =
+    discovery.active && discovery.groups
+      ? discovery.groups
+          .map((ids, index) => ({
+            id: "",
+            title: "Match group " + (index + 1),
+            files: ids.flatMap((id) => byId.get(id) ?? []),
+          }))
+          .filter((s) => s.files.length)
+      : gallerySections(items, album);
   const ordered = sections.flatMap((s) => s.files);
   const selectable = ordered
     .filter((i) => i.status !== "processing" && (!picker || i.status === "ready"))
@@ -80,7 +109,8 @@ export function Library({ picker }: { picker?: Picker }) {
     setSelected([]);
     anchor.current = "";
   }
-  function navigate(id: string) {
+  function navigate(id: string, next = initial) {
+    setView(next);
     setAlbumId(id);
     clear();
     show("");
@@ -167,6 +197,7 @@ export function Library({ picker }: { picker?: Picker }) {
     upload.current?.click();
   }
   function add(files: File[], sectionId?: string) {
+    if (discovery.active && files.length > 0) navigate("");
     if (data && !picker) uploads.add(files, data.consent, albumId || undefined, sectionId || undefined);
   }
   if (!data)
@@ -191,6 +222,14 @@ export function Library({ picker }: { picker?: Picker }) {
     ? []
     : uploads.tasks.filter((t) => !album || t.albumId === album.id || (!t.albumId && album.unsorted));
   const create = chosen.length > 0 ? newAlbumWithSelection : () => name("createAlbum", "New album");
+  const navigation = {
+    album,
+    albums: data.albums,
+    navigate,
+    connected: !!connection?.connected,
+    browse: () => setConnected(true),
+    create: picker ? undefined : create,
+  };
   return (
     <div
       className="min-w-0 text-sm"
@@ -217,15 +256,17 @@ export function Library({ picker }: { picker?: Picker }) {
       }}>
       <div className={cn("mb-3 flex items-center gap-1 sm:mb-4 sm:gap-2", picker && "sticky -top-4 z-20 bg-card py-2")}>
         <h1 className="mr-auto flex min-w-0 items-center gap-3">
-          <Albums
-            album={album}
-            albums={data.albums}
-            navigate={navigate}
-            connected={!!connection?.connected}
-            browse={() => setConnected(true)}
-            create={picker ? undefined : create}
-          />
-          <span className="hidden font-mono text-xs text-muted-foreground sm:inline">{data.total}</span>
+          <div className={cn("min-w-0", !picker && "lg:hidden")}>
+            <Albums {...navigation} />
+          </div>
+          {!picker && (
+            <span className="hidden truncate text-xl font-semibold tracking-tight lg:block">
+              {album?.name ?? "All media"}
+            </span>
+          )}
+          <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
+            {discovery.active ? discovery.total : data.total}
+          </span>
         </h1>
         {picker && (
           <Button
@@ -241,7 +282,12 @@ export function Library({ picker }: { picker?: Picker }) {
         {!picker && (
           <>
             {!album && (
-              <Button type="button" className="hidden sm:inline-flex" size="sm" variant="ghost" onClick={create}>
+              <Button
+                type="button"
+                className="hidden sm:inline-flex lg:hidden"
+                size="sm"
+                variant="ghost"
+                onClick={create}>
                 <FolderPlus />
                 New album
               </Button>
@@ -296,50 +342,98 @@ export function Library({ picker }: { picker?: Picker }) {
       )}
       <div
         className={cn(
-          "grid min-w-0 grid-cols-1 items-start gap-5",
-          assistant && "lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[minmax(0,1fr)_23rem]",
+          "grid min-w-0 grid-cols-1 items-start gap-3 xl:gap-4",
+          !picker &&
+            (assistant
+              ? "lg:grid-cols-[11rem_minmax(0,1fr)_19rem] xl:grid-cols-[13rem_minmax(0,1fr)_21rem]"
+              : "lg:grid-cols-[13rem_minmax(0,1fr)]"),
         )}>
-        <div className="min-w-0">
-          <GalleryView
-            picker={!!picker}
-            positioned={!!data.positionedMoves}
-            sections={sections}
-            pending={pending}
-            uploads={uploads}
-            selected={chosen}
-            replace={(ids) => {
-              setSelected(ids);
-              anchor.current = ids.at(-1) ?? "";
-            }}
-            show={show}
-            onChoose={choose}
-            onUpload={add}
-            select={(id, shift) => {
-              setSelected(selectRange(selectable, chosen, anchor.current, id, shift));
-              if (!shift || !anchor.current) anchor.current = id;
-            }}
-            onMove={(ids, sectionId, before) => {
-              if (!busy) void file(sectionId, true, ids, before).catch((error_) => setError(error_.message));
-            }}
-            onSection={(action, s, index) => {
-              if (action === "renameSection") name(action, "Rename section", s.title, s.id);
-              else if (action === "deleteSection")
-                setPrompt({
-                  title: "Remove section?",
-                  description: "Its files will move to another section in this album.",
-                  label: "Remove section",
-                  save: () => mutate(action, { sectionId: s.id }),
-                });
-              else {
-                const sectionIds = sections.map((section) => section.id);
-                sectionIds.splice(index + (action === "up" ? -1 : 1), 0, ...sectionIds.splice(index, 1));
-                void mutate("reorder", { sectionIds }).catch((error_) => setError(error_.message));
-              }
-            }}
+        {!picker && <AlbumRail {...navigation} />}
+        <div
+          className={cn("min-w-0", !picker && "rounded-2xl border bg-card p-2 sm:p-3 lg:min-h-[calc(100dvh-8.25rem)]")}>
+          <DiscoverBar
+            key={albumId + String(view.suggest) + String(view.query)}
+            view={view}
+            change={(next) => navigate("", next)}
+            consent={data.consent}
+            postText={picker?.postText}
           />
-          {query.hasNextPage && (
+          {discovery.error && (
+            <p className="mb-2 text-sm text-destructive" role="alert">
+              {discovery.error.message}{" "}
+              <button type="button" onClick={() => navigate("")}>
+                Back to all media
+              </button>
+            </p>
+          )}
+          {discovery.active && (
+            <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {discovery.loading
+                  ? "Searching…"
+                  : view.filter === "duplicates"
+                    ? "Possible duplicates · Review before deleting"
+                    : discovery.textOnly && data.consent
+                      ? "Text matches only · AI search unavailable"
+                      : view.suggest
+                        ? "Suggestions for this post"
+                        : "Results across all albums"}
+              </span>
+              <button type="button" onClick={() => navigate("")} className="shrink-0 underline">
+                Clear filters
+              </button>
+            </div>
+          )}
+          {discovery.active && items.length === 0 ? (
+            <div role="status" className="p-10 text-center text-muted-foreground">
+              {discovery.error ? "" : discovery.loading ? "Finding files…" : "No matching files."}
+            </div>
+          ) : (
+            <GalleryView
+              picker={!!picker}
+              positioned={!!data.positionedMoves}
+              sections={sections}
+              pending={discovery.active ? [] : pending}
+              uploads={uploads}
+              selected={chosen}
+              replace={(ids) => {
+                setSelected(ids);
+                anchor.current = ids.at(-1) ?? "";
+              }}
+              show={show}
+              onChoose={choose}
+              onUpload={add}
+              select={(id, shift) => {
+                setSelected(selectRange(selectable, chosen, anchor.current, id, shift));
+                if (!shift || !anchor.current) anchor.current = id;
+              }}
+              onMove={(ids, sectionId, before) => {
+                if (!busy) void file(sectionId, true, ids, before).catch((error_) => setError(error_.message));
+              }}
+              onSection={(action, s, index) => {
+                if (action === "renameSection") name(action, "Rename section", s.title, s.id);
+                else if (action === "deleteSection")
+                  setPrompt({
+                    title: "Remove section?",
+                    description: "Its files will move to another section in this album.",
+                    label: "Remove section",
+                    save: () => mutate(action, { sectionId: s.id }),
+                  });
+                else {
+                  const sectionIds = sections.map((section) => section.id);
+                  sectionIds.splice(index + (action === "up" ? -1 : 1), 0, ...sectionIds.splice(index, 1));
+                  void mutate("reorder", { sectionIds }).catch((error_) => setError(error_.message));
+                }
+              }}
+            />
+          )}
+          {pagination.hasNextPage && (
             <div className="mt-4 text-center">
-              <Button type="button" variant="outline" disabled={query.isFetching} onClick={() => query.fetchNextPage()}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pagination.isFetching}
+                onClick={() => pagination.fetchNextPage()}>
                 Show more
               </Button>
             </div>

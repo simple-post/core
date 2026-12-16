@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { Feature } from "@prisma/client";
 
 import { serverMessage } from "@/lib/i18n/server";
@@ -12,7 +13,7 @@ import { ForbiddenError } from "@/lib/utils/errors";
  * are ignored so a typo cannot switch something unintended on.
  */
 function globallyEnabledFeatures(): Set<Feature> {
-  const configured = process.env.GLOBAL_FEATURES;
+  const configured = appSettings.GLOBAL_FEATURES;
   if (!configured) return new Set();
 
   // Private pilots require a user_feature row even if listed in GLOBAL_FEATURES.

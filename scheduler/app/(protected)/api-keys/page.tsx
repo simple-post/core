@@ -1,5 +1,6 @@
 "use client";
 
+import { appSettings } from "@/lib/config/runtime";
 import { useCallback, useEffect, useState } from "react";
 
 import { Ban, Check, Copy, ExternalLink, KeyRound, Plus, RefreshCw, Workflow } from "lucide-react";
@@ -20,9 +21,9 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 
 const MAX_KEY_NAME_LENGTH = 80;
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://app.simplepost.social";
+const APP_URL = appSettings.NEXT_PUBLIC_APP_URL || "https://app.simplepost.social";
 // Set once the n8n node is published so the card never links to a missing package.
-const N8N_NODE_URL = process.env.NEXT_PUBLIC_N8N_NODE_URL;
+const N8N_NODE_URL = appSettings.NEXT_PUBLIC_N8N_NODE_URL;
 
 interface ApiKeyRecord {
   id: string;

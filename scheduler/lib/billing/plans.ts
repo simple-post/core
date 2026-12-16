@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import type { BillingDisplayCurrency } from "@/lib/billing/display-currency";
 
 export const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing"]);
@@ -204,7 +205,7 @@ export function getPlanByKey(planKey: string | null | undefined): BillingPlan | 
 export function getStripePriceId(planKey: PlanKey): string | null {
   const plan = getPlanByKey(planKey);
   if (!plan) return null;
-  return process.env[plan.stripePriceEnv] || null;
+  return appSettings[plan.stripePriceEnv] || null;
 }
 
 export function requireStripePriceId(planKey: PlanKey): string {
@@ -223,7 +224,7 @@ export function requireStripePriceId(planKey: PlanKey): string {
 
 export function getPlanByStripePriceId(priceId: string | null | undefined): BillingPlan | null {
   if (!priceId) return null;
-  return BILLING_PLANS.find((plan) => process.env[plan.stripePriceEnv] === priceId) ?? null;
+  return BILLING_PLANS.find((plan) => appSettings[plan.stripePriceEnv] === priceId) ?? null;
 }
 
 export function getBillingPlanPrice(

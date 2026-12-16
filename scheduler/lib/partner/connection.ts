@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { peerApp, peerName, localApp, peerKeyPattern } from "./identity";
 import { checkKeyAccess, generateApiKey, apiKeyRecord, open, prisma, seal, type Tx } from "./local";
 import { LinkError, pilot, readTicket, rpc, sessionBinding, type Ticket } from "./protocol";
@@ -170,7 +171,7 @@ export async function disconnect(id: string, userId: string) {
 
 /** Resume a lost acknowledgement or revocation and discard expired staging credentials. */
 export async function maintainConnections() {
-  if ((process.env.PARTNER_LINK_SECRET?.length ?? 0) < 32) return;
+  if ((appSettings.PARTNER_LINK_SECRET?.length ?? 0) < 32) return;
   const rows = await prisma.partnerConnection.findMany({
     where: {
       partner: peerApp,

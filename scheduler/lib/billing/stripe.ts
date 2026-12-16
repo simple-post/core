@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import Stripe from "stripe";
 
 import { env } from "@/lib/env";
@@ -15,7 +16,7 @@ type BillingUser = {
 type StripeCustomerClient = Pick<Stripe.CustomerResource, "create" | "retrieve">;
 
 function getRequired(name: string): string {
-  const value = process.env[name];
+  const value = appSettings[name];
   if (!value) {
     throw new Error(`Missing required environment variable: ${name}`);
   }

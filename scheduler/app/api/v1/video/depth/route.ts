@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { Feature } from "@prisma/client";
@@ -15,8 +16,8 @@ export async function POST(request: NextRequest) {
     if (!hasAllowedOrigin(request)) throw new ForbiddenError();
     const { user } = await requireAuth(request);
     if (!(await hasFeature(user.id, Feature.VIDEO_EDITOR))) throw new ForbiddenError();
-    const endpoint = process.env.VIDEO_DEPTH_URL;
-    const token = process.env.VIDEO_DEPTH_TOKEN;
+    const endpoint = appSettings.VIDEO_DEPTH_URL;
+    const token = appSettings.VIDEO_DEPTH_TOKEN;
     if (!endpoint || !token)
       return NextResponse.json({ error: "Parallax is unavailable. You can still use pan and zoom." }, { status: 503 });
     const type = request.headers.get("content-type") ?? "";

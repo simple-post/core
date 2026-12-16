@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import {
   fitRemoteImagesForAccounts,
   ImageFitError,
@@ -89,7 +90,7 @@ export async function validatePostForAccounts(params: {
         params.userId,
         async (url, original) => {
           await prisma.$transaction((tx) => queueStorageDeletion(tx, params.userId, url));
-          if (original && !params.workspaceId && process.env.POST_MEDIA_SECRET)
+          if (original && !params.workspaceId && appSettings.POST_MEDIA_SECRET)
             await recordFittedSource(params.userId, original, url);
         },
       );

@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 function getRequired(name: string): string {
   const value = getRuntimeEnvironmentVariable(name);
   if (!value) {
@@ -12,7 +13,7 @@ function getRequired(name: string): string {
  * on the server and must use the deployment's runtime origin.
  */
 function getRuntimeEnvironmentVariable(name: string): string | undefined {
-  return process.env[name];
+  return appSettings[name];
 }
 
 export function getBoolean(name: string): boolean {
@@ -31,7 +32,7 @@ export function validateEnv(): void {
     "RESEND_API_KEY",
   ];
 
-  const missing = required.filter((name) => !process.env[name]);
+  const missing = required.filter((name) => !appSettings[name]);
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables:\n${missing.map((n) => `  - ${n}`).join("\n")}`);
   }
@@ -55,7 +56,7 @@ export const env = {
     return getRuntimeEnvironmentVariable("NEXT_PUBLIC_APP_URL") || "http://localhost:3000";
   },
   get RESEND_FROM_ADDRESS() {
-    return process.env.RESEND_FROM_ADDRESS || "auth@simplepost.social";
+    return appSettings.RESEND_FROM_ADDRESS || "auth@simplepost.social";
   },
   get BILLING_EMAIL_REPLY_TO() {
     return getRuntimeEnvironmentVariable("BILLING_EMAIL_REPLY_TO") || "support@simplepost.social";

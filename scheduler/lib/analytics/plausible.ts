@@ -1,9 +1,10 @@
+import { appSettings } from "@/lib/config/runtime";
 type EventResult = { status?: number; error?: unknown } | undefined;
 
 /** Hosted production only. Never send self-hosted, local or preview traffic. */
 export function analyticsEnabled(): boolean {
   if (
-    process.env.NODE_ENV !== "production" ||
+    appSettings.NODE_ENV !== "production" ||
     typeof window === "undefined" ||
     window.location.hostname !== "app.simplepost.social"
   )

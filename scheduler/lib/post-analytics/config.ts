@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 /**
  * Runtime configuration for post analytics. See
  * docs/post-analytics/platform-permissions.md for the meaning of each
@@ -12,14 +13,14 @@ const DEFAULT_X_DAILY_POST_READS = 300;
  * publishing, so analytics must never drain it.
  */
 export function xDailyPostReadLimit(): number {
-  const raw = process.env.X_ANALYTICS_DAILY_POST_READS;
+  const raw = appSettings.X_ANALYTICS_DAILY_POST_READS;
   if (raw === undefined || raw.trim() === "") return DEFAULT_X_DAILY_POST_READS;
   const value = Number(raw);
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : DEFAULT_X_DAILY_POST_READS;
 }
 
 export function backgroundRefreshEnabled(): boolean {
-  return (process.env.POST_ANALYTICS_BACKGROUND_REFRESH ?? "true").toLowerCase() !== "false";
+  return (appSettings.POST_ANALYTICS_BACKGROUND_REFRESH ?? "true").toLowerCase() !== "false";
 }
 
 /**
@@ -27,7 +28,7 @@ export function backgroundRefreshEnabled(): boolean {
  * because its reads are billed; it is still refreshed on demand.
  */
 export function backgroundRefreshPlatforms(): { include?: string[]; exclude?: string[] } {
-  const raw = process.env.POST_ANALYTICS_BACKGROUND_PLATFORMS?.trim().toLowerCase();
+  const raw = appSettings.POST_ANALYTICS_BACKGROUND_PLATFORMS?.trim().toLowerCase();
   if (!raw) return { exclude: ["x"] };
   if (raw === "all") return {};
   return { include: raw.split(/[\s,]+/).filter(Boolean) };

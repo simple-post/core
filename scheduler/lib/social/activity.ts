@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { randomUUID } from "node:crypto";
 
 import { Feature, Prisma } from "@prisma/client";
@@ -808,14 +809,14 @@ function syncAvailable(now: Date, before?: Date): Prisma.SocialActivitySyncWhere
 
 function backgroundXIntervalMinutes() {
   const value = Number(
-    process.env.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES?.trim() || DEFAULT_X_BACKGROUND_INTERVAL_MINUTES,
+    appSettings.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES?.trim() || DEFAULT_X_BACKGROUND_INTERVAL_MINUTES,
   );
   if (!Number.isSafeInteger(value) || value < 0 || value > 1440) return DEFAULT_X_BACKGROUND_INTERVAL_MINUTES;
   return value === 0 ? 0 : Math.max(60, value);
 }
 
 export async function runBackgroundInboxRefresh() {
-  if (process.env.SOCIAL_INBOX_BACKGROUND_REFRESH?.toLowerCase() === "false") return;
+  if (appSettings.SOCIAL_INBOX_BACKGROUND_REFRESH?.toLowerCase() === "false") return;
   const now = new Date();
   const xIntervalMinutes = backgroundXIntervalMinutes();
   const xIntervalMs = xIntervalMinutes * 60_000;

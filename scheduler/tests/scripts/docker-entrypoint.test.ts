@@ -39,8 +39,22 @@ it.each([
       'console.log("next:" + process.argv.slice(2).join(" "));',
     );
     writeFileSync(path.join(work, "docker-entrypoint.mjs"), readFileSync(entrypoint, "utf8"));
+    writeFileSync(path.join(work, "startup.cjs"), readFileSync(path.resolve(__dirname, "../../lib/config/startup.cjs")));
     const result = spawnSync(process.execPath, ["docker-entrypoint.mjs"], {
       cwd: work,
+      env: {
+        APP_ENV: "dev",
+        NODE_ENV: "test",
+        BETTER_AUTH_SECRET: "x".repeat(32),
+        SCHEDULER_ENCRYPTION_KEY: "x".repeat(32),
+        SCHEDULED_POST_DISPATCH_SECRET: "fixture",
+        RESEND_API_KEY: "fixture",
+        STRIPE_SECRET_KEY: "sk_test_dummy",
+        STRIPE_WEBHOOK_SECRET: "whsec_dummy",
+        S3_STORAGE_ACCESS_KEY_ID: "fixture",
+        S3_STORAGE_SECRET_ACCESS_KEY: "fixture",
+        DATABASE_URL: "postgresql://localhost/fixture",
+      },
       encoding: "utf8",
       timeout: 10_000,
     });

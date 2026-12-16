@@ -71,6 +71,7 @@ COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/prune-experim
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/verify-openai-ads.mjs ./scheduler/scripts/verify-openai-ads.mjs
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/relay-openai-ads.mjs ./scheduler/scripts/relay-openai-ads.mjs
 USER nonroot:nonroot
+COPY scheduler/lib/config/startup.cjs ./scheduler/startup.cjs
 WORKDIR /app/scheduler
 EXPOSE 3000
 CMD ["docker-entrypoint.mjs"]
@@ -110,6 +111,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/prune-experimen
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/verify-openai-ads.mjs ./scheduler/scripts/verify-openai-ads.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/relay-openai-ads.mjs ./scheduler/scripts/relay-openai-ads.mjs
 USER nextjs
+COPY scheduler/lib/config/startup.cjs ./scheduler/startup.cjs
 WORKDIR /app/scheduler
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--", "node"]

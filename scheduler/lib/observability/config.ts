@@ -1,9 +1,10 @@
+import { appSettings } from "@/lib/config/runtime";
 import { getBoolean } from "@/lib/env";
 
 export type OtelSignal = "TRACES" | "METRICS" | "LOGS";
 
 function hasEndpoint(signal: OtelSignal): boolean {
-  return !!(process.env.OTEL_EXPORTER_OTLP_ENDPOINT || process.env[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`]);
+  return !!(appSettings.OTEL_EXPORTER_OTLP_ENDPOINT || appSettings[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`]);
 }
 
 /**
@@ -13,7 +14,7 @@ function hasEndpoint(signal: OtelSignal): boolean {
  * an endpoint is set (the SDK default would otherwise export to localhost).
  */
 export function signalEnabled(signal: OtelSignal): boolean {
-  if (process.env[`OTEL_${signal}_EXPORTER`]?.toLowerCase() === "none") {
+  if (appSettings[`OTEL_${signal}_EXPORTER`]?.toLowerCase() === "none") {
     return false;
   }
   return hasEndpoint(signal);

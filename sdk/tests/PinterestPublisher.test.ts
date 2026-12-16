@@ -237,7 +237,7 @@ describe("PinterestPublisher", () => {
 
       const content: Content = {
         text: "Pinterest pin",
-        media: [{ type: "image", path: "./image.jpg" }],
+        media: [{ type: "image", path: "./image.jpg", altText: "Blue sky" }],
       };
 
       const options: PostOptionsWithCredentials = {
@@ -261,6 +261,7 @@ describe("PinterestPublisher", () => {
         }),
       );
       expect(result.url).toBe("https://www.pinterest.com/pin/pin_123/");
+      expect(mockAxiosInstance.post.mock.calls[0][1].alt_text).toBe("Blue sky");
     });
 
     it("recovers a Pin accepted before Pinterest returned transient error 2787", async () => {

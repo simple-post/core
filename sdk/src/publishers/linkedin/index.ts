@@ -308,6 +308,7 @@ export class LinkedInPublisher extends Publisher {
             status: "READY",
             media: asset,
             title: { text: image.caption ?? "Image" },
+            ...(image.altText ? { description: { text: image.altText } } : {}),
           });
         }
       }

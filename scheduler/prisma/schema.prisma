@@ -599,6 +599,7 @@ model MediaFile {
   post         Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   url          String // R2 URL
   thumbnailUrl String? // R2 thumbnail URL
+  altText      String? // Snapshot of the image description when attached
   type         String // "image" or "video"
   filename     String
   size         Int

@@ -61,7 +61,11 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
     const settings = options?.pinterest;
     length("title", settings?.title ?? video?.title, 100);
     const image = content.media?.[0];
-    length("altText", settings?.altText ?? (image?.type === "image" ? image.caption : undefined), 500);
+    length(
+      "altText",
+      settings?.altText ?? (image?.type === "image" ? (image.altText ?? image.caption) : undefined),
+      500,
+    );
     length("link", settings?.link, 2048);
     if (settings?.link && !/^https?:\/\//i.test(settings.link))
       add("link_invalid", "link", displayMessage("Pinterest destination links must use HTTP or HTTPS."));

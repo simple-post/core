@@ -609,6 +609,7 @@ function mapMediaFilesToSdk(mediaFiles: MediaFile[]): Media[] {
     return file.type === "image"
       ? {
           type: "image",
+          altText: file.altText,
           url: file.url,
           size: file.size,
           contentType: file.contentType,

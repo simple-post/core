@@ -25,10 +25,13 @@ const items = ["a", "b", "c"].map((id, order) => ({
   memberships: [{ albumId: "trip", sectionId: "leaves", order }],
 }));
 
-function mount(consent: boolean | null = true, prepare?: () => Promise<void>) {
+function mount(consent: boolean | null = true, prepare?: () => Promise<void>, listAlbum?: () => Promise<void>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const fetcher = jest.fn(async (_url: string, options: RequestInit) => {
     const input = JSON.parse(String(options.body));
+    if (input.action === "describe")
+      return { ok: true, json: async () => ({ description: input.description || null }) };
+    if (input.action === "list" && input.albumId) await listAlbum?.();
     if (input.action === "prepare") await prepare?.();
     if (input.action === "usage")
       return {
@@ -163,4 +166,50 @@ it("keeps a stable transfer total while previews finish and workers take the nex
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
   for (const release of releases) release();
   await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+});
+
+it("keeps the previous grid and sidebars while switching albums", async () => {
+  let finish!: () => void;
+  mount(
+    true,
+    undefined,
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const nav = await screen.findByRole("navigation", { name: "Albums" });
+  const photo = screen.getByRole("button", { name: "a.jpg" });
+  fireEvent.click(screen.getByRole("button", { name: /Autumn/ }));
+  await screen.findByText("Loading album…");
+  expect(photo.isConnected).toBe(true);
+  expect(nav.isConnected).toBe(true);
+  finish();
+  await waitFor(() => expect(screen.queryByText("Loading album…")).toBeNull());
+  expect(nav.isConnected).toBe(true);
+});
+
+it("shows usage on each tile and saves or removes a description in the preview", async () => {
+  const { actions } = mount();
+  const tile = (name: string) => screen.getByRole("button", { name }).closest("[data-asset]")!;
+  await screen.findByRole("button", { name: "a.jpg" });
+  await waitFor(() => expect(tile("a.jpg").textContent).toContain("Published"));
+  expect(tile("b.jpg").textContent).toContain("Scheduled");
+  expect(tile("c.jpg").textContent).toContain("Unused");
+  const button = (name: string) => screen.getByRole("button", { name });
+  const field = () => screen.getByRole("textbox", { name: "Photo description" });
+  fireEvent.click(button("Preview a.jpg"));
+  fireEvent.click(button("Add description"));
+  fireEvent.keyDown(field(), { key: "ArrowRight" });
+  fireEvent.change(field(), { target: { value: "  Evening light  " } });
+  fireEvent.click(button("Save description"));
+  await screen.findByRole("button", { name: "Edit description" });
+  expect(screen.getByText("Evening light")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "a.jpg" })).toBeTruthy();
+  fireEvent.click(button("Edit description"));
+  expect((field() as HTMLTextAreaElement).value).toBe("Evening light");
+  fireEvent.change(field(), { target: { value: "" } });
+  fireEvent.click(button("Remove description"));
+  await screen.findByText("Add description");
+  expect(actions().filter((action) => action === "describe")).toHaveLength(2);
 });

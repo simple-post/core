@@ -358,6 +358,7 @@ export class PostsModel {
           create: postData.media.map((m) => ({
             url: m.url,
             thumbnailUrl: m.thumbnailUrl,
+            altText: m.type === "image" ? m.altText : undefined,
             type: m.type,
             filename: m.filename,
             size: m.size,
@@ -463,6 +464,7 @@ export class PostsModel {
         create: updates.media.map((m) => ({
           url: m.url,
           thumbnailUrl: m.thumbnailUrl,
+          altText: m.type === "image" ? m.altText : undefined,
           type: m.type,
           filename: m.filename,
           size: m.size,
@@ -607,6 +609,7 @@ export class PostsModel {
       id: string;
       url: string;
       thumbnailUrl: string | null;
+      altText?: string | null;
       type: string;
       filename: string;
       size: number;
@@ -627,6 +630,7 @@ export class PostsModel {
         id: m.id,
         url: m.url,
         thumbnailUrl: m.thumbnailUrl ?? undefined,
+        altText: m.altText ?? undefined,
         type: m.type as "image" | "video",
         filename: m.filename,
         size: m.size,

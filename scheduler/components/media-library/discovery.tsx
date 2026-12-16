@@ -1,7 +1,7 @@
 import { useContext, useState } from "react";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CalendarClock, CheckCheck, Search, Sparkles, X } from "lucide-react";
+import { Search, Sparkles, X } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
@@ -154,25 +154,21 @@ export function DiscoverBar({
 }
 
 export function UsageBadge({ usage }: { usage: Counts }) {
-  if (!usage.published && !usage.scheduled) return null;
-  const label = usage.published + " published · " + usage.scheduled + " scheduled";
+  const pill =
+    "flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-4 shadow-sm ring-1 ring-black/15 sm:text-[11px]";
   return (
-    <span
-      title={label}
-      aria-label={label}
-      className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-black/70 px-1.5 py-1 font-mono text-xs text-white">
-      {usage.published > 0 && (
-        <>
-          <CheckCheck className="size-3.5" />
-          {usage.published}
-        </>
+    <span className="pointer-events-none absolute right-1.5 bottom-1.5 flex flex-col items-end gap-1">
+      {!!usage.published && (
+        <span className={pill + " bg-emerald-200 text-emerald-950"}>
+          Published{usage.published > 1 && " ×" + usage.published}
+        </span>
       )}
-      {usage.scheduled > 0 && (
-        <>
-          <CalendarClock className="size-3.5" />
-          {usage.scheduled}
-        </>
+      {!!usage.scheduled && (
+        <span className={pill + " bg-sky-200 text-sky-950"}>
+          Scheduled{usage.scheduled > 1 && " ×" + usage.scheduled}
+        </span>
       )}
+      {!usage.published && !usage.scheduled && <span className={pill + " bg-zinc-100 text-zinc-800"}>Unused</span>}
     </span>
   );
 }

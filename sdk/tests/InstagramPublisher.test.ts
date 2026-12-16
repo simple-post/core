@@ -327,7 +327,7 @@ describe("InstagramPublisher", () => {
     it("should post single image successfully", async () => {
       const content: Content = {
         text: "Single image post",
-        media: [{ type: "image", path: "/path/to/image.jpg" }],
+        media: [{ type: "image", path: "/path/to/image.jpg", altText: "Blue sky" }],
       };
 
       // Mock S3 upload
@@ -360,6 +360,7 @@ describe("InstagramPublisher", () => {
         url: "https://www.instagram.com/p/SHORTCODE_456/",
         error: PostErrorType.NO_ERROR,
       });
+      expect(mockAxiosInstance.post.mock.calls[0][1].alt_text).toBe("Blue sky");
     });
 
     it("should attach access_token for Facebook Graph requests", async () => {

@@ -499,7 +499,7 @@ export class PinterestPublisher extends Publisher {
         title,
         description: options.pinterest.description ?? content.text ?? undefined,
         link: options.pinterest.link,
-        alt_text: options.pinterest.altText ?? (media?.type === "image" ? media.caption : undefined),
+        alt_text: options.pinterest.altText ?? (media?.type === "image" ? (media.altText ?? media.caption) : undefined),
       };
 
       if (media.type === "image") return await this.createImagePinWithRecovery(payload, media, tempFileManager);

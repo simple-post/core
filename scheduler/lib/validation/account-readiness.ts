@@ -1,7 +1,5 @@
-import { copyDisplayMessage } from "@simple-post/sdk/validation";
-import { describeDisplayMessage } from "@simple-post/sdk/validation";
 import { isMetaCredentialPlatform, validatePostReadiness } from "@simple-post/sdk";
-import { getXTextLength } from "@simple-post/sdk/validation";
+import { copyDisplayMessage, describeDisplayMessage, getXTextLength } from "@simple-post/sdk/validation";
 
 import { createLogger, serializeError } from "@/lib/logger";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -35,7 +33,7 @@ export async function validateAccountReadiness(
       text: override?.message ?? params.message,
       media: (override?.media ?? params.media).map((file) =>
         file.type === "image"
-          ? { type: "image", url: file.url, size: file.size }
+          ? { type: "image", url: file.url, size: file.size, altText: file.altText }
           : {
               type: "video",
               url: file.url,

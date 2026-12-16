@@ -4,6 +4,7 @@ import type { Counts } from "@/lib/media-library/usage";
 import type { MediaFile } from "@/types";
 export type Item = {
   usage?: Counts;
+  description?: string | null;
   id: string;
   name: string;
   mimeType: string;

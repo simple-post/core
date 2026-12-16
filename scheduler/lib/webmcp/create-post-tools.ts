@@ -20,6 +20,7 @@ const mediaSchema = z.object({
   filename: z.string().optional(),
   size: z.number().int().nonnegative().optional(),
   durationSec: z.number().nonnegative().optional(),
+  altText: z.string().trim().max(500).optional(),
   thumbnailUrl: z.url({ protocol: /^https?$/ }).optional(),
 });
 const threadSchema = z.array(z.object({ message: z.string(), media: z.array(mediaSchema).optional() })).max(24);

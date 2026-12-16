@@ -25,7 +25,7 @@ export async function runCommand(
   actor: Actor,
   workspaceId: string,
   cmd: Exclude<WorkspaceCommand, { action: "release" }>,
-  options?: { transaction: Tx; newPostId: string },
+  options?: { transaction: Tx; newPostId?: string },
 ) {
   const execute = async (tx: Tx) => {
     const successor =
@@ -86,7 +86,7 @@ export async function runCommand(
       await recordEvent(tx, post.id, actor, cmd.outcome, cmd.body, review.id);
       return tx.teamPost.update({
         where: { id: post.id },
-        data: { revision: { increment: 1 }, stateId: state(cmd.outcome === "approved" ? "approved" : "progress") },
+        data: { revision: { increment: 1 }, stateId: state(cmd.outcome === "approved" ? "approved" : "draft") },
       });
     }
     authorize(member, cmd.action === "approve" ? "approve" : "edit");
@@ -141,8 +141,7 @@ export async function runCommand(
       const next = states.find((s) => s.id === cmd.stateId);
       if (!next)
         throw new ConflictError(serverMessage("This workflow state was removed. Reload the post and try again."));
-      if (next.kind !== "draft" && !(next.kind === "progress" && post.state.kind === "draft"))
-        throw new BadRequestError(serverMessage("Use a review decision to enter this state"));
+      if (next.kind !== "draft") throw new BadRequestError(serverMessage("Use a review decision to enter this state"));
       if (post.stateId === next.id) return;
       if (post.deliveredAt) {
         if (current?.variants.every((v) => !v.accountId)) stale();
@@ -227,7 +226,7 @@ export async function runCommand(
       data: {
         ...data,
         revision: { increment: 1 },
-        ...(changed && post.currentReviewId ? { currentReviewId: null, stateId: state("progress") } : {}),
+        ...(changed && post.currentReviewId ? { currentReviewId: null, stateId: state("draft") } : {}),
       },
     });
   };

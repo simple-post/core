@@ -227,7 +227,7 @@ export function TeamCalendar({
           })}
           {!post.deliveredAt && upcoming ? (
             <div className="sp-team-calendar-tools">
-              {permissions?.canApprove && (state?.kind === "draft" || state?.kind === "progress") && (
+              {permissions?.canApprove && state?.kind === "draft" && (
                 <Button
                   disabled={disabled}
                   onClick={() =>
@@ -236,7 +236,7 @@ export function TeamCalendar({
                   {copy("Approve")}
                 </Button>
               )}
-              {permissions?.canEdit && (state?.kind === "draft" || state?.kind === "progress") ? (
+              {permissions?.canEdit && state?.kind === "draft" ? (
                 <Button
                   disabled={disabled}
                   onClick={() =>

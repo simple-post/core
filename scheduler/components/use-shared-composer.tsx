@@ -342,7 +342,7 @@ export function useSharedComposer({
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
     selectedAccounts.length === selectedAccountIds.length &&
-    (postingMode === "draft" ? !draftImageFittingRequired : (validation?.summary.isValid ?? false)) &&
+    (postingMode === "draft" ? !draftImageFittingRequired : !serverChecks || validation?.summary.isValid === true) &&
     (postingMode !== "draft" || !imageFittingEnabled || !shouldPreflightImages || !validationLoading) &&
     (postingMode === "draft" || !validationLoading) &&
     (!tiktokConsentRequired || tiktokConsent) &&

@@ -59,9 +59,15 @@ export function TeamPosts({
         extra={[
           {
             id: "approvals",
-            label: copy("Approvals"),
+            label: copy("Needs Review"),
             icon: <ClipboardCheck className="hidden h-3.5 w-3.5 sm:block" />,
-            badge: <TabCountBadge count={counts.approvals} className="ml-0 sm:ml-1" />,
+            badge: (
+              <TabCountBadge
+                tone={counts.approvals ? "danger" : "default"}
+                count={counts.approvals}
+                className="ml-0 sm:ml-1"
+              />
+            ),
           },
         ]}
       />

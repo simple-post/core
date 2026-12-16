@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Sparkles, X } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ function rememberCard(id: string) {
   }
 }
 
-/** Sparkle button in the app header: unread dot, small popover, and at most one corner card for a major release. */
+/** Bell button in the app header: unread dot, small popover, and at most one corner card for a major release. */
 export function WhatsNewButton() {
   const { copy, locale } = useUiCopy();
   const queryClient = useQueryClient();
@@ -101,11 +101,11 @@ export function WhatsNewButton() {
             aria-label={label}
             title={label}
             className="relative size-11 px-0 motion-reduce:transition-none lg:size-9">
-            <Sparkles className="size-4" aria-hidden />
+            <Bell className="size-4" aria-hidden />
             {unseen > 0 && (
               <span
                 aria-hidden
-                className="absolute end-2 top-2 size-2 rounded-full bg-primary ring-2 ring-background lg:end-1.5 lg:top-1.5"
+                className="absolute end-2 top-2 size-2 rounded-full bg-red-500 ring-2 ring-background lg:end-1.5 lg:top-1.5"
               />
             )}
           </Button>
@@ -146,7 +146,7 @@ export function WhatsNewButton() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
-                  <Sparkles className="size-3.5" aria-hidden />
+                  <Bell className="size-3.5" aria-hidden />
                   {copy("New in SimplePost")}
                 </p>
                 <p id="whats-new-card-title" className="mt-1 text-sm font-semibold text-foreground">

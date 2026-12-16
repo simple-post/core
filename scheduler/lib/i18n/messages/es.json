@@ -9,6 +9,8 @@
   "closeMenu": "Cerrar menú",
   "openMenu": "Abrir menú",
   "signIn": "Iniciar sesión",
+  "signInOrCreate": "Inicia sesión o crea tu cuenta",
+  "signInOrCreateHint": "¿Eres nuevo? Crearemos tu cuenta automáticamente.",
   "signOut": "Cerrar sesión",
   "pricing": "Precios",
   "guides": "Guías",

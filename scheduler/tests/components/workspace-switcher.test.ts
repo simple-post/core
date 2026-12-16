@@ -3,7 +3,7 @@ Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true }
 import { createElement } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { WorkspaceSwitcher } from "@/components/workspaces/switcher";
 import { request, type WorkspaceIndex } from "@/components/workspaces/types";
@@ -52,7 +52,13 @@ it("lets an eligible personal account create its first workspace", async () => {
   fireEvent.keyDown(await screen.findByRole("button", { name: "Switch workspace: Personal Workspace" }), {
     key: "ArrowDown",
   });
-  expect(await screen.findByRole("menuitem", { name: "Create workspace" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Create workspace" }));
+  const input = await screen.findByLabelText("Workspace name");
+  fireEvent.change(input, { target: { value: "New team" } });
+  jest.mocked(request).mockResolvedValueOnce({ id: "new" });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+  await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/?workspace=new"));
+  await waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"));
 });
 it("lets an invited viewer return to Personal without exposing admin settings", async () => {
   mockParams.set("workspace", "studio");

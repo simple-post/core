@@ -21,6 +21,7 @@ export function PlannerCalendar({
   const range = getCalendarRange(view, anchor);
   const entries = new Map<string, DayEntry[]>();
   for (const post of workspace.posts) {
+    if (!post.plannedAt) continue;
     const time = new Date(post.plannedAt);
     if (time < range.fetchStart || time >= range.fetchEnd) continue;
     const status = deliveryStatus(post);

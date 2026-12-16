@@ -70,6 +70,7 @@ export async function loadTeamCalendar(context: McpToolAuthContext, id: string, 
       canSchedule: !context.readOnly && canEdit && workspace.creatorId === context.userId,
     },
     posts: workspace.posts.flatMap((post) => {
+      if (!post.plannedAt) return [];
       const deliveries = post.reviews.find((review) => review.id === post.currentReviewId)?.deliveries ?? [];
       const variants = Array.isArray(post.variants) ? post.variants : [];
       const publishedOutsideSimplePost = variants.every(

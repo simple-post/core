@@ -8,7 +8,7 @@ import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { prisma } from "@/lib/prisma";
 import { validateQuoteSource } from "@/lib/quote/source";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile } from "@/types";
@@ -20,7 +20,7 @@ import { fileRange, fileStream, releaseFile } from "./files";
 import { recordEvent } from "./posts";
 
 async function approved(tx: Tx, actor: Actor, workspaceId: string, postId: string, reviewId: string) {
-  authorize(await membership(tx, workspaceId, actor.id), "edit");
+  const member = await membership(tx, workspaceId, actor.id);
   const post = await tx.teamPost.findFirst({
     where: { id: postId, workspaceId },
     include: { state: true, workspace: { select: { creatorId: true } } },
@@ -30,8 +30,7 @@ async function approved(tx: Tx, actor: Actor, workspaceId: string, postId: strin
   if (!review || post.currentReviewId !== review.id || post.state.kind !== "approved")
     throw new ConflictError(serverMessage("Approve the current version before releasing it"));
   const content = snapshotSchema.parse(review.snapshot);
-  if (post.workspace.creatorId !== actor.id)
-    throw new ForbiddenError(serverMessage("Only the workspace owner can schedule posts."));
+  if (review.decidedBy !== actor.id || !member.approver) authorize(member, "edit");
   return { post, content };
 }
 
@@ -44,15 +43,19 @@ async function checkAlreadyReleased(tx: Tx, reviewId: string, content: ReturnTyp
   }
 }
 
-export async function release(actor: Actor, workspaceId: string, postId: string, reviewId: string) {
+export async function release(actor: Actor, workspaceId: string, postId: string, reviewId: string, plannedAt?: string) {
   const { post, content } = await prisma.$transaction((tx) => approved(tx, actor, workspaceId, postId, reviewId));
   if (post.deliveredAt) return checkAlreadyReleased(prisma, reviewId, content);
+  const ownerId = post.workspace.creatorId;
+  const time = content.plannedAt ?? plannedAt;
+  if (!time) throw new BadRequestError(serverMessage("Choose a future publication time before continuing."));
+  content.plannedAt = time;
   // Avoid media uploads and provider checks when the owner cannot schedule.
-  await assertCanCreatePost(actor.id);
-  const destinations = await requireWorkspaceDestinations(prisma, workspaceId, actor.id, content);
-  const scheduledFor = new Date(content.plannedAt);
+  await assertCanCreatePost(ownerId);
+  const destinations = await requireWorkspaceDestinations(prisma, workspaceId, ownerId, content);
+  const scheduledFor = new Date(time);
   await validateQuoteSource({
-    userId: actor.id,
+    userId: ownerId,
     workspaceId,
     quotePostId: content.quotePostId ?? undefined,
     postingMode: "schedule",
@@ -64,13 +67,13 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
     const prior = uploaded.get(fileId);
     if (prior) return prior;
     const file = await releaseFile(workspaceId, fileId);
-    const key = generateFileKey(actor.id, file.filename);
+    const key = generateFileKey(ownerId, file.filename);
     const url = file.legacy
       ? await uploadFromBuffer(await fileRange(file, 0, file.size), key, file.mime)
       : await (uploader ??= new S3MediaUploader()).uploadStream(fileStream(file), key, file.mime, {
           timeoutMs: 10 * 60_000,
         });
-    await prisma.$transaction((tx) => queueStorageDeletion(tx, actor.id, url));
+    await prisma.$transaction((tx) => queueStorageDeletion(tx, ownerId, url));
     const media: MediaFile = {
       id: file.id,
       url,
@@ -104,7 +107,7 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
     accountOverrides[accountId] = { message: variant.caption, media, thread };
   }
   const params = {
-    userId: actor.id,
+    userId: ownerId,
     workspaceId,
     message: content.variants[0].caption,
     accountIds,
@@ -114,21 +117,23 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
   };
   const validation = await validatePostForAccounts(params);
   if (!validation.summary.isValid) throw new BadRequestError(validation.summary.errors.map((e) => e.message).join(" "));
-  const issues = await getCredentialIssuesForPublishTime({ userId: actor.id, accountIds, publishAt: scheduledFor });
+  const issues = await getCredentialIssuesForPublishTime({ userId: ownerId, accountIds, publishAt: scheduledFor });
   if (issues.length > 0) throw new BadRequestError(joinedValidationMessages(issues, " "));
   return prisma.$transaction(async (tx) => {
     // Billing always locks the creator first. Uploads and platform checks run outside both locks.
-    await lockUserForQuota(tx, actor.id);
+    await lockUserForQuota(tx, ownerId);
     await lockWorkspace(tx, workspaceId);
     const current = await approved(tx, actor, workspaceId, postId, reviewId);
     if (current.post.deliveredAt) return checkAlreadyReleased(tx, reviewId, current.content);
-    await requireWorkspaceDestinations(tx, workspaceId, actor.id, current.content);
-    await assertCanCreatePost(actor.id, tx, {
+    if (current.post.workspace.creatorId !== ownerId)
+      throw new ConflictError(serverMessage("Workspace admins changed. Reload and try again."));
+    await requireWorkspaceDestinations(tx, workspaceId, ownerId, { ...current.content, plannedAt: time });
+    await assertCanCreatePost(ownerId, tx, {
       action: "create_schedule_post",
       socialAccounts: toBillingSocialAccounts(validation.accounts),
       threadSegments: longestThreadLength(accountIds, undefined, accountOverrides),
     });
-    await new PostsModel(actor.id).createPost(
+    await new PostsModel(ownerId).createPost(
       {
         ...params,
         workspaceReviewId: reviewId,
@@ -138,26 +143,13 @@ export async function release(actor: Actor, workspaceId: string, postId: string,
         repostEnabled: content.repost?.enabled,
         repostDelayHours: content.repost?.delayHours,
       },
-      actor.id,
+      ownerId,
       tx,
     );
-    await tx.teamPost.update({ where: { id: postId }, data: { deliveredAt: new Date(), revision: { increment: 1 } } });
-    await recordEvent(tx, postId, actor, "scheduled", "", reviewId);
-  });
-}
-
-export async function cancelDelivery(actor: Actor, workspaceId: string, postId: string, deliveryId: string) {
-  await prisma.$transaction(async (tx) => {
-    await lockUserForQuota(tx, actor.id);
-    await lockWorkspace(tx, workspaceId);
-    authorize(await membership(tx, workspaceId, actor.id), "edit");
-    const delivery = await tx.post.findFirst({
-      where: { id: deliveryId, userId: actor.id, workspaceReview: { post: { id: postId, workspaceId } } },
-      select: { updatedAt: true, status: true },
+    await tx.teamPost.update({
+      where: { id: postId },
+      data: { plannedAt: scheduledFor, deliveredAt: new Date(), revision: { increment: 1 } },
     });
-    if (!delivery) throw new NotFoundError(serverMessage("Delivery unavailable"));
-    if (delivery.status !== "scheduled")
-      throw new ConflictError(serverMessage("This delivery is no longer scheduled."));
-    await new PostsModel(actor.id).deletePost(deliveryId, delivery.updatedAt, tx);
+    await recordEvent(tx, postId, actor, "scheduled", "", reviewId);
   });
 }

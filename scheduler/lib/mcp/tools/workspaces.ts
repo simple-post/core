@@ -206,7 +206,7 @@ export function registerWorkspaceTools(
   tool(
     "manage_team_workspace",
     "Manage a team workspace",
-    "Admin actions for workspace name, description, color, logo, member roles and approver access, invitations, workflow states, and file removal. For workflow edits, copy the current state IDs, names, and positions into expected. Keep the desired states in their intended order. Check invitationEmailSent before reporting delivery.",
+    "Admin actions for workspace name, description, color, logo, member roles and approver access, invitations, file removal and permanent workspace deletion by confirmed name. Check invitationEmailSent before reporting delivery.",
     z.object({ ...workspace, command: workspaceSettingsCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) =>
@@ -220,7 +220,7 @@ export function registerWorkspaceTools(
   tool(
     "update_workspace_post",
     "Manage a team workspace post",
-    `Create or edit a team draft, move between workflow states, submit for review, approve or request changes, comment, schedule an approved delivery, or cancel a scheduled delivery. Read the workspace first for current IDs and revision. Review decisions target the current review. Release and cancellation require the workspace owner. ${TIKTOK_INTERACTION_GUIDANCE}`,
+    `Create or edit a team draft, move between workflow states, submit for review, approve or request changes, comment, schedule an untimed approval, move back to draft or delete. Read the workspace first for current IDs and revision. Review decisions target the current review. Approvers may approve directly. Approval automatically schedules timed posts. Set plannedAt to null for unscheduled drafts. ${TIKTOK_INTERACTION_GUIDANCE}`,
     z.object({ ...workspace, command: workspacePostCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) => {
@@ -237,7 +237,7 @@ export function registerWorkspaceTools(
   tool(
     "get_workspace_connections",
     "Read team workspace connections",
-    "List all social accounts connected to this team workspace, with credential status. Workspace owners get links to connect or reconnect accounts in the browser.",
+    "List all social accounts connected to this team workspace, with credential status. Workspace admins get links to connect or reconnect accounts in the browser.",
     z.object(workspace),
     {},
     async ({ workspaceId }) => {
@@ -247,10 +247,10 @@ export function registerWorkspaceTools(
       return result({
         workspaceId,
         canManage: scope.canManage,
-        connectUrl: scope.canManage ? `${getAppBaseUrl()}/accounts?${query}` : undefined,
+        connectUrl: scope.canConnect ? `${getAppBaseUrl()}/accounts?${query}` : undefined,
         accounts: accounts.accounts.map((account) => ({
           ...account,
-          reconnectUrl: scope.canManage ? mcpReconnectUrl(account.accountId, "/accounts", workspaceId) : undefined,
+          reconnectUrl: scope.canConnect ? mcpReconnectUrl(account.accountId, "/accounts", workspaceId) : undefined,
         })),
       });
     },

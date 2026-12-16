@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { PostDraftProvider } from "@/components/post-draft-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
+import { PostDetail } from "@/components/workspaces/detail";
 import type { Item, Workspace } from "@/components/workspaces/types";
 import { WorkspacePostForm } from "@/components/workspaces/workspace-post-form";
 import type { WorkspaceCommand } from "@/lib/workspaces/contracts";
@@ -201,4 +202,59 @@ it("offers Instagram's Paid Partnership label on a workspace Reel and keeps it w
   });
   const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
   expect(command.variants[0].options).toEqual({ paidPartnership: true });
+});
+
+it("can remove a planned time and save without a title field", async () => {
+  const run = jest.fn(async () => true);
+  const { container } = mount(editForm(run));
+  expect(screen.queryByLabelText(/Post title/)).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Set publication time" }));
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: "edit", plannedAt: null }));
+});
+
+it("offers immediate approval to an approver without a separate scheduling action", () => {
+  const run = jest.fn(async () => true);
+  const team = {
+    ...workspace,
+    member: { ...workspace.member, approver: true },
+    states: [{ kind: "draft", id: "draft", name: "Draft", position: 0 }],
+  };
+  mount(createElement(PostDetail, { workspace: team, post, run, edit: jest.fn() }));
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(run).toHaveBeenCalledWith({ action: "approve", postId: post.id, revision: post.revision });
+  expect(screen.queryByRole("button", { name: "Schedule post" })).toBeNull();
+});
+it("schedules an untimed approval without editing its content", () => {
+  const run = jest.fn(async () => true);
+  const team = { ...workspace, states: [{ kind: "approved", id: "approved", name: "Approved", position: 3 }] };
+  const snapshot = { ...post, plannedAt: null };
+  const approved = {
+    ...snapshot,
+    stateId: "approved",
+    currentReviewId: "rev",
+    reviews: [
+      {
+        id: "rev",
+        snapshot,
+        requestedAt: "2030-01-02T10:00:00Z",
+        requestedBy: "member",
+        outcome: "approved",
+        decidedBy: "member",
+        deliveries: [],
+      },
+    ],
+  };
+  mount(createElement(PostDetail, { workspace: team, post: approved, run, edit: jest.fn() }));
+  const time = "2035-02-01T10:30";
+  fireEvent.change(screen.getByLabelText("Planned publication date and time"), { target: { value: time } });
+  fireEvent.click(screen.getByRole("button", { name: "Schedule post" }));
+  expect(run).toHaveBeenCalledWith({
+    action: "release",
+    postId: post.id,
+    reviewId: "rev",
+    plannedAt: new Date(time).toISOString(),
+  });
 });

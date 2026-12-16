@@ -21,6 +21,7 @@ export function useTeamWorkspace(id: string) {
     queryKey: ["team-workspace", session?.user.id, id],
     enabled: !!index.current,
     staleTime: 0,
+    refetchInterval: 30_000,
     queryFn: () => request<Workspace>(copy, teamWorkspacePath(id)),
   });
   return { ...index, query };

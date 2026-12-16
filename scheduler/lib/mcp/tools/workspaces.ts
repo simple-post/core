@@ -220,7 +220,7 @@ export function registerWorkspaceTools(
   tool(
     "update_workspace_post",
     "Manage a team workspace post",
-    `Create or edit a team draft, move between workflow states, submit for review, approve or request changes, comment, schedule an untimed approval, move back to draft or delete. Read the workspace first for current IDs and revision. Review decisions target the current review. Approvers may approve directly. Approval automatically schedules timed posts. Set plannedAt to null for unscheduled drafts. ${TIKTOK_INTERACTION_GUIDANCE}`,
+    `Create or edit a team draft, submit for review, approve or request changes, comment, schedule an untimed approval, or delete. Read the workspace first for current IDs and revision. Review decisions target the current review. Approvers may approve directly. Approval automatically schedules timed posts. Omit intent for a draft. Use review to submit a timed draft, or schedule to approve and schedule. Only approvers may use now with plannedAt null to publish immediately. ${TIKTOK_INTERACTION_GUIDANCE}`,
     z.object({ ...workspace, command: workspacePostCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) => {

@@ -5,7 +5,7 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Trash2, Calendar, CalendarClock, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
+import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { PostAnalyticsPanel } from "@/components/analytics/post-analytics-panel";
@@ -15,18 +15,9 @@ import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
+import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
 import { TeamScreen } from "@/components/workspaces/team-screen";
 import { PlatformPostPreview, PublishedPostLinks } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -233,14 +224,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   </Button>
                 )}
                 {!post.workspaceReviewId && (isScheduled || isDraft) && (
-                  <Button
-                    size="sm"
-                    variant={isDraft ? "outline" : "default"}
+                  <ScheduleButton
+                    isScheduled={isScheduled}
                     onClick={() => setShowScheduleDialog(true)}
-                    disabled={submitPostMutation.isPending}>
-                    <CalendarClock className="h-4 w-4" />
-                    {isScheduled ? copy("Reschedule") : copy("Schedule")}
-                  </Button>
+                    disabled={submitPostMutation.isPending}
+                  />
                 )}
                 {!post.workspaceReviewId && (isScheduled || isDraft || isFailed) && (
                   <Button asChild variant={isFailed ? "default" : "outline"} size="sm">
@@ -264,15 +252,14 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     </Link>
                   </Button>
                 )}
-                <span className="mx-1 h-4 w-px bg-border" />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 w-9 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => setShowDeleteDialog(true)}>
-                  <Trash2 className="h-4 w-4" />
-                  <span className="sr-only">{copy("Delete post")}</span>
-                </Button>
+                <DeletePostAction
+                  open={showDeleteDialog}
+                  onOpenChange={setShowDeleteDialog}
+                  isDraft={isDraft}
+                  hasMedia={post.media.length > 0}
+                  busy={deletePostMutation.isPending}
+                  onDelete={handleDelete}
+                />
               </div>
             )}
           </div>
@@ -430,37 +417,6 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </main>
       </div>
-
-      {/* Delete Confirmation */}
-      <AlertDialog open={showDeleteDialog && !readOnly} onOpenChange={setShowDeleteDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {isDraft
-                ? post.media.length > 0
-                  ? copy(
-                      "This will permanently delete this draft and all associated media files. This action cannot be undone.",
-                    )
-                  : copy("This will permanently delete this draft. This action cannot be undone.")
-                : post.media.length > 0
-                  ? copy(
-                      "This will permanently delete this post and all associated media files. This action cannot be undone.",
-                    )
-                  : copy("This will permanently delete this post. This action cannot be undone.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletePostMutation.isPending}>{copy("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              disabled={deletePostMutation.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              {deletePostMutation.isPending ? copy("Deleting...") : copy("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {!post.workspaceReviewId && (isScheduled || isDraft) && (
         <SchedulePostDialog post={post} open={showScheduleDialog} onOpenChange={setShowScheduleDialog} />

@@ -917,6 +917,46 @@ async function dispatchAutoRepost(post: DueRepostPost): Promise<DispatchPostResu
   }
 }
 
+const duePostInclude = {
+  media: true,
+  quotePost: {
+    select: {
+      status: true,
+    },
+  },
+  workspaceReview: {
+    select: {
+      post: { select: { workspaceId: true } },
+    },
+  },
+  user: {
+    select: {
+      email: true,
+      name: true,
+    },
+  },
+  accounts: {
+    select: {
+      id: true,
+      platform: true,
+      platformAccountId: true,
+      username: true,
+      displayName: true,
+    },
+  },
+} as const;
+
+// Reuse the scheduler's atomic claim and provider delivery path, restricted
+// to this one approved post. A concurrent worker can safely win the claim.
+export async function publishWorkspacePostNow(id: string, workspaceReviewId: string) {
+  const post = await prisma.post.findFirst({
+    where: { id, workspaceReviewId, status: "scheduled", tiktokPaused: false, scheduledFor: { lte: new Date() } },
+    include: duePostInclude,
+  });
+  if (!post || post.accounts.some((a) => !isSocialPlatformEnabled(mapPlatformName(a.platform)))) return;
+  await publishClaimedPosts(await claimPosts([post as DuePost]));
+}
+
 async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResult> {
   const startedAt = new Date();
   const storageCollectionPromise = collectUnusedStorage().catch((error: unknown) =>
@@ -946,34 +986,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
           lte: now,
         },
       },
-      include: {
-        media: true,
-        quotePost: {
-          select: {
-            status: true,
-          },
-        },
-        workspaceReview: {
-          select: {
-            post: { select: { workspaceId: true } },
-          },
-        },
-        user: {
-          select: {
-            email: true,
-            name: true,
-          },
-        },
-        accounts: {
-          select: {
-            id: true,
-            platform: true,
-            platformAccountId: true,
-            username: true,
-            displayName: true,
-          },
-        },
-      },
+      include: duePostInclude,
       orderBy: {
         scheduledFor: "asc",
       },

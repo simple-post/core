@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { cn } from "@/lib/utils";
 import type { MediaFile } from "@/types";
 
+import { AnalysisNotice } from "./analysis";
 import { Assistant } from "./assistant";
 import { attachMedia, mediaRequest, type Shelf } from "./client";
 import { AlbumRail, Albums, Confirm, Options, Selection, Settings, type Prompt } from "./controls";
@@ -69,6 +70,7 @@ export function Library({ picker }: { picker?: Picker }) {
       q.state.data?.pages.some(
         (data) =>
           data.waiting ||
+          (data.consent && data.ai.configured && !!data.coverage?.pending) ||
           data.items.some(
             (i) =>
               i.status === "processing" ||
@@ -400,6 +402,15 @@ export function Library({ picker }: { picker?: Picker }) {
               consent={data.consent}
               postText={picker?.postText}
             />
+            {!picker && !discovery.active && (
+              <AnalysisNotice
+                key={albumId}
+                data={data}
+                albumId={albumId}
+                settings={() => setSettings(true)}
+                refresh={refresh}
+              />
+            )}
             {discovery.error && (
               <p className="mb-2 text-sm text-destructive" role="alert">
                 {discovery.error.message}{" "}

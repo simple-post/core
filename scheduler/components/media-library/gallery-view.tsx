@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
+import { AnalysisBadge } from "./analysis";
 import { keepDialogFocus } from "./controls";
 import { Description } from "./description";
 import { History, UsageBadge } from "./discovery";
@@ -376,6 +377,7 @@ export function GalleryView(props: Props) {
                           number ? "ring-3 ring-primary ring-inset" : "group-hover:bg-black/10",
                         )}
                       />
+                      {!number && item.analysisState && <AnalysisBadge state={item.analysisState} />}
                       {item.usage && <UsageBadge usage={item.usage} />}
                       {number > 0 && (
                         <span className="absolute top-2 left-2 flex size-6 items-center justify-center rounded-full bg-primary font-mono text-xs font-semibold text-primary-foreground">

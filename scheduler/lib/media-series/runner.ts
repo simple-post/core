@@ -8,7 +8,7 @@ import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 import { lockWorkspace } from "@/lib/workspaces/access";
 
-import { assets } from "./assets";
+import { assets, checkVideos } from "./assets";
 import { prepare } from "./delivery";
 import {
   batchSchema,
@@ -20,7 +20,18 @@ import {
   type Batch,
   type Config,
 } from "./plan";
-import { captions, exclusions, inventory, originals, pick, reservations, reserve, targets } from "./sources";
+import {
+  captions,
+  exclusions,
+  filterPhotos,
+  inventory,
+  originals,
+  pick,
+  reservations,
+  reserve,
+  targets,
+} from "./sources";
+import { fitCut } from "./video";
 
 import type { MediaSeries } from "@prisma/client";
 
@@ -77,6 +88,8 @@ export async function start(userId: string, input: z.infer<typeof startSchema>) 
     throw new LinkError("Check your time zone and use increasing future dates.");
   }
   const profiles = await destinations(userId, config, rows);
+  const videos = rows.filter((row) => row.format === "video");
+  if (videos.length > 0) await checkVideos(userId, videos);
   const ids = rows.flatMap((r) => r.assetIds);
   await originals(userId, [...new Set(ids)]);
   const list = config.repeat ? await inventory(userId, config.repeat) : null;
@@ -147,10 +160,11 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
       await prisma.mediaSeries.updateMany({ where, data: { nextAt: new Date(at.getTime() - day), claim: null } });
       return;
     }
+    const matches = await filterPhotos(userId, repeat, list);
     const reserved = await prisma.$transaction(async (tx) => {
       await lockUserForQuota(tx, userId);
       const exclude = new Set([...skip, ...(await reservations(userId, tx))]);
-      const [ids] = pick(list, repeat, exclude, 1);
+      const [ids] = pick(matches, repeat, exclude, 1);
       if (!ids) {
         await tx.mediaSeries.updateMany({
           where,
@@ -166,7 +180,12 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
       if (ids.length > 10 || (repeat.format === "video" && ids.length < 2))
         throw new LinkError("A section needs 1–10 photos, or 2–10 for video. Adjust the section and retry.");
       queue.push({
-        row: batchSchema.parse({ ...repeat, assetIds: ids, at: at.toISOString() }),
+        row: batchSchema.parse({
+          ...repeat,
+          cut: repeat.cut ? fitCut(repeat.cut, ids.length) : undefined,
+          assetIds: ids,
+          at: at.toISOString(),
+        }),
         generate: repeat.generate,
       });
       const saved = await tx.mediaSeries.updateMany({

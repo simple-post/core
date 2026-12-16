@@ -2,11 +2,14 @@ import { z } from "zod";
 
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 
+import { seriesCut } from "./video";
+
 const id = z.string().min(1).max(128);
 const distinct = (list: string[]) => new Set(list).size === list.length;
 const ids = z.array(id).min(1).max(10).refine(distinct);
 export const format = z.enum(["photos", "video"]);
 const layout = {
+  cut: seriesCut.optional(),
   crop: z.enum(["original", "square", "portrait"]),
   motion: z.enum(["zoom_in", "pan_left", "still"]),
   privacy: z.enum(["public", "private", "unlisted"]),
@@ -20,6 +23,7 @@ export const batchSchema = z
     caption: z.string().trim().max(5000),
     at: z.iso.datetime(),
   })
+  .refine((row) => row.format !== "video" || !row.cut || row.cut.shots.length === row.assetIds.length)
   .refine((row) => row.format !== "video" || row.assetIds.length >= 2, "A video needs at least two photos.");
 export const queueSchema = z.array(
   z.object({
@@ -32,6 +36,7 @@ export const queueSchema = z.array(
 export type Batch = z.infer<typeof batchSchema>;
 export const sourceSchema = z.object({
   albumId: id,
+  query: z.string().trim().min(1).max(400).optional(),
   sectionId: id.optional(),
   order: z.enum(["ordered", "shuffle", "section"]),
   size: z.int().min(1).max(10),
@@ -51,6 +56,7 @@ export const repeatSchema = sourceSchema
   .refine((r) => (r.order === "section" ? !r.sectionId : r.format !== "video" || r.size >= 2));
 export const configSchema = z
   .object({
+    brief: z.string().trim().max(400).optional(),
     workspaceId: id.nullable(),
     action: z.enum(["draft", "schedule", "review"]),
     repeat: repeatSchema.nullable(),
@@ -72,6 +78,7 @@ export type Space = { id: string | null; name: string; accounts: Destination[] }
 export type PlanSummary = {
   id: string;
   name: string;
+  brief?: string;
   status: string;
   error: string | null;
   nextAt: string;
@@ -102,6 +109,7 @@ export function chooseBatches(
   excluded: Set<string>,
   limit: number,
   random = Math.random,
+  keepRemainder = false,
 ) {
   const seen = new Set(excluded);
   const sections = inventory.sections
@@ -121,7 +129,9 @@ export function chooseBatches(
       const j = Math.floor(random() * (i + 1));
       [ids[i], ids[j]] = [ids[j], ids[i]];
     }
-  return batchPhotos(ids.slice(0, limit * source.size), source.size).filter((row) => row.length === source.size);
+  return batchPhotos(ids.slice(0, limit * source.size), source.size).filter(
+    (row) => keepRemainder || row.length === source.size,
+  );
 }
 export function validateSlots(rows: Batch[], config: Config, now: number) {
   for (const [index, row] of rows.entries()) {

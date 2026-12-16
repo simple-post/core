@@ -107,7 +107,15 @@ export function Confirm({ prompt, close }: { prompt: Prompt; close: () => void }
   );
 }
 
-export function AlbumRail({ albums, album, navigate, create, connected, browse }: ComponentProps<typeof Albums>) {
+export function AlbumRail({
+  albums,
+  album,
+  navigate,
+  create,
+  connected,
+  browse,
+  children,
+}: React.PropsWithChildren<ComponentProps<typeof Albums>>) {
   const row =
     "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
   return (
@@ -117,6 +125,7 @@ export function AlbumRail({ albums, album, navigate, create, connected, browse }
       <button type="button" className={row} aria-current={album ? undefined : "page"} onClick={() => navigate("")}>
         <Images /> All media
       </button>
+      {children}
       <div className="mx-2 mt-4 mb-2 border-t pt-4 text-xs font-medium text-muted-foreground">Albums</div>
       {albums.map((a) => (
         <button

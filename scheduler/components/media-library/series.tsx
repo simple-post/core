@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import { ArrowRight, CalendarRange, Check, Layers3, LoaderCircle, Repeat2, Sparkles } from "lucide-react";
 
@@ -15,13 +15,16 @@ import {
   type PlanSummary,
   type Setup,
 } from "@/lib/media-series/plan";
+import { videoLabel } from "@/lib/media-series/video";
 import { cn } from "@/lib/utils";
 
-import { Account, Activity, api, Field, field, Format, Render, shortDate, soft, Strip, Time } from "./series-parts";
+import { Account, Activity, api, Field, field, Format, shortDate, soft, Strip, Time } from "./series-parts";
+import { PickPhotos } from "./series-picker";
 
 import type { Album, Item } from "./client";
 
-type Props = { albums: Album[]; albumId: string; selected: Item[]; ai: boolean; close: () => void };
+const SeriesVideo = lazy(() => import("./series-video"));
+type Props = { activity?: string; albums: Album[]; albumId: string; selected: Item[]; ai: boolean; close: () => void };
 type Preview = { groups: string[][]; items: Item[] };
 const initialTime = () => {
   const d = new Date();
@@ -31,8 +34,15 @@ const initialTime = () => {
 };
 const numberOptions = (max: number) => Array.from({ length: max }, (_, i) => <option key={i}>{i + 1}</option>);
 const tabs = ["Build", "Edit posts", "Review"];
-export function Series({ albums, albumId, selected, ai, close }: Props) {
-  const [step, go] = useState(0);
+export function Series({ albums, albumId, selected, ai, close, activity }: Props) {
+  const [step, go] = useState(activity === undefined ? 0 : 3);
+  const [description, describe] = useState("");
+  const [filter, search] = useState("");
+  const [picking, pick] = useState(false);
+  const [manual, handpick] = useState<Item[]>();
+  const [editor, openEditor] = useState(false);
+  const [applied, notice] = useState("");
+
   const [setup, setSetup] = useState<Setup>();
   const [series, list] = useState<PlanSummary[]>([]);
   const [busy, work] = useState(false);
@@ -71,6 +81,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
   const youtube = (id: string) => accounts.some((a) => a.id === id && a.platform === "youtube");
   const label = action === "review" ? "Send for approval" : action === "schedule" ? "Schedule posts" : "Create drafts";
   const config: Config = {
+    brief: description,
     workspaceId,
     action,
     repeat:
@@ -82,6 +93,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
             format: first.format,
             crop: first.crop,
             motion: first.motion,
+            cut: first.cut,
             privacy: first.privacy,
             accountId: first.accountId,
             caption,
@@ -97,7 +109,9 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
       return null;
     }
   }, [preview.groups, at, days, zone]);
-  const valid = !loading && !!slots && preview.groups.length > 0 && preview.groups.length <= 12 && !!accountId;
+  const dirtyFilter = !!album && filter.trim() !== (source.query ?? "");
+  const valid =
+    !dirtyFilter && !loading && !!slots && preview.groups.length > 0 && preview.groups.length <= 12 && !!accountId;
   const selection = selected.filter(
     (i) => i.status === "ready" && ["image/jpeg", "image/png", "image/webp"].includes(i.mimeType),
   );
@@ -123,6 +137,18 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
   }, []);
   useEffect(() => {
     if (step !== 0) return;
+    if (manual) {
+      fail("");
+      show({
+        items: manual,
+        groups: batchPhotos(
+          manual.map((i) => i.id),
+          source.size,
+        ),
+      });
+      loadingPreview(false);
+      return;
+    }
     let live = true;
     fail("");
     show({ items: [], groups: [] });
@@ -156,7 +182,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
     return () => {
       live = false;
     };
-  }, [source, limit, selected, step]);
+  }, [source, limit, selected, step, manual]);
   useEffect(() => {
     if (step !== 3 || !series.some((s) => s.status === "active") || busy) return;
     let live = true;
@@ -175,6 +201,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
     };
   }, [busy, series, step]);
   function changeSource(update: Partial<Source>) {
+    handpick(undefined);
     setSource({ ...source, ...update });
   }
   function patch(update: Partial<Batch>) {
@@ -208,7 +235,9 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
           privacy: "private",
         })),
       );
-      title(album?.name || "Selected photos");
+      if (!name) title(album?.name || "Selected photos");
+      prompt(description);
+      notice("");
       focus(0);
       go(1);
       return;
@@ -229,6 +258,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
       {
         id: result.id,
         name,
+        brief: description,
         status: "active",
         count: 0,
         pending: rows.map((r) => ({ slot: r.at })),
@@ -257,7 +287,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
       onOpenChange={(open) => {
         if (!open && !busy) close();
       }}>
-      <DialogContent className="flex h-[min(876px,94dvh)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
+      <DialogContent className="flex h-[min(876px,94dvh)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(96vw,1140px)]">
         <header className="flex shrink-0 items-center gap-3 border-b px-5 py-4 pr-11 sm:px-7 sm:pr-14">
           <span className="hidden size-9 place-items-center rounded-xl bg-primary text-primary-foreground sm:grid">
             <Layers3 size={20} />
@@ -289,8 +319,72 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
         <div key={step} className="min-h-0 flex-1 overflow-y-auto bg-muted/25">
           {!setup && !error && <LoaderCircle className="mx-auto mt-16 animate-spin" />}
           {setup && step === 0 && (
-            <div className="grid min-h-full grid-cols-1 md:grid-cols-[320px_1fr]">
-              <aside className="min-w-0 space-y-4 border-r bg-card p-5 sm:p-6">
+            <div className="grid min-h-full grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
+              <div className="min-w-0 space-y-3 p-5 pb-0 sm:p-7 sm:pb-0 md:col-start-2">
+                <Field label="Describe your series">
+                  <textarea
+                    maxLength={400}
+                    className={field + " h-20 resize-none py-2"}
+                    value={description}
+                    onChange={(e) => describe(e.target.value)}
+                    placeholder="A week on the coast. Start with quiet beaches, then show the cliffs at sunset."
+                  />
+                </Field>
+                {ai && (
+                  <p className={soft}>
+                    The description guides AI captions. {album && "Use it to filter photos or search separately."}
+                  </p>
+                )}
+                {album && (
+                  <form
+                    className="flex flex-wrap items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (dirtyFilter) changeSource({ query: filter.trim() || undefined });
+                    }}>
+                    <input
+                      aria-label="Filter photos"
+                      className={field + " min-w-36 flex-1"}
+                      maxLength={400}
+                      placeholder="Filter photos, e.g. cliffs at sunset"
+                      value={filter}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                    {description.trim() && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          search(description.trim());
+                          changeSource({ query: description.trim() });
+                        }}>
+                        Use description
+                      </Button>
+                    )}
+                    {(source.query || filter) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          search("");
+                          changeSource({ query: undefined });
+                        }}>
+                        Clear
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      type="submit"
+                      variant={dirtyFilter ? "default" : "outline"}
+                      disabled={!dirtyFilter}>
+                      Filter photos
+                    </Button>
+                  </form>
+                )}
+              </div>
+              <aside className="mt-5 min-w-0 space-y-4 border-r bg-card p-5 sm:p-6 md:col-start-1 md:row-span-2 md:row-start-1 md:mt-0">
                 <Field label="Photo source">
                   <select
                     className={field}
@@ -352,13 +446,20 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                   )}
                   {!fromSelection && (
                     <Field label="Posts to prepare">
-                      <select className={field} value={limit} onChange={(e) => posts(+e.target.value)}>
+                      <select
+                        className={field}
+                        value={limit}
+                        onChange={(e) => {
+                          handpick(undefined);
+                          posts(+e.target.value);
+                        }}>
                         {numberOptions(12)}
                       </select>
                     </Field>
                   )}
                 </div>
                 <Format format={format} video={setup.video} change={mode} />
+                {format === "video" && <p className={soft}>Up to 5 new videos per 24 hours, each up to 30 seconds.</p>}
                 <div className="space-y-3 border-t pt-4">
                   <Field label="Workspace">
                     <select
@@ -382,7 +483,22 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
               </aside>
               <section className="min-w-0 space-y-4 p-5 sm:p-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-xl font-semibold tracking-tight">Your lineup</h2>
+                  <h2 className="text-xl font-semibold tracking-tight">
+                    Your lineup{" "}
+                    <span className="ml-1 font-mono text-sm text-muted-foreground">
+                      {preview.groups.length} {preview.groups.length === 1 ? "post" : "posts"}
+                    </span>
+                  </h2>
+                  {album && source.order !== "section" && (
+                    <Button
+                      size="sm"
+                      disabled={loading || dirtyFilter}
+                      className="ml-auto"
+                      variant="outline"
+                      onClick={() => pick(true)}>
+                      Pick photos
+                    </Button>
+                  )}
                   {source.order === "shuffle" && (
                     <Button size="sm" variant="outline" onClick={() => changeSource({})}>
                       Shuffle again
@@ -428,15 +544,33 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                     Choose larger batches or select fewer photos. A series can start with up to 12 posts.
                   </p>
                 )}
+                {manual && (
+                  <Button variant="outline" size="sm" onClick={() => handpick(undefined)}>
+                    Reset photo picks
+                  </Button>
+                )}
+                {!loading && album && preview.groups.length > 0 && preview.groups.length < limit && (
+                  <p className={soft}>
+                    Showing {preview.groups.length} of {limit} requested posts.{" "}
+                    {manual
+                      ? "Pick more photos to fill the remaining dates."
+                      : "Try fewer photos per post or broaden the filter."}
+                  </p>
+                )}
                 {loading && <LoaderCircle className="mx-auto my-6 animate-spin" />}
+                {!loading && format === "video" && preview.groups.some((group) => group.length < 2) && (
+                  <p role="alert" className="text-sm text-amber-400">
+                    Each video needs at least two photos. Adjust photos per post or pick different photos.
+                  </p>
+                )}
                 {!loading && preview.groups.length === 0 && !error && (
-                  <p className={soft}>No complete batches yet. Try fewer photos per post or choose another album.</p>
+                  <p className={soft}>No unused photos match. Try another album or clear the photo filter.</p>
                 )}
                 <div className="space-y-2.5">
                   {preview.groups.slice(0, 12).map((assetIds, i) => (
                     <div
                       key={i}
-                      className="flex min-w-0 items-center gap-4 rounded-xl border bg-card p-3 sm:[&_.size-14]:size-20">
+                      className="flex min-w-0 items-center gap-4 rounded-xl border bg-card p-3 sm:[&_.size-14]:h-20 sm:[&_.size-14]:w-28">
                       <span className="min-w-20 text-xs font-medium sm:min-w-28">
                         {slots ? shortDate(slots[i]) : "Check time"}
                         <span className={"block " + soft}>
@@ -469,7 +603,10 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                         i === index ? "border-foreground bg-muted/60" : "border-transparent",
                       )}
                       key={i}
-                      onClick={() => focus(i)}>
+                      onClick={() => {
+                        focus(i);
+                        notice("");
+                      }}>
                       <Strip row={{ ...r, assetIds: r.assetIds.slice(0, 1) }} items={preview.items} />
                       <span className="grid gap-1 text-sm font-medium">
                         Post {i + 1}
@@ -514,16 +651,15 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                 <div className="flex flex-wrap items-center gap-3">
                   {row.format === "video" ? (
                     <>
-                      <select
-                        aria-label="Video motion"
-                        className={field + " w-auto"}
-                        value={row.motion}
-                        onChange={(e) => patch({ motion: e.target.value as Batch["motion"] })}>
-                        <option value="zoom_in">9:16 · Zoom in</option>
-                        <option value="pan_left">9:16 · Pan left</option>
-                        <option value="still">9:16 · Still</option>
-                      </select>
-                      <Render key={JSON.stringify([row.assetIds, row.motion])} row={row} />
+                      <Button disabled={row.assetIds.length < 2} onClick={() => openEditor(true)}>
+                        Edit in Simple Video
+                      </Button>
+                      <span className={soft}>{videoLabel(row)}</span>
+                      {applied && (
+                        <span className="text-sm text-primary" role="status">
+                          {applied}
+                        </span>
+                      )}
                     </>
                   ) : (
                     setup.fitting && (
@@ -620,9 +756,7 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                           {shortDate(r.at)} · {a?.platform} · {a?.label}
                         </p>
                         <p className={soft}>
-                          {r.format === "video"
-                            ? "Video · 9:16 · " + r.motion.replace("_", " ")
-                            : r.assetIds.length + " photos · " + r.crop}
+                          {r.format === "video" ? videoLabel(r) : r.assetIds.length + " photos · " + r.crop}
                           {youtube(r.accountId) ? " · " + r.privacy : ""}
                         </p>
                         <p className="mt-1 whitespace-pre-wrap break-words">{r.caption || "No caption"}</p>
@@ -642,8 +776,9 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                     {future?.label}
                   </p>
                   <p className={soft}>
-                    Uses the first post’s format and the last post’s local time ({zone}). Each new batch is prepared one
-                    day ahead. Check Series activity for missing photos.
+                    {source.query && <>Only photos matching “{source.query}”. </>}Uses the first post’s format and the
+                    last post’s local time ({zone}). Each new batch is prepared one day ahead. Check Series activity for
+                    missing photos.
                   </p>
                   {ai && (
                     <label className="flex cursor-pointer items-center gap-2 accent-primary">
@@ -690,14 +825,50 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
               )}
             </section>
           )}
-          {step === 3 && (
+          {step === 3 && setup && (
             <Activity
               busy={busy}
-              series={series}
+              series={
+                activity && !started
+                  ? [...series].sort((a, b) => Number(b.id === activity) - Number(a.id === activity))
+                  : series
+              }
               update={(action, id) => void run(async () => list(await api(action, { id })))}
             />
           )}
         </div>
+        {picking && (
+          <PickPhotos
+            source={source}
+            initial={preview.groups.flat().flatMap((id) => preview.items.filter((i) => i.id === id))}
+            limit={limit * source.size}
+            close={() => pick(false)}
+            save={(items) => {
+              handpick(items);
+              pick(false);
+            }}
+          />
+        )}
+        {editor && row && (
+          <Suspense
+            fallback={
+              <p role="status" className="p-3">
+                Opening Simple Video…
+              </p>
+            }>
+            <SeriesVideo
+              index={index}
+              rows={rows}
+              items={preview.items}
+              close={() => openEditor(false)}
+              save={(updated, all) => {
+                edit(updated);
+                notice(all ? "Saved to all videos" : "Saved to this post");
+                openEditor(false);
+              }}
+            />
+          </Suspense>
+        )}
         {!slots && (
           <p role="alert" className="px-6 py-2 text-sm text-destructive">
             Choose another time. One of these dates crosses a daylight saving change.
@@ -721,7 +892,15 @@ export function Series({ albums, albumId, selected, ai, close }: Props) {
                 else go(0);
               } else go(step - 1);
             }}>
-            {step === 0 ? "Series activity" : step === 3 && started ? "Done" : step === 1 ? "Rebuild" : "Back"}
+            {step === 0
+              ? "My series"
+              : step === 3
+                ? started
+                  ? "Done"
+                  : "Create series"
+                : step === 1
+                  ? "Rebuild"
+                  : "Back"}
           </Button>
           {step !== 3 && (
             <Button

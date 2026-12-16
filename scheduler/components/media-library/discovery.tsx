@@ -11,12 +11,13 @@ import { mediaRequest, type Shelf, type Item } from "./client";
 
 type Match = { mode: "text" | "semantic" | "inventory"; ids: string[] } | { mode: "duplicates"; groups: string[][] };
 type Filter = "all" | "published" | "scheduled" | "unused" | "duplicates";
-export type View = { filter: Filter; query?: string; suggest?: boolean };
+export type AssistantFilter = { albumId: string; messageId: string };
+export type View = { filter: Filter; query?: string; suggest?: boolean; assistant?: AssistantFilter };
 export const initial: View = { filter: "all" };
 
 export function useDiscovery(userId: string | undefined, view: View, consent: boolean | null | undefined) {
-  const { filter, query, suggest } = view;
-  const active = filter !== "all" || !!query;
+  const { filter, query, suggest, assistant } = view;
+  const active = filter !== "all" || !!query || !!assistant;
   const mode = filter === "duplicates" ? "duplicates" : suggest ? "suggest" : query ? "search" : "inventory";
   const key = ["media-library", userId];
   const usage = useQuery({
@@ -24,17 +25,29 @@ export function useDiscovery(userId: string | undefined, view: View, consent: bo
     queryFn: () => mediaRequest<{ counts: Record<string, Counts> }>({ action: "usage" }),
     retry: false,
   });
+  const selection = useQuery({
+    queryKey: [...key, "assistant-results", assistant, consent],
+    queryFn: () => mediaRequest<{ ids: string[] }>({ action: "discover", mode: "assistant", ...assistant }),
+    enabled: !!assistant && !!consent,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const needsMatches = active && (!assistant || mode !== "inventory");
   const matches = useQuery({
     queryKey: [...key, "discover", mode, query, consent],
     queryFn: () => mediaRequest<Match>({ action: "discover", query, mode }),
-    enabled: active && consent !== undefined && (!suggest || !!consent),
+    enabled: needsMatches && consent !== undefined && (!suggest || !!consent),
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     gcTime: 0,
   });
   const groups = matches.data?.mode === "duplicates" ? matches.data.groups : undefined;
-  const ids = matches.data?.mode === "duplicates" ? matches.data.groups.flat() : matches.data?.ids;
+  const baseIds = matches.data?.mode === "duplicates" ? matches.data.groups.flat() : matches.data?.ids;
+  // Intersect with the full search, including pages that have not been opened yet.
+  const allowed = assistant && needsMatches ? new Set(baseIds) : null;
+  const ids = assistant ? selection.data?.ids.filter((id) => !allowed || allowed.has(id)) : baseIds;
   const requiresUsage = filter === "published" || filter === "scheduled" || filter === "unused";
   const counts = usage.data?.counts;
   const ranked = requiresUsage
@@ -55,9 +68,13 @@ export function useDiscovery(userId: string | undefined, view: View, consent: bo
     getNextPageParam: (_last, _all, offset) => (offset + 100 < (ranked?.length ?? 0) ? offset + 100 : undefined),
     retry: false,
   });
-  const error = usage.error ?? (active ? (matches.error ?? pages.error) : null);
+  const error = usage.error ?? (active ? (selection.error ?? matches.error ?? pages.error) : null);
   const loading =
-    active && (matches.isPending || (requiresUsage && usage.isPending) || (!!ranked?.length && pages.isPending));
+    active &&
+    ((!!assistant && !!consent && selection.isPending) ||
+      (needsMatches && matches.isPending) ||
+      (requiresUsage && usage.isPending) ||
+      (!!ranked?.length && pages.isPending));
   return {
     active,
     counts,
@@ -109,7 +126,7 @@ export function DiscoverBar({
             aria-label="Clear search"
             onClick={() => {
               setText("");
-              change({ filter: view.filter });
+              change({ filter: view.filter, assistant: view.assistant });
             }}>
             <X className="size-4" />
           </button>
@@ -168,7 +185,11 @@ export function UsageBadge({ usage }: { usage: Counts }) {
           Scheduled{usage.scheduled > 1 && " ×" + usage.scheduled}
         </span>
       )}
-      {!usage.published && !usage.scheduled && <span className={pill + " bg-zinc-100 text-zinc-800"}>Unused</span>}
+      {!usage.published && !usage.scheduled && (
+        <span className="rounded-full bg-black/45 px-1.5 py-px text-[10px] font-medium leading-[14px] text-white/90">
+          Unused
+        </span>
+      )}
     </span>
   );
 }

@@ -39,7 +39,10 @@ it.each([
       'console.log("next:" + process.argv.slice(2).join(" "));',
     );
     writeFileSync(path.join(work, "docker-entrypoint.mjs"), readFileSync(entrypoint, "utf8"));
-    writeFileSync(path.join(work, "startup.cjs"), readFileSync(path.resolve(__dirname, "../../lib/config/startup.cjs")));
+    writeFileSync(
+      path.join(work, "startup.cjs"),
+      readFileSync(path.resolve(__dirname, "../../lib/config/startup.cjs")),
+    );
     const result = spawnSync(process.execPath, ["docker-entrypoint.mjs"], {
       cwd: work,
       env: {

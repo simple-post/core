@@ -222,7 +222,11 @@ export function History({ item }: { item: Item }) {
                 ? result.data.history.map((post) => (
                     <a
                       key={post.id}
-                      href={"/posts/" + encodeURIComponent(post.id)}
+                      href={
+                        "/posts/" +
+                        encodeURIComponent(post.id) +
+                        (post.workspaceId ? "?workspace=" + encodeURIComponent(post.workspaceId) : "")
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                       className="block rounded-lg px-2 py-3 hover:bg-white/10">

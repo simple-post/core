@@ -9,8 +9,8 @@ function validateStartup(env = process.env) {
     "STRIPE_SECRET_KEY",
     "STRIPE_WEBHOOK_SECRET",
     "S3_STORAGE_ACCESS_KEY_ID",
-    "S3_STORAGE_SECRET_ACCESS_KEY"
-]) {
+    "S3_STORAGE_SECRET_ACCESS_KEY",
+  ]) {
     if (!env[key]?.trim()) throw new Error("Missing " + key);
   }
   if (!URL.canParse(env.DATABASE_URL) || !/^postgres(ql)?:\/\//.test(env.DATABASE_URL))

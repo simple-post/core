@@ -9,6 +9,8 @@
   "closeMenu": "关闭菜单",
   "openMenu": "打开菜单",
   "signIn": "登录",
+  "signInOrCreate": "登录或创建账户",
+  "signInOrCreateHint": "第一次使用？我们会自动为你创建账户。",
   "signOut": "退出登录",
   "pricing": "价格",
   "guides": "指南",

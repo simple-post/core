@@ -225,7 +225,7 @@ it("pins decisions to snapshots, handles retries and preserves resubmission hist
   ).rejects.toThrow();
   await Promise.all([decide(second, "changes"), decide(second, "changes")]);
   const afterChanges = await get();
-  expect((await prisma.teamState.findUniqueOrThrow({ where: { id: afterChanges.stateId } })).kind).toBe("progress");
+  expect((await prisma.teamState.findUniqueOrThrow({ where: { id: afterChanges.stateId } })).kind).toBe("draft");
   const third = await submit();
   await send(admin, { action: "member", userId: viewer.id, role: "Viewer", approver: false });
   await expect(decide(third, "approved")).rejects.toThrow();
@@ -1183,4 +1183,35 @@ it("stores larger private uploads and serves ranges across chunk boundaries", as
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it("restricts immediate publishing and scheduling to approvers and delivers once", async () => {
+  const post = await setup(true);
+  const create = (intent: "now" | "review" | "schedule") =>
+    commandSchema.parse({
+      action: "createPost",
+      ...fields,
+      variants: post.variants,
+      plannedAt: intent === "now" ? null : fields.plannedAt,
+      intent,
+    });
+  for (const intent of ["now", "schedule"] as const)
+    await expect(applyWorkspaceCommand(editor, wid, create(intent))).rejects.toThrow();
+  expect(await prisma.teamPost.count({ where: { workspaceId: wid } })).toBe(1);
+  await applyWorkspaceCommand(editor, wid, create("review"));
+  expect(await prisma.teamPost.count({ where: { workspaceId: wid, state: { kind: "review" } } })).toBe(1);
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+  await applyWorkspaceCommand(admin, wid, create("schedule"));
+  expect(await prisma.post.count({ where: { userId: admin.id, status: "scheduled" } })).toBe(1);
+  jest
+    .mocked(postToAccounts)
+    .mockClear()
+    .mockImplementation(async (_userId, _message, _media, accountIds) =>
+      accountIds.map((accountId) => ({ accountId, platform: "linkedin", success: true, postId: "published-now" })),
+    );
+  const receipt = await applyWorkspaceCommand(admin, wid, create("now"));
+  expect(receipt).not.toHaveProperty("deliveryError");
+  expect(await prisma.post.count({ where: { userId: admin.id, status: "published" } })).toBe(1);
+  await dispatchDueScheduledPosts();
+  expect(postToAccounts).toHaveBeenCalledTimes(1);
 });

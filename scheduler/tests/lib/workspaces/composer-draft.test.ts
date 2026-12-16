@@ -68,7 +68,7 @@ it("loads matching variants as common content without per-account overrides", ()
   expect(draft.media[0].url).toBe(`/api/v1/workspaces/${W}/files/img`);
   expect(draft.selectedAccountIds).toEqual(["li1", "ig1"]);
   expect(draft.accountOverrides).toEqual({});
-  expect(draft.planning).toEqual({ timed: true, ownerId: "owner", dueAt: "", baseRevision: 7 });
+  expect(draft.planning).toEqual({ mode: "schedule", ownerId: "owner", dueAt: "", baseRevision: 7 });
 });
 
 it("keeps a differing account as a per-account override", () => {

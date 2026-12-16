@@ -2,23 +2,14 @@ import { useState } from "react";
 
 import { ChevronDown, Circle, Clock, Link2, Paperclip, Pencil } from "lucide-react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { SchedulePostDialogView } from "@/components/schedule-post-dialog-view";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
+import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -132,15 +123,15 @@ export function PostDetail({
   const { copy, locale } = useUiCopy();
   const [feedback, setFeedback] = useState("");
   const [requesting, setRequesting] = useState(false);
-  const [confirmMove, setConfirmMove] = useState(false);
-  const [scheduleTime, setScheduleTime] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [busy, setBusy] = useState(false);
   const review = p.reviews.find((r) => r.id === p.currentReviewId);
   const state = w.states.find((s) => s.id === p.stateId)!;
   const editor = !readOnly && w.member.role !== "Viewer";
   const pending = state.kind === "review" && review && !review.outcome;
   const reviewToDecide = !readOnly && w.member.approver && pending ? review : undefined;
 
-  const moveTarget = w.states.find((s) => s.kind === (state.kind === "draft" ? "progress" : "draft"));
   const snapshot = queue && review ? review.snapshot : p;
   const ownsConnections = w.member.role === "Admin";
   const { label, missingPlatforms, timePassed } = workspacePostStatus(w, p, snapshot, copy);
@@ -160,7 +151,6 @@ export function PostDetail({
   const canSchedule = editor || (!readOnly && w.member.approver && review?.decidedBy === w.member.userId);
   const deliveries = review?.deliveries ?? [];
   const canReset = !p.deliveredAt || (deliveries.length > 0 && deliveries.every((d) => d.status === "scheduled"));
-  const move = (stateId: string) => run({ action: "move", postId: p.id, revision: p.revision, stateId });
   return (
     <article className="@container min-w-0 space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-6">
       <header className="space-y-2">
@@ -173,37 +163,21 @@ export function PostDetail({
               <Button variant="ghost" size="sm" onClick={edit}>
                 <Pencil aria-hidden /> {copy("Edit post")}
               </Button>
-              {canReset && moveTarget && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => (state.kind === "draft" ? void move(moveTarget.id) : setConfirmMove(true))}>
-                  {state.kind === "draft" ? copy("Start work") : copy("Move back to draft")}
-                </Button>
-              )}
               {canReset && (
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button size="sm" variant="ghost" className="text-destructive">
-                      {copy("Delete")}
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {copy("This will permanently delete this post. This action cannot be undone.")}
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>{copy("Cancel")}</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => void run({ action: "deletePost", postId: p.id, revision: p.revision })}>
-                        {copy("Delete")}
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                <DeletePostAction
+                  open={deleting}
+                  onOpenChange={setDeleting}
+                  isDraft={state.kind === "draft"}
+                  busy={busy}
+                  onDelete={async () => {
+                    setBusy(true);
+                    try {
+                      await run({ action: "deletePost", postId: p.id, revision: p.revision });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
               )}
             </div>
           )}
@@ -229,30 +203,6 @@ export function PostDetail({
           )}
         </div>
       </header>
-      <AlertDialog open={confirmMove} onOpenChange={setConfirmMove}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {moveTarget ? copy("Move to {{state}}?", { state: moveTarget.name }) : copy("Move post?")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {p.deliveredAt
-                ? copy("This removes the scheduled delivery and clears approval.")
-                : pending
-                  ? copy("This will withdraw the current review request.")
-                  : state.kind === "progress"
-                    ? copy("Move back to draft")
-                    : copy("This version will need approval again.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{copy("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => moveTarget && void move(moveTarget.id)}>
-              {copy("Move post")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       {!p.deliveredAt && !publishable && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3.5 sm:p-4">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -380,31 +330,34 @@ export function PostDetail({
           <h3 className="text-sm font-semibold">
             {p.plannedAt ? copy("Failed to schedule post.") : copy("Choose a future publication time to continue.")}
           </h3>
-          {canSchedule && (
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run({
-                  action: "release",
-                  postId: p.id,
-                  reviewId: review.id,
-                  ...(!p.plannedAt && { plannedAt: new Date(scheduleTime).toISOString() }),
-                });
-              }}>
-              {!p.plannedAt && (
-                <input
-                  className="rounded-md border px-2 text-sm"
-                  required
-                  type="datetime-local"
-                  aria-label={copy("Planned publication date and time")}
-                  value={scheduleTime}
-                  onChange={(e) => setScheduleTime(e.target.value)}
+          {canSchedule &&
+            (p.plannedAt ? (
+              <Button size="sm" onClick={() => void run({ action: "release", postId: p.id, reviewId: review.id })}>
+                {copy("Retry")}
+              </Button>
+            ) : (
+              <>
+                <ScheduleButton onClick={() => setScheduling(true)} />
+                <SchedulePostDialogView
+                  open={scheduling}
+                  onOpenChange={setScheduling}
+                  busy={busy}
+                  onSchedule={async (date) => {
+                    setBusy(true);
+                    try {
+                      return await run({
+                        action: "release",
+                        postId: p.id,
+                        reviewId: review.id,
+                        plannedAt: date.toISOString(),
+                      });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
                 />
-              )}
-              <Button size="sm">{p.plannedAt ? copy("Retry") : copy("Schedule post")}</Button>
-            </form>
-          )}
+              </>
+            ))}
         </section>
       )}
       {p.deliveredAt && deliveries.length > 0 && (

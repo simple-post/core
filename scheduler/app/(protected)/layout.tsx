@@ -10,6 +10,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ActivationAnalytics } from "@/components/activation-analytics";
+import { ConnectionReturn, connectionReturnPlatform } from "@/components/accounts/connection-return";
 import { SubscriptionGate } from "@/components/billing/subscription-gate";
 import { WebMcpProvider } from "@/components/create-post-webmcp";
 import { LoginForm } from "@/components/login-form";
@@ -136,6 +137,8 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   // Show loading state while checking auth
   if (isPending) {
+    const returningFrom = connectionReturnPlatform(pathname, searchParams);
+    if (returningFrom) return <ConnectionReturn platform={returningFrom} stage="connecting" />;
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-muted-foreground">{t("loading")}</div>

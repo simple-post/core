@@ -196,7 +196,7 @@ it("waits for current progress and stays hidden in an expired workspace", () => 
 
 it.each([
   ["ChatGPT plugin", "https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795"],
-  ["Claude connector", "https://simplepost.social/ai/claude"],
+  ["Claude connector", "https://claude.ai/directory/simplepost"],
 ])("opens %s in another tab and returns to the setup steps", (name, href) => {
   mockState.hasConnectedAccount = true;
   render(createElement(OnboardingModal));
@@ -240,7 +240,7 @@ it("keeps commands under Others and preserves keyboard focus and selection when 
 it("offers the same direct installation links outside the dialog", () => {
   render(createElement(AssistantSelector));
   expect(screen.getByRole("link", { name: "Claude connector (opens in a new tab)" }).getAttribute("href")).toBe(
-    "https://simplepost.social/ai/claude",
+    "https://claude.ai/directory/simplepost",
   );
   fireEvent.click(screen.getByRole("button", { name: /^Others/ }));
   fireEvent.click(screen.getByRole("button", { name: "All integrations" }));

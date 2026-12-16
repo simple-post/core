@@ -9,6 +9,8 @@
   "closeMenu": "أغلق القائمة",
   "openMenu": "افتح القائمة",
   "signIn": "تسجيل الدخول",
+  "signInOrCreate": "سجّل الدخول أو أنشئ حسابك",
+  "signInOrCreateHint": "جديد هنا؟ سننشئ حسابك تلقائيًا.",
   "signOut": "تسجيل الخروج",
   "pricing": "الأسعار",
   "guides": "الأدلة",

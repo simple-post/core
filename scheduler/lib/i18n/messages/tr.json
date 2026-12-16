@@ -9,6 +9,8 @@
   "closeMenu": "Menüyü kapat",
   "openMenu": "Menüyü aç",
   "signIn": "Giriş yap",
+  "signInOrCreate": "Giriş yapın veya hesap oluşturun",
+  "signInOrCreateHint": "Yeni misiniz? Hesabınızı otomatik olarak oluşturacağız.",
   "signOut": "Çıkış yap",
   "pricing": "Fiyatlandırma",
   "guides": "Rehberler",

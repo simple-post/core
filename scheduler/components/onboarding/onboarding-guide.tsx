@@ -104,9 +104,12 @@ export function OnboardingGuide({
           )}
         </DialogDescription>
         {trialDays !== null && (
-          <p className="text-base font-medium text-primary">
-            {copy("Your {{days, number}}-day free trial has started.", { days: trialDays })}
-          </p>
+          <div>
+            <p className="text-base font-medium text-primary">
+              {copy("Your {{days, number}}-day free trial has started.", { days: trialDays })}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{copy("No credit card needed yet.")}</p>
+          </div>
         )}
       </DialogHeader>
 

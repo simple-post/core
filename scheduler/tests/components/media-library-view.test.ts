@@ -28,6 +28,7 @@ const items = ["a", "b", "c"].map((id, order) => ({
 function mount(consent: boolean | null = true, prepare?: () => Promise<void>, listAlbum?: () => Promise<void>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   let repaired = false;
+  let chat = "idle";
   const fetcher = jest.fn(async (_url: string, options: RequestInit) => {
     const input = JSON.parse(String(options.body));
     if (input.action === "analyze") {
@@ -44,6 +45,40 @@ function mount(consent: boolean | null = true, prepare?: () => Promise<void>, li
         json: async () => ({
           counts: { a: { published: 1, scheduled: 0 }, b: { published: 0, scheduled: 1 } },
           history: [{ id: "abc", platforms: ["x"], date: "2026-03-01", status: "published", message: "Hike" }],
+        }),
+      };
+    if (input.action === "sort") {
+      chat = "pending";
+      return { ok: true, json: async () => ({ jobId: "search-job" }) };
+    }
+    if (input.action === "preview") {
+      chat = "answered";
+      return { ok: true, json: async () => ({ status: "answered" }) };
+    }
+    if (input.action === "conversation" && chat !== "idle")
+      return {
+        ok: true,
+        json: async () =>
+          chat === "pending"
+            ? { jobId: "search-job", messages: [] }
+            : {
+                jobId: null,
+                messages: [
+                  {
+                    id: "underground",
+                    role: "assistant",
+                    content: "Two likely cave photos.",
+                    matches: { jobId: "search-job", filterView: true },
+                  },
+                ],
+              },
+      };
+    if (input.action === "discover" && input.mode === "assistant")
+      return {
+        ok: true,
+        json: async () => ({
+          mode: "assistant",
+          ids: input.albumId === "trip" && input.messageId === "underground" ? ["b", "c"] : [],
         }),
       };
     if (input.action === "discover")
@@ -230,10 +265,49 @@ it("marks AI coverage and repairs missing originals across albums only on reques
   const { actions } = mount();
   const action = await screen.findByRole("button", { name: "Analyze missing" });
   expect(screen.getAllByTitle("Analyzed with AI")).toHaveLength(2);
-  expect(screen.getByTitle("Not analyzed with AI")).toBeTruthy();
+  expect(screen.getByText("Not analyzed with AI").classList.contains("sr-only")).toBe(true);
+  expect(screen.getAllByTitle("Analyzed with AI")[0].textContent).toBe("");
   expect(actions()).not.toContain("analyze");
   fireEvent.click(action);
   await waitFor(() => expect(screen.getAllByTitle("Analyzed with AI")).toHaveLength(3));
   expect(screen.queryByText("Analyze missing")).toBeNull();
   expect(actions().filter((a) => a === "analyze")).toHaveLength(1);
+});
+
+it("filters the open album on a new assistant search and lets the user restore or reopen the result", async () => {
+  const { actions } = mount();
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
+  fireEvent.change(await screen.findByLabelText("Message the assistant"), {
+    target: { value: "Show photos likely taken underground" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await screen.findByText("Two likely cave photos.");
+  await screen.findByText("Assistant matches · Autumn · 2");
+  expect(screen.queryByRole("button", { name: "a.jpg" })).toBeNull();
+  expect(screen.getByRole("button", { name: "b.jpg" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "c.jpg" })).toBeTruthy();
+  expect(screen.queryByText("Apply changes")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Filter all media"), { target: { value: "unused" } });
+  await screen.findByText("Assistant matches · Autumn · 1");
+  fireEvent.click(screen.getByText("Clear assistant filter"));
+  await screen.findByRole("button", { name: "a.jpg" });
+  expect(screen.queryByLabelText("Assistant album")).toBeNull();
+  fireEvent.click(screen.getByText("Show matches"));
+  await screen.findByText("Assistant matches · Autumn · 2");
+  expect(actions().filter((a) => a === "sort")).toHaveLength(1);
+  expect(actions()).not.toContain("apply");
+});
+
+it("narrows the current usage filter and restores it when the assistant filter is cleared", async () => {
+  mount();
+  fireEvent.change(await screen.findByLabelText("Filter all media"), { target: { value: "published" } });
+  await screen.findByText("Results across all albums");
+  fireEvent.change(screen.getByLabelText("Message the assistant"), { target: { value: "Show underground shots" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await screen.findByText("Assistant matches · Autumn · 0");
+  expect(screen.getByText("No matching files.")).toBeTruthy();
+  fireEvent.click(screen.getByText("Restore previous view"));
+  await screen.findByRole("button", { name: "a.jpg" });
+  expect(screen.queryByRole("button", { name: "b.jpg" })).toBeNull();
 });

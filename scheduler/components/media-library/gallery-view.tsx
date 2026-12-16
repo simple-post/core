@@ -368,16 +368,18 @@ export function GalleryView(props: Props) {
                       ) : (
                         <span className="text-xs">{item.status}</span>
                       )}
-                      {item.mimeType?.startsWith("video") && (
-                        <Play className="absolute bottom-2 left-2 size-6 rounded-full bg-black/60 p-1 text-white" />
-                      )}
                       <span
                         className={cn(
                           "absolute inset-0",
                           number ? "ring-3 ring-primary ring-inset" : "group-hover:bg-black/10",
                         )}
                       />
-                      {!number && item.analysisState && <AnalysisBadge state={item.analysisState} />}
+                      <span className="absolute bottom-2 left-2 flex flex-col items-start gap-1">
+                        {item.mimeType?.startsWith("video") && (
+                          <Play className="size-6 rounded-full bg-black/60 p-1 text-white" />
+                        )}
+                        {!number && item.analysisState && <AnalysisBadge state={item.analysisState} />}
+                      </span>
                       {item.usage && <UsageBadge usage={item.usage} />}
                       {number > 0 && (
                         <span className="absolute top-2 left-2 flex size-6 items-center justify-center rounded-full bg-primary font-mono text-xs font-semibold text-primary-foreground">

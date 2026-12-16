@@ -107,7 +107,7 @@ export function Library({ picker }: { picker?: Picker }) {
             files: ids.flatMap((id) => byId.get(id) ?? []),
           }))
           .filter((s) => s.files.length)
-      : gallerySections(items, album);
+      : gallerySections(items, view.assistant ? undefined : album);
   const ordered = sections.flatMap((s) => s.files);
   const selectable = ordered
     .filter((i) => i.status !== "processing" && (!picker || i.status === "ready"))
@@ -143,6 +143,11 @@ export function Library({ picker }: { picker?: Picker }) {
     show("");
     setError("");
     if (!picker) window.scrollTo(0, 0);
+  }
+  function clearAssistantFilter() {
+    // The usual search and usage controls span the library. An open album
+    // starts unfiltered, even if a usage filter was added to the AI results.
+    void navigate(albumId, albumId ? initial : { ...view, assistant: undefined });
   }
   async function mutate(action: string, extra: Record<string, unknown> = {}) {
     setBusy(true);
@@ -225,7 +230,7 @@ export function Library({ picker }: { picker?: Picker }) {
   }
   function add(files: File[], sectionId?: string) {
     if (switching) return;
-    if (discovery.active && files.length > 0) navigate("");
+    if (discovery.active && files.length > 0) navigate(albumId);
     if (data && !picker) uploads.add(files, data.consent, albumId || undefined, sectionId || undefined);
   }
   if (!data)
@@ -398,7 +403,7 @@ export function Library({ picker }: { picker?: Picker }) {
             <DiscoverBar
               key={albumId + String(view.suggest) + String(view.query)}
               view={view}
-              change={(next) => navigate("", next)}
+              change={(next) => navigate(next.assistant ? albumId : "", next)}
               consent={data.consent}
               postText={picker?.postText}
             />
@@ -421,19 +426,27 @@ export function Library({ picker }: { picker?: Picker }) {
             )}
             {discovery.active && (
               <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
+                <span role="status" className="min-w-0 break-words">
                   {discovery.loading
                     ? "Searching…"
-                    : view.filter === "duplicates"
-                      ? "Possible duplicates · Review before deleting"
-                      : discovery.textOnly && data.consent
-                        ? "Text matches only · AI search unavailable"
-                        : view.suggest
-                          ? "Suggestions for this post"
-                          : "Results across all albums"}
+                    : view.assistant
+                      ? "Assistant matches · " +
+                        (data.albums.find((a) => a.id === view.assistant?.albumId)?.name ?? "Album") +
+                        " · " +
+                        discovery.total
+                      : view.filter === "duplicates"
+                        ? "Possible duplicates · Review before deleting"
+                        : discovery.textOnly && data.consent
+                          ? "Text matches only · AI search unavailable"
+                          : view.suggest
+                            ? "Suggestions for this post"
+                            : "Results across all albums"}
                 </span>
-                <button type="button" onClick={() => navigate("")} className="shrink-0 underline">
-                  Clear filters
+                <button
+                  type="button"
+                  onClick={view.assistant ? clearAssistantFilter : () => navigate("")}
+                  className="shrink-0 cursor-pointer underline">
+                  {view.assistant ? "Clear assistant filter" : "Clear filters"}
                 </button>
               </div>
             )}
@@ -491,7 +504,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 </Button>
               </div>
             )}
-            {album && !picker && (
+            {album && !picker && !discovery.active && (
               <div className="mt-6 flex justify-center">
                 <Button
                   type="button"
@@ -512,6 +525,12 @@ export function Library({ picker }: { picker?: Picker }) {
             data={data}
             userId={userId}
             refresh={refresh}
+            activeFilter={view.assistant}
+            onFilter={(match) => {
+              if (switching) return;
+              if (match) void navigate(albumId, { ...view, assistant: match });
+              else clearAssistantFilter();
+            }}
             close={() => setAssistant(false)}
           />
         )}

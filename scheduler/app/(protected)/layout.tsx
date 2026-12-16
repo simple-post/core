@@ -13,6 +13,7 @@ import { ActivationAnalytics } from "@/components/activation-analytics";
 import { SubscriptionGate } from "@/components/billing/subscription-gate";
 import { WebMcpProvider } from "@/components/create-post-webmcp";
 import { LoginForm } from "@/components/login-form";
+import { MediaUploads } from "@/components/media-library/uploads";
 import { PartnerUserContext, MediaContext } from "@/components/partner-context";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
 import { SectionLinkComponent } from "@/components/visual/section-link";
@@ -113,7 +114,13 @@ function PartnerAccess({ userId, children }: { userId: string; children: React.R
   return (
     <PartnerUserContext.Provider value={hasFeature("PARTNER_CONNECTION") ? userId : null}>
       <MediaContext.Provider value={hasFeature("MEDIA") ? { ...media, userId } : null}>
-        {children}
+        {hasFeature("MEDIA") ? (
+          <MediaUploads key={userId} userId={userId}>
+            {children}
+          </MediaUploads>
+        ) : (
+          children
+        )}
       </MediaContext.Provider>
     </PartnerUserContext.Provider>
   );

@@ -81,7 +81,7 @@ export async function handleBlueskyCallback(ctx: CallbackContext): Promise<NextR
 
   await upsertConnectedAccount({
     userId: ctx.userId,
-    ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),
+    ...(ctx.workspaceId && { workspaceId: ctx.workspaceId, initiatorId: ctx.initiatorId }),
     ...(ctx.reconnectAccountId && { reconnectAccountId: ctx.reconnectAccountId }),
     platform: "bluesky",
     platformAccountId: did,

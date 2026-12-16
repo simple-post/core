@@ -13,9 +13,21 @@ export type WorkspaceIndex = {
     role: string;
     canManage: boolean;
   }[];
-  invites: { id: string; workspaceId: string; workspace: { name: string } }[];
+  invites: {
+    id: string;
+    workspaceId: string;
+    inviterEmail?: string | null;
+    role: string;
+    approver: boolean;
+    workspace: { name: string };
+  }[];
 };
-export type Member = { userId: string; role: string; approver: boolean; user: { name: string; email: string } };
+export type Member = {
+  userId: string;
+  role: string;
+  approver: boolean;
+  user: { name: string; email: string; image?: string | null };
+};
 export type Item = Snapshot & {
   id: string;
   ownerId: string | null;
@@ -38,7 +50,15 @@ export type Item = Snapshot & {
       accounts: { platform: string; displayName: string | null; username: string | null }[];
     }[];
   }[];
-  events: { id: string; kind: string; body: string; actorName: string; createdAt: string; reviewId: string | null }[];
+  events: {
+    id: string;
+    kind: string;
+    body: string;
+    actorId: string;
+    actorName: string;
+    createdAt: string;
+    reviewId: string | null;
+  }[];
 };
 export type FileInfo = { id: string; filename: string; mime: string; size?: number | null; url?: string };
 export type Workspace = {
@@ -136,17 +156,16 @@ export function workspacePostStatus(
   snapshot: Snapshot,
   copy: SourceCopy = (source) => source,
 ) {
-  const review = post.reviews.find((item) => item.id === post.currentReviewId);
   const missingPlatforms = snapshot.variants
     .filter((variant) => !variant.destination || !workspaceAccountForVariant(workspace.accounts, variant))
     .map((variant) => variant.platform);
   const state = workspace.states.find((state) => state.id === post.stateId);
   const stage = state?.kind === "approved" ? copy("Approved") : (state?.name ?? copy("Draft"));
   const delivery = deliveryStatus(post);
-  let label = review?.outcome === "changes" ? copy("Changes requested") : stage;
-  if (post.deliveredAt)
+  let label = stage;
+  if (post.deliveredAt && delivery !== "scheduled")
     label = post.variants.every((variant) => !variant.accountId)
       ? copy("Published outside SimplePost")
       : deliveryLabels(copy)[delivery];
-  return { label, missingPlatforms, timePassed: Date.parse(snapshot.plannedAt) <= Date.now() };
+  return { label, missingPlatforms, timePassed: !!snapshot.plannedAt && Date.parse(snapshot.plannedAt) <= Date.now() };
 }

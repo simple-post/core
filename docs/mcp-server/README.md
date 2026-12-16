@@ -45,8 +45,8 @@ A single SimplePost connection covers Personal and the team workspaces available
 
 - Use `list_workspaces` to find Personal, team workspace IDs, and pending invitations. Send the exact `workspaceId` on each team call, so parallel or unrelated calls cannot change the target.
 - Use `get_team_workspace` for settings, members, files, workflow states, posts, reviews, discussion, and deliveries. Use the current IDs and revision when changing a post.
-- Use `update_workspace_post` for creating and editing drafts, moving states, submitting for review, voting to approve or request changes, commenting, and scheduling or canceling a delivery. Review approval and scheduling are separate actions. The workspace owner schedules approved posts using the workspace's own connected accounts.
-- Use `manage_workspaces` to create or join a workspace or change the Personal Workspace name, color, and logo. Use `manage_team_workspace` for team identity, current workflow, member roles, invitations, and file removal. Read the workspace again when a revision or workflow version is stale.
+- Use `update_workspace_post` for creating and editing drafts, moving states, submitting for review, voting to approve or request changes, commenting, scheduling, and deletion. Approvers can approve directly. Approval schedules a timed post automatically. For an untimed approval, pass a future plannedAt to release. Moving back to Draft removes scheduled deliveries and clears approval.
+- Use `manage_workspaces` to create or join a workspace or change the Personal Workspace name, color, and logo. Use `manage_team_workspace` for team identity, member roles, invitations, file removal, and admin-only workspace deletion. Read the workspace again when a revision is stale.
 - Use `get_workspace_connections` for connected accounts and connection links. Owners can disconnect with `disconnect_workspace_account`. Connect and reconnect are completed through the provider's authorization flow.
 - Use `upload_workspace_file` to add a registered attachment or media URL to the private library. It uses the same 500 MiB upload ceiling and accepted formats as `upload_media`. Image and provider limits still apply. `read_workspace_file` returns file details and supports reading the bytes in chunks.
 - Workspace posts support the same connected platforms and per-account options as Personal. Use one variant per selected account. Each variant can carry its own caption, file IDs, and thread segments. Quote sources must come from the same workspace. Auto-repost settings and quote sources are included in the approved version. A release uses the same provider validation and plan limits as Personal.
@@ -55,7 +55,7 @@ A single SimplePost connection covers Personal and the team workspaces available
 
 Pass `workspaceId` to `get_schedule` for day, week, or month data or to `show_schedule` to open that workspace in the interactive calendar. Personal remains the default. Team calendars show planned posts, workflow states, and actual delivery status. Personal recurring slots stay in the Personal calendar.
 
-The MCP App calendar and publishing workspace both offer a workspace picker for eligible users after connecting SimplePost. Changing workspaces keeps the date, view, and timezone. Connected Accounts shows the destinations for the selected workspace. With the appropriate team role, the calendar can save a team draft, submit it for review, approve it, and schedule the approved version. Only the workspace owner can schedule it.
+The MCP App calendar and publishing workspace both offer a workspace picker for eligible users after connecting SimplePost. Changing workspaces keeps the date, view, and timezone. Connected Accounts shows the destinations for the selected workspace. With the appropriate team role, the calendar can save a team draft, submit it for review, approve it, and schedule the approved version. Approval schedules posts with a publication time.
 
 ## Contract checks
 

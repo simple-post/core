@@ -48,11 +48,12 @@ export function TeamScreen({
     setError("");
     try {
       const result = await request<{ id: string | null; invitationEmailSent?: boolean }>(copy, path, json(cmd));
-      if (cmd.action === "remove" && cmd.userId === session?.user.id) {
+      if (cmd.action === "deleteWorkspace" || (cmd.action === "remove" && cmd.userId === session?.user.id)) {
         await refresh();
         router.replace("/");
         return true;
       }
+      if (cmd.action === "deletePost") router.replace(href("/"));
       await query.refetch({ throwOnError: true });
       if (cmd.action === "settings" || cmd.action === "remove" || cmd.action === "member") await refresh();
       if (cmd.action === "invite" || cmd.action === "resendInvite") {
@@ -62,6 +63,7 @@ export function TeamScreen({
       if (cmd.action === "createPost" && result.id) router.push(postHref(result.id));
       return true;
     } catch (error_) {
+      if (cmd.action === "approve" || cmd.action === "decide") void query.refetch();
       setError(error_ instanceof Error ? error_.message : copy("Could not save changes"));
       return false;
     } finally {
@@ -123,7 +125,7 @@ export function TeamScreen({
     const sections = [
       { id: "general", label: copy("General") },
       { id: "members", label: copy("Members") },
-      { id: "workflow", label: copy("Approval workflow") },
+
       ...(w?.files.length ? [{ id: "files", label: copy("Files") }] : []),
     ];
     return (

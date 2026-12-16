@@ -12,13 +12,13 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { id } = await params;
     const session = await requireAuth(request, { action: "disconnect_social_account", connectedAccountId: id });
 
-    const { workspaceId } = await workspaceConnections(
+    const { workspaceId, userId } = await workspaceConnections(
       session.user.id,
       request.nextUrl.searchParams.get("workspace"),
       true,
     );
 
-    await disconnectAccount(session.user.id, workspaceId, id);
+    await disconnectAccount(userId, workspaceId, id);
 
     const copy = createServerCopy(localeFromRequestHeaders(request.headers));
     return NextResponse.json({ success: true, message: copy("Account disconnected successfully") });

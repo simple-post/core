@@ -1169,6 +1169,7 @@ model TeamMember {
 }
 
 model TeamInvite {
+  inviterEmail String?
   id String @id @default(cuid())
   workspaceId String
   workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -1202,7 +1203,7 @@ model TeamPost {
   title String
   ownerId String?
   dueAt DateTime?
-  plannedAt DateTime
+  plannedAt DateTime?
   variants Json
   quotePostId String?
   repost Json?

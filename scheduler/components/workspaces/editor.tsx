@@ -118,7 +118,7 @@ export function PostEditor({
   const optionValues = thumbnail
     ? { ...active?.options, thumbnailUrl: workspaceFileUrl(w.id, thumbnail) }
     : active?.options;
-  const ownsConnections = w.member.userId === w.creatorId;
+  const ownsConnections = w.member.role === "Admin";
   const accounts = w.accounts.filter((account) => normalizePlatformId(account.platform) === active?.platform);
   const selectedAccount = active ? workspaceAccountForVariant(accounts, active) : undefined;
   const optionAccount = selectedAccount ? { ...selectedAccount, email: null } : undefined;
@@ -193,8 +193,9 @@ export function PostEditor({
   );
   const canRepost = variants.some((variant) => isRepostCapablePlatform(variant.platform));
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
+  const [timed, setTimed] = useState(!!(post?.plannedAt || plannedDay));
   const [initialPlan] = useState(() => {
-    if (post) return localTime(post.plannedAt);
+    if (post?.plannedAt) return localTime(post.plannedAt);
     const next = new Date(Date.now() + 3_600_000);
     const day = new Date(plannedDay ?? Date.now() + 86_400_000);
     day.setHours(next.getHours(), next.getMinutes(), 0, 0);
@@ -259,15 +260,11 @@ export function PostEditor({
           const data = new FormData(e.currentTarget);
           const value = (k: string) => String(data.get(k) ?? "");
           const fields = {
-            title: post?.deliveredAt
-              ? post.title
-              : value("title").trim() ||
-                variants
-                  .find((v) => v.caption.trim())
-                  ?.caption.trim()
-                  .slice(0, 80) ||
-                "Untitled post",
-            plannedAt: post && (post.deliveredAt || planned === initialPlan) ? post.plannedAt : validDate.toISOString(),
+            plannedAt: timed
+              ? post && (post.deliveredAt || planned === initialPlan)
+                ? post.plannedAt
+                : validDate.toISOString()
+              : null,
             dueAt: value("due") ? new Date(value("due")).toISOString() : null,
             ownerId: value("owner") || null,
             quotePostId: quotePostId || null,
@@ -379,13 +376,9 @@ export function PostEditor({
                       ? copy("Select a workspace account for {{platform}} above.", {
                           platform: platformName[active.platform],
                         })
-                      : ownsConnections
-                        ? copy("Connect a {{platform}} account to publish from this workspace.", {
-                            platform: platformName[active.platform],
-                          })
-                        : copy("Ask the workspace owner to connect a {{platform}} account before publishing.", {
-                            platform: platformName[active.platform],
-                          })}
+                      : copy("Connect a {{platform}} account to publish from this workspace.", {
+                          platform: platformName[active.platform],
+                        })}
                   </p>
                   {accounts.length === 0 && ownsConnections && (
                     <Button variant="outline" size="sm" asChild>
@@ -498,36 +491,40 @@ export function PostEditor({
         </fieldset>
         <fieldset disabled={!!post?.deliveredAt} className="space-y-2">
           <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
-          {post && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
-            <Label>
-              <Input
-                aria-label={copy("Planned publication date and time")}
-                type="datetime-local"
-                required
-                value={planned}
-                onChange={(e) => {
-                  const [d, t] = e.target.value.split("T");
-                  setDate(d);
-                  setTime(t);
-                }}
-              />
-            </Label>
-          ) : (
-            <ScheduleDateTimePicker
-              hideLabel
-              scheduledDate={date}
-              scheduledTime={time}
-              onScheduledDateChange={setDate}
-              onScheduledTimeChange={setTime}
-            />
+          <Label>
+            <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} />
+            {copy("Set publication time")}
+          </Label>
+          {timed && (
+            <>
+              {post && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
+                <Label>
+                  <Input
+                    aria-label={copy("Planned publication date and time")}
+                    type="datetime-local"
+                    required
+                    value={planned}
+                    onChange={(e) => {
+                      const [d, t] = e.target.value.split("T");
+                      setDate(d);
+                      setTime(t);
+                    }}
+                  />
+                </Label>
+              ) : (
+                <ScheduleDateTimePicker
+                  hideLabel
+                  scheduledDate={date}
+                  scheduledTime={time}
+                  onScheduledDateChange={setDate}
+                  onScheduledTimeChange={setTime}
+                />
+              )}
+            </>
           )}
         </fieldset>
         <section className="space-y-4">
           <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
-          <Label className="min-w-0 flex-col items-stretch">
-            {copy("Post title (optional)")}
-            <Input name="title" maxLength={80} defaultValue={post?.title} disabled={!!post?.deliveredAt} />
-          </Label>
           <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
             <Label className="min-w-0 flex-col items-stretch">
               {copy("Owner")}

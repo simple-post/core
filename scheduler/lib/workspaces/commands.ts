@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { deliverWorkspaceInvitation } from "./invitations";
 import { normalizeWorkspaceLogo } from "./logo";
 import { runCommand } from "./posts";
-import { cancelDelivery, release } from "./release";
+import { release } from "./release";
 
 import type { Actor, personalWorkspaceFields, WorkspaceCommand } from "./contracts";
 import type { z } from "zod";
@@ -25,10 +25,25 @@ export async function updatePersonalWorkspace(userId: string, values: z.infer<ty
 export async function applyWorkspaceCommand(actor: Actor, id: string, command: WorkspaceCommand) {
   const result =
     command.action === "release"
-      ? await release(actor, id, command.postId, command.reviewId)
-      : command.action === "cancelDelivery"
-        ? await cancelDelivery(actor, id, command.postId, command.deliveryId)
-        : await runCommand(actor, id, command);
+      ? await release(actor, id, command.postId, command.reviewId, command.plannedAt)
+      : await runCommand(actor, id, command);
+  if (command.action === "approve" || (command.action === "decide" && command.outcome === "approved")) {
+    const reviewId = command.action === "decide" ? command.reviewId : result && "id" in result ? result.id : null;
+    if (
+      reviewId &&
+      (await prisma.teamPost.findFirst({
+        where: {
+          id: command.postId,
+          workspaceId: id,
+          currentReviewId: reviewId,
+          plannedAt: { not: null },
+          deliveredAt: null,
+        },
+        select: { id: true },
+      }))
+    )
+      await release(actor, id, command.postId, reviewId);
+  }
   const resultId = result && "id" in result ? result.id : null;
   if (resultId && (command.action === "invite" || command.action === "resendInvite")) {
     return { id: resultId, invitationEmailSent: await deliverWorkspaceInvitation(resultId) };

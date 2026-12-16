@@ -54,11 +54,11 @@ export async function handleFacebookCallback(ctx: CallbackContext): Promise<Next
   }
 
   await prisma.pendingOAuthConnection.deleteMany({
-    where: { userId: ctx.userId, platform: ctx.platform, expiresAt: { lt: new Date() } },
+    where: { userId: ctx.initiatorId ?? ctx.userId, platform: ctx.platform, expiresAt: { lt: new Date() } },
   });
   const pending = await prisma.pendingOAuthConnection.create({
     data: {
-      userId: ctx.userId,
+      userId: ctx.initiatorId ?? ctx.userId,
       platform: ctx.platform,
       data: {
         accounts,

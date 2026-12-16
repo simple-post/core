@@ -71,10 +71,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             workspaceId,
             {
               action: "createPost",
-              title: body.message.trim().slice(0, 80) || files[0].filename.slice(0, 80),
+
               ownerId: null,
               dueAt: null,
-              plannedAt: new Date(Date.now() + 86_400_000).toISOString(),
+              plannedAt: null,
               variants: (platforms.length > 0 ? platforms : [{ accountId: null, platform: "x" as const }]).map(
                 (target) => ({ ...target, destination: null, fileIds, caption: body.message, options: {} }),
               ),

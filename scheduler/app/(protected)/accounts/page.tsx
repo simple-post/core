@@ -31,8 +31,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
 import { AccountPlatformChoices } from "@/components/visual/account-platform-picker";
-import { normalizePlatformId } from "@/components/visual/platforms";
 import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
+import { normalizePlatformId } from "@/components/visual/platforms";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
@@ -100,12 +100,27 @@ export default function AccountsPage() {
       </>
     );
   }
-  return <ScopedAccountsPage key={id ?? "personal"} workspaceId={id} canManage={!id || current?.canManage === true} />;
+  return (
+    <ScopedAccountsPage
+      key={id ?? "personal"}
+      workspaceId={id}
+      canManage={!id || current?.role === "Admin"}
+      canDisconnect={!id || !!current?.canManage}
+    />
+  );
 }
-function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | null; canManage: boolean }) {
+function ScopedAccountsPage({
+  workspaceId,
+  canManage,
+  canDisconnect,
+}: {
+  workspaceId: string | null;
+  canManage: boolean;
+  canDisconnect: boolean;
+}) {
   const { copy } = useUiCopy();
   const { locale, t } = useUiTranslation();
-  const readOnly = useWorkspaceReadOnly() || !canManage;
+  const readOnly = (useWorkspaceReadOnly() && !workspaceId) || !canManage;
   const { hasFeature, isPending: featuresPending } = useFeatures();
   const instagramFacebookEnabled = hasFeature("INSTAGRAM_FACEBOOK_LOGIN");
   const pilotConnection = Boolean(workspaceId) || PILOT_CONNECTION_FEATURES.some((feature) => hasFeature(feature));
@@ -469,14 +484,14 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
   useEffect(() => {
     const requestedAccount = searchParams.get("disconnect");
-    if (!requestedAccount || readOnly || loading) return;
+    if (!requestedAccount || !canDisconnect || readOnly || loading) return;
     const account = accounts.find((item) => item.id === requestedAccount);
     if (account) {
       setAccountToDisconnect(account);
       setShowDisconnectDialog(true);
     }
     router.replace(accountsHref, { scroll: false });
-  }, [accounts, accountsHref, loading, readOnly, router, searchParams]);
+  }, [accounts, accountsHref, canDisconnect, loading, readOnly, router, searchParams]);
 
   const instagramReconnectId =
     connectionError === "oauthReconnectAccountMismatch" ? searchParams.get("instagramReconnect") : null;
@@ -639,7 +654,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                       ? handleConnect(account.platform, accountsHref, account.id)
                       : handleConnect(account.platform)
                   }
-                  disconnect={() => handleDisconnectClick(account)}
+                  disconnect={canDisconnect ? () => handleDisconnectClick(account) : undefined}
                 />
               );
               return (

@@ -35,7 +35,6 @@ test.beforeAll(async () => {
     format: "iife",
     define: {
       "process.env.NODE_ENV": '"production"',
-      "process.env.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS": '"threads"',
       "process.env": "{}",
     },
     plugins: [
@@ -109,7 +108,10 @@ async function install(page: Page, handoffStatus = 200, reconnect = false) {
     if (url.pathname === "/provider-consent")
       return route.fulfill({ contentType: "text/html", body: "<h1>X authorization</h1>" });
     if (url.pathname === "/api/connect/forem") return route.fulfill({ json: { success: true } });
-    return route.fulfill({ contentType: "text/html", body: '<div id="root"></div><script src="/bundle.js"></script>' });
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<html data-app-env="prod"><body><div id="root"></div><script src="/bundle.js"></script></body></html>',
+    });
   });
 }
 

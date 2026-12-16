@@ -44,7 +44,11 @@ export default async function RootLayout({
 }>) {
   const { locale, messages, t } = await getUiTranslation();
   return (
-    <html data-app-env={selectedProfile()} lang={locale} dir={direction(locale)} className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>
+    <html
+      data-app-env={selectedProfile()}
+      lang={locale}
+      dir={direction(locale)}
+      className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>
       <body className="antialiased flex min-h-svh flex-col">
         <UiLocaleProvider locale={locale} messages={messages}>
           <QueryClientProvider>

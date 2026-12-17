@@ -14,7 +14,20 @@ RUN set -eu; case "$TARGETARCH" in \
     wget -qO /leyna "https://github.com/CreafexLab/leyna/releases/download/v0.2.2/leyna_v0.2.2_linux_${TARGETARCH}"; \
     echo "$sha  /leyna" | sha256sum -c -; chmod 755 /leyna
 
-FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
+# Use the official patched binaries until the Node images include the JSON.parse fix.
+FROM scratch AS archive-amd64
+ADD --checksum=sha256:1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz /node.tar.gz
+FROM scratch AS archive-arm64
+ADD --checksum=sha256:445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5 https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz /node.tar.gz
+FROM archive-${TARGETARCH} AS node-archive
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS patched-node
+ENV NODE_VERSION=26.15.1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libatomic1 libstdc++6 && rm -rf /var/lib/apt/lists/*
+RUN --mount=from=node-archive,source=/node.tar.gz,target=/node.tar.gz \
+    tar -xzf /node.tar.gz -C /usr/local --strip-components=1 --no-same-owner \
+    && test "$(node -v)" = "v$NODE_VERSION" && npm -v
+
+FROM patched-node AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install --global corepack@0.36.0 && corepack enable
@@ -59,6 +72,8 @@ RUN BETTER_AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toStri
     NODE_OPTIONS=--max-old-space-size=4096 yarn workspace @simple-post/scheduler build --webpack
 
 FROM ${DISTROLESS_IMAGE} AS runtime-distroless
+COPY --from=patched-node /usr/local/bin/node /nodejs/bin/node
+RUN ["/nodejs/bin/node", "-e", "if(process.version!=='v26.15.1')process.exit(1)"]
 ENV PATH="/nodejs/bin:${PATH}"
 COPY --from=media-runtime /ffprobe-root/ /
 WORKDIR /app

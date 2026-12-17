@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 
+import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
 import type { Batch, PlanSummary } from "@/lib/media-series/plan";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
@@ -36,22 +37,27 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 export function Time({ at, zone, change }: { at: string; zone: string; change: (v: string) => void }) {
+  const [error, setError] = useState("");
   return (
-    <input
-      aria-label="Planned time"
-      className={field}
-      type="datetime-local"
-      value={localDateTime(new Date(at), zone)}
-      onChange={(e) => {
-        try {
-          change(scheduledInstant(e.target.value, zone));
-          e.target.setCustomValidity("");
-        } catch (error) {
-          e.target.setCustomValidity((error as Error).message);
-          e.target.reportValidity();
-        }
-      }}
-    />
+    <div className="min-w-0">
+      <DateTimeField
+        timeZone={zone}
+        value={localDateTime(new Date(at), zone)}
+        onChange={(next) => {
+          try {
+            change(scheduledInstant(next, zone));
+            setError("");
+          } catch (error) {
+            setError((error as Error).message);
+          }
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 export function Strip({ row, items }: { row: Batch; items: Item[] }) {

@@ -11,6 +11,7 @@ import { AccountRowPicker } from "@/components/account-row-picker";
 import { ComposerColumns } from "@/components/composer-columns";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { PostContentEditorFields, type PostContentEditorProps } from "@/components/post-content-editor-fields";
+import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -199,6 +200,7 @@ export function PostEditor({
   );
   const canRepost = variants.some((variant) => isRepostCapablePlatform(variant.platform));
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
+  const [dueAt, setDueAt] = useState(() => (post?.dueAt ? localTime(post.dueAt) : ""));
   const [mode, setMode] = useState<PostingMode>(post?.plannedAt || plannedDay ? "schedule" : "draft");
   const timed = mode === "schedule";
   const [initialPlan] = useState(() => {
@@ -278,7 +280,7 @@ export function PostEditor({
                 ? post.plannedAt
                 : validDate.toISOString()
               : null,
-            dueAt: value("due") ? new Date(value("due")).toISOString() : null,
+            dueAt: dueAt ? new Date(dueAt).toISOString() : null,
             ownerId: value("owner") || null,
             quotePostId: quotePostId || null,
             repost: repost.enabled ? repost : null,
@@ -529,10 +531,7 @@ export function PostEditor({
                 ))}
               </NativeSelect>
             </Label>
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Internal deadline")}
-              <Input type="datetime-local" name="due" defaultValue={post?.dueAt ? localTime(post.dueAt) : ""} />
-            </Label>
+            <DateTimeField clearable allowPast label={copy("Internal deadline")} value={dueAt} onChange={setDueAt} />
           </div>
         </section>
         {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !post?.deliveredAt && (

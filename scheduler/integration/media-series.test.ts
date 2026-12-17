@@ -327,7 +327,7 @@ test("a workspace album is version checked, delivered to multiple destinations a
     data: {
       workspaceId,
       userId,
-      platform: "linkedin",
+      platform: "x",
       platformAccountId: "two",
       accessToken: "fixture",
       displayName: "Second",
@@ -352,7 +352,7 @@ test("a workspace album is version checked, delivered to multiple destinations a
   await expect(start(userId, { ...plan, requestKey: randomUUID() })).rejects.toThrow("series changed");
   await expect(control(userId, id, "pause", null)).rejects.toThrow();
   await runSeries(id);
-  expect(assets).toHaveBeenCalledWith(userId, expect.anything(), workspaceId);
+  expect(assets).toHaveBeenCalledWith(userId, expect.anything(), ["linkedin", "x"], workspaceId);
   const run = await prisma.mediaSeries.findUniqueOrThrow({ where: { id } });
   expect(run.error).toBeNull();
   expect(run.status).toBe("done");

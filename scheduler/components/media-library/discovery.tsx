@@ -7,7 +7,7 @@ import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import type { Counts, UsageEntry } from "@/lib/media-library/usage";
 
-import { mediaRequest, type Shelf, type Item } from "./client";
+import { useMediaRequest, type Shelf, type Item } from "./client";
 
 type Match = { mode: "text" | "semantic" | "inventory"; ids: string[] } | { mode: "duplicates"; groups: string[][] };
 type Filter = "all" | "published" | "scheduled" | "unused" | "duplicates";
@@ -16,6 +16,7 @@ export type View = { filter: Filter; query?: string; suggest?: boolean; assistan
 export const initial: View = { filter: "all" };
 
 export function useDiscovery(userId: string | undefined, view: View, consent: boolean | null | undefined) {
+  const mediaRequest = useMediaRequest();
   const { filter, query, suggest, assistant } = view;
   const active = filter !== "all" || !!query || !!assistant;
   const mode = filter === "duplicates" ? "duplicates" : suggest ? "suggest" : query ? "search" : "inventory";
@@ -195,6 +196,7 @@ export function UsageBadge({ usage }: { usage: Counts }) {
 }
 
 export function History({ item }: { item: Item }) {
+  const mediaRequest = useMediaRequest();
   const userId = useContext(MediaContext)?.userId;
   const [open, setOpen] = useState(false);
   const result = useQuery({

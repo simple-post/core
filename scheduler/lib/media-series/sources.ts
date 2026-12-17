@@ -23,36 +23,29 @@ export async function targets(userId: string, workspaceId: string | null) {
   });
 }
 
-export async function setup(userId: string) {
-  const memberships = (await hasFeature(userId, "TEAM_WORKSPACES"))
-    ? await prisma.teamMember.findMany({
-        where: { userId, role: { in: ["Admin", "Editor"] } },
-        select: { workspace: { select: { id: true, name: true } } },
-      })
-    : [];
-  const spaces: Space[] = await Promise.all(
-    [{ id: null, name: "Personal workspace" }, ...memberships.map((m) => m.workspace)].map(async (space) => {
-      const choices = await targets(userId, space.id);
-      return {
-        ...space,
-        accounts: choices.map((a) => ({
-          id: a.id,
-          platform: a.platform,
-          label: a.displayName || a.username || a.platformAccountId,
-        })),
-      };
-    }),
-  );
+export async function setup(userId: string, workspaceId: string | null = null) {
+  const choices = await targets(userId, workspaceId);
+  const spaces: Space[] = [
+    {
+      id: workspaceId,
+      name: workspaceId ? "Team" : "Personal",
+      accounts: choices.map((a) => ({
+        id: a.id,
+        platform: a.platform,
+        label: a.displayName || a.username || a.platformAccountId,
+      })),
+    },
+  ];
   return {
     spaces,
     video: await hasPhotoVideoAccess(userId),
     fitting: await hasFeature(userId, "IMAGE_FITTING"),
-    series: await summaries(userId),
+    series: await summaries(userId, workspaceId),
   };
 }
-export async function summaries(userId: string) {
+export async function summaries(userId: string, workspaceId: string | null = null) {
   const plans = await prisma.mediaSeries.findMany({
-    where: { userId },
+    where: { userId, workspaceId },
     orderBy: { updatedAt: "desc" },
     take: 100,
     select: {
@@ -75,22 +68,27 @@ export async function summaries(userId: string) {
       ...rest,
       pending: queueSchema.parse(queue).map((item) => ({ slot: item.row.at, error: item.error })),
       brief: parsed.brief,
+      albumId: parsed.albumId,
       count: _count.outputs,
       repeat: !!parsed.repeat,
       action: parsed.action,
     };
   });
 }
-export async function inventory(userId: string, source: Source) {
-  return (await seriesRpc(userId, {
-    action: "albumOrder",
-    albumId: source.albumId,
-    sectionId: source.sectionId,
-  })) as Inventory;
+export async function inventory(userId: string, source: Pick<Source, "albumId" | "sectionId">, scope?: string | null) {
+  return (await seriesRpc(
+    userId,
+    {
+      action: "albumOrder",
+      albumId: source.albumId,
+      sectionId: source.sectionId,
+    },
+    scope,
+  )) as Inventory;
 }
-export async function filterPhotos(userId: string, source: Source, list: Inventory) {
+export async function filterPhotos(userId: string, source: Source, list: Inventory, scope?: string | null) {
   if (!source.query) return list;
-  const result = (await library(userId, { action: "discover", mode: "search", query: source.query })) as {
+  const result = (await library(userId, { action: "discover", mode: "search", query: source.query }, scope)) as {
     ids: string[];
   };
   const matches = new Set(result.ids);
@@ -99,20 +97,24 @@ export async function filterPhotos(userId: string, source: Source, list: Invento
   };
 }
 
-export async function exclusions(userId: string, list: Inventory) {
-  const { counts } = await mediaUsage(userId);
+export async function exclusions(userId: string, list: Inventory, scope?: string | null) {
+  const { counts } = await mediaUsage(userId, undefined, scope);
   const keys = new Set(Object.keys(counts));
   for (const section of list.sections) for (const p of section.photos) if (keys.has(p.id)) keys.add(p.key);
   return keys;
 }
-export async function reservations(userId: string, db: Pick<typeof prisma, "mediaSeries"> = prisma) {
+export async function reservations(
+  userId: string,
+  db: Pick<typeof prisma, "mediaSeries"> = prisma,
+  scope?: string | null,
+) {
   const other = await db.mediaSeries.findMany({
-    where: { userId, status: { not: "cancelled" } },
+    where: { userId, workspaceId: scope, status: { not: "cancelled" } },
     select: { used: true },
   });
   const used = new Set(other.flatMap((p) => p.used));
   const completed = await db.mediaSeries.findMany({
-    where: { userId, status: "cancelled" },
+    where: { userId, workspaceId: scope, status: "cancelled" },
     select: { outputs: { select: { assetIds: true } } },
   });
   for (const item of completed) for (const out of item.outputs) for (const id of out.assetIds) used.add(id);
@@ -133,10 +135,10 @@ export function reserve(list: Inventory, ids: string[], skip: Set<string>) {
 export function pick(list: Inventory, source: Source, skip: Set<string>, limit: number, keepRemainder = false) {
   return chooseBatches(list, source, skip, limit, () => randomInt(0x1_00_00_00) / 0x1_00_00_00, keepRemainder);
 }
-export async function originals(userId: string, assetIds: string[]) {
+export async function originals(userId: string, assetIds: string[], scope?: string | null) {
   const items: Shelf["items"] = [];
   for (let i = 0; i < assetIds.length; i += 100) {
-    const page = (await library(userId, { action: "list", assetIds: assetIds.slice(i, i + 100) })) as Shelf;
+    const page = (await library(userId, { action: "list", assetIds: assetIds.slice(i, i + 100) }, scope)) as Shelf;
     items.push(...page.items);
   }
   if (
@@ -153,7 +155,13 @@ export async function originals(userId: string, assetIds: string[]) {
     throw new LinkError("Choose ready JPEG, PNG or WebP photos.", 409);
   return items;
 }
-export async function captions(userId: string, workspaceId: string | null, rows: Batch[], brief: string) {
+export async function captions(
+  userId: string,
+  workspaceId: string | null,
+  rows: Batch[],
+  brief: string,
+  scope?: string | null,
+) {
   const accounts = await targets(userId, workspaceId);
   const groups = rows.map(({ accountId, assetIds }) => {
     const account = accounts.find((a) => a.id === accountId);
@@ -169,5 +177,5 @@ export async function captions(userId: string, workspaceId: string | null, rows:
       throw new LinkError("Daily limit of 100 caption drafts reached.", 429);
     await tx.mediaCaptionRequest.create({ data: { userId, count: groups.length } });
   });
-  return (await seriesRpc(userId, { action: "draftCaptions", groups, brief })) as { captions: string[] };
+  return (await seriesRpc(userId, { action: "draftCaptions", groups, brief }, scope)) as { captions: string[] };
 }

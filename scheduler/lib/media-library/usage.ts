@@ -45,11 +45,13 @@ const fields = {
 
 // Reconstruct the segments sent to each account just as the publisher does.
 // An attachment, a draft and an unsuccessful delivery are not uses.
-export async function mediaUsage(userId: string, assetId?: string) {
-  const links = await prisma.mediaSource.findMany({
-    where: { userId, ...(assetId ? { OR: [{ assetId }, { additionalAssetIds: { has: assetId } }] } : {}) },
-    select: { urlHash: true, assetId: true, additionalAssetIds: true },
-  });
+export async function mediaUsage(userId: string, assetId?: string, workspaceId?: string | null) {
+  const links = workspaceId
+    ? []
+    : await prisma.mediaSource.findMany({
+        where: { userId, ...(assetId ? { OR: [{ assetId }, { additionalAssetIds: { has: assetId } }] } : {}) },
+        select: { urlHash: true, assetId: true, additionalAssetIds: true },
+      });
   const sources = new Map(
     links.map((link) => [link.urlHash, assetId ? [assetId] : [link.assetId, ...(link.additionalAssetIds ?? [])]]),
   );
@@ -58,10 +60,24 @@ export async function mediaUsage(userId: string, assetId?: string) {
   const team = new Map<string, Map<string, string[]>>();
   if (await hasFeature(userId, "TEAM_WORKSPACES")) {
     const outputs = await prisma.mediaSeriesOutput.findMany({
-      where: { series: { userId, workspaceId: { not: null } }, ...(assetId ? { assetIds: { has: assetId } } : {}) },
-      select: { postId: true, assetIds: true, fileIds: true },
+      where: {
+        series: workspaceId
+          ? { workspaceId }
+          : {
+              userId,
+              workspaceId: { not: null },
+            },
+        ...(assetId ? { assetIds: { has: assetId } } : {}),
+      },
+      select: { postId: true, assetIds: true, fileIds: true, series: { select: { config: true } } },
     });
     for (const out of outputs) {
+      // Older team deliveries sourced photos from Personal. Keep that usage with those originals.
+      if (
+        workspaceId !== undefined &&
+        Boolean((out.series.config as { scoped?: boolean }).scoped) !== Boolean(workspaceId)
+      )
+        continue;
       const files = new Map<string, string[]>();
       out.fileIds.forEach((id, index) => {
         const ids = out.fileIds.length === 1 ? out.assetIds : [out.assetIds[index]];
@@ -73,7 +89,7 @@ export async function mediaUsage(userId: string, assetId?: string) {
       team.set(out.postId, files);
     }
   }
-  const personal = { userId, workspaceReviewId: null };
+  const personal = { ...(workspaceId ? { id: { in: [] } } : {}), userId, workspaceReviewId: null };
   const scope =
     team.size > 0
       ? {

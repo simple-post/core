@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { AlertCircle, LoaderCircle, Sparkles } from "lucide-react";
 
-import { mediaRequest, type Item, type Shelf } from "./client";
+import { useMediaRequest, type Item, type Shelf } from "./client";
 
 const badges = {
   ready: ["Analyzed with AI", Sparkles],
@@ -41,6 +41,7 @@ export function AnalysisNotice({
   settings: () => void;
   refresh: () => Promise<void>;
 }) {
+  const mediaRequest = useMediaRequest();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const counts = data.coverage;

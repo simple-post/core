@@ -1868,5 +1868,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "ستُزال جميع المنشورات ومواعيد النشر والملفات والاتصالات والأعضاء من مساحة العمل هذه نهائيًا.",
   "Type {{name}} to confirm": "اكتب {{name}} للتأكيد",
   "Unscheduled": "غير مجدول",
-  "Needs Review": "بحاجة إلى مراجعة"
+  "Needs Review": "بحاجة إلى مراجعة",
+  "Move back to draft": "إعادة إلى المسودات"
 }

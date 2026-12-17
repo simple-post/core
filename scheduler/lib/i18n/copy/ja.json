@@ -1683,5 +1683,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "このワークスペースの投稿、投稿予約、ファイル、接続、メンバーがすべて完全に削除されます。",
   "Type {{name}} to confirm": "確認のため {{name}} と入力してください",
   "Unscheduled": "日時未設定",
-  "Needs Review": "要レビュー"
+  "Needs Review": "要レビュー",
+  "Move back to draft": "下書きに戻す"
 }

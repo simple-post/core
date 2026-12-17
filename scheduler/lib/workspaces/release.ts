@@ -39,7 +39,7 @@ async function approved(
     throw new ConflictError(serverMessage("Approve the current version before releasing it"));
   const content = snapshotSchema.parse(review.snapshot);
   if (immediate) authorize(member, "approve");
-  if (review.decidedBy !== actor.id || !member.approver) authorize(member, "edit");
+  authorize(member, "editPost");
   return { post, content };
 }
 

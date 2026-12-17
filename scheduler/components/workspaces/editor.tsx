@@ -11,7 +11,6 @@ import { AccountRowPicker } from "@/components/account-row-picker";
 import { ComposerColumns } from "@/components/composer-columns";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { PostContentEditorFields, type PostContentEditorProps } from "@/components/post-content-editor-fields";
-import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +30,9 @@ import type { Variant } from "@/lib/workspaces/contracts";
 import type { PostingMode } from "@/types";
 
 import { WorkspacePreview, variantMedia, workspaceFileUrl, workspaceMedia, workspaceThread } from "./preview";
+import { TeamPlanning } from "./team-planning";
 import {
+  canChangeDelivery,
   workspacePostIntent,
   localTime,
   platformName,
@@ -78,6 +79,8 @@ export function PostEditor({
   renderAccountOptions?: (props: ComponentProps<typeof AccountOptionsComponent>) => ReactNode;
 }) {
   const { copy } = useUiCopy();
+  const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
+  const [ownerId, setOwnerId] = useState(post ? post.ownerId : w.member.userId);
   const [baseRevision] = useState(post?.revision);
   const connectedPlatforms = platforms.filter((platform) =>
     w.accounts.some((account) => normalizePlatformId(account.platform) === platform),
@@ -266,22 +269,20 @@ export function PostEditor({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!validDate) return;
-          const error = timed && !post?.deliveredAt && getLocalScheduledDateTimeError(date, time);
+          const error = timed && !locked && getLocalScheduledDateTimeError(date, time);
           if (error) {
             toast.error(scheduledTimeMessage(error, copy));
             return;
           }
-          const data = new FormData(e.currentTarget);
-          const value = (k: string) => String(data.get(k) ?? "");
           const fields = {
-            intent: post?.deliveredAt ? undefined : workspacePostIntent(mode, w.member.approver),
+            intent: locked ? undefined : workspacePostIntent(mode, w.member.approver),
             plannedAt: timed
-              ? post && (post.deliveredAt || planned === initialPlan)
+              ? post && (locked || planned === initialPlan)
                 ? post.plannedAt
                 : validDate.toISOString()
               : null,
             dueAt: dueAt ? new Date(dueAt).toISOString() : null,
-            ownerId: value("owner") || null,
+            ownerId,
             quotePostId: quotePostId || null,
             repost: repost.enabled ? repost : null,
             variants,
@@ -301,7 +302,7 @@ export function PostEditor({
               );
           }
         }}>
-        <fieldset disabled={!!post?.deliveredAt || uploading} className="min-w-0 space-y-4">
+        <fieldset disabled={locked || uploading} className="min-w-0 space-y-4">
           <div className="space-y-2">
             <h2 className="text-sm font-semibold">
               {connectedPlatforms.length > 0 ? copy("Workspace accounts") : copy("Draft channels")}
@@ -504,7 +505,7 @@ export function PostEditor({
             </div>
           ) : null}
         </fieldset>
-        {!post?.deliveredAt && (
+        {!locked && (
           <>
             <PostingModeChoice postingMode={mode} onPostingModeChange={setMode} disablePostNow={!w.member.approver} />
             {timed && (
@@ -517,35 +518,30 @@ export function PostEditor({
             )}
           </>
         )}
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
-          <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Owner")}
-              <NativeSelect name="owner" defaultValue={post ? (post.ownerId ?? "") : w.member.userId}>
-                <option value="">{copy("Unassigned")}</option>
-                {w.members.map((m) => (
-                  <option key={m.userId} value={m.userId}>
-                    {m.user.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Label>
-            <DateTimeField clearable allowPast label={copy("Internal deadline")} value={dueAt} onChange={setDueAt} />
-          </div>
-        </section>
-        {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !post?.deliveredAt && (
-          <p className="text-sm text-muted-foreground">
-            {copy("Changing the content, destination, or planned time requires a new review.")}
-          </p>
-        )}
+        <TeamPlanning
+          members={w.members}
+          ownerId={ownerId}
+          dueAt={dueAt}
+          onOwnerChange={setOwnerId}
+          onDeadlineChange={setDueAt}
+        />
+        {currentReview &&
+          (!currentReview.outcome || currentReview.outcome === "approved") &&
+          !locked &&
+          !w.member.approver && (
+            <p className="text-sm text-muted-foreground">
+              {copy("Changing the content, destination, or planned time requires a new review.")}
+            </p>
+          )}
         <div className="flex flex-wrap items-end gap-3">
           <Button size="sm" disabled={variants.length === 0 || uploading || !validDate}>
             {uploading
               ? copy("Uploading…")
-              : !post?.deliveredAt && timed
+              : !locked && timed
                 ? w.member.approver
-                  ? copy("Schedule Post")
+                  ? post?.deliveredAt
+                    ? copy("Save changes")
+                    : copy("Schedule Post")
                   : copy("Submit for review")
                 : mode === "now"
                   ? copy("Post Now")

@@ -1683,5 +1683,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "이 워크스페이스의 모든 게시물, 예약, 파일, 연결 및 멤버가 영구적으로 삭제됩니다.",
   "Type {{name}} to confirm": "확인하려면 {{name}} 입력",
   "Unscheduled": "예약 안 됨",
-  "Needs Review": "검토 필요"
+  "Needs Review": "검토 필요",
+  "Move back to draft": "초안으로 되돌리기"
 }

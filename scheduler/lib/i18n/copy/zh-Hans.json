@@ -1683,5 +1683,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "此工作区的所有帖子、定时发布任务、文件、连接和成员都将被永久移除。",
   "Type {{name}} to confirm": "输入 {{name}} 以确认",
   "Unscheduled": "未排期",
-  "Needs Review": "待审核"
+  "Needs Review": "待审核",
+  "Move back to draft": "移回草稿"
 }

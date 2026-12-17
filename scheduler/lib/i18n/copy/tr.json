@@ -1720,5 +1720,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Bu çalışma alanındaki tüm gönderiler, zamanlamalar, dosyalar, bağlantılar ve üyeler kalıcı olarak kaldırılır.",
   "Type {{name}} to confirm": "Onaylamak için {{name}} yazın",
   "Unscheduled": "Planlanmadı",
-  "Needs Review": "İnceleme gerekiyor"
+  "Needs Review": "İnceleme gerekiyor",
+  "Move back to draft": "Taslağa geri taşı"
 }

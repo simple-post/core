@@ -17,13 +17,16 @@ export async function membership(tx: Tx, workspaceId: string, userId: string) {
   if (!member) throw new NotFoundError(serverMessage("Workspace not found"));
   return member;
 }
-export function authorize(member: { role: string; approver: boolean }, permission: "edit" | "admin" | "approve") {
+export function authorize(
+  member: { role: string; approver: boolean },
+  permission: "editPost" | "edit" | "admin" | "approve",
+) {
   const allowed =
     permission === "approve"
       ? member.approver
       : permission === "admin"
         ? member.role === "Admin"
-        : ["Admin", "Editor"].includes(member.role);
+        : (permission === "editPost" && member.approver) || ["Admin", "Editor"].includes(member.role);
   if (!allowed) throw new ForbiddenError(serverMessage("Your workspace permissions do not allow this action"));
 }
 export async function listWorkspaces(actor: Actor) {

@@ -51,7 +51,7 @@ export async function saveFile(
       );
     const write = async (tx: Tx) => {
       await lockWorkspace(tx, workspaceId);
-      authorize(await membership(tx, workspaceId, actor.id), "edit");
+      authorize(await membership(tx, workspaceId, actor.id), "editPost");
       if (buffer && size <= CHUNK_BYTES)
         return tx.teamFile.create({
           data: { workspaceId, filename: filename.slice(0, 180), mime, bytes: buffer },

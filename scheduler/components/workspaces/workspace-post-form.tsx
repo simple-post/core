@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { normalizeDelayHours } from "@/components/edit-post-draft";
 import { HelpLink } from "@/components/help-link";
 import { usePostDraft, useOptionalPostDraft } from "@/components/post-draft-context";
-import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -28,7 +27,16 @@ import type { PostingMode } from "@/types";
 
 import { defaultPlannedTime, splitLocalTime, workspaceVariantsFromDraft } from "./composer-draft";
 import { workspaceMedia } from "./media";
-import { workspacePostIntent, localTime, platformName, type Item, type Run, type Workspace } from "./types";
+import { TeamPlanning } from "./team-planning";
+import {
+  canChangeDelivery,
+  workspacePostIntent,
+  localTime,
+  platformName,
+  type Item,
+  type Run,
+  type Workspace,
+} from "./types";
 import { workspaceHref } from "./workspace-href";
 
 interface WorkspacePostFormProps {
@@ -55,7 +63,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
   const { copy } = useUiCopy();
   const router = useRouter();
   const userId = w.member.userId;
-  const locked = !!post?.deliveredAt;
+  const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
   const composerPath = post ? `/posts/${post.id}/edit` : "/schedule";
 
   const selectedMode = usePostDraft().planning?.mode ?? (post?.plannedAt || plannedDay ? "schedule" : "draft");
@@ -186,7 +194,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
         ? post.repost
         : null;
     const fields = {
-      intent: post?.deliveredAt ? undefined : workspacePostIntent(mode, w.member.approver),
+      intent: locked ? undefined : workspacePostIntent(mode, w.member.approver),
       plannedAt: locked
         ? post.plannedAt
         : timed
@@ -226,7 +234,9 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       postingMode={mode}
       disablePostNow={!w.member.approver}
       onPostingModeChange={(mode) => updatePlanning({ mode })}
-      scheduleLabel={w.member.approver ? undefined : copy("Submit for review")}
+      scheduleLabel={
+        w.member.approver ? (post?.deliveredAt ? copy("Save changes") : undefined) : copy("Submit for review")
+      }
       submitLabel={post ? copy("Save changes") : copy("Save draft")}
       onSubmit={submit}
       onCancel={close}
@@ -322,36 +332,23 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       }
       platformOptions={lock(composer.sections.platformOptions)}
       addons={
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
-          <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Owner")}
-              <NativeSelect
-                value={plan.ownerId ?? ""}
-                onChange={(event) => updatePlanning({ ownerId: event.target.value || null })}>
-                <option value="">{copy("Unassigned")}</option>
-                {w.members.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.user.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Label>
-            <DateTimeField
-              clearable
-              allowPast
-              label={copy("Internal deadline")}
-              value={plan.dueAt}
-              onChange={(dueAt) => updatePlanning({ dueAt })}
-            />
-          </div>
-          {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !locked && (
-            <p className="text-sm text-muted-foreground">
-              {copy("Changing the content, destination, or planned time requires a new review.")}
-            </p>
-          )}
-        </section>
+        <>
+          <TeamPlanning
+            members={w.members}
+            ownerId={plan.ownerId}
+            dueAt={plan.dueAt}
+            onOwnerChange={(ownerId) => updatePlanning({ ownerId })}
+            onDeadlineChange={(dueAt) => updatePlanning({ dueAt })}
+          />
+          {currentReview &&
+            (!currentReview.outcome || currentReview.outcome === "approved") &&
+            !locked &&
+            !w.member.approver && (
+              <p className="text-sm text-muted-foreground">
+                {copy("Changing the content, destination, or planned time requires a new review.")}
+              </p>
+            )}
+        </>
       }
       feedback={
         <div className="space-y-3">

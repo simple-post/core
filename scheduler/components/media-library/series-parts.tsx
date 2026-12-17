@@ -4,6 +4,7 @@ import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
 import type { Batch, PlanSummary } from "@/lib/media-series/plan";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
+import { cn } from "@/lib/utils";
 
 import type { Item } from "./client";
 
@@ -58,6 +59,17 @@ export function Time({ at, zone, change }: { at: string; zone: string; change: (
         </p>
       )}
     </div>
+  );
+}
+export function Photo({ item, className }: { item?: Item; className?: string }) {
+  return (
+    <img
+      alt={item?.description || item?.name || ""}
+      src={item?.thumbnailUrl || item?.url || undefined}
+      loading="lazy"
+      draggable={false}
+      className={cn("bg-muted object-cover", className)}
+    />
   );
 }
 export function Strip({ row, items }: { row: Batch; items: Item[] }) {

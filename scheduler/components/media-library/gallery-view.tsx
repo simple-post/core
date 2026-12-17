@@ -130,6 +130,8 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
 
 type Section = ReturnType<typeof gallerySections>[number];
 type Props = {
+  waitingSections?: Set<string>;
+  loadFailed?: boolean;
   controls?: (id: string) => React.ReactNode;
   sections: Section[];
   selected: string[];
@@ -401,18 +403,24 @@ export function GalleryView(props: Props) {
               })}
               {(local.length > 0 || files.length > 0) && <div aria-hidden className="grow-[1000000] basis-0" />}
             </div>
-            {files.length === 0 && local.length === 0 && (
-              <div className="flex min-h-36 items-center justify-center rounded-lg border border-dashed text-muted-foreground">
-                {picker ? (
-                  "No files here yet."
-                ) : (
-                  <Button type="button" variant="ghost" onClick={() => props.onChoose(s.id)}>
-                    <Upload />
-                    Drop photos or videos here, or browse
-                  </Button>
-                )}
-              </div>
-            )}
+            {files.length === 0 &&
+              local.length === 0 &&
+              (props.waitingSections?.has(s.id) ? (
+                <div className="flex min-h-24 items-center justify-center rounded-lg bg-muted/40 text-muted-foreground">
+                  {props.loadFailed ? "Some photos could not load." : "Loading photos…"}
+                </div>
+              ) : (
+                <div className="flex min-h-36 items-center justify-center rounded-lg border border-dashed text-muted-foreground">
+                  {picker ? (
+                    "No files here yet."
+                  ) : (
+                    <Button type="button" variant="ghost" onClick={() => props.onChoose(s.id)}>
+                      <Upload />
+                      Drop photos or videos here, or browse
+                    </Button>
+                  )}
+                </div>
+              ))}
           </section>
         );
       })}

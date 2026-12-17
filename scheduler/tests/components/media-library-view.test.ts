@@ -25,7 +25,12 @@ const items = ["a", "b", "c"].map((id, order) => ({
   memberships: [{ albumId: "trip", sectionId: "leaves", order }],
 }));
 
-function mount(consent: boolean | null = true, prepare?: () => Promise<void>, listAlbum?: () => Promise<void>) {
+function mount(
+  consent: boolean | null = true,
+  prepare?: () => Promise<void>,
+  listAlbum?: () => Promise<void>,
+  pageSize?: number,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   let repaired = false;
   let chat = "idle";
@@ -92,7 +97,9 @@ function mount(consent: boolean | null = true, prepare?: () => Promise<void>, li
     const result =
       input.action === "list"
         ? {
-            items: items.map((item, i) => ({ ...item, analysisState: i || repaired ? "ready" : "missing" })),
+            items: (input.albumId && pageSize ? items.slice(input.offset, input.offset + pageSize) : items).map(
+              (item, i) => ({ ...item, analysisState: i || repaired ? "ready" : "missing" }),
+            ),
             coverage: { ready: repaired ? 3 : 2, missing: repaired ? 0 : 1, failed: 0, pending: 0 },
             albums,
             total: 3,
@@ -215,6 +222,15 @@ it("keeps a stable transfer total while previews finish and workers take the nex
   await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
 });
 
+it("automatically loads every album page without a Show more click", async () => {
+  const { actions } = mount(true, undefined, undefined, 1);
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await screen.findByRole("heading", { name: /Autumn/ });
+  await waitFor(() => expect(actions().filter((a) => a === "list")).toHaveLength(4));
+  for (const id of ["a", "b", "c"]) expect(await screen.findByRole("button", { name: id + ".jpg" })).toBeTruthy();
+  expect(screen.queryByText("Show more")).toBeNull();
+});
+
 it("keeps the previous grid and sidebars while switching albums", async () => {
   let finish!: () => void;
   mount(
@@ -297,6 +313,10 @@ it("filters the open album on a new assistant search and lets the user restore o
   await screen.findByText("Assistant matches · Autumn · 2");
   expect(actions().filter((a) => a === "sort")).toHaveLength(1);
   expect(actions()).not.toContain("apply");
+  fireEvent.click(await screen.findByRole("button", { name: "Use in post series" }));
+  await screen.findByRole("dialog");
+  expect(screen.getByRole("button", { name: /Post 1.*2 photos.*Change photos/i })).toBeTruthy();
+  expect(actions()).not.toContain("create");
 });
 
 it("narrows the current usage filter and restores it when the assistant filter is cleared", async () => {
@@ -310,4 +330,34 @@ it("narrows the current usage filter and restores it when the assistant filter i
   fireEvent.click(screen.getByText("Restore previous view"));
   await screen.findByRole("button", { name: "a.jpg" });
   expect(screen.queryByRole("button", { name: "b.jpg" })).toBeNull();
+});
+
+it("replaces a photo in place only after explicit confirmation", async () => {
+  const { PhotoPicker } = await import("@/components/media-library/photo-picker");
+  const save = jest.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  globalThis.fetch = jest.fn(async () => ({
+    ok: true,
+    json: async () => ({ items, total: 3 }),
+  })) as unknown as typeof fetch;
+  const photos = items.map((item) => ({ ...item, analysis: null, pending: false }));
+  render(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(PhotoPicker, {
+        albumId: "trip",
+        title: "Choose",
+        current: photos.slice(0, 2),
+        confirm: "Use photos",
+        close: jest.fn(),
+        save,
+      }),
+    ),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Swap a.jpg" }));
+  fireEvent.click(await screen.findByRole("button", { name: "c.jpg" }));
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Use photos" }));
+  expect(save).toHaveBeenCalledWith([expect.objectContaining({ id: "c" }), expect.objectContaining({ id: "b" })]);
 });

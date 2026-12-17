@@ -75,6 +75,7 @@ function statusText(proposal?: Proposal) {
 }
 type Props = {
   activeFilter?: AssistantFilter;
+  onSeries?: () => void;
   onFilter: (match?: AssistantFilter) => void;
   data: Shelf;
   album?: Album;
@@ -139,6 +140,14 @@ export function Assistant(props: Props) {
         <Chat
           key={current.id}
           {...props}
+          onSeries={
+            props.onSeries && !current.series
+              ? () => {
+                  if (!wide) close();
+                  props.onSeries?.();
+                }
+              : undefined
+          }
           album={current}
           onFilter={(match) => {
             props.onFilter(match);
@@ -169,7 +178,7 @@ export function Assistant(props: Props) {
   );
 }
 
-function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & { album: Album }) {
+function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries }: Props & { album: Album }) {
   const mediaRequest = useMediaRequest();
   const client = useQueryClient();
   function planFromBrief() {
@@ -305,7 +314,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & 
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
                   {album.series
                     ? "Each section is one post. Tell me how to group your photos, then review the arrangement before applying it."
-                    : "Ask me to find photos in this album or preview a new arrangement."}
+                    : "Ask me to find photos for a post series or organize this album."}
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-2">
                   {(album.series
@@ -351,6 +360,12 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & 
                 m.role === "user" && "ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-secondary px-3 py-2",
               )}>
               {m.content}
+              {m.matches && activeFilter?.messageId === m.id && onSeries && (
+                <Button type="button" className="mt-2 flex" size="sm" variant="outline" onClick={onSeries}>
+                  <Images className="size-4" />
+                  Use in post series
+                </Button>
+              )}
               {m.matches && (
                 <button
                   type="button"

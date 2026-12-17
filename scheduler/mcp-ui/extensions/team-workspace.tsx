@@ -155,7 +155,7 @@ export function WidgetTeamWorkspace({
         )}
         {view.kind === "post" && !post ? (
           <p>{copy("Post unavailable.")}</p>
-        ) : editing && canEdit ? (
+        ) : editing && (canEdit || (post && canCollaborate && workspace.member.approver)) ? (
           <fieldset disabled={busy}>
             <PostEditor
               key={post?.id ?? "new"}

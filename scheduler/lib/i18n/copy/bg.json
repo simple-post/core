@@ -1720,5 +1720,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Всички публикации, планирани изпращания, файлове, връзки и членове ще бъдат премахнати завинаги от това работно пространство.",
   "Type {{name}} to confirm": "Въведи {{name}} за потвърждение",
   "Unscheduled": "Без зададен час",
-  "Needs Review": "За преглед"
+  "Needs Review": "За преглед",
+  "Move back to draft": "Върни в чернови"
 }

@@ -1757,5 +1757,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Tous les posts, publications programmées, fichiers, connexions et membres seront définitivement retirés de cet espace.",
   "Type {{name}} to confirm": "Saisissez {{name}} pour confirmer",
   "Unscheduled": "Non planifié",
-  "Needs Review": "À vérifier"
+  "Needs Review": "À vérifier",
+  "Move back to draft": "Repasser en brouillon"
 }

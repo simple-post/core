@@ -1720,5 +1720,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "इस कार्यस्थान से सभी पोस्ट, निर्धारित प्रकाशन, फ़ाइलें, कनेक्शन और सदस्य हमेशा के लिए हटा दिए जाएँगे।",
   "Type {{name}} to confirm": "पुष्टि के लिए {{name}} लिखें",
   "Unscheduled": "समय तय नहीं है",
-  "Needs Review": "समीक्षा आवश्यक"
+  "Needs Review": "समीक्षा आवश्यक",
+  "Move back to draft": "ड्राफ़्ट में वापस भेजें"
 }

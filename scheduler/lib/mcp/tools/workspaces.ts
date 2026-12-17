@@ -276,7 +276,7 @@ export function registerWorkspaceTools(
     uploadWorkspaceFileSchema,
     { write: true, external: true, fileParam: true },
     async ({ workspaceId, ...input }) => {
-      authorize(await membership(prisma, workspaceId, actor.id), "edit");
+      authorize(await membership(prisma, workspaceId, actor.id), "editPost");
       const source = await resolveUploadSource(input);
       try {
         const saved = await saveFile(actor, workspaceId, source.filename, source.tempPath);

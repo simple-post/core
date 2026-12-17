@@ -167,7 +167,7 @@ export function TeamScreen({
               edit={() => router.push(href("/posts/" + item.id + "/edit"))}
             />
           </fieldset>
-        ) : canEdit && (view === "compose" || view === "edit") ? (
+        ) : (canEdit && view === "compose") || (view === "edit" && item && (canEdit || w.member.approver)) ? (
           <WorkspacePostForm
             key={`${item?.id ?? "draft"}:${reload}`}
             workspace={w}

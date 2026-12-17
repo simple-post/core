@@ -42,6 +42,7 @@ interface DateTimeFieldProps {
   label?: string;
   className?: string;
   timeZone?: string;
+  triggerClassName?: string;
   clearable?: boolean;
   allowPast?: boolean;
 }
@@ -95,6 +96,7 @@ export function DateTimeField({
   label,
   className,
   timeZone,
+  triggerClassName,
   clearable = false,
   allowPast = false,
 }: DateTimeFieldProps) {
@@ -135,6 +137,7 @@ export function DateTimeField({
   };
   const trigger = (
     <ScheduleTrigger
+      className={triggerClassName}
       data-schedule-picker={!label || undefined}
       aria-label={label ? label + " · " + triggerLabel : undefined}
       label={triggerLabel}

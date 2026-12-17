@@ -1683,5 +1683,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Semua postingan, jadwal penerbitan, file, koneksi, dan anggota akan dihapus secara permanen dari ruang kerja ini.",
   "Type {{name}} to confirm": "Ketik {{name}} untuk mengonfirmasi",
   "Unscheduled": "Belum dijadwalkan",
-  "Needs Review": "Perlu ditinjau"
+  "Needs Review": "Perlu ditinjau",
+  "Move back to draft": "Kembalikan ke draf"
 }

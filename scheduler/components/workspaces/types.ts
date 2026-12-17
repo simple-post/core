@@ -139,6 +139,11 @@ export const json = (data: unknown) => ({
   body: JSON.stringify(data),
 });
 
+export function canChangeDelivery(post: Item) {
+  if (!post.deliveredAt) return true;
+  const deliveries = post.reviews.find((review) => review.id === post.currentReviewId)?.deliveries;
+  return !!deliveries?.length && deliveries.every((d) => d.status === "scheduled");
+}
 export function deliveryStatus(post: Item) {
   if (!post.deliveredAt) return "draft";
   if (post.variants.every((v) => !v.accountId)) return "published";

@@ -2,6 +2,7 @@ import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError } from "@/lib/utils/errors";
 
+import { authorize, membership } from "./access";
 import { deliverWorkspaceInvitation } from "./invitations";
 import { normalizeWorkspaceLogo } from "./logo";
 import { runCommand } from "./posts";
@@ -42,6 +43,10 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
           where: { id: saved.currentReviewId },
           select: { outcome: true },
         });
+        if (current.outcome === "approved" && intent === "schedule") {
+          authorize(await membership(transaction, id, actor.id), "approve");
+          return { postId: saved.id, reviewId: saved.currentReviewId };
+        }
         if (!current.outcome) {
           await runCommand(
             actor,

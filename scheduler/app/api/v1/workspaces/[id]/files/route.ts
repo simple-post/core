@@ -20,7 +20,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { user } = await requireTeamWorkspaceSession(req);
     const { id } = await params;
-    authorize(await membership(prisma, id, user.id), "edit");
+    authorize(await membership(prisma, id, user.id), "editPost");
     if (!req.body) throw new BadRequestError("Choose a file");
 
     directory = await mkdtemp(path.join(tmpdir(), "simplepost-workspace-"));

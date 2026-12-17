@@ -1720,5 +1720,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Alle Beiträge, geplanten Veröffentlichungen, Dateien, Verbindungen und Mitglieder werden dauerhaft aus diesem Arbeitsbereich entfernt.",
   "Type {{name}} to confirm": "Gib zur Bestätigung {{name}} ein",
   "Unscheduled": "Nicht geplant",
-  "Needs Review": "Prüfung erforderlich"
+  "Needs Review": "Prüfung erforderlich",
+  "Move back to draft": "Zurück zum Entwurf"
 }

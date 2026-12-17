@@ -17,6 +17,7 @@ import type { Snapshot } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview } from "./preview";
 import {
+  canChangeDelivery,
   displayDate,
   platformName,
   variantKey,
@@ -148,9 +149,11 @@ export function PostDetail({
     !pending &&
     state.kind !== "approved" &&
     publishable;
-  const canSchedule = editor || (!readOnly && w.member.approver && review?.decidedBy === w.member.userId);
+  const canSchedule = editor || (!readOnly && w.member.approver);
   const deliveries = review?.deliveries ?? [];
-  const canReset = !p.deliveredAt || (deliveries.length > 0 && deliveries.every((d) => d.status === "scheduled"));
+  const canReset = canChangeDelivery(p);
+  const approver = !readOnly && w.member.approver && canReset;
+  const draft = w.states.find((s) => s.kind === "draft");
   return (
     <article className="@container min-w-0 space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-6">
       <header className="space-y-2">
@@ -158,12 +161,28 @@ export function PostDetail({
           <div className="min-w-0 space-y-2">
             <Badge variant="secondary">{label}</Badge>
           </div>
-          {editor && (
+          {(editor || approver) && (
             <div className="flex flex-wrap gap-1">
               <Button variant="ghost" size="sm" onClick={edit}>
                 <Pencil aria-hidden /> {copy("Edit post")}
               </Button>
-              {canReset && (
+              {approver && draft && state.kind !== "draft" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await run({ action: "move", postId: p.id, revision: p.revision, stateId: draft.id });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}>
+                  {copy("Move back to draft")}
+                </Button>
+              )}
+              {editor && canReset && (
                 <DeletePostAction
                   open={deleting}
                   onOpenChange={setDeleting}

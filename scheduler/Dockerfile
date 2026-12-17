@@ -133,3 +133,13 @@ CMD ["docker-entrypoint.mjs"]
 FROM runtime-${RUNTIME_FLAVOR:-distroless} AS runtime
 # The entrypoint finishes migrations before starting Next. Wait for it to serve traffic.
 HEALTHCHECK --interval=10s --timeout=4s --start-period=5s --retries=12 CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/favicon.ico', { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(2500) }).then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+
+# Coolify selects hosted-prod on Hetzner. Each host has a separate Leyna reader group.
+FROM runtime AS hosted-prod
+COPY scheduler/lib/config/hosted-production.cjs /opt/hosted-production.cjs
+USER 65532:21025
+ENTRYPOINT ["/usr/local/bin/leyna", "exec-file", "/run/secrets/bundle.json", "--wait", "30s", "--required", "STRIPE_SECRET_KEY,POST_MEDIA_SECRET,BILLING_EMAIL_MONITOR_BCC,BETTER_AUTH_SECRET,HOMEPAGE_EXPERIMENT_SECRET,YOUTUBE_CLIENT_SECRET,S3_STORAGE_ACCESS_KEY_ID,S3_STORAGE_SECRET_ACCESS_KEY,DATABASE_URL,RESEND_API_KEY,X_CLIENT_SECRET,GOOGLE_CLIENT_SECRET,TIKTOK_CLIENT_SECRET,SCHEDULER_ENCRYPTION_KEY,SCHEDULED_POST_DISPATCH_SECRET,FACEBOOK_CLIENT_SECRET,LINKEDIN_CLIENT_SECRET,PINTEREST_CLIENT_SECRET,THREADS_CLIENT_SECRET,INSTAGRAM_CLIENT_SECRET,STRIPE_WEBHOOK_SECRET,LOG_TELEGRAM_BOT_TOKEN,BLUESKY_CLIENT_PRIVATE_JWK,MUSE_REVIEW_LOGIN_PASSWORD,PARTNER_LINK_SECRET,OPENAI_CONVERSIONS_API_KEY,VIDEO_DEPTH_TOKEN,LOG_TELEGRAM_CHAT_ID,APPLE_SIGN_IN_PRIVATE_KEY,S3_STORAGE_ENDPOINT,S3_STORAGE_BUCKET,OTEL_EXPORTER_OTLP_ENDPOINT,VIDEO_DEPTH_URL,APPLE_SIGN_IN_TEAM_ID,APPLE_SIGN_IN_KEY_ID,STRIPE_BILLING_PORTAL_CONFIGURATION_ID", "--"]
+CMD ["/nodejs/bin/node", "--require", "/opt/hosted-production.cjs", "docker-entrypoint.mjs"]
+
+# Default target used on Dashserv and by existing image tests.
+FROM runtime AS hosted-dev

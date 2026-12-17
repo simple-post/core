@@ -31,6 +31,7 @@ const web: PublicProfiles = {
     PARTNER_APP_ORIGIN: "https://dev.simple.photo",
   },
   prod: {
+    NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN: "true",
     NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS:
       "x,youtube,instagram,facebook,tiktok,bluesky,threads,linkedin,pinterest,telegram",
     TIKTOK_CLIENT_KEY: "awvne28duqy3o7ud",
@@ -38,8 +39,6 @@ const web: PublicProfiles = {
     FACEBOOK_CLIENT_ID: "1151205170264557",
     S3_STORAGE_REGION: "auto",
     S3_STORAGE_BASE_URL: "https://files.simplepost.social",
-    S3_STORAGE_ENDPOINT: "https://8265dd369367ac25239c5eacbc46fdae.r2.cloudflarestorage.com",
-    S3_STORAGE_BUCKET: "simple-post-scheduler",
     RESEND_FROM_ADDRESS: "Simple Post <auth@simplepost.social>",
     X_CLIENT_ID: "Rl9VcElLcjFjTDhwdm5jbi0yaS06MTpjaQ",
     GOOGLE_CLIENT_ID: "555578778355-eqsn7hkpf0e9ms2bi3vsvtkmkbs36o9d.apps.googleusercontent.com",
@@ -53,7 +52,6 @@ const web: PublicProfiles = {
     STRIPE_BASIC_PRICE_ID: "price_1TndeULx66IN718slx22tN57",
     STRIPE_ADVANCED_PRICE_ID: "price_1TndeVLx66IN718sULtGN9mC",
     STRIPE_PRO_PRICE_ID: "price_1TndeWLx66IN718seE8PcnsR",
-    STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_1TndeXLx66IN718sPB24aBnW",
     BLUESKY_CLIENT_ID: "https://app.simplepost.social/oauth/client-metadata.json",
     GLOBAL_FEATURES: "IMAGE_FITTING,PLUGIN_EXTENSIONS",
   },

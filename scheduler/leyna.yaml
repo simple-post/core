@@ -5,6 +5,10 @@ environments:
   dev:
     projectId: creafexlab-secrets
     secret: simplepost-scheduler-dev
+  prod:
+    projectId: creafexlab-secrets
+    secret: simplepost-scheduler-prod
+# Shared requirements. Each image target checks its complete list at startup.
 required:
   - YOUTUBE_CLIENT_SECRET
   - GOOGLE_CLIENT_SECRET

@@ -1,12 +1,11 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 
-import { downloadToTempFile, generateFileKey, uploadFromBuffer } from "@simple-post/sdk";
-import sharp from "sharp";
+import { MediaFileSchema, downloadToTempFile, generateFileKey, uploadFromBuffer } from "@simple-post/sdk";
 
 import { appSettings } from "@/lib/config/runtime";
 import { requireImageFitting } from "@/lib/features";
-import { library } from "@/lib/media-library/service";
+import { seriesRpc } from "@/lib/media-library/service";
 import { LinkError } from "@/lib/partner/protocol";
 import { hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import {
@@ -20,13 +19,32 @@ import { prisma } from "@/lib/prisma";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import type { MediaFile } from "@/types";
 
+import { fitSeriesPhoto } from "./fit";
 import { cutFor } from "./video";
 
 import type { Batch } from "./plan";
 
-async function imports(userId: string, assetIds: string[], scope?: string | null) {
-  const { media } = (await library(userId, { action: "import", assetIds }, scope)) as { media: MediaFile[] };
-  return media;
+async function preparePhotos(userId: string, row: Batch, platforms: string[], scope?: string | null) {
+  const result: MediaFile[] = [];
+  for (const assetId of row.assetIds) {
+    const file = MediaFileSchema.parse(await seriesRpc(userId, { action: "export", assetId }, scope));
+    if (file.type !== "image") throw new LinkError("Choose photos for this post.");
+    const { bytes, filename, contentType } = await temporary(file, (path) =>
+      fitSeriesPhoto(path, platforms, row.crop, row.assetIds.length, row.format === "video"),
+    );
+    const url = await uploadFromBuffer(bytes, generateFileKey(userId, filename), contentType);
+    await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
+    result.push({
+      id: randomUUID(),
+      type: "image",
+      url,
+      filename,
+      size: bytes.length,
+      contentType,
+      altText: file.altText,
+    });
+  }
+  return result;
 }
 
 function cutKey(userId: string, row: Batch) {
@@ -67,7 +85,7 @@ export async function video(userId: string, row: Batch, scope?: string | null) {
   const cut = row.cut ? cutFor(row) : undefined;
   const requestKey = cutKey(userId, row);
   const existing = await prisma.photoVideoProject.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
-  const inputs = existing ? [] : await imports(userId, row.assetIds, scope);
+  const inputs = existing ? [] : await preparePhotos(userId, row, [], scope);
   let view = existing
     ? await readPhotoVideo(userId, existing.id)
     : await createPhotoVideo(
@@ -87,7 +105,7 @@ export async function video(userId: string, row: Batch, scope?: string | null) {
   return { id: view.id, file: view.video ? await photoVideoAttachment(userId, view.id, 0) : null };
 }
 
-export async function temporary<T>(file: MediaFile, work: (path: string) => Promise<T>) {
+export async function temporary<T>(file: Pick<MediaFile, "url">, work: (path: string) => Promise<T>) {
   const path = await downloadToTempFile(file.url, undefined, 256 * 1024 * 1024);
   try {
     return await work(path);
@@ -96,35 +114,16 @@ export async function temporary<T>(file: MediaFile, work: (path: string) => Prom
   }
 }
 
-export async function assets(userId: string, row: Batch, scope?: string | null): Promise<MediaFile[] | null> {
+export async function assets(
+  userId: string,
+  row: Batch,
+  platforms: string[],
+  scope?: string | null,
+): Promise<MediaFile[] | null> {
   if (row.format === "video") {
     const { file } = await video(userId, row, scope);
     return file ? [file] : null;
   }
   if (row.crop !== "original") await requireImageFitting(userId);
-  const media = await imports(userId, row.assetIds, scope);
-  if (row.crop === "original") return media;
-  const result: MediaFile[] = [];
-  for (const file of media) {
-    const height = row.crop === "square" ? 1080 : 1350;
-    const bytes = await temporary(file, (path) =>
-      sharp(path)
-        .rotate()
-        .resize(1080, height, { fit: "cover" })
-        .flatten({ background: "white" })
-        .jpeg({ quality: 90 })
-        .toBuffer(),
-    );
-    const url = await uploadFromBuffer(bytes, generateFileKey(userId, "series.jpg"), "image/jpeg");
-    await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
-    result.push({
-      ...file,
-      url,
-      filename: "series.jpg",
-      size: bytes.length,
-      contentType: "image/jpeg",
-      thumbnailUrl: undefined,
-    });
-  }
-  return result;
+  return preparePhotos(userId, row, platforms, scope);
 }

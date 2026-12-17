@@ -1624,7 +1624,7 @@
   "Connection request expired": "कनेक्शन अनुरोध समाप्त हो गया",
   "Describe a photo, e.g. a hiker at sunset": "किसी फ़ोटो का वर्णन करें, उदा. सूर्यास्त के समय एक यात्री",
   "Disconnect both apps": "दोनों ऐप्स को डिस्कनेक्ट करें",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "प्रत्येक ऐप को एक नियमित एपीआई कुंजी मिलती है। SimplePost और इसके लेखन-सक्षम सहायक आपके मीडिया को पढ़ और कॉपी कर सकते हैं। सिंपल फोटो पोस्ट बना सकता है, शेड्यूल कर सकता है और प्रकाशित कर सकता है। दोनों कुंजियाँ रद्द करने के लिए किसी भी ऐप में डिस्कनेक्ट करें।",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost आपके जुड़े Simple Photo एल्बम बदल सकता है। इसके सहायक मीडिया पढ़ और कॉपी कर सकते हैं। Simple Photo पोस्ट बना सकता है, शेड्यूल कर सकता है और प्रकाशित कर सकता है। दोनों कुंजियाँ रद्द करने के लिए किसी भी ऐप में कनेक्शन हटाएँ।",
   "Finish connecting": "कनेक्ट करना समाप्त करें",
   "Finish synchronizing or disconnect these accounts.": "इन खातों को सिंक्रनाइज़ करना समाप्त करें या डिस्कनेक्ट करें।",
   "Finishing connection": "समापन कनेक्शन",

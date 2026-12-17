@@ -28,6 +28,7 @@ export type Album = {
   unsorted: boolean;
   series?: boolean;
   imported?: boolean;
+  connected?: boolean;
   sections: { id: string; title: string; _count: { sectionAssets: number } }[];
 };
 export type Shelf = {

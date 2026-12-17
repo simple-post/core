@@ -1772,7 +1772,7 @@
   "Connection request expired": "انتهت صلاحية طلب الاتصال",
   "Describe a photo, e.g. a hiker at sunset": "وصف صورة، على سبيل المثال متجول عند غروب الشمس",
   "Disconnect both apps": "افصل كلا التطبيقين",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "يحصل كل تطبيق على مفتاح API عادي. يمكن لـ SimplePost ومساعديه الذين يمكنهم الكتابة قراءة ونسخ الوسائط الخاصة بك. يمكن لـ Simple Photo إنشاء المشاركات وجدولتها ونشرها. اقطع الاتصال في أي من التطبيقين لإلغاء كلا المفتاحين.",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "يمكن لـ SimplePost تعديل ألبومات Simple Photo المرتبطة. يمكن للمساعدين قراءة الوسائط ونسخها. يستطيع Simple Photo إنشاء المنشورات وجدولتها ونشرها. افصل الاتصال في أي من التطبيقين لإلغاء المفتاحين.",
   "Finish connecting": "إنهاء الاتصال",
   "Finish synchronizing or disconnect these accounts.": "قم بإنهاء مزامنة هذه الحسابات أو قطع اتصالها.",
   "Finishing connection": "الانتهاء من الاتصال",

@@ -47,7 +47,6 @@ export async function summaries(userId: string, workspaceId: string | null = nul
   const plans = await prisma.mediaSeries.findMany({
     where: { userId, workspaceId },
     orderBy: { updatedAt: "desc" },
-    take: 100,
     select: {
       id: true,
       name: true,

@@ -1587,7 +1587,7 @@
   "Connection request expired": "連線請求已過期",
   "Describe a photo, e.g. a hiker at sunset": "描述一張照片，例如日落時的徒步旅行者",
   "Disconnect both apps": "斷開兩個應用程式的連接",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "每個應用程式都會獲得一個常規 API 金鑰。 SimplePost 及其支援寫入的助手可以讀取和複製您的媒體。 Simple Photo 可以建立、排程和發佈貼文。在任一應用程式中斷開連線以撤銷兩個金鑰。",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost 可編輯已連結的 Simple Photo 相簿。其助理可讀取和複製媒體。Simple Photo 可建立、排程和發佈貼文。在任一應用程式中斷開連結即可撤銷兩個金鑰。",
   "Finish connecting": "完成連接",
   "Finish synchronizing or disconnect these accounts.": "完成同步或中斷這些帳戶。",
   "Finishing connection": "整理連接",

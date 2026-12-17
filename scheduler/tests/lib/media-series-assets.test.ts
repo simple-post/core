@@ -6,10 +6,33 @@ import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/config/runtime", () => ({ appSettings: { POST_MEDIA_SECRET: "test-only" } }));
 jest.mock("@/lib/features", () => ({}));
-jest.mock("@/lib/prisma", () => ({ prisma: { photoVideoProject: { findMany: jest.fn(), findUnique: jest.fn() } } }));
-jest.mock("@/lib/utils/storage-lifecycle", () => ({}));
+jest.mock("@/lib/prisma", () => ({
+  prisma: { $transaction: jest.fn(), photoVideoProject: { findMany: jest.fn(), findUnique: jest.fn() } },
+}));
+jest.mock("@/lib/utils/storage-lifecycle", () => ({ queueStorageDeletion: jest.fn() }));
+jest.mock("@/lib/media-series/fit", () => ({
+  fitSeriesPhoto: jest.fn(async () => ({
+    bytes: Buffer.from("photo"),
+    filename: "test.jpg",
+    contentType: "image/jpeg",
+  })),
+}));
+jest.mock("node:fs/promises", () => ({ ...jest.requireActual("node:fs/promises"), unlink: jest.fn(async () => {}) }));
+jest.mock("@simple-post/sdk", () => ({
+  ...jest.requireActual("@simple-post/sdk"),
+  downloadToTempFile: jest.fn(async () => "temporary.jpg"),
+  generateFileKey: jest.fn(() => "key"),
+  uploadFromBuffer: jest.fn(async () => "https://example.test/series.jpg"),
+}));
 jest.mock("@/lib/media-library/service", () => ({
-  library: async () => ({ media: [{ url: "first" }, { url: "second" }] }),
+  seriesRpc: async () => ({
+    id: "photo",
+    type: "image",
+    filename: "file.jpg",
+    size: 5,
+    contentType: "image/jpeg",
+    url: "https://example.test/file.jpg",
+  }),
 }));
 jest.mock("@/lib/photo-video/access", () => ({ hasPhotoVideoAccess: async () => true }));
 jest.mock("@/lib/photo-video/service", () => ({

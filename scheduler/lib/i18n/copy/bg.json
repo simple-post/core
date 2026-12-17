@@ -1624,7 +1624,7 @@
   "Connection request expired": "Заявката за връзка е изтекла",
   "Describe a photo, e.g. a hiker at sunset": "Опишете снимка, напр. турист по залез слънце",
   "Disconnect both apps": "Прекъснете връзката между двете приложения",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "Всяко приложение получава обикновен API ключ. SimplePost и неговите асистенти с възможност за запис могат да четат и копират вашите медии. Simple Photo може да създава, планира и публикува публикации. Прекъснете връзката в което и да е приложение, за да отмените и двата ключа.",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost може да редактира свързаните албуми в Simple Photo. Асистентите могат да четат и копират файлове. Simple Photo може да създава, планира и публикува публикации. Прекъсни връзката в едно от приложенията, за да отмениш двата ключа.",
   "Finish connecting": "Завършете свързването",
   "Finish synchronizing or disconnect these accounts.": "Завършете синхронизирането или прекъснете връзката с тези акаунти.",
   "Finishing connection": "Довършителна връзка",

@@ -268,6 +268,8 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & 
       {error}
     </p>
   );
+  if (!data.consent && album.connected)
+    return <p className="p-3 text-sm text-muted-foreground">Enable AI in Simple Photo to organize this gallery.</p>;
   if (!data.consent)
     return (
       <div className="space-y-3 p-5">

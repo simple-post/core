@@ -1587,7 +1587,7 @@
   "Connection request expired": "接続リクエストの有効期限が切れました",
   "Describe a photo, e.g. a hiker at sunset": "写真について説明します。例:夕暮れ時のハイカー",
   "Disconnect both apps": "両方のアプリを切断する",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "各アプリは通常の API キーを取得します。 SimplePost とその書き込み対応アシスタントは、メディアの読み取りとコピーを行うことができます。 Simple Photo では、投稿を作成、スケジュール、公開できます。両方のキーを取り消すには、どちらかのアプリで接続を解除します。",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost は連携した Simple Photo のアルバムを編集できます。アシスタントはメディアの読み取りとコピーができます。Simple Photo は投稿の作成、予約、公開ができます。いずれかのアプリで連携を解除すると両方のキーが無効になります。",
   "Finish connecting": "接続を終了する",
   "Finish synchronizing or disconnect these accounts.": "これらのアカウントの同期を終了するか、切断してください。",
   "Finishing connection": "接続の仕上げ",

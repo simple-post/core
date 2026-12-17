@@ -3,10 +3,11 @@ import { useCallback, createContext, useContext, useEffect, useRef, useState, ty
 import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle, RotateCw, X } from "lucide-react";
 
+import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
-import { mediaRequest, saveToMedia, type Item } from "./client";
+import { useMediaRequest, saveToMedia, type Item } from "./client";
 
 export type UploadTask = {
   key: ReturnType<typeof crypto.randomUUID>;
@@ -62,6 +63,8 @@ export function MediaUploads({ userId, children }: { userId: string; children: R
 }
 
 function useQueue(refresh: () => void) {
+  const mediaRequest = useMediaRequest();
+  const scope = useContext(MediaContext)?.workspaceId;
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [ask, setAsk] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -119,7 +122,7 @@ function useQueue(refresh: () => void) {
           const update = (patch: Partial<UploadTask>) =>
             setTasks((old) => old.map((t) => (t.key === task.key ? { ...t, ...patch } : t)));
           try {
-            const result = await saveToMedia(task.file, task.albumId, task.sectionId, task.key);
+            const result = await saveToMedia(task.file, task.albumId, task.sectionId, task.key, undefined, scope);
             update({ assetId: result.assetId });
           } catch (error_) {
             update({ error: (error_ as Error).message });

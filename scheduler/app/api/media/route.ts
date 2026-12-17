@@ -3,7 +3,7 @@ import { type NextRequest } from "next/server";
 import { getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
-import { mediaAccess, library } from "@/lib/media-library/service";
+import { connectedImport, mediaScope, library } from "@/lib/media-library/service";
 import { mediaUsage, recordSource } from "@/lib/media-library/usage";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { ownOrigin } from "@/lib/partner/local";
@@ -18,20 +18,22 @@ export async function POST(req: NextRequest) {
     const input = await req.json();
     const headers = { "Cache-Control": "private, no-store" };
     const userId = session.user.id;
+    const workspaceId = await mediaScope(userId, input.workspaceId);
+    if (!workspaceId && (input.action === "beginImport" || input.action === "importItem"))
+      return Response.json(await connectedImport(userId, input), { headers });
     if (input.action === "usage") {
-      await mediaAccess(userId);
       const assetId = z.string().min(1).max(128).optional().parse(input.assetId);
-      return Response.json(await mediaUsage(userId, assetId), { headers });
+      return Response.json(await mediaUsage(userId, assetId, workspaceId), { headers });
     }
     if (input.action === "complete" && input.sourceUrl !== undefined) {
       const source = z.string().max(4096).parse(input.sourceUrl);
       if (!getOwnedStorageKeyFromUrl(source, userId)) throw new LinkError("Invalid upload source.", 400);
-      const result = await library(userId, { action: "complete", uploadId: input.uploadId });
-      await recordSource(userId, source, z.string().min(1).parse(result.assetId));
+      const result = await library(userId, { action: "complete", uploadId: input.uploadId }, workspaceId);
+      if (!workspaceId) await recordSource(userId, source, z.string().min(1).parse(result.assetId));
       return Response.json(result, { headers });
     }
     if (input.action === "share") {
-      await mediaAccess(session.user.id);
+      if (workspaceId) throw new LinkError("Connections are personal.", 403);
       const match = {
         userId: session.user.id,
         id: String(input.connectionId),
@@ -47,7 +49,12 @@ export async function POST(req: NextRequest) {
         })),
       });
     }
-    return Response.json(await library(userId, input), { headers });
+    const result = await library(userId, input, workspaceId);
+    if (input.action === "deleteAlbum")
+      await prisma.seriesAlbum.deleteMany({
+        where: { albumId: z.string().parse(input.albumId), workspaceId, userId: workspaceId ? null : userId },
+      });
+    return Response.json(result, { headers });
   } catch (error) {
     if (error instanceof LinkError) return Response.json({ error: error.message }, { status: error.status });
     return handleApiError(error, req);

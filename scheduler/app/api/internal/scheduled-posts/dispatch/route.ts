@@ -81,6 +81,8 @@ export async function POST(req: NextRequest) {
         log.warn({ err: serializeError(error) }, "Background social inbox refresh failed");
       }
       await runPhotoVideoQueue().catch(() => log.warn("Photo video queue will retry"));
+      const { cleanWorkspaceLibraries } = await import("@/lib/media-library/service");
+      await cleanWorkspaceLibraries().catch(() => log.warn("Media cleanup will retry"));
       await runSeries().catch(() => log.warn("Media series will retry"));
     });
     return NextResponse.json(result, { status: 200 });

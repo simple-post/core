@@ -36,12 +36,25 @@ interface ScheduleDateTimePickerProps {
   timeZone?: string;
 }
 
-interface SchedulePickerContentProps extends ScheduleDateTimePickerProps {
-  now: Date;
-  onClose: () => void;
+interface DateTimeFieldProps {
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+  className?: string;
+  timeZone?: string;
+  clearable?: boolean;
+  allowPast?: boolean;
 }
 
-type Period = "AM" | "PM";
+interface SchedulePickerContentProps {
+  scheduledDate: string;
+  scheduledTime: string;
+  now: Date;
+  allowPast: boolean;
+  onChange: (value: string) => void;
+  onClose: () => void;
+  mobile: boolean;
+}
 
 // "HH:mm" values at 30-minute steps for the time dropdown (00:00 … 23:30).
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
@@ -58,6 +71,34 @@ function ScheduleDateTimePicker({
   hideLabel,
   timeZone,
 }: ScheduleDateTimePickerProps) {
+  const { copy } = useUiCopy();
+  return (
+    <DateTimeField
+      value={scheduledDate || scheduledTime ? scheduledDate + "T" + scheduledTime : ""}
+      onChange={(value) => {
+        const [date, time] = value.split("T");
+        if (date !== scheduledDate) onScheduledDateChange(date);
+        if (time !== scheduledTime) onScheduledTimeChange(time);
+      }}
+      label={hideLabel ? undefined : copy("Schedule")}
+      timeZone={timeZone}
+      className={className}
+    />
+  );
+}
+
+// A field stores a wall-clock value. Commit both parts together so selecting a
+// preset never combines the new date with an old time in a parent form.
+export function DateTimeField({
+  value,
+  onChange,
+  label,
+  className,
+  timeZone,
+  clearable = false,
+  allowPast = false,
+}: DateTimeFieldProps) {
+  const [scheduledDate = "", scheduledTime = ""] = value.split("T");
   const { copy, locale } = useUiCopy();
   const labelId = useId();
   const isMobile = useIsMobile();
@@ -67,95 +108,92 @@ function ScheduleDateTimePicker({
   const now = useMemo(() => (timeZone ? new Date(localDateTime(instant, timeZone)) : instant), [instant, timeZone]);
 
   useEffect(() => {
+    if (!open) return;
     const interval = window.setInterval(() => setInstant(new Date()), 30_000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [open]);
 
   useEffect(() => {
-    if (!scheduledDate && !scheduledTime) {
-      const defaultDateTime = getDefaultDateTime(now);
-      onScheduledDateChange(formatDateValue(defaultDateTime));
-      onScheduledTimeChange(formatTimeValue(defaultDateTime));
-      return;
+    if (!value && !clearable) {
+      const initial = getDefaultDateTime(now);
+      onChange(formatDateValue(initial) + "T" + formatTimeValue(initial));
     }
-
-    const selectedDate = parseDateValue(scheduledDate);
-    if (!selectedDate) return;
-
-    if (isBeforeToday(selectedDate, now)) {
-      const recommendedDateTime = getRecommendedDateTime(now);
-      onScheduledDateChange(formatDateValue(recommendedDateTime));
-      onScheduledTimeChange(formatTimeValue(recommendedDateTime));
-      return;
-    }
-
-    if (scheduledTime && isPastDateTime(scheduledDate, scheduledTime, now)) {
-      const recommendedDateTime = getRecommendedDateTimeForDate(selectedDate, now);
-      onScheduledDateChange(formatDateValue(recommendedDateTime));
-      onScheduledTimeChange(formatTimeValue(recommendedDateTime));
-    }
-  }, [now, onScheduledDateChange, onScheduledTimeChange, scheduledDate, scheduledTime]);
+  }, [now, onChange, value, clearable]);
 
   const selectedDateTime = useMemo(
     () => combineDateAndTime(scheduledDate, scheduledTime),
     [scheduledDate, scheduledTime],
   );
   const timeZoneLabel = timeZone ?? getTimeZoneLabel(copy);
-  const hasCompleteDateTime = Boolean(selectedDateTime);
-  const isPastSelection = selectedDateTime ? selectedDateTime <= now : false;
+
+  const isPastSelection = !allowPast && selectedDateTime ? selectedDateTime <= now : false;
   const triggerLabel = getTriggerLabel(scheduledDate, scheduledTime, selectedDateTime, locale, copy);
 
+  const changeOpen = (next: boolean) => {
+    if (next) setInstant(new Date());
+    setOpen(next);
+  };
+  const trigger = (
+    <ScheduleTrigger
+      data-schedule-picker={!label || undefined}
+      aria-label={label ? label + " · " + triggerLabel : undefined}
+      label={triggerLabel}
+      timeZoneLabel={timeZoneLabel}
+      isPastSelection={isPastSelection}
+    />
+  );
   const content = (
     <SchedulePickerContent
+      mobile={isMobile}
       now={now}
       scheduledDate={scheduledDate}
       scheduledTime={scheduledTime}
-      onScheduledDateChange={onScheduledDateChange}
-      onScheduledTimeChange={onScheduledTimeChange}
+      onChange={onChange}
+      allowPast={allowPast}
       onClose={() => setOpen(false)}
     />
   );
 
   return (
     <div className={cn("space-y-3", className)}>
-      {hideLabel ? null : (
+      {label && (
         <Label id={labelId} className="text-sm font-medium">
-          {copy("Schedule")}{" "}
+          {label}
         </Label>
       )}
 
-      {isMobile ? (
-        <Drawer open={open} onOpenChange={setOpen}>
-          <DrawerTrigger asChild>
-            <ScheduleTrigger label={triggerLabel} timeZoneLabel={timeZoneLabel} isPastSelection={isPastSelection} />
-          </DrawerTrigger>
-          <DrawerContent aria-labelledby={hideLabel ? undefined : labelId}>
-            <DrawerHeader className="text-start">
-              <DrawerTitle>{copy("Schedule")}</DrawerTitle>
-              <DrawerDescription>
-                {selectedDateTime && !isPastSelection
-                  ? `${new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short" }).format(selectedDateTime)} · ${timeZoneLabel}`
-                  : copy("Pick a publishing date and time.")}
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="overflow-y-auto px-4 pb-2">{content}</div>
-            <DrawerFooter>
-              <Button type="button" onClick={() => setOpen(false)} disabled={!hasCompleteDateTime || isPastSelection}>
-                {copy("Done")}{" "}
-              </Button>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      ) : (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <ScheduleTrigger label={triggerLabel} timeZoneLabel={timeZoneLabel} isPastSelection={isPastSelection} />
-          </PopoverTrigger>
-          <PopoverContent className="w-[min(calc(100vw-2rem),34rem)] overflow-hidden p-0" align="start">
-            {content}
-          </PopoverContent>
-        </Popover>
-      )}
+      <div className="flex min-w-0 items-center gap-1">
+        {isMobile ? (
+          <Drawer open={open} onOpenChange={changeOpen}>
+            <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+            <DrawerContent aria-labelledby={label ? labelId : undefined}>
+              <DrawerHeader className="text-start">
+                <DrawerTitle>{label ?? copy("Schedule")}</DrawerTitle>
+                <DrawerDescription>
+                  {selectedDateTime && !isPastSelection
+                    ? `${new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short" }).format(selectedDateTime)} · ${timeZoneLabel}`
+                    : copy("Pick a publishing date and time.")}
+                </DrawerDescription>
+              </DrawerHeader>
+              {content}
+            </DrawerContent>
+          </Drawer>
+        ) : (
+          <Popover open={open} onOpenChange={changeOpen}>
+            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+            <PopoverContent
+              className="w-[min(calc(100vw-2rem),34rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-0"
+              align="start">
+              {content}
+            </PopoverContent>
+          </Popover>
+        )}
+        {clearable && value && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => onChange("")}>
+            {copy("Clear")}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -177,7 +215,7 @@ const ScheduleTrigger = forwardRef<HTMLButtonElement, ScheduleTriggerProps>(func
       variant="outline"
       aria-invalid={isPastSelection}
       className={cn(
-        "h-auto min-h-12 w-full justify-start gap-3 text-start font-normal",
+        "h-auto min-h-12 min-w-0 w-full justify-start gap-3 text-start font-normal",
         isPastSelection && "border-destructive/50 text-destructive",
         className,
       )}
@@ -195,62 +233,120 @@ function SchedulePickerContent({
   now,
   scheduledDate,
   scheduledTime,
-  onScheduledDateChange,
-  onScheduledTimeChange,
+  onChange,
+  allowPast,
   onClose,
+  mobile,
 }: SchedulePickerContentProps) {
   const { copy, locale } = useUiCopy();
   const selectedDate = parseDateValue(scheduledDate);
   const presets = useMemo(() => getPresetOptions(now, copy), [now, copy]);
 
-  // When the chosen day is today, stop the native time field from stepping into the past.
-  const minTime = selectedDate && isSameCalendarDay(selectedDate, now) ? formatTimeValue(now) : undefined;
-
   const [timeOpen, setTimeOpen] = useState(false);
   const activeTimeRef = useRef<HTMLButtonElement>(null);
 
-  const timeInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const input = timeInputRef.current;
-    if (input && input.value !== scheduledTime) input.value = scheduledTime;
-  }, [scheduledDate, scheduledTime]);
-
-  const commitDateTime = (dateTime: Date, closeAfterCommit = false) => {
-    onScheduledDateChange(formatDateValue(dateTime));
-    onScheduledTimeChange(formatTimeValue(dateTime));
-    if (closeAfterCommit) onClose();
+  const [typedTime, setTypedTime] = useState<string | null>(null);
+  const [month, setMonth] = useState(selectedDate ?? now);
+  const [typedDate, setTypedDate] = useState<string | null>(null);
+  const [timeError, setTimeError] = useState("");
+  const [error, setError] = useState("");
+  const commit = (date: string, time: string) => {
+    setTypedDate(null);
+    setTypedTime(null);
+    setTimeError("");
+    setError("");
+    onChange(date + "T" + time);
   };
-
   const handleDateSelect = (date: Date | undefined) => {
     if (!date) return;
-
-    const nextDateValue = formatDateValue(date);
-    const shouldKeepTime = scheduledTime && !isPastDateTime(nextDateValue, scheduledTime, now);
-
-    onScheduledDateChange(nextDateValue);
-    if (!shouldKeepTime) {
-      onScheduledTimeChange(formatTimeValue(getRecommendedDateTimeForDate(date, now)));
+    const day = formatDateValue(date);
+    const keep = scheduledTime && (allowPast || !isPastDateTime(day, scheduledTime, now));
+    setMonth(date);
+    commit(day, keep ? scheduledTime : formatTimeValue(getRecommendedDateTimeForDate(date, now)));
+  };
+  const commitDate = (input: string | null) => {
+    if (input === null) return;
+    const parsed = parseDateValue(input.trim());
+    if (!parsed || (!allowPast && !dateHasAvailableTime(parsed, now))) {
+      setError(
+        parsed
+          ? copy("Scheduled time must be in the future. Please choose a later date and time.")
+          : copy("Choose a valid date and time."),
+      );
+      return;
     }
+    handleDateSelect(parsed);
+  };
+  const commitTime = (time: string) => {
+    const day = scheduledDate || getDateValueForTime(time, now);
+    if (!allowPast && isPastDateTime(day, time, now)) {
+      setTimeError(copy("Scheduled time must be in the future. Please choose a later date and time."));
+      return;
+    }
+    setTypedTime(null);
+    if (!scheduledDate || day !== scheduledDate) setMonth(parseDateValue(day) ?? now);
+    setTimeError("");
+    onChange(day + "T" + time);
   };
 
-  const commitTime = (timeValue: string) => {
-    const nextDateValue = getDateValueForTime(scheduledDate, timeValue, now);
-    if (isPastDateTime(nextDateValue, timeValue, now)) return;
-
-    if (nextDateValue !== scheduledDate) {
-      onScheduledDateChange(nextDateValue);
-    }
-    onScheduledTimeChange(timeValue);
-  };
-
-  return (
+  const done = (
+    <Button
+      type="button"
+      disabled={
+        !!error ||
+        !!timeError ||
+        typedDate !== null ||
+        !scheduledDate ||
+        !scheduledTime ||
+        (!allowPast && isPastDateTime(scheduledDate, scheduledTime, now))
+      }
+      onClick={onClose}>
+      {copy("Done")}
+    </Button>
+  );
+  const fields = (
     <div className="flex flex-col sm:flex-row">
-      <div className="flex justify-center border-b border-border p-3 sm:border-b-0 sm:border-e">
+      <div className="flex flex-col items-center gap-3 border-b border-border p-3 sm:border-b-0 sm:border-e">
+        <input
+          type="text"
+          dir="ltr"
+          aria-label={copy("Pick date and time")}
+          placeholder="YYYY-MM-DD"
+          className="w-full rounded-lg border bg-input/60 px-3 py-2 text-base tabular-nums"
+          value={typedDate ?? scheduledDate}
+          aria-invalid={!!error}
+          onChange={(event) => {
+            const text = event.target.value;
+            setTypedDate(text);
+            setError("");
+            if (text.length === 10) commitDate(text);
+          }}
+          onBlur={() => commitDate(typedDate)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitDate(typedDate);
+            }
+            if (event.key === "Escape" && typedDate !== null) {
+              event.preventDefault();
+              event.stopPropagation();
+              setTypedDate(null);
+              setError("");
+            }
+          }}
+        />
+        {error && (
+          <p role="alert" className="max-w-56 text-xs text-destructive">
+            {error}
+          </p>
+        )}
         <Calendar
+          month={month}
+          onMonthChange={setMonth}
           mode="single"
           selected={selectedDate}
           onSelect={handleDateSelect}
-          disabled={(date) => !dateHasAvailableTime(date, now)}
+          disabled={(date) => !allowPast && !dateHasAvailableTime(date, now)}
           className="p-0"
         />
       </div>
@@ -269,7 +365,10 @@ function SchedulePickerContent({
                   key={preset.id}
                   type="button"
                   data-active={isActive}
-                  onClick={() => commitDateTime(preset.dateTime, true)}
+                  onClick={() => {
+                    commit(formatDateValue(preset.dateTime), formatTimeValue(preset.dateTime));
+                    onClose();
+                  }}
                   className="group flex w-full flex-col items-start gap-0.5 rounded-lg border border-transparent px-3 py-2 text-start transition-colors hover:bg-secondary data-[active=true]:border-primary/30 data-[active=true]:bg-primary/10">
                   <span className="text-sm font-medium text-foreground group-data-[active=true]:text-primary">
                     {preset.label}
@@ -295,20 +394,52 @@ function SchedulePickerContent({
             <PopoverAnchor asChild>
               <div className="flex w-44 items-center rounded-lg border border-border bg-input/60 pe-1.5 transition-colors focus-within:border-primary/40 focus-within:ring-[3px] focus-within:ring-primary/20">
                 <input
-                  ref={timeInputRef}
-                  type="time"
+                  type="text"
+                  dir="ltr"
+                  inputMode="numeric"
+                  placeholder="HH:mm"
                   aria-label={copy("Time")}
-                  step={60}
-                  // Keep native digit entry intact while a partially typed time is in the past.
-                  defaultValue={scheduledTime}
-                  min={minTime}
+                  aria-invalid={!!timeError}
+                  value={typedTime ?? scheduledTime}
+                  onMouseDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.preventDefault();
+                    event.currentTarget.focus();
+                    event.currentTarget.select();
+                  }}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                      return;
+                    }
+                    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                    event.preventDefault();
+                    const current = parseTimeValue(scheduledTime);
+                    if (!current) return;
+                    const step = (event.currentTarget.selectionStart ?? 5) < 3 ? 60 : 1;
+                    const minutes =
+                      (current.hour24 * 60 + current.minute + (event.key === "ArrowUp" ? step : -step) + 1440) % 1440;
+                    commitTime(
+                      String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0"),
+                    );
+                  }}
                   onChange={(event) => {
-                    if (event.currentTarget.value) commitTime(event.currentTarget.value);
+                    const text = event.target.value;
+                    setTypedTime(text);
+                    setTimeError("");
+                    const time = normalizeTypedTime(text);
+                    if (time) commitTime(time);
                   }}
-                  onBlur={(event) => {
-                    if (event.currentTarget.value !== scheduledTime) event.currentTarget.value = scheduledTime;
+                  onBlur={() => {
+                    if (typedTime === null) return;
+                    const time = normalizeTypedTime(typedTime, true);
+                    setTypedTime(null);
+                    if (time) commitTime(time);
+                    else setTimeError(copy("Choose a valid date and time."));
                   }}
-                  className="w-full min-w-0 flex-1 bg-transparent px-3 py-2 text-base font-medium tabular-nums text-foreground outline-none [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
+                  className="w-full min-w-0 flex-1 bg-transparent px-3 py-2 text-base font-medium tabular-nums text-foreground outline-none"
                 />
                 <PopoverTrigger asChild>
                   <button
@@ -329,7 +460,7 @@ function SchedulePickerContent({
               }}
               className="max-h-60 w-[var(--radix-popper-anchor-width)] overflow-y-auto p-1">
               {TIME_OPTIONS.map((value) => {
-                const disabled = isPastDateTime(scheduledDate, value, now);
+                const disabled = !allowPast && isPastDateTime(scheduledDate, value, now);
                 const isActive = value === scheduledTime;
 
                 return (
@@ -352,27 +483,45 @@ function SchedulePickerContent({
               })}
             </PopoverContent>
           </Popover>
+          {timeError && (
+            <p role="alert" className="text-xs text-destructive">
+              {timeError}
+            </p>
+          )}
         </section>
+        {!mobile && done}
       </div>
     </div>
   );
+  return mobile ? (
+    <>
+      <div className="overflow-y-auto px-4 pb-2">{fields}</div>
+      <DrawerFooter>{done}</DrawerFooter>
+    </>
+  ) : (
+    fields
+  );
 }
 
-interface TimeParts {
-  hour24: number;
-  hour12: number;
-  minute: number;
-  period: Period;
+// Let people finish all four digits before committing. Native segmented
+// time fields interpret the same keystrokes differently across engines.
+function normalizeTypedTime(text: string, finishing = false) {
+  const value = text.trim();
+  if (!finishing && /^\d{3}$/.test(value)) return;
+  const match = /^(\d{1,2}):?(\d{2})$/.exec(value);
+  if (!match) return;
+  const normalized = match[1].padStart(2, "0") + ":" + match[2];
+  return parseTimeValue(normalized) ? normalized : undefined;
 }
 
 function parseDateValue(value: string): Date | undefined {
-  if (!value) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
 
   const date = new Date(`${value}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+  return Number.isNaN(date.getTime()) || formatDateValue(date) !== value ? undefined : date;
 }
 
-function parseTimeValue(value: string): TimeParts | undefined {
+function parseTimeValue(value: string) {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
   if (!match) return undefined;
 
@@ -380,12 +529,7 @@ function parseTimeValue(value: string): TimeParts | undefined {
   const minute = Number(match[2]);
   if (hour24 > 23 || minute > 59) return undefined;
 
-  return {
-    hour24,
-    hour12: hour24 % 12 === 0 ? 12 : hour24 % 12,
-    minute,
-    period: hour24 >= 12 ? "PM" : "AM",
-  };
+  return { hour24, minute };
 }
 
 function combineDateAndTime(dateValue: string, timeValue: string): Date | undefined {
@@ -506,10 +650,7 @@ function getRecommendedDateTimeForDate(date: Date, now: Date): Date {
   return isSameCalendarDay(nextTime, now) ? nextTime : getRecommendedDateTime(now);
 }
 
-function getDateValueForTime(currentDateValue: string, timeValue: string, now: Date): string {
-  const currentDate = parseDateValue(currentDateValue);
-  if (currentDate && !isBeforeToday(currentDate, now)) return currentDateValue;
-
+function getDateValueForTime(timeValue: string, now: Date): string {
   const todayValue = formatDateValue(now);
   return isPastDateTime(todayValue, timeValue, now) ? formatDateValue(addCalendarDays(now, 1)) : todayValue;
 }
@@ -541,6 +682,24 @@ function getNextWeekdayMorning(now: Date): Date {
   }
 
   return atTime(date, 9);
+}
+
+export function PublicationTimeField({
+  value,
+  onChange,
+}: {
+  value?: string;
+  onChange: (instant: string | undefined) => void;
+}) {
+  const { copy } = useUiCopy();
+  return (
+    <DateTimeField
+      label={copy("Schedule Publication (optional)")}
+      clearable
+      value={value ? format(new Date(value), "yyyy-MM-dd'T'HH:mm") : ""}
+      onChange={(next) => onChange(next ? new Date(next).toISOString() : undefined)}
+    />
+  );
 }
 
 export { ScheduleDateTimePicker };

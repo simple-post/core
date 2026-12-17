@@ -10,6 +10,15 @@ import { usePostingSlots } from "@/hooks/use-posting-slots";
 import { useCalendarPosts } from "@/hooks/use-posts";
 import type { SocialPost } from "@/types";
 
+jest.mock("@/hooks/use-accounts", () => ({
+  useAccounts: () => ({
+    data: [
+      { id: "one", platform: "linkedin" },
+      { id: "two", platform: "linkedin" },
+      { id: "three", platform: "instagram" },
+    ],
+  }),
+}));
 jest.mock("@/hooks/use-billing", () => ({ useWorkspaceReadOnly: () => false }));
 
 jest.mock("@/hooks/use-posting-slots", () => ({ usePostingSlots: jest.fn() }));
@@ -26,7 +35,7 @@ it("renders a separate post link for every post at the same time in compact and 
     status: status as SocialPost["status"],
     scheduledFor,
     createdAt: new Date(2026, 8, 6),
-    accountIds: [],
+    accountIds: ["one", "two", "three"],
     media: [],
   }));
   jest.mocked(usePostingSlots).mockReturnValue({ data: [], isLoading: false } as never);
@@ -44,6 +53,9 @@ it("renders a separate post link for every post at the same time in compact and 
   expect(html).not.toContain("more at this time");
   expect(html).not.toContain("+2");
   expect(html).toContain("3 items");
+  // One badge per platform per post, in both agenda and compact views.
+  expect(html.match(/title="LinkedIn"/g)).toHaveLength(6);
+  expect(html.match(/title="Instagram"/g)).toHaveLength(6);
 });
 
 it("opens a Threads placeholder in place with a link to the native schedule", () => {

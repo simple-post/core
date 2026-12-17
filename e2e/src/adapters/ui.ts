@@ -134,13 +134,13 @@ export async function setOptions(page: Page, account: Account, s: Materialized, 
 export async function pickSchedule(page: Page, iso: string) {
   const date = new Date(iso);
   // This is the actual custom date/time picker. Context uses UTC and en-US.
-  await page.locator("button[aria-invalid]").click();
+  await page.locator("button[data-schedule-picker]").click();
   const day = page
     .locator(`[data-day=${JSON.stringify(date.toLocaleDateString("en-US", { timeZone: "UTC" }))}]`)
     .first();
   if (!(await day.count())) await page.getByRole("button", { name: /next month/i }).click();
   await day.click();
-  await page.locator('input[type="time"][aria-label="Time"]').fill(iso.slice(11, 16));
+  await page.getByLabel("Time", { exact: true }).fill(iso.slice(11, 16));
   await page.keyboard.press("Escape");
 }
 export function assertUiPayload(raw: Record<string, unknown>, s: Materialized, account: Account, mode: string) {

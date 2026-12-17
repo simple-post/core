@@ -105,6 +105,7 @@ export const startSchema = z.object({
 export type Destination = { id: string; platform: string; label: string };
 export type Space = { id: string | null; name: string; accounts: Destination[] };
 export type PlanSummary = {
+  inFlight?: boolean;
   albumId?: string;
   id: string;
   name: string;

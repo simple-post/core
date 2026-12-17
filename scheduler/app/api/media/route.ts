@@ -3,7 +3,7 @@ import { type NextRequest } from "next/server";
 import { getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
-import { connectedImport, mediaScope, library } from "@/lib/media-library/service";
+import { connectedAlbums, mediaScope, library } from "@/lib/media-library/service";
 import { mediaUsage, recordSource } from "@/lib/media-library/usage";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { ownOrigin } from "@/lib/partner/local";
@@ -19,8 +19,7 @@ export async function POST(req: NextRequest) {
     const headers = { "Cache-Control": "private, no-store" };
     const userId = session.user.id;
     const workspaceId = await mediaScope(userId, input.workspaceId);
-    if (!workspaceId && (input.action === "beginImport" || input.action === "importItem"))
-      return Response.json(await connectedImport(userId, input), { headers });
+    if (input.action === "directory") return Response.json(await connectedAlbums(userId, workspaceId), { headers });
     if (input.action === "usage") {
       const assetId = z.string().min(1).max(128).optional().parse(input.assetId);
       return Response.json(await mediaUsage(userId, assetId, workspaceId), { headers });

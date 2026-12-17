@@ -15,12 +15,17 @@ export type AssistantFilter = { albumId: string; messageId: string };
 export type View = { filter: Filter; query?: string; suggest?: boolean; assistant?: AssistantFilter };
 export const initial: View = { filter: "all" };
 
-export function useDiscovery(userId: string | undefined, view: View, consent: boolean | null | undefined) {
+export function useDiscovery(
+  userId: string | undefined,
+  view: View,
+  consent: boolean | null | undefined,
+  albumId?: string,
+) {
   const mediaRequest = useMediaRequest();
   const { filter, query, suggest, assistant } = view;
   const active = filter !== "all" || !!query || !!assistant;
   const mode = filter === "duplicates" ? "duplicates" : suggest ? "suggest" : query ? "search" : "inventory";
-  const key = ["media-library", userId];
+  const key = ["media-library", userId, useContext(MediaContext)?.workspaceId, albumId];
   const usage = useQuery({
     queryKey: [...key, "usage"],
     queryFn: () => mediaRequest<{ counts: Record<string, Counts> }>({ action: "usage" }),
@@ -37,7 +42,7 @@ export function useDiscovery(userId: string | undefined, view: View, consent: bo
   const needsMatches = active && (!assistant || mode !== "inventory");
   const matches = useQuery({
     queryKey: [...key, "discover", mode, query, consent],
-    queryFn: () => mediaRequest<Match>({ action: "discover", query, mode }),
+    queryFn: () => mediaRequest<Match>({ action: "discover", query, mode, albumId }),
     enabled: needsMatches && consent !== undefined && (!suggest || !!consent),
     retry: false,
     refetchOnWindowFocus: false,
@@ -197,10 +202,11 @@ export function UsageBadge({ usage }: { usage: Counts }) {
 
 export function History({ item }: { item: Item }) {
   const mediaRequest = useMediaRequest();
-  const userId = useContext(MediaContext)?.userId;
+  const context = useContext(MediaContext);
+  const userId = context?.userId;
   const [open, setOpen] = useState(false);
   const result = useQuery({
-    queryKey: ["media-library", userId, "history", item.id],
+    queryKey: ["media-library", userId, context?.workspaceId, "history", item.id],
     queryFn: () => mediaRequest<{ history: UsageEntry[] }>({ action: "usage", assetId: item.id }),
     enabled: open,
     retry: false,

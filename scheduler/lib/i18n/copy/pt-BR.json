@@ -1661,7 +1661,7 @@
   "Connection request expired": "A solicitação de conexão expirou",
   "Describe a photo, e.g. a hiker at sunset": "Descreva uma foto, por ex. um caminhante ao pôr do sol",
   "Disconnect both apps": "Desconecte os dois aplicativos",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "Cada aplicativo recebe uma chave de API regular. SimplePost e seus assistentes habilitados para gravação podem ler e copiar sua mídia. Simple Photo pode criar, agendar e publicar postagens. Desconecte-se de qualquer um dos aplicativos para revogar ambas as chaves.",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "O SimplePost pode editar seus álbuns conectados do Simple Photo. Os assistentes podem ler e copiar mídias. O Simple Photo pode criar, agendar e publicar posts. Desconecte em qualquer app para revogar as duas chaves.",
   "Finish connecting": "Concluir a conexão",
   "Finish synchronizing or disconnect these accounts.": "Conclua a sincronização ou desconecte essas contas.",
   "Finishing connection": "Concluindo conexão",

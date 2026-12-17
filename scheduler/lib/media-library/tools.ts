@@ -5,6 +5,7 @@ import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { LinkError } from "@/lib/partner/protocol";
 
+import { photoCommand } from "./connected";
 import { library, configured } from "./service";
 
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -37,6 +38,7 @@ export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
       },
       async (input) => {
         try {
+          if (photoCommand(input)) throw new LinkError("Open SimplePost to edit connected albums.", 403);
           const result = await library(ctx.userId, { ...input, action: action ?? input.action });
           return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
         } catch (error) {

@@ -12,6 +12,7 @@ import { LinkError, peerOrigin } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 import { authorize, membership } from "@/lib/workspaces/access";
 
+import { photoCommand, photoResult } from "./connected";
 import { recordSource } from "./usage";
 
 const actions = [
@@ -68,16 +69,15 @@ async function rpc(subject: string, tier: string, input: Record<string, unknown>
   }
   return response.json();
 }
-export async function connectedImport(userId: string, raw: unknown) {
-  const id = z.string().min(1).max(128);
-  const input = z
-    .discriminatedUnion("action", [
-      z.object({ action: z.literal("beginImport"), galleryId: id, requestKey: z.uuid() }),
-      z.object({ action: z.literal("importItem"), galleryId: id, sectionId: id, itemId: id }),
-    ])
-    .parse(raw);
-  await assertPlanFeature(userId, "apiAccess", { action: "partner_library" });
-  return rpc(userId, await mediaAccess(userId), input, await outboundKey(userId));
+async function dispatch(subject: string, tier: string, input: Record<string, unknown>, workspaceId?: string | null) {
+  const live = photoCommand(input, workspaceId);
+  if (!live) return rpc(subject, tier, input);
+  await assertPlanFeature(subject, "apiAccess", { action: "partner_library" });
+  return photoResult(await rpc(subject, tier, live, await outboundKey(subject)));
+}
+export async function connectedAlbums(userId: string, workspaceId: string | null) {
+  if (workspaceId) throw new LinkError("Connections are personal.", 403);
+  return dispatch(userId, await mediaAccess(userId), { action: "directory" });
 }
 export const removeLibrary = (subject: string) => rpc(subject, "trial", { action: "cleanup" });
 
@@ -121,11 +121,11 @@ export async function cleanWorkspaceLibraries() {
 export async function seriesRpc(
   userId: string,
   input: {
-    action: "albumOrder" | "draftCaptions" | "createSeriesAlbum" | "regroupSeries" | "createImportAlbum";
+    action: "export" | "albumOrder" | "draftCaptions" | "createSeriesAlbum" | "regroupSeries" | "createImportAlbum";
   } & Record<string, unknown>,
   workspaceId?: string | null,
 ) {
-  return rpc(await owner(userId, workspaceId), await mediaAccess(userId), input);
+  return dispatch(await owner(userId, workspaceId), await mediaAccess(userId), input, workspaceId);
 }
 
 export async function library(userId: string, raw: unknown, workspaceId?: string | null) {
@@ -140,11 +140,11 @@ export async function library(userId: string, raw: unknown, workspaceId?: string
       .digest("hex")
       .slice(0, 40);
   if (!workspaceId) await prisma.user.updateMany({ where: { id: userId, mediaOwnerId: null }, data: { mediaOwnerId } });
-  if (input.action !== "import") return rpc(subject, tier, input);
+  if (input.action !== "import") return dispatch(subject, tier, input, workspaceId);
   const ids = z.array(z.string().min(1).max(128)).min(1).max(35).parse(input.assetIds);
   const media = [];
   for (const assetId of ids) {
-    const file = MediaFileSchema.parse(await rpc(subject, tier, { action: "export", assetId }));
+    const file = MediaFileSchema.parse(await dispatch(subject, tier, { action: "export", assetId }, workspaceId));
     const [copy] = await copyMedia(userId, [file]);
     if (!workspaceId) await recordSource(userId, copy.url, assetId);
     media.push({ ...copy, id: randomUUID() });

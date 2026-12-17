@@ -253,7 +253,12 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
     const saved = await prisma.mediaSeries.updateMany({ where, data: { queue } });
     if (!saved.count) return;
   }
-  const media = await assets(userId, row, scope);
+  const media = await assets(
+    userId,
+    row,
+    selected.map((account) => account.platform),
+    scope,
+  );
   if (!media) {
     current.retryAt = Date.now() + minute;
     await prisma.mediaSeries.updateMany({ where, data: pending(queue) });

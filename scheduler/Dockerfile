@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
 
 ARG UBUNTU_VERSION=24.04
-ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:077050cf9333a4f9e51239fa2d51edb4cb1d31047eb23bfc428a2b33218ddb98
+ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 ARG RUNTIME_FLAVOR=distroless
 
-FROM node:22.23.4-alpine AS leyna
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS leyna
 ARG TARGETARCH
 RUN set -eu; case "$TARGETARCH" in \
       amd64) sha=25375cafb4cbeb757bc67af292fb5310decc3fae9deb964dbb083e6939c3dc59 ;; \
@@ -59,9 +59,6 @@ RUN BETTER_AUTH_SECRET="$(node -p "require('node:crypto').randomBytes(32).toStri
     NODE_OPTIONS=--max-old-space-size=4096 yarn workspace @simple-post/scheduler build --webpack
 
 FROM ${DISTROLESS_IMAGE} AS runtime-distroless
-# Use the patched Node binary until distroless ships the JSON.parse fix.
-COPY --from=base /usr/local/bin/node /nodejs/bin/node
-RUN ["/nodejs/bin/node", "-e", "if(process.version!=='v26.15.1')process.exit(1)"]
 ENV PATH="/nodejs/bin:${PATH}"
 COPY --from=media-runtime /ffprobe-root/ /
 WORKDIR /app
@@ -94,16 +91,10 @@ CMD ["/nodejs/bin/node", "docker-entrypoint.mjs"]
 
 FROM ubuntu:${UBUNTU_VERSION} AS runtime-ubuntu
 ENV DEBIAN_FRONTEND=noninteractive
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini ffmpeg \
-  && mkdir -p /etc/apt/keyrings \
-  && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-    | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-  && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
-    > /etc/apt/sources.list.d/nodesource.list \
-  && apt-get update \
-  && apt-get install -y --no-install-recommends nodejs \
-  && node -e "const [M,m,p]=process.versions.node.split('.').map(Number); if(M!==22 || m<23 || (m===23 && p<4)) process.exit(1)" \
+  && apt-get install -y --no-install-recommends ca-certificates curl tini ffmpeg libatomic1 libstdc++6 \
+  && test "$(node -v)" = v26.15.1 \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN groupadd --system --gid 1001 nodejs \

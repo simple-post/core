@@ -465,7 +465,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           {rows.map((row, i) => (
             <div key={i} className="grid min-w-0 gap-2 border-t pt-3">
               <strong className="text-sm">
-                {shortDate(row.at)} ·{" "}
+                {shortDate(row.at, zone)} ·{" "}
                 {row.format === "video" ? videoLabel(row) + (youtube ? " · " + row.privacy : "") : row.crop}
               </strong>
               <Strip row={row} items={data?.items ?? []} />

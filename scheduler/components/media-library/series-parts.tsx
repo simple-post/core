@@ -9,8 +9,14 @@ import type { Item } from "./client";
 export const field =
   "h-9 w-full min-w-0 rounded-lg border bg-background px-2.5 text-sm font-normal text-foreground outline-none [color-scheme:dark] focus:ring-2 focus:ring-ring disabled:opacity-60";
 export const soft = "text-xs leading-relaxed text-muted-foreground";
-export const shortDate = (at: string) =>
-  new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export const shortDate = (at: string, timeZone?: string) =>
+  new Date(at).toLocaleString(undefined, {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 export async function api<T>(action: string, data: object = {}): Promise<T> {
   const response = await fetch("/api/media/series", {
     method: "POST",

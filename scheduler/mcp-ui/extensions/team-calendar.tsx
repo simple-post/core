@@ -4,6 +4,7 @@ import { ChevronDown, Users } from "lucide-react";
 
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 
+import { DateTimeField } from "../../components/schedule-date-time-picker";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { getPlatformName, normalizePlatformId } from "../../components/visual/platforms";
@@ -299,6 +300,11 @@ function TeamDraftForm({
   const { t } = useUiTranslation();
   const { copy } = useUiCopy();
   const [error, setError] = useState("");
+  const [plannedAt, setPlannedAt] = useState(() =>
+    data.anchorDate > data.todayAnchorDate
+      ? `${data.anchorDate}T09:00`
+      : localDateTime(new Date(Date.now() + 60 * 60 * 1000), data.timeZone),
+  );
   const [destinations, setDestinations] = useState<string[]>([]);
   return (
     <form
@@ -342,7 +348,7 @@ function TeamDraftForm({
           onSave({
             action: "createPost",
 
-            plannedAt: scheduledInstant(String(form.get("plannedAt")), data.timeZone),
+            plannedAt: scheduledInstant(plannedAt, data.timeZone),
             ownerId: null,
             dueAt: null,
             variants,
@@ -354,19 +360,12 @@ function TeamDraftForm({
       <fieldset disabled={busy}>
         <legend>{t("newDraft")}</legend>
         <div className="sp-team-draft-fields">
-          <label>
-            {t("scheduleAction")} · {data.timeZone}
-            <Input
-              name="plannedAt"
-              type="datetime-local"
-              required
-              defaultValue={
-                data.anchorDate > data.todayAnchorDate
-                  ? `${data.anchorDate}T09:00`
-                  : localDateTime(new Date(Date.now() + 60 * 60 * 1000), data.timeZone)
-              }
-            />
-          </label>
+          <DateTimeField
+            label={t("scheduleAction")}
+            timeZone={data.timeZone}
+            value={plannedAt}
+            onChange={setPlannedAt}
+          />
         </div>
         <label>
           {t("message")}

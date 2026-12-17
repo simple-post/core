@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { HelpLink } from "@/components/help-link";
 import { useScheduleCalendarState } from "@/components/schedule-calendar-context";
+import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { usePostingSlots } from "@/hooks/use-posting-slots";
 import { useCalendarPosts } from "@/hooks/use-posts";
@@ -32,6 +33,7 @@ export function ScheduleCalendar() {
   }, []);
 
   const range = useMemo(() => getCalendarRange(view, anchorDate), [anchorDate, view]);
+  const { data: accounts } = useAccounts();
   const { data: slots = [], isLoading: slotsLoading } = usePostingSlots();
   const { data: posts, isLoading: postsLoading } = useCalendarPosts(range.fetchStart, range.fetchEnd);
 
@@ -51,7 +53,10 @@ export function ScheduleCalendar() {
       addEntry({ key: slotOccurrenceKey(occurrence), time: occurrence, isSlot: true, posts: [] });
     }
 
-    for (const post of posts ?? []) {
+    const platforms = new Map(accounts?.map((account) => [account.id, account.platform]));
+    for (const item of posts ?? []) {
+      const post =
+        "accountIds" in item ? { ...item, platforms: item.accountIds.flatMap((id) => platforms.get(id) ?? []) } : item;
       if (!post.scheduledFor) continue;
 
       const key = slotOccurrenceKey(post.scheduledFor);
@@ -67,7 +72,7 @@ export function ScheduleCalendar() {
       dayEntries.sort((left, right) => left.time.getTime() - right.time.getTime());
     }
     return byDay;
-  }, [posts, range.fetchEnd, range.fetchStart, slots]);
+  }, [accounts, posts, range.fetchEnd, range.fetchStart, slots]);
 
   const summary = useMemo(() => {
     let open = 0;

@@ -1,5 +1,6 @@
 "use client";
 
+import { PublicationTimeField } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -196,21 +197,9 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
           </div>
 
           <div>
-            <Label htmlFor="youtube-publishAt" className="text-sm text-muted-foreground">
-              {copy("Schedule Publication (optional)")}{" "}
-            </Label>
-            <Input
-              id="youtube-publishAt"
-              type="datetime-local"
-              value={options.youtube?.publishAt ? new Date(options.youtube.publishAt).toISOString().slice(0, 16) : ""}
-              onChange={(e) =>
-                updateOption(
-                  "youtube",
-                  "publishAt",
-                  e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                )
-              }
-              className="mt-1 border-border"
+            <PublicationTimeField
+              value={options.youtube?.publishAt}
+              onChange={(next) => updateOption("youtube", "publishAt", next)}
             />
             <p className="text-xs text-muted-foreground mt-1">
               {copy("Schedule video for future publication on YouTube")}
@@ -337,21 +326,9 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
           </div>
 
           <div>
-            <Label htmlFor="facebook-publishAt" className="text-sm text-muted-foreground">
-              {copy("Schedule Publication (optional)")}{" "}
-            </Label>
-            <Input
-              id="facebook-publishAt"
-              type="datetime-local"
-              value={options.facebook?.publishAt ? new Date(options.facebook.publishAt).toISOString().slice(0, 16) : ""}
-              onChange={(e) =>
-                updateOption(
-                  "facebook",
-                  "publishAt",
-                  e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                )
-              }
-              className="mt-1 border-border"
+            <PublicationTimeField
+              value={options.facebook?.publishAt}
+              onChange={(next) => updateOption("facebook", "publishAt", next)}
             />
             <p className="text-xs text-muted-foreground mt-1">
               {copy("Schedule post for future publication on Facebook")}

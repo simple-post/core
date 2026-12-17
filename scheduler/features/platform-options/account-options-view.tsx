@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ImageIcon, Loader2, X } from "lucide-react";
 
+import { PublicationTimeField } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -806,25 +807,9 @@ export function AccountOptionsView({
                 </div>
 
                 <div>
-                  <Label htmlFor={`${account.id}-publishAt`} className="text-sm text-muted-foreground">
-                    {copy("Schedule Publication (optional)")}{" "}
-                  </Label>
-                  <Input
-                    id={`${account.id}-publishAt`}
-                    type="datetime-local"
-                    value={
-                      asString(accountOptions.publishAt)
-                        ? new Date(asString(accountOptions.publishAt)).toISOString().slice(0, 16)
-                        : ""
-                    }
-                    onChange={(e) =>
-                      updateOption(
-                        account.id,
-                        "publishAt",
-                        e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                      )
-                    }
-                    className="mt-1 border-border"
+                  <PublicationTimeField
+                    value={asString(accountOptions.publishAt)}
+                    onChange={(next) => updateOption(account.id, "publishAt", next)}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
                     {copy("Schedule video for future publication on YouTube")}
@@ -1176,25 +1161,9 @@ export function AccountOptionsView({
             {/* Facebook Options */}
             {account.platform === "facebook" && (
               <div>
-                <Label htmlFor={`${account.id}-publishAt`} className="text-sm text-muted-foreground">
-                  {copy("Schedule Publication (optional)")}{" "}
-                </Label>
-                <Input
-                  id={`${account.id}-publishAt`}
-                  type="datetime-local"
-                  value={
-                    asString(accountOptions.publishAt)
-                      ? new Date(asString(accountOptions.publishAt)).toISOString().slice(0, 16)
-                      : ""
-                  }
-                  onChange={(e) =>
-                    updateOption(
-                      account.id,
-                      "publishAt",
-                      e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                    )
-                  }
-                  className="mt-1 border-border"
+                <PublicationTimeField
+                  value={asString(accountOptions.publishAt)}
+                  onChange={(next) => updateOption(account.id, "publishAt", next)}
                 />
                 <p className="text-xs text-muted-foreground mt-1">
                   {copy("Schedule post for future publication on Facebook")}

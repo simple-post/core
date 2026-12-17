@@ -69,11 +69,9 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
   const [error, fail] = useState("");
   const [video, open] = useState<number>();
   const [review, show] = useState<{ key: string; version: number }>();
-  const [options, toggle] = useState(false);
   const [regroup, rebuild] = useState(false);
   const [size, resize] = useState(3);
   const [schedule, retime] = useState(base);
-  const [render, preview] = useState<Record<number, string | null>>({});
   const data = query.data;
   const { revision, settings } = draft ?? data?.draft ?? { revision: 0, settings: base };
   const accounts = setup.data?.spaces[0]?.accounts ?? [];
@@ -126,6 +124,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
   function snapshot(next = rows): Settings {
     return {
       ...settings,
+      repeat: false,
       posts: next.map(({ accountId: _, assetIds, ...post }, i) => ({
         ...post,
         sectionId: sections[i].id,
@@ -135,7 +134,6 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
   }
   function change(patch: Partial<Settings>, next = rows) {
     fail("");
-    preview({});
     stage({ revision, settings: { ...snapshot(next), ...patch } });
   }
   function update(i: number, patch: Partial<Batch>) {
@@ -172,25 +170,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
     );
   }
   function plan(): Config {
-    const first = rows[0];
-    const repeat =
-      source && settings.repeat
-        ? {
-            ...source,
-            days: settings.days,
-            zone,
-            generate: settings.generate,
-            brief: settings.brief,
-            accountId: first.accountId,
-            format: first.format,
-            cut: first.cut,
-            crop: first.crop,
-            privacy: first.privacy,
-            motion: first.motion,
-            caption: first.caption,
-          }
-        : null;
-    return { workspaceId, accountIds, brief: settings.brief, action, repeat, albumId: album.id };
+    return { workspaceId, accountIds, brief: settings.brief, action, repeat: null, albumId: album.id };
   }
   function check() {
     if (issue) throw new Error(issue);
@@ -236,7 +216,9 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           aria-label={"Caption for post " + (i + 1)}
           rows={1}
           placeholder="Write a caption…"
-          className={field + " h-auto! min-h-9 max-h-32 min-w-36 flex-1 field-sizing-content resize-y py-2"}
+          className={
+            field + " h-auto! min-h-9 max-h-32 min-w-36 flex-1 max-sm:basis-full field-sizing-content resize-y py-2"
+          }
           maxLength={5000}
           value={row.caption}
           onChange={(e) => update(i, { caption: e.target.value })}
@@ -247,7 +229,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             className={field + " w-auto!"}
             value={row.crop}
             onChange={(e) => update(i, { crop: e.target.value as Batch["crop"] })}>
-            <option value="original">Original</option>
+            <option value="original">Auto fit</option>
             <option value="square">Square</option>
             <option value="portrait">Portrait</option>
           </select>
@@ -259,7 +241,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             disabled={row.assetIds.length < 2 || row.assetIds.length > 10 || !data?.items.length}
             onClick={() => open(i)}>
             <Film />
-            {row.format === "video" ? videoLabel(row) : "Create video"}
+            {row.format === "video" ? "Edit " + videoLabel(row).toLowerCase() : "Create video"}
           </Button>
         )}
         {row.format === "video" && (
@@ -296,9 +278,15 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             <CalendarDays className="size-4 text-primary" /> {album.sections.length} posts{" "}
             <span className={soft}>· {zone}</span>
           </span>
-          <Button variant="ghost" size="sm" aria-expanded={options} onClick={() => toggle(!options)}>
-            <Settings2 />
-            Settings
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              retime(settings);
+              resize(source?.size ?? 3);
+              rebuild(true);
+            }}>
+            <Settings2 /> Dates & grouping
           </Button>
           <Button
             variant="outline"
@@ -320,6 +308,10 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           </Button>
         </div>
         <div className="min-w-0">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+            <span className="text-xs font-medium">Post to</span>
+            <span className={soft}>Photos fit the selected platforms automatically.</span>
+          </div>
           <AccountSelector
             layout="row"
             compact
@@ -333,8 +325,8 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           <input
             maxLength={400}
             className={field + " min-w-40 flex-1"}
-            aria-label="Describe your series"
-            placeholder="Describe your series"
+            aria-label="Caption instructions"
+            placeholder="Caption instructions (optional)"
             value={settings.brief}
             onChange={(e) => change({ brief: e.target.value })}
           />
@@ -353,33 +345,6 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             </Button>
           )}
         </div>
-        {options && (
-          <div className="grid gap-3 rounded-lg bg-muted/40 p-3">
-            <div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  retime(settings);
-                  resize(source?.size ?? 3);
-                  rebuild(true);
-                }}>
-                Change grouping or dates
-              </Button>
-            </div>
-            {source && (
-              <label className="flex items-start gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={settings.repeat}
-                  onChange={(e) => change({ repeat: e.target.checked })}
-                />
-                Continue every {settings.days} day(s) with unused photos from the source album. Future posts use the
-                first post’s format and {settings.generate ? "new AI captions" : "the same caption"}.
-              </label>
-            )}
-          </div>
-        )}
         {previous && (
           <button className="cursor-pointer text-left text-xs text-primary" onClick={() => history(previous.id)}>
             Previous run · {previous.status} · Editing here leaves existing posts unchanged ↗
@@ -400,13 +365,10 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             items={data.items}
             rows={rows.map((r) => (r.assetIds.length >= 2 && r.assetIds.length <= 10 ? { ...r, format: "video" } : r))}
             close={() => open(undefined)}
-            save={(updated, all) => {
+            save={async (updated, all) => {
               if (updated[video].assetIds.length !== rows[video].assetIds.length)
                 throw new Error("Remove photos in the album before editing the video.");
-              change(
-                {},
-                updated.map((r, i) => (all || i === video ? r : rows[i])),
-              );
+              await save(snapshot(updated.map((r, i) => (all || i === video ? r : rows[i]))));
               open(undefined);
             }}
           />
@@ -466,26 +428,15 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             <div key={i} className="grid min-w-0 gap-2 border-t pt-3">
               <strong className="text-sm">
                 {shortDate(row.at, zone)} ·{" "}
-                {row.format === "video" ? videoLabel(row) + (youtube ? " · " + row.privacy : "") : row.crop}
+                {row.format === "video"
+                  ? videoLabel(row) + (youtube ? " · " + row.privacy : "")
+                  : row.crop === "original"
+                    ? "Auto fit"
+                    : row.crop}
               </strong>
               <Strip row={row} items={data?.items ?? []} />
               <p className="text-sm whitespace-pre-wrap break-words">{row.caption}</p>
-              {row.format === "video" &&
-                (render[i] ? (
-                  <video controls className="max-h-64" src={render[i] ?? undefined} />
-                ) : (
-                  <Button
-                    disabled={busy}
-                    variant="outline"
-                    onClick={() =>
-                      run(async () => {
-                        const { url } = await api<{ url: string | null }>("render", { row, workspaceId });
-                        preview({ ...render, [i]: url });
-                      })
-                    }>
-                    {render[i] === null ? "Check render" : "Render preview"}
-                  </Button>
-                ))}
+              {row.format === "video" && <PreviewVideo row={row} workspaceId={workspaceId} busy={busy} />}
             </div>
           ))}
           <div className="sticky -bottom-6 flex flex-wrap items-center gap-2 border-t bg-background py-4">
@@ -501,9 +452,6 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             <Button className="ml-auto" disabled={busy} onClick={() => run(start)}>
               {submitLabel} · {rows.length}
             </Button>
-            {settings.repeat && (
-              <p className={soft + " w-full"}>Continues every {settings.days} day(s) until paused or stopped.</p>
-            )}
             {message && (
               <p role="alert" className="w-full text-sm text-destructive">
                 {message}
@@ -512,6 +460,36 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           </div>
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspaceId: string | null; busy: boolean }) {
+  const [requested, request] = useState(false);
+  const userId = useContext(MediaContext)?.userId;
+  const render = useQuery({
+    queryKey: ["series-render", userId, workspaceId, row.assetIds, row.cut, row.motion],
+    queryFn: () => api<{ url: string | null }>("render", { row, workspaceId }),
+    enabled: requested,
+    retry: false,
+    staleTime: 60_000,
+    refetchInterval: (query) => (query.state.error || query.state.data?.url ? false : 6000),
+  });
+  if (render.data?.url) return <video controls className="max-h-64 max-w-full" src={render.data.url} />;
+  return (
+    <>
+      {render.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {render.error.message}
+        </p>
+      )}
+      <Button
+        disabled={busy || (requested && !render.isError)}
+        variant="outline"
+        onClick={() => (requested ? void render.refetch() : request(true))}>
+        <Film />
+        {render.isError ? "Retry preview" : requested ? "Preparing preview…" : "Preview video"}
+      </Button>
     </>
   );
 }

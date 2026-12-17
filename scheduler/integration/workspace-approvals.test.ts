@@ -170,6 +170,10 @@ it("enforces membership, private media, state constraints and Viewer plus Approv
   await expect(readWorkspace(other, wid)).rejects.toThrow();
   await expect(send(other, { action: "comment", postId: post.id, body: "Hi" })).rejects.toThrow();
   await send(viewer, { action: "comment", postId: post.id, body: "Please check the date" });
+  await prisma.teamMember.update({
+    where: { workspaceId_userId: { workspaceId: wid, userId: viewer.id } },
+    data: { approver: false },
+  });
   await expect(send(viewer, { action: "edit", ...fields, postId: post.id, revision: 1 })).rejects.toThrow();
   await expect(send(editor, { action: "remove", userId: viewer.id })).rejects.toThrow();
   expect(() => send(admin, { action: "deleteState", stateId: ws.states.at(-1)!.id })).toThrow();
@@ -1214,4 +1218,44 @@ it("restricts immediate publishing and scheduling to approvers and delivers once
   expect(await prisma.post.count({ where: { userId: admin.id, status: "published" } })).toBe(1);
   await dispatchDueScheduledPosts();
   expect(postToAccounts).toHaveBeenCalledTimes(1);
+});
+
+it("lets a different approver replace one queued version and return it to draft without allowing duplicate dispatch", async () => {
+  const post = await setup(true);
+  const { id } = await applyWorkspaceCommand(admin, wid, { action: "approve", postId: post.id, revision: 1 });
+  const previous = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: id! } });
+  const edit = commandSchema.parse({
+    action: "edit",
+    ...fields,
+    postId: post.id,
+    revision: 3,
+    intent: "schedule",
+    plannedAt: "2036-01-03T11:30:00Z",
+    variants: [
+      { ...fields.variants[0], caption: "Revised", accountId: (post.variants as { accountId: string }[])[0].accountId },
+    ],
+  });
+
+  await expect(applyWorkspaceCommand(editor, wid, edit)).rejects.toThrow();
+  await prisma.post.update({ where: { id: previous.id }, data: { status: "pending" } });
+  await expect(applyWorkspaceCommand(viewer, wid, edit)).rejects.toThrow();
+  await prisma.post.update({ where: { id: previous.id }, data: { status: "scheduled" } });
+  expect(await applyWorkspaceCommand(viewer, wid, edit)).not.toHaveProperty("deliveryError");
+  await expect(applyWorkspaceCommand(viewer, wid, edit)).rejects.toThrow();
+  const deliveries = await prisma.post.findMany({ where: { userId: admin.id } });
+  expect(deliveries).toHaveLength(1);
+  expect(deliveries[0]).toMatchObject({
+    status: "scheduled",
+    message: "Revised",
+    scheduledFor: new Date("2036-01-03T11:30:00Z"),
+  });
+  expect(deliveries[0].workspaceReviewId).not.toBe(id);
+  const updated = await prisma.teamPost.findUniqueOrThrow({ where: { id: post.id } });
+  await send(viewer, { action: "move", postId: post.id, stateId: post.stateId, revision: updated.revision });
+  expect(await prisma.teamPost.findUnique({ where: { id: post.id } })).toMatchObject({
+    deliveredAt: null,
+    currentReviewId: null,
+    stateId: post.stateId,
+  });
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
 });

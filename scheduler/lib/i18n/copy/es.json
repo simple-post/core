@@ -1661,7 +1661,7 @@
   "Connection request expired": "La solicitud de conexión expiró",
   "Describe a photo, e.g. a hiker at sunset": "Describe una foto, p. un excursionista al atardecer",
   "Disconnect both apps": "Desconecta ambas aplicaciones",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "Cada aplicación obtiene una clave API normal. SimplePost y sus asistentes habilitados para escritura pueden leer y copiar sus medios. Simple Photo puede crear, programar y publicar publicaciones. Desconéctese de cualquiera de las aplicaciones para revocar ambas claves.",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost puede editar los álbumes conectados de Simple Photo. Sus asistentes pueden leer y copiar archivos. Simple Photo puede crear, programar y publicar entradas. Desconecta las aplicaciones desde cualquiera de ellas para revocar ambas claves.",
   "Finish connecting": "Terminar de conectar",
   "Finish synchronizing or disconnect these accounts.": "Termine de sincronizar o desconecte estas cuentas.",
   "Finishing connection": "Terminando la conexión",
@@ -1757,5 +1757,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Se eliminarán definitivamente todas las publicaciones, programaciones, archivos, conexiones y miembros de este espacio.",
   "Type {{name}} to confirm": "Escribe {{name}} para confirmar",
   "Unscheduled": "Sin programar",
-  "Needs Review": "Necesita revisión"
+  "Needs Review": "Necesita revisión",
+  "Move back to draft": "Volver a borrador"
 }

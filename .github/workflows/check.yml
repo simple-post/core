@@ -8,7 +8,7 @@ name: Run Checks and Tests
 jobs:
   source:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -16,6 +16,8 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: 26.15.1
+    - name: Error reporting contract
+      run: node --test tests/error-reporting.test.mjs
     - name: Enable Corepack
       run: npm install --global corepack@0.36.0 && corepack enable
     - name: Install dependencies
@@ -39,6 +41,10 @@ jobs:
       env:
         NODE_OPTIONS: --max_old_space_size=4096
       run: yarn check
+    - name: Run CLI tests
+      env:
+        NODE_OPTIONS: --max_old_space_size=4096
+      run: yarn workspace @simple-post/cli test
   sdk:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -85,7 +91,7 @@ jobs:
         fail_ci_if_error: 'false'
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -120,7 +126,7 @@ jobs:
     - name: Install end-to-end browser
       run: yarn workspace @simple-post/e2e exec playwright install --with-deps chromium
     - name: Run offline end-to-end checks
-      run: xvfb-run --auto-servernum yarn e2e:test --shard=${{ matrix.shard }}/4
+      run: xvfb-run --auto-servernum yarn e2e:test --shard=${{ matrix.shard }}/2
     - name: Build and smoke-test plugin extensions
       run: |
         yarn workspace @simple-post/scheduler build:mcp-widgets
@@ -132,26 +138,6 @@ jobs:
         shard:
         - 1
         - 2
-        - 3
-        - 4
-  cli:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 26.15.1
-    - name: Enable Corepack
-      run: npm install --global corepack@0.36.0 && corepack enable
-    - name: Install dependencies
-      run: yarn install --immutable
-    - name: Run CLI tests
-      env:
-        NODE_OPTIONS: --max_old_space_size=4096
-      run: yarn workspace @simple-post/cli test
   scheduler:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -219,7 +205,6 @@ jobs:
     - source
     - sdk
     - browser
-    - cli
     - scheduler
     if: ${{ always() }}
     steps:
@@ -228,5 +213,5 @@ jobs:
         RESULTS: ${{ toJSON(needs) }}
       run: echo "$RESULTS" | jq -e 'all(.[]; .result == "success")'
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true

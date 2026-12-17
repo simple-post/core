@@ -290,3 +290,57 @@ it("lets approvers publish immediately without sending the previous planned time
   });
   expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: "edit", intent: "now", plannedAt: null }));
 });
+
+it("lets an approver edit scheduled content or move it back to draft without granting deletion", async () => {
+  const team = {
+    ...workspace,
+    member: { ...workspace.member, role: "Viewer", approver: true },
+    states: [
+      { kind: "approved", id: "approved", name: "Approved", position: 2 },
+      { kind: "draft", id: "draft", name: "Draft", position: 0 },
+    ],
+  };
+  const scheduled: Item = {
+    ...post,
+    deliveredAt: "2026-01-01T10:00:00Z",
+    stateId: "approved",
+    currentReviewId: "rev",
+    reviews: [
+      {
+        id: "rev",
+        snapshot: post,
+        requestedAt: "2026-01-01T10:00:00Z",
+        requestedBy: "editor",
+        outcome: "approved",
+        decidedBy: "other",
+        deliveries: [{ id: "delivery", status: "scheduled", accounts: [] }],
+      },
+    ],
+  };
+  const run = jest.fn(async () => true);
+  const detail = mount(createElement(PostDetail, { workspace: team, post: scheduled, run, edit: jest.fn() }));
+  expect(screen.getByRole("button", { name: "Edit post" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete post" })).toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Move back to draft" }));
+  });
+  expect(run).toHaveBeenCalledWith({
+    action: "move",
+    postId: scheduled.id,
+    revision: scheduled.revision,
+    stateId: "draft",
+  });
+  detail.unmount();
+  mount(createElement(WorkspacePostForm, { workspace: team, post: scheduled, busy: false, run, close: jest.fn() }));
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Edited scheduled post" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  });
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: "edit",
+      intent: "schedule",
+      variants: expect.arrayContaining([expect.objectContaining({ caption: "Edited scheduled post" })]),
+    }),
+  );
+});

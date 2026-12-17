@@ -1624,7 +1624,7 @@
   "Connection request expired": "Bağlantı isteğinin süresi doldu",
   "Describe a photo, e.g. a hiker at sunset": "Bir fotoğrafı tanımlayın, ör. gün batımında bir yürüyüşçü",
   "Disconnect both apps": "Her iki uygulamanın bağlantısını kesin",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "Her uygulamaya normal bir API anahtarı verilir. SimplePost ve yazma özellikli yardımcıları medyanızı okuyabilir ve kopyalayabilir. Simple Photo gönderileri oluşturabilir, planlayabilir ve yayınlayabilir. Her iki anahtarı da iptal etmek için herhangi bir uygulamanın bağlantısını kesin.",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost bağlı Simple Photo albümlerini düzenleyebilir. Asistanları medyayı okuyup kopyalayabilir. Simple Photo gönderi oluşturabilir, planlayabilir ve yayımlayabilir. İki anahtarı da iptal etmek için herhangi bir uygulamadan bağlantıyı kesin.",
   "Finish connecting": "Bağlantıyı bitir",
   "Finish synchronizing or disconnect these accounts.": "Bu hesapların senkronizasyonunu tamamlayın veya bağlantısını kesin.",
   "Finishing connection": "Bağlantıyı bitirme",
@@ -1720,5 +1720,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "Bu çalışma alanındaki tüm gönderiler, zamanlamalar, dosyalar, bağlantılar ve üyeler kalıcı olarak kaldırılır.",
   "Type {{name}} to confirm": "Onaylamak için {{name}} yazın",
   "Unscheduled": "Planlanmadı",
-  "Needs Review": "İnceleme gerekiyor"
+  "Needs Review": "İnceleme gerekiyor",
+  "Move back to draft": "Taslağa geri taşı"
 }

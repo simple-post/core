@@ -47,7 +47,6 @@ export async function summaries(userId: string, workspaceId: string | null = nul
   const plans = await prisma.mediaSeries.findMany({
     where: { userId, workspaceId },
     orderBy: { updatedAt: "desc" },
-    take: 100,
     select: {
       id: true,
       name: true,
@@ -62,10 +61,29 @@ export async function summaries(userId: string, workspaceId: string | null = nul
       outputs: { select: { postId: true, slot: true }, orderBy: { slot: "desc" }, take: 12 },
     },
   });
+  // Completing generation does not mean the posts have been published. Use
+  // actual deliveries so moving or deleting a scheduled post updates the rail.
+  const ids = plans.filter((p) => p.status === "done").flatMap((p) => p.outputs.map((o) => o.postId));
+  const pending = { in: ["scheduled", "pending"] };
+  const open =
+    ids.length === 0
+      ? []
+      : workspaceId
+        ? await prisma.teamPost.findMany({
+            where: {
+              workspaceId,
+              id: { in: ids },
+              OR: [{ state: { kind: "review" } }, { reviews: { some: { deliveries: { some: { status: pending } } } } }],
+            },
+            select: { id: true },
+          })
+        : await prisma.post.findMany({ where: { userId, id: { in: ids }, status: pending }, select: { id: true } });
+  const inFlight = new Set(open.map((post) => post.id));
   return plans.map(({ config, queue, _count, ...rest }) => {
     const parsed = configSchema.parse(config);
     return {
       ...rest,
+      inFlight: rest.status === "done" && rest.outputs.some((o) => inFlight.has(o.postId)),
       pending: queueSchema.parse(queue).map((item) => ({ slot: item.row.at, error: item.error })),
       brief: parsed.brief,
       albumId: parsed.albumId,

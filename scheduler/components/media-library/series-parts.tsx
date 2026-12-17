@@ -96,7 +96,9 @@ export function Activity({
           <div>
             <p className="font-semibold">
               {s.name}{" "}
-              <span className="ml-1 rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">{s.status}</span>
+              <span className="ml-1 rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">
+                {s.inFlight ? (s.action === "review" ? "In review or scheduled" : "Scheduled") : s.status}
+              </span>
             </p>
             {s.brief && <p className="my-1 max-w-prose break-words text-sm text-muted-foreground">{s.brief}</p>}
             <p className={soft}>

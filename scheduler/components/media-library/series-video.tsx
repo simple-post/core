@@ -22,14 +22,15 @@ export default function SeriesVideo({
   index: number;
   items: Item[];
   close: () => void;
-  save: (rows: Batch[], all: boolean) => void;
+  save: (rows: Batch[], all: boolean) => Promise<void>;
 }) {
   const row = rows[index];
   const { copy } = useUiCopy();
   const [cut, edit] = useState<VideoProject>(() => cutFor(row));
   const [error, fail] = useState("");
   const count = rows.filter((r) => r.format === "video").length;
-  const applyAll = count > 1 && !row.cut;
+  const [saving, setSaving] = useState(false);
+  const [all, setAll] = useState(count > 1 && !row.cut);
   const assets = useMemo(
     () =>
       Object.fromEntries(
@@ -61,46 +62,65 @@ export default function SeriesVideo({
     () => ({ prepareDepth: depthPreview((id) => assets[id].url, depth, copy) }),
     [assets, depth, copy],
   );
-  function apply(all: boolean) {
+  async function apply() {
+    setSaving(true);
+    fail("");
     try {
-      save(saveCut(rows, index, cut, all), all);
+      await save(saveCut(rows, index, cut, all), all);
     } catch (error_) {
       fail((error_ as Error).message);
+    } finally {
+      setSaving(false);
     }
   }
   return (
     <Dialog
       open
       onOpenChange={(v) => {
-        if (!v) close();
+        if (!v && !saving) close();
       }}>
       <DialogContent
         aria-describedby={undefined}
         className="flex h-[min(96dvh,1000px)] max-w-[98vw] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(97vw,1560px)]">
-        <div className="flex flex-wrap items-center gap-2 border-b py-2 pl-4 pr-11">
-          <DialogTitle className="mr-auto text-sm">Simple Video · Post {index + 1}</DialogTitle>
-          <Button size="sm" variant={applyAll ? "outline" : "default"} onClick={() => apply(false)}>
-            Save this post
-          </Button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 pr-12">
+          <div className="mr-auto">
+            <DialogTitle className="text-base">Video for post {index + 1}</DialogTitle>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {all
+                ? "Each video keeps its own photos. Timing, framing, motion and text are shared."
+                : "Only this post’s video will change."}
+            </p>
+          </div>
           {count > 1 && (
-            <Button size="sm" variant={applyAll ? "default" : "outline"} onClick={() => apply(true)}>
-              Apply to all
-            </Button>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 cursor-pointer accent-primary"
+                checked={all}
+                onChange={(e) => setAll(e.target.checked)}
+                disabled={saving}
+              />
+              Apply to all {count} videos
+            </label>
           )}
+          <Button size="sm" disabled={saving} onClick={apply}>
+            {saving ? "Saving…" : all ? "Save all videos" : "Save video"}
+          </Button>
         </div>
-        {count > 1 && (
-          <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-            Apply to all saves the framing, timing, motion and on-screen text for all {count} videos. Each keeps its own
-            photos.
-          </p>
-        )}
         {error && (
           <p role="alert" className="px-4 py-2 text-sm text-destructive">
             {error}
           </p>
         )}
-        <div className="post-video-composer-editor flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <SimplePostVideoEditor renderMode="browser" value={cut} assets={assets} host={host} onChange={edit} />
+        <div inert={saving} className="post-video-composer-editor flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <SimplePostVideoEditor
+            showExport={false}
+            renderMode="browser"
+            value={cut}
+            assets={assets}
+            host={host}
+            onChange={edit}
+          />
         </div>
       </DialogContent>
     </Dialog>

@@ -5,10 +5,10 @@ import { useContext, useEffect, useRef, useState, type ComponentProps } from "re
 import { useRouter } from "next/navigation";
 
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers3, LoaderCircle, FolderPlus, Plus, Sparkles, Upload, X } from "lucide-react";
+import { History, Layers3, LoaderCircle, FolderPlus, Plus, Sparkles, Upload, X } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
-import { PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
+import { type PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import type { PlanSummary } from "@/lib/media-series/plan";
@@ -26,6 +26,7 @@ import { Series } from "./series";
 import { api as seriesRequest } from "./series-parts";
 import { Studio } from "./studio";
 import { useUploads } from "./uploads";
+import { visibleAlbums } from "./visible-albums";
 
 type Picker = ComponentProps<typeof PartnerLibrary> & { postText?: string };
 export function Library({ picker }: { picker?: Picker }) {
@@ -37,9 +38,6 @@ export function Library({ picker }: { picker?: Picker }) {
   const [albumId, setAlbumId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const anchor = useRef("");
-  const [connected, setConnected] = useState(false);
-  const [remote, pickRemote] = useState<{ id: string; name: string }>();
-
   const [series, setSeries] = useState<Item[]>();
   const [activity, openActivity] = useState<string>();
   function showSeries(id = "") {
@@ -64,21 +62,19 @@ export function Library({ picker }: { picker?: Picker }) {
   const upload = useRef<HTMLInputElement>(null);
   const destination = useRef("");
   const connection = usePartnerStatus().status.data;
+  const queryKey = ["media-library", userId, workspaceId];
+  const paired = !workspaceId && !!connection?.connected;
+  const live = albumId.startsWith("photo:");
   const linked = useQuery({
-    queryKey: ["media-linked", userId, connection?.connection?.id],
-    enabled: !picker && !workspaceId && !!connection?.connected,
-    queryFn: async () => {
-      const response = await fetch("/api/partner-link/library?kind=galleries&limit=5");
-      if (!response.ok) throw new Error("Unable to load Simple Photo.");
-      const result = await response.json();
-      return result.galleries as { id: string; name: string }[];
-    },
+    queryKey: [...queryKey, "directory", connection?.connection?.id],
+    enabled: paired,
+    queryFn: () => mediaRequest<Pick<Shelf, "albums">>({ action: "directory" }),
+    retry: false,
   });
-  const queryKey = ["media-library", userId];
   const history = useQuery({
     queryKey: [...queryKey, "series-notice"],
     queryFn: () => seriesRequest<PlanSummary[]>("status", { workspaceId }),
-    enabled: !picker && !!userId && !series,
+    enabled: !!userId && !series,
     retry: false,
     refetchInterval: (state) =>
       state.state.data?.some((s) => s.status === "active" && s.pending?.length) ? 8000 : 120_000,
@@ -88,8 +84,8 @@ export function Library({ picker }: { picker?: Picker }) {
   const [switching, setSwitching] = useState(false);
   const navigationId = useRef(0);
   const shelfOptions = (id: string) => ({
-    queryKey: [...queryKey, id],
-    staleTime: 15_000,
+    queryKey: [...queryKey, "shelf", id, id.startsWith("photo:") ? connection?.connection?.id : null],
+    staleTime: id.startsWith("photo:") ? 1500 : 15_000,
     gcTime: 5 * 60_000,
     initialPageParam: 0,
     queryFn: ({ pageParam }: { pageParam: number }) =>
@@ -116,9 +112,19 @@ export function Library({ picker }: { picker?: Picker }) {
         ? 4000
         : false,
   });
+  const privateShelf = useInfiniteQuery({
+    ...shelfOptions(""),
+    enabled: live,
+    getNextPageParam: () => undefined,
+  });
   const data = query.data?.pages[0];
+  const localData = live ? privateShelf.data?.pages[0] : data;
+  const directories = [...(localData?.albums ?? []), ...(paired ? ((live ? data : linked.data)?.albums ?? []) : [])];
+  const visible = visibleAlbums(directories, history.data ?? [], albumId);
+  const unattached = plans.filter((plan) => !plan.albumId || !directories.some((a) => a.id === plan.albumId));
+
   const [view, setView] = useState<View>(initial);
-  const discovery = useDiscovery(userId, view, data?.consent);
+  const discovery = useDiscovery(userId, view, data?.consent, live ? albumId : undefined);
   const pagination = discovery.active ? discovery.pages : query;
   const allItems = [
     ...new Map(query.data?.pages.flatMap((page) => page.items.map((i) => [i.id, i] as const))).values(),
@@ -129,7 +135,7 @@ export function Library({ picker }: { picker?: Picker }) {
   }));
   const album = data?.albums.find((a) => a.id === albumId);
   const max = picker?.remaining ?? 35;
-  const refresh = () => client.invalidateQueries({ queryKey });
+  const refresh = () => client.invalidateQueries({ queryKey: ["media-library", userId] });
   const uploads = useUploads(allItems);
   const byId = new Map(items.map((item) => [item.id, item]));
   const sections =
@@ -224,7 +230,12 @@ export function Library({ picker }: { picker?: Picker }) {
       value: "",
       label: "Create and add",
       save: async (title) => {
-        const { galleryId } = await mediaRequest<{ galleryId: string }>({ action: "createAlbum", title, requestKey });
+        const { galleryId } = await mediaRequest<{ galleryId: string }>({
+          action: "createAlbum",
+          title,
+          requestKey,
+          albumId: live ? albumId : undefined,
+        });
         // Read the new draft's actual version before filing. Replaying a lost
         // response must reuse the album, never create a second one.
         const result = await mediaRequest<Shelf>({ action: "list", albumId: galleryId });
@@ -265,7 +276,8 @@ export function Library({ picker }: { picker?: Picker }) {
   function add(files: File[], sectionId?: string) {
     if (switching) return;
     if (discovery.active && files.length > 0) navigate(albumId);
-    if (data && !picker) uploads.add(files, data.consent, albumId || undefined, sectionId || undefined);
+    if (data && !picker)
+      uploads.add(files, live ? !!data.consent : data.consent, albumId || undefined, sectionId || undefined);
   }
   if (!data)
     return (
@@ -291,10 +303,8 @@ export function Library({ picker }: { picker?: Picker }) {
   const create = chosen.length > 0 ? newAlbumWithSelection : () => name("createAlbum", "New album");
   const navigation = {
     album,
-    albums: data.albums.filter((a) => !a.series),
+    albums: visible,
     navigate,
-    connected: !workspaceId && !!connection?.connected,
-    browse: () => setConnected(true),
     create: picker ? undefined : create,
   };
   return (
@@ -332,6 +342,13 @@ export function Library({ picker }: { picker?: Picker }) {
           {!picker && (
             <span className="hidden truncate text-xl font-semibold tracking-tight lg:block">
               {album?.name ?? "All media"}
+            </span>
+          )}
+          {album?.connected && (
+            <span
+              title="Edits are saved to the original gallery"
+              className="hidden shrink-0 rounded bg-muted px-2 py-1 text-xs font-medium text-muted-foreground sm:inline">
+              Simple Photo
             </span>
           )}
           <span className="hidden font-mono text-xs text-muted-foreground sm:inline">
@@ -395,6 +412,15 @@ export function Library({ picker }: { picker?: Picker }) {
                 Create Post Series
               </Button>
             )}
+            <Button
+              className="size-8 lg:hidden"
+              size="icon"
+              variant="ghost"
+              aria-label="Series history"
+              title="Series history"
+              onClick={() => showSeries()}>
+              <History className="size-4" />
+            </Button>
             <Options
               album={album}
               settings={() => setSettings(true)}
@@ -402,27 +428,23 @@ export function Library({ picker }: { picker?: Picker }) {
               remove={() =>
                 setPrompt({
                   title: "Delete album?",
-                  description: "All files will stay in your library.",
+                  description: album?.connected
+                    ? "This deletes the original Simple Photo gallery and its public link. The files stay in Simple Photo."
+                    : "All files will stay in your library.",
                   label: "Delete album",
-                  save: () => mutate("deleteAlbum"),
+                  save: () => mutate("deleteAlbum", { galleryName: album?.name }),
                 })
               }
             />
           </>
         )}
       </div>
-      {!picker && (
-        <div className="mb-3 flex items-center justify-between gap-2 lg:hidden">
-          <Button variant="outline" onClick={() => showSeries()}>
-            Series {plans.length > 0 ? String(plans.length) : null}
-            {attention && <span className="size-2 rounded-full bg-amber-400" />}
+      {!picker && !album?.series && (
+        <div className="mb-3 flex justify-end lg:hidden">
+          <Button onClick={() => setSeries([])}>
+            <Layers3 />
+            Create Post Series
           </Button>
-          {!album?.series && (
-            <Button onClick={() => setSeries([])}>
-              <Layers3 />
-              Create Post Series
-            </Button>
-          )}
         </div>
       )}
       {(error || query.error) && (
@@ -439,46 +461,25 @@ export function Library({ picker }: { picker?: Picker }) {
               : "lg:grid-cols-[13rem_minmax(0,1fr)]"),
         )}>
         {!picker && (
-          <AlbumRail
-            {...navigation}
-            related={
-              navigation.connected &&
-              linked.data?.map((g) => (
-                <button
-                  type="button"
-                  className="block w-full cursor-pointer truncate rounded-lg py-1.5 pr-2 pl-8 text-left text-xs text-muted-foreground hover:bg-muted"
-                  key={g.id}
-                  onClick={() => {
-                    pickRemote(g);
-                    setConnected(true);
-                  }}>
-                  {g.name}
-                </button>
-              ))
-            }>
-            <div className="mt-2 border-t px-2 pt-3">
-              <div className="mb-1 flex items-center justify-between gap-1 text-xs font-medium text-muted-foreground">
-                <span>Series {plans.length > 0 ? plans.length : ""}</span>
-                <button
-                  type="button"
-                  className="cursor-pointer rounded px-1.5 py-1 text-primary hover:bg-muted"
-                  onClick={() => showSeries()}>
-                  See all {attention ? "•" : ""}
-                </button>
-              </div>
-              {plans.slice(0, 3).map((s) => (
-                <button
-                  type="button"
-                  key={s.id}
-                  onClick={() =>
-                    s.albumId && data.albums.some((a) => a.id === s.albumId) ? navigate(s.albumId) : showSeries(s.id)
-                  }
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg py-2 text-left hover:bg-muted">
-                  <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                  <span className="truncate">{s.name}</span>
-                </button>
-              ))}
-            </div>
+          <AlbumRail {...navigation} history={() => showSeries()} attention={attention}>
+            {paired && linked.isError && (
+              <button
+                type="button"
+                className="cursor-pointer px-2 py-1 text-xs text-destructive"
+                onClick={() => linked.refetch()}>
+                Retry Simple Photo
+              </button>
+            )}
+            {unattached.map((plan) => (
+              <button
+                type="button"
+                key={plan.id}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                onClick={() => showSeries(plan.id)}>
+                <Layers3 className="size-4 shrink-0 text-primary" />
+                <span className="truncate">{plan.name}</span>
+              </button>
+            ))}
           </AlbumRail>
         )}
         <div
@@ -500,12 +501,12 @@ export function Library({ picker }: { picker?: Picker }) {
               <DiscoverBar
                 key={albumId + String(view.suggest) + String(view.query)}
                 view={view}
-                change={(next) => navigate(next.assistant ? albumId : "", next)}
+                change={(next) => navigate(next.assistant || live ? albumId : "", next)}
                 consent={data.consent}
                 postText={picker?.postText}
               />
             )}
-            {!picker && !discovery.active && (
+            {!picker && !discovery.active && (!live || data.consent) && (
               <AnalysisNotice
                 key={albumId}
                 data={data}
@@ -542,7 +543,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 </span>
                 <button
                   type="button"
-                  onClick={view.assistant ? clearAssistantFilter : () => navigate("")}
+                  onClick={view.assistant ? clearAssistantFilter : () => navigate(live ? albumId : "")}
                   className="shrink-0 cursor-pointer underline">
                   {view.assistant ? "Clear assistant filter" : "Clear filters"}
                 </button>
@@ -676,7 +677,7 @@ export function Library({ picker }: { picker?: Picker }) {
       )}
       {series && !picker && (
         <Series
-          albums={data.albums}
+          albums={directories}
           albumId={albumId}
           selected={series}
           activity={activity}
@@ -685,7 +686,6 @@ export function Library({ picker }: { picker?: Picker }) {
             openActivity(undefined);
             void refresh().then(() => navigate(id));
           }}
-          ai={!!(data.consent && data.ai.configured)}
           close={() => {
             setSeries(undefined);
             openActivity(undefined);
@@ -694,31 +694,8 @@ export function Library({ picker }: { picker?: Picker }) {
         />
       )}
       {prompt && <Confirm prompt={prompt} close={() => setPrompt(undefined)} />}
-      {settings && <Settings data={data} close={() => setSettings(false)} refresh={refresh} />}
+      {settings && localData && <Settings data={localData} close={() => setSettings(false)} refresh={refresh} />}
       {preview && <Lightbox items={ordered} id={preview} show={show} />}
-      {connected && userId && (
-        <PartnerLibrary
-          userId={userId}
-          initialGallery={remote}
-          imported={
-            picker
-              ? undefined
-              : (id) => {
-                  setConnected(false);
-                  pickRemote(undefined);
-                  void refresh().then(() => navigate(id));
-                }
-          }
-          close={() => {
-            setConnected(false);
-            pickRemote(undefined);
-            void refresh();
-          }}
-          add={attachFiles}
-          remaining={max}
-          setImporting={picker?.setImporting ?? (() => {})}
-        />
-      )}
     </div>
   );
 }

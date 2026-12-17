@@ -31,9 +31,14 @@ export async function runCommand(
     const successor =
       cmd.action === "remove" ? await prepareOwnerRemoval(tx, workspaceId, actor.id, cmd.userId) : undefined;
     let lockedOwner: string | undefined;
-    if (cmd.action === "deleteWorkspace" || cmd.action === "deletePost" || cmd.action === "move") {
+    if (
+      cmd.action === "deleteWorkspace" ||
+      cmd.action === "deletePost" ||
+      cmd.action === "move" ||
+      cmd.action === "edit"
+    ) {
       const caller = await membership(tx, workspaceId, actor.id);
-      authorize(caller, cmd.action === "deleteWorkspace" ? "admin" : "edit");
+      authorize(caller, cmd.action === "deleteWorkspace" ? "admin" : cmd.action === "deletePost" ? "edit" : "editPost");
       const owner = await tx.teamWorkspace.findUniqueOrThrow({
         where: { id: workspaceId },
         select: { creatorId: true },
@@ -89,7 +94,10 @@ export async function runCommand(
         data: { revision: { increment: 1 }, stateId: state(cmd.outcome === "approved" ? "approved" : "draft") },
       });
     }
-    authorize(member, cmd.action === "approve" ? "approve" : "edit");
+    authorize(
+      member,
+      cmd.action === "approve" ? "approve" : cmd.action === "edit" || cmd.action === "move" ? "editPost" : "edit",
+    );
     if (cmd.action === "submit" && post?.state.kind === "review" && post.revision === cmd.revision + 1)
       return { id: post.currentReviewId };
     if (post && "revision" in cmd && cmd.revision !== post.revision) stale();
@@ -218,7 +226,18 @@ export async function runCommand(
       return item;
     }
     const changed = !isDeepStrictEqual(snapshot, current);
-    if (changed && post.deliveredAt) throw new ConflictError(serverMessage("Released content is locked"));
+    if (changed && post.deliveredAt) {
+      if (
+        !member.approver ||
+        post.state.kind !== "approved" ||
+        !post.currentReviewId ||
+        current?.variants.every((v) => !v.accountId)
+      )
+        throw new ConflictError(serverMessage("Released content is locked"));
+      // The quota and workspace locks are held. If dispatch has already claimed
+      // the delivery, abort the edit instead of scheduling a second version.
+      await removeDeliveries(tx, workspaceId, post.workspace.creatorId, post.id);
+    }
     if (changed) await invalidate();
     await recordEvent(tx, post.id, actor, "edited", "");
     return tx.teamPost.update({
@@ -226,7 +245,9 @@ export async function runCommand(
       data: {
         ...data,
         revision: { increment: 1 },
-        ...(changed && post.currentReviewId ? { currentReviewId: null, stateId: state("draft") } : {}),
+        ...(changed && post.currentReviewId
+          ? { currentReviewId: null, deliveredAt: null, stateId: state("draft") }
+          : {}),
       },
     });
   };

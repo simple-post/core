@@ -1587,7 +1587,7 @@
   "Connection request expired": "연결 요청이 만료되었습니다.",
   "Describe a photo, e.g. a hiker at sunset": "사진을 설명하세요. 일몰의 등산객",
   "Disconnect both apps": "두 앱 모두 연결 해제",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "각 앱은 일반 API 키를 얻습니다. SimplePost 및 쓰기 지원 도우미는 미디어를 읽고 복사할 수 있습니다. Simple Photo는 게시물을 작성, 예약 및 게시할 수 있습니다. 두 키를 모두 취소하려면 두 앱 중 하나를 연결 해제하세요.",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost는 연결된 Simple Photo 앨범을 편집할 수 있습니다. 도우미는 미디어를 읽고 복사할 수 있습니다. Simple Photo는 게시물을 작성하고 예약하고 게시할 수 있습니다. 어느 앱에서든 연결을 해제하면 두 키가 모두 취소됩니다.",
   "Finish connecting": "연결 완료",
   "Finish synchronizing or disconnect these accounts.": "해당 계정의 동기화를 완료하거나 연결을 해제하세요.",
   "Finishing connection": "마무리 연결",
@@ -1683,5 +1683,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "이 워크스페이스의 모든 게시물, 예약, 파일, 연결 및 멤버가 영구적으로 삭제됩니다.",
   "Type {{name}} to confirm": "확인하려면 {{name}} 입력",
   "Unscheduled": "예약 안 됨",
-  "Needs Review": "검토 필요"
+  "Needs Review": "검토 필요",
+  "Move back to draft": "초안으로 되돌리기"
 }

@@ -96,6 +96,7 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
     }
     case "start": {
       if (input.plan.config.workspaceId !== workspaceId) throw new LinkError("Check your workspace.", 403);
+      if (input.plan.config.repeat) throw new LinkError("Review the current posts before starting a new series.");
       input.plan.config.scoped = true;
       const id = await start(userId, input.plan);
       after(() => runSeries(id));

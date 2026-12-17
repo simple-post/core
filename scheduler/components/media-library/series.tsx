@@ -53,7 +53,7 @@ export function Amount({
 export function Cadence({ settings, change }: { settings: Settings; change: (value: Partial<Settings>) => void }) {
   return (
     <div className="flex flex-wrap gap-3">
-      <Field label={"First post · " + settings.zone}>
+      <Field label="First post">
         <Time at={settings.first} zone={settings.zone} change={(first) => change({ first })} />
       </Field>
       <Field label="Frequency">
@@ -73,16 +73,15 @@ type Props = {
   albums: Album[];
   albumId: string;
   selected: Item[];
-  ai: boolean;
   close: () => void;
   open: (id: string) => void;
 };
-export function Series({ activity, albums, albumId, selected, ai, close, open }: Props) {
+export function Series({ activity, albums, albumId, selected, close, open }: Props) {
   const ctx = useContext(MediaContext);
   const workspaceId = ctx?.workspaceId ?? null;
   const history = activity !== undefined;
   const status = useQuery({
-    queryKey: ["media-library", ctx?.userId, "series-notice"],
+    queryKey: ["media-library", ctx?.userId, ctx?.workspaceId, "series-notice"],
     queryFn: () => api<PlanSummary[]>("status", { workspaceId }),
     enabled: history,
     refetchInterval: history ? 8000 : false,
@@ -97,7 +96,6 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
   const [size, resize] = useState(3),
     [limit, prepare] = useState(3);
   const [order, arrange] = useState<Source["order"]>("ordered");
-  const [filter, match] = useState(false);
   const [title, name] = useState("");
   const [key] = useState(() => crypto.randomUUID());
   const manual = selected.length > 0;
@@ -115,18 +113,24 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
       work(false);
     }
   }
+  const selection = manual ? null : { albumId: sourceId, size, order };
+  const preview = useQuery({
+    queryKey: ["media-library", ctx?.userId, workspaceId, "series-preview", selection, limit, source?.version],
+    enabled: !manual && !history && !!source,
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    queryFn: () => api<{ groups: string[][]; items: Item[] }>("preview", { source: selection, limit, workspaceId }),
+  });
+  const groups = manual
+    ? batchPhotos(
+        selected.map((item) => item.id),
+        size,
+      )
+    : (preview.data?.groups ?? []);
+  const items = manual ? selected : (preview.data?.items ?? []);
+  const total = groups.flat().length;
   async function create() {
-    const source = manual
-      ? null
-      : { albumId: sourceId, size, order, query: filter && settings.brief.trim() ? settings.brief.trim() : undefined };
-    const { groups } = source
-      ? await api<{ groups: string[][] }>("preview", { source, limit, workspaceId })
-      : {
-          groups: batchPhotos(
-            selected.map((item) => item.id),
-            size,
-          ),
-        };
     if (groups.length === 0)
       throw new Error("No unused photos matched. Select photos directly to reuse them or try another album.");
     if (groups.length > 12)
@@ -135,7 +139,7 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
       name: title.trim() || label,
       requestKey: key,
       groups,
-      settings: { ...settings, source },
+      settings: { ...settings, source: selection, repeat: false },
       workspaceId,
     });
     open(galleryId);
@@ -146,7 +150,7 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
       onOpenChange={(v) => {
         if (!v && !busy) close();
       }}>
-      <DialogContent className={"max-h-[92dvh] overflow-y-auto " + (history ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+      <DialogContent className={"max-h-[92dvh] overflow-y-auto " + (history ? "sm:max-w-3xl" : "sm:max-w-xl")}>
         <DialogTitle className="flex items-center gap-2">
           <Layers3 className="size-5 text-primary" />
           {history ? "Series" : "Create Post Series"}
@@ -154,7 +158,7 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
         <DialogDescription>
           {history
             ? "Open a series album or check what happened to each post."
-            : "Arrange linked photos in a new album. Each section becomes one post. Nothing publishes until you review it."}
+            : "Each group becomes one post. You can move photos and edit captions before scheduling."}
         </DialogDescription>
         {history ? (
           <>
@@ -207,31 +211,18 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
               <Field label="Source album">
                 <select className={field} value={sourceId} onChange={(e) => choose(e.target.value)}>
                   <option value="">Choose album</option>
-                  {albums.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
+                  {albums
+                    .filter((a) => !a.series)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                        {a.connected ? " · Simple Photo" : ""}
+                      </option>
+                    ))}
                 </select>
               </Field>
             )}
-            <Field label="Describe your series">
-              <textarea
-                className={field + " h-auto py-2"}
-                rows={2}
-                placeholder="A week on the coast, from morning swims to sunset walks"
-                value={settings.brief}
-                maxLength={400}
-                onChange={(e) => set({ ...settings, brief: e.target.value })}
-              />
-            </Field>
-            {!manual && ai && settings.brief.trim() && (
-              <label className="flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={filter} onChange={(e) => match(e.target.checked)} />
-                Only use photos matching this description
-              </label>
-            )}
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-3 [&>label]:grow">
               {!manual && (
                 <Field label="Unused photos">
                   <select className={field} value={order} onChange={(e) => arrange(e.target.value as Source["order"])}>
@@ -244,13 +235,60 @@ export function Series({ activity, albums, albumId, selected, ai, close, open }:
               {order !== "section" && <Amount label="Photos per post" max={10} value={size} change={resize} />}
               {!manual && <Amount label="Posts to prepare" max={12} value={limit} change={prepare} />}
             </div>
+            <div aria-live="polite" className="min-w-0">
+              {preview.isFetching ? (
+                <p className={soft}>Finding unused photos…</p>
+              ) : preview.error ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {preview.error.message}
+                </p>
+              ) : groups.length > 0 ? (
+                <div className="flex gap-4 overflow-x-auto pb-2" aria-label="Post preview">
+                  {groups.map((group, i) => (
+                    <div key={i} className="shrink-0">
+                      <div className="mb-1.5 flex items-center -space-x-3">
+                        {group.slice(0, 4).map((id) => {
+                          const item = items.find((a) => a.id === id);
+                          return (
+                            <img
+                              key={id}
+                              alt={item?.name ?? ""}
+                              src={item?.thumbnailUrl || item?.url || undefined}
+                              className="size-14 rounded-lg border-2 border-background bg-muted object-cover"
+                            />
+                          );
+                        })}
+                        {group.length > 4 && (
+                          <span className="grid size-10 place-items-center rounded-lg border-2 border-background bg-muted text-xs">
+                            +{group.length - 4}
+                          </span>
+                        )}
+                      </div>
+                      <span className={soft}>Post {i + 1}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : source ? (
+                <p className={soft}>No unused photos here. Select photos in the album to reuse them.</p>
+              ) : null}
+            </div>
+            <Field label="Caption instructions (optional)">
+              <textarea
+                className={field + " h-auto py-2"}
+                rows={2}
+                placeholder="Write short captions about our week on the coast"
+                value={settings.brief}
+                maxLength={400}
+                onChange={(e) => set({ ...settings, brief: e.target.value })}
+              />
+            </Field>
             <Cadence settings={settings} change={(v) => set({ ...settings, ...v })} />
             <div className="flex items-center justify-between gap-3 border-t pt-4">
               <span className={soft}>
-                {manual ? Math.ceil(selected.length / size) + " posts" : "Up to " + limit + " posts"}
+                {total} {total === 1 ? "photo" : "photos"} · {groups.length} {groups.length === 1 ? "post" : "posts"}
               </span>
-              <Button disabled={!manual && !source} onClick={() => run(create)}>
-                {busy ? "Preparing…" : "Create series album"}
+              <Button disabled={groups.length === 0 || preview.isFetching} onClick={() => run(create)}>
+                {busy ? "Preparing…" : "Create Post Series"}
                 <ArrowRight />
               </Button>
             </div>

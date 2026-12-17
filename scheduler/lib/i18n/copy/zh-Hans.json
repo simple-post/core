@@ -1587,7 +1587,7 @@
   "Connection request expired": "连接请求已过期",
   "Describe a photo, e.g. a hiker at sunset": "描述一张照片，例如日落时的徒步旅行者",
   "Disconnect both apps": "断开两个应用程序的连接",
-  "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "每个应用程序都会获得一个常规 API 密钥。 SimplePost 及其支持写入的助手可以读取和复制您的媒体。 Simple Photo 可以创建、安排和发布帖子。在任一应用程序中断开连接以撤销两个密钥。",
+  "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.": "SimplePost 可编辑已关联的 Simple Photo 相册。其助手可读取和复制媒体。Simple Photo 可创建、定时和发布帖子。在任一应用中断开连接即可撤销两个密钥。",
   "Finish connecting": "完成连接",
   "Finish synchronizing or disconnect these accounts.": "完成同步或断开这些帐户。",
   "Finishing connection": "整理连接",
@@ -1683,5 +1683,6 @@
   "This permanently removes all posts, scheduled deliveries, files, connections and members from this workspace.": "此工作区的所有帖子、定时发布任务、文件、连接和成员都将被永久移除。",
   "Type {{name}} to confirm": "输入 {{name}} 以确认",
   "Unscheduled": "未排期",
-  "Needs Review": "待审核"
+  "Needs Review": "待审核",
+  "Move back to draft": "移回草稿"
 }

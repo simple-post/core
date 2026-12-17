@@ -9,6 +9,8 @@ import {
   FolderInput,
   FolderPlus,
   Images,
+  History,
+  Layers3,
   MinusCircle,
   Pencil,
   Settings2,
@@ -113,11 +115,10 @@ export function AlbumRail({
   album,
   navigate,
   create,
-  connected,
-  browse,
   children,
-  related,
-}: React.PropsWithChildren<ComponentProps<typeof Albums> & { related?: React.ReactNode }>) {
+  history,
+  attention,
+}: React.PropsWithChildren<ComponentProps<typeof Albums> & { history: () => void; attention?: boolean }>) {
   const row =
     "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
   return (
@@ -127,8 +128,21 @@ export function AlbumRail({
       <button type="button" className={row} aria-current={album ? undefined : "page"} onClick={() => navigate("")}>
         <Images /> All media
       </button>
+      <div className="mx-2 mt-2 mb-1 flex items-center justify-between border-t pt-2 text-xs font-medium text-muted-foreground">
+        Albums
+        <button
+          type="button"
+          className={cn(
+            "cursor-pointer rounded p-1.5 hover:bg-muted hover:text-foreground",
+            attention && "text-amber-600",
+          )}
+          aria-label="Series history"
+          title="Series history"
+          onClick={history}>
+          <History className="size-3.5" />
+        </button>
+      </div>
       {children}
-      <div className="mx-2 mt-4 mb-2 border-t pt-4 text-xs font-medium text-muted-foreground">Albums</div>
       {albums.map((a) => (
         <button
           type="button"
@@ -137,9 +151,10 @@ export function AlbumRail({
           aria-current={album?.id === a.id ? "page" : undefined}
           title={a.name}
           onClick={() => navigate(a.id)}>
-          <Folder />
+          {a.series ? <Layers3 className="text-primary" /> : <Folder />}
           <span className="truncate">
             {a.name}
+            {a.connected && <span className="block text-left text-[10px] text-muted-foreground">Simple Photo</span>}
             {a.imported && (
               <span className="block text-left text-[10px] text-muted-foreground">Simple Photo · copy</span>
             )}
@@ -152,12 +167,6 @@ export function AlbumRail({
       <button type="button" className={row} onClick={create}>
         <FolderPlus /> New album
       </button>
-      {connected && (
-        <button type="button" className={cn(row, "mt-3 border-t")} onClick={browse}>
-          <Images /> Simple Photo
-        </button>
-      )}
-      {related}
     </nav>
   );
 }
@@ -165,15 +174,11 @@ export function Albums({
   albums,
   album,
   navigate,
-  connected,
-  browse,
   create,
 }: {
   albums: Album[];
   album?: Album;
   navigate: (id: string) => void;
-  connected: boolean;
-  browse: () => void;
   create?: () => void;
 }) {
   // The composer picker already owns a modal focus trap. Keep the album
@@ -186,16 +191,15 @@ export function Albums({
         value={album?.id ?? ""}
         onChange={(event) => {
           const id = event.target.value;
-          if (id === "simple-photo") browse();
-          else navigate(id);
+          navigate(id);
         }}>
         <option value="">All media</option>
         {albums.map((a) => (
           <option key={a.id} value={a.id}>
             {a.name}
+            {a.connected ? " · Simple Photo" : ""}
           </option>
         ))}
-        {connected && <option value="simple-photo">Add from Simple Photo</option>}
       </select>
     );
   return (
@@ -208,16 +212,20 @@ export function Albums({
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent onCloseAutoFocus={keepDialogFocus} align="start" className="w-60">
+      <DropdownMenuContent
+        onCloseAutoFocus={keepDialogFocus}
+        align="start"
+        className="max-h-[70dvh] w-60 overflow-y-auto">
         <DropdownMenuItem onSelect={() => navigate("")}>
           <Images />
           All media{!album && <Check className="ml-auto" />}
         </DropdownMenuItem>
         {albums.map((a) => (
           <DropdownMenuItem key={a.id} onSelect={() => navigate(a.id)}>
-            <Folder />
+            {a.series ? <Layers3 className="text-primary" /> : <Folder />}
             <span className="truncate">
               {a.name}
+              {a.connected && <span className="block text-left text-[10px] text-muted-foreground">Simple Photo</span>}
               {a.imported && (
                 <span className="block text-left text-[10px] text-muted-foreground">Simple Photo · copy</span>
               )}
@@ -230,12 +238,6 @@ export function Albums({
           <FolderPlus />
           New album
         </DropdownMenuItem>
-        {connected && (
-          <DropdownMenuItem onSelect={browse}>
-            <Images />
-            Add from Simple Photo
-          </DropdownMenuItem>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -434,10 +436,12 @@ export function Selection(props: SelectionProps) {
                     Remove from album
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem variant="destructive" onSelect={props.erase}>
-                  <Trash2 />
-                  Delete files
-                </DropdownMenuItem>
+                {!album?.connected && (
+                  <DropdownMenuItem variant="destructive" onSelect={props.erase}>
+                    <Trash2 />
+                    Delete files
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </>

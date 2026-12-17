@@ -121,7 +121,14 @@ export async function cleanWorkspaceLibraries() {
 export async function seriesRpc(
   userId: string,
   input: {
-    action: "export" | "albumOrder" | "draftCaptions" | "createSeriesAlbum" | "regroupSeries" | "createImportAlbum";
+    action:
+      | "export"
+      | "albumOrder"
+      | "draftCaptions"
+      | "createSeriesAlbum"
+      | "replaceSeriesPhotos"
+      | "regroupSeries"
+      | "createImportAlbum";
   } & Record<string, unknown>,
   workspaceId?: string | null,
 ) {

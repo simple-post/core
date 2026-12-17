@@ -1,16 +1,38 @@
 import { useContext, useState } from "react";
 
-import { useQuery } from "@tanstack/react-query";
-import { Layers3, ArrowRight } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowRight, Images, Layers3, Sparkles } from "lucide-react";
 
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { batchPhotos, type Settings, type Source, type PlanSummary } from "@/lib/media-series/plan";
+import { cn } from "@/lib/utils";
 
-import { Activity, api, field, Field, soft, Time } from "./series-parts";
+import { PhotoPicker, sameLibrary } from "./photo-picker";
+import { Activity, api, field, Field, Photo, soft, Time } from "./series-parts";
 
 import type { Album, Item } from "./client";
+
+type Suggestion = { groups: string[][]; items: Item[] };
+type Lineup = { posts: { ids: string[]; kept?: boolean }[]; items: Item[] };
+const same = (a?: string[], b?: string[]) => JSON.stringify(a) === JSON.stringify(b);
+const unique = (items: Item[]) => [...new Map(items.map((item) => [item.id, item] as const)).values()];
+// Posts the user picked by hand keep their photos and position. Only the
+// remaining posts follow a new suggestion.
+function merge(lineup: Lineup, next: Suggestion): Lineup {
+  const kept = lineup.posts.filter((p) => p.kept);
+  const taken = new Set(kept.flatMap((p) => p.ids));
+  const open = next.groups
+    .map((group) => group.filter((id) => !taken.has(id)))
+    .filter((group) => group.length > 0)
+    .slice(0, Math.max(next.groups.length - kept.length, 0))
+    .map((ids) => ({ ids }));
+  return {
+    posts: [...lineup.posts.flatMap((p) => (p.kept ? [p] : open.splice(0, 1))), ...open],
+    items: unique([...lineup.items, ...next.items]),
+  };
+}
 
 export function defaults(): Settings {
   const first = new Date();
@@ -99,6 +121,21 @@ export function Series({ activity, albums, albumId, selected, close, open }: Pro
   const [title, name] = useState("");
   const [key] = useState(() => crypto.randomUUID());
   const manual = selected.length > 0;
+  // A hand-edited lineup is never replaced without the user accepting it.
+  const [custom, customize] = useState<Lineup | undefined>(() =>
+    manual
+      ? {
+          items: selected,
+          posts: batchPhotos(
+            selected.map((item) => item.id),
+            3,
+          ).map((ids) => ({ ids, kept: true })),
+        }
+      : undefined,
+  );
+  const [basis, rebase] = useState<Suggestion>();
+  const [query, search] = useState("");
+  const [editing, edit] = useState<number>();
   const label = ((!manual && source?.name) || "Selected photos").slice(0, 66) + " series";
   const plans = status.data ?? [];
   const seriesAlbums = albums.filter((a) => a.series).reverse();
@@ -113,23 +150,53 @@ export function Series({ activity, albums, albumId, selected, close, open }: Pro
       work(false);
     }
   }
-  const selection = manual ? null : { albumId: sourceId, size, order };
+  const selection: Source | null = manual ? null : { albumId: sourceId, size, order, query: query || undefined };
   const preview = useQuery({
     queryKey: ["media-library", ctx?.userId, workspaceId, "series-preview", selection, limit, source?.version],
     enabled: !manual && !history && !!source,
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    queryFn: () => api<{ groups: string[][]; items: Item[] }>("preview", { source: selection, limit, workspaceId }),
+    refetchOnReconnect: false,
+    placeholderData: keepPreviousData,
+    queryFn: () => api<Suggestion>("preview", { source: selection, limit, workspaceId }),
   });
-  const groups = manual
-    ? batchPhotos(
-        selected.map((item) => item.id),
-        size,
-      )
-    : (preview.data?.groups ?? []);
-  const items = manual ? selected : (preview.data?.items ?? []);
+  const finding = !manual && !!source && preview.isFetching;
+  const suggestion = source ? preview.data : undefined;
+  const lineup: Lineup = custom ?? {
+    posts: (suggestion?.groups ?? []).map((ids) => ({ ids })),
+    items: suggestion?.items ?? [],
+  };
+  let pending: Lineup | undefined;
+  if (custom && !manual && suggestion && !preview.isPlaceholderData && suggestion !== basis) {
+    const next = merge(custom, suggestion);
+    if (JSON.stringify(next.posts) !== JSON.stringify(custom.posts)) pending = next;
+  }
+  const groups = lineup.posts.map((p) => p.ids);
   const total = groups.flat().length;
+  const library = selected[0]?.id ?? sourceId;
+  const choices = albums
+    .filter((a) => !a.series && sameLibrary(a.id, library) && a.sections.some((s) => s._count.sectionAssets))
+    .sort((a, b) => Number(b.id === albumId) - Number(a.id === albumId));
+  function pick(index: number, picked: Item[]) {
+    if (!custom) rebase(suggestion);
+    customize({
+      posts: lineup.posts.map((p, i) => (i === index ? { ids: picked.map((item) => item.id), kept: true } : p)),
+      items: unique([...lineup.items, ...picked]),
+    });
+    edit(undefined);
+  }
+  function regroup(count: number) {
+    resize(count);
+    if (manual && custom)
+      customize({
+        ...custom,
+        posts: batchPhotos(
+          custom.posts.flatMap((p) => p.ids),
+          count,
+        ).map((ids) => ({ ids, kept: true })),
+      });
+  }
   async function create() {
     if (groups.length === 0)
       throw new Error("No unused photos matched. Select photos directly to reuse them or try another album.");
@@ -150,7 +217,7 @@ export function Series({ activity, albums, albumId, selected, close, open }: Pro
       onOpenChange={(v) => {
         if (!v && !busy) close();
       }}>
-      <DialogContent className={"max-h-[92dvh] overflow-y-auto " + (history ? "sm:max-w-3xl" : "sm:max-w-xl")}>
+      <DialogContent className={"max-h-[92dvh] overflow-y-auto " + (history ? "sm:max-w-3xl" : "sm:max-w-2xl")}>
         <DialogTitle className="flex items-center gap-2">
           <Layers3 className="size-5 text-primary" />
           {history ? "Series" : "Create Post Series"}
@@ -158,7 +225,7 @@ export function Series({ activity, albums, albumId, selected, close, open }: Pro
         <DialogDescription>
           {history
             ? "Open a series album or check what happened to each post."
-            : "Each group becomes one post. You can move photos and edit captions before scheduling."}
+            : "Describe the series and check the photos in each post. Nothing is scheduled until you review the drafts."}
         </DialogDescription>
         {history ? (
           <>
@@ -196,33 +263,72 @@ export function Series({ activity, albums, albumId, selected, close, open }: Pro
           </>
         ) : (
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
-            <Field label="Series name">
-              <input
-                className={field}
-                maxLength={80}
-                placeholder={label}
-                value={title}
-                onChange={(e) => name(e.target.value)}
-              />
-            </Field>
-            {manual ? (
-              <p>{selected.length} selected photos</p>
-            ) : (
-              <Field label="Source album">
-                <select className={field} value={sourceId} onChange={(e) => choose(e.target.value)}>
-                  <option value="">Choose album</option>
-                  {albums
-                    .filter((a) => !a.series)
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                        {a.connected ? " · Simple Photo" : ""}
-                      </option>
-                    ))}
-                </select>
+            <div className="grid gap-2">
+              <Field label={manual ? "Brief (optional)" : "What should this series show?"}>
+                <textarea
+                  className={field + " h-auto py-2"}
+                  rows={2}
+                  placeholder="A road trip along the coast, ending with sunset in the outback"
+                  value={settings.brief}
+                  maxLength={400}
+                  onChange={(e) => set({ ...settings, brief: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (manual || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    search(settings.brief.trim());
+                  }}
+                />
               </Field>
-            )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                {!manual && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={!source || settings.brief.trim() === query}
+                    onClick={() => search(settings.brief.trim())}>
+                    <Sparkles />
+                    Find photos
+                  </Button>
+                )}
+                <span className={soft}>
+                  {manual
+                    ? "Guides captions and the suggestions when you change photos."
+                    : query
+                      ? "The brief also guides caption suggestions."
+                      : "Finds matching unused photos and guides captions."}
+                </span>
+                {query && (
+                  <button
+                    type="button"
+                    className="cursor-pointer text-xs underline underline-offset-2"
+                    onClick={() => search("")}>
+                    Show all unused photos
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="flex flex-wrap gap-3 [&>label]:grow">
+              {!manual && (
+                <div className="min-w-48 flex-[2]">
+                  <Field label="Album">
+                    <select className={field} value={sourceId} onChange={(e) => choose(e.target.value)}>
+                      <option value="" disabled>
+                        Choose album
+                      </option>
+                      {albums
+                        .filter((a) => !a.series)
+                        .map((a) => (
+                          // Photos picked by hand stay in the series, so the album cannot switch library under them.
+                          <option key={a.id} value={a.id} disabled={!!custom && !sameLibrary(a.id, sourceId)}>
+                            {a.name}
+                            {a.connected ? " · Simple Photo" : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                </div>
+              )}
               {!manual && (
                 <Field label="Unused photos">
                   <select className={field} value={order} onChange={(e) => arrange(e.target.value as Source["order"])}>
@@ -232,72 +338,198 @@ export function Series({ activity, albums, albumId, selected, close, open }: Pro
                   </select>
                 </Field>
               )}
-              {order !== "section" && <Amount label="Photos per post" max={10} value={size} change={resize} />}
-              {!manual && <Amount label="Posts to prepare" max={12} value={limit} change={prepare} />}
+              {order !== "section" && <Amount label="Photos per post" max={10} value={size} change={regroup} />}
+              {!manual && <Amount label="Posts" max={12} value={limit} change={prepare} />}
             </div>
-            <div aria-live="polite" className="min-w-0">
-              {preview.isFetching ? (
-                <p className={soft}>Finding unused photos…</p>
-              ) : preview.error ? (
+            <section aria-label="Photos in each post" className="grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 className="text-xs font-medium">Photos</h3>
+                <span role="status" className={soft}>
+                  {finding
+                    ? "Finding photos…"
+                    : groups.length > 0
+                      ? "Open a post to swap, reorder or remove photos."
+                      : ""}
+                </span>
+                {custom && !manual && (
+                  <button
+                    type="button"
+                    className="ml-auto cursor-pointer text-xs underline underline-offset-2"
+                    onClick={() => {
+                      customize(undefined);
+                      rebase(undefined);
+                    }}>
+                    Reset my picks
+                  </button>
+                )}
+              </div>
+              {!manual && source && preview.error && (
                 <p role="alert" className="text-sm text-destructive">
                   {preview.error.message}
                 </p>
-              ) : groups.length > 0 ? (
-                <div className="flex gap-4 overflow-x-auto pb-2" aria-label="Post preview">
-                  {groups.map((group, i) => (
-                    <div key={i} className="shrink-0">
-                      <div className="mb-1.5 flex items-center -space-x-3">
-                        {group.slice(0, 4).map((id) => {
-                          const item = items.find((a) => a.id === id);
-                          return (
-                            <img
-                              key={id}
-                              alt={item?.name ?? ""}
-                              src={item?.thumbnailUrl || item?.url || undefined}
-                              className="size-14 rounded-lg border-2 border-background bg-muted object-cover"
-                            />
-                          );
-                        })}
-                        {group.length > 4 && (
-                          <span className="grid size-10 place-items-center rounded-lg border-2 border-background bg-muted text-xs">
-                            +{group.length - 4}
-                          </span>
-                        )}
-                      </div>
-                      <span className={soft}>Post {i + 1}</span>
-                    </div>
-                  ))}
+              )}
+              {pending && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/40 bg-primary/5 p-2.5 text-xs">
+                  <Sparkles className="size-4 shrink-0 text-primary" />
+                  <span className="mr-auto">New suggestions are ready. Posts you picked stay as they are.</span>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => rebase(suggestion)}>
+                    Keep current
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      customize(pending);
+                      rebase(suggestion);
+                    }}>
+                    Use suggestions
+                  </Button>
                 </div>
-              ) : source ? (
-                <p className={soft}>No unused photos here. Select photos in the album to reuse them.</p>
-              ) : null}
+              )}
+              {groups.length > 0 || pending ? (
+                <ol aria-busy={finding} className={cn("grid min-w-0 gap-2", finding && "opacity-60")}>
+                  {Array.from({ length: Math.max(groups.length, pending?.posts.length ?? 0) }, (_, i) => {
+                    const post = lineup.posts[i];
+                    const next = pending?.posts[i];
+                    const differs = !!pending && !same(post?.ids, next?.ids);
+                    return (
+                      <li key={i} className="min-w-0 rounded-xl border bg-background p-2.5">
+                        {post && (
+                          <button
+                            type="button"
+                            disabled={finding}
+                            aria-label={
+                              "Post " +
+                              (i + 1) +
+                              ", " +
+                              post.ids.length +
+                              " photos" +
+                              (post.kept && !manual ? ", your pick" : "") +
+                              ". Change photos"
+                            }
+                            onClick={() => edit(i)}
+                            className="group grid w-full cursor-pointer gap-2 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background disabled:cursor-default">
+                            <span className="flex items-center gap-2 text-xs font-medium">
+                              Post {i + 1}
+                              <span className="font-normal text-muted-foreground">
+                                {post.ids.length} {post.ids.length === 1 ? "photo" : "photos"}
+                              </span>
+                              {post.kept && !manual && (
+                                <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px]">Your pick</span>
+                              )}
+                              <span className="ml-auto flex items-center gap-1 font-normal text-muted-foreground group-hover:text-foreground">
+                                <Images className="size-3.5" />
+                                Change photos
+                              </span>
+                            </span>
+                            <span className="flex flex-wrap gap-1.5">
+                              {post.ids.map((id) => (
+                                <Photo
+                                  key={id}
+                                  item={lineup.items.find((a) => a.id === id)}
+                                  className="size-14 rounded-lg sm:size-16"
+                                />
+                              ))}
+                            </span>
+                          </button>
+                        )}
+                        {differs && (
+                          <div className={cn("grid gap-1.5", post && "mt-2 border-t pt-2")}>
+                            <span className="text-xs text-primary">
+                              {next ? (post ? "Suggested instead" : "New post " + (i + 1)) : "Would be removed"}
+                            </span>
+                            {next && (
+                              <span className="flex flex-wrap gap-1.5">
+                                {next.ids.map((id) => (
+                                  <Photo
+                                    key={id}
+                                    item={pending?.items.find((a) => a.id === id)}
+                                    className="size-12 rounded-md"
+                                  />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              ) : (
+                !manual &&
+                !finding &&
+                source &&
+                !preview.error && (
+                  <p className={soft}>
+                    {query
+                      ? "No unused photos match this brief. Try other words or show all unused photos."
+                      : "No unused photos here. Select photos in the album to reuse them."}
+                  </p>
+                )
+              )}
+            </section>
+            <div className="flex flex-wrap gap-3 border-t pt-4">
+              <div className="min-w-48 flex-1">
+                <Field label="Series name">
+                  <input
+                    className={field}
+                    maxLength={80}
+                    placeholder={label}
+                    value={title}
+                    onChange={(e) => name(e.target.value)}
+                  />
+                </Field>
+              </div>
+              <Cadence settings={settings} change={(v) => set({ ...settings, ...v })} />
             </div>
-            <Field label="Caption instructions (optional)">
-              <textarea
-                className={field + " h-auto py-2"}
-                rows={2}
-                placeholder="Write short captions about our week on the coast"
-                value={settings.brief}
-                maxLength={400}
-                onChange={(e) => set({ ...settings, brief: e.target.value })}
-              />
-            </Field>
-            <Cadence settings={settings} change={(v) => set({ ...settings, ...v })} />
-            <div className="flex items-center justify-between gap-3 border-t pt-4">
+            <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t bg-card py-3">
               <span className={soft}>
                 {total} {total === 1 ? "photo" : "photos"} · {groups.length} {groups.length === 1 ? "post" : "posts"}
               </span>
-              <Button disabled={groups.length === 0 || preview.isFetching} onClick={() => run(create)}>
+              {groups.length > 12 && (
+                <p role="alert" className="text-xs text-destructive">
+                  Choose fewer photos or increase photos per post to fit 12 posts.
+                </p>
+              )}
+              <Button
+                disabled={groups.length === 0 || finding || groups.length > 12 || (!manual && !source)}
+                onClick={() => run(create)}>
                 {busy ? "Preparing…" : "Create Post Series"}
                 <ArrowRight />
               </Button>
+              {error && (
+                <p role="alert" className="w-full text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
           </fieldset>
         )}
-        {error && (
+        {history && error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
+        )}
+        {!history && editing !== undefined && lineup.posts[editing] && (
+          <PhotoPicker
+            title={"Photos for post " + (editing + 1)}
+            current={lineup.posts[editing].ids.flatMap((id) => lineup.items.find((a) => a.id === id) ?? [])}
+            taken={
+              new Map(
+                lineup.posts.flatMap((p, i) =>
+                  i === editing ? [] : p.ids.map((id) => [id, "post " + (i + 1)] as const),
+                ),
+              )
+            }
+            albumId={manual ? undefined : sourceId}
+            albums={choices}
+            brief={settings.brief}
+            confirm="Use these photos"
+            close={() => edit(undefined)}
+            save={(picked) => pick(editing, picked)}
+          />
         )}
       </DialogContent>
     </Dialog>

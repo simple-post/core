@@ -49,6 +49,7 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
     case "lineup":
     case "save":
     case "create":
+    case "replace":
     case "regroup": {
       return albumCommand(userId, workspaceId, input);
     }
@@ -75,7 +76,9 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
           Number.MAX_SAFE_INTEGER,
         ).flat();
         const page = ids.slice(input.browse, input.browse + 40);
-        return { total: ids.length, items: await originals(userId, page, workspaceId) };
+        const photos = await originals(userId, page, workspaceId);
+        const byId = new Map(photos.map((item) => [item.id, item]));
+        return { total: ids.length, items: page.map((id) => byId.get(id)) };
       }
       const groups = pick(matches, input.source, excluded, input.limit, true);
       if (groups.some((g) => g.length > 10))

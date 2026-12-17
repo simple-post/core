@@ -46,6 +46,7 @@ model MediaSource {
 
 model User {
   mediaSeries MediaSeries[]
+  seriesAlbums SeriesAlbum[]
   captionRequests MediaCaptionRequest[]
   mediaSources MediaSource[]
   mediaOwnerId String? @unique
@@ -1141,8 +1142,30 @@ model AccountAnalyticsSnapshot {
   @@map("account_analytics_snapshot")
 }
 
+// Retain the opaque remote subject after a workspace cascade until Photo acknowledges cleanup.
+model WorkspaceLibrary {
+  subject String @id
+  workspaceId String? @unique
+  workspace TeamWorkspace? @relation(fields:[workspaceId],references:[id],onDelete:SetNull)
+  touchedAt DateTime @updatedAt
+}
+
+model SeriesAlbum {
+  albumId String @id
+  userId String?
+  user User? @relation(fields:[userId],references:[id],onDelete:Cascade)
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  revision Int @default(1)
+  settings Json
+  @@index([workspaceId])
+  @@index([userId])
+}
+
 model TeamWorkspace {
+  library WorkspaceLibrary?
   mediaSeries MediaSeries[]
+  seriesAlbums SeriesAlbum[]
   threadsScheduleMarkers ThreadsScheduleMarker[]
   logo String?
   color String @default("indigo")

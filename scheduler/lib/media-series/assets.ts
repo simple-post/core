@@ -24,8 +24,8 @@ import { cutFor } from "./video";
 
 import type { Batch } from "./plan";
 
-async function imports(userId: string, assetIds: string[]) {
-  const { media } = (await library(userId, { action: "import", assetIds })) as { media: MediaFile[] };
+async function imports(userId: string, assetIds: string[], scope?: string | null) {
+  const { media } = (await library(userId, { action: "import", assetIds }, scope)) as { media: MediaFile[] };
   return media;
 }
 
@@ -61,13 +61,13 @@ export async function checkVideos(userId: string, rows: Batch[]) {
     );
 }
 
-export async function video(userId: string, row: Batch) {
+export async function video(userId: string, row: Batch, scope?: string | null) {
   if (row.format !== "video" || !(await hasPhotoVideoAccess(userId)))
     throw new LinkError("Video creation is unavailable.", 403);
   const cut = row.cut ? cutFor(row) : undefined;
   const requestKey = cutKey(userId, row);
   const existing = await prisma.photoVideoProject.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
-  const inputs = existing ? [] : await imports(userId, row.assetIds);
+  const inputs = existing ? [] : await imports(userId, row.assetIds, scope);
   let view = existing
     ? await readPhotoVideo(userId, existing.id)
     : await createPhotoVideo(
@@ -96,13 +96,13 @@ export async function temporary<T>(file: MediaFile, work: (path: string) => Prom
   }
 }
 
-export async function assets(userId: string, row: Batch): Promise<MediaFile[] | null> {
+export async function assets(userId: string, row: Batch, scope?: string | null): Promise<MediaFile[] | null> {
   if (row.format === "video") {
-    const { file } = await video(userId, row);
+    const { file } = await video(userId, row, scope);
     return file ? [file] : null;
   }
   if (row.crop !== "original") await requireImageFitting(userId);
-  const media = await imports(userId, row.assetIds);
+  const media = await imports(userId, row.assetIds, scope);
   if (row.crop === "original") return media;
   const result: MediaFile[] = [];
   for (const file of media) {

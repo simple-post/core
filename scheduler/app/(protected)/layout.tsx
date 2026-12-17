@@ -9,8 +9,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { ActivationAnalytics } from "@/components/activation-analytics";
 import { ConnectionReturn, connectionReturnPlatform } from "@/components/accounts/connection-return";
+import { ActivationAnalytics } from "@/components/activation-analytics";
 import { SubscriptionGate } from "@/components/billing/subscription-gate";
 import { WebMcpProvider } from "@/components/create-post-webmcp";
 import { LoginForm } from "@/components/login-form";
@@ -19,6 +19,7 @@ import { PartnerUserContext, MediaContext } from "@/components/partner-context";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
 import { SectionLinkComponent } from "@/components/visual/section-link";
 import { useFeatures } from "@/hooks/use-features";
+import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useLoginSession } from "@/lib/auth/use-login-session";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { SavedUiPreferenceSync } from "@/lib/i18n/saved-preference-sync";
@@ -104,19 +105,26 @@ function InviteRedemptionGate({ userId, children }: { userId: string; children: 
 
 const media = {
   Picker: dynamic(() => import("@/components/media-library/library").then((m) => m.MediaPicker)),
-  save: async (file: File, sourceUrl: string) => {
+  save: (workspaceId: string | null) => async (file: File, sourceUrl: string) => {
     const { saveToMedia } = await import("@/components/media-library/client");
-    return saveToMedia(file, undefined, undefined, undefined, sourceUrl);
+    return saveToMedia(file, undefined, undefined, undefined, sourceUrl, workspaceId);
   },
 };
 
 function PartnerAccess({ userId, children }: { userId: string; children: React.ReactNode }) {
   const { hasFeature } = useFeatures();
+  const { id: workspaceId } = useWorkspaceScope();
+  const cache = workspaceId ? userId + "/team/" + workspaceId : userId;
   return (
     <PartnerUserContext.Provider value={hasFeature("PARTNER_CONNECTION") ? userId : null}>
-      <MediaContext.Provider value={hasFeature("MEDIA") ? { ...media, userId } : null}>
+      <MediaContext.Provider
+        value={
+          hasFeature("MEDIA")
+            ? { Picker: media.Picker, save: media.save(workspaceId), userId: cache, workspaceId }
+            : null
+        }>
         {hasFeature("MEDIA") ? (
-          <MediaUploads key={userId} userId={userId}>
+          <MediaUploads key={cache} userId={cache}>
             {children}
           </MediaUploads>
         ) : (

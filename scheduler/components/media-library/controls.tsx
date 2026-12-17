@@ -1,4 +1,4 @@
-import { type ComponentProps, useState } from "react";
+import { useContext, type ComponentProps, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 
+import { MediaContext } from "@/components/partner-context";
 import { PartnerSettingsLink, usePartnerStatus } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -30,7 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-import { mediaRequest, type Album, type Shelf } from "./client";
+import { useMediaRequest, type Album, type Shelf } from "./client";
 
 // A menu can open a dialog. Returning focus to the old trigger would
 // steal focus from the new dialog and break keyboard dismissal.
@@ -115,7 +116,8 @@ export function AlbumRail({
   connected,
   browse,
   children,
-}: React.PropsWithChildren<ComponentProps<typeof Albums>>) {
+  related,
+}: React.PropsWithChildren<ComponentProps<typeof Albums> & { related?: React.ReactNode }>) {
   const row =
     "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0 aria-[current=page]:bg-muted aria-[current=page]:text-foreground";
   return (
@@ -136,7 +138,12 @@ export function AlbumRail({
           title={a.name}
           onClick={() => navigate(a.id)}>
           <Folder />
-          <span className="truncate">{a.name}</span>
+          <span className="truncate">
+            {a.name}
+            {a.imported && (
+              <span className="block text-left text-[10px] text-muted-foreground">Simple Photo · copy</span>
+            )}
+          </span>
           <span className="ml-auto font-mono text-xs text-muted-foreground">
             {a.sections.reduce((sum, s) => sum + s._count.sectionAssets, 0)}
           </span>
@@ -150,6 +157,7 @@ export function AlbumRail({
           <Images /> Simple Photo
         </button>
       )}
+      {related}
     </nav>
   );
 }
@@ -208,7 +216,12 @@ export function Albums({
         {albums.map((a) => (
           <DropdownMenuItem key={a.id} onSelect={() => navigate(a.id)}>
             <Folder />
-            <span className="truncate">{a.name}</span>
+            <span className="truncate">
+              {a.name}
+              {a.imported && (
+                <span className="block text-left text-[10px] text-muted-foreground">Simple Photo · copy</span>
+              )}
+            </span>
             {a.id === album?.id && <Check className="ml-auto" />}
           </DropdownMenuItem>
         ))}
@@ -270,8 +283,10 @@ export function Options({
 }
 
 export function Settings({ data, close, refresh }: { data: Shelf; close: () => void; refresh: () => Promise<void> }) {
+  const mediaRequest = useMediaRequest();
   const connection = usePartnerStatus().status.data;
-  const connectionId = connection?.connected ? connection.connection?.id : null;
+  const team = useContext(MediaContext)?.workspaceId;
+  const connectionId = !team && connection?.connected ? connection.connection?.id : null;
   const sharing = useQuery({
     queryKey: ["media-sharing", connectionId],
     enabled: !!connectionId,
@@ -318,7 +333,7 @@ export function Settings({ data, close, refresh }: { data: Shelf; close: () => v
             {data.ai.monthlyRemaining} of {data.ai.monthlyLimit} analyses left this month
           </p>
         </div>
-        <PartnerSettingsLink />
+        {!team && <PartnerSettingsLink />}
         {connectionId && sharing.data && (
           <label className="flex items-center justify-between gap-4">
             Allow Simple Photo to browse and copy my SimplePost media
@@ -345,7 +360,7 @@ type SelectionProps = {
   busy: boolean;
   ready: boolean;
   clear: () => void;
-  submit: () => void;
+  submit?: () => void;
   remove: () => void;
   erase: () => void;
   create: () => void;
@@ -395,7 +410,7 @@ export function Selection(props: SelectionProps) {
               size="sm"
               disabled={busy}
               onClick={props.series}>
-              Create series
+              Create Post Series
             </Button>
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -411,7 +426,7 @@ export function Selection(props: SelectionProps) {
               </DropdownMenuTrigger>
               <DropdownMenuContent onCloseAutoFocus={keepDialogFocus}>
                 <DropdownMenuItem className="sm:hidden" onSelect={props.series}>
-                  Create series
+                  Create Post Series
                 </DropdownMenuItem>
                 {album && !album.unsorted && (
                   <DropdownMenuItem onSelect={props.remove}>
@@ -427,14 +442,16 @@ export function Selection(props: SelectionProps) {
             </DropdownMenu>
           </>
         )}
-        <Button
-          type="button"
-          size="sm"
-          className="rounded-full px-3 text-xs sm:text-sm"
-          disabled={busy || !props.ready || count > max}
-          onClick={props.submit}>
-          {count > 1000 ? "Max 1,000" : count > max ? "Max " + max : picker ? "Attach" : "Use in post"}
-        </Button>
+        {props.submit && (
+          <Button
+            type="button"
+            size="sm"
+            className="rounded-full px-3 text-xs sm:text-sm"
+            disabled={busy || !props.ready || count > max}
+            onClick={props.submit}>
+            {count > 1000 ? "Max 1,000" : count > max ? "Max " + max : picker ? "Attach" : "Use in post"}
+          </Button>
+        )}
         <Button
           type="button"
           size="sm"

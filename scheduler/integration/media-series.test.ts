@@ -319,3 +319,46 @@ test("a recurring photo filter intersects album membership, skips used photos an
   const outputs = await prisma.mediaSeriesOutput.findMany({ where: { seriesId: id }, orderBy: { slot: "asc" } });
   expect(outputs.map((output) => output.assetIds)).toEqual([["a"], ["c"]]);
 });
+
+test("a workspace album is version checked, delivered to multiple destinations and replayed once", async () => {
+  const plan = await input(true);
+  const workspaceId = plan.config.workspaceId!;
+  const second = await prisma.connectedAccount.create({
+    data: {
+      workspaceId,
+      userId,
+      platform: "linkedin",
+      platformAccountId: "two",
+      accessToken: "fixture",
+      displayName: "Second",
+    },
+  });
+  const albumId = randomUUID();
+  const ids = [plan.rows[0].accountId, second.id];
+  plan.config = { ...plan.config, accountIds: ids, albumId, scoped: true };
+  plan.revision = 1;
+  plan.albumVersion = 2;
+  await prisma.seriesAlbum.create({ data: { workspaceId, albumId, settings: {} } });
+  (seriesRpc as jest.Mock).mockResolvedValue({
+    series: true,
+    version: 2,
+    complete: true,
+    sections: [{ id: "s", photos: [{ id: "a", key: "a" }] }],
+  });
+  await expect(start(userId, { ...plan, albumVersion: 1 })).rejects.toThrow("album changed");
+  await expect(start(userId, { ...plan, rows: [{ ...plan.rows[0], assetIds: ["b"] }] })).rejects.toThrow("Review all");
+  const id = await start(userId, plan);
+  expect(await start(userId, plan)).toBe(id);
+  await expect(start(userId, { ...plan, requestKey: randomUUID() })).rejects.toThrow("series changed");
+  await expect(control(userId, id, "pause", null)).rejects.toThrow();
+  await runSeries(id);
+  expect(assets).toHaveBeenCalledWith(userId, expect.anything(), workspaceId);
+  const run = await prisma.mediaSeries.findUniqueOrThrow({ where: { id } });
+  expect(run.error).toBeNull();
+  expect(run.status).toBe("done");
+  expect(await prisma.teamPost.count({ where: { workspaceId } })).toBe(1);
+  const post = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId } });
+  expect(post.variants).toEqual(ids.map((accountId) => expect.objectContaining({ accountId })));
+  await prisma.teamWorkspace.delete({ where: { id: workspaceId } });
+  expect(await prisma.seriesAlbum.count({ where: { albumId } })).toBe(0);
+});

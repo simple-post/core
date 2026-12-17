@@ -8,6 +8,7 @@ import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 import { lockWorkspace } from "@/lib/workspaces/access";
 
+import { albumOwner, checkAlbum } from "./albums";
 import { assets, checkVideos } from "./assets";
 import { prepare } from "./delivery";
 import {
@@ -71,36 +72,54 @@ async function destinations(userId: string, config: Config, rows: Batch[]) {
     !(await prisma.teamMember.count({ where: { workspaceId: config.workspaceId!, approver: true } }))
   )
     throw new LinkError("Choose an approver in team settings first.");
-  return [...rows, ...(config.repeat ? [config.repeat] : [])].map((row) => {
-    const match = accounts.find((a) => a.id === row.accountId);
-    if (!match) throw new LinkError("Choose a connected account in this workspace.");
-    if (match.platform === "youtube" && row.format !== "video") throw new LinkError("Choose video for YouTube.");
-    return { id: match.id, profile: match.platformAccountId, platform: match.platform };
-  });
+  const all = [...rows, ...(config.repeat ? [config.repeat] : [])];
+  if (config.accountIds && all.some((row) => row.accountId !== config.accountIds?.[0]))
+    throw new LinkError("Check your selected accounts.");
+  return all.flatMap((row) =>
+    (config.accountIds ?? [row.accountId]).map((accountId) => {
+      const match = accounts.find((a) => a.id === accountId);
+      if (!match) throw new LinkError("Choose a connected account in this workspace.");
+      if (match.platform === "youtube" && row.format !== "video") throw new LinkError("Choose video for YouTube.");
+      return { id: match.id, profile: match.platformAccountId, platform: match.platform };
+    }),
+  );
 }
 export async function start(userId: string, input: z.infer<typeof startSchema>) {
   const { requestKey, config, rows, name } = input;
+  const scope = config.scoped ? config.workspaceId : undefined;
   const replay = await prisma.mediaSeries.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
+  if (replay && replay.workspaceId !== config.workspaceId) throw new LinkError("Invalid request.", 409);
   if (replay) return replay.id;
   try {
     validateSlots(rows, config, Date.now());
   } catch {
     throw new LinkError("Check your time zone and use increasing future dates.");
   }
+  if (config.albumId) checkAlbum(await inventory(userId, { albumId: config.albumId }, scope), input.albumVersion, rows);
   const profiles = await destinations(userId, config, rows);
   const videos = rows.filter((row) => row.format === "video");
   if (videos.length > 0) await checkVideos(userId, videos);
   const ids = rows.flatMap((r) => r.assetIds);
-  await originals(userId, [...new Set(ids)]);
-  const list = config.repeat ? await inventory(userId, config.repeat) : null;
-  const skip = list ? await exclusions(userId, list) : new Set<string>();
+  await originals(userId, [...new Set(ids)], scope);
+  const list = config.repeat ? await inventory(userId, config.repeat, scope) : null;
+  const skip = list ? await exclusions(userId, list, scope) : new Set<string>();
   return prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
     const previous = await tx.mediaSeries.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
     if (previous) return previous.id;
     if ((await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done"] } } })) >= 20)
       throw new LinkError("Finish or stop a series first.", 429);
-    const used = list ? reserve(list, ids, new Set([...skip, ...(await reservations(userId, tx))])) : [...new Set(ids)];
+    const used = list
+      ? reserve(list, ids, new Set([...skip, ...(await reservations(userId, tx, scope))]))
+      : [...new Set(ids)];
+    if (config.albumId) {
+      if (!input.revision) throw new LinkError("Save the album before starting.");
+      const updated = await tx.seriesAlbum.updateMany({
+        where: { ...albumOwner(userId, config.workspaceId), albumId: config.albumId, revision: input.revision },
+        data: { revision: { increment: 1 } },
+      });
+      if (!updated.count) throw new LinkError("The series changed. Reload it before starting.", 409);
+    }
     const plan = await tx.mediaSeries.create({
       data: {
         requestKey,
@@ -117,7 +136,12 @@ export async function start(userId: string, input: z.infer<typeof startSchema>) 
   });
 }
 
-export async function control(userId: string, id: string, action: "pause" | "resume" | "cancel") {
+export async function control(
+  userId: string,
+  id: string,
+  action: "pause" | "resume" | "cancel",
+  workspaceId?: string | null,
+) {
   const from =
     action === "pause"
       ? ["active", "waiting"]
@@ -127,13 +151,13 @@ export async function control(userId: string, id: string, action: "pause" | "res
   const previous =
     action === "resume"
       ? await prisma.mediaSeries.findFirst({
-          where: { id, userId, status: { in: from } },
+          where: { id, userId, workspaceId, status: { in: from } },
           select: { queue: true, updatedAt: true },
         })
       : null;
   if (action === "resume" && !previous) throw new LinkError("Refresh the series list.", 409);
   const change = await prisma.mediaSeries.updateMany({
-    where: { id, userId, status: { in: from }, updatedAt: previous?.updatedAt },
+    where: { id, userId, workspaceId, status: { in: from }, updatedAt: previous?.updatedAt },
     data: {
       ...(previous && { queue: queueSchema.parse(previous.queue).map(({ row, generate }) => ({ row, generate })) }),
       status: action === "resume" ? "active" : action === "pause" ? "paused" : "cancelled",
@@ -150,20 +174,21 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
   const where = { id, claim, status: "active" };
   const config = configSchema.parse(plan.config);
   const { repeat } = config;
+  const scope = config.scoped ? config.workspaceId : undefined;
   await mediaAccess(userId);
   const queue = queueSchema.parse(plan.queue);
-  const list = repeat ? await inventory(userId, repeat) : null;
-  const skip = list ? await exclusions(userId, list) : new Set<string>();
+  const list = repeat ? await inventory(userId, repeat, scope) : null;
+  const skip = list ? await exclusions(userId, list, scope) : new Set<string>();
   if (queue.length === 0 && repeat && list && lastSlot) {
     const at = following(lastSlot, repeat);
     if (at.getTime() > Date.now() + day) {
       await prisma.mediaSeries.updateMany({ where, data: { nextAt: new Date(at.getTime() - day), claim: null } });
       return;
     }
-    const matches = await filterPhotos(userId, repeat, list);
+    const matches = await filterPhotos(userId, repeat, list, scope);
     const reserved = await prisma.$transaction(async (tx) => {
       await lockUserForQuota(tx, userId);
-      const exclude = new Set([...skip, ...(await reservations(userId, tx))]);
+      const exclude = new Set([...skip, ...(await reservations(userId, tx, scope))]);
       const [ids] = pick(matches, repeat, exclude, 1);
       if (!ids) {
         await tx.mediaSeries.updateMany({
@@ -204,33 +229,37 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
   const current = queue[index];
   const { row } = current;
   if (list) reserve(list, row.assetIds, skip);
-  const [destination] = await destinations(userId, config, [row]);
+  const available = await destinations(userId, config, [row]);
+  const selected = available.slice(0, config.accountIds?.length ?? 1);
   const { profiles } = z
     .object({ profiles: z.array(z.object({ id: z.string(), profile: z.string(), platform: z.string() })) })
     .parse(plan.config);
   if (
-    !profiles.some(
-      (p) => p.id === destination.id && p.profile === destination.profile && p.platform === destination.platform,
+    selected.some(
+      (destination) =>
+        !profiles.some(
+          (p) => p.id === destination.id && p.profile === destination.profile && p.platform === destination.platform,
+        ),
     )
   )
     throw new LinkError("The destination changed. Create a new series.");
   if (config.action !== "draft" && Date.parse(row.at) <= Date.now())
     throw new LinkError("Planned time has passed. Stop this series and choose a new time.");
-  await originals(userId, row.assetIds);
+  await originals(userId, row.assetIds, scope);
   if (current.generate && repeat) {
-    const result = await captions(userId, config.workspaceId, [row], repeat.brief);
+    const result = await captions(userId, config.workspaceId, [row], repeat.brief, scope);
     row.caption = z.string().trim().min(1).max(5000).parse(result.captions[0]);
     current.generate = false;
     const saved = await prisma.mediaSeries.updateMany({ where, data: { queue } });
     if (!saved.count) return;
   }
-  const media = await assets(userId, row);
+  const media = await assets(userId, row, scope);
   if (!media) {
     current.retryAt = Date.now() + minute;
     await prisma.mediaSeries.updateMany({ where, data: pending(queue) });
     return;
   }
-  const deliver = await prepare(userId, plan.name, config, row, destination.platform, media);
+  const deliver = await prepare(userId, plan.name, config, row, selected[0].platform, media, selected);
   const slot = new Date(row.at);
   const latest = lastSlot && lastSlot > slot ? lastSlot : slot;
   queue.splice(index, 1);
@@ -254,10 +283,12 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
         data: { ...next, lastSlot: latest },
       });
       if (!changed.count) return;
-      const [account] = await tx.$queryRaw<
-        { profile: string }[]
-      >`SELECT "platformAccountId" as profile FROM "connected_account" WHERE id=${destination.id} FOR SHARE`;
-      if (account?.profile !== destination.profile) throw new LinkError("The destination changed.");
+      for (const destination of [...selected].sort((a, b) => a.id.localeCompare(b.id))) {
+        const [account] = await tx.$queryRaw<
+          { profile: string }[]
+        >`SELECT "platformAccountId" as profile FROM "connected_account" WHERE id=${destination.id} FOR SHARE`;
+        if (account?.profile !== destination.profile) throw new LinkError("The destination changed.");
+      }
       const output = await deliver(tx);
       if (config.action !== "draft" && slot.getTime() <= Date.now())
         throw new LinkError("Planned time has passed. Choose a new time.");

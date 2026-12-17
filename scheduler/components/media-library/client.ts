@@ -1,5 +1,8 @@
+import { useContext, useCallback } from "react";
+
 import { ALLOWED_MEDIA_TYPES, normalizeContentType } from "@simple-post/sdk/media-types";
 
+import { MediaContext } from "@/components/partner-context";
 import type { Counts } from "@/lib/media-library/usage";
 import type { MediaFile } from "@/types";
 export type Item = {
@@ -23,6 +26,8 @@ export type Album = {
   name: string;
   version: number;
   unsorted: boolean;
+  series?: boolean;
+  imported?: boolean;
   sections: { id: string; title: string; _count: { sectionAssets: number } }[];
 };
 export type Shelf = {
@@ -37,6 +42,10 @@ export type Shelf = {
   waiting: number;
   ai: { monthlyRemaining: number; monthlyLimit: number; configured: boolean };
 };
+export function useMediaRequest() {
+  const workspaceId = useContext(MediaContext)?.workspaceId;
+  return useCallback(<T>(input: Record<string, unknown>) => mediaRequest<T>({ ...input, workspaceId }), [workspaceId]);
+}
 export async function mediaRequest<T>(input: Record<string, unknown>): Promise<T> {
   const response = await fetch("/api/media", {
     method: "POST",
@@ -73,11 +82,13 @@ export async function saveToMedia(
   sectionId?: string,
   requestKey = crypto.randomUUID(),
   sourceUrl?: string,
+  workspaceId?: string | null,
 ) {
   if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
   const mimeType = libraryMimeType(file);
   const ticket = await mediaRequest<{ url: string | null; uploadId: string; received?: boolean }>({
     action: "prepare",
+    workspaceId,
     albumId,
     sectionId,
     file: { filename: file.name, size: file.size, mimeType, requestKey },
@@ -91,8 +102,8 @@ export async function saveToMedia(
     });
     if (!transfer.ok) throw new Error("Upload failed. Try again.");
   }
-  return mediaRequest<{ assetId: string }>({ action: "complete", uploadId: ticket.uploadId, sourceUrl });
+  return mediaRequest<{ assetId: string }>({ action: "complete", uploadId: ticket.uploadId, sourceUrl, workspaceId });
 }
-export function attachMedia(assetIds: string[]) {
-  return mediaRequest<{ media: MediaFile[] }>({ action: "import", assetIds });
+export function attachMedia(assetIds: string[], workspaceId?: string | null) {
+  return mediaRequest<{ media: MediaFile[] }>({ action: "import", assetIds, workspaceId });
 }

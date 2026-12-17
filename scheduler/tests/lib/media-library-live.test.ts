@@ -44,7 +44,7 @@ test("keeps all active, upcoming and unstarted albums in the rail, and hides ina
       status,
       albumId: String(i),
       action: "schedule",
-      lastSlot: i === 7 ? "2028-01-01" : "2020-01-01",
+      inFlight: i === 7,
     }),
   ) as PlanSummary[];
   const albums = [
@@ -52,13 +52,5 @@ test("keeps all active, upcoming and unstarted albums in the rail, and hides ina
     { id: "draft", series: true },
     { id: "normal" },
   ] as Album[];
-  expect(visibleAlbums(albums, runs, "", Date.parse("2027-01-01")).map((a) => a.id)).toEqual([
-    "0",
-    "1",
-    "2",
-    "3",
-    "7",
-    "draft",
-    "normal",
-  ]);
+  expect(visibleAlbums(albums, runs, "").map((a) => a.id)).toEqual(["0", "1", "2", "3", "7", "draft", "normal"]);
 });

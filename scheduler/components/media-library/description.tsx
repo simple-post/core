@@ -7,9 +7,10 @@ import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-import { mediaRequest, type Item, type Shelf } from "./client";
+import { useMediaRequest, type Item, type Shelf } from "./client";
 
 export function Description({ item }: { item: Item }) {
+  const mediaRequest = useMediaRequest();
   const client = useQueryClient();
   const userId = useContext(MediaContext)?.userId;
   const [open, setOpen] = useState(false);

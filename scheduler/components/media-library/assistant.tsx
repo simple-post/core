@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   CalendarDays,
@@ -24,7 +24,7 @@ import { Sheet, SheetTitle, SheetContent, SheetDescription } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-import { mediaRequest, type Album, type Shelf } from "./client";
+import { useMediaRequest, type Album, type Shelf } from "./client";
 
 import type { AssistantFilter } from "./discovery";
 
@@ -170,6 +170,24 @@ export function Assistant(props: Props) {
 }
 
 function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & { album: Album }) {
+  const mediaRequest = useMediaRequest();
+  const client = useQueryClient();
+  function planFromBrief() {
+    type Draft = { settings: { brief: string; source?: { size: number } | null } };
+    const unsaved = client.getQueryData<Draft>(["series-unsaved", userId, album.id]);
+    const saved = client.getQueryData<{ draft?: Draft }>(["media-library", userId, "studio", album.id, album.version]);
+    const settings = (unsaved ?? saved?.draft)?.settings;
+    const count = Math.min(12, album.sections.length);
+    const size = settings?.source?.size;
+    const instruction =
+      "Organize this album into " +
+      count +
+      " social posts. Create one named section per post" +
+      (size ? " with about " + size + " photos" : "") +
+      ". Use every photo once and at most ten per section. Arrange the story around this series description. ";
+    return run("sort", instruction + (settings?.brief || album.name));
+  }
+
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState("");
   const [notice, setNotice] = useState("");
@@ -283,16 +301,34 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter }: Props & 
               <div className="pt-4">
                 <h3 className="text-xl font-medium tracking-tight">What would you like to do?</h3>
                 <p className="mt-2 text-xs leading-5 text-muted-foreground">
-                  Ask me to find photos in this album or preview a new arrangement.
+                  {album.series
+                    ? "Each section is one post. Tell me how to group your photos, then review the arrangement before applying it."
+                    : "Ask me to find photos in this album or preview a new arrangement."}
                 </p>
                 <div className="mt-5 grid grid-cols-2 gap-2">
-                  {suggestions.map(({ title, prompt, icon: Icon }) => (
+                  {(album.series
+                    ? [
+                        {
+                          ...suggestions[0],
+                          title: "Three per post",
+                          prompt:
+                            "Create one section per post with three photos each. Keep related photos together and name each post.",
+                        },
+                        {
+                          ...suggestions[1],
+                          title: "Plan from brief",
+                          prompt: planFromBrief,
+                        },
+                        ...suggestions.slice(0, 2),
+                      ]
+                    : suggestions
+                  ).map(({ title, prompt, icon: Icon }) => (
                     <button
                       type="button"
                       key={title}
                       className="flex min-h-20 flex-col items-start justify-between gap-3 rounded-xl border bg-background p-3 text-left text-xs hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring"
                       disabled={!canSend}
-                      onClick={() => run("sort", prompt)}>
+                      onClick={() => (typeof prompt === "function" ? prompt() : run("sort", prompt))}>
                       <Icon className="size-4 text-muted-foreground" />
                       {title}
                     </button>

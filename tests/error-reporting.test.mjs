@@ -7,6 +7,8 @@ const runtime = registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "@/lib/config/runtime")
       return { shortCircuit: true, url: new URL("../scheduler/lib/config/runtime.ts", import.meta.url).href };
+    if (specifier === "./storage.json" && context.parentURL?.endsWith("/scheduler/lib/config/runtime.ts"))
+      return { ...nextResolve(specifier, context), importAttributes: { type: "json" } };
     return nextResolve(specifier, context);
   },
 });

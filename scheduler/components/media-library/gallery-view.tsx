@@ -130,6 +130,7 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
 
 type Section = ReturnType<typeof gallerySections>[number];
 type Props = {
+  controls?: (id: string) => React.ReactNode;
   sections: Section[];
   selected: string[];
   select: (id: string, shift: boolean) => void;
@@ -314,6 +315,7 @@ export function GalleryView(props: Props) {
                 {s.id && !picker && <SectionMenu section={s} index={si} props={props} />}
               </div>
             )}
+            {props.controls?.(s.id)}
             <div className="flex flex-wrap gap-1 [--row-height:6rem] sm:[--row-height:8rem] md:[--row-height:9rem] lg:[--row-height:10rem] 2xl:[--row-height:12rem]">
               {local.map((t) => (
                 <UploadTile key={t.key} task={t} retry={uploads.retry} dismiss={uploads.dismiss} />

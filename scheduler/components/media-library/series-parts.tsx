@@ -1,9 +1,7 @@
 import { useState, type ReactNode } from "react";
 
-import { ArrowLeft, ArrowRight, Film, Images } from "lucide-react";
-
 import { Button } from "@/components/ui/button";
-import type { Batch, Destination, PlanSummary } from "@/lib/media-series/plan";
+import type { Batch, PlanSummary } from "@/lib/media-series/plan";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 
 import type { Item } from "./client";
@@ -11,8 +9,14 @@ import type { Item } from "./client";
 export const field =
   "h-9 w-full min-w-0 rounded-lg border bg-background px-2.5 text-sm font-normal text-foreground outline-none [color-scheme:dark] focus:ring-2 focus:ring-ring disabled:opacity-60";
 export const soft = "text-xs leading-relaxed text-muted-foreground";
-export const shortDate = (at: string) =>
-  new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+export const shortDate = (at: string, timeZone?: string) =>
+  new Date(at).toLocaleString(undefined, {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 export async function api<T>(action: string, data: object = {}): Promise<T> {
   const response = await fetch("/api/media/series", {
     method: "POST",
@@ -29,26 +33,6 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       {label}
       {children}
     </label>
-  );
-}
-export function Account({
-  accounts,
-  id,
-  change,
-}: {
-  accounts: Destination[];
-  id: string;
-  change: (id: string) => void;
-}) {
-  return (
-    <select aria-label="Social account" className={field} value={id} onChange={(e) => change(e.target.value)}>
-      {accounts.length === 0 && <option value="">Connect an account first</option>}
-      {accounts.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.platform} · {a.label}
-        </option>
-      ))}
-    </select>
   );
 }
 export function Time({ at, zone, change }: { at: string; zone: string; change: (v: string) => void }) {
@@ -70,114 +54,20 @@ export function Time({ at, zone, change }: { at: string; zone: string; change: (
     />
   );
 }
-export function Format({
-  video,
-  format,
-  change,
-}: {
-  video: boolean;
-  format: Batch["format"];
-  change: (v: Batch["format"]) => void;
-}) {
+export function Strip({ row, items }: { row: Batch; items: Item[] }) {
   return (
-    <div className="flex rounded-lg border bg-muted/50 p-1">
-      {(["photos", "video"] as const).map((f) => (
-        <button
-          type="button"
-          key={f}
-          disabled={!video && f === "video"}
-          aria-pressed={f === format}
-          className="flex h-8 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md text-xs font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm disabled:cursor-not-allowed disabled:opacity-40"
-          onClick={() => change(f)}>
-          {f === "photos" ? (
-            <>
-              <Images size={15} /> Photos
-            </>
-          ) : (
-            <>
-              <Film size={15} /> Video
-            </>
-          )}
-        </button>
-      ))}
-    </div>
-  );
-}
-export function Strip({ row, items, change }: { row: Batch; items: Item[]; change?: (ids: string[]) => void }) {
-  const [active, setActive] = useState(0);
-  function move(i: number) {
-    const ids = [...row.assetIds];
-    const [id] = ids.splice(active, 1);
-    ids.splice(i, 0, id);
-    change?.(ids);
-    setActive(i);
-  }
-  return (
-    <div className="min-w-0">
-      <div className={"flex gap-2 overflow-auto " + (change ? "p-1" : "")}>
-        {row.assetIds.map((id, i) => {
-          const file = items.find((a) => a.id === id);
-          const photo = (
-            <img
-              className="size-full rounded-lg object-cover"
-              alt={file?.name ?? ""}
-              src={file?.thumbnailUrl || file?.url || undefined}
-            />
-          );
-          return change ? (
-            <button
-              type="button"
-              key={id}
-              aria-label={"Photo " + (i + 1)}
-              aria-pressed={i === active}
-              onClick={() => setActive(i)}
-              className={
-                "relative shrink-0 cursor-pointer rounded-lg aria-pressed:ring-2 aria-pressed:ring-foreground aria-pressed:ring-offset-2 aria-pressed:ring-offset-card " +
-                (row.format === "video"
-                  ? "h-44 aspect-[9/16]"
-                  : row.crop === "square"
-                    ? "size-36"
-                    : row.crop === "portrait"
-                      ? "h-40 aspect-[4/5]"
-                      : "h-36 w-auto max-w-56 [&_img]:w-auto [&_img]:max-w-56 [&_img]:object-contain")
-              }>
-              {photo}
-              {!i && (
-                <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
-                  {row.format === "video" ? "Opening" : "Cover"}
-                </span>
-              )}
-            </button>
-          ) : (
-            <div key={id} className="size-14 shrink-0">
-              {photo}
-            </div>
-          );
-        })}
-      </div>
-      {change && row.assetIds.length > 1 && (
-        <div className="mt-1 flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Move earlier"
-            disabled={!active}
-            onClick={() => move(active - 1)}>
-            <ArrowLeft />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Move later"
-            disabled={active === row.assetIds.length - 1}
-            onClick={() => move(active + 1)}>
-            <ArrowRight />
-          </Button>
-          <Button variant="ghost" size="sm" disabled={!active} onClick={() => move(0)}>
-            {row.format === "video" ? "Start here" : "Make cover"}
-          </Button>
-        </div>
-      )}
+    <div className="flex gap-2 overflow-auto">
+      {row.assetIds.map((id) => {
+        const file = items.find((a) => a.id === id);
+        return (
+          <img
+            key={id}
+            className="size-16 shrink-0 rounded-md object-cover"
+            alt={file?.name ?? ""}
+            src={file?.thumbnailUrl || file?.url || undefined}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -192,7 +82,7 @@ export function Activity({
 }) {
   const [stopping, stop] = useState("");
   return (
-    <div className="mx-auto max-w-3xl space-y-3 p-5 sm:p-8">
+    <div className="min-w-0 space-y-3">
       <p className={soft}>Pausing or stopping leaves existing posts in the calendar or team workspace.</p>
       {series.length === 0 && <p>No series yet.</p>}
       {series.map((s) => (

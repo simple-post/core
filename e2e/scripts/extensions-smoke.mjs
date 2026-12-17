@@ -952,7 +952,11 @@ try {
 
     await ui.getByRole("button", { name: "New draft", exact: true }).click();
     await expect(ui.getByLabel("Title", { exact: true })).toHaveCount(0);
-    await ui.getByLabel("Schedule · Europe/Berlin", { exact: true }).fill("2099-09-29T17:00");
+    await ui.getByRole("button", { name: /^Schedule ·/ }).click();
+    await ui.getByPlaceholder("YYYY-MM-DD").fill("2099-09-29");
+    await ui.getByPlaceholder("YYYY-MM-DD").press("Enter");
+    await ui.getByLabel("Time", { exact: true }).fill("17:00");
+    await ui.getByLabel("Time", { exact: true }).press("Escape");
     await ui.getByLabel("Message", { exact: true }).fill("The launch is ready.");
     await ui.getByRole("checkbox", { name: "LinkedIn · Launch Studio LinkedIn", exact: true }).check();
     await ui.getByRole("checkbox", { name: "LinkedIn · Launch News", exact: true }).check();

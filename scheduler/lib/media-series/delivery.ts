@@ -26,13 +26,17 @@ export async function prepare(
   row: Batch,
   platformId: string,
   media: MediaFile[],
+  selected = [{ id: row.accountId, platform: platformId }],
 ) {
   const { workspaceId, action } = config;
-  const platform = normalizePlatformId(platformId);
-  const options =
-    platform === "youtube"
-      ? { youtube: { title: (row.caption.split("\n")[0] || name).slice(0, 100), privacyStatus: row.privacy } }
-      : {};
+  const variants = selected.map(({ id: accountId, platform: target }) => {
+    const platform = normalizePlatformId(target);
+    const options =
+      platform === "youtube"
+        ? { youtube: { title: (row.caption.split("\n")[0] || name).slice(0, 100), privacyStatus: row.privacy } }
+        : {};
+    return { platform, accountId, options, caption: row.caption };
+  });
   if (workspaceId) {
     const actor = await prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -50,7 +54,7 @@ export async function prepare(
         plannedAt: row.at,
         ownerId: userId,
         dueAt: null,
-        variants: [{ platform, accountId: row.accountId, caption: row.caption, fileIds, options }],
+        variants: variants.map((v) => ({ ...v, fileIds })),
       });
       if (cmd.action !== "createPost") throw new LinkError("Invalid team post.");
       const opts = { transaction: tx, newPostId };
@@ -61,8 +65,8 @@ export async function prepare(
     };
   }
   const draft = action === "draft";
-  const accountIds = [row.accountId];
-  const accountOptions: AccountOptionsMap = { [row.accountId]: options };
+  const accountIds = selected.map((a) => a.id);
+  const accountOptions: AccountOptionsMap = Object.fromEntries(variants.map((v) => [v.accountId, v.options]));
   const scheduledFor = new Date(row.at);
   const data = { message: row.caption, media, accountIds, accountOptions };
   const validation = await validatePostForAccounts({ ...data, userId, checkAccountReadiness: !draft });
@@ -71,10 +75,10 @@ export async function prepare(
     postingMode: draft ? "draft" : "schedule",
     userId,
   });
-  if (validation.accounts.length !== 1 || (!draft && !validation.summary.isValid) || fitting.length > 0)
+  if (validation.accounts.length !== accountIds.length || (!draft && !validation.summary.isValid) || fitting.length > 0)
     throw new LinkError(
       "Check this post for " +
-        platform +
+        variants.map((v) => v.platform).join(", ") +
         ". " +
         (validation.summary.errors[0]?.message?.slice(0, 320) || "Verify the account and photo sizes."),
     );

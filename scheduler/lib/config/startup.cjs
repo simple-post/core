@@ -2,6 +2,7 @@ function validateStartup(env = process.env) {
   if (!["dev", "prod"].includes(env.APP_ENV)) throw new Error("Invalid APP_ENV");
   // The standalone SDK reads the child process environment for uploads and URL ownership.
   // Production bucket, endpoint and credentials are supplied by Leyna.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- This CommonJS startup check runs before the app loader.
   const storage = require("./storage.json")[env.APP_ENV];
   const settings = { ...env, ...storage };
   for (const key of [

@@ -10,9 +10,9 @@ import { toast } from "sonner";
 import { normalizeDelayHours } from "@/components/edit-post-draft";
 import { HelpLink } from "@/components/help-link";
 import { usePostDraft, useOptionalPostDraft } from "@/components/post-draft-context";
+import { DateTimeField } from "@/components/schedule-date-time-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useSharedComposer } from "@/components/use-shared-composer";
@@ -338,14 +338,13 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
                 ))}
               </NativeSelect>
             </Label>
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Internal deadline")}
-              <Input
-                type="datetime-local"
-                value={plan.dueAt}
-                onChange={(event) => updatePlanning({ dueAt: event.target.value })}
-              />
-            </Label>
+            <DateTimeField
+              clearable
+              allowPast
+              label={copy("Internal deadline")}
+              value={plan.dueAt}
+              onChange={(dueAt) => updatePlanning({ dueAt })}
+            />
           </div>
           {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !locked && (
             <p className="text-sm text-muted-foreground">

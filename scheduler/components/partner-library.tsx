@@ -81,15 +81,17 @@ type Item = {
   thumbnailUrl: string | null;
 };
 type Props = {
+  initialGallery?: Gallery;
+  imported?: (albumId: string) => void;
   userId: string;
   remaining: number;
   close: () => void;
   add: (files: MediaFile[]) => void;
   setImporting: (busy: boolean) => void;
 };
-export function PartnerLibrary({ userId, remaining, close, add, setImporting }: Props) {
+export function PartnerLibrary({ initialGallery, imported, userId, remaining, close, add, setImporting }: Props) {
   const { copy } = useUiCopy();
-  const [gallery, setGallery] = useState<Gallery | null>(null);
+  const [gallery, setGallery] = useState<Gallery | null>(initialGallery ?? null);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -161,6 +163,35 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
       if (copied.length === selected.length) close();
     }
   }
+  const [progress, report] = useState("");
+  const [key, resetKey] = useState(() => crypto.randomUUID());
+  async function importGallery() {
+    if (!gallery || !imported || busy) return;
+    const request = (data: object) =>
+      json("/api/media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ galleryId: gallery.id, ...data }),
+      });
+    setBusy(true);
+    setError("");
+    report("Preparing…");
+    try {
+      const { files, galleryId }: { files: { itemId: string; sectionId: string }[]; galleryId: string } = await request(
+        { action: "beginImport", requestKey: key },
+      );
+      for (const [i, file] of files.entries()) {
+        report("Importing " + (i + 1) + " of " + files.length);
+        await request({ action: "importItem", ...file });
+      }
+      imported(galleryId);
+    } catch (error) {
+      setError((error as Error).message + " Retry here to resume. Files already imported will stay in Media.");
+    } finally {
+      report("");
+      setBusy(false);
+    }
+  }
   const active = gallery ? items : galleries;
   return (
     <Dialog
@@ -170,10 +201,12 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
       }}>
       <DialogContent showCloseButton={!busy} className="flex max-h-[88dvh] flex-col overflow-hidden p-0 sm:max-w-3xl">
         <DialogHeader className="border-b px-5 pt-5 pb-4 text-start">
-          <DialogTitle>{copy("Add from Simple Photo")}</DialogTitle>
+          <DialogTitle>{imported ? "Simple Photo" : copy("Add from Simple Photo")}</DialogTitle>
           <DialogDescription>
             {gallery
-              ? copy("Select photos and videos to add to your post.")
+              ? imported
+                ? "Import a private copy of the full album using your SimplePost storage, or select files for a post. The original stays unchanged."
+                : copy("Select photos and videos to add to your post.")
               : copy("Choose a gallery from your connected account.")}
           </DialogDescription>
         </DialogHeader>
@@ -187,6 +220,7 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
                 variant="outline"
                 aria-label={copy("Choose another gallery")}
                 onClick={() => {
+                  resetKey(crypto.randomUUID());
                   setGallery(null);
                   setInput("");
                   setQuery("");
@@ -194,6 +228,11 @@ export function PartnerLibrary({ userId, remaining, close, add, setImporting }: 
                 <ArrowLeft />
               </Button>
               <h3 className="truncate font-semibold">{gallery.name}</h3>
+              {imported && (
+                <Button className="ml-auto" size="sm" disabled={busy} onClick={importGallery}>
+                  {progress || "Import album"}
+                </Button>
+              )}
             </div>
             <div role="search" className="flex gap-2">
               <Input

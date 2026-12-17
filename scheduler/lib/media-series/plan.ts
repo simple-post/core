@@ -42,6 +42,30 @@ export const sourceSchema = z.object({
   size: z.int().min(1).max(10),
 });
 export type Source = z.infer<typeof sourceSchema>;
+export const settingsSchema = z.object({
+  brief: z.string().max(400),
+  source: sourceSchema.nullable(),
+  days: z.int().min(1).max(90),
+  zone: z.string().min(1).max(80),
+  first: z.iso.datetime(),
+  accountIds: z.array(id).max(20).refine(distinct),
+  repeat: z.boolean(),
+  generate: z.boolean(),
+  action: z.enum(["schedule", "draft", "review"]),
+  posts: z
+    .array(
+      z.object({
+        ...layout,
+        format,
+        sectionId: id,
+        at: z.iso.datetime(),
+        caption: z.string().max(5000),
+        order: z.array(id).max(10).optional(),
+      }),
+    )
+    .max(12),
+});
+export type Settings = z.infer<typeof settingsSchema>;
 export const repeatSchema = sourceSchema
   .extend({
     ...layout,
@@ -58,6 +82,9 @@ export const configSchema = z
   .object({
     brief: z.string().trim().max(400).optional(),
     workspaceId: id.nullable(),
+    accountIds: z.array(id).min(1).max(20).refine(distinct).optional(),
+    albumId: id.optional(),
+    scoped: z.boolean().optional(),
     action: z.enum(["draft", "schedule", "review"]),
     repeat: repeatSchema.nullable(),
   })
@@ -71,11 +98,14 @@ export const startSchema = z.object({
   requestKey: z.uuid(),
   name: z.string().trim().min(1).max(80),
   config: configSchema,
+  albumVersion: z.int().optional(),
+  revision: z.int().optional(),
   rows: rowsSchema,
 });
 export type Destination = { id: string; platform: string; label: string };
 export type Space = { id: string | null; name: string; accounts: Destination[] };
 export type PlanSummary = {
+  albumId?: string;
   id: string;
   name: string;
   brief?: string;
@@ -91,7 +121,12 @@ export type PlanSummary = {
   outputs?: { postId: string; slot: string }[];
 };
 export type Setup = { spaces: Space[]; series: PlanSummary[]; video: boolean; fitting: boolean };
-export type Inventory = { sections: { id: string; photos: { id: string; key: string }[] }[] };
+export type Inventory = {
+  series?: boolean;
+  version?: number;
+  complete?: boolean;
+  sections: { id: string; photos: { id: string; key: string }[] }[];
+};
 export function nextSlot(at: string, days: number, zone: string) {
   const wall = new Date(localDateTime(new Date(at), zone) + ":00Z");
   wall.setUTCDate(wall.getUTCDate() + days);

@@ -78,7 +78,7 @@ export function Navbar({ actions }: NavbarProps) {
       showAnalytics={hasFeature("POST_ANALYTICS")}
       active={activeSection}
       includeInbox={hasFeature("SOCIAL_INBOX")}
-      includeMedia={!id && hasFeature("MEDIA")}
+      includeMedia={hasFeature("MEDIA") && (!id || (!!current && current.role !== "Viewer"))}
       includeFeed={feedEnabled}
       feedUnread={feedUnread?.unreadCount ?? 0}
       renderItem={({ id: section, label, className, children }) => (

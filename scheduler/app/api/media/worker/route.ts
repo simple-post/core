@@ -1,7 +1,7 @@
-import { appSettings } from "@/lib/config/runtime";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { mediaAccess } from "@/lib/media-library/service";
+import { appSettings } from "@/lib/config/runtime";
+import { mediaScope, mediaAccess } from "@/lib/media-library/service";
 import { prisma } from "@/lib/prisma";
 
 // A Photo worker can check one opaque owner before spending AI allowance.
@@ -29,7 +29,42 @@ export async function GET(req: Request) {
     where: { mediaOwnerId: owner, deletionRequest: null },
     select: { id: true },
   });
-  if (!user) return deny();
+  if (!user) {
+    // A team owner is derived from the workspace subject, not a member's personal library.
+    // Only the existing pilot can authorize a job, and only while they can edit this workspace.
+    const libraries = await prisma.workspaceLibrary.findMany({
+      where: { workspaceId: { not: null } },
+      select: { subject: true, workspaceId: true },
+    });
+    const library = libraries.find(
+      ({ subject }) =>
+        "post_" +
+          createHash("sha256")
+            .update("media/v1/" + subject)
+            .digest("hex")
+            .slice(0, 40) ===
+        owner,
+    );
+    if (!library?.workspaceId || library.subject !== "workspace:" + library.workspaceId) return deny();
+    const editors = await prisma.teamMember.findMany({
+      where: {
+        workspaceId: library.workspaceId,
+        role: { in: ["Admin", "Editor"] },
+        user: { deletionRequest: null, features: { some: { feature: "MEDIA" } } },
+      },
+      select: { userId: true },
+    });
+    for (const editor of editors) {
+      try {
+        await mediaScope(editor.userId, library.workspaceId);
+        const tier = await mediaAccess(editor.userId);
+        return Response.json({ tier }, { headers: { "Cache-Control": "no-store" } });
+      } catch {
+        continue;
+      }
+    }
+    return deny();
+  }
   try {
     const tier = await mediaAccess(user.id);
     return Response.json({ tier }, { headers: { "Cache-Control": "no-store" } });

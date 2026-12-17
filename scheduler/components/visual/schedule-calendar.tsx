@@ -741,6 +741,31 @@ function CalendarEntry({ entry, now, variant }: { entry: DayEntry; now: Date; va
   );
 }
 
+function CalendarPlatforms({ platforms, compact = false }: { platforms?: string[]; compact?: boolean }) {
+  const { t } = useCalendarCopy();
+  if (!platforms?.length) return null;
+  const unique = [
+    ...new Set(platforms.map((platform) => (platform.toLowerCase() === "twitter" ? "x" : platform.toLowerCase()))),
+  ];
+  const shown = compact ? unique.slice(0, 3) : unique;
+  return (
+    <span aria-label={t("platforms")} className={cn("flex items-center flex-wrap gap-0.5", !compact && "mt-1")}>
+      {shown.map((platform) => (
+        <PlatformIconBadge
+          key={platform}
+          platform={platform}
+          className={cn("border", compact ? "size-3.5" : "size-4")}
+          iconClassName="text-[8px]"
+        />
+      ))}
+      {shown.length < unique.length && (
+        <span className="text-[10px]" title={unique.slice(shown.length).join(", ")}>
+          +{unique.length - shown.length}
+        </span>
+      )}
+    </span>
+  );
+}
 function CalendarPost({
   post,
   timeLabel,
@@ -762,6 +787,7 @@ function CalendarPost({
         <summary className="cursor-pointer">
           <time className="tabular-nums">{timeLabel}</time>
           {" · "}
+          <PlatformIconBadge platform="threads" className="size-3.5 border" iconClassName="text-[8px]" />{" "}
           {t("scheduledInThreads")}
           <span className="block truncate" dir="auto">
             {post.message || `@${handle}`}
@@ -813,16 +839,14 @@ function CalendarPost({
               ? "border-border bg-secondary text-muted-foreground hover:text-foreground"
               : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20",
         )}>
-        <span className="flex min-w-0 items-center gap-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-1">
           {isFailed ? (
             <AlertCircle className="h-3 w-3 shrink-0" />
           ) : isPublished ? (
             <CheckCircle2 className="h-3 w-3 shrink-0" />
           ) : null}
           <span className="truncate tabular-nums">{timeLabel}</span>
-          {post.platforms?.map((platform) => (
-            <PlatformIconBadge key={platform} platform={platform} className="size-4" />
-          ))}
+          <CalendarPlatforms platforms={post.platforms} compact />
         </span>
         <span className="mt-1 block truncate text-[10px] opacity-75" dir="auto">
           {message}
@@ -874,13 +898,7 @@ function CalendarPost({
         <span className={cn("mt-0.5 block text-[11px]", isFailed ? "text-destructive" : "text-muted-foreground")}>
           {post.details ?? statusLabel}
         </span>
-        {post.platforms?.length ? (
-          <span className="mt-1 flex gap-1" aria-label={t("platforms")}>
-            {post.platforms.map((platform) => (
-              <PlatformIconBadge key={platform} platform={platform} />
-            ))}
-          </span>
-        ) : null}
+        <CalendarPlatforms platforms={post.platforms} />
         {post.errorMessage ? <span className="mt-1 block text-xs text-destructive">{post.errorMessage}</span> : null}
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-50 transition-transform group-hover:translate-x-0.5" />

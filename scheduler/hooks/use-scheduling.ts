@@ -181,13 +181,13 @@ export function useCategories(workspaceId: string | null, enabled = true) {
   return useQuery({
     queryKey: schedulingKeys.categories(workspaceId),
     enabled,
-    queryFn: async () =>
-      (
-        await readJson<{ categories: PostCategoryWithCounts[] }>(
-          await fetch(withWorkspace("/api/v1/categories", workspaceId)),
-          copy("Failed to fetch categories"),
-        )
-      ).categories,
+    queryFn: async () => {
+      const data = await readJson<{ categories: PostCategoryWithCounts[] }>(
+        await fetch(withWorkspace("/api/v1/categories", workspaceId)),
+        copy("Failed to fetch categories"),
+      );
+      return data.categories;
+    },
   });
 }
 

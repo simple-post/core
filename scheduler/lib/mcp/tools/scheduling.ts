@@ -9,11 +9,7 @@ import {
   type AccountScheduleRow,
 } from "@/lib/posting/account-schedules";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import {
-  computeNextSlotTimes,
-  resolveSchedulingTimeZone,
-  type NextSlotResult,
-} from "@/lib/posting-slots/next-slot";
+import { computeNextSlotTimes, resolveSchedulingTimeZone, type NextSlotResult } from "@/lib/posting-slots/next-slot";
 import { resolveAccountsWorkspace } from "@/lib/scheduling/workspace-scope";
 import { BadRequestError } from "@/lib/utils/errors";
 

@@ -269,7 +269,7 @@ export const inspectPostsSchema = z.object({
     .max(100)
     .optional()
     .describe(
-      "Only posts in this category (ID from list_post_categories), or \"none\" for posts without a category. Ignored with postId.",
+      'Only posts in this category (ID from list_post_categories), or "none" for posts without a category. Ignored with postId.',
     ),
 });
 
@@ -506,7 +506,10 @@ export interface BigBangResultOptions {
   bigBangEnabled?: boolean;
 }
 
-function resolveScheduledFor(input: { postingMode?: "now" | "schedule" | "draft"; scheduledFor?: string }): Date | null {
+function resolveScheduledFor(input: {
+  postingMode?: "now" | "schedule" | "draft";
+  scheduledFor?: string;
+}): Date | null {
   const postingMode = input.postingMode ?? "now";
   if (postingMode === "draft") {
     return null;
@@ -546,24 +549,27 @@ function missingAccountsError(requestedIds: string[], foundIds: string[]): Error
 const POST_NOT_FOUND_MESSAGE =
   "Couldn't find that post — it may have been deleted. Use inspect_posts to list your current posts.";
 
-function mapPost(post: {
-  id: string;
-  message: string;
-  accountIds: string[];
-  accountOptions?: SocialPost["accountOptions"];
-  scheduledFor: Date | null;
-  status: string;
-  errorDetails?: SocialPost["errorDetails"];
-  publishedAt?: Date | null;
-  repostEnabled?: boolean;
-  repostDelayHours?: number;
-  repostDueAt?: Date | null;
-  repostStatus?: string;
-  quotePostId?: string | null;
-  categoryId?: string | null;
-  category?: SocialPost["category"];
-  accountSchedules?: SocialPost["accountSchedules"];
-}, bigBang?: { platformByAccount: ReadonlyMap<string, string> }) {
+function mapPost(
+  post: {
+    id: string;
+    message: string;
+    accountIds: string[];
+    accountOptions?: SocialPost["accountOptions"];
+    scheduledFor: Date | null;
+    status: string;
+    errorDetails?: SocialPost["errorDetails"];
+    publishedAt?: Date | null;
+    repostEnabled?: boolean;
+    repostDelayHours?: number;
+    repostDueAt?: Date | null;
+    repostStatus?: string;
+    quotePostId?: string | null;
+    categoryId?: string | null;
+    category?: SocialPost["category"];
+    accountSchedules?: SocialPost["accountSchedules"];
+  },
+  bigBang?: { platformByAccount: ReadonlyMap<string, string> },
+) {
   return {
     id: post.id,
     message: post.message,
@@ -1182,7 +1188,9 @@ export async function updateScheduledPost(
   // Staggered posts, per-account times and next-slot scheduling go through the
   // shared per-account planner; everything else keeps the single-time path.
   const advancedSchedule =
-    usesAdvancedScheduling(input) || input.accountSchedules !== undefined || Boolean(currentPost.accountSchedules?.length)
+    usesAdvancedScheduling(input) ||
+    input.accountSchedules !== undefined ||
+    Boolean(currentPost.accountSchedules?.length)
       ? await planUpdatedPostSchedule({
           userId,
           postId: currentPost.id,
@@ -1341,7 +1349,9 @@ export async function updateScheduledPost(
       accountOverridesChanged: input.accountOverrides !== undefined,
       statusChanged: targetPostingMode !== currentPostingMode,
       scheduledForChanged:
-        input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode || Boolean(advancedSchedule?.touched),
+        input.scheduledFor !== undefined ||
+        targetPostingMode !== currentPostingMode ||
+        Boolean(advancedSchedule?.touched),
       quoteChanged: input.quotePostId !== undefined,
       ...(bigBang && {
         categoryChanged: input.categoryId !== undefined,
@@ -1514,7 +1524,8 @@ export async function createPost(
   const advancedSchedule: PlannedPostSchedule | undefined = advanced
     ? await planNewPostSchedule(userId, input)
     : undefined;
-  const postingMode = advancedSchedule?.postingMode ?? (input.postingMode as "now" | "schedule" | "draft" | undefined) ?? "now";
+  const postingMode =
+    advancedSchedule?.postingMode ?? (input.postingMode as "now" | "schedule" | "draft" | undefined) ?? "now";
   const accountSchedules = advancedSchedule?.accountSchedules ?? [];
   const categoryId = advancedSchedule?.categoryId ?? null;
   const scheduledFor =
@@ -1522,7 +1533,9 @@ export async function createPost(
       ? advancedSchedule.scheduledFor
       : resolveScheduledFor({ postingMode, scheduledFor: input.scheduledFor });
   const scheduleWarnings =
-    postingMode === "schedule" ? await getScheduleWarnings(userId, latestPublishTime(accountSchedules, scheduledFor)) : [];
+    postingMode === "schedule"
+      ? await getScheduleWarnings(userId, latestPublishTime(accountSchedules, scheduledFor))
+      : [];
   let mediaFiles = toMediaFiles(input.media);
   const threadSegments = toThreadSegments(input.thread);
   let threadForPersistence = threadSegments.length > 0 ? threadSegments : undefined;

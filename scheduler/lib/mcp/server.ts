@@ -299,7 +299,9 @@ function postToolSchema<T extends z.ZodRawShape>(
   let result: z.ZodObject = schema;
   if (!context.bigBangEnabled) {
     const gated = BIGBANG_POST_FIELD_NAMES.filter((name) => name in result.shape);
-    result = withoutBigBang ?? (gated.length > 0 ? result.omit(Object.fromEntries(gated.map((name) => [name, true])) as never) : result);
+    result =
+      withoutBigBang ??
+      (gated.length > 0 ? result.omit(Object.fromEntries(gated.map((name) => [name, true])) as never) : result);
   }
   if (!context.imageFittingEnabled && "imageFit" in result.shape) result = result.omit({ imageFit: true });
   return result as unknown as z.ZodObject<T>;
@@ -688,7 +690,8 @@ function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, openin
       .flatMap((day) =>
         day.entries.map((entry) => {
           const status = entry.status === "canceled" ? mcpText("postCanceled") : statusLabel(entry.status);
-          if (entry.kind === "slot") return `- ${day.date} ${time.format(new Date(entry.at))} · ${serverT("Open slot")}`;
+          if (entry.kind === "slot")
+            return `- ${day.date} ${time.format(new Date(entry.at))} · ${serverT("Open slot")}`;
           return `- ${day.date} ${time.format(new Date(entry.at))} · ${entry.message ?? ""} · ${status}${entry.workflowState ? ` · ${entry.workflowState}` : ""}`;
         }),
       )
@@ -727,7 +730,8 @@ function formatSchedulingDetails(
   },
 ): string[] {
   const lines: string[] = [];
-  if (post.category) lines.push(serverT("Category: {{name}} (ID {{id}})", { name: post.category.name, id: post.category.id }));
+  if (post.category)
+    lines.push(serverT("Category: {{name}} (ID {{id}})", { name: post.category.name, id: post.category.id }));
   if (nextSlot) {
     lines.push(
       serverT("Next free slot per platform (timezone {{timeZone}}):", { timeZone: nextSlot.timeZone }),
@@ -802,21 +806,23 @@ function formatCreatedPostDetails(result: {
     .join("\n");
 }
 
-function formatManagedPostDetails(post: {
-  id: string;
-  status: string;
-  message: string;
-  accountIds: string[];
-  accounts: AccountSummary[];
-  thread?: Array<{ message?: string }>;
-  scheduledFor: string | null;
-  publishedAt: string | null;
-  mediaCount: number;
-  threadSegmentCount: number;
-  errorMessage: string | null;
-  quotePostId: string | null;
-  recovery?: { title: string; message: string; automaticRetry: boolean };
-} & BigBangPostOutput): string {
+function formatManagedPostDetails(
+  post: {
+    id: string;
+    status: string;
+    message: string;
+    accountIds: string[];
+    accounts: AccountSummary[];
+    thread?: Array<{ message?: string }>;
+    scheduledFor: string | null;
+    publishedAt: string | null;
+    mediaCount: number;
+    threadSegmentCount: number;
+    errorMessage: string | null;
+    quotePostId: string | null;
+    recovery?: { title: string; message: string; automaticRetry: boolean };
+  } & BigBangPostOutput,
+): string {
   return [
     `${mcpText("mcpPostId", { id: post.id })} · ${statusLabel(post.status)}`,
     formatManagedPostContent(post),
@@ -1292,7 +1298,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "inspect_posts",
     {
       title: mcpText("mcpInspectPosts"),
-      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages.${context.bigBangEnabled ? " Pass categoryId (an ID, or \"none\") to filter by category; results show each post's category and per-platform times." : ""} ${youtubeAnalyticsToolGuidance}`,
+      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages.${context.bigBangEnabled ? ' Pass categoryId (an ID, or "none") to filter by category; results show each post\'s category and per-platform times.' : ""} ${youtubeAnalyticsToolGuidance}`,
       inputSchema: postToolSchema(inspectPostsSchema, context),
       outputSchema: context.bigBangEnabled ? bigBangInspectPostsOutputSchema : inspectPostsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
@@ -1359,7 +1365,10 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           content: [
             {
               type: "text",
-              text: withConnectGuidance(scheduleSummary(result, false, context.bigBangEnabled), result.connectAccountsUrl),
+              text: withConnectGuidance(
+                scheduleSummary(result, false, context.bigBangEnabled),
+                result.connectAccountsUrl,
+              ),
             },
           ],
         };
@@ -1512,7 +1521,10 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           content: [
             {
               type: "text",
-              text: withConnectGuidance(scheduleSummary(result, true, context.bigBangEnabled), result.connectAccountsUrl),
+              text: withConnectGuidance(
+                scheduleSummary(result, true, context.bigBangEnabled),
+                result.connectAccountsUrl,
+              ),
             },
           ],
         };

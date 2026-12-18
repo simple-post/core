@@ -52,25 +52,26 @@ export async function listCategories(
     for (const row of grouped) {
       if (row.categoryId !== category.id) continue;
       switch (row.status) {
-      case "draft": {
-      postCounts.drafts += row._count._all;
-      break;
-      }
-      case "scheduled": 
-      case "pending": {
-      postCounts.scheduled += row._count._all;
-      break;
-      }
-      case "published": {
-      postCounts.past += row._count._all;
-      break;
-      }
-      case "failed": { {
-      postCounts.failed += row._count._all;
-      // No default
-      }
-      break;
-      }
+        case "draft": {
+          postCounts.drafts += row._count._all;
+          break;
+        }
+        case "scheduled":
+        case "pending": {
+          postCounts.scheduled += row._count._all;
+          break;
+        }
+        case "published": {
+          postCounts.past += row._count._all;
+          break;
+        }
+        case "failed": {
+          {
+            postCounts.failed += row._count._all;
+            // No default
+          }
+          break;
+        }
       }
     }
     return { ...category, postCounts };

@@ -270,7 +270,8 @@ function groupStatus(post: CalendarPost, accountIds: string[], at: Date, now: Da
   if (post.status === "canceled") return "canceled" as const;
   if (post.status === "draft") return "draft" as const;
   const results = accountIds.map((accountId) => post.accountResults?.[accountId]);
-  if (results.every(Boolean)) return results.every((result) => result?.success) ? ("published" as const) : ("failed" as const);
+  if (results.every(Boolean))
+    return results.every((result) => result?.success) ? ("published" as const) : ("failed" as const);
   if (post.status === "pending") return "pending" as const;
   return at <= now ? ("past_due" as const) : ("scheduled" as const);
 }

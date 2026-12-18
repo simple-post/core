@@ -307,10 +307,7 @@ describe("create_post with advanced scheduling", () => {
     jest.mocked(requireBigBangScheduling).mockRejectedValue(new ForbiddenError("Advanced scheduling is not enabled"));
 
     await expect(
-      createPost(
-        "user-1",
-        createPostSchema.parse({ message: "Nope", accountIds: ["x-1"], postingMode: "next_slot" }),
-      ),
+      createPost("user-1", createPostSchema.parse({ message: "Nope", accountIds: ["x-1"], postingMode: "next_slot" })),
     ).rejects.toThrow("not enabled");
     expect(savePost).not.toHaveBeenCalled();
   });
@@ -510,7 +507,9 @@ describe("inspect_posts with categories", () => {
   });
 
   it("refuses the filter without the feature and omits the fields for everyone else", async () => {
-    jest.mocked(requireBigBangScheduling).mockRejectedValueOnce(new ForbiddenError("Advanced scheduling is not enabled"));
+    jest
+      .mocked(requireBigBangScheduling)
+      .mockRejectedValueOnce(new ForbiddenError("Advanced scheduling is not enabled"));
     await expect(
       inspectPosts("user-1", inspectPostsSchema.parse({ status: "scheduled", categoryId: "cat-1" })),
     ).rejects.toThrow("not enabled");

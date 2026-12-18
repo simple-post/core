@@ -13,11 +13,7 @@ import type { McpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import {
-  computeNextSlotTimes,
-  hasSingleNextSlotTime,
-  resolveSchedulingTimeZone,
-} from "@/lib/posting-slots/next-slot";
+import { computeNextSlotTimes, hasSingleNextSlotTime, resolveSchedulingTimeZone } from "@/lib/posting-slots/next-slot";
 import {
   listPostingSlotScopes,
   MAX_POSTING_SLOTS,
@@ -43,10 +39,16 @@ function describeWeekdays(weekdays: number[]): string {
 }
 
 function describeSlots(slots: PostingSlot[]): string {
-  return slots.length === 0 ? "none" : slots.map((slot) => `${slot.time} (${describeWeekdays(slot.weekdays)})`).join("; ");
+  return slots.length === 0
+    ? "none"
+    : slots.map((slot) => `${slot.time} (${describeWeekdays(slot.weekdays)})`).join("; ");
 }
 
-function scopeLabel(scope: { platform: string | null; categoryName?: string | null; categoryId: string | null }): string {
+function scopeLabel(scope: {
+  platform: string | null;
+  categoryName?: string | null;
+  categoryId: string | null;
+}): string {
   const parts = [
     scope.categoryId ? `category "${scope.categoryName ?? scope.categoryId}"` : "",
     scope.platform ? getPlatformName(scope.platform) : "",
@@ -113,7 +115,12 @@ export const getNextPostingSlotsSchema = z.object({
     .max(100)
     .optional()
     .describe("Optional post category ID; the category's own slots are used first."),
-  timeZone: z.string().min(1).max(100).optional().describe("IANA timezone. Defaults to the publishing timezone preference, then UTC."),
+  timeZone: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("IANA timezone. Defaults to the publishing timezone preference, then UTC."),
 });
 export const getNextPostingSlotsOutputSchema = z.object({
   timeZone: z.string(),
@@ -137,9 +144,7 @@ const categoryOutputSchema = z.object({
   name: z.string(),
   color: z.string(),
   position: z.number().int(),
-  postCounts: z
-    .object({ drafts: z.number(), scheduled: z.number(), past: z.number(), failed: z.number() })
-    .optional(),
+  postCounts: z.object({ drafts: z.number(), scheduled: z.number(), past: z.number(), failed: z.number() }).optional(),
 });
 
 export const listPostCategoriesSchema = z.object({ workspaceId: mcpWorkspaceId });
@@ -151,9 +156,7 @@ export const listPostCategoriesOutputSchema = z.object({
 export const createPostCategorySchema = z.object({
   workspaceId: mcpWorkspaceId,
   name: categoryNameSchema.describe("Category name, 1-40 characters, unique within the workspace."),
-  color: categoryColorSchema
-    .optional()
-    .describe(`Color: ${CATEGORY_COLORS.join(", ")}. Defaults to slate.`),
+  color: categoryColorSchema.optional().describe(`Color: ${CATEGORY_COLORS.join(", ")}. Defaults to slate.`),
 });
 export const postCategoryResultSchema = z.object({ category: categoryOutputSchema });
 
@@ -171,7 +174,6 @@ export const deletePostCategoryOutputSchema = z.object({
   deleted: z.boolean(),
   category: categoryOutputSchema,
 });
-
 
 function describeCategory(category: PostCategoryWithCounts): string {
   const counts = category.postCounts;
@@ -308,7 +310,8 @@ export function registerSchedulingTools(
             ? "Next free slots (platforms get different times, so one post would be staggered):"
             : "Next free slot:",
           ...grouped.platforms.map(
-            (entry) => `- ${getPlatformName(entry.platform)}: ${formatSlotTime(entry.scheduledFor, timeZone)} (${entry.scheduledFor}, ${entry.source} slot)`,
+            (entry) =>
+              `- ${getPlatformName(entry.platform)}: ${formatSlotTime(entry.scheduledFor, timeZone)} (${entry.scheduledFor}, ${entry.source} slot)`,
           ),
         ].join("\n");
         return {

@@ -90,7 +90,10 @@ function outputProperties(config: { outputSchema?: unknown }, path: string[] = [
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(requireBigBangScheduling).mockReset().mockResolvedValue(undefined);
-  jest.mocked(resolveMcpWorkspace).mockReset().mockResolvedValue({} as never);
+  jest
+    .mocked(resolveMcpWorkspace)
+    .mockReset()
+    .mockResolvedValue({} as never);
 });
 
 describe("schema gating", () => {
@@ -114,9 +117,9 @@ describe("schema gating", () => {
       "schedule",
       "draft",
     ]);
-    expect(inputSchema(tool(register({ bigBangEnabled: true }), "create_post").config).properties.postingMode.enum).toEqual(
-      ["now", "schedule", "draft", "next_slot"],
-    );
+    expect(
+      inputSchema(tool(register({ bigBangEnabled: true }), "create_post").config).properties.postingMode.enum,
+    ).toEqual(["now", "schedule", "draft", "next_slot"]);
     expect(inputSchema(tool(register(), "update_scheduled_post").config).properties.postingMode.enum).toEqual([
       "draft",
       "schedule",
@@ -200,7 +203,12 @@ describe("schema gating", () => {
         securitySchemes: [{ type: "oauth2", scopes: ["posts:read"] }],
       });
     }
-    for (const name of ["update_posting_slots", "create_post_category", "update_post_category", "delete_post_category"]) {
+    for (const name of [
+      "update_posting_slots",
+      "create_post_category",
+      "update_post_category",
+      "delete_post_category",
+    ]) {
       expect(hints(name)?.readOnlyHint).toBe(false);
       expect(tool(calls, name).config._meta).toMatchObject({
         securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }],
@@ -369,7 +377,10 @@ describe("category tools", () => {
     const result = await tool(calls(), "list_post_categories").run({});
 
     expect(listCategories).toHaveBeenCalledWith("user", undefined, { includePostCounts: true });
-    expect(result.structuredContent).toMatchObject({ workspaceId: null, categories: [{ id: "cat-1", name: "Promos" }] });
+    expect(result.structuredContent).toMatchObject({
+      workspaceId: null,
+      categories: [{ id: "cat-1", name: "Promos" }],
+    });
     expect(result.content[0].text).toContain("1 drafts, 2 scheduled, 3 posted, 0 failed");
   });
 
@@ -397,13 +408,17 @@ describe("category tools", () => {
     expect(empty).toMatchObject({ isError: true });
     expect(updateCategory).not.toHaveBeenCalled();
 
-    jest.mocked(createCategory).mockRejectedValue(new ForbiddenError("Your workspace permissions do not allow this action"));
+    jest
+      .mocked(createCategory)
+      .mockRejectedValue(new ForbiddenError("Your workspace permissions do not allow this action"));
     const denied = await tool(calls(), "create_post_category").run({ workspaceId: "ws-1", name: "Promos" });
     expect(denied).toMatchObject({ isError: true });
     expect(JSON.stringify(denied)).toContain("workspace permissions");
 
     jest.mocked(getCategory).mockResolvedValue(category as never);
-    jest.mocked(deleteCategory).mockRejectedValue(new ForbiddenError("Your workspace permissions do not allow this action"));
+    jest
+      .mocked(deleteCategory)
+      .mockRejectedValue(new ForbiddenError("Your workspace permissions do not allow this action"));
     const notDeleted = await tool(calls(), "delete_post_category").run({ categoryId: "cat-1" });
     expect(notDeleted).toMatchObject({ isError: true });
 
@@ -439,7 +454,12 @@ describe("result text", () => {
       nextSlot: {
         timeZone: "UTC",
         platforms: [
-          { platform: "x", scheduledFor: "2099-01-05T09:00:00.000Z", localTime: "2099-01-05 09:00", source: "platform" },
+          {
+            platform: "x",
+            scheduledFor: "2099-01-05T09:00:00.000Z",
+            localTime: "2099-01-05 09:00",
+            source: "platform",
+          },
           {
             platform: "bluesky",
             scheduledFor: "2099-01-05T10:00:00.000Z",
@@ -490,9 +510,36 @@ describe("result text", () => {
           date: "2099-01-05",
           inPeriod: true,
           entries: [
-            { ...entry, id: "post:p@1", kind: "post", at: "2099-01-05T09:00:00.000Z", postId: "p", message: "Launch", status: "scheduled", platforms: ["x"] },
-            { ...entry, id: "post:p@2", kind: "post", at: "2099-01-05T10:00:00.000Z", postId: "p", message: "Launch", status: "scheduled", platforms: ["bluesky"] },
-            { ...entry, id: "slot:x", kind: "slot", at: "2099-01-05T11:00:00.000Z", postId: null, message: null, status: "open", platforms: ["x"] },
+            {
+              ...entry,
+              id: "post:p@1",
+              kind: "post",
+              at: "2099-01-05T09:00:00.000Z",
+              postId: "p",
+              message: "Launch",
+              status: "scheduled",
+              platforms: ["x"],
+            },
+            {
+              ...entry,
+              id: "post:p@2",
+              kind: "post",
+              at: "2099-01-05T10:00:00.000Z",
+              postId: "p",
+              message: "Launch",
+              status: "scheduled",
+              platforms: ["bluesky"],
+            },
+            {
+              ...entry,
+              id: "slot:x",
+              kind: "slot",
+              at: "2099-01-05T11:00:00.000Z",
+              postId: null,
+              message: null,
+              status: "open",
+              platforms: ["x"],
+            },
           ],
         },
       ],

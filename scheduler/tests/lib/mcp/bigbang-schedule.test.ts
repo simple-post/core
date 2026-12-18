@@ -155,7 +155,9 @@ describe("with advanced scheduling", () => {
 
     const result = await getSchedule("user", { ...DAY, date: "2020-01-05" }, access);
 
-    const posts = result.days.find((day) => day.date === "2020-01-05")!.entries.filter((entry) => entry.kind === "post");
+    const posts = result.days
+      .find((day) => day.date === "2020-01-05")!
+      .entries.filter((entry) => entry.kind === "post");
     expect(posts).toEqual([
       expect.objectContaining({ platforms: ["x"], status: "published", errorMessage: null }),
       expect.objectContaining({ platforms: ["bluesky"], status: "failed", errorMessage: "boom" }),

@@ -283,11 +283,11 @@ export async function executePostUpdate(
 
   if (postingMode !== "draft" && scheduledFor) {
     const credentialIssues = await getCredentialIssuesForSchedule({
-        userId,
-        accountIds: validated.accountIds,
-        rows: publishSchedules,
-        scheduledFor,
-      });
+      userId,
+      accountIds: validated.accountIds,
+      rows: publishSchedules,
+      scheduledFor,
+    });
     if (credentialIssues.length > 0) {
       throw new BadRequestError(joinedValidationMessages(credentialIssues, " "));
     }

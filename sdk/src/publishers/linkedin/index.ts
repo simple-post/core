@@ -12,8 +12,9 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult, RepostResult } from "../../types";
+import type { CommentResult, PostResult, RepostResult } from "../../types";
 import type {
+  CommentTarget,
   PostOptions,
   Content,
   Media,
@@ -420,6 +421,53 @@ export class LinkedInPublisher extends Publisher {
 
   async repostContent(target: RepostTarget, options?: PostOptionsWithCredentials): Promise<RepostResult> {
     return this.publishReshare(target.postId, "", options, "repost");
+  }
+
+  async commentContent(text: string, target: CommentTarget): Promise<CommentResult> {
+    if (text.length > 1250) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, "LinkedIn comments cannot exceed 1,250 characters.");
+    }
+
+    try {
+      const response = await this.client.post(`/socialActions/${encodeURIComponent(target.postId)}/comments`, {
+        actor: `urn:li:person:${this.memberId}`,
+        object: target.postId,
+        message: { text },
+      });
+
+      return {
+        id: response.data?.id || response.headers?.["x-restli-id"] || target.postId,
+        error: PostErrorType.NO_ERROR,
+      };
+    } catch (error: unknown) {
+      const status = httpStatus(error);
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      this.logger.error(`Failed to comment on LinkedIn${status ? ` (HTTP ${status})` : ""}.`);
+      let errorType = PostErrorType.API_ERROR;
+      switch (status) {
+        case 401: {
+          errorType = PostErrorType.CREDENTIALS_ERROR;
+          break;
+        }
+        case 429: {
+          errorType = PostErrorType.RATE_LIMIT_ERROR;
+          break;
+        }
+        case 400:
+        case 403: {
+          {
+            errorType = PostErrorType.PUBLISH_REJECTED;
+            // No default
+          }
+          break;
+        }
+      }
+      throw new PostError(
+        errorType,
+        `Failed to comment on LinkedIn: ${err.response?.data?.message || err.message || "Unknown error"}`,
+        stageDetails("comment", error),
+      );
+    }
   }
 
   protected async fetchPostAnalytics(

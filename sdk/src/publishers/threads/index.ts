@@ -12,8 +12,9 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult, RepostResult } from "../../types";
+import type { CommentResult, PostResult, RepostResult } from "../../types";
 import type {
+  CommentTarget,
   PostOptions,
   Content,
   Media,
@@ -681,6 +682,24 @@ export class ThreadsPublisher extends Publisher {
 
   async quoteContent(content: Content, target: QuoteTarget, options?: PostOptionsWithCredentials): Promise<PostResult> {
     return this.postContent(content, options, target);
+  }
+
+  async commentContent(
+    text: string,
+    target: CommentTarget,
+    options?: PostOptionsWithCredentials,
+  ): Promise<CommentResult> {
+    return this.postContent(
+      { text },
+      {
+        ...options,
+        threads: {
+          credentials: { accessToken: this.accessToken, userId: this.userId, expiresAt: this.expiresAt },
+          ...options?.threads,
+          replyToId: target.postId,
+        },
+      },
+    );
   }
 
   async repostContent(target: RepostTarget): Promise<RepostResult> {

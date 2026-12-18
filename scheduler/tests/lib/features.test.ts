@@ -1,6 +1,6 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature, getUserFeatures, requireFeed, requireImageFitting } from "@/lib/features";
+import { hasFeature, getUserFeatures, requireBigBang, requireFeed, requireImageFitting } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
@@ -76,6 +76,22 @@ describe("GLOBAL_FEATURES", () => {
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
     expect(await hasFeature("other", Feature.FEED)).toBe(false);
     await expect(requireFeed("other")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("keeps the BIGBANG feature behind an individual grant", async () => {
+    process.env.GLOBAL_FEATURES = "BIGBANG";
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: "pilot" } as never);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+    expect(await hasFeature("pilot", Feature.BIGBANG)).toBe(true);
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: "pilot" } as never);
+    await expect(requireBigBang("other")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(requireBigBang("pilot")).resolves.toBeUndefined();
   });
 
   it("grants a globally enabled feature without consulting or needing a grant", async () => {

@@ -13,6 +13,9 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { canonicalMessage, serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { createLogger, serializeError } from "@/lib/logger";
@@ -102,6 +105,9 @@ export async function createPost(
     const repository = new PostsModel(userId);
 
     const parsed = createPostSchema.parse(await readBody(req));
+    if (parsed.firstComment?.enabled) {
+      await requireBigBang(userId);
+    }
     const external = isExternalRestSession(session);
     if (external) {
       await assertSupportedAccounts(userId, parsed.accountIds);
@@ -168,6 +174,7 @@ export async function createPost(
       accountOptions: validated.accountOptions,
       accountOverrides: validated.accountOverrides,
       thread: validated.thread,
+      firstComment: validated.firstComment,
     });
 
     if (validation.accounts.length !== validated.accountIds.length) {
@@ -202,6 +209,7 @@ export async function createPost(
     }
 
     const repostSettings = await resolvePostRepostSettings(userId, validated.repost);
+    const firstCommentSettings = normalizeFirstCommentSettings(validated.firstComment);
 
     // Serialize the quota check and insert for this user. The in-transaction
     // idempotency check ensures a concurrent replay returns the winner even
@@ -241,6 +249,11 @@ export async function createPost(
             repostDelayHours: repostSettings.delayHours,
             repostStatus: "not_applicable",
             repostDueAt: null,
+            firstCommentEnabled: firstCommentSettings.enabled,
+            firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+            firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+            firstCommentStatus: "not_applicable",
+            firstCommentDueAt: null,
             thread: validated.thread,
             quotePostId: validated.quotePostId,
             idempotencyKey: validated.idempotencyKey,
@@ -349,6 +362,15 @@ export async function createPost(
             accountResults,
             publishedAt,
           });
+          const firstCommentState = buildPublishedFirstCommentState({
+            enabled: firstCommentSettings.enabled,
+            text: firstCommentSettings.text,
+            delayMinutes: firstCommentSettings.delayMinutes,
+            accountResults,
+            accounts: validation.accounts,
+            accountOptions: validated.accountOptions,
+            publishedAt,
+          });
           log.debug({ postId: post.id }, "Updating post status to published");
           await repository.updatePost(post.id, {
             status: "published",
@@ -360,8 +382,24 @@ export async function createPost(
             repostResults: null,
             repostErrorMessage: null,
             repostErrorDetails: null,
+            firstCommentDueAt: firstCommentState.firstCommentDueAt,
+            firstCommentStatus: firstCommentState.firstCommentStatus,
+            firstCommentResults: null,
+            firstCommentErrorMessage: null,
+            firstCommentErrorDetails: null,
           });
           postStateSaved = true;
+          if (firstCommentState.shouldDispatchImmediately) {
+            await executeImmediateFirstComment({
+              postId: post.id,
+              userId,
+              text: firstCommentSettings.text,
+              accounts: validation.accounts,
+              accountResults,
+              accountOptions: validated.accountOptions,
+              observability: { source: "api" },
+            });
+          }
           after(() =>
             dispatchPostWebhooks(userId, "post.published", {
               id: post.id,
@@ -398,6 +436,8 @@ export async function createPost(
             accountResults,
             repostDueAt: null,
             repostStatus: "not_applicable",
+            firstCommentDueAt: null,
+            firstCommentStatus: "not_applicable",
           });
           postStateSaved = true;
           // An unresolved platform outcome is not a confirmed failure.
@@ -440,6 +480,8 @@ export async function createPost(
           errorDetails: null,
           repostDueAt: null,
           repostStatus: "not_applicable",
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
         });
         throw new ApiError(message, 500);
       }

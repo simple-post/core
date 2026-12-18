@@ -22,6 +22,7 @@ export type {
 export type PostingMode = "now" | "schedule" | "draft";
 export type PostStatus = "draft" | "scheduled" | "pending" | "published" | "failed";
 export type RepostStatus = "not_applicable" | "scheduled" | "pending" | "completed" | "failed";
+export type FirstCommentStatus = "not_applicable" | "scheduled" | "pending" | "completed" | "failed";
 export type ConnectedAccountCredentialState =
   | "healthy"
   | "non_expiring"
@@ -113,6 +114,15 @@ export interface SocialPost {
   repostResults?: AccountResultsMap | null;
   repostErrorMessage?: string | null;
   repostErrorDetails?: Record<string, unknown> | null;
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
+  firstCommentDueAt?: Date | null;
+  firstCommentStatus?: FirstCommentStatus;
+  firstCommentedAt?: Date | null;
+  firstCommentResults?: AccountResultsMap | null;
+  firstCommentErrorMessage?: string | null;
+  firstCommentErrorDetails?: Record<string, unknown> | null;
   thread?: ThreadSegment[];
   threadResults?: Record<string, ThreadSegmentResult[]> | null;
   accountResults?: AccountResultsMap | null;

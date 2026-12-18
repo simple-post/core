@@ -124,7 +124,7 @@ function assertMediaItems(schema: JsonSchemaObject): void {
   expect(mediaItem?.properties?.durationSec?.type).toBe("number");
 }
 
-function assertTextOnlyThreadSegments(schema: JsonSchemaObject): void {
+function assertThreadSegments(schema: JsonSchemaObject): void {
   const threadSchema = schema.properties?.thread;
   expect(threadSchema).toBeDefined();
 
@@ -133,7 +133,8 @@ function assertTextOnlyThreadSegments(schema: JsonSchemaObject): void {
   expect(segmentSchema?.type).toBe("object");
   expect(segmentSchema?.required).toEqual(expect.arrayContaining(["message"]));
   expect(segmentSchema?.properties?.message?.type).toBe("string");
-  expect(segmentSchema?.properties?.media).toBeUndefined();
+  expect(segmentSchema?.required).not.toContain("media");
+  assertMediaItems(segmentSchema!.properties!.media);
 }
 
 describe("MCP tool JSON schemas", () => {
@@ -210,9 +211,9 @@ describe("MCP tool JSON schemas", () => {
     }
   });
 
-  it("keeps thread segment inputs text-only to avoid nested opaque media arrays", () => {
+  it("describes media items inline on each thread segment", () => {
     for (const schema of Object.values(THREAD_INPUT_SCHEMAS)) {
-      assertTextOnlyThreadSegments(toInputJsonSchema(schema));
+      assertThreadSegments(toInputJsonSchema(schema));
     }
   });
 
@@ -275,6 +276,7 @@ describe("MCP tool JSON schemas", () => {
       message: validation.message,
       postingMode: "now" as const,
       scheduledFor: null,
+      firstComment: { enabled: false, text: "", delayMinutes: 0 },
       quotePostId: null,
       mediaCount: 0,
       accounts: [account],

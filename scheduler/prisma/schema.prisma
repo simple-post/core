@@ -485,6 +485,17 @@ model Post {
   repostErrorMessage String?
   repostErrorDetails Json?
 
+  // First comment configuration and execution state.
+  firstCommentEnabled      Boolean   @default(false)
+  firstCommentText         String?
+  firstCommentDelayMinutes Int       @default(0)
+  firstCommentDueAt        DateTime?
+  firstCommentStatus       String    @default("not_applicable") // "not_applicable", "scheduled", "pending", "completed", "failed"
+  firstCommentedAt         DateTime?
+  firstCommentResults      Json?
+  firstCommentErrorMessage String?
+  firstCommentErrorDetails Json?
+
   // Thread support: additional segments after the root post (whose content is
   // Post.message + Post.media). Stored as ThreadSegment[] (see SDK types).
   thread        Json?
@@ -522,6 +533,7 @@ model Post {
   @@index([workspaceReviewId])
   @@index([storageOwnerId])
   @@index([repostStatus, repostDueAt])
+  @@index([firstCommentStatus, firstCommentDueAt])
   @@map("post")
 }
 

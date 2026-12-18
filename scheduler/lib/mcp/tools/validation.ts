@@ -266,7 +266,7 @@ export async function validatePost(
     accountOptions: ingested?.accountOptions ?? accountOptions,
     accountOverrides: tagged.accountOverrides,
     media: ingested?.media ?? mediaFiles,
-    thread: tagged.thread,
+    thread: tagged.thread?.length ? tagged.thread : undefined,
     firstComment: input.firstComment,
   });
 }

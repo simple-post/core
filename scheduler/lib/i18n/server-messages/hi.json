@@ -928,5 +928,8 @@
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "पढ़ता है कि उपयोगकर्ता ने फ़ीड की कितनी पोस्ट अभी नहीं देखी हैं, कितनी सहेजी गई हैं और सहेजी गई सबसे नई पोस्ट का प्रकाशन समय क्या है। इससे तय करें कि कौन-सी नई पोस्ट जोड़नी हैं।",
   "The Feed is not enabled for this account.": "इस खाते के लिए फ़ीड चालू नहीं है।",
   "First comment is not enabled for this account.": "इस खाते के लिए पहला कमेंट सक्षम नहीं है।",
-  "Campaign link tracking is not enabled for this account.": "इस खाते के लिए अभियान लिंक ट्रैकिंग सक्षम नहीं है।"
+  "Campaign link tracking is not enabled for this account.": "इस खाते के लिए अभियान लिंक ट्रैकिंग सक्षम नहीं है।",
+  "Advanced scheduling is not enabled for this account.": "इस खाते के लिए उन्नत शेड्यूलिंग चालू नहीं है।",
+  "Choose repeat dates after the scheduled post in chronological order.": "शेड्यूल की गई पोस्ट के बाद की तारीखें समय क्रम में चुनें।",
+  "Retries cannot repeat.": "दोबारा कोशिश को आवर्ती नहीं बनाया जा सकता।"
 }

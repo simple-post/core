@@ -932,5 +932,8 @@
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "Legge quanti post del feed l'utente non ha ancora visto, quanti sono salvati e l'ora di pubblicazione più recente salvata. Usalo per decidere quali nuovi post aggiungere.",
   "The Feed is not enabled for this account.": "Il feed non è attivo per questo account.",
   "First comment is not enabled for this account.": "Il primo commento non è abilitato per questo account.",
-  "Campaign link tracking is not enabled for this account.": "Il monitoraggio dei link di campagna non è abilitato per questo account."
+  "Campaign link tracking is not enabled for this account.": "Il monitoraggio dei link di campagna non è abilitato per questo account.",
+  "Advanced scheduling is not enabled for this account.": "La programmazione avanzata non è attiva per questo account.",
+  "Choose repeat dates after the scheduled post in chronological order.": "Scegli in ordine cronologico le date di ripetizione successive al post programmato.",
+  "Retries cannot repeat.": "Non puoi impostare la ricorrenza per un nuovo tentativo."
 }

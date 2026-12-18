@@ -13,6 +13,7 @@ import { toast } from "sonner";
 
 import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
 import { HelpLink } from "@/components/help-link";
+import { useRepeatSchedule } from "@/components/repeat-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -149,6 +150,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const submitPostMutation = useSubmitPost();
+  const repeat = useRepeatSchedule();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
@@ -411,6 +413,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         accountIds: string[];
         postingMode: PostingMode;
         scheduledFor?: string;
+        repeatDates?: string[];
+        recycledFromId?: string;
         accountOptions?: AccountOptionsMap;
         accountOverrides?: AccountOverridesMap;
         repost?: {
@@ -441,6 +445,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           return;
         }
         body.scheduledFor = scheduledFor.toISOString();
+        if (!isRetry) body.repeatDates = repeat.dates(scheduledFor);
       }
 
       if (Object.keys(accountOptions).length > 0) {
@@ -470,6 +475,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       }
 
       if (isCreating) {
+        if (hasFeature("BIGBANG") && existingPost.status === "published") body.recycledFromId = existingPost.id;
         body.repost = {
           enabled: existingPost.repostEnabled === true,
           delayHours: normalizeDelayHours(existingPost.repostDelayHours),
@@ -729,6 +735,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               onScheduledTimeChange={setScheduledTime}
               excludePostId={existingPost.id}
             />
+            {!isRetry && repeat.picker(scheduledDate, scheduledTime)}
             {scheduleError ? (
               <p role="alert" className="text-sm text-destructive">
                 {scheduleError}

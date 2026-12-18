@@ -451,6 +451,8 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  // Root of a recycled post family. Survives deletion of the original.
+  recycledFromId String?
   shares PostShare[]
   previewLink PreviewPost?
   // Transferred workspace deliveries retain their original media namespace.

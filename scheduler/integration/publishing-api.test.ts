@@ -2,12 +2,13 @@ import { after, NextRequest } from "next/server";
 
 import { post as sdkPost, PostErrorType } from "@simple-post/sdk";
 
+import { GET as inspiration } from "@/app/api/dashboard/inspiration/route";
 import { POST as createPabblyPost } from "@/app/api/v1/integrations/pabbly/posts/route";
 import { GET as getProgress, POST as reconcile } from "@/app/api/v1/posts/[id]/reconcile/route";
 import { PATCH as retry } from "@/app/api/v1/posts/[id]/route";
 import { POST as create } from "@/app/api/v1/posts/route";
 import { PostsModel } from "@/lib/db";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireBrowserSession, requireAuth } from "@/lib/middleware/auth";
 import { postToAccounts } from "@/lib/posting";
 import * as posting from "@/lib/posting";
 import { runDurablePublish } from "@/lib/posting/durable-publish";
@@ -22,7 +23,7 @@ import type { Prisma } from "@prisma/client";
 // These tests call route handlers directly, outside Next.js's request context.
 jest.mock("next/server", () => ({ ...jest.requireActual("next/server"), after: jest.fn() }));
 jest.mock("@simple-post/sdk", () => ({ ...jest.requireActual("@simple-post/sdk"), post: jest.fn() }));
-jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn() }));
+jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireBrowserSession: jest.fn() }));
 jest.mock("@/lib/security/connected-account-secrets", () => ({
   ...jest.requireActual("@/lib/security/connected-account-secrets"),
   decryptConnectedAccountSecrets: (account: unknown) => account,
@@ -462,3 +463,71 @@ it.each(["create", "edit"])(
     }
   },
 );
+
+it("gates recycling, hides recent copies and schedules a recycled draft as independent posts", async () => {
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: userId } } as never);
+  const suggestions = () => inspiration(new NextRequest("http://localhost/api/dashboard/inspiration"));
+  const publishedAt = new Date(Date.now() - 65 * 86_400_000);
+  const original = await prisma.post.create({
+    data: { userId, message: "Original", publishedAt, status: "published" },
+  });
+  await prisma.post.createMany({
+    data: [
+      { userId, message: "Recent", publishedAt: new Date(), status: "published" },
+      { userId, message: "Manual copy", publishedAt, status: "published" },
+      { userId, message: "manual copy ", publishedAt: new Date(), status: "published" },
+      { userId, message: "Auto", publishedAt, repostedAt: new Date(), status: "published" },
+    ],
+  });
+  const body = { accountIds: ["account"], message: "Edited copy", postingMode: "draft", recycledFromId: original.id };
+  const [scheduledFor, ...repeatDates] = [1, 8, 15].map((day) => new Date(Date.now() + day * 86_400_000).toISOString());
+  const schedule = {
+    message: body.message,
+    accountIds: body.accountIds,
+    scheduledFor,
+    repeatDates,
+    postingMode: "schedule",
+  };
+  const hidden = await suggestions();
+  expect(hidden.status).toBe(403);
+  const deniedCopy = await create(request("", "POST", body));
+  expect(deniedCopy.status).toBe(403);
+  const deniedSeries = await create(request("", "POST", schedule));
+  expect(deniedSeries.status).toBe(403);
+  await prisma.userFeature.create({ data: { userId, feature: "BIGBANG" } });
+  const result = await suggestions();
+  expect(await result.json()).toEqual({ posts: [expect.objectContaining({ id: original.id })] });
+  const draft = await create(request("", "POST", body));
+  const { post } = await draft.json();
+  expect(post.status).toBe("draft");
+  const refreshed = await suggestions();
+  expect(await refreshed.json()).toEqual({ posts: [] });
+  const response = await retry(request(post.id, "PATCH", schedule), context(post.id));
+  expect(response.status).toBe(200);
+  const copies = await prisma.post.findMany({
+    where: { userId, recycledFromId: original.id },
+    orderBy: { scheduledFor: "asc" },
+  });
+  expect(copies.map((p) => p.scheduledFor?.toISOString())).toEqual([scheduledFor, ...repeatDates]);
+  expect(copies.every((p) => p.status === "scheduled" && p.message === body.message)).toBe(true);
+  expect(await prisma.post.findUnique({ where: { id: original.id } })).toEqual(original);
+});
+
+it("validates repeat dates and rolls back the full series on trial exhaustion", async () => {
+  await prisma.userFeature.create({ data: { userId, feature: "BIGBANG" } });
+  const [scheduledFor, ...repeatDates] = Array.from({ length: 52 }, (_, i) =>
+    new Date(Date.now() + (i + 1) * 86_400_000).toISOString(),
+  );
+  const schedule = {
+    message: "Recurring",
+    accountIds: ["account"],
+    scheduledFor,
+    repeatDates,
+    postingMode: "schedule",
+  };
+  const invalid = await create(request("", "POST", { ...schedule, repeatDates: [scheduledFor] }));
+  expect(invalid.status).toBe(400);
+  const response = await create(request("", "POST", schedule));
+  expect([402, 403]).toContain(response.status);
+  expect(await prisma.post.count({ where: { userId } })).toBe(0);
+});

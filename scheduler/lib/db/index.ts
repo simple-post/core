@@ -328,7 +328,11 @@ export class PostsModel {
   }
 
   async createPost(
-    postData: Omit<SocialPost, "id" | "createdAt"> & { workspaceId?: string; workspaceReviewId?: string },
+    postData: Omit<SocialPost, "id" | "createdAt"> & {
+      workspaceId?: string;
+      workspaceReviewId?: string;
+      recycledFromId?: string;
+    },
     userId: string,
     client: PostWriteClient = prisma,
   ): Promise<PostSnapshot> {
@@ -339,6 +343,7 @@ export class PostsModel {
       data: {
         userId,
         workspaceReviewId: postData.workspaceReviewId,
+        recycledFromId: postData.recycledFromId,
         message: postData.message,
         scheduledFor: postData.scheduledFor,
         status: postData.status,

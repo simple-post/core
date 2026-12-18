@@ -180,3 +180,13 @@ it("keeps video editor access limited to the granted account despite GLOBAL_FEAT
     else process.env.GLOBAL_FEATURES = original;
   }
 });
+
+it("never enables BIGBANG globally without an individual grant", async () => {
+  process.env.GLOBAL_FEATURES = "BIGBANG";
+  try {
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+  } finally {
+    delete process.env.GLOBAL_FEATURES;
+  }
+});

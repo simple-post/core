@@ -924,5 +924,8 @@
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "사용자가 아직 보지 않은 피드 게시물 수, 저장된 게시물 수, 저장된 가장 최근 게시 시간을 읽습니다. 추가할 새 게시물을 정할 때 사용하세요.",
   "The Feed is not enabled for this account.": "이 계정에는 피드가 활성화되어 있지 않습니다.",
   "First comment is not enabled for this account.": "이 계정에서는 첫 댓글 기능이 활성화되어 있지 않습니다.",
-  "Campaign link tracking is not enabled for this account.": "이 계정에서는 캠페인 링크 추적이 활성화되어 있지 않습니다."
+  "Campaign link tracking is not enabled for this account.": "이 계정에서는 캠페인 링크 추적이 활성화되어 있지 않습니다.",
+  "Advanced scheduling is not enabled for this account.": "이 계정에서는 고급 예약 기능이 활성화되어 있지 않습니다.",
+  "Choose repeat dates after the scheduled post in chronological order.": "예약 게시 이후의 반복 날짜를 시간순으로 선택하세요.",
+  "Retries cannot repeat.": "재시도에는 반복을 설정할 수 없습니다."
 }

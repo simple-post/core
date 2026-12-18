@@ -20,6 +20,7 @@ import {
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { HelpLink } from "@/components/help-link";
 import { PreviewImport } from "@/components/preview-import";
+import { useRepeatSchedule } from "@/components/repeat-picker";
 import {
   ComposerClearButton,
   ComposerDestinationNotice,
@@ -103,6 +104,7 @@ export function CreatePostForm() {
   }
 
   const submitPostMutation = useSubmitPost();
+  const repeat = useRepeatSchedule();
   const { data: defaultRepostSettings } = useRepostSettings();
 
   const {
@@ -328,6 +330,7 @@ export function CreatePostForm() {
         accountIds: string[];
         postingMode: PostingMode;
         scheduledFor?: string;
+        repeatDates?: string[];
         accountOptions?: AccountOptionsMap;
         accountOverrides?: AccountOverridesMap;
         repost?: {
@@ -370,6 +373,7 @@ export function CreatePostForm() {
           return;
         }
         body.scheduledFor = scheduledFor.toISOString();
+        body.repeatDates = repeat.dates(scheduledFor);
       }
 
       const filteredAccountOptions = selectedAccountIds.reduce((acc, accountId) => {
@@ -498,6 +502,7 @@ export function CreatePostForm() {
                     enabled={hasDraftContent}
                     onClick={() => {
                       composer.resetFeedback();
+                      repeat.reset();
                       resetDraftToDefaults();
                       toast.success(copy("Draft cleared"));
                     }}
@@ -536,6 +541,7 @@ export function CreatePostForm() {
             onScheduledDateChange={setScheduledDate}
             onScheduledTimeChange={setScheduledTime}
           />
+          {repeat.picker(scheduledDate, scheduledTime)}
           <TrialExpiryScheduleWarningNotice scheduledFor={scheduledForPreview} />
           {scheduleError ? (
             <p role="alert" className="text-sm text-destructive">

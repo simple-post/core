@@ -16,7 +16,7 @@ export async function workspaceConnections(
   workspaceId: string | null,
   write: boolean | "connect" = false,
 ) {
-  if (!workspaceId) return { userId, workspaceId: null, canConnect: true, canManage: true };
+  if (!workspaceId) return { userId, workspaceId: null, canEdit: true, canConnect: true, canManage: true };
   if (!(await hasFeature(userId, "TEAM_WORKSPACES"))) throw new NotFoundError(serverMessage("Workspace not found"));
   const member = await prisma.teamMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId } },
@@ -27,7 +27,7 @@ export async function workspaceConnections(
   const canManage = canConnect && member.workspace.creatorId === userId;
   if (write === "connect" ? !canConnect : write && !canManage)
     throw new ForbiddenError(serverMessage("Your workspace permissions do not allow this action"));
-  return { userId: member.workspace.creatorId, workspaceId, canConnect, canManage };
+  return { userId: member.workspace.creatorId, workspaceId, canConnect, canManage, canEdit: member.role !== "Viewer" };
 }
 
 export async function requireWorkspaceDestinations(tx: Tx, workspaceId: string, ownerId: string, snapshot: Snapshot) {

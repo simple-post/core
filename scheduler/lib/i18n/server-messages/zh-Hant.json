@@ -924,5 +924,8 @@
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "讀取使用者尚未查看的動態貼文數、已儲存的貼文數，以及最新的已儲存發布時間。用來決定要加入哪些新貼文。",
   "The Feed is not enabled for this account.": "此帳號未啟用動態。",
   "First comment is not enabled for this account.": "此帳戶未啟用首則留言。",
-  "Campaign link tracking is not enabled for this account.": "此帳戶未啟用行銷活動連結追蹤。"
+  "Campaign link tracking is not enabled for this account.": "此帳戶未啟用行銷活動連結追蹤。",
+  "Advanced scheduling is not enabled for this account.": "此帳號尚未啟用進階排程。",
+  "Choose repeat dates after the scheduled post in chronological order.": "請依時間順序選擇在預定發佈時間之後的重複日期。",
+  "Retries cannot repeat.": "重試時無法設定重複發佈。"
 }

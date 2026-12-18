@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { normalizeDelayHours } from "@/components/edit-post-draft";
 import { HelpLink } from "@/components/help-link";
 import { usePostDraft, useOptionalPostDraft } from "@/components/post-draft-context";
+import { useRepeatSchedule } from "@/components/repeat-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -45,6 +46,7 @@ import { workspaceHref } from "./workspace-href";
 interface WorkspacePostFormProps {
   workspace: Workspace;
   post?: Item;
+  recycle?: Item;
   plannedDay?: Date;
   busy: boolean;
   run: Run;
@@ -62,13 +64,22 @@ export function WorkspacePostForm(props: WorkspacePostFormProps) {
   );
 }
 
-function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, close }: WorkspacePostFormProps) {
+function WorkspacePostFormContent({
+  workspace: w,
+  post,
+  recycle,
+  plannedDay,
+  busy,
+  run,
+  close,
+}: WorkspacePostFormProps) {
   const { copy } = useUiCopy();
   const { hasFeature } = useFeatures();
   const router = useRouter();
   const userId = w.member.userId;
   const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
-  const composerPath = post ? `/posts/${post.id}/edit` : "/schedule";
+  const repeat = useRepeatSchedule();
+  const composerPath = recycle ? `/posts/${recycle.id}/duplicate` : post ? `/posts/${post.id}/edit` : "/schedule";
 
   const selectedMode = usePostDraft().planning?.mode ?? (post?.plannedAt || plannedDay ? "schedule" : "draft");
   const mode: PostingMode = locked || (selectedMode === "now" && !w.member.approver) ? "draft" : selectedMode;
@@ -150,7 +161,9 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
   const baseRevision = planning?.baseRevision ?? post?.revision;
 
   // Variants saved before workspace accounts were required stay with the post until removed.
-  const [unassigned, setUnassigned] = useState<Variant[]>(() => post?.variants.filter((v) => !v.accountId) ?? []);
+  const [unassigned, setUnassigned] = useState<Variant[]>(
+    () => (post ?? recycle)?.variants.filter((v) => !v.accountId) ?? [],
+  );
 
   const selectedPlatforms = new Set(selectedAccounts.map((account) => normalizePlatformId(account.platform)));
   const quoteSources = w.posts.flatMap(
@@ -188,7 +201,8 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       toast.error(scheduledTimeMessage(error, copy));
       return;
     }
-    const previous = post?.variants.filter((variant) => variant.accountId || unassigned.includes(variant)) ?? [];
+    const previous =
+      (post ?? recycle)?.variants.filter((variant) => variant.accountId || unassigned.includes(variant)) ?? [];
     const variants = locked
       ? post.variants
       : workspaceVariantsFromDraft({ workspaceId: w.id, files: w.files, draft, accounts, previous });
@@ -214,10 +228,17 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       ...(hasFeature(Feature.BIGBANG) ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
       variants,
     };
+    let repeatDates;
+    try {
+      if (timed && fields.plannedAt) repeatDates = repeat.dates(new Date(fields.plannedAt));
+    } catch (error) {
+      if (error instanceof Error) toast.error(error.message);
+      return;
+    }
     const saved = await run(
       post
-        ? { action: "edit", postId: post.id, revision: baseRevision ?? post.revision, ...fields }
-        : { action: "createPost", ...fields },
+        ? { action: "edit", postId: post.id, revision: baseRevision ?? post.revision, repeatDates, ...fields }
+        : { action: "createPost", repeatDates, ...fields },
     );
     if (!saved) return;
     if (post) {
@@ -253,6 +274,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
           ? undefined
           : () => {
               composer.resetFeedback();
+              repeat.reset();
               resetDraft();
               toast.success(copy("Draft cleared"));
             }
@@ -334,6 +356,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
             onScheduledDateChange={setScheduledDate}
             onScheduledTimeChange={setScheduledTime}
           />
+          {w.member.role !== "Viewer" && !locked && repeat.picker(date, time)}
         </>
       }
       platformOptions={lock(composer.sections.platformOptions)}

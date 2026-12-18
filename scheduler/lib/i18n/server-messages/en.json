@@ -950,5 +950,8 @@
   "Your {{plan}} plan includes {{count, number}} social accounts_one": "Your {{plan}} plan includes {{count, number}} social account",
   "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts",
   "First comment is not enabled for this account.": "First comment is not enabled for this account.",
-  "Campaign link tracking is not enabled for this account.": "Campaign link tracking is not enabled for this account."
+  "Campaign link tracking is not enabled for this account.": "Campaign link tracking is not enabled for this account.",
+  "Advanced scheduling is not enabled for this account.": "Advanced scheduling is not enabled for this account.",
+  "Choose repeat dates after the scheduled post in chronological order.": "Choose repeat dates after the scheduled post in chronological order.",
+  "Retries cannot repeat.": "Retries cannot repeat."
 }

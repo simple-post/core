@@ -1,28 +1,65 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
-import { getUserPostingSlots, postingSlotsRequestSchema, updateUserPostingSlots } from "@/lib/posting-slots/settings";
+import {
+  getUserPostingSlots,
+  listPostingSlotScopes,
+  replaceScopedPostingSlots,
+  scopedPostingSlotsRequestSchema,
+  updateUserPostingSlots,
+} from "@/lib/posting-slots/settings";
+import { isBigBangEnabled, requireBigBangScheduling } from "@/lib/scheduling/access";
 import { handleApiError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
 
+function workspaceParam(req: NextRequest): string | null {
+  return new URL(req.url).searchParams.get("workspace") || null;
+}
+
+// GET /api/v1/posting-slots[?workspace=<id>]
+// Everyone: `{ slots }` (Personal general slots, unchanged). BIGBANG users also
+// get `scopes` (every non-empty scope incl. general) and may read a team
+// workspace with `?workspace=`.
 export async function GET(req: NextRequest) {
   try {
     const session = await requireReadAuth(req);
-    const slots = await getUserPostingSlots(session.user.id);
-    return NextResponse.json({ slots });
+    const userId = session.user.id;
+    const workspaceId = workspaceParam(req);
+    if (workspaceId) await requireBigBangScheduling(userId);
+
+    if (!(await isBigBangEnabled(userId))) {
+      return NextResponse.json({ slots: await getUserPostingSlots(userId) });
+    }
+    const scopes = await listPostingSlotScopes(userId, workspaceId);
+    const slots = scopes.find((scope) => scope.platform === null && scope.categoryId === null)?.slots ?? [];
+    return NextResponse.json({ slots, scopes });
   } catch (error) {
     return handleApiError(error, req);
   }
 }
 
+// PUT /api/v1/posting-slots[?workspace=<id>]
+// Replaces exactly one scope (default: Personal general slots); other scopes
+// are untouched. `platform`, `categoryId` and `workspace` are BIGBANG-only.
 export async function PUT(req: NextRequest) {
   try {
     const session = await requireAuth(req);
-    const body = await req.json();
-    const { slots } = postingSlotsRequestSchema.parse(body);
-    const saved = await updateUserPostingSlots(session.user.id, slots);
-    return NextResponse.json({ slots: saved });
+    const userId = session.user.id;
+    const body = scopedPostingSlotsRequestSchema.parse(await req.json());
+    const workspaceId = workspaceParam(req);
+    const platform = body.platform ?? null;
+    const categoryId = body.categoryId ?? null;
+
+    if (workspaceId || platform || categoryId) {
+      await requireBigBangScheduling(userId);
+    } else if (!(await isBigBangEnabled(userId))) {
+      const saved = await updateUserPostingSlots(userId, body.slots);
+      return NextResponse.json({ slots: saved });
+    }
+
+    const saved = await replaceScopedPostingSlots(userId, { workspaceId, platform, categoryId, slots: body.slots });
+    return NextResponse.json({ slots: saved, platform, categoryId });
   } catch (error) {
     return handleApiError(error, req);
   }

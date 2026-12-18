@@ -7,6 +7,7 @@ import { validateQuoteSource } from "@/lib/quote/source";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { getScheduledForValueError } from "@/lib/validations/scheduled-time";
 
+import { withoutFailedAccountResults } from "./account-schedules";
 import { getTikTokPostRecovery } from "./tiktok-recovery";
 
 /** A timing-only recovery. Content, media, checkpoints, quotas and successful destinations stay intact. */
@@ -53,6 +54,9 @@ export async function scheduleTikTokRetry(
           serverMessage("The previous upload outcome is uncertain. Reconcile it before retrying."),
         );
     }
+    // A staggered post retries its failed accounts at the new time: their
+    // failure entries are cleared (successes kept) so they are due again.
+    const staggered = (post.accountSchedules?.length ?? 0) > 0;
     const updated = await repository.updatePost(
       postId,
       {
@@ -60,6 +64,14 @@ export async function scheduleTikTokRetry(
         tiktokRetryApproved: true,
         scheduledFor,
         errorMessage: "Another TikTok attempt is scheduled. Acceptance is not guaranteed.",
+        ...(staggered
+          ? {
+              accountResults: withoutFailedAccountResults(post.accountResults),
+              accountSchedules: post.accountSchedules!.map((row) =>
+                failedIds.includes(row.accountId) ? { accountId: row.accountId, scheduledFor } : row,
+              ),
+            }
+          : {}),
       },
       { status: post.status, updatedAt: post.updatedAt },
       tx,

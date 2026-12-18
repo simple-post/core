@@ -10,7 +10,12 @@ import {
 } from "@simple-post/sdk";
 import * as z from "zod";
 
-import { postingSlotSchema, postingSlotsRequestSchema } from "@/lib/posting-slots/settings";
+import { CATEGORY_COLORS, createCategorySchema, updateCategorySchema } from "@/lib/categories/constants";
+import {
+  postingSlotSchema,
+  postingSlotsRequestSchema,
+  scopedPostingSlotsRequestSchema,
+} from "@/lib/posting-slots/settings";
 import { createPostSchema, updatePostSchema } from "@/lib/validations/posts";
 
 export const JsonValueSchema = z.unknown();
@@ -53,11 +58,74 @@ export const PostingSlotSchema = postingSlotSchema.meta({ id: "PostingSlot" });
 
 export const PostingSlotsRequestSchema = postingSlotsRequestSchema.meta({ id: "PostingSlotsRequest" });
 
+export const ScopedPostingSlotsRequestSchema = scopedPostingSlotsRequestSchema
+  .describe(
+    "Advanced scheduling (private feature): optional platform and/or categoryId replace only that slot scope. Omit both to replace the general slots.",
+  )
+  .meta({ id: "ScopedPostingSlotsRequest" });
+
+export const PostingSlotScopeSchema = z
+  .object({
+    platform: z.string().nullable().describe("Platform id, or null for all platforms."),
+    categoryId: z.string().nullable().describe("Category id, or null for no category."),
+    slots: z.array(PostingSlotSchema),
+  })
+  .meta({ id: "PostingSlotScope" });
+
 export const PostingSlotsEnvelopeSchema = z
   .object({
     slots: z.array(PostingSlotSchema),
+    scopes: z
+      .array(PostingSlotScopeSchema)
+      .optional()
+      .describe("Advanced scheduling only: every non-empty slot scope, including the general one."),
+    platform: z.string().nullable().optional().describe("Advanced scheduling only: the replaced scope's platform."),
+    categoryId: z.string().nullable().optional().describe("Advanced scheduling only: the replaced scope's category."),
   })
   .meta({ id: "PostingSlotsEnvelope" });
+
+export const NextPostingSlotsSchema = z
+  .object({
+    timeZone: z.string(),
+    staggered: z.boolean().describe("True when the platforms resolve to different times."),
+    accounts: z.array(
+      z.object({
+        accountId: z.string(),
+        platform: z.string(),
+        scheduledFor: z.iso.datetime(),
+        source: z.enum(["category_platform", "category", "platform", "general"]),
+      }),
+    ),
+    platforms: z.array(
+      z.object({
+        platform: z.string(),
+        scheduledFor: z.iso.datetime(),
+        source: z.enum(["category_platform", "category", "platform", "general"]),
+      }),
+    ),
+  })
+  .meta({ id: "NextPostingSlots" });
+
+export const PostCategorySchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    color: z.enum(CATEGORY_COLORS),
+    position: z.number().int(),
+    postCounts: z
+      .object({
+        drafts: z.number().int(),
+        scheduled: z.number().int(),
+        past: z.number().int(),
+        failed: z.number().int(),
+      })
+      .optional(),
+  })
+  .meta({ id: "PostCategory" });
+
+export const CreatePostCategoryRequestSchema = createCategorySchema.meta({ id: "CreatePostCategoryRequest" });
+
+export const UpdatePostCategoryRequestSchema = updateCategorySchema.meta({ id: "UpdatePostCategoryRequest" });
 
 export const UpdatePostRequestSchema = updatePostSchema.meta({ id: "UpdatePostRequest" });
 
@@ -112,6 +180,18 @@ export const PostSchema = z
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     quotePostId: z.string().nullable().optional(),
+    categoryId: z.string().optional().describe("Advanced scheduling only: the post's category."),
+    category: z
+      .object({ id: z.string(), name: z.string(), color: z.string() })
+      .nullable()
+      .optional()
+      .describe("Advanced scheduling only: the post's category."),
+    accountSchedules: z
+      .array(z.object({ accountId: z.string(), scheduledFor: z.iso.datetime() }))
+      .optional()
+      .describe(
+        "Advanced scheduling only: per-account publish times of a staggered post. scheduledFor is the earliest time not yet attempted.",
+      ),
     analytics: z
       .object({
         views: z.number().nullable(),

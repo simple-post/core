@@ -1,0 +1,267 @@
+import { computeNextSlotTimes, expandSlotOccurrences } from "@/lib/posting-slots/next-slot";
+import { prisma } from "@/lib/prisma";
+import { ValidationError } from "@/lib/utils/errors";
+import { workspaceConnections } from "@/lib/workspaces/connections";
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    postingSlot: { findMany: jest.fn() },
+    connectedAccount: { findMany: jest.fn() },
+    post: { findMany: jest.fn() },
+    postCategory: { findUnique: jest.fn() },
+    userPublishingPreferences: { findUnique: jest.fn() },
+  },
+}));
+jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: jest.fn() }));
+
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const slotRow = (
+  time: string,
+  scope: { platform?: string; categoryId?: string } = {},
+  weekdays: number[] = ALL_DAYS,
+) => ({ time, weekdays, platform: scope.platform ?? null, categoryId: scope.categoryId ?? null });
+
+// Monday 2026-06-01 10:00 UTC.
+const now = new Date("2026-06-01T10:00:00Z");
+
+function setup({
+  slots = [] as ReturnType<typeof slotRow>[],
+  accounts = [{ id: "x1", platform: "twitter" }] as { id: string; platform: string }[],
+  posts = [] as unknown[],
+} = {}) {
+  jest.mocked(prisma.postingSlot.findMany).mockResolvedValue(slots as never);
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue(accounts as never);
+  jest.mocked(prisma.post.findMany).mockResolvedValue(posts as never);
+  jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue(null);
+}
+
+const compute = (overrides: Partial<Parameters<typeof computeNextSlotTimes>[0]> = {}) =>
+  computeNextSlotTimes({ userId: "u1", accountIds: ["x1"], timeZone: "UTC", now, ...overrides });
+
+beforeEach(() => jest.resetAllMocks());
+
+describe("computeNextSlotTimes", () => {
+  it("uses the general slots and gives every account of a platform the same time", async () => {
+    setup({
+      slots: [slotRow("09:00")],
+      accounts: [
+        { id: "x1", platform: "twitter" },
+        { id: "x2", platform: "x" },
+        { id: "b1", platform: "bluesky" },
+      ],
+    });
+    const result = await compute({ accountIds: ["x1", "x2", "b1"] });
+    expect(result.map(({ accountId, platform, source }) => [accountId, platform, source])).toEqual([
+      ["x1", "x", "general"],
+      ["x2", "x", "general"],
+      ["b1", "bluesky", "general"],
+    ]);
+    expect(new Set(result.map((entry) => entry.scheduledFor.toISOString()))).toEqual(
+      new Set(["2026-06-02T09:00:00.000Z"]),
+    );
+  });
+
+  it("starts strictly after now plus one minute", async () => {
+    setup({ slots: [slotRow("10:01")] });
+    const [later] = await compute();
+    expect(later.scheduledFor.toISOString()).toBe("2026-06-02T10:01:00.000Z");
+    setup({ slots: [slotRow("10:02")] });
+    const [sooner] = await compute();
+    expect(sooner.scheduledFor.toISOString()).toBe("2026-06-01T10:02:00.000Z");
+  });
+
+  it("resolves category+platform, category, platform, then general", async () => {
+    const accounts = [{ id: "b1", platform: "bluesky" }];
+    const slots = [
+      slotRow("09:00"),
+      slotRow("11:00", { platform: "bluesky" }),
+      slotRow("13:00", { categoryId: "c1" }),
+      slotRow("15:00", { categoryId: "c1", platform: "bluesky" }),
+    ];
+    jest.mocked(prisma.postCategory.findUnique).mockResolvedValue({
+      id: "c1",
+      name: "News",
+      color: "red",
+      position: 0,
+      userId: "u1",
+      workspaceId: null,
+    } as never);
+
+    setup({ slots, accounts });
+    const sourceFor = async (categoryId: string | null) => {
+      const [first] = await compute({ accountIds: ["b1"], categoryId });
+      return [first.source, first.scheduledFor.toISOString()];
+    };
+    expect(await sourceFor("c1")).toEqual(["category_platform", "2026-06-01T15:00:00.000Z"]);
+    expect(await sourceFor(null)).toEqual(["platform", "2026-06-01T11:00:00.000Z"]);
+
+    setup({ slots: slots.filter((slot) => !(slot.categoryId && slot.platform)), accounts });
+    expect(await sourceFor("c1")).toEqual(["category", "2026-06-01T13:00:00.000Z"]);
+
+    setup({ slots: slots.filter((slot) => !slot.categoryId), accounts });
+    expect(await sourceFor("c1")).toEqual(["platform", "2026-06-01T11:00:00.000Z"]);
+
+    setup({ slots: [slotRow("09:00")], accounts });
+    expect(await sourceFor("c1")).toEqual(["general", "2026-06-02T09:00:00.000Z"]);
+  });
+
+  it("lets platforms resolve to different times", async () => {
+    setup({
+      slots: [slotRow("09:00"), slotRow("14:00", { platform: "bluesky" })],
+      accounts: [
+        { id: "x1", platform: "x" },
+        { id: "b1", platform: "bluesky" },
+      ],
+    });
+    const result = await compute({ accountIds: ["x1", "b1"] });
+    expect(result.map((entry) => entry.scheduledFor.toISOString())).toEqual([
+      "2026-06-02T09:00:00.000Z",
+      "2026-06-01T14:00:00.000Z",
+    ]);
+  });
+
+  it("skips minutes occupied on the same platform only, including staggered rows", async () => {
+    setup({
+      slots: [slotRow("09:00")],
+      accounts: [
+        { id: "x1", platform: "x" },
+        { id: "b1", platform: "bluesky" },
+      ],
+      posts: [
+        // Plain post: X publishes Tue 09:00.
+        {
+          scheduledFor: new Date("2026-06-02T09:00:00Z"),
+          accounts: [{ id: "xo", platform: "twitter" }],
+          accountSchedules: [],
+        },
+        // Staggered post: Bluesky Wed 09:00 (row wins over scheduledFor), X Thu 09:00.
+        {
+          scheduledFor: new Date("2026-06-03T09:00:00Z"),
+          accounts: [
+            { id: "bo", platform: "bluesky" },
+            { id: "xo2", platform: "x" },
+          ],
+          accountSchedules: [
+            { accountId: "bo", scheduledFor: new Date("2026-06-03T09:00:00Z") },
+            { accountId: "xo2", scheduledFor: new Date("2026-06-04T09:00:00Z") },
+          ],
+        },
+      ],
+    });
+    const result = await compute({ accountIds: ["x1", "b1"] });
+    expect(result.map((entry) => [entry.platform, entry.scheduledFor.toISOString()])).toEqual([
+      ["x", "2026-06-03T09:00:00.000Z"],
+      ["bluesky", "2026-06-02T09:00:00.000Z"],
+    ]);
+  });
+
+  it("compares occupancy at local-minute precision in the target zone", async () => {
+    setup({
+      slots: [slotRow("11:00")],
+      posts: [
+        {
+          // 09:00 UTC is 11:00 in Berlin during summer time.
+          scheduledFor: new Date("2026-06-02T09:00:00Z"),
+          accounts: [{ id: "xo", platform: "x" }],
+          accountSchedules: [],
+        },
+      ],
+    });
+    const [first] = await compute({ timeZone: "Europe/Berlin" });
+    expect(first.scheduledFor.toISOString()).toBe("2026-06-02T09:00:00.000Z".replace("06-02", "06-03"));
+  });
+
+  it("passes excludePostId and the scheduled/pending filter to the occupancy query", async () => {
+    setup({ slots: [slotRow("09:00")] });
+    await compute({ excludePostId: "post-9" });
+    const where = jest.mocked(prisma.post.findMany).mock.calls[0][0]!.where!;
+    expect(where).toMatchObject({
+      userId: "u1",
+      status: { in: ["scheduled", "pending"] },
+      id: { not: "post-9" },
+    });
+    expect(where.OR).toHaveLength(2);
+  });
+
+  it("throws a ValidationError naming the platform when it has no slot", async () => {
+    setup({ slots: [slotRow("09:00", { platform: "bluesky" })], accounts: [{ id: "x1", platform: "twitter" }] });
+    const error = await compute().catch((error_) => error_);
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error.statusCode).toBe(400);
+    expect(error.message).toContain("X (Twitter)");
+  });
+
+  it("does not use slots that have no enabled weekday", async () => {
+    setup({ slots: [slotRow("09:00", {}, [])] });
+    await expect(compute()).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("rejects unknown accounts and empty selections", async () => {
+    setup({ slots: [slotRow("09:00")], accounts: [] });
+    await expect(compute()).rejects.toMatchObject({ statusCode: 404 });
+    await expect(compute({ accountIds: [] })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("falls back from the explicit zone to the saved preference, then UTC", async () => {
+    setup({ slots: [slotRow("09:00")] });
+    jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue({ timeZone: "Europe/Berlin" } as never);
+    const [saved] = await computeNextSlotTimes({ userId: "u1", accountIds: ["x1"], now });
+    expect(saved.scheduledFor.toISOString()).toBe("2026-06-02T07:00:00.000Z");
+    jest.mocked(prisma.userPublishingPreferences.findUnique).mockResolvedValue(null);
+    const [fallback] = await computeNextSlotTimes({ userId: "u1", accountIds: ["x1"], now });
+    expect(fallback.scheduledFor.toISOString()).toBe("2026-06-02T09:00:00.000Z");
+    await expect(compute({ timeZone: "Mars/Base" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("reads team workspace slots and accounts by workspace after a membership check", async () => {
+    jest.mocked(workspaceConnections).mockResolvedValue({ userId: "owner", workspaceId: "w1" } as never);
+    setup({ slots: [slotRow("09:00")] });
+    await compute({ workspaceId: "w1" });
+    expect(workspaceConnections).toHaveBeenCalledWith("u1", "w1", false);
+    expect(prisma.postingSlot.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: "w1" } }));
+    expect(prisma.connectedAccount.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: ["x1"] }, workspaceId: "w1" } }),
+    );
+  });
+});
+
+describe("expandSlotOccurrences DST handling in Europe/Berlin", () => {
+  const berlin = "Europe/Berlin";
+
+  it("keeps the local wall-clock time across the last Sunday of March", () => {
+    // Saturday 2026-03-28 12:00 UTC; daily 09:00 slot.
+    const occurrences = expandSlotOccurrences(
+      [{ time: "09:00", weekdays: ALL_DAYS }],
+      berlin,
+      new Date("2026-03-28T12:00:00Z"),
+      3,
+    ).map((date) => date.toISOString());
+    expect(occurrences).toEqual(["2026-03-29T07:00:00.000Z", "2026-03-30T07:00:00.000Z", "2026-03-31T07:00:00.000Z"]);
+  });
+
+  it("skips a wall-clock time that does not exist on the spring-forward day", () => {
+    const occurrences = expandSlotOccurrences(
+      [{ time: "02:30", weekdays: [0] }],
+      berlin,
+      new Date("2026-03-22T12:00:00Z"),
+      30,
+    ).map((date) => date.toISOString());
+    // Sunday 2026-03-29 02:30 never happens; the next Sunday is already CEST.
+    expect(occurrences.slice(0, 3)).toEqual([
+      "2026-04-05T00:30:00.000Z",
+      "2026-04-12T00:30:00.000Z",
+      "2026-04-19T00:30:00.000Z",
+    ]);
+  });
+
+  it("uses the zone's weekday, not UTC's", () => {
+    // Monday-only 00:30 slot: Sunday 23:30 UTC is already Monday in Berlin.
+    const occurrences = expandSlotOccurrences(
+      [{ time: "00:30", weekdays: [1] }],
+      berlin,
+      new Date("2026-06-06T12:00:00Z"),
+      10,
+    ).map((date) => date.toISOString());
+    expect(occurrences[0]).toBe("2026-06-07T22:30:00.000Z");
+  });
+});

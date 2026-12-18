@@ -5,6 +5,8 @@ import { mapPlatformName } from "@simple-post/sdk/platform-names";
 import { assertActiveSubscription, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { createLogger, serializeError } from "@/lib/logger";
 import { dispatchBillingNotifications } from "@/lib/notifications/billing-notifications";
 import { dispatchDisconnectNotifications } from "@/lib/notifications/disconnect-notifications";
@@ -96,6 +98,7 @@ interface DuePost {
   repostEnabled: boolean;
   repostDelayHours: number;
   quotePostId: string | null;
+  linkUtm?: unknown;
   scheduledFor: Date;
   quotePost: { status: string } | null;
   // Team deliveries are linked to their workspace only through the approved
@@ -475,15 +478,23 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     // Revalidate at dispatch time as well as creation time. Remote URLs can
     // change while a post is waiting in the queue, and this also protects
     // posts scheduled before trusted size measurement was introduced.
+    const tagged = tagPostContent(
+      {
+        message: post.message,
+        accountOverrides: (post.accountOverrides as AccountOverridesMap | null) ?? undefined,
+        thread: post.thread ?? undefined,
+      },
+      normalizeLinkUtm(post.linkUtm),
+    );
     const validation = await validatePostForAccounts({
       userId: post.userId,
       workspaceId: post.workspaceReview?.post.workspaceId,
-      message: post.message,
+      message: tagged.message,
       media: post.media,
       accountIds,
       accountOptions: (post.accountOptions as AccountOptionsMap | null) ?? undefined,
-      accountOverrides: (post.accountOverrides as AccountOverridesMap | null) ?? undefined,
-      thread: post.thread ?? undefined,
+      accountOverrides: tagged.accountOverrides,
+      thread: tagged.thread,
     });
     if (validation.accounts.length !== accountIds.length) {
       throw new Error(ACCOUNTS_NO_LONGER_EXIST);
@@ -525,12 +536,12 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
 
     const postingResults = await postToAccounts(
       post.userId,
-      post.message,
+      tagged.message,
       post.media,
       accountIds,
       (post.accountOptions as AccountOptionsMap | null) ?? undefined,
-      (post.accountOverrides as AccountOverridesMap | null) ?? undefined,
-      post.thread ?? undefined,
+      tagged.accountOverrides,
+      tagged.thread,
       quoteTargets,
       undefined,
       {

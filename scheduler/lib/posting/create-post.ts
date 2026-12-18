@@ -15,6 +15,8 @@ import {
 import { PostsModel } from "@/lib/db";
 import { canonicalMessage, serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { createLogger, serializeError } from "@/lib/logger";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { requireAuth } from "@/lib/middleware/auth";
@@ -158,16 +160,25 @@ export async function createPost(
       scheduledFor,
     });
 
+    const utm = await resolveCampaignUtm(userId, validated.utm);
+    const tagged = tagPostContent(
+      {
+        message: validated.message,
+        thread: validated.thread,
+        accountOverrides: validated.accountOverrides,
+      },
+      utm,
+    );
     const validation = await validatePostForAccounts({
       checkAccountReadiness: postingMode !== "draft",
       imageFit: validated.imageFit,
       userId,
-      message: validated.message,
+      message: tagged.message,
       media: mediaFiles,
       accountIds: validated.accountIds,
       accountOptions: validated.accountOptions,
-      accountOverrides: validated.accountOverrides,
-      thread: validated.thread,
+      accountOverrides: tagged.accountOverrides,
+      thread: tagged.thread,
     });
 
     if (validation.accounts.length !== validated.accountIds.length) {
@@ -244,6 +255,7 @@ export async function createPost(
             thread: validated.thread,
             quotePostId: validated.quotePostId,
             idempotencyKey: validated.idempotencyKey,
+            utm,
           },
           userId,
           tx,
@@ -307,12 +319,12 @@ export async function createPost(
         const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
         const results = await postToAccounts(
           userId,
-          validated.message,
+          tagged.message,
           mediaFiles,
           validated.accountIds,
           validated.accountOptions,
-          validated.accountOverrides,
-          validated.thread,
+          tagged.accountOverrides,
+          tagged.thread,
           quoteTargets,
           onPostingResult,
           { postId: post.id, source: "api" },

@@ -1,6 +1,8 @@
 import { AccountOptionsValueSchema, MAX_THREAD_SEGMENTS, PlatformSchema, RepostSettingsSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { LinkUtmSchema } from "@/lib/link-utm/schema";
+
 import { customWorkspaceColorPattern, workspaceColors, type WorkspaceColor } from "./colors";
 import { roles } from "./roles";
 
@@ -46,6 +48,7 @@ export const snapshotSchema = z.object({
   plannedAt: timestamp.nullable(),
   quotePostId: id.nullish(),
   repost: RepostSettingsSchema.nullish(),
+  utm: LinkUtmSchema.nullish(),
   variants: z
     .array(variantSchema)
     .min(1)

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -25,6 +26,7 @@ import {
   ComposerHeading,
   PostComposer,
 } from "@/components/visual/post-composer";
+import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
 import { useRepostSettings } from "@/hooks/use-repost-settings";
@@ -33,6 +35,7 @@ import { getAccountDisplayName } from "@/lib/config";
 import { rememberFeedbackMoment } from "@/lib/feedback/client";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { logClientError } from "@/lib/logger/client";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import {
@@ -112,6 +115,7 @@ export function CreatePostForm() {
     scheduledTime,
     accountOptions,
     repostSettings,
+    linkUtm,
     thread,
     quotePostId,
     hasDraftContent,
@@ -140,6 +144,7 @@ export function CreatePostForm() {
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [trialSubmissionError, setTrialSubmissionError] = useState<string | null>(null);
 
+  const { hasFeature } = useFeatures();
   const composer = useSharedComposer({
     postingMode,
     requireTikTokConsent: postingMode !== "draft",
@@ -330,6 +335,7 @@ export function CreatePostForm() {
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string;
+        utm?: ReturnType<typeof normalizeLinkUtm>;
       } = {
         message: message.trim(),
         accountIds: selectedAccountIds,
@@ -373,6 +379,10 @@ export function CreatePostForm() {
 
       if (quotePostId) {
         body.quotePostId = quotePostId;
+      }
+
+      if (hasFeature(Feature.BIGBANG)) {
+        body.utm = normalizeLinkUtm(linkUtm);
       }
 
       const data = await submitPostMutation.mutateAsync({

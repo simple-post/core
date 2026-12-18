@@ -1,3 +1,5 @@
+import type { LinkUtm } from "@/lib/link-utm/schema";
+
 import type { Prisma } from "@prisma/client";
 import type {
   PlacementResult,
@@ -118,6 +120,8 @@ export interface SocialPost {
   accountResults?: AccountResultsMap | null;
   quotePostId?: string | null;
   idempotencyKey?: string | null;
+  /** Campaign parameters applied to links in this post. Absent when campaign links are off. */
+  utm?: LinkUtm | null;
   /** Cross-account metric totals for published posts (lists only). */
   analytics?: PostAnalyticsBadge | null;
 }

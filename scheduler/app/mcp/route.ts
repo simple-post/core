@@ -168,6 +168,7 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
   const [
     imageFittingEnabled,
+    linkUtmEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
@@ -177,6 +178,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     mediaEnabled,
   ] = await Promise.all([
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
+    hasFeature(authContext.userId, Feature.BIGBANG),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
     hasFeature(authContext.userId, Feature.SOCIAL_INBOX),
@@ -188,6 +190,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   authContext = {
     ...authContext,
     imageFittingEnabled,
+    linkUtmEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
@@ -224,6 +227,12 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
+        (authContext.linkUtmEnabled
+          ? "\n\n" +
+            copy(
+              "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.",
+            )
+          : "") +
         (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")
           ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
           : "") +

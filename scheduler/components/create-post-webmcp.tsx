@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 
 import Link from "next/link";
 
+import { Feature } from "@prisma/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot } from "lucide-react";
 
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { UiCopy } from "@/components/ui-copy";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { localizedPostStatus } from "@/lib/i18n/presentation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -32,6 +34,8 @@ const WebMcpContext = createContext<{ status: WebMcpStatus; created: CreatedPost
 // Register once for the signed-in app, independently of the instructions UI.
 export function WebMcpProvider({ children }: { children: ReactNode }) {
   const { copy, locale } = useUiCopy();
+  const { hasFeature } = useFeatures();
+  const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<WebMcpStatus>("loading");
   const [created, setCreated] = useState<CreatedPostResult | null>(null);
@@ -48,6 +52,7 @@ export function WebMcpProvider({ children }: { children: ReactNode }) {
     const tools = createPostTools({
       copy,
       locale,
+      linkUtmEnabled,
       fetch: (...args) => fetch(...args),
       onCreated: (result) => {
         if (!controller.signal.aborted) setCreated(result);
@@ -72,7 +77,7 @@ export function WebMcpProvider({ children }: { children: ReactNode }) {
         }
       });
     return () => controller.abort();
-  }, [queryClient, copy, locale]);
+  }, [queryClient, copy, locale, linkUtmEnabled]);
 
   return <WebMcpContext.Provider value={{ status, created }}>{children}</WebMcpContext.Provider>;
 }

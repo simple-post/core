@@ -12,6 +12,9 @@ import { z } from "zod";
 import { hasFeature } from "@/lib/features";
 import { serverT } from "@/lib/i18n/server";
 import { validationMessage } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { LINK_UTM_DESCRIPTION, LinkUtmSchema } from "@/lib/link-utm/schema";
 import { mediaLogger, serializeError } from "@/lib/logger";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { prisma } from "@/lib/prisma";
@@ -49,6 +52,7 @@ export const validatePostSchema = z.object({
     ),
   thread: mcpThreadSchema,
   accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
+  utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
 });
 
 const validationIssueSchema = z.object({
@@ -65,6 +69,12 @@ export const validationAccountSchema = mcpAccountIdentitySchema.extend({
   errors: z.array(validationIssueSchema),
   warnings: z.array(validationIssueSchema),
 });
+
+export function validatePostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? validatePostOutputSchema.extend({ utm: LinkUtmSchema.optional() })
+    : validatePostOutputSchema;
+}
 
 export const validatePostOutputSchema = z.object({
   imageFitHelp: z.string().optional(),
@@ -234,14 +244,23 @@ export async function validatePost(
     return undefined;
   });
   const ingestedThread = ingested?.thread ?? threadSegments;
+  const utm = await resolveCampaignUtm(userId, input.utm);
+  const tagged = tagPostContent(
+    {
+      message: input.message,
+      thread: ingestedThread,
+      accountOverrides: ingested?.accountOverrides ?? accountOverrides,
+    },
+    utm,
+  );
 
   return await validateResolvedPost(userId, {
     imageFit: input.imageFit,
-    message: input.message,
+    message: tagged.message,
     accountIds,
     accountOptions: ingested?.accountOptions ?? accountOptions,
-    accountOverrides: ingested?.accountOverrides ?? accountOverrides,
+    accountOverrides: tagged.accountOverrides,
     media: ingested?.media ?? mediaFiles,
-    thread: ingestedThread.length > 0 ? ingestedThread : undefined,
+    thread: tagged.thread,
   });
 }

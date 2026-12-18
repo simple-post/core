@@ -1,4 +1,8 @@
 {
+  "About campaign links": "À propos des liens de campagne",
+  "Adds these parameters to links in this post.": "Ajoute ces paramètres aux liens de cette publication.",
+  "Campaign links": "Liens de campagne",
+  "Content": "Contenu",
   "Disconnected account": "Compte déconnecté",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "Les publications restent dans votre historique. La déconnexion supprime l’accès aux statistiques et à la boîte de réception de ce compte.",
   "Choose a plan to publish": "Choisir une formule pour publier",
@@ -9,6 +13,7 @@
   "Open composer with video": "Ouvrir l’éditeur avec la vidéo",
   "Replace attachments and open composer": "Remplacer les pièces jointes et ouvrir l’éditeur",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "SimplePost utilise les services de l’API YouTube lorsque vous connectez une chaîne YouTube. Nous conservons l’identifiant et le nom de la chaîne, l’URL de l’image de profil ainsi que les autorisations et jetons OAuth pour maintenir la connexion.",
+  "Term": "Terme",
   "This video is no longer available.": "Cette vidéo n’est plus disponible.",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "Pour supprimer la connexion enregistrée et ses jetons, déconnectez la chaîne YouTube dans SimplePost. Pour révoquer l’accès auprès de Google, utilisez les <part1>autorisations de votre compte Google</part1>. Pour demander la suppression de données conservées, consultez la page de <part2>suppression du compte et des données</part2> ou écrivez à <part3></part3>.",
   "Use your video in SimplePost": "Utilisez votre vidéo dans SimplePost",

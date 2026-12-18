@@ -1,4 +1,8 @@
 {
+  "About campaign links": "關於廣告活動連結",
+  "Adds these parameters to links in this post.": "將這些參數加到這則貼文中的連結。",
+  "Campaign links": "廣告活動連結",
+  "Content": "內容",
   "Disconnected account": "已中斷連線的帳號",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "已發佈的貼文會保留在歷史紀錄中。中斷連線後，你將無法存取此帳號的分析資料和收件匣。",
   "Choose a plan to publish": "選擇方案以發布",
@@ -9,6 +13,7 @@
   "Open composer with video": "在貼文編輯器中開啟影片",
   "Replace attachments and open composer": "替換附件並開啟貼文編輯器",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "連結 YouTube 頻道後，SimplePost 會使用 YouTube API 服務。為維持連結，我們會儲存頻道 ID、名稱、個人資料圖片網址，以及 OAuth 權限和權杖。",
+  "Term": "關鍵字",
   "This video is no longer available.": "此影片已無法存取。",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "若要移除儲存的連結及其權杖，請在 SimplePost 中中斷 YouTube 頻道連結。若要在 Google 撤銷存取權，請使用 <part1>Google 帳戶權限設定</part1>。若要要求刪除已儲存的資料，請參閱<part2>帳戶與資料刪除說明</part2>或寄送電子郵件至 <part3></part3>。",
   "Use your video in SimplePost": "在 SimplePost 中使用你的影片",

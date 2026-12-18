@@ -19,6 +19,7 @@ enum Feature {
   TEAM_WORKSPACES
   VIDEO_EDITOR
   FEED
+  BIGBANG
 }
 
 model UserFeature {
@@ -506,6 +507,9 @@ model Post {
   // request (agent timeout, network blip) returns the original post instead
   // of publishing twice.
   idempotencyKey String?
+
+  // Campaign parameters applied to http(s) links in the post text at validation and publish.
+  linkUtm Json?
 
   // Relations
   accounts  ConnectedAccount[]

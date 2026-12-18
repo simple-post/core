@@ -31,7 +31,9 @@ import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
+import { latestPublishTime } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
@@ -40,10 +42,12 @@ import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
+import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { ConflictError, sanitizeForJson } from "@/lib/utils/errors";
 import { deleteMediaFiles } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
+import { usesAdvancedScheduling } from "@/lib/validations/posts";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
@@ -64,9 +68,25 @@ import {
   toMediaFiles,
   toThreadSegments,
 } from "./media-schema";
+import {
+  BIGBANG_POSTING_MODE_DESCRIPTION,
+  bigBangPostFields,
+  bigBangPostOutput,
+  bigBangPostOutputFields,
+  nextSlotOutput,
+  nextSlotOutputSchema,
+  planNewPostSchedule,
+  planUpdatedPostSchedule,
+  type BigBangPostOutput,
+  type PlannedPostSchedule,
+} from "./scheduling";
 import { toMcpValidationResult, validatePost, validatePostOutputSchema, validateResolvedPost } from "./validation";
 
-export const createPostSchema = z.object({
+const POSTING_MODE_DESCRIPTION =
+  "'now' to post immediately, 'schedule' to schedule for later, or 'draft' to save in SimplePost without uploading. To upload to TikTok inbox, use 'now' with accountOptions[accountId].publishMode='draft'";
+
+/** The tool as it exists for every account; the BIGBANG fields are layered on below. */
+const baseCreatePostSchema = z.object({
   imageFit: ImageFitSchema.optional(),
   message: z.string().describe("The post text content"),
   accountIds: AccountIdsSchema.describe(
@@ -82,12 +102,7 @@ export const createPostSchema = z.object({
     ),
   thread: mcpThreadSchema,
   accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
-  postingMode: z
-    .enum(["now", "schedule", "draft"])
-    .default("now")
-    .describe(
-      "'now' to post immediately, 'schedule' to schedule for later, or 'draft' to save in SimplePost without uploading. To upload to TikTok inbox, use 'now' with accountOptions[accountId].publishMode='draft'",
-    ),
+  postingMode: z.enum(["now", "schedule", "draft"]).default("now").describe(POSTING_MODE_DESCRIPTION),
   scheduledFor: z
     .string()
     .datetime({ offset: true })
@@ -112,7 +127,18 @@ export const createPostSchema = z.object({
     ),
 });
 
-export const previewPostSchema = createPostSchema;
+/** Without the BIGBANG fields: what preview_post and non-BIGBANG create_post advertise. */
+export const previewPostSchema = baseCreatePostSchema;
+export const legacyCreatePostSchema = baseCreatePostSchema;
+
+/** Adds categories, per-account times and "next_slot". Only advertised with BIGBANG. */
+export const createPostSchema = baseCreatePostSchema.extend({
+  postingMode: z
+    .enum(["now", "schedule", "draft", "next_slot"])
+    .default("now")
+    .describe(POSTING_MODE_DESCRIPTION + BIGBANG_POSTING_MODE_DESCRIPTION),
+  ...bigBangPostFields,
+});
 
 const recoverySchema = z.object({
   code: z.string(),
@@ -237,9 +263,17 @@ export const inspectPostsSchema = z.object({
     .max(50)
     .default(10)
     .describe("Maximum posts to return. For status='all', this is the maximum returned per status."),
+  categoryId: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "Only posts in this category (ID from list_post_categories), or \"none\" for posts without a category. Ignored with postId.",
+    ),
 });
 
-export const updateScheduledPostSchema = z.object({
+const baseUpdateScheduledPostSchema = z.object({
   expectedUpdatedAt: z.iso
     .datetime()
     .optional()
@@ -294,6 +328,21 @@ export const updateScheduledPostSchema = z.object({
     .describe(
       "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
     ),
+});
+
+/** Without the BIGBANG fields: what update_scheduled_post advertises to every account. */
+export const legacyUpdateScheduledPostSchema = baseUpdateScheduledPostSchema;
+
+/** Adds categories, per-account times and "next_slot". Only advertised with BIGBANG. */
+export const updateScheduledPostSchema = baseUpdateScheduledPostSchema.extend({
+  postingMode: z
+    .enum(["draft", "schedule", "next_slot"])
+    .optional()
+    .describe(
+      "Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state." +
+        BIGBANG_POSTING_MODE_DESCRIPTION,
+    ),
+  ...bigBangPostFields,
 });
 
 export const discardScheduledPostSchema = z.object({
@@ -426,7 +475,38 @@ export const discardScheduledPostOutputSchema = z.object({
   }),
 });
 
-function resolveScheduledFor(input: z.infer<typeof createPostSchema>): Date | null {
+// Output shapes for accounts with advanced scheduling (BIGBANG): the same
+// results plus the post's category and per-account times. Other accounts keep
+// the schemas above untouched.
+const bigBangManagedPostSchema = managedPostSchema.extend(bigBangPostOutputFields);
+
+export const bigBangCreatePostOutputSchema = createPostOutputSchema.extend({
+  post: mcpPostSchema.extend(bigBangPostOutputFields),
+  nextSlot: nextSlotOutputSchema
+    .optional()
+    .describe('Present for postingMode "next_slot": the slot each platform was scheduled into.'),
+});
+export const bigBangInspectPostsOutputSchema = inspectPostsOutputSchema.extend({
+  posts: z.array(bigBangManagedPostSchema),
+});
+export const bigBangUpdateScheduledPostOutputSchema = updateScheduledPostOutputSchema.extend({
+  post: bigBangManagedPostSchema,
+  nextSlot: bigBangCreatePostOutputSchema.shape.nextSlot,
+  summary: updateScheduledPostOutputSchema.shape.summary.extend({
+    categoryChanged: z.boolean().optional(),
+    accountSchedulesChanged: z.boolean().optional(),
+  }),
+});
+export const bigBangDiscardScheduledPostOutputSchema = discardScheduledPostOutputSchema.extend({
+  post: bigBangManagedPostSchema,
+});
+
+/** Result options: whether to include the BIGBANG fields, and the platform of each account. */
+export interface BigBangResultOptions {
+  bigBangEnabled?: boolean;
+}
+
+function resolveScheduledFor(input: { postingMode?: "now" | "schedule" | "draft"; scheduledFor?: string }): Date | null {
   const postingMode = input.postingMode ?? "now";
   if (postingMode === "draft") {
     return null;
@@ -480,7 +560,10 @@ function mapPost(post: {
   repostDueAt?: Date | null;
   repostStatus?: string;
   quotePostId?: string | null;
-}) {
+  categoryId?: string | null;
+  category?: SocialPost["category"];
+  accountSchedules?: SocialPost["accountSchedules"];
+}, bigBang?: { platformByAccount: ReadonlyMap<string, string> }) {
   return {
     id: post.id,
     message: post.message,
@@ -495,11 +578,12 @@ function mapPost(post: {
     repostDueAt: post.repostDueAt?.toISOString() ?? null,
     repostStatus: post.repostStatus ?? "not_applicable",
     quotePostId: post.quotePostId ?? null,
+    ...(bigBang && bigBangPostOutput(post, bigBang.platformByAccount)),
   };
 }
 
 type ManagedPostStatus = z.infer<typeof managedPostStatusSchema>;
-type ManagedPost = z.infer<typeof managedPostSchema>;
+type ManagedPost = z.infer<typeof managedPostSchema> & BigBangPostOutput;
 
 function mapManagedStatus(status: SocialPost["status"]): ManagedPostStatus {
   if (status === "published") return "posted";
@@ -540,6 +624,16 @@ function mapStoredAccountOverrides(
   );
 }
 
+async function platformsByAccount(userId: string, accountIds: string[]): Promise<Map<string, string>> {
+  const accounts = await getAccountMap(userId);
+  return new Map(
+    accountIds.flatMap((accountId) => {
+      const account = accounts.get(accountId);
+      return account ? [[accountId, account.platform] as const] : [];
+    }),
+  );
+}
+
 async function getAccountMap(userId: string) {
   const result = await listAccounts(userId);
   return new Map(result.accounts.map((account) => [account.accountId, account]));
@@ -548,6 +642,7 @@ async function getAccountMap(userId: string) {
 function mapManagedPost(
   post: SocialPost & { updatedAt: Date },
   accountMap: Awaited<ReturnType<typeof getAccountMap>>,
+  bigBang?: boolean,
 ): ManagedPost {
   const thread = mapStoredThread(post.thread);
   const placementResults = Object.fromEntries(
@@ -582,6 +677,8 @@ function mapManagedPost(
     mediaCount: post.media.length,
     threadSegmentCount: thread.length,
     ...(post.analytics === undefined ? {} : { analytics: post.analytics }),
+    ...(bigBang &&
+      bigBangPostOutput(post, new Map([...accountMap].map(([accountId, account]) => [accountId, account.platform])))),
   };
 }
 
@@ -598,7 +695,7 @@ function countStatuses(posts: ManagedPost[]) {
 async function getPostsForStatus(
   repository: PostsModel,
   status: "drafts" | "scheduled" | "posted" | "failed",
-  options: { page: number; limit: number },
+  options: { page: number; limit: number; category?: string },
 ) {
   if (status === "drafts") return await repository.getDraftPosts(options);
   if (status === "scheduled") return await repository.getScheduledPosts(options);
@@ -698,16 +795,25 @@ async function assertCredentialsReadyForPublish(params: {
   postingMode: "now" | "schedule" | "draft";
   scheduledFor: Date | null;
   userId: string;
+  /** Per-account times of a staggered post; each account is checked at its own time. */
+  accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
 }): Promise<void> {
   if (params.postingMode === "draft" || !params.scheduledFor) {
     return;
   }
 
-  const issues = await getCredentialIssuesForPublishTime({
-    accountIds: params.accountIds,
-    publishAt: params.scheduledFor,
-    userId: params.userId,
-  });
+  const issues = params.accountSchedules?.length
+    ? await getCredentialIssuesForSchedule({
+        userId: params.userId,
+        accountIds: params.accountIds,
+        rows: params.accountSchedules,
+        scheduledFor: params.scheduledFor,
+      })
+    : await getCredentialIssuesForPublishTime({
+        accountIds: params.accountIds,
+        publishAt: params.scheduledFor,
+        userId: params.userId,
+      });
   if (issues.length > 0) {
     const message = joinedValidationMessages(issues, " ");
     throw authoredError(new Error(canonicalMessage(message)), message);
@@ -811,7 +917,14 @@ export async function previewPost(
   };
 }
 
-export async function inspectPosts(userId: string, input: z.infer<typeof inspectPostsSchema>) {
+export async function inspectPosts(
+  userId: string,
+  input: z.infer<typeof inspectPostsSchema>,
+  access: BigBangResultOptions = {},
+) {
+  if (input.categoryId) await requireBigBangScheduling(userId);
+  const bigBang = Boolean(access.bigBangEnabled || input.categoryId);
+  const category = input.postId ? undefined : input.categoryId;
   const repository = new PostsModel(userId);
   const accountMap = await getAccountMap(userId);
   const page = input.page ?? 1;
@@ -825,7 +938,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
       throw new Error(POST_NOT_FOUND_MESSAGE);
     }
 
-    const posts = [mapManagedPost(post, accountMap)];
+    const posts = [mapManagedPost(post, accountMap, bigBang)];
     return {
       kind: "posts" as const,
       status: "single" as const,
@@ -838,8 +951,8 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
 
   const status = input.status ?? "all";
   if (status !== "all") {
-    const result = await getPostsForStatus(repository, status, { page, limit });
-    const posts = result.data.map((post) => mapManagedPost(post, accountMap));
+    const result = await getPostsForStatus(repository, status, { page, limit, category });
+    const posts = result.data.map((post) => mapManagedPost(post, accountMap, bigBang));
 
     return {
       kind: "posts" as const,
@@ -852,13 +965,13 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
   }
 
   const [drafts, scheduled, posted, failed] = await Promise.all([
-    getPostsForStatus(repository, "drafts", { page: 1, limit }),
-    getPostsForStatus(repository, "scheduled", { page: 1, limit }),
-    getPostsForStatus(repository, "posted", { page: 1, limit }),
-    getPostsForStatus(repository, "failed", { page: 1, limit }),
+    getPostsForStatus(repository, "drafts", { page: 1, limit, category }),
+    getPostsForStatus(repository, "scheduled", { page: 1, limit, category }),
+    getPostsForStatus(repository, "posted", { page: 1, limit, category }),
+    getPostsForStatus(repository, "failed", { page: 1, limit, category }),
   ]);
   const posts = [...drafts.data, ...scheduled.data, ...posted.data, ...failed.data].map((post) =>
-    mapManagedPost(post, accountMap),
+    mapManagedPost(post, accountMap, bigBang),
   );
 
   return {
@@ -871,7 +984,14 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
   };
 }
 
-export async function updateScheduledPost(userId: string, input: z.infer<typeof updateScheduledPostSchema>) {
+export async function updateScheduledPost(
+  userId: string,
+  input: z.infer<typeof updateScheduledPostSchema>,
+  access: BigBangResultOptions = {},
+): Promise<z.infer<typeof bigBangUpdateScheduledPostOutputSchema>> {
+  // Categories, per-account times and next-slot scheduling are BIGBANG-only.
+  if (usesAdvancedScheduling(input)) await requireBigBangScheduling(userId);
+  const bigBang = Boolean(access.bigBangEnabled || usesAdvancedScheduling(input));
   const hasChanges =
     input.message !== undefined ||
     input.accountIds !== undefined ||
@@ -882,6 +1002,8 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     input.imageFit !== undefined ||
     input.postingMode !== undefined ||
     input.scheduledFor !== undefined ||
+    input.categoryId !== undefined ||
+    input.accountSchedules !== undefined ||
     input.quotePostId !== undefined;
 
   if (!hasChanges) {
@@ -905,6 +1027,8 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       "accountOptions",
       "imageFit",
       "quotePostId",
+      "categoryId",
+      "accountSchedules",
     ] as const;
     if (
       input.scheduledFor &&
@@ -914,7 +1038,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       const updated = await scheduleTikTokRetry(userId, input.postId, input.scheduledFor, input.expectedUpdatedAt);
       return {
         kind: "scheduled_post_update" as const,
-        post: mapManagedPost(updated, await getAccountMap(userId)),
+        post: mapManagedPost(updated, await getAccountMap(userId), bigBang),
         summary: {
           updated: true,
           messageChanged: false,
@@ -925,6 +1049,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
           statusChanged: currentPost.status !== "scheduled",
           scheduledForChanged: true,
           quoteChanged: false,
+          ...(bigBang && { categoryChanged: false, accountSchedulesChanged: false }),
         },
       };
     }
@@ -975,7 +1100,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     return {
       kind: "scheduled_post_update" as const,
       retryKind: "story" as const,
-      post: mapManagedPost(updated.post, await getAccountMap(userId)),
+      post: mapManagedPost(updated.post, await getAccountMap(userId), bigBang),
       warnings: updated.warnings,
       summary: {
         updated: true,
@@ -987,6 +1112,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
         statusChanged: true,
         scheduledForChanged: true,
         quoteChanged: false,
+        ...(bigBang && { categoryChanged: false, accountSchedulesChanged: false }),
       },
     };
   }
@@ -1047,10 +1173,33 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   accountOverrides = ingested.accountOverrides;
   const threadForValidation = thread && thread.length > 0 ? thread : undefined;
   const currentPostingMode = currentPost.status === "draft" ? "draft" : "schedule";
-  const targetPostingMode = input.postingMode ?? (input.scheduledFor === undefined ? currentPostingMode : "schedule");
-  const scheduledFor =
+  const targetPostingMode: "draft" | "schedule" =
+    input.postingMode === "next_slot"
+      ? "schedule"
+      : (input.postingMode ?? (input.scheduledFor === undefined ? currentPostingMode : "schedule"));
+  const plainScheduledFor = () =>
     targetPostingMode === "schedule" ? resolveUpdatedScheduledFor(input.scheduledFor, currentPost.scheduledFor) : null;
-  const scheduleWarnings = targetPostingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
+  // Staggered posts, per-account times and next-slot scheduling go through the
+  // shared per-account planner; everything else keeps the single-time path.
+  const advancedSchedule =
+    usesAdvancedScheduling(input) || input.accountSchedules !== undefined || Boolean(currentPost.accountSchedules?.length)
+      ? await planUpdatedPostSchedule({
+          userId,
+          postId: currentPost.id,
+          accountIds,
+          targetPostingMode,
+          currentRows: currentPost.accountSchedules ?? [],
+          attemptedAccountIds: Object.keys(currentPost.accountResults ?? {}),
+          currentCategoryId: currentPost.categoryId ?? null,
+          input,
+          plainScheduledFor,
+        })
+      : undefined;
+  const scheduledFor = advancedSchedule ? advancedSchedule.scheduledFor : plainScheduledFor();
+  const scheduleWarnings =
+    targetPostingMode === "schedule"
+      ? await getScheduleWarnings(userId, latestPublishTime(advancedSchedule?.accountSchedules ?? [], scheduledFor))
+      : [];
   const quotePostId = input.quotePostId === undefined ? currentPost.quotePostId : input.quotePostId;
   await validateQuoteSource({
     userId,
@@ -1109,6 +1258,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     postingMode: targetPostingMode,
     scheduledFor,
     userId,
+    accountSchedules: advancedSchedule?.accountSchedules,
   });
 
   const updates: Partial<SocialPost> & { tiktokRetryApproved?: boolean } = {
@@ -1128,8 +1278,11 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   updates.thread = thread ?? [];
   if (targetPostingMode !== currentPostingMode)
     updates.status = targetPostingMode === "schedule" ? "scheduled" : "draft";
-  if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode) updates.scheduledFor = scheduledFor;
+  if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode || advancedSchedule?.touched)
+    updates.scheduledFor = scheduledFor;
   if (input.quotePostId !== undefined) updates.quotePostId = quotePostId;
+  if (input.categoryId !== undefined) updates.categoryId = input.categoryId;
+  if (advancedSchedule?.accountSchedules !== undefined) updates.accountSchedules = advancedSchedule.accountSchedules;
 
   const updatedPost = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
@@ -1173,9 +1326,12 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   const accountMap = await getAccountMap(userId);
   return {
     kind: "scheduled_post_update" as const,
-    post: mapManagedPost(updatedPost, accountMap),
+    post: mapManagedPost(updatedPost, accountMap, bigBang),
     validation,
     warnings: scheduleWarnings,
+    ...(advancedSchedule?.nextSlot && {
+      nextSlot: nextSlotOutput(advancedSchedule.nextSlot.timeZone, advancedSchedule.nextSlot.results),
+    }),
     summary: {
       updated: true,
       messageChanged: input.message !== undefined,
@@ -1184,13 +1340,22 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       threadChanged: input.thread !== undefined || (input.imageFit !== undefined && (thread?.length ?? 0) > 0),
       accountOverridesChanged: input.accountOverrides !== undefined,
       statusChanged: targetPostingMode !== currentPostingMode,
-      scheduledForChanged: input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode,
+      scheduledForChanged:
+        input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode || Boolean(advancedSchedule?.touched),
       quoteChanged: input.quotePostId !== undefined,
+      ...(bigBang && {
+        categoryChanged: input.categoryId !== undefined,
+        accountSchedulesChanged: advancedSchedule?.accountSchedules !== undefined,
+      }),
     },
   };
 }
 
-export async function discardScheduledPost(userId: string, input: z.infer<typeof discardScheduledPostSchema>) {
+export async function discardScheduledPost(
+  userId: string,
+  input: z.infer<typeof discardScheduledPostSchema>,
+  access: BigBangResultOptions = {},
+) {
   const repository = new PostsModel(userId);
   const post = await repository.getPostById(input.postId);
   if (!post) {
@@ -1200,7 +1365,7 @@ export async function discardScheduledPost(userId: string, input: z.infer<typeof
   await assertNoUnresolvedQuotes(userId, input.postId);
 
   const accountMap = await getAccountMap(userId);
-  const mappedPost = mapManagedPost(post, accountMap);
+  const mappedPost = mapManagedPost(post, accountMap, access.bigBangEnabled);
   const media = collectMediaForCleanup(post);
 
   if (input.expectedUpdatedAt && input.expectedUpdatedAt !== post.updatedAt.toISOString()) {
@@ -1271,6 +1436,7 @@ function buildReplayResponse(
   post: SocialPost,
   input: z.infer<typeof createPostSchema>,
   warnings: z.infer<typeof scheduleWarningSchema>[],
+  bigBang?: { platformByAccount: ReadonlyMap<string, string> },
 ) {
   const accountResults = Object.values(post.accountResults ?? {});
   const successCount = accountResults.filter((result) => result.success).length;
@@ -1279,9 +1445,9 @@ function buildReplayResponse(
   return {
     kind: "post" as const,
     message: post.message,
-    postingMode: input.postingMode ?? "now",
+    postingMode: input.postingMode === "next_slot" ? ("schedule" as const) : (input.postingMode ?? "now"),
     mediaCount: post.media.length,
-    post: mapPost(post),
+    post: mapPost(post, bigBang),
     postingResults: accountResults.map((result) => ({
       accountId: result.accountId,
       platform: result.platform,
@@ -1311,8 +1477,13 @@ export async function createPost(
   userId: string,
   input: z.infer<typeof createPostSchema>,
   repost?: RepostSettings,
-): Promise<z.infer<typeof createPostOutputSchema>> {
+  access: BigBangResultOptions = {},
+): Promise<z.infer<typeof bigBangCreatePostOutputSchema>> {
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
+  // Categories, per-account times and next-slot scheduling are BIGBANG-only.
+  const advanced = usesAdvancedScheduling(input);
+  if (advanced) await requireBigBangScheduling(userId);
+  const bigBangOutput = access.bigBangEnabled || advanced;
   const repository = new PostsModel(userId);
 
   // Idempotent creation: a retried call with the same key returns the
@@ -1325,7 +1496,12 @@ export async function createPost(
     if (existing) {
       const existingPost = await repository.getPostById(existing.id);
       if (existingPost) {
-        return buildReplayResponse(existingPost, input, await getScheduleWarnings(userId, existingPost.scheduledFor));
+        return buildReplayResponse(
+          existingPost,
+          input,
+          await getScheduleWarnings(userId, existingPost.scheduledFor),
+          bigBangOutput ? { platformByAccount: await platformsByAccount(userId, existingPost.accountIds) } : undefined,
+        );
       }
     }
   }
@@ -1335,9 +1511,18 @@ export async function createPost(
     accountOptions: await resolveMcpAccountOptions(userId, input.accountIds, input.accountOptions, input.media),
   };
 
-  const scheduledFor = resolveScheduledFor(input);
-  const postingMode = input.postingMode ?? "now";
-  const scheduleWarnings = postingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
+  const advancedSchedule: PlannedPostSchedule | undefined = advanced
+    ? await planNewPostSchedule(userId, input)
+    : undefined;
+  const postingMode = advancedSchedule?.postingMode ?? (input.postingMode as "now" | "schedule" | "draft" | undefined) ?? "now";
+  const accountSchedules = advancedSchedule?.accountSchedules ?? [];
+  const categoryId = advancedSchedule?.categoryId ?? null;
+  const scheduledFor =
+    advancedSchedule && (input.postingMode === "next_slot" || input.accountSchedules?.length)
+      ? advancedSchedule.scheduledFor
+      : resolveScheduledFor({ postingMode, scheduledFor: input.scheduledFor });
+  const scheduleWarnings =
+    postingMode === "schedule" ? await getScheduleWarnings(userId, latestPublishTime(accountSchedules, scheduledFor)) : [];
   let mediaFiles = toMediaFiles(input.media);
   const threadSegments = toThreadSegments(input.thread);
   let threadForPersistence = threadSegments.length > 0 ? threadSegments : undefined;
@@ -1415,6 +1600,12 @@ export async function createPost(
     );
   }
 
+  const bigBang = bigBangOutput
+    ? { platformByAccount: new Map(validation.accounts.map((account) => [account.id, account.platform])) }
+    : undefined;
+  const nextSlotResult = advancedSchedule?.nextSlot
+    ? { nextSlot: nextSlotOutput(advancedSchedule.nextSlot.timeZone, advancedSchedule.nextSlot.results) }
+    : {};
   const mcpValidation = await toMcpValidationResult(
     userId,
     {
@@ -1431,6 +1622,7 @@ export async function createPost(
     postingMode,
     scheduledFor,
     userId,
+    accountSchedules,
   });
 
   // Serialize the quota check and insert for this user. Recheck the
@@ -1471,6 +1663,8 @@ export async function createPost(
           thread: threadForPersistence,
           quotePostId: input.quotePostId,
           idempotencyKey: input.idempotencyKey,
+          ...(categoryId ? { categoryId } : {}),
+          ...(accountSchedules.length > 0 ? { accountSchedules } : {}),
         },
         userId,
         tx,
@@ -1480,7 +1674,7 @@ export async function createPost(
 
     if ("replayedPostId" in creation) {
       const existingPost = await repository.getPostById(creation.replayedPostId!);
-      if (existingPost) return buildReplayResponse(existingPost, input, scheduleWarnings);
+      if (existingPost) return buildReplayResponse(existingPost, input, scheduleWarnings, bigBang);
       throw new Error("The idempotent post could not be loaded after creation");
     }
 
@@ -1500,7 +1694,7 @@ export async function createPost(
       });
       const existingPost = existing ? await repository.getPostById(existing.id) : null;
       if (existingPost) {
-        return buildReplayResponse(existingPost, input, scheduleWarnings);
+        return buildReplayResponse(existingPost, input, scheduleWarnings, bigBang);
       }
     }
     throw createError;
@@ -1603,7 +1797,8 @@ export async function createPost(
         message: input.message,
         postingMode,
         mediaCount: mediaFiles.length,
-        post: mapPost(updatedPost ?? post),
+        post: mapPost(updatedPost ?? post, bigBang),
+        ...nextSlotResult,
         validation: mcpValidation,
         postingResults: sanitizedResults,
         warnings: [],
@@ -1635,7 +1830,8 @@ export async function createPost(
     message: input.message,
     postingMode,
     mediaCount: mediaFiles.length,
-    post: mapPost(post),
+    post: mapPost(post, bigBang),
+    ...nextSlotResult,
     validation: mcpValidation,
     imageFitHelp: canOfferImageFitting
       ? fittableImageIssues.map((issue) => `${issue.platform}: ${validationMessage(issue)}`).join(" ") +

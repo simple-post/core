@@ -54,6 +54,10 @@ import { UPLOAD_MEDIA_DESCRIPTION, uploadMedia, uploadMediaOutputSchema, uploadM
 import { registerPhotoVideoTools } from "./tools/photo-video";
 import { showPostPreview, showPostPreviewOutputSchema, showPostPreviewSchema } from "./tools/post-preview-ui";
 import {
+  bigBangCreatePostOutputSchema,
+  bigBangDiscardScheduledPostOutputSchema,
+  bigBangInspectPostsOutputSchema,
+  bigBangUpdateScheduledPostOutputSchema,
   createPost,
   createPostOutputSchema,
   createPostSchema,
@@ -63,6 +67,8 @@ import {
   inspectPosts,
   inspectPostsOutputSchema,
   inspectPostsSchema,
+  legacyCreatePostSchema,
+  legacyUpdateScheduledPostSchema,
   previewPost,
   previewPostOutputSchema,
   previewPostSchema,
@@ -71,6 +77,8 @@ import {
   updateScheduledPostSchema,
 } from "./tools/posts";
 import { getSchedule, showScheduleOutputSchema, showScheduleSchema } from "./tools/schedule";
+import { BIGBANG_POST_FIELD_NAMES, formatPlatformTimes, type BigBangPostOutput } from "./tools/scheduling";
+import { registerSchedulingTools } from "./tools/scheduling-tools";
 import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoOutputSchema } from "./tools/tiktok";
 import { validatePost, validatePostOutputSchema, validatePostSchema } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
@@ -110,6 +118,21 @@ export const POST_ANALYTICS_INSTRUCTIONS = `# Analytics
 export const FEEDBACK_INSTRUCTIONS = `# Feedback
 
 If the user seems frustrated, hits the same error twice, needs a workaround, or asks for something SimplePost can't do yet (for example an unsupported platform), offer once per conversation, after the task is handled: "Want me to send this to the SimplePost team as feedback? Here's what I'd send: …". Show the exact draft. Call \`submit_feedback\` only after an explicit yes. Include the tool name, error code and platform in \`context\` when they apply. Leave out post content unless the user agrees, then set \`include_content\`. For an unsupported platform, use \`category: "missing_feature"\` and name the platform.`;
+
+export const BIGBANG_SCHEDULING_INSTRUCTIONS = `# Advanced scheduling
+
+- A post can have one optional category. Use \`list_post_categories\` for the IDs (never invent one) and \`create_post_category\`, \`update_post_category\` or \`delete_post_category\` to manage them. Pass \`categoryId\` to \`create_post\` or \`update_scheduled_post\`; filter \`inspect_posts\`, \`get_schedule\` and \`show_schedule\` with \`categoryId\` (an ID, or "none" for uncategorized).
+- Posting slots are recurring local times. \`get_posting_slots\` lists them and \`update_posting_slots\` replaces exactly one scope (general, one platform, one category, or category and platform) and leaves the others untouched. A post uses the first non-empty scope of: its category and platform, its category, its platform, then general.
+- To schedule into the next free slot, use \`postingMode: "next_slot"\` (optional \`timeZone\`) in \`create_post\` or \`update_scheduled_post\`. Each platform gets its own next free slot, so one post can publish at different times per platform. It stays ONE post with ONE post id; never create separate posts per platform for this. \`get_next_posting_slots\` previews the times without saving anything.
+- For explicit per-platform times pass \`accountSchedules\` ([{accountId, scheduledFor}], ISO 8601 with timezone offset) with \`postingMode: "schedule"\` or \`"draft"\` instead of \`scheduledFor\`. Pass \`accountSchedules: []\` to \`update_scheduled_post\` to return to a single time.
+- State each platform's time and the post id from the result. \`get_schedule\` and \`show_schedule\` list such a post once per distinct time with only that time's platforms.
+- Team workspaces have their own slots and categories: pass their \`workspaceId\`. Only workspace admins can change them.`;
+
+const BIGBANG_POST_TOOL_GUIDANCE =
+  ' Advanced scheduling: postingMode "next_slot" schedules each platform into its next free posting slot (per-platform times keep ONE post id; optional timeZone), accountSchedules sets explicit per-account times, and categoryId assigns a post category. The result lists each platform\'s time and the category.';
+
+const BIGBANG_SCHEDULE_GUIDANCE =
+  " Pass categoryId (a category ID, or \"none\") to filter by category. A post with different times per platform appears once per distinct time, listing only that time's platforms with the same post ID. Open slots are labelled with their platform when they belong to platform-specific slots; with categoryId they are that category's effective slots.";
 
 export const WHATS_NEW_INSTRUCTIONS = `# What's New
 
@@ -243,6 +266,7 @@ export interface McpToolAuthContext {
   onboardingTrialDays?: number | null;
   dashboardTrial?: import("@/lib/billing/subscriptions").BillingTrialStatus | null;
   imageFittingEnabled?: boolean;
+  bigBangEnabled?: boolean;
   postAnalyticsEnabled?: boolean;
   socialInboxEnabled?: boolean;
   feedEnabled?: boolean;
@@ -258,13 +282,27 @@ export interface McpToolAuthContext {
   scope?: string | null;
 }
 
-function fittingSchema<T extends z.ZodRawShape & { imageFit: z.ZodType }>(
+/**
+ * Post tool schemas carry every feature-gated field. Each context advertises
+ * (and accepts) only the fields it is entitled to: `imageFit` needs image
+ * fitting, and the category, per-account time, `timeZone` and `next_slot`
+ * inputs need BIGBANG. `withoutBigBang` is the schema as it exists for
+ * everyone else, for tools whose posting mode changes too.
+ */
+function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  enabled?: boolean,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled">,
+  withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   // The callback always accepts the complete inferred input. At runtime the
-  // feature-specific schema simply stops advertising/accepting imageFit.
-  return (enabled ? schema : schema.omit({ imageFit: true } as never)) as z.ZodObject<T>;
+  // feature-specific schema simply stops advertising/accepting gated fields.
+  let result: z.ZodObject = schema;
+  if (!context.bigBangEnabled) {
+    const gated = BIGBANG_POST_FIELD_NAMES.filter((name) => name in result.shape);
+    result = withoutBigBang ?? (gated.length > 0 ? result.omit(Object.fromEntries(gated.map((name) => [name, true])) as never) : result);
+  }
+  if (!context.imageFittingEnabled && "imageFit" in result.shape) result = result.omit({ imageFit: true });
+  return result as unknown as z.ZodObject<T>;
 }
 
 const OAUTH_SECURITY_SCHEMES = [{ type: "oauth2", scopes: [...MCP_SCOPES] }];
@@ -614,7 +652,32 @@ function localizedPostOutcome(result: {
   });
 }
 
-function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, opening: boolean) {
+/** One line per calendar entry; open slots name their platform, staggered posts one line per time. */
+function scheduleEntryLines(result: Awaited<ReturnType<typeof getSchedule>>, limit: number): string[] {
+  const { locale } = mcpUiTranslation();
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: result.timeZone });
+  return result.days
+    .filter((day) => day.inPeriod)
+    .flatMap((day) =>
+      day.entries.map((entry) => {
+        const platforms = entry.platforms.map((platform) => platformLabel(platform)).join(", ");
+        const label =
+          entry.kind === "slot"
+            ? serverT("Open slot")
+            : [
+                entry.postId ? serverT("post {{id}}", { id: entry.postId }) : "",
+                entry.message ?? "",
+                entry.kind === "post" ? statusLabel(entry.status) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+        return `- ${day.date} ${time.format(new Date(entry.at))} · ${label}${platforms ? ` · ${platforms}` : ""}`;
+      }),
+    )
+    .slice(0, limit);
+}
+
+function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, opening: boolean, bigBang = false) {
   const { locale } = mcpUiTranslation();
   const summary = result.summary;
   if (result.workspace?.id) {
@@ -625,6 +688,7 @@ function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, openin
       .flatMap((day) =>
         day.entries.map((entry) => {
           const status = entry.status === "canceled" ? mcpText("postCanceled") : statusLabel(entry.status);
+          if (entry.kind === "slot") return `- ${day.date} ${time.format(new Date(entry.at))} · ${serverT("Open slot")}`;
           return `- ${day.date} ${time.format(new Date(entry.at))} · ${entry.message ?? ""} · ${status}${entry.workflowState ? ` · ${entry.workflowState}` : ""}`;
         }),
       )
@@ -641,15 +705,43 @@ function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, openin
       ...list,
     ].join("\n");
   }
-  return locale === "en"
-    ? `${opening ? "Showing" : "Loaded"} ${result.periodLabel}: ${summary.scheduledCount} scheduled, ${summary.publishedCount} published, ${summary.failedCount} failed, and ${summary.openSlotCount} open slots.`
-    : mcpText("mcpScheduleCounts", {
-        period: localizedSchedulePeriod(result, locale),
-        scheduled: summary.scheduledCount,
-        published: summary.publishedCount,
-        failed: summary.failedCount,
-        open: summary.openSlotCount,
-      });
+  const counts =
+    locale === "en"
+      ? `${opening ? "Showing" : "Loaded"} ${result.periodLabel}: ${summary.scheduledCount} scheduled, ${summary.publishedCount} published, ${summary.failedCount} failed, and ${summary.openSlotCount} open slots.`
+      : mcpText("mcpScheduleCounts", {
+          period: localizedSchedulePeriod(result, locale),
+          scheduled: summary.scheduledCount,
+          published: summary.publishedCount,
+          failed: summary.failedCount,
+          open: summary.openSlotCount,
+        });
+  return bigBang ? [counts, ...scheduleEntryLines(result, 30)].join("\n") : counts;
+}
+
+/** Category and per-platform time lines of a post; empty for posts without either (every non-BIGBANG post). */
+function formatSchedulingDetails(
+  post: BigBangPostOutput & { id: string },
+  nextSlot?: {
+    timeZone: string;
+    platforms: Array<{ platform: string; scheduledFor: string; localTime: string; source: string }>;
+  },
+): string[] {
+  const lines: string[] = [];
+  if (post.category) lines.push(serverT("Category: {{name}} (ID {{id}})", { name: post.category.name, id: post.category.id }));
+  if (nextSlot) {
+    lines.push(
+      serverT("Next free slot per platform (timezone {{timeZone}}):", { timeZone: nextSlot.timeZone }),
+      ...nextSlot.platforms.map(
+        (entry) => `- ${platformLabel(entry.platform)}: ${entry.localTime} (${entry.scheduledFor}, ${entry.source})`,
+      ),
+    );
+  } else if (post.accountSchedules?.length) {
+    lines.push(
+      serverT("One post (ID {{id}}) with a different time per platform:", { id: post.id }),
+      ...formatPlatformTimes(post.accountSchedules),
+    );
+  }
+  return lines;
 }
 
 function formatCreatedPostDetails(result: {
@@ -663,7 +755,8 @@ function formatCreatedPostDetails(result: {
     scheduledFor: string | null;
     publishedAt: string | null;
     quotePostId: string | null;
-  };
+  } & BigBangPostOutput;
+  nextSlot?: Parameters<typeof formatSchedulingDetails>[1];
   postingResults: Parameters<typeof formatPostingResults>[0];
   summary: {
     accountCount: number;
@@ -698,6 +791,7 @@ function formatCreatedPostDetails(result: {
     outcome,
     result.postingResults.length === 0 ? mcpText("mcpAccountIds", { ids: post.accountIds.join(", ") }) : "",
     post.scheduledFor ? mcpText("mcpScheduledAt", { date: formatDateTime(post.scheduledFor) }) : "",
+    ...formatSchedulingDetails(post, result.nextSlot),
     post.publishedAt ? mcpText("mcpPublishedAt", { date: formatDateTime(post.publishedAt) }) : "",
     post.quotePostId ? mcpText("mcpQuote", { id: post.quotePostId }) : "",
     result.mediaCount > 0 ? mcpText("mcpMediaCount", { count: result.mediaCount }) : "",
@@ -722,7 +816,7 @@ function formatManagedPostDetails(post: {
   errorMessage: string | null;
   quotePostId: string | null;
   recovery?: { title: string; message: string; automaticRetry: boolean };
-}): string {
+} & BigBangPostOutput): string {
   return [
     `${mcpText("mcpPostId", { id: post.id })} · ${statusLabel(post.status)}`,
     formatManagedPostContent(post),
@@ -732,6 +826,7 @@ function formatManagedPostDetails(post: {
     post.mediaCount > 0 ? mcpText("mcpMediaCount", { count: post.mediaCount }) : "",
     post.threadSegmentCount > 0 ? mcpText("mcpThreadCount", { count: post.threadSegmentCount }) : "",
     post.scheduledFor ? mcpText("mcpScheduledAt", { date: formatDateTime(post.scheduledFor) }) : "",
+    ...formatSchedulingDetails(post),
     post.publishedAt ? mcpText("mcpPublishedAt", { date: formatDateTime(post.publishedAt) }) : "",
     post.quotePostId ? mcpText("mcpQuote", { id: post.quotePostId }) : "",
     post.errorMessage ? mcpText("mcpLastError", { error: post.errorMessage }) : "",
@@ -789,6 +884,14 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       server,
       context,
       (scope) => requireScope(context, scope),
+      (error) => errorResult(error, context),
+    );
+  }
+  if (context.bigBangEnabled) {
+    registerSchedulingTools(
+      server,
+      context,
+      (scope, workspaceId) => requireScope(context, scope, workspaceId),
       (error) => errorResult(error, context),
     );
   }
@@ -923,7 +1026,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpValidatePost"),
       description: `Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally.${context.imageFittingEnabled ? " Optional imageFit uploads fitted image previews and requires posts:write scope." : ""}`,
-      inputSchema: fittingSchema(validatePostSchema, context.imageFittingEnabled),
+      inputSchema: postToolSchema(validatePostSchema, context),
       outputSchema: validatePostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.validate_post,
       _meta: toolMeta("mcpCheckingPost", "mcpCheckComplete"),
@@ -971,7 +1074,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpPreviewPost"),
       description: `Use this for a text and structured-data preflight before creating a post. It resolves accounts, media, thread, quote source, timing, and validation without saving a post or rendering UI.${context.imageFittingEnabled ? " Optional imageFit uploads fitted image previews and requires posts:write scope." : ""} scheduledFor must be a timezone-aware ISO 8601 datetime.`,
-      inputSchema: fittingSchema(previewPostSchema, context.imageFittingEnabled),
+      inputSchema: postToolSchema(previewPostSchema, context),
       outputSchema: previewPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.preview_post,
       _meta: toolMeta("mcpPreparePreview", "mcpPreviewReady"),
@@ -1084,8 +1187,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "create_post",
     {
       title: mcpText("createPost"),
-      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}`,
-      inputSchema: fittingSchema(createPostSchema, context.imageFittingEnabled).extend(
+      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}`,
+      inputSchema: postToolSchema(createPostSchema, context, legacyCreatePostSchema).extend(
         context.mediaEnabled &&
           context.partnerPilot &&
           configured() &&
@@ -1103,7 +1206,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
             }
           : {},
       ),
-      outputSchema: createPostOutputSchema,
+      outputSchema: context.bigBangEnabled ? bigBangCreatePostOutputSchema : createPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.create_post,
       _meta: toolMeta("mcpWorkingPost", "mcpWorkedPost"),
     },
@@ -1116,7 +1219,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           const copied = await library(context.userId, { action: "import", assetIds: input.libraryAssetIds });
           input.media = copied.media;
         }
-        const result = await createPost(context.userId, input);
+        const result = await createPost(context.userId, input, undefined, context);
         const threadSuffix =
           result.summary.threadSegmentCount > 0
             ? ` with ${plural(result.summary.threadSegmentCount, "follow-up reply", "follow-up replies")}`
@@ -1135,10 +1238,15 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
               : result.post.status === "scheduled"
                 ? result.postingMode === "now"
                   ? `Queued for TikTok's request limit. Another attempt is scheduled automatically for ${formatDateTime(result.post.scheduledFor ?? "")}. You do not need to resubmit the post.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
-                  : `Scheduled the post for ${formatDateTime(result.post.scheduledFor ?? "")} on ${plural(
-                      result.summary.scheduledCount,
-                      "account",
-                    )}${threadSuffix}.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
+                  : result.post.accountSchedules?.length
+                    ? `Scheduled one post (ID ${result.post.id}) for ${plural(
+                        result.summary.scheduledCount,
+                        "account",
+                      )} at different times per platform${threadSuffix}.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
+                    : `Scheduled the post for ${formatDateTime(result.post.scheduledFor ?? "")} on ${plural(
+                        result.summary.scheduledCount,
+                        "account",
+                      )}${threadSuffix}.\n\n${formatPostContent(input.message, input.thread, input.accountOverrides)}`
                 : result.summary.overallSuccess
                   ? `Published the post to ${plural(
                       result.summary.successCount,
@@ -1184,16 +1292,16 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "inspect_posts",
     {
       title: mcpText("mcpInspectPosts"),
-      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages. ${youtubeAnalyticsToolGuidance}`,
-      inputSchema: inspectPostsSchema,
-      outputSchema: inspectPostsOutputSchema,
+      description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages.${context.bigBangEnabled ? " Pass categoryId (an ID, or \"none\") to filter by category; results show each post's category and per-platform times." : ""} ${youtubeAnalyticsToolGuidance}`,
+      inputSchema: postToolSchema(inspectPostsSchema, context),
+      outputSchema: context.bigBangEnabled ? bigBangInspectPostsOutputSchema : inspectPostsOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
       _meta: toolMeta("mcpLookingPosts", "mcpFoundPosts"),
     },
     async (input) => {
       try {
         requireScope(context, "posts:read");
-        const result = await inspectPosts(context.userId, input);
+        const result = await inspectPosts(context.userId, input, context);
         const statusBreakdown = [
           result.summary.draftCount > 0 ? plural(result.summary.draftCount, "draft") : "",
           result.summary.scheduledCount > 0 ? `${result.summary.scheduledCount} scheduled` : "",
@@ -1236,8 +1344,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "get_schedule",
     {
       title: mcpText("mcpGetSchedule"),
-      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.`,
-      inputSchema: showScheduleSchema,
+      description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      inputSchema: postToolSchema(showScheduleSchema, context),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.get_schedule,
       _meta: { ...toolMeta("mcpReadingSchedule", "mcpScheduleReady"), ui: { visibility: ["model", "app"] } },
@@ -1251,7 +1359,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           content: [
             {
               type: "text",
-              text: withConnectGuidance(scheduleSummary(result, false), result.connectAccountsUrl),
+              text: withConnectGuidance(scheduleSummary(result, false, context.bigBangEnabled), result.connectAccountsUrl),
             },
           ],
         };
@@ -1389,8 +1497,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "show_schedule",
     {
       title: mcpText("mcpShowSchedule"),
-      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.`,
-      inputSchema: showScheduleSchema,
+      description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
+      inputSchema: postToolSchema(showScheduleSchema, context),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.show_schedule,
       _meta: widgetToolMeta("mcpOpeningSchedule", "mcpScheduleReady", SCHEDULE_WIDGET_URI),
@@ -1404,7 +1512,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
           content: [
             {
               type: "text",
-              text: withConnectGuidance(scheduleSummary(result, true), result.connectAccountsUrl),
+              text: withConnectGuidance(scheduleSummary(result, true, context.bigBangEnabled), result.connectAccountsUrl),
             },
           ],
         };
@@ -1420,16 +1528,16 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "update_scheduled_post",
     {
       title: mcpText("mcpUpdateScheduled"),
-      description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}`,
-      inputSchema: fittingSchema(updateScheduledPostSchema, context.imageFittingEnabled),
-      outputSchema: updateScheduledPostOutputSchema,
+      description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}`,
+      inputSchema: postToolSchema(updateScheduledPostSchema, context, legacyUpdateScheduledPostSchema),
+      outputSchema: context.bigBangEnabled ? bigBangUpdateScheduledPostOutputSchema : updateScheduledPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.update_scheduled_post,
       _meta: toolMeta("mcpUpdatingPost", "mcpPostUpdated"),
     },
     async (input) => {
       try {
         requireScope(context, "posts:write");
-        const result = await updateScheduledPost(context.userId, input);
+        const result = await updateScheduledPost(context.userId, input, context);
         const warningText =
           result.warnings?.map((warning) => mcpText("mcpWarnings", { details: warning.message })).join("\n") ?? "";
         return {
@@ -1480,14 +1588,14 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpDiscardScheduled"),
       description: `Use this when the user asks to cancel, delete, or discard a draft or future scheduled SimplePost post by postId. It permanently deletes the SimplePost record and stored media. It cannot remove or undo posts already published to external platforms.`,
       inputSchema: discardScheduledPostSchema,
-      outputSchema: discardScheduledPostOutputSchema,
+      outputSchema: context.bigBangEnabled ? bigBangDiscardScheduledPostOutputSchema : discardScheduledPostOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.discard_scheduled_post,
       _meta: toolMeta("mcpDeletingPost", "mcpPostDeleted"),
     },
     async (input) => {
       try {
         requireScope(context, "posts:write");
-        const result = await discardScheduledPost(context.userId, input);
+        const result = await discardScheduledPost(context.userId, input, context);
         return {
           structuredContent: result,
           content: [

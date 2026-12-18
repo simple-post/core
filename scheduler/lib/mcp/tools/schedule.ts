@@ -6,7 +6,13 @@ import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-g
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
-import { getUserPostingSlots } from "@/lib/posting-slots/settings";
+import {
+  getUserPostingSlots,
+  loadWorkspaceSlotScopes,
+  resolveEffectiveSlots,
+  type PostingSlot,
+  type PostingSlotScopeSlots,
+} from "@/lib/posting-slots/settings";
 import {
   addCalendarDays,
   calendarDateForInstant,
@@ -20,7 +26,10 @@ import {
   type CalendarDate,
 } from "@/lib/posting-slots/timezone";
 import { prisma } from "@/lib/prisma";
+import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
+import type { AccountResultsMap } from "@/types";
 
 import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
 
@@ -43,6 +52,14 @@ export const showScheduleSchema = z.object({
     .string()
     .default("UTC")
     .describe("IANA timezone used for calendar boundaries and recurring posting slots, such as Europe/Berlin."),
+  categoryId: z
+    .string()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      'Only show Personal posts in this category (ID from list_post_categories), or "none" for posts without a category. Open slots then show that category\'s effective slots. Team workflow posts have no categories.',
+    ),
 });
 
 const scheduleEntrySchema = z.object({
@@ -187,11 +204,19 @@ function postStatus(post: { status: string; scheduledFor: Date | null }, now: Da
   return "scheduled" as const;
 }
 
-async function loadPersonalCalendar(userId: string, rangeStart: Date, rangeEnd: Date) {
+async function loadPersonalCalendar(
+  userId: string,
+  rangeStart: Date,
+  rangeEnd: Date,
+  options: { bigBang: boolean; category?: string },
+) {
   const repository = new PostsModel(userId);
-  const [slots, posts, connected, markers] = await Promise.all([
-    getUserPostingSlots(userId),
-    repository.getPostsBetween(rangeStart, rangeEnd),
+  const [slots, scopes, posts, connected, markers] = await Promise.all([
+    options.bigBang ? [] : getUserPostingSlots(userId),
+    options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }) : undefined,
+    options.category
+      ? repository.getPostsBetween(rangeStart, rangeEnd, { category: options.category })
+      : repository.getPostsBetween(rangeStart, rangeEnd),
     hasConnectedAccounts(userId),
     listThreadsScheduleMarkers(userId, rangeStart, rangeEnd),
   ]);
@@ -207,14 +232,125 @@ async function loadPersonalCalendar(userId: string, rangeStart: Date, rangeEnd: 
   const platformByAccount = new Map(accounts.map((account) => [account.id, account.platform]));
   return {
     slots,
+    scopes,
     connected,
     markers,
+    platformByAccount,
     posts: posts.map((post) => ({
       ...post,
       platforms: [...new Set(post.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
       workflowState: undefined,
     })),
   };
+}
+
+interface CalendarPost {
+  id: string;
+  message: string | null;
+  scheduledFor: Date | null;
+  status: string;
+  platforms: string[];
+  errorMessage?: string | null;
+  workflowState?: string;
+  accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
+  accountResults?: AccountResultsMap | null;
+}
+
+/** One calendar entry of a post: a staggered post has one per distinct time. */
+interface PostOccurrence {
+  entryId: string;
+  post: CalendarPost;
+  at: Date;
+  platforms: string[];
+  status: z.infer<typeof scheduleEntrySchema>["status"];
+  errorMessage: string | null;
+}
+
+function groupStatus(post: CalendarPost, accountIds: string[], at: Date, now: Date) {
+  if (post.status === "canceled") return "canceled" as const;
+  if (post.status === "draft") return "draft" as const;
+  const results = accountIds.map((accountId) => post.accountResults?.[accountId]);
+  if (results.every(Boolean)) return results.every((result) => result?.success) ? ("published" as const) : ("failed" as const);
+  if (post.status === "pending") return "pending" as const;
+  return at <= now ? ("past_due" as const) : ("scheduled" as const);
+}
+
+/**
+ * Splits staggered posts (per-account times) into one occurrence per distinct
+ * time, each with only that time's platforms and the same post id. Other posts
+ * yield a single occurrence at `scheduledFor`.
+ */
+function postOccurrences(
+  posts: CalendarPost[],
+  platformByAccount: ReadonlyMap<string, string>,
+  now: Date,
+): PostOccurrence[] {
+  return posts.flatMap((post): PostOccurrence[] => {
+    if (post.accountSchedules?.length) {
+      const groups = new Map<number, { at: Date; accountIds: string[] }>();
+      for (const row of post.accountSchedules) {
+        const group = groups.get(row.scheduledFor.getTime()) ?? { at: row.scheduledFor, accountIds: [] };
+        group.accountIds.push(row.accountId);
+        groups.set(row.scheduledFor.getTime(), group);
+      }
+      return [...groups.values()]
+        .sort((a, b) => a.at.getTime() - b.at.getTime())
+        .map((group) => {
+          const failed = group.accountIds
+            .map((accountId) => post.accountResults?.[accountId])
+            .find((result) => result && !result.success);
+          const status = groupStatus(post, group.accountIds, group.at, now);
+          return {
+            entryId: `post:${post.id}@${group.at.toISOString()}`,
+            post,
+            at: group.at,
+            platforms: [...new Set(group.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
+            status,
+            errorMessage: status === "failed" ? (failed?.message ?? failed?.error ?? post.errorMessage ?? null) : null,
+          };
+        });
+    }
+    if (!post.scheduledFor) return [];
+    return [
+      {
+        entryId: `post:${post.id}`,
+        post,
+        at: post.scheduledFor,
+        platforms: post.platforms,
+        status: postStatus(post, now),
+        errorMessage: post.errorMessage ?? null,
+      },
+    ];
+  });
+}
+
+interface SlotSource {
+  /** Platform the slots belong to; null = general (all platforms not overridden). */
+  platform: string | null;
+  slots: PostingSlot[];
+}
+
+/**
+ * Slot rows the calendar shows: the effective general slots (with a category
+ * filter, that category's slots) plus one labelled source per platform whose
+ * effective slots come from a platform-specific scope.
+ */
+function scopedSlotSources(scopes: PostingSlotScopeSlots[], categoryFilter: string | undefined): SlotSource[] {
+  const categoryId = categoryFilter && categoryFilter !== "none" ? categoryFilter : null;
+  const generic = resolveEffectiveSlots(scopes, categoryId, null);
+  const sources: SlotSource[] = generic ? [{ platform: null, slots: generic.slots }] : [];
+  const platforms = new Set(
+    scopes.flatMap((scope) =>
+      scope.platform && (scope.categoryId === null || scope.categoryId === categoryId) ? [scope.platform] : [],
+    ),
+  );
+  for (const platform of [...platforms].sort()) {
+    const effective = resolveEffectiveSlots(scopes, categoryId, platform);
+    if (effective && (effective.source === "platform" || effective.source === "category_platform")) {
+      sources.push({ platform, slots: effective.slots });
+    }
+  }
+  return sources;
 }
 
 export async function getEditorScheduleSlots(userId: string, timeZone: string, excludePostId?: string) {
@@ -265,6 +401,11 @@ export async function getSchedule(
 ): Promise<z.infer<typeof showScheduleOutputSchema>> {
   const context = { ...access, userId };
   validateTimeZone(input.timeZone);
+  // Advanced scheduling (BIGBANG): scoped slots, categories and per-platform
+  // times. Everyone else gets exactly the schedule they always had.
+  if (input.categoryId && !access.bigBangEnabled) await requireBigBangScheduling(userId);
+  const bigBang = Boolean(access.bigBangEnabled || input.categoryId);
+  const categoryFilter = bigBang ? input.categoryId : undefined;
   const now = new Date();
   const today = calendarDateForInstant(now, input.timeZone);
   const anchor = input.date ? parseCalendarDate(input.date) : today;
@@ -275,12 +416,55 @@ export async function getSchedule(
     scheduleWorkspaceChoices(context),
     input.workspaceId ? loadTeamCalendar(context, input.workspaceId, rangeStart, rangeEnd) : undefined,
   ]);
-  const { slots, posts, connected, markers } = team
-    ? { slots: [], posts: team.posts, connected: true, markers: team.markers }
-    : await loadPersonalCalendar(userId, rangeStart, rangeEnd);
-  const occupiedMinutes = new Set(
-    posts.flatMap((post) => (post.scheduledFor ? [localMinuteKey(post.scheduledFor, input.timeZone)] : [])),
-  );
+  const personal = team
+    ? undefined
+    : await loadPersonalCalendar(userId, rangeStart, rangeEnd, { bigBang, category: categoryFilter });
+  const { posts, connected, markers } = team
+    ? { posts: team.posts as CalendarPost[], connected: true, markers: team.markers }
+    : { posts: personal!.posts as CalendarPost[], connected: personal!.connected, markers: personal!.markers };
+  // A team workspace shows its own slots when advanced scheduling is on.
+  const scopes = personal
+    ? personal.scopes
+    : bigBang && input.workspaceId
+      ? await loadWorkspaceSlotScopes(await resolveSchedulingWorkspace(userId, input.workspaceId, "read"))
+      : undefined;
+  const slotSources: SlotSource[] = scopes
+    ? scopedSlotSources(scopes, categoryFilter)
+    : personal
+      ? [{ platform: null, slots: personal.slots }]
+      : [];
+  const hasPostingSlots = scopes ? scopes.length > 0 : slotSources.some((source) => source.slots.length > 0);
+
+  const occurrences = bigBang
+    ? postOccurrences(posts, personal?.platformByAccount ?? new Map(), now)
+    : posts.flatMap((post) =>
+        post.scheduledFor
+          ? [
+              {
+                entryId: `post:${post.id}`,
+                post,
+                at: post.scheduledFor,
+                platforms: post.platforms,
+                status: postStatus(post, now),
+                errorMessage: post.errorMessage ?? null,
+              },
+            ]
+          : [],
+      );
+  // Occupancy: any post at a minute hides the general slot there; platform
+  // slots are hidden only by a post on that platform.
+  const occupiedMinutes = new Set<string>();
+  const occupiedByPlatform = new Map<string, Set<string>>();
+  const occupy = (at: Date, platforms: string[]) => {
+    const key = localMinuteKey(at, input.timeZone);
+    occupiedMinutes.add(key);
+    for (const platform of platforms) {
+      const set = occupiedByPlatform.get(platform) ?? new Set<string>();
+      set.add(key);
+      occupiedByPlatform.set(platform, set);
+    }
+  };
+  for (const occurrence of occurrences) occupy(occurrence.at, occurrence.platforms);
 
   const summary = {
     openSlotCount: 0,
@@ -289,7 +473,7 @@ export async function getSchedule(
     failedCount: 0,
     pastCount: 0,
   };
-  for (const marker of markers) occupiedMinutes.add(localMinuteKey(marker.scheduledFor, input.timeZone));
+  for (const marker of markers) occupy(marker.scheduledFor, ["threads"]);
   let plannedCount = 0;
   let canceledCount = 0;
   const periodStartKey = formatCalendarDate(period.periodStart);
@@ -298,27 +482,24 @@ export async function getSchedule(
   const days = enumerateDays(period.fetchStart, period.fetchEnd).map((date) => {
     const dateKey = formatCalendarDate(date);
     const entries: z.infer<typeof scheduleEntrySchema>[] = [];
-    const postsForDay = posts.filter(
-      (post) =>
-        post.scheduledFor && formatCalendarDate(calendarDateForInstant(post.scheduledFor, input.timeZone)) === dateKey,
+    const occurrencesForDay = occurrences.filter(
+      (occurrence) => formatCalendarDate(calendarDateForInstant(occurrence.at, input.timeZone)) === dateKey,
     );
 
-    for (const post of postsForDay) {
-      if (!post.scheduledFor) continue;
-      const status = postStatus(post, now);
-      const isPast = post.scheduledFor <= now;
+    for (const { post, at, entryId, status, platforms, errorMessage } of occurrencesForDay) {
+      const isPast = at <= now;
       entries.push({
-        id: `post:${post.id}`,
+        id: entryId,
         kind: "post",
-        at: post.scheduledFor.toISOString(),
-        localTime: localTimeLabel(post.scheduledFor, input.timeZone),
+        at: at.toISOString(),
+        localTime: localTimeLabel(at, input.timeZone),
         isPast,
         postId: post.id,
         message: post.message,
         status,
-        platforms: post.platforms,
+        platforms,
         ...(post.workflowState && { workflowState: post.workflowState }),
-        errorMessage: post.errorMessage ?? null,
+        errorMessage,
       });
 
       if (dateKey >= periodStartKey && dateKey < periodEndKey) {
@@ -369,27 +550,30 @@ export async function getSchedule(
       }
     }
 
-    for (const slot of slots) {
-      const weekday = calendarDateToUtc(date).getUTCDay();
-      if (!slot.weekdays.includes(weekday)) continue;
-      const key = `${dateKey}T${slot.time}`;
-      if (occupiedMinutes.has(key)) continue;
-      const instant = zonedDateTimeToInstant(date, slot.time, input.timeZone);
-      const isPast = instant <= now;
-      entries.push({
-        id: `slot:${key}`,
-        kind: "slot",
-        at: instant.toISOString(),
-        localTime: localTimeLabel(instant, input.timeZone),
-        isPast,
-        postId: null,
-        message: null,
-        status: "open",
-        platforms: [],
-        errorMessage: null,
-      });
-      if (!isPast && dateKey >= periodStartKey && dateKey < periodEndKey) {
-        summary.openSlotCount += 1;
+    for (const source of slotSources) {
+      for (const slot of source.slots) {
+        const weekday = calendarDateToUtc(date).getUTCDay();
+        if (!slot.weekdays.includes(weekday)) continue;
+        const key = `${dateKey}T${slot.time}`;
+        const occupied = source.platform ? occupiedByPlatform.get(source.platform)?.has(key) : occupiedMinutes.has(key);
+        if (occupied) continue;
+        const instant = zonedDateTimeToInstant(date, slot.time, input.timeZone);
+        const isPast = instant <= now;
+        entries.push({
+          id: source.platform ? `slot:${key}:${source.platform}` : `slot:${key}`,
+          kind: "slot",
+          at: instant.toISOString(),
+          localTime: localTimeLabel(instant, input.timeZone),
+          isPast,
+          postId: null,
+          message: null,
+          status: "open",
+          platforms: source.platform ? [source.platform] : [],
+          errorMessage: null,
+        });
+        if (!isPast && dateKey >= periodStartKey && dateKey < periodEndKey) {
+          summary.openSlotCount += 1;
+        }
       }
     }
 
@@ -410,7 +594,7 @@ export async function getSchedule(
     ...(choices && { workspaceChoices: choices, workspace: team?.workspace ?? choices[0] }),
     ...(team
       ? { workspacePermissions: team.permissions }
-      : { canReadAccounts: hasMcpScope(context.scope, "accounts:read"), hasPostingSlots: slots.length > 0 }),
+      : { canReadAccounts: hasMcpScope(context.scope, "accounts:read"), hasPostingSlots }),
     view: input.view,
     anchorDate: formatCalendarDate(anchor),
     previousAnchorDate: formatCalendarDate(getNavigationAnchor(input.view, anchor, -1)),

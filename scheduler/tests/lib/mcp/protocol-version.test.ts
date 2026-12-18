@@ -123,6 +123,37 @@ it("returns the browser workflow to remote clients at discovery", async () => {
   expect(result.instructions).toContain("/analytics?platform=youtube");
 });
 
+it("adds advanced scheduling guidance and tools only for BIGBANG accounts", async () => {
+  const discover = async () => {
+    const response = await POST(modernRequest("server/discover"));
+    return response.json();
+  };
+  const toolNames = async () => {
+    const response = await POST(modernRequest("tools/list"));
+    const body = await response.json();
+    return body.result.tools.map((tool: { name: string }) => tool.name);
+  };
+  const plain = await discover();
+  expect(plain.result.instructions).not.toContain("# Advanced scheduling");
+  expect(await toolNames()).not.toContain("get_posting_slots");
+
+  jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.BIGBANG);
+  const advanced = await discover();
+  expect(advanced.result.instructions).toContain("# Advanced scheduling");
+  expect(advanced.result.instructions).toContain('postingMode: "next_slot"');
+  expect(await toolNames()).toEqual(
+    expect.arrayContaining([
+      "get_posting_slots",
+      "update_posting_slots",
+      "get_next_posting_slots",
+      "list_post_categories",
+      "create_post_category",
+      "update_post_category",
+      "delete_post_category",
+    ]),
+  );
+});
+
 it.each([modernRequest, legacyRequest])(
   "advertises the labeled Threads route before creating a post",
   async (request) => {
@@ -202,7 +233,10 @@ it.each([modernRequest, legacyRequest])(
       .mocked(hasFeature)
       .mockImplementation(
         async (_user, feature) =>
-          feature !== Feature.SOCIAL_INBOX && feature !== Feature.TEAM_WORKSPACES && feature !== Feature.FEED,
+          feature !== Feature.SOCIAL_INBOX &&
+          feature !== Feature.TEAM_WORKSPACES &&
+          feature !== Feature.FEED &&
+          feature !== Feature.BIGBANG,
       );
     const toolResponse = await POST(request("tools/list"));
     const toolBody = await toolResponse.json();

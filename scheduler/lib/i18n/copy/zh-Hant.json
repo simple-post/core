@@ -1714,5 +1714,14 @@
   "Posted {{date}}": "已於 {{date}} 發佈",
   "Scheduled for {{date}}": "已排程於 {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "所選帳號需要留言權限或不支援首則留言。",
-  "Skipped on {{platforms}}": "將在 {{platforms}} 上略過"
+  "Skipped on {{platforms}}": "將在 {{platforms}} 上略過",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "任何持有連結的人都可以免登入對最新版本使用連結授予的權限。",
+  "Comment and approve": "留言和核准",
+  "Comment sent": "留言已送出",
+  "Copy link": "複製連結",
+  "Could not save your response. Reload the post and try again.": "無法儲存回覆。請重新載入貼文後再試。",
+  "Create link": "建立連結",
+  "Recipient name": "收件者姓名",
+  "Revoke link": "撤銷連結",
+  "Share preview": "分享預覽"
 }

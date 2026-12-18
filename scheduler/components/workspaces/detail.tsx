@@ -112,6 +112,7 @@ export function PostDetail({
   run,
   edit,
   queue = false,
+  shareAction,
   readOnly = false,
 }: {
   workspace: Workspace;
@@ -119,6 +120,7 @@ export function PostDetail({
   run: Run;
   edit: () => void;
   queue?: boolean;
+  shareAction?: React.ReactNode;
   readOnly?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
@@ -163,6 +165,7 @@ export function PostDetail({
           </div>
           {(editor || approver) && (
             <div className="flex flex-wrap gap-1">
+              {editor && shareAction}
               <Button variant="ghost" size="sm" onClick={edit}>
                 <Pencil aria-hidden /> {copy("Edit post")}
               </Button>

@@ -46,6 +46,12 @@ describe("GLOBAL_FEATURES", () => {
     delete process.env.GLOBAL_FEATURES;
   });
 
+  it("requires an individual BIGBANG grant even if configured globally", async () => {
+    process.env.GLOBAL_FEATURES = "BIGBANG";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+  });
+
   it("requires an individual workspace grant even if configured globally", async () => {
     jest
       .mocked(prisma.userFeature.findMany)

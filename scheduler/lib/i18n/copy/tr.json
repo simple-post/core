@@ -1751,5 +1751,14 @@
   "Posted {{date}}": "{{date}} tarihinde yayınlandı",
   "Scheduled for {{date}}": "{{date}} için zamanlandı",
   "Selected accounts need comment permissions or don't support first comments.": "Seçili hesaplar yorum izni gerektiriyor veya ilk yorumu desteklemiyor.",
-  "Skipped on {{platforms}}": "{{platforms}} üzerinde atlanır"
+  "Skipped on {{platforms}}": "{{platforms}} üzerinde atlanır",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Bağlantıya sahip herkes oturum açmadan son sürümde bağlantının izinlerini kullanabilir.",
+  "Comment and approve": "Yorum yap ve onayla",
+  "Comment sent": "Yorum gönderildi",
+  "Copy link": "Bağlantıyı kopyala",
+  "Could not save your response. Reload the post and try again.": "Yanıtınız kaydedilemedi. Gönderiyi yeniden yükleyip tekrar deneyin.",
+  "Create link": "Bağlantı oluştur",
+  "Recipient name": "Alıcının adı",
+  "Revoke link": "Bağlantıyı iptal et",
+  "Share preview": "Önizlemeyi paylaş"
 }

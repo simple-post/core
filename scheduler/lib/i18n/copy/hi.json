@@ -1751,5 +1751,14 @@
   "Posted {{date}}": "{{date}} को पोस्ट किया गया",
   "Scheduled for {{date}}": "{{date}} के लिए शेड्यूल किया गया",
   "Selected accounts need comment permissions or don't support first comments.": "चयनित खातों को टिप्पणी अनुमतियों की आवश्यकता है या वे पहली टिप्पणी का समर्थन नहीं करते।",
-  "Skipped on {{platforms}}": "{{platforms}} पर छोड़ा जाएगा"
+  "Skipped on {{platforms}}": "{{platforms}} पर छोड़ा जाएगा",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "लिंक वाला कोई भी व्यक्ति बिना साइन इन किए नवीनतम संस्करण पर लिंक की अनुमतियों का उपयोग कर सकता है।",
+  "Comment and approve": "टिप्पणी करें और मंज़ूरी दें",
+  "Comment sent": "टिप्पणी भेजी गई",
+  "Copy link": "लिंक कॉपी करें",
+  "Could not save your response. Reload the post and try again.": "आपका जवाब सेव नहीं हुआ। पोस्ट फिर से लोड करें और दोबारा कोशिश करें।",
+  "Create link": "लिंक बनाएँ",
+  "Recipient name": "प्राप्तकर्ता का नाम",
+  "Revoke link": "लिंक रद्द करें",
+  "Share preview": "पूर्वावलोकन साझा करें"
 }

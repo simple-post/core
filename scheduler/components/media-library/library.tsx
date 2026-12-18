@@ -11,6 +11,7 @@ import { MediaContext } from "@/components/partner-context";
 import { type PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import type { SavedDays } from "@/lib/media-series/days";
 import type { PlanSummary } from "@/lib/media-series/plan";
 import { cn } from "@/lib/utils";
 import type { MediaFile } from "@/types";
@@ -19,10 +20,11 @@ import { AnalysisNotice } from "./analysis";
 import { Assistant } from "./assistant";
 import { attachMedia, useMediaRequest, type Item, type Shelf } from "./client";
 import { AlbumRail, Albums, Confirm, Options, Selection, Settings, type Prompt } from "./controls";
+import { usePlanner } from "./day-planner";
 import { DiscoverBar, useDiscovery, initial, type View } from "./discovery";
 import { gallerySections, selectRange } from "./gallery";
 import { GalleryView, Lightbox } from "./gallery-view";
-import { Series } from "./series";
+import { Series, currentSeries } from "./series";
 import { api as seriesRequest } from "./series-parts";
 import { Studio } from "./studio";
 import { useUploads } from "./uploads";
@@ -79,7 +81,7 @@ export function Library({ picker }: { picker?: Picker }) {
     refetchInterval: (state) =>
       state.state.data?.some((s) => s.status === "active" && s.pending?.length) ? 8000 : 120_000,
   });
-  const plans = (history.data ?? []).filter((s) => s.status === "active");
+  const plans = (history.data ?? []).filter((s) => currentSeries(s));
   const attention = history.data?.some((p) => p.status === "waiting" || p.status === "failed");
   const [switching, setSwitching] = useState(false);
   const navigationId = useRef(0);
@@ -121,7 +123,9 @@ export function Library({ picker }: { picker?: Picker }) {
   const localData = live ? privateShelf.data?.pages[0] : data;
   const directories = [...(localData?.albums ?? []), ...(paired ? ((live ? data : linked.data)?.albums ?? []) : [])];
   const visible = visibleAlbums(directories, history.data ?? [], albumId);
-  const unattached = plans.filter((plan) => !plan.albumId || !directories.some((a) => a.id === plan.albumId));
+  const unattached = plans.filter(
+    (plan) => !plan.albumId || (!plan.albumId.startsWith("days:") && !directories.some((a) => a.id === plan.albumId)),
+  );
 
   const [view, setView] = useState<View>(initial);
   const discovery = useDiscovery(userId, view, data?.consent, live ? albumId : undefined);
@@ -146,8 +150,10 @@ export function Library({ picker }: { picker?: Picker }) {
   const refresh = () => client.invalidateQueries({ queryKey: ["media-library", userId] });
   const uploads = useUploads(allItems);
   const byId = new Map(items.map((item) => [item.id, item]));
+  const planner = usePlanner(allItems, !picker, showSeries, !!(data?.consent && data.ai.configured));
   const sections =
-    discovery.active && discovery.groups
+    planner.sections ??
+    (discovery.active && discovery.groups
       ? discovery.groups
           .map((ids, index) => ({
             id: "",
@@ -155,7 +161,7 @@ export function Library({ picker }: { picker?: Picker }) {
             files: ids.flatMap((id) => byId.get(id) ?? []),
           }))
           .filter((s) => s.files.length)
-      : gallerySections(items, discovery.active ? undefined : album);
+      : gallerySections(items, discovery.active ? undefined : album));
   const waitingSections = new Set(
     !discovery.active && moreInAlbum ? album?.sections.filter((s) => s._count.sectionAssets > 0).map((s) => s.id) : [],
   );
@@ -196,7 +202,23 @@ export function Library({ picker }: { picker?: Picker }) {
     setSelected([]);
     anchor.current = "";
   }
+  async function begin(draft: SavedDays) {
+    if (planner.active && planner.draft.id === draft.id) {
+      setSeries(undefined);
+      openActivity(undefined);
+      return;
+    }
+    if (!(await navigate(draft.plan.albumId))) {
+      setSeries(undefined);
+      openActivity(undefined);
+      return;
+    }
+    setSeries(undefined);
+    openActivity(undefined);
+    planner.open(draft);
+  }
   async function navigate(id: string, next = initial) {
+    if (planner.active && !(await planner.leave())) return false;
     // Keep the current shelf mounted until its replacement is ready. A late
     // response must never undo a more recent album or filter choice.
     const request = ++navigationId.current;
@@ -221,6 +243,7 @@ export function Library({ picker }: { picker?: Picker }) {
     show("");
     setError("");
     if (!picker) window.scrollTo(0, 0);
+    return true;
   }
   function clearAssistantFilter() {
     // The usual search and usage controls span the library. An open album
@@ -356,7 +379,7 @@ export function Library({ picker }: { picker?: Picker }) {
           (!e.currentTarget.contains(e.target) || e.target.closest("input,textarea,select,aside,[role=menu]"))
         )
           return;
-        if (switching) return;
+        if (switching || planner.active) return;
         if (e.key === "Escape" && !preview && !prompt) clear();
         if ((e.metaKey || e.ctrlKey) && e.key === "a") {
           e.preventDefault();
@@ -444,7 +467,7 @@ export function Library({ picker }: { picker?: Picker }) {
               <span className="hidden sm:inline">Upload files</span>
               <span className="sm:hidden">Upload</span>
             </Button>
-            {!album?.series && (
+            {!planner.active && !album?.series && (
               <Button className="hidden px-5 lg:inline-flex" onClick={createSeries}>
                 <Layers3 />
                 Create Post Series
@@ -459,25 +482,27 @@ export function Library({ picker }: { picker?: Picker }) {
               onClick={() => showSeries()}>
               <History className="size-4" />
             </Button>
-            <Options
-              album={album}
-              settings={() => setSettings(true)}
-              rename={() => name("rename", "Rename album", album?.name)}
-              remove={() =>
-                setPrompt({
-                  title: "Delete album?",
-                  description: album?.connected
-                    ? "This deletes the original Simple Photo gallery and its public link. The files stay in Simple Photo."
-                    : "All files will stay in your library.",
-                  label: "Delete album",
-                  save: () => mutate("deleteAlbum", { galleryName: album?.name }),
-                })
-              }
-            />
+            {!planner.active && (
+              <Options
+                album={album}
+                settings={() => setSettings(true)}
+                rename={() => name("rename", "Rename album", album?.name)}
+                remove={() =>
+                  setPrompt({
+                    title: "Delete album?",
+                    description: album?.connected
+                      ? "This deletes the original Simple Photo gallery and its public link. The files stay in Simple Photo."
+                      : "All files will stay in your library.",
+                    label: "Delete album",
+                    save: () => mutate("deleteAlbum", { galleryName: album?.name }),
+                  })
+                }
+              />
+            )}
           </>
         )}
       </div>
-      {!picker && !album?.series && (
+      {!planner.active && !picker && !album?.series && (
         <div className="mb-3 flex justify-end lg:hidden">
           <Button onClick={createSeries}>
             <Layers3 />
@@ -508,6 +533,22 @@ export function Library({ picker }: { picker?: Picker }) {
                 Retry Simple Photo
               </button>
             )}
+            {planner.drafts
+              .filter((d) => !d.runId || plans.some((p) => p.id === d.runId))
+              .map((d) => (
+                <button
+                  type="button"
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted aria-[current=page]:bg-muted"
+                  key={d.id}
+                  aria-current={planner.draft?.id === d.id ? "page" : undefined}
+                  onClick={() => begin(d)}>
+                  <Layers3 className="size-4 shrink-0 text-primary" />
+                  <span className="truncate">{d.plan.name}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {d.runId ? d.plan.rows.length + "d" : "Draft"}
+                  </span>
+                </button>
+              ))}
             {unattached.map((plan) => (
               <button
                 type="button"
@@ -535,6 +576,8 @@ export function Library({ picker }: { picker?: Picker }) {
             </div>
           )}
           <div inert={switching}>
+            {planner.bar}
+            {planner.listError && <p role="alert">{planner.listError}</p>}
             {moreInAlbum && (
               <div role="status" className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
                 {isError ? (
@@ -547,7 +590,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 {items.length} of {discovery.active ? discovery.total : data.total} loaded
               </div>
             )}
-            {(!album?.series || discovery.active || picker) && (
+            {!planner.active && (!album?.series || discovery.active || picker) && (
               <DiscoverBar
                 key={albumId + String(view.suggest) + String(view.query)}
                 view={view}
@@ -556,7 +599,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 postText={picker?.postText}
               />
             )}
-            {!picker && !discovery.active && (!live || data.consent) && (
+            {!planner.active && !picker && !discovery.active && (!live || data.consent) && (
               <AnalysisNotice
                 key={albumId}
                 data={data}
@@ -614,11 +657,13 @@ export function Library({ picker }: { picker?: Picker }) {
                   <GalleryView
                     waitingSections={waitingSections}
                     loadFailed={isError}
-                    controls={controls}
-                    picker={!!picker}
+                    marks={planner.markers}
+                    editing={!!planner.busy}
+                    controls={planner.controls ?? controls}
+                    picker={!!picker || planner.active}
                     positioned={!!data.positionedMoves}
                     sections={sections}
-                    pending={discovery.active ? [] : pending}
+                    pending={discovery.active || planner.preview ? [] : pending}
                     uploads={uploads}
                     selected={chosen}
                     replace={(ids) => {
@@ -629,6 +674,7 @@ export function Library({ picker }: { picker?: Picker }) {
                     onChoose={choose}
                     onUpload={add}
                     select={(id, shift) => {
+                      if (planner.active) return planner.select(id);
                       setSelected(selectRange(selectable, chosen, anchor.current, id, shift));
                       if (!shift || !anchor.current) anchor.current = id;
                     }}
@@ -665,7 +711,7 @@ export function Library({ picker }: { picker?: Picker }) {
                 </Button>
               </div>
             )}
-            {album && !picker && !discovery.active && (
+            {!planner.active && album && !picker && !discovery.active && (
               <div className="mt-6 flex justify-center">
                 <Button
                   type="button"
@@ -681,6 +727,7 @@ export function Library({ picker }: { picker?: Picker }) {
         </div>
         {assistant && (
           <Assistant
+            planner={planner.chat}
             key={albumId}
             album={album}
             data={data}
@@ -701,7 +748,7 @@ export function Library({ picker }: { picker?: Picker }) {
           />
         )}
       </div>
-      {chosen.length > 0 && (
+      {!planner.active && chosen.length > 0 && (
         <Selection
           series={createSeries}
           album={album}
@@ -735,6 +782,8 @@ export function Library({ picker }: { picker?: Picker }) {
       )}
       {series && !picker && (
         <Series
+          drafts={planner.drafts}
+          begin={begin}
           albums={directories}
           albumId={view.assistant?.albumId ?? albumId}
           selected={series}

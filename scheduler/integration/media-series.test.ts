@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import { library, seriesRpc } from "@/lib/media-library/service";
 import { mediaUsage } from "@/lib/media-library/usage";
 import { assets } from "@/lib/media-series/assets";
+import { scheduleDays } from "@/lib/media-series/day-run";
+import { saveDays, listDays } from "@/lib/media-series/day-store";
+import { selectionTool } from "@/lib/media-series/day-tools";
+import { dayPlan } from "@/lib/media-series/days";
 import { startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
 import { prisma } from "@/lib/prisma";
@@ -25,7 +29,12 @@ jest.mock("@/lib/security/connected-account-secrets", () => ({
   ...jest.requireActual("@/lib/security/connected-account-secrets"),
   decryptConnectedAccountSecrets: (account: unknown) => account,
 }));
-jest.mock("@/lib/media-library/service", () => ({ library: jest.fn(), mediaAccess: jest.fn(), seriesRpc: jest.fn() }));
+jest.mock("@/lib/media-library/service", () => ({
+  library: jest.fn(),
+  mediaScope: async (_: string, id?: string) => id ?? null,
+  mediaAccess: jest.fn(),
+  seriesRpc: jest.fn(),
+}));
 jest.mock("@/lib/media-series/assets", () => ({
   assets: jest.fn(),
   temporary: async (_: unknown, work: (bytes: Buffer) => Promise<unknown>) =>
@@ -362,3 +371,66 @@ test("a workspace album is version checked, delivered to multiple destinations a
   await prisma.teamWorkspace.delete({ where: { id: workspaceId } });
   expect(await prisma.seriesAlbum.count({ where: { albumId } })).toBe(0);
 });
+
+test.each([true, false])(
+  "in-album changes reuse posts, reject stale revisions and preserve approvals (team %s)",
+  async (team) => {
+    const source = await input(team);
+    const { workspaceId } = source.config;
+    const id = "days:" + randomUUID();
+    const [row] = source.rows;
+    const plan = dayPlan.parse({
+      albumId: "album",
+      zone: "UTC",
+      name: "Trip",
+      size: 3,
+      accountIds: [row.accountId],
+      action: team ? "review" : "schedule",
+      rows: [row, { ...row, at: new Date(Date.now() + 86_400_000).toISOString(), assetIds: ["b"] }],
+    });
+    (seriesRpc as jest.Mock).mockResolvedValue({
+      sections: [{ id: "s", photos: ["a", "b", "c"].map((id) => ({ id, key: id })) }],
+    });
+    const original = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    expect(await listDays(userId, workspaceId ? null : "another")).toEqual([]);
+    const started = await scheduleDays(userId, workspaceId, id, original.revision);
+    await runSeries(started.runId);
+    const outputs = () =>
+      prisma.mediaSeriesOutput.findMany({ where: { seriesId: started.runId }, orderBy: { slot: "asc" } });
+    const before = await outputs();
+    expect(before).toHaveLength(2);
+    const change = (assetIds: string[]) =>
+      selectionTool(userId, "set_series_days", {
+        id,
+        workspaceId: workspaceId ?? undefined,
+        revision: started.revision,
+        changes: [{ day: 1, assetIds }],
+      });
+    await expect(change(["foreign"])).rejects.toThrow();
+    await expect(change(["b"])).rejects.toThrow();
+    await change(["a", "c"]);
+    await expect(change(["a"])).rejects.toThrow();
+    await expect(scheduleDays(userId, workspaceId, id, started.revision)).rejects.toThrow();
+    const [updated] = await listDays(userId, workspaceId, id);
+    expect(await outputs()).toEqual(before);
+    const next = await scheduleDays(userId, workspaceId, id, updated.revision);
+    await runSeries(next.runId);
+    const after = await outputs();
+    expect(after.map((o) => o.postId)).toEqual(before.map((o) => o.postId));
+    expect(after[0].assetIds).toEqual(["a", "c"]);
+    expect(after[1]).toEqual(before[1]);
+    if (team) {
+      expect(await prisma.teamPost.count({ where: { workspaceId: workspaceId!, state: { kind: "review" } } })).toBe(2);
+      expect(await prisma.post.count({ where: { userId } })).toBe(0);
+    } else {
+      expect(await prisma.post.count({ where: { userId } })).toBe(2);
+      await prisma.post.update({ where: { id: after[0].postId }, data: { message: "External edit" } });
+      const edited = await saveDays(userId, null, { ...next, plan });
+      await scheduleDays(userId, null, id, edited.revision);
+      await runSeries(next.runId);
+      const changed = await prisma.post.findUnique({ where: { id: after[0].postId } });
+      expect(changed?.message).toBe("External edit");
+      expect(await outputs()).toEqual(after);
+    }
+  },
+);

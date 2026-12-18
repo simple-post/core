@@ -92,7 +92,7 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
                 ? { accountSchedules: schedule.accountSchedules }
                 : { scheduledFor: (schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor).toISOString() }),
               ...(schedule?.kind === "staggered"
-                ? {}
+                ? { repeatDates: repeat.dates(schedule.earliest) }
                 : { repeatDates: repeat.dates(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor) }),
               accountOptions: post.accountOptions,
               accountOverrides: post.accountOverrides,

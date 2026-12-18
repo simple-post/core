@@ -152,7 +152,7 @@ export function CreatePostForm() {
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [trialSubmissionError, setTrialSubmissionError] = useState<string | null>(null);
 
-  const { hasFeature } = useFeatures();
+  const { hasFeature, isPending: featuresPending } = useFeatures();
   const composer = useSharedComposer({
     postingMode,
     requireTikTokConsent: postingMode !== "draft",
@@ -177,7 +177,13 @@ export function CreatePostForm() {
   // hydrates, so hydration doesn't overwrite it.
   const slotParam = searchParams.get("slot");
   // Advanced scheduling adds `category` and `accounts` (or `platforms`) to an account-specific marker.
-  const hasSlotPlatformsParam = searchParams.has("platforms") || searchParams.has("accounts");
+  const hasSlotOptions =
+    Boolean(slotParam) &&
+    (searchParams.has("platforms") || searchParams.has("accounts") || searchParams.has("category"));
+  const hasSlotPlatformsParam =
+    hasSlotOptions &&
+    (featuresPending || scheduling.enabled) &&
+    (searchParams.has("platforms") || searchParams.has("accounts"));
   const [slotPlatforms, setSlotPlatforms] = useState<string[]>([]);
   const [slotAccountIds, setSlotAccountIds] = useState<string[]>([]);
   const setSchedulingCategory = scheduling.setCategoryId;
@@ -245,7 +251,7 @@ export function CreatePostForm() {
   ]);
 
   useEffect(() => {
-    if (!isHydrated || !slotParam) return;
+    if (!isHydrated || !slotParam || (hasSlotOptions && featuresPending)) return;
 
     const slotDate = parseSlotOccurrenceKey(slotParam);
     const prefill = parseSlotPrefill((name) => searchParams.get(name));
@@ -256,6 +262,7 @@ export function CreatePostForm() {
       setScheduledDate(format(slotDate, "yyyy-MM-dd"));
       setScheduledTime(format(slotDate, "HH:mm"));
       // Open slots of a category or platform start the post in that category on those platforms.
+      if (!scheduling.enabled) return;
       if (prefill.category) setSchedulingCategory(prefill.category);
       if (prefill.accountIds.length > 0) setSlotAccountIds(prefill.accountIds);
       else if (prefill.platforms.length > 0) setSlotPlatforms(prefill.platforms);
@@ -265,6 +272,9 @@ export function CreatePostForm() {
     router,
     searchParams,
     setSchedulingCategory,
+    scheduling.enabled,
+    hasSlotOptions,
+    featuresPending,
     setPostingMode,
     setScheduledDate,
     setScheduledTime,
@@ -430,6 +440,7 @@ export function CreatePostForm() {
           : null;
         if (resolution?.kind === "staggered") {
           body.accountSchedules = resolution.accountSchedules;
+          body.repeatDates = repeat.dates(resolution.earliest);
         } else {
           const scheduledFor =
             resolution?.kind === "single"

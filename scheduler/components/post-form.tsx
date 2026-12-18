@@ -462,6 +462,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           : null;
         if (resolution?.kind === "staggered") {
           body.accountSchedules = resolution.accountSchedules;
+          if (!isRetry) body.repeatDates = repeat.dates(resolution.earliest);
         } else {
           const scheduledFor =
             resolution?.kind === "single"

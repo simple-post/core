@@ -40,6 +40,9 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    userFeature: {
+      findUnique: jest.fn(async () => ({ userId: "user-1" })),
+    },
     connectedAccount: {
       count: jest.fn(),
       findMany: jest.fn(),

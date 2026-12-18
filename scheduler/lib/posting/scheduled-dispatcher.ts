@@ -1,8 +1,9 @@
-import { Prisma } from "@prisma/client";
+import { Feature, Prisma } from "@prisma/client";
 import { isThreadCapable } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { assertActiveSubscription, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
+import { hasFeature } from "@/lib/features";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
 import { summarizeFirstCommentOutcome } from "@/lib/first-comment/results";
@@ -1079,6 +1080,19 @@ async function dispatchAutoRepost(post: DueRepostPost): Promise<DispatchPostResu
 }
 
 async function dispatchScheduledFirstComment(post: DueFirstCommentPost): Promise<DispatchPostResult> {
+  if (!(await hasFeature(post.userId, Feature.BIGBANG))) {
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        firstCommentStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentErrorMessage: null,
+        firstCommentErrorDetails: Prisma.DbNull,
+      },
+    });
+    return { postId: post.id, success: true, status: "published" };
+  }
+
   const text = post.firstCommentText?.trim() ?? "";
   const targets = buildFirstCommentTargets(post);
 

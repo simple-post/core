@@ -5,6 +5,8 @@ import { z } from "zod";
 import { mediaScope } from "@/lib/media-library/service";
 import { albumRequests, albumCommand } from "@/lib/media-series/albums";
 import { video } from "@/lib/media-series/assets";
+import { scheduleDays } from "@/lib/media-series/day-run";
+import { dayRequests, dayAgent, listDays, saveDays } from "@/lib/media-series/day-store";
 import { batchSchema, rowsSchema, sourceSchema, startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
 import {
@@ -26,6 +28,7 @@ import { handleApiError } from "@/lib/utils/errors";
 
 const requests = z.discriminatedUnion("action", [
   ...albumRequests,
+  ...dayRequests,
   z.object({ action: z.literal("setup") }),
   z.object({ action: z.literal("status") }),
   z.object({
@@ -46,6 +49,20 @@ const requests = z.discriminatedUnion("action", [
 ]);
 async function execute(userId: string, input: z.infer<typeof requests>, workspaceId: string | null) {
   switch (input.action) {
+    case "dayList": {
+      return listDays(userId, workspaceId);
+    }
+    case "daySave": {
+      return saveDays(userId, workspaceId, input);
+    }
+    case "dayAgent": {
+      return dayAgent(userId, workspaceId, input);
+    }
+    case "daySchedule": {
+      const result = await scheduleDays(userId, workspaceId, input.id, input.revision);
+      after(() => runSeries(result.runId));
+      return result;
+    }
     case "lineup":
     case "save":
     case "create":
@@ -95,7 +112,7 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
         after(async () => {
           await runPhotoVideoQueue(result.id);
         });
-      return { url: result.file?.url ?? null };
+      return { stage: result.stage, url: result.file?.url ?? null };
     }
     case "start": {
       if (input.plan.config.workspaceId !== workspaceId) throw new LinkError("Check your workspace.", 403);

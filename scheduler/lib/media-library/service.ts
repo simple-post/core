@@ -61,7 +61,11 @@ async function rpc(subject: string, tier: string, input: Record<string, unknown>
     },
     redirect: "error",
     cache: "no-store",
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(
+      input.action === "selectDays" || (input.command as { action?: string } | undefined)?.action === "selectDays"
+        ? 250_000
+        : 60_000,
+    ),
   });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
@@ -123,6 +127,7 @@ export async function seriesRpc(
   input: {
     action:
       | "export"
+      | "selectDays"
       | "albumOrder"
       | "draftCaptions"
       | "createSeriesAlbum"

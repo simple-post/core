@@ -514,12 +514,12 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
   );
 }
 
-function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspaceId: string | null; busy: boolean }) {
+export function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspaceId: string | null; busy: boolean }) {
   const [requested, request] = useState(false);
   const userId = useContext(MediaContext)?.userId;
   const render = useQuery({
     queryKey: ["series-render", userId, workspaceId, row.assetIds, row.cut, row.motion],
-    queryFn: () => api<{ url: string | null }>("render", { row, workspaceId }),
+    queryFn: () => api<{ url: string | null; stage?: string }>("render", { row, workspaceId }),
     enabled: requested,
     retry: false,
     staleTime: 60_000,
@@ -533,13 +533,30 @@ function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspaceId: str
           {render.error.message}
         </p>
       )}
-      <Button
-        disabled={busy || (requested && !render.isError)}
-        variant="outline"
-        onClick={() => (requested ? void render.refetch() : request(true))}>
-        <Film />
-        {render.isError ? "Retry preview" : requested ? "Preparing preview…" : "Preview video"}
-      </Button>
+      {requested && !render.isError && (
+        <div role="status" className="min-w-40 space-y-1 text-xs text-muted-foreground">
+          {render.data?.stage === "rendering"
+            ? "Rendering video…"
+            : render.data?.stage === "queued"
+              ? "Waiting for renderer…"
+              : "Preparing photos…"}
+          <progress
+            aria-label="Video preview progress"
+            className="block h-1.5 w-full accent-primary"
+            max={3}
+            value={render.data?.stage === "rendering" ? 2 : render.data?.stage === "queued" ? 1 : undefined}
+          />
+        </div>
+      )}
+      {(!requested || render.isError) && (
+        <Button
+          disabled={busy || render.isFetching}
+          variant="outline"
+          onClick={() => (requested ? void render.refetch() : request(true))}>
+          <Film />
+          {render.isError ? "Retry preview" : "Preview video"}
+        </Button>
+      )}
     </>
   );
 }

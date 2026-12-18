@@ -19,6 +19,7 @@ enum Feature {
   TEAM_WORKSPACES
   VIDEO_EDITOR
   FEED
+  BIGBANG
 }
 
 model UserFeature {

@@ -155,6 +155,7 @@ export function CreatePostForm() {
     selectedAccounts,
     enabledOverrides,
     imageFittingEnabled,
+    firstCommentFeatureEnabled,
     shouldPreflightImages,
     runBackendValidation,
   } = composer;
@@ -348,7 +349,7 @@ export function CreatePostForm() {
         delayHours: normalizeDelayHours(repostSettings.delayHours),
       };
 
-      if (firstComment.enabled || firstComment.text.trim().length > 0) {
+      if (firstCommentFeatureEnabled && (firstComment.enabled || firstComment.text.trim().length > 0)) {
         body.firstComment = {
           enabled: firstComment.enabled,
           text: firstComment.text.trim(),

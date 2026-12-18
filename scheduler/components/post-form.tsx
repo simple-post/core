@@ -146,6 +146,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const submitPostMutation = useSubmitPost();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
@@ -211,9 +212,19 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       accountOptions,
       accountOverrides: enabledOverrides,
       thread: thread.length > 0 ? thread : undefined,
-      firstComment: firstComment.enabled ? firstComment : undefined,
+      firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [accountOptions, enabledOverrides, firstComment, media, message, selectedAccountIds, selectedAccounts, thread]);
+  }, [
+    accountOptions,
+    enabledOverrides,
+    firstComment,
+    firstCommentFeatureEnabled,
+    media,
+    message,
+    selectedAccountIds,
+    selectedAccounts,
+    thread,
+  ]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -242,7 +253,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             accountOptions,
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
-            firstComment: firstComment.enabled ? firstComment : undefined,
+            firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
         });
@@ -267,7 +278,17 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         setValidationLoading(false);
       }
     },
-    [accountOptions, enabledOverrides, firstComment, media, message, selectedAccountIds, thread, copy],
+    [
+      accountOptions,
+      enabledOverrides,
+      firstComment,
+      firstCommentFeatureEnabled,
+      media,
+      message,
+      selectedAccountIds,
+      thread,
+      copy,
+    ],
   );
 
   useEffect(() => {
@@ -435,11 +456,13 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         body.thread = thread;
       }
 
-      body.firstComment = {
-        enabled: firstComment.enabled,
-        text: firstComment.text.trim(),
-        delayMinutes: normalizeFirstCommentDelayMinutes(firstComment.delayMinutes),
-      };
+      if (firstCommentFeatureEnabled) {
+        body.firstComment = {
+          enabled: firstComment.enabled,
+          text: firstComment.text.trim(),
+          delayMinutes: normalizeFirstCommentDelayMinutes(firstComment.delayMinutes),
+        };
+      }
 
       if (isCreating) {
         body.repost = {
@@ -704,7 +727,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           </div>
         )}
 
-        {hasSelectedFirstCommentCapableAccount ? (
+        {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
           <ComposerFirstComment
             settings={firstComment}
             onChange={setFirstComment}

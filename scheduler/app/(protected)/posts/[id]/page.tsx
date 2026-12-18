@@ -95,11 +95,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             enabled: post.repostEnabled === true,
             delayHours: post.repostDelayHours ?? 12,
           },
-          firstComment: {
-            enabled: post.firstCommentEnabled === true,
-            text: post.firstCommentText ?? "",
-            delayMinutes: post.firstCommentDelayMinutes ?? 0,
-          },
+          ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+            ? {
+                firstComment: {
+                  enabled: true,
+                  text: post.firstCommentText ?? "",
+                  delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                },
+              }
+            : {}),
           media: post.media,
           thread: post.thread,
           quotePostId: post.quotePostId ?? null,
@@ -372,7 +376,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
 
             <PublishedPostLinks post={post} accounts={postAccounts} />
 
-            {post.firstCommentEnabled && post.firstCommentText ? (
+            {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (
               <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="section-kicker !mb-0">

@@ -1,4 +1,5 @@
 import { PostsModel } from "@/lib/db";
+import { hasFeature } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
 import {
   createPost,
@@ -68,6 +69,7 @@ const xAccount = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(hasFeature).mockResolvedValue(true);
   jest
     .mocked(PostsModel)
     .mockImplementation(() => ({ createPost: savePost, getPostById: loadPost, updatePost }) as never);
@@ -291,5 +293,42 @@ describe("MCP first comment tools", () => {
     );
     expect(result.post.firstCommentEnabled).toBe(true);
     expect(result.post.firstCommentDelayMinutes).toBe(60);
+  });
+
+  it("rejects firstComment on preview, create, and update when user lacks BIGBANG feature", async () => {
+    jest.mocked(hasFeature).mockResolvedValue(false);
+
+    await expect(
+      previewPost(
+        "user-1",
+        previewPostSchema.parse({
+          message: "Launch post",
+          accountIds: ["x-1"],
+          firstComment: { enabled: true, text: "Blocked", delayMinutes: 0 },
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    await expect(
+      createPost(
+        "user-1",
+        createPostSchema.parse({
+          message: "Launch post",
+          accountIds: ["x-1"],
+          postingMode: "now",
+          firstComment: { enabled: true, text: "Blocked", delayMinutes: 0 },
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
+
+    await expect(
+      updateScheduledPost(
+        "user-1",
+        updateScheduledPostSchema.parse({
+          postId: "post-1",
+          firstComment: { enabled: true, text: "Blocked", delayMinutes: 10 },
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 403 });
   });
 });

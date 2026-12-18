@@ -91,6 +91,7 @@ export function useSharedComposer({
 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = serverChecks && hasFeature(Feature.IMAGE_FITTING);
+  const firstCommentFeatureEnabled = serverChecks && hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts(workspaceId);
   const uploads = useComposerUploads(workspaceId);
   const [uploadsInFlight, setUploadsInFlight] = useState<Record<string, boolean>>({});
@@ -167,9 +168,19 @@ export function useSharedComposer({
       accountOptions,
       accountOverrides: enabledOverrides,
       thread: thread.length > 0 ? thread : undefined,
-      firstComment: firstComment.enabled ? firstComment : undefined,
+      firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [accountOptions, enabledOverrides, firstComment, media, message, selectedAccountIds, selectedAccounts, thread]);
+  }, [
+    accountOptions,
+    enabledOverrides,
+    firstComment,
+    firstCommentFeatureEnabled,
+    media,
+    message,
+    selectedAccountIds,
+    selectedAccounts,
+    thread,
+  ]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -200,7 +211,7 @@ export function useSharedComposer({
             accountOptions,
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
-            firstComment: firstComment.enabled ? firstComment : undefined,
+            firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
         });
@@ -223,7 +234,18 @@ export function useSharedComposer({
         setValidationLoading(false);
       }
     },
-    [accountOptions, copy, enabledOverrides, firstComment, media, message, selectedAccountIds, serverChecks, thread],
+    [
+      accountOptions,
+      copy,
+      enabledOverrides,
+      firstComment,
+      firstCommentFeatureEnabled,
+      media,
+      message,
+      selectedAccountIds,
+      serverChecks,
+      thread,
+    ],
   );
 
   // Local validation cannot decode remote image bytes, so it cannot know the
@@ -281,7 +303,7 @@ export function useSharedComposer({
     () =>
       message.trim().length > 0 ||
       media.length > 0 ||
-      firstComment.enabled ||
+      (firstCommentFeatureEnabled && firstComment.enabled) ||
       thread.some((segment) => segment.message.trim().length > 0 || (segment.media?.length ?? 0) > 0) ||
       Object.values(enabledOverrides).some(
         (override) =>
@@ -289,7 +311,7 @@ export function useSharedComposer({
           (override.media?.length ?? 0) > 0 ||
           (override.thread ?? []).some((segment) => segment.message.trim().length > 0),
       ),
-    [enabledOverrides, firstComment.enabled, media.length, message, thread],
+    [enabledOverrides, firstComment.enabled, firstCommentFeatureEnabled, media.length, message, thread],
   );
   const shouldShowValidationFeedback =
     (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) &&
@@ -418,7 +440,7 @@ export function useSharedComposer({
 
   const platformOptions = (
     <>
-      {hasSelectedFirstCommentCapableAccount ? (
+      {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
         <ComposerFirstComment
           settings={firstComment}
           onChange={(next) => {
@@ -501,6 +523,7 @@ export function useSharedComposer({
     selectedAccounts,
     enabledOverrides,
     imageFittingEnabled,
+    firstCommentFeatureEnabled,
     shouldPreflightImages,
     validation,
     validationLoading,

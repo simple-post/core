@@ -43,7 +43,7 @@ import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
-import { ConflictError, sanitizeForJson } from "@/lib/utils/errors";
+import { ConflictError, ForbiddenError, sanitizeForJson } from "@/lib/utils/errors";
 import { deleteMediaFiles } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
@@ -800,10 +800,17 @@ function mergeOverrideThreadMedia(
   );
 }
 
+async function assertFirstCommentAccess(userId: string, enabled?: boolean): Promise<void> {
+  if (enabled && !(await hasFeature(userId, Feature.BIGBANG))) {
+    throw new ForbiddenError(serverMessage("First comment is not enabled for this account."));
+  }
+}
+
 export async function previewPost(
   userId: string,
   input: z.infer<typeof previewPostSchema>,
 ): Promise<z.infer<typeof previewPostOutputSchema>> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const postingMode = input.postingMode ?? "now";
   const scheduledFor = postingMode === "schedule" ? resolveScheduledFor(input) : null;
@@ -922,6 +929,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
 }
 
 export async function updateScheduledPost(userId: string, input: z.infer<typeof updateScheduledPostSchema>) {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   const hasChanges =
     input.message !== undefined ||
     input.accountIds !== undefined ||
@@ -1389,6 +1397,7 @@ export async function createPost(
   input: z.infer<typeof createPostSchema>,
   repost?: RepostSettings,
 ): Promise<z.infer<typeof createPostOutputSchema>> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const repository = new PostsModel(userId);
 

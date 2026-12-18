@@ -13,6 +13,7 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
 import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { canonicalMessage, serverMessage } from "@/lib/i18n/server";
@@ -104,6 +105,9 @@ export async function createPost(
     const repository = new PostsModel(userId);
 
     const parsed = createPostSchema.parse(await readBody(req));
+    if (parsed.firstComment?.enabled) {
+      await requireBigBang(userId);
+    }
     const external = isExternalRestSession(session);
     if (external) {
       await assertSupportedAccounts(userId, parsed.accountIds);

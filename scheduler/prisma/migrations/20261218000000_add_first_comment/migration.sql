@@ -1,3 +1,6 @@
+-- AlterEnum
+ALTER TYPE "Feature" ADD VALUE IF NOT EXISTS 'BIGBANG';
+
 -- AlterTable
 ALTER TABLE "post"
 ADD COLUMN "firstCommentEnabled" BOOLEAN NOT NULL DEFAULT false,

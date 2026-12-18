@@ -9,6 +9,7 @@ import {
 } from "@/lib/billing/subscriptions";
 import { getChargedTrialAccounts } from "@/lib/billing/trial";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
 import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { serverMessage } from "@/lib/i18n/server";
@@ -109,6 +110,9 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
+  if (validated.firstComment?.enabled) {
+    await requireBigBang(userId);
+  }
   if (external) {
     await assertSupportedAccounts(userId, validated.accountIds);
     const quoteId = validated.quotePostId ?? currentPost.quotePostId;

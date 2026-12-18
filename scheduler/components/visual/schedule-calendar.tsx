@@ -11,6 +11,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
 import { PlatformIconBadge } from "../platform-icons";
+import { CategoryColorDot } from "../scheduling/post-category-badge";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
@@ -22,6 +23,9 @@ export type CalendarPostData = {
   platforms?: string[];
   errorMessage?: string | null;
   details?: ReactNode;
+  /** Category colour id and name (BIGBANG); drawn as a dot. */
+  categoryColor?: string | null;
+  categoryName?: string | null;
   threadsSchedule?: { handle: string; url: string; open?: () => void };
 };
 export interface DayEntry {
@@ -31,6 +35,10 @@ export interface DayEntry {
   isPast?: boolean;
   isSlot: boolean;
   posts: CalendarPostData[];
+  /** Platform-specific open slot (BIGBANG): the platforms this marker is for. */
+  slotPlatforms?: string[];
+  /** Minute key used for the "create at this time" link when `key` carries more than the minute. */
+  slotKey?: string;
 }
 export type CalendarAction =
   | { kind: "post" | "slot"; id: string }
@@ -683,18 +691,20 @@ function CalendarEntry({ entry, now, variant }: { entry: DayEntry; now: Date; va
     if (variant === "compact") {
       if (isPast) {
         return (
-          <div className="rounded-md border border-dashed border-border px-1.5 py-1 text-[10px] text-muted-foreground opacity-35">
+          <div className="flex items-center gap-1 rounded-md border border-dashed border-border px-1.5 py-1 text-[10px] text-muted-foreground opacity-35">
             <span className="tabular-nums">{timeLabel}</span>
+            <CalendarPlatforms platforms={entry.slotPlatforms} compact />
           </div>
         );
       }
 
       return (
         <Action
-          target={{ kind: "slot", id: entry.key }}
+          target={{ kind: "slot", id: entry.slotKey ?? entry.key }}
           title={t("scheduleForDate", { date: date(entry.time, "EEEE, MMMM d 'at' h:mm a") })}
           className="group flex items-center gap-1 rounded-md border border-dashed border-primary/40 px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary">
           <span className="truncate tabular-nums">{timeLabel}</span>
+          <CalendarPlatforms platforms={entry.slotPlatforms} compact />
           <Plus className="ms-auto h-3 w-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
         </Action>
       );
@@ -706,13 +716,14 @@ function CalendarEntry({ entry, now, variant }: { entry: DayEntry; now: Date; va
           <time className="w-16 shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{timeLabel}</time>
           <Clock3 className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="text-sm text-muted-foreground">{t("unusedSlot")}</span>
+          <CalendarPlatforms platforms={entry.slotPlatforms} />
         </div>
       );
     }
 
     return (
       <Action
-        target={{ kind: "slot", id: entry.key }}
+        target={{ kind: "slot", id: entry.slotKey ?? entry.key }}
         className="group flex min-h-16 items-center gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/[0.035] px-3 py-3 transition-all hover:border-primary hover:bg-primary/[0.075]">
         <time className="w-16 shrink-0 text-xs font-semibold tabular-nums text-primary">{timeLabel}</time>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
@@ -721,6 +732,7 @@ function CalendarEntry({ entry, now, variant }: { entry: DayEntry; now: Date; va
         <span className="min-w-0">
           <span className="block text-sm font-medium text-foreground">{t("openSlot")}</span>
           <span className="block truncate text-xs text-muted-foreground">{slotHint}</span>
+          <CalendarPlatforms platforms={entry.slotPlatforms} />
         </span>
       </Action>
     );
@@ -830,7 +842,7 @@ function CalendarPost({
     return (
       <Action
         target={{ kind: "post", id: post.id }}
-        title={message}
+        title={post.categoryName ? `${message} · ${post.categoryName}` : message}
         className={cn(
           "block min-w-0 rounded-md border px-1.5 py-1 text-[10px] transition-colors",
           isFailed
@@ -847,6 +859,7 @@ function CalendarPost({
           ) : null}
           <span className="truncate tabular-nums">{timeLabel}</span>
           <CalendarPlatforms platforms={post.platforms} compact />
+          {post.categoryColor ? <CategoryColorDot color={post.categoryColor} className="ms-auto" /> : null}
         </span>
         <span className="mt-1 block truncate text-[10px] opacity-75" dir="auto">
           {message}
@@ -898,6 +911,14 @@ function CalendarPost({
         <span className={cn("mt-0.5 block text-[11px]", isFailed ? "text-destructive" : "text-muted-foreground")}>
           {post.details ?? statusLabel}
         </span>
+        {post.categoryName ? (
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <CategoryColorDot color={post.categoryColor} />
+            <span className="truncate" dir="auto">
+              {post.categoryName}
+            </span>
+          </span>
+        ) : null}
         <CalendarPlatforms platforms={post.platforms} />
         {post.errorMessage ? <span className="mt-1 block text-xs text-destructive">{post.errorMessage}</span> : null}
       </span>

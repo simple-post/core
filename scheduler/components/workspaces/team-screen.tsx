@@ -11,7 +11,7 @@ import { PostsDashboard } from "@/components/posts-dashboard";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-import { PlannerCalendar } from "./calendar";
+import { WorkspaceCalendar } from "./calendar";
 import { PostDetail } from "./detail";
 import { TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
@@ -109,7 +109,7 @@ export function TeamScreen({
     return (
       <PostsDashboard
         calendar={
-          <PlannerCalendar
+          <WorkspaceCalendar
             workspace={w}
             open={(key) => router.push(postHref(key))}
             create={

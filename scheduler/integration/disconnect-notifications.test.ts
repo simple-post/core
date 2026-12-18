@@ -1,4 +1,6 @@
 /* eslint-disable unicorn/no-await-expression-member -- Keep assertions beside database operations. */
+import { disconnectAccount } from "@/lib/accounts/disconnect";
+import { inspectPosts } from "@/lib/mcp/tools/posts";
 import {
   dispatchDisconnectNotifications,
   DISCONNECT_EMAIL_RETRY_WINDOW_MS,
@@ -352,4 +354,30 @@ it("an old worker cannot overwrite a lease claimed by another worker", async () 
   await dispatchDisconnectNotifications();
   expect((await notice()).status).toBe("sent");
   expect(jest.mocked(sendNotificationEmail).mock.calls[1]).toEqual(jest.mocked(sendNotificationEmail).mock.calls[0]);
+});
+
+it("keeps a published post and its original receipt after the last destination disconnects", async () => {
+  const receipt = { platform: "instagram", postId: "native-id", postUrl: "https://www.instagram.com/p/example/" };
+  const post = await prisma.post.create({
+    data: {
+      userId,
+      status: "published",
+      message: "Keep me",
+      publishedAt: new Date(),
+      accounts: { connect: { id: accountId } },
+      accountResults: { [accountId]: { ...receipt, accountId, success: true, completedAt: new Date().toISOString() } },
+    },
+  });
+  await disconnectAccount(userId, null, accountId);
+  const history = await inspectPosts(userId, { status: "posted", page: 1, limit: 10 });
+  expect(history.posts).toMatchObject([
+    {
+      id: post.id,
+      message: "Keep me",
+      status: "posted",
+      accounts: [],
+      accountIds: [],
+      disconnectedPublications: [receipt],
+    },
+  ]);
 });

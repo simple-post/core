@@ -15,8 +15,25 @@ export interface PublishedPostLinkGroup {
 
 type PublishedLinkPost = Pick<SocialPost, "accountResults" | "threadResults">;
 
+// Only live destinations belong in accountIds. Keep successful receipts readable
+// after disconnect, including the successful half of a partial publication.
+export function disconnectedPublications(post: Pick<SocialPost, "accountIds" | "accountResults">) {
+  return Object.values(post.accountResults ?? {}).flatMap((result) => {
+    if (post.accountIds.includes(result.accountId)) return [];
+    if (!result.success && !result.placementResults?.some((placement) => placement.success)) return [];
+    return [
+      {
+        platform: result.platform,
+        ...(result.postId && { postId: result.postId }),
+        ...(result.postUrl && { postUrl: result.postUrl }),
+      },
+    ];
+  });
+}
+
 function accountName(account: ConnectedAccount | undefined, copy: SourceCopy) {
-  return account?.displayName || account?.username || copy("Connected account");
+  if (!account) return copy("Disconnected account");
+  return account.displayName || account.username || copy("Connected account");
 }
 
 export function getPublishedPostLinkGroups(

@@ -7,11 +7,13 @@ import { toast } from "sonner";
 
 import { PlatformFilter } from "@/components/platform-filter";
 import { PlatformIconBadge } from "@/components/platform-icons";
+import { PlatformSupportCaption, PlatformSupportPanel } from "@/components/platform-support";
 import { Button } from "@/components/ui/button";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { PlatformSupport } from "@/lib/platform-support";
 import { ANALYTICS_PERIODS, type AnalyticsPeriod } from "@/lib/post-analytics/periods";
 import { cn } from "@/lib/utils";
 
@@ -113,6 +115,7 @@ export function AnalyticsDashboard({
   returnHref,
   embedded = false,
   renderChannelAnalytics,
+  platformSupport,
 }: {
   canRecycle?: boolean;
   workspaceId?: string;
@@ -122,6 +125,8 @@ export function AnalyticsDashboard({
   returnHref: string;
   embedded?: boolean;
   renderChannelAnalytics?: (filters: AnalyticsFilters) => React.ReactNode;
+  /** Which platforms work today and which are coming soon. Without it the dashboard shows no platform guidance. */
+  platformSupport?: PlatformSupport;
 }) {
   const { copy, locale } = useUiCopy();
   const labels = useAnalyticsLabels();
@@ -207,6 +212,8 @@ export function AnalyticsDashboard({
   }, [summary]);
 
   const platforms = summary?.platforms ?? [];
+  // Nothing connected can report analytics yet: explain what is supported instead of showing empty charts.
+  const unsupported = Boolean(platformSupport && summary && !isError && !isPlaceholderData && platforms.length === 0);
   const followerCounts = summary?.followers.flatMap((entry) => entry.current ?? []) ?? [];
   const followerTotal = followerCounts.length > 0 ? followerCounts.reduce((sum, value) => sum + value, 0) : null;
   const followerChanges = summary?.followers.flatMap((entry) => entry.change ?? []) ?? [];
@@ -245,173 +252,181 @@ export function AnalyticsDashboard({
     <Root className="mx-auto max-w-6xl px-[clamp(18px,4vw,48px)] py-8 sm:py-6">
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{copy("Analytics Dashboard")}</h1>
-        <FiltersBar
-          filters={filters}
-          onChange={updateFilters}
-          onRefresh={() => runRefresh(true)}
-          refreshing={refresh.isPending}
-          lastUpdatedAt={summary?.coverage.lastUpdatedAt ?? null}
-          readOnly={readOnly || customIncomplete}
-        />
-      </header>
-      <div className="space-y-5">
-        {summary && summary.notices.length > 0 && (
-          <div className="space-y-2">
-            {summary.notices.map((notice) => (
-              <div
-                key={notice.accountId}
-                className={cn(
-                  "flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 text-sm",
-                  notice.reconnectRecommended
-                    ? "border-amber-500/30 bg-amber-500/10"
-                    : "border-border bg-card text-muted-foreground",
-                )}>
-                {notice.reconnectRecommended ? (
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
-                ) : (
-                  <Info className="h-4 w-4 shrink-0" aria-hidden />
-                )}
-                <PlatformIconBadge platform={notice.platform} className="size-5" />
-                <span className="min-w-0 flex-1">
-                  {notice.username ? (
-                    <span className="font-medium">@{notice.username.replace(/^@/, "")} · </span>
-                  ) : null}
-                  {notice.message}
-                </span>
-                {notice.reconnectRecommended && !readOnly && (
-                  <Button asChild size="sm" variant="outline">
-                    <Link href={notice.reconnectUrl ?? reconnectHref(notice.accountId, returnHref, workspaceId)}>
-                      {copy("Reconnect")}
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
+        {!unsupported && (
+          <FiltersBar
+            filters={filters}
+            onChange={updateFilters}
+            onRefresh={() => runRefresh(true)}
+            refreshing={refresh.isPending}
+            lastUpdatedAt={summary?.coverage.lastUpdatedAt ?? null}
+            readOnly={readOnly || customIncomplete}
+          />
         )}
-
-        <PlatformFilter
-          platforms={platforms}
-          selected={filters.platforms}
-          onChange={(update) => updateFilters((current) => ({ platforms: update(current.platforms) }))}
-        />
-
-        {!customIncomplete &&
-        (filters.platforms.includes("youtube") ||
-          (filters.platforms.length === 0 && platforms.length === 1 && platforms[0] === "youtube"))
-          ? renderChannelAnalytics?.(queryFilters)
-          : null}
-
-        {customIncomplete ? (
-          <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            {copy("Pick a start and end date for the custom range.")}
-          </div>
-        ) : null}
-
-        {isError && !customIncomplete ? (
-          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
-            {copy("Analytics could not be loaded. Please try again.")}
-          </div>
-        ) : null}
-
-        {!customIncomplete && (
-          <>
-            <div
-              className={cn(
-                "grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8",
-                (isLoading || isFetching) && !refresh.isPending && "opacity-70",
-              )}>
-              {METRIC_TILES.map((metric) => (
-                <MetricTile
-                  key={metric}
-                  locale={locale}
-                  label={metricLabel(metric)}
-                  value={isLoading ? "…" : tileValue(metric)}
-                  valueTitle={
-                    metric === "followers" && followerTotal !== null ? formatNumber(followerTotal, locale) : undefined
-                  }
-                  help={metric === "followers" ? undefined : labels.metricHelp[metric]}
-                  change={tileChange(metric)}
-                  changeLabel={summary?.previous && metric !== "followers" ? copy("vs previous") : undefined}
-                  footer={
-                    metric === "followers" && followerChange !== null ? (
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {new Intl.NumberFormat(locale, { signDisplay: "exceptZero" }).format(followerChange)}{" "}
-                        {copy("in period")}
-                      </span>
-                    ) : null
-                  }
-                  active={chartMetric === metric}
-                  onClick={() => setChartMetric(metric)}
-                  className="gap-1 rounded-xl p-2.5 xl:p-3"
-                />
+      </header>
+      {unsupported && platformSupport ? (
+        <PlatformSupportPanel feature="analytics" support={platformSupport} workspaceId={workspaceId} />
+      ) : (
+        <div className="space-y-5">
+          {summary && summary.notices.length > 0 && (
+            <div className="space-y-2">
+              {summary.notices.map((notice) => (
+                <div
+                  key={notice.accountId}
+                  className={cn(
+                    "flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5 text-sm",
+                    notice.reconnectRecommended
+                      ? "border-amber-500/30 bg-amber-500/10"
+                      : "border-border bg-card text-muted-foreground",
+                  )}>
+                  {notice.reconnectRecommended ? (
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                  ) : (
+                    <Info className="h-4 w-4 shrink-0" aria-hidden />
+                  )}
+                  <PlatformIconBadge platform={notice.platform} className="size-5" />
+                  <span className="min-w-0 flex-1">
+                    {notice.username ? (
+                      <span className="font-medium">@{notice.username.replace(/^@/, "")} · </span>
+                    ) : null}
+                    {notice.message}
+                  </span>
+                  {notice.reconnectRecommended && !readOnly && (
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={notice.reconnectUrl ?? reconnectHref(notice.accountId, returnHref, workspaceId)}>
+                        {copy("Reconnect")}
+                      </Link>
+                    </Button>
+                  )}
+                </div>
               ))}
             </div>
+          )}
 
-            <Section
-              title={metricLabel(chartMetric)}
-              description={
-                chartMetric === "followers"
-                  ? periodLabel
-                  : copy("{{period}} · by publish date", { period: periodLabel })
-              }>
-              {summary ? (
-                <TimelineChart summary={summary} metric={chartMetric} />
-              ) : (
-                <div className="h-64 animate-pulse rounded-xl bg-secondary" />
-              )}
-            </Section>
+          <PlatformFilter
+            platforms={platforms}
+            selected={filters.platforms}
+            comingSoon={platformSupport?.comingSoon}
+            onChange={(update) => updateFilters((current) => ({ platforms: update(current.platforms) }))}
+          />
+          {platformSupport && <PlatformSupportCaption support={platformSupport} className="-mt-2" />}
 
-            <Section
-              title={copy("Accounts")}
-              action={
-                <Link
-                  className="text-xs text-primary underline-offset-4 hover:underline"
-                  href={workspaceHref("/accounts", workspaceId)}>
-                  {copy("Manage accounts")}
-                </Link>
-              }>
-              {summary ? (
-                <BreakdownTable accounts={summary.byAccount} />
-              ) : (
-                <div className="h-28 animate-pulse rounded-xl bg-secondary" />
-              )}
-            </Section>
+          {!customIncomplete &&
+          (filters.platforms.includes("youtube") ||
+            (filters.platforms.length === 0 && platforms.length === 1 && platforms[0] === "youtube"))
+            ? renderChannelAnalytics?.(queryFilters)
+            : null}
 
-            <Section
-              title={copy("Best time to post")}
-              description={copy("Average engagements by the time posts were published.")}>
-              {summary ? (
-                <BestTimes bestTimes={summary.bestTimes} />
-              ) : (
-                <div className="h-40 animate-pulse rounded-xl bg-secondary" />
-              )}
-            </Section>
+          {customIncomplete ? (
+            <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              {copy("Pick a start and end date for the custom range.")}
+            </div>
+          ) : null}
 
-            <Section title={copy("All posts")}>
-              <PostsTable canRecycle={canRecycle} filters={queryFilters} supportedMetrics={supportedMetrics} />
-            </Section>
-          </>
-        )}
+          {isError && !customIncomplete ? (
+            <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm">
+              {copy("Analytics could not be loaded. Please try again.")}
+            </div>
+          ) : null}
 
-        {summary && !customIncomplete && (
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-            <BarChart3 className="h-3.5 w-3.5" aria-hidden />
-            <span>
-              {copy("Numbers for {{withData, number}} of {{total, number}} publications.", {
-                withData: summary.coverage.withData,
-                total: summary.coverage.publications,
-              })}
-            </span>
-            {summary.coverage.pending > 0 ? (
+          {!customIncomplete && (
+            <>
+              <div
+                className={cn(
+                  "grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8",
+                  (isLoading || isFetching) && !refresh.isPending && "opacity-70",
+                )}>
+                {METRIC_TILES.map((metric) => (
+                  <MetricTile
+                    key={metric}
+                    locale={locale}
+                    label={metricLabel(metric)}
+                    value={isLoading ? "…" : tileValue(metric)}
+                    valueTitle={
+                      metric === "followers" && followerTotal !== null ? formatNumber(followerTotal, locale) : undefined
+                    }
+                    help={metric === "followers" ? undefined : labels.metricHelp[metric]}
+                    change={tileChange(metric)}
+                    changeLabel={summary?.previous && metric !== "followers" ? copy("vs previous") : undefined}
+                    footer={
+                      metric === "followers" && followerChange !== null ? (
+                        <span className="text-xs tabular-nums text-muted-foreground">
+                          {new Intl.NumberFormat(locale, { signDisplay: "exceptZero" }).format(followerChange)}{" "}
+                          {copy("in period")}
+                        </span>
+                      ) : null
+                    }
+                    active={chartMetric === metric}
+                    onClick={() => setChartMetric(metric)}
+                    className="gap-1 rounded-xl p-2.5 xl:p-3"
+                  />
+                ))}
+              </div>
+
+              <Section
+                title={metricLabel(chartMetric)}
+                description={
+                  chartMetric === "followers"
+                    ? periodLabel
+                    : copy("{{period}} · by publish date", { period: periodLabel })
+                }>
+                {summary ? (
+                  <TimelineChart summary={summary} metric={chartMetric} />
+                ) : (
+                  <div className="h-64 animate-pulse rounded-xl bg-secondary" />
+                )}
+              </Section>
+
+              <Section
+                title={copy("Accounts")}
+                action={
+                  <Link
+                    className="text-xs text-primary underline-offset-4 hover:underline"
+                    href={workspaceHref("/accounts", workspaceId)}>
+                    {copy("Manage accounts")}
+                  </Link>
+                }>
+                {summary ? (
+                  <BreakdownTable accounts={summary.byAccount} />
+                ) : (
+                  <div className="h-28 animate-pulse rounded-xl bg-secondary" />
+                )}
+              </Section>
+
+              <Section
+                title={copy("Best time to post")}
+                description={copy("Average engagements by the time posts were published.")}>
+                {summary ? (
+                  <BestTimes bestTimes={summary.bestTimes} />
+                ) : (
+                  <div className="h-40 animate-pulse rounded-xl bg-secondary" />
+                )}
+              </Section>
+
+              <Section title={copy("All posts")}>
+                <PostsTable canRecycle={canRecycle} filters={queryFilters} supportedMetrics={supportedMetrics} />
+              </Section>
+            </>
+          )}
+
+          {summary && !customIncomplete && (
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+              <BarChart3 className="h-3.5 w-3.5" aria-hidden />
               <span>
-                {copy("{{count, number}} waiting for their first read.", { count: summary.coverage.pending })}
+                {copy("Numbers for {{withData, number}} of {{total, number}} publications.", {
+                  withData: summary.coverage.withData,
+                  total: summary.coverage.publications,
+                })}
               </span>
-            ) : null}
-            <span>{copy("Recent posts refresh every 15 minutes, older posts less often.")}</span>
-          </p>
-        )}
-      </div>
+              {summary.coverage.pending > 0 ? (
+                <span>
+                  {copy("{{count, number}} waiting for their first read.", { count: summary.coverage.pending })}
+                </span>
+              ) : null}
+              <span>{copy("Recent posts refresh every 15 minutes, older posts less often.")}</span>
+            </p>
+          )}
+        </div>
+      )}
     </Root>
   );
 }

@@ -32,6 +32,7 @@ import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { disconnectedPublications } from "@/lib/posting/published-links";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
@@ -271,13 +272,13 @@ export const updateScheduledPostSchema = z.object({
     .nullable()
     .optional()
     .describe(
-      'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Any media already attached to a segment is kept at the same position, so editing text never drops images. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
+      'Replacement follow-ups. Each requires "message". Omit "media" to keep attachments at that position, supply an array to replace them or [] to clear them. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
     ),
   accountOverrides: mcpAccountOverridesSchema
     .nullable()
     .optional()
     .describe(
-      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
+      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; each thread segment keeps media at its position unless you supply media (use [] to clear). Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
     ),
   scheduledFor: z
     .string()
@@ -337,6 +338,16 @@ const managedPostSchema = z.object({
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
   status: managedPostStatusSchema,
+  disconnectedPublications: z
+    .array(
+      z.object({
+        platform: z.string(),
+        postId: z.string().optional(),
+        postUrl: z.string().optional(),
+      }),
+    )
+    .optional()
+    .describe("Historical publications on disconnected accounts. Do not republish or use as destinations."),
   errorMessage: z.string().nullable(),
   placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
   recovery: recoverySchema.optional(),
@@ -550,12 +561,14 @@ function mapManagedPost(
   accountMap: Awaited<ReturnType<typeof getAccountMap>>,
 ): ManagedPost {
   const thread = mapStoredThread(post.thread);
+  const disconnected = disconnectedPublications(post);
   const placementResults = Object.fromEntries(
     Object.values(post.accountResults ?? {}).flatMap((result) =>
       result.placementResults ? [[result.accountId, result.placementResults]] : [],
     ),
   );
   return {
+    ...(disconnected.length > 0 && { disconnectedPublications: disconnected }),
     ...(Object.keys(placementResults).length > 0 && { placementResults }),
     id: post.id,
     message: post.message,
@@ -666,13 +679,10 @@ function validationFailureError(
   });
 }
 
-/**
- * MCP thread segments are text-only, so a replacement would otherwise delete
- * images a thread already carries. Media stays with its position: a segment the
- * caller still sends keeps whatever was attached at that index.
- */
+// A text edit keeps attachments at the same position. An explicit [] clears them.
 function mergeThreadMedia(replacement: ThreadSegment[], current: ThreadSegment[] | undefined): ThreadSegment[] {
   return replacement.map((segment, index) => {
+    if (segment.media !== undefined) return segment;
     const media = current?.[index]?.media;
     return media && media.length > 0 ? { ...segment, media } : segment;
   });
@@ -1062,7 +1072,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
 
   // Validate the resolved SDK values rather than the MCP wire shapes: fitting
   // rewrites `media`, `thread` and `accountOptions` in place, and the wire
-  // schemas cannot carry thread segment media or `contentType`.
+  // schemas cannot carry media IDs or `contentType`.
   const validation = await validateResolvedPost(userId, {
     checkAccountReadiness: targetPostingMode !== "draft",
     imageFit: input.imageFit,

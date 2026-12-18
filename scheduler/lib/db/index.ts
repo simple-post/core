@@ -371,6 +371,7 @@ export class PostsModel {
             url: m.url,
             thumbnailUrl: m.thumbnailUrl,
             altText: m.type === "image" ? m.altText : undefined,
+            title: m.type === "document" ? m.title : undefined,
             type: m.type,
             filename: m.filename,
             size: m.size,
@@ -500,6 +501,7 @@ export class PostsModel {
           url: m.url,
           thumbnailUrl: m.thumbnailUrl,
           altText: m.type === "image" ? m.altText : undefined,
+          title: m.type === "document" ? m.title : undefined,
           type: m.type,
           filename: m.filename,
           size: m.size,
@@ -659,6 +661,7 @@ export class PostsModel {
       url: string;
       thumbnailUrl: string | null;
       altText?: string | null;
+      title?: string | null;
       type: string;
       filename: string;
       size: number;
@@ -681,7 +684,8 @@ export class PostsModel {
         url: m.url,
         thumbnailUrl: m.thumbnailUrl ?? undefined,
         altText: m.altText ?? undefined,
-        type: m.type as "image" | "video",
+        title: m.title ?? undefined,
+        type: m.type as "image" | "video" | "document",
         filename: m.filename,
         size: m.size,
         durationSec: m.durationSec ?? undefined,

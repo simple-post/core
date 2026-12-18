@@ -51,6 +51,7 @@ export interface PlatformValidationRules {
     maxCount?: number;
     maxImages?: number;
     maxVideos?: number;
+    maxDocuments?: number;
     allowsMixed?: boolean;
   };
   video?: {
@@ -62,6 +63,11 @@ export interface PlatformValidationRules {
   };
   image?: {
     maxSizeBytes?: number;
+  };
+  document?: {
+    maxSizeBytes?: number;
+    maxPages?: number;
+    supportedFormats?: string[];
   };
   notes?: string[];
 }

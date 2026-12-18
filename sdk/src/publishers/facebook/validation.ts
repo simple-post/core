@@ -1,5 +1,5 @@
 import { describeDisplayMessage } from "../../validation/display-message";
-import { countMedia, hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { countMedia, hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -29,6 +29,7 @@ export function validateFacebookContent(content: Content): ValidationResult {
   const media = content.media ?? [];
   const mediaCount = media.length;
   const { images, videos } = countMedia(media);
+  errors.push(...validateUnsupportedDocuments("facebook", "Facebook", media));
 
   if (!text.trim() && mediaCount === 0) {
     errors.push(

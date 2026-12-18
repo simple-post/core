@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 
 import { detectMediaType, MAX_INSPECTABLE_IMAGE_BYTES } from "@simple-post/sdk/media-types";
 
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { prisma } from "@/lib/prisma";
@@ -43,6 +44,9 @@ export async function saveFile(
     const header = buffer ? buffer.subarray(0, 32) : Buffer.alloc(Math.min(32, size));
     if (source) await source.read(header, 0, header.length, 0);
     const mime = mediaType(header);
+    if (mime === "application/pdf") {
+      await requireBigBang(actor.id);
+    }
     if (mime.startsWith("image/") && size > MAX_INSPECTABLE_IMAGE_BYTES)
       throw new BadRequestError(
         serverMessage("File too large. Maximum size is {{value1}} MiB", {

@@ -4,9 +4,11 @@ import { McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/se
 import {
   registerTools,
   SERVER_INSTRUCTIONS,
-  IMAGE_FITTING_INSTRUCTIONS,
+  BIGBANG_PDF_INSTRUCTIONS,
   FIRST_COMMENT_INSTRUCTIONS,
+  IMAGE_FITTING_INSTRUCTIONS,
 } from "@/lib/mcp/server";
+import { createPostTools } from "@/lib/webmcp/create-post-tools";
 
 jest.mock("@modelcontextprotocol/ext-apps/server", () => ({ registerAppTool: jest.fn() }));
 jest.mock("@/lib/mcp/ui/resources", () => ({ registerMcpUiResources: jest.fn() }));
@@ -126,5 +128,78 @@ it("asks about unchecked TikTok interactions on every publishing tool", () => {
     const description = calls.find((call) => call[1] === name)?.[2].description;
     expect(description).toContain("explicitly ask which available unchecked interactions");
     expect(description).toContain("wait for the user's answer");
+  }
+});
+
+it.each([undefined, false, true])("advertises LinkedIn PDF document support only with BIGBANG (%s)", (enabled) => {
+  jest.mocked(registerAppTool).mockClear();
+  const server = new McpServer({ name: "test", version: "1" });
+  registerTools(server, {
+    userId: "user",
+    bigBangEnabled: enabled,
+    teamWorkspacesEnabled: true,
+    pluginExtensionsEnabled: true,
+    scope: "accounts:read posts:read posts:validate posts:write",
+    workspaceActor: { id: "user", name: "Creator", email: "creator@example.com", emailVerified: true },
+  });
+  const calls = jest.mocked(registerAppTool).mock.calls;
+
+  const toJson = (schema: unknown) =>
+    schema && typeof schema === "object" && "~standard" in schema
+      ? JSON.stringify((schema as StandardSchemaWithJSON)["~standard"].jsonSchema.input({ target: "draft-2020-12" }))
+      : schema
+        ? JSON.stringify(
+            Object.fromEntries(
+              Object.entries(schema as Record<string, StandardSchemaWithJSON>).map(([key, value]) => [
+                key,
+                value?.["~standard"]?.jsonSchema?.input?.({ target: "draft-2020-12" }),
+              ]),
+            ),
+          )
+        : "";
+
+  const documentCapableTools = [
+    "upload_media",
+    "validate_post",
+    "preview_post",
+    "show_post_preview",
+    "create_post",
+    "update_scheduled_post",
+    "inspect_posts",
+    "discard_scheduled_post",
+    "upload_workspace_file",
+    "update_post_editor_session",
+    "propose_post_edit",
+    "validate_post_editor_session",
+  ];
+
+  for (const name of documentCapableTools) {
+    const call = calls.find((entry) => entry[1] === name);
+    expect(call).toBeDefined();
+    const config = call![2];
+    const serialized = `${config.description ?? ""}\n${toJson(config.inputSchema)}\n${toJson(config.outputSchema)}`;
+    if (enabled) {
+      expect(serialized).toMatch(/application\/pdf|"document"/);
+    } else {
+      expect(serialized).not.toContain('"document"');
+      expect(serialized).not.toContain("application/pdf");
+      expect(serialized).not.toMatch(/\bPDF\b/);
+    }
+  }
+
+  expect(SERVER_INSTRUCTIONS).not.toContain('"document"');
+  expect(SERVER_INSTRUCTIONS).not.toMatch(/\bPDF\b/);
+  expect(BIGBANG_PDF_INSTRUCTIONS).toContain("LinkedIn PDF");
+
+  const webMcpTools = createPostTools({
+    bigBangEnabled: enabled,
+    fetch: jest.fn() as unknown as typeof fetch,
+    onCreated: jest.fn(),
+  });
+  for (const name of ["validate_post", "create_post"]) {
+    const tool = webMcpTools.find((item) => item.name === name);
+    expect(tool).toBeDefined();
+    const serialized = JSON.stringify(tool!.inputSchema);
+    expect(serialized.includes('"document"')).toBe(Boolean(enabled));
   }
 });

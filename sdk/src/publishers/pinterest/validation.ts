@@ -1,5 +1,5 @@
 import { describeDisplayMessage } from "../../validation/display-message";
-import { hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content, PinterestOptions } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -23,6 +23,7 @@ export function validatePinterestContent(content: Content, options?: PinterestOp
   const text = options?.description ?? content.text ?? "";
   const media = content.media ?? [];
   const mediaCount = media.length;
+  errors.push(...validateUnsupportedDocuments("pinterest", "Pinterest", media));
 
   if (mediaCount === 0) {
     errors.push(

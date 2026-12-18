@@ -4,8 +4,11 @@ import { useMemo, useState } from "react";
 
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
 
+import { FileText } from "lucide-react";
+
 import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
 import { PreviewSwitcher } from "@/components/visual/preview-switcher";
+import { LinkedInPdfCarouselPreview } from "@/features/platform-preview/linkedin-pdf-carousel-preview";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizePreviewPlatform, type PreviewPlatform } from "@/lib/platform-preview";
@@ -33,6 +36,8 @@ interface PlatformPostPreviewProps {
   thread?: ThreadSegment[];
   /** When the post goes out, shown as the post's timestamp. Defaults to now. */
   previewDate?: Date | null;
+  /** Whether the user has the BIGBANG feature for LinkedIn PDF carousel previews. */
+  pdfPreviewEnabled?: boolean;
 }
 
 interface PreviewAccountOverride {
@@ -58,13 +63,15 @@ function previewProfilePicture(account: PreviewAccount, platform: string): strin
 }
 
 function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
-  return media.map((file) => ({
-    id: file.id,
-    type: file.type,
-    url: file.url,
-    thumbnailUrl: file.thumbnailUrl,
-    filename: file.filename,
-  }));
+  return media
+    .filter((file): file is MediaFile & { type: "image" | "video" } => file.type === "image" || file.type === "video")
+    .map((file) => ({
+      id: file.id,
+      type: file.type,
+      url: file.url,
+      thumbnailUrl: file.thumbnailUrl,
+      filename: file.filename,
+    }));
 }
 
 function SavedPostSegment({ message, media }: { message: string; media?: MediaFile[] }) {
@@ -75,19 +82,43 @@ function SavedPostSegment({ message, media }: { message: string; media?: MediaFi
           {message}
         </p>
       )}
-      {media?.map((file) =>
-        file.type === "video" ? (
-          <video
-            key={file.id}
-            className="max-h-96 max-w-full rounded-lg"
-            src={file.url}
-            poster={file.thumbnailUrl}
-            aria-label={file.filename}
-            preload="metadata"
-            controls
-            playsInline
-          />
-        ) : (
+      {media?.map((file) => {
+        if (file.type === "video") {
+          return (
+            <video
+              key={file.id}
+              className="max-h-96 max-w-full rounded-lg"
+              src={file.url}
+              poster={file.thumbnailUrl}
+              aria-label={file.filename}
+              preload="metadata"
+              controls
+              playsInline
+            />
+          );
+        }
+        if (file.type === "document") {
+          return (
+            <div key={file.id} className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 p-3">
+              {file.thumbnailUrl ? (
+                <img
+                  src={file.thumbnailUrl}
+                  alt={file.title || file.filename}
+                  className="h-14 w-12 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <div className="flex h-14 w-12 shrink-0 items-center justify-center rounded bg-muted">
+                  <FileText className="h-6 w-6 text-muted-foreground" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{file.title || file.filename.replace(/\.pdf$/i, "")}</p>
+                <p className="truncate text-xs text-muted-foreground">{file.filename}</p>
+              </div>
+            </div>
+          );
+        }
+        return (
           <img
             key={file.id}
             className="max-h-96 max-w-full rounded-lg object-contain"
@@ -95,8 +126,8 @@ function SavedPostSegment({ message, media }: { message: string; media?: MediaFi
             alt={file.filename}
             loading="lazy"
           />
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }
@@ -121,6 +152,7 @@ export function PlatformPostPreview({
   accountOverrides = {},
   thread = [],
   previewDate: publishDate,
+  pdfPreviewEnabled = false,
 }: PlatformPostPreviewProps) {
   const { copy } = useUiCopy();
   const { t } = useUiTranslation();
@@ -161,6 +193,9 @@ export function PlatformPostPreview({
     () => (activeAccount ? accountOptions[activeAccount.id] : undefined) || {},
     [accountOptions, activeAccount],
   );
+
+  const activeLinkedInDocument =
+    pdfPreviewEnabled && platform === "linkedin" ? effectiveMedia.find((file) => file.type === "document") : undefined;
 
   const previewData = useMemo<PostPreviewData | undefined>(() => {
     if (!activeAccount || !platform) return undefined;
@@ -238,6 +273,18 @@ export function PlatformPostPreview({
                 platform: getPlatformById(entry.platform)?.name ?? entry.platform,
               }),
           data: entry === active ? previewData : undefined,
+          customPreview:
+            entry === active && activeAccount && activeLinkedInDocument ? (
+              <LinkedInPdfCarouselPreview
+                account={{
+                  displayName: activeAccount.displayName || getAccountDisplayName(activeAccount),
+                  profilePicture: previewProfilePicture(activeAccount, "linkedin"),
+                }}
+                message={effectiveMessage}
+                document={activeLinkedInDocument}
+                documentTitle={typeof options.title === "string" ? options.title : undefined}
+              />
+            ) : undefined,
         }))}
         selectedId={(byAccount ? activeAccount?.id : platform) ?? null}
         onSelect={(id) => {

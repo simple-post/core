@@ -278,9 +278,11 @@ async function postViaScheduler(
           id: randomUUID(),
           url: item.url,
           type: item.type,
-          filename: new URL(item.url).pathname.split("/").pop() || item.type,
+          filename:
+            (item.type === "document" && item.filename) || new URL(item.url).pathname.split("/").pop() || item.type,
           size: item.size ?? 0,
           ...(item.type === "video" ? { thumbnailUrl, durationSec: item.durationSec } : {}),
+          ...(item.type === "document" && item.title ? { title: item.title } : {}),
         });
       } else if (item.path) {
         const uploaded = await uploadLocal(item.path);
@@ -289,6 +291,7 @@ async function postViaScheduler(
           ...uploaded,
           type: item.type,
           ...(item.type === "video" ? { thumbnailUrl, durationSec: item.durationSec } : {}),
+          ...(item.type === "document" && item.title ? { title: item.title } : {}),
         });
       }
     }
@@ -401,7 +404,7 @@ export async function runPostWorkflow(options: {
     ? ImageFitSchema.parse(options.flags["fit-images"])
     : postInput.post.imageFit;
   const hasImages = postInput.post.content.media?.some(
-    (item) => item.type === "image" || item.thumbnailPath || item.thumbnailUrl,
+    (item) => item.type === "image" || (item.type === "video" && Boolean(item.thumbnailPath || item.thumbnailUrl)),
   );
   if (!fitMode && hasImages) {
     const issues = (await validatePostMedia(postInput.post)).filter(

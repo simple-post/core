@@ -35,6 +35,7 @@ const WebMcpContext = createContext<{ status: WebMcpStatus; created: CreatedPost
 export function WebMcpProvider({ children }: { children: ReactNode }) {
   const { copy, locale } = useUiCopy();
   const { hasFeature } = useFeatures();
+  const bigBangEnabled = hasFeature("BIGBANG");
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<WebMcpStatus>("loading");
@@ -50,6 +51,7 @@ export function WebMcpProvider({ children }: { children: ReactNode }) {
     }
     const controller = new AbortController();
     const tools = createPostTools({
+      bigBangEnabled,
       copy,
       locale,
       linkUtmEnabled,
@@ -77,7 +79,7 @@ export function WebMcpProvider({ children }: { children: ReactNode }) {
         }
       });
     return () => controller.abort();
-  }, [queryClient, copy, locale, linkUtmEnabled]);
+  }, [queryClient, copy, locale, bigBangEnabled, linkUtmEnabled]);
 
   return <WebMcpContext.Provider value={{ status, created }}>{children}</WebMcpContext.Provider>;
 }

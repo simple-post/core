@@ -1049,5 +1049,6 @@
   "Use the caption as a comment prompt. Requires a caption and Instagram connected through a Facebook Page. Cannot be combined with a poll. Not supported on Stories.": "캡션을 댓글 유도로 사용합니다. 본문과 Facebook 페이지로 연결한 Instagram이 필요합니다. 투표와 함께 쓸 수 없습니다. 스토리에서는 지원되지 않습니다.",
   "Use when the user asks to open the video editor. Omit videoId to open the standalone Simple Video editor and choose photos, or pass an existing project ID to open that project's edits and MP4. Works without a social post or active SimplePost trial.": "사용자가 영상 편집기를 열어 달라고 할 때 사용합니다. videoId를 생략하면 독립 Simple Video 편집기가 열려 사진을 고릅니다. 기존 프로젝트 ID를 전달하면 그 편집과 MP4가 열립니다. 소셜 게시물이나 활성 SimplePost 체험 없이도 동작합니다.",
   "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.": "사용자가 게시물 링크에 캠페인 추적을 원하면 create_post, update_scheduled_post, validate_post 또는 preview_post에 utm을 전달합니다. SimplePost는 본문, 스레드, 계정별 본문의 http와 https 링크에 그 매개변수를 추가합니다. 저장된 본문은 그대로입니다.",
-  "reconnect through Facebook to renew access": "액세스를 갱신하려면 Facebook으로 다시 연결하세요"
+  "reconnect through Facebook to renew access": "액세스를 갱신하려면 Facebook으로 다시 연결하세요",
+  "This feature is not enabled for this account.": "이 계정에서는 이 기능이 활성화되어 있지 않습니다."
 }

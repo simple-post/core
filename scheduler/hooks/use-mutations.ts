@@ -7,7 +7,7 @@ import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { queryKeys } from "@/lib/query-client";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
-import type { PostingMode, SocialPost } from "@/types";
+import type { MediaFile, PostingMode, SocialPost, ThreadSegment } from "@/types";
 
 import type { PlacementResult } from "@simple-post/sdk";
 
@@ -151,25 +151,8 @@ interface PostMutationParams {
       text: string;
       delayMinutes: number;
     };
-    media: Array<{
-      id: string;
-      url: string;
-      thumbnailUrl?: string;
-      type: "image" | "video";
-      filename: string;
-      size: number;
-    }>;
-    thread?: Array<{
-      message: string;
-      media?: Array<{
-        id: string;
-        url: string;
-        thumbnailUrl?: string;
-        type: "image" | "video";
-        filename: string;
-        size: number;
-      }>;
-    }>;
+    media: MediaFile[];
+    thread?: ThreadSegment[];
     quotePostId?: string | null;
   };
   mode: "create" | "edit";

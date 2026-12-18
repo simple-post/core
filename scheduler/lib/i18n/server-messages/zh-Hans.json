@@ -1049,5 +1049,6 @@
   "Use the caption as a comment prompt. Requires a caption and Instagram connected through a Facebook Page. Cannot be combined with a poll. Not supported on Stories.": "把说明文字用作评论提示。需要正文以及通过 Facebook 公共主页连接的 Instagram。不能与投票同时使用。快拍不支持。",
   "Use when the user asks to open the video editor. Omit videoId to open the standalone Simple Video editor and choose photos, or pass an existing project ID to open that project's edits and MP4. Works without a social post or active SimplePost trial.": "当用户要求打开视频编辑器时使用。省略 videoId 可打开独立的 Simple Video 编辑器并选择照片，或传入已有项目 ID 以打开该项目的编辑和 MP4。无需社交帖子或有效的 SimplePost 试用。",
   "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.": "当用户希望给帖子中的链接加上活动跟踪时，在 create_post、update_scheduled_post、validate_post 或 preview_post 上传 utm。SimplePost 会把这些参数加到正文、帖串和各账号正文中的 http 与 https 链接上。保存的正文保持原样。",
-  "reconnect through Facebook to renew access": "通过 Facebook 重新连接以恢复访问权限"
+  "reconnect through Facebook to renew access": "通过 Facebook 重新连接以恢复访问权限",
+  "This feature is not enabled for this account.": "此账号尚未启用此功能。"
 }

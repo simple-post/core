@@ -1049,5 +1049,6 @@
   "Use the caption as a comment prompt. Requires a caption and Instagram connected through a Facebook Page. Cannot be combined with a poll. Not supported on Stories.": "キャプションをコメント促進に使います。本文と Facebook ページ経由の Instagram が必要です。投票と併用できません。ストーリーズでは使えません。",
   "Use when the user asks to open the video editor. Omit videoId to open the standalone Simple Video editor and choose photos, or pass an existing project ID to open that project's edits and MP4. Works without a social post or active SimplePost trial.": "ユーザーが動画エディターを開くよう頼んだときに使います。videoId を省略すると単体の Simple Video エディターが開き、写真を選べます。既存プロジェクトの ID を渡すと、その編集と MP4 が開きます。ソーシャル投稿や有効な SimplePost の試用がなくても動作します。",
   "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.": "ユーザーが投稿内のリンクにキャンペーン計測を付けたいときは、create_post、update_scheduled_post、validate_post、preview_post に utm を渡します。SimplePost は本文、スレッド、アカウント別の本文にある http と https のリンクへそのパラメータを加えます。保存された本文はそのままです。",
-  "reconnect through Facebook to renew access": "アクセスを更新するには Facebook 経由で再接続してください"
+  "reconnect through Facebook to renew access": "アクセスを更新するには Facebook 経由で再接続してください",
+  "This feature is not enabled for this account.": "このアカウントではこの機能が有効になっていません。"
 }

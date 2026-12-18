@@ -1069,5 +1069,6 @@
   "Use the caption as a comment prompt. Requires a caption and Instagram connected through a Facebook Page. Cannot be combined with a poll. Not supported on Stories.": "استخدم النص كدعوة للتعليق. يتطلب نصًا وInstagram متصلًا عبر صفحة Facebook. لا يمكن جمعه مع استطلاع. غير مدعوم في القصص.",
   "Use when the user asks to open the video editor. Omit videoId to open the standalone Simple Video editor and choose photos, or pass an existing project ID to open that project's edits and MP4. Works without a social post or active SimplePost trial.": "استخدمه عندما يطلب المستخدم فتح محرر الفيديو. احذف videoId لفتح محرر Simple Video المستقل واختيار الصور، أو مرّر معرّف مشروع موجود لفتح تعديلاته وملف MP4. يعمل دون منشور ودون تجربة SimplePost نشطة.",
   "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.": "عندما يريد المستخدم تتبع الحملة على روابط منشور، مرّر utm إلى create_post أو update_scheduled_post أو validate_post أو preview_post. يضيف SimplePost هذه المعاملات إلى روابط http وhttps في النص والسلسلة ونص كل حساب. يبقى النص المحفوظ كما كُتب.",
-  "reconnect through Facebook to renew access": "أعد الاتصال عبر Facebook لتجديد الوصول"
+  "reconnect through Facebook to renew access": "أعد الاتصال عبر Facebook لتجديد الوصول",
+  "This feature is not enabled for this account.": "هذه الميزة غير مفعّلة لهذا الحساب."
 }

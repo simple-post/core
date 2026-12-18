@@ -39,6 +39,11 @@ export const postFlags = {
     description: "Video path or URL. Repeat to attach multiple videos.",
     helpGroup: "Media",
   }),
+  document: Flags.string({
+    multiple: true,
+    description: "PDF document path or URL for a LinkedIn carousel.",
+    helpGroup: "Media",
+  }),
   "media-json": Flags.string({
     description: "JSON array of media entries or a path to a JSON file",
     helpGroup: "JSON Input",

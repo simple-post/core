@@ -11,6 +11,7 @@ import {
 } from "@simple-post/sdk/media-types";
 import { z } from "zod";
 
+import { requireBigBang } from "@/lib/features";
 import { serverMessage, type AuthoredMessage } from "@/lib/i18n/server";
 import { mediaLogger, serializeError } from "@/lib/logger";
 import { McpToolError, mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
@@ -28,12 +29,18 @@ const MIME_EXTENSION: Record<string, string> = {
   "video/mp4": "mp4",
   "video/quicktime": "mov",
   "video/webm": "webm",
+  "application/pdf": "pdf",
 };
 
 const log = mediaLogger.child({ tool: "mcp.upload_media" });
 
 export const UPLOAD_MEDIA_DESCRIPTION =
   "Import an image or video into SimplePost storage from either an external URL or a registered file parameter supplied by the current chat client. Pass exactly one of url or file. Never construct, copy, or reuse a file reference. A file call can fail either with MEDIA_FILE_REFERENCE_UNAVAILABLE from SimplePost or with UNREGISTERED_FILE_REFERENCE raised by the chat client itself; both mean the same thing. On either one, if the same media has a public URL, retry once with url and omit file; otherwise ask the user to reattach it and do not retry the same reference. Returns a public media URL and metadata for posting tools.";
+
+export function getUploadMediaDescription(includeDocuments = false): string {
+  if (!includeDocuments) return UPLOAD_MEDIA_DESCRIPTION;
+  return `${UPLOAD_MEDIA_DESCRIPTION} Also supports PDF files (application/pdf) for LinkedIn PDF carousels.`;
+}
 
 const fileParamSchema = z
   .object({
@@ -47,41 +54,57 @@ const fileParamSchema = z
   })
   .passthrough();
 
-export const uploadMediaSchema = z.object({
-  file: fileParamSchema
-    .optional()
-    .describe(
-      "Registered image or video file parameter supplied directly by the current chat client. Pass it unchanged; never construct it from a file id, filename, path, or earlier message. Provide either file or url. Supported: JPEG, PNG, GIF, WebP, MP4, QuickTime, WebM. Do not pass base64 bytes.",
-    ),
-  url: z
-    .string()
-    .url()
-    .optional()
-    .describe("External media URL to import into SimplePost storage. Provide either url or file."),
-  filename: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("Optional filename override including extension, e.g. 'photo.jpg' or 'clip.mp4'."),
-  mimeType: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Optional MIME type override. Supported: image/jpeg, image/png, image/gif, image/webp, video/mp4, video/quicktime, video/webm.",
-    ),
-});
+export function createUploadMediaSchema(includeDocuments = false) {
+  return z.object({
+    file: fileParamSchema
+      .optional()
+      .describe(
+        includeDocuments
+          ? "Registered image, video, or PDF file parameter supplied directly by the current chat client. Pass it unchanged; never construct it from a file id, filename, path, or earlier message. Provide either file or url. Supported: JPEG, PNG, GIF, WebP, MP4, QuickTime, WebM, PDF (LinkedIn carousels). Do not pass base64 bytes."
+          : "Registered image or video file parameter supplied directly by the current chat client. Pass it unchanged; never construct it from a file id, filename, path, or earlier message. Provide either file or url. Supported: JPEG, PNG, GIF, WebP, MP4, QuickTime, WebM. Do not pass base64 bytes.",
+      ),
+    url: z
+      .string()
+      .url()
+      .optional()
+      .describe("External media URL to import into SimplePost storage. Provide either url or file."),
+    filename: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        includeDocuments
+          ? "Optional filename override including extension, e.g. 'photo.jpg', 'clip.mp4', or 'deck.pdf'."
+          : "Optional filename override including extension, e.g. 'photo.jpg' or 'clip.mp4'.",
+      ),
+    mimeType: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        includeDocuments
+          ? "Optional MIME type override. Supported: image/jpeg, image/png, image/gif, image/webp, video/mp4, video/quicktime, video/webm, application/pdf."
+          : "Optional MIME type override. Supported: image/jpeg, image/png, image/gif, image/webp, video/mp4, video/quicktime, video/webm.",
+      ),
+  });
+}
+
+export const uploadMediaSchema = createUploadMediaSchema(false);
 
 export type UploadMediaInput = z.infer<typeof uploadMediaSchema>;
 
-export const uploadMediaOutputSchema = z.object({
-  kind: z.literal("media_upload"),
-  type: z.enum(["image", "video"]),
-  url: z.string().url(),
-  filename: z.string(),
-  size: z.number(),
-  mimeType: z.string(),
-});
+export function createUploadMediaOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("media_upload"),
+    type: includeDocuments ? z.enum(["image", "video", "document"]) : z.enum(["image", "video"]),
+    url: z.string().url(),
+    filename: z.string(),
+    size: z.number(),
+    mimeType: z.string(),
+  });
+}
+
+export const uploadMediaOutputSchema = createUploadMediaOutputSchema(false);
 
 interface ResolvedUploadSource {
   filename: string;
@@ -104,6 +127,7 @@ const MIME_LABEL: Record<string, string> = {
   "video/mp4": "MP4 video",
   "video/quicktime": "QuickTime video",
   "video/webm": "WebM video",
+  "application/pdf": "PDF document",
 };
 
 function mimeLabel(mimeType: string): string {
@@ -254,6 +278,7 @@ function resolveMimeType(sample: MediaSample, declaredMimeType: string | undefin
   const resolvedType = detectMediaType(sample.header) ?? normalized;
 
   if (!resolvedType || !ALLOWED_MEDIA_TYPES.has(resolvedType)) {
+    const publicFormats = [...ALLOWED_MEDIA_TYPES].filter((type) => type !== "application/pdf").join(", ");
     const textPrefix = sample.header.subarray(0, 256).toString("utf8").trimStart().toLowerCase();
     const appearsToBeHtml = textPrefix.startsWith("<!doctype html") || textPrefix.startsWith("<html");
     throw mediaError(
@@ -265,10 +290,10 @@ function resolveMimeType(sample: MediaSample, declaredMimeType: string | undefin
         : declaredMimeType
           ? serverMessage("This file type ({{type}}) isn't supported. Supported formats: {{formats}}.", {
               type: declaredMimeType,
-              formats: [...ALLOWED_MEDIA_TYPES].join(", "),
+              formats: publicFormats,
             })
           : serverMessage("This file type isn't supported. Supported formats: {{formats}}.", {
-              formats: [...ALLOWED_MEDIA_TYPES].join(", "),
+              formats: publicFormats,
             }),
       "media_validation",
       "replace_media",
@@ -417,6 +442,9 @@ export async function uploadMedia(userId: string, input: UploadMediaInput) {
     );
 
     source = await resolveUploadSource(input);
+    if (source.mimeType === "application/pdf") {
+      await requireBigBang(userId);
+    }
     log.info(
       {
         sourceType,
@@ -476,9 +504,16 @@ export async function uploadMedia(userId: string, input: UploadMediaInput) {
       "Completed MCP media upload",
     );
 
+    let mediaType: "image" | "video" | "document" = "image";
+    if (source.mimeType.startsWith("video/")) {
+      mediaType = "video";
+    } else if (source.mimeType === "application/pdf") {
+      mediaType = "document";
+    }
+
     return {
       kind: "media_upload" as const,
-      type: source.mimeType.startsWith("video/") ? ("video" as const) : ("image" as const),
+      type: mediaType,
       url,
       filename: source.filename,
       size: source.size,

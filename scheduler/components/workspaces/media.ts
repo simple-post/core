@@ -12,11 +12,17 @@ export function workspaceFileUrl(workspaceId: string, file: Pick<FileInfo, "id" 
 }
 
 export function workspaceMedia(workspaceId: string, file: FileInfo, size = file.size ?? 0): MediaFile {
+  let type: "image" | "video" | "document" = "image";
+  if (file.mime.startsWith("video/")) {
+    type = "video";
+  } else if (file.mime === "application/pdf") {
+    type = "document";
+  }
   return {
     id: file.id,
     filename: file.filename,
     contentType: file.mime,
-    type: file.mime.startsWith("video/") ? "video" : "image",
+    type,
     url: workspaceFileUrl(workspaceId, file),
     size,
   };

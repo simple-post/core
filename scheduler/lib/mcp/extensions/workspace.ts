@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { validationDisplay } from "@/lib/i18n/validation-display";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
@@ -20,10 +21,12 @@ import { prisma } from "@/lib/prisma";
 import { getUserRepostSettings, normalizeRepostSettings } from "@/lib/repost/settings";
 import { ApiError, BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 
 import {
   editorContentSchema,
+  standardThreadSchema,
   type proposalSchema,
   type sessionCommitSchema,
   type sessionUpdateSchema,
@@ -193,6 +196,9 @@ export async function readEditor(userId: string, sessionId: string) {
   };
 }
 export async function updateEditor(userId: string, input: z.infer<typeof sessionUpdateSchema>) {
+  if (hasDocumentMedia(input.content)) {
+    await requireBigBang(userId);
+  }
   const updated = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
     await assertStorageAvailable(tx, userId, input.content);
@@ -220,6 +226,9 @@ export async function updateEditor(userId: string, input: z.infer<typeof session
   return readEditor(userId, input.sessionId);
 }
 export async function proposeEdit(userId: string, input: z.infer<typeof proposalSchema>) {
+  if (hasDocumentMedia(input.patch)) {
+    await requireBigBang(userId);
+  }
   // Proposals never update the saved post or scratch content.
   const updated = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
@@ -253,6 +262,9 @@ export async function validateEditor(
   if (imageSource && !imageFit) throw new BadRequestError();
   const { message, accountIds } = editor.content;
   const { media, thread, accountOverrides, accountOptions } = imageSource ?? editor.content;
+  if (hasDocumentMedia({ media, thread, accountOverrides })) {
+    await requireBigBang(userId);
+  }
   const validation = await validatePostForAccounts({
     userId,
     accountIds,
@@ -318,6 +330,13 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
         userId,
         {
           ...content,
+          thread: standardThreadSchema.parse(content.thread),
+          accountOverrides: Object.fromEntries(
+            Object.entries(content.accountOverrides).map(([id, override]) => [
+              id,
+              { ...override, thread: standardThreadSchema.optional().parse(override.thread) },
+            ]),
+          ),
           quotePostId: content.quotePostId ?? undefined,
           postingMode: "draft",
           imageFit: input.imageFit,

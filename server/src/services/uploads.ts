@@ -23,9 +23,10 @@ function buildPublicUrl(filename: string): string {
   return `${getPublicBaseUrl()}${PUBLIC_PATH}/${encodeURIComponent(filename)}`;
 }
 
-function inferType(mimeType: string): "image" | "video" | null {
+function inferType(mimeType: string): "image" | "video" | "document" | null {
   if (mimeType.startsWith("image/")) return "image";
   if (mimeType.startsWith("video/")) return "video";
+  if (mimeType === "application/pdf") return "document";
   return null;
 }
 

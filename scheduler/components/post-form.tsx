@@ -153,7 +153,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const repeat = useRepeatSchedule();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
-  const instagramPublishing = hasFeature(Feature.BIGBANG);
+  const bigBangEnabled = hasFeature(Feature.BIGBANG);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
@@ -198,6 +198,13 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const allowPdf = useMemo(
+    () =>
+      bigBangEnabled &&
+      selectedAccounts.length > 0 &&
+      selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [bigBangEnabled, selectedAccounts],
+  );
   const hasSelectedFirstCommentCapableAccount = useMemo(() => {
     const capable = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
     return selectedAccounts.some((account) => capable.has(account.platform.toLowerCase()));
@@ -621,6 +628,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
+            uploadProps={{ pdfEnabled: bigBangEnabled, allowPdf }}
             thread={{
               segments: thread,
               onAdd: addThreadSegment,
@@ -698,7 +706,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           options={accountOptions}
           onChange={setAccountOptions}
           disabled={isRetry}
-          instagramPublishing={instagramPublishing}
+          instagramPublishing={bigBangEnabled}
         />
 
         <div className="space-y-4">
@@ -817,6 +825,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountOverrides={previewShown.accountOverrides ?? accountOverrides}
           thread={previewShown.thread ?? thread}
           previewDate={scheduledForPreview}
+          pdfPreviewEnabled={bigBangEnabled}
         />
       </div>
 

@@ -39,6 +39,25 @@ function mapMediaFilesToSdk(mediaFiles: MediaFile[]): Media[] {
         ? { type: "image", path: url.path, size: file.size }
         : { type: "image", url: file.url, size: file.size };
     }
+    if (file.type === "document") {
+      return url.kind === "path"
+        ? {
+            type: "document",
+            path: url.path,
+            size: file.size,
+            title: file.title,
+            filename: file.filename,
+            contentType: file.contentType,
+          }
+        : {
+            type: "document",
+            url: file.url,
+            size: file.size,
+            title: file.title,
+            filename: file.filename,
+            contentType: file.contentType,
+          };
+    }
     const thumb = file.thumbnailUrl ? rewriteOwnUrlToPath(file.thumbnailUrl) : undefined;
     let thumbField: { thumbnailPath: string } | { thumbnailUrl: string } | Record<string, never> = {};
     if (thumb?.kind === "path") {

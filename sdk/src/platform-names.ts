@@ -56,6 +56,14 @@ export function isQuoteCapablePlatform(platform: string): platform is QuoteCapab
   return (QUOTE_CAPABLE_PLATFORMS as readonly string[]).includes(platform);
 }
 
+/** Platforms where SimplePost can attach a native PDF document carousel. */
+export const DOCUMENT_CAPABLE_PLATFORMS = ["linkedin"] as const;
+export type DocumentCapablePlatform = (typeof DOCUMENT_CAPABLE_PLATFORMS)[number];
+
+export function isDocumentCapablePlatform(platform: string): platform is DocumentCapablePlatform {
+  return (DOCUMENT_CAPABLE_PLATFORMS as readonly string[]).includes(platform);
+}
+
 /**
  * Platforms whose APIs support posting a first comment/reply on a newly published
  * post. Browser-safe so web composer and previews can import directly.
@@ -133,7 +141,7 @@ export function hasFirstCommentPermission(platform: string, scope?: string | nul
 export interface PostUrlContext {
   username?: string;
   platformAccountId?: string;
-  mediaType?: "image" | "video";
+  mediaType?: "image" | "video" | "document";
   publishMode?: "public" | "draft";
 }
 

@@ -41,6 +41,7 @@ import {
 } from "@/lib/utils/errors";
 import { deleteMediaFiles, deleteStorageUrls, getRemovedAccountOptionThumbnailUrls } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { updatePostSchema } from "@/lib/validations/posts";
@@ -113,7 +114,7 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
-  if (validated.firstComment?.enabled) {
+  if (hasDocumentMedia(validated) || validated.firstComment?.enabled) {
     await requireBigBang(userId);
   }
   if (external) {

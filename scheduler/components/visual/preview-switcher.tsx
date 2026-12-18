@@ -1,7 +1,7 @@
 "use client";
 
 import { useUiTranslation } from "@/lib/i18n/client";
-import { useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
 
@@ -15,6 +15,7 @@ export type PreviewItem = {
   platformLabel: string;
   accountLabel: string;
   data?: PostPreviewData;
+  customPreview?: ReactNode;
   accessibleLabel?: string;
 };
 
@@ -36,6 +37,16 @@ export function PreviewSwitcher({
     items.findIndex((item) => item.id === selectedId),
   );
   const active = items[activeIndex];
+  let panelContent: ReactNode = <p className="preview-empty">{t("selectDestinations")}</p>;
+  if (active?.customPreview) {
+    panelContent = <div data-testid={`platform-preview-${active.platform}`}>{active.customPreview}</div>;
+  } else if (active?.data) {
+    panelContent = (
+      <div data-testid={`platform-preview-${active.platform}`}>
+        <PostPreview key={active.id} data={{ ...active.data, locale }} />
+      </div>
+    );
+  }
   return (
     <div className="simplepost-preview">
       <div
@@ -99,13 +110,7 @@ export function PreviewSwitcher({
         data-testid="post-preview-frame"
         role="tabpanel"
         aria-labelledby={active ? `${id}-tab-${activeIndex}` : undefined}>
-        {active?.data ? (
-          <div data-testid={`platform-preview-${active.platform}`}>
-            <PostPreview key={active.id} data={{ ...active.data, locale }} />
-          </div>
-        ) : (
-          <p className="preview-empty">{t("selectDestinations")}</p>
-        )}
+        {panelContent}
       </div>
     </div>
   );

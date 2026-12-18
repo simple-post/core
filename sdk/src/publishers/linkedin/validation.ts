@@ -7,7 +7,10 @@ import type { PlatformValidationRules, ValidationIssue, ValidationResult } from 
 export const LINKEDIN_MAX_TEXT_LENGTH = 3000;
 export const LINKEDIN_MAX_IMAGES = 9;
 export const LINKEDIN_MAX_VIDEOS = 1;
+export const LINKEDIN_MAX_DOCUMENTS = 1;
 export const LINKEDIN_MAX_SINGLE_UPLOAD_VIDEO_SIZE_BYTES = 200 * 1024 * 1024;
+export const LINKEDIN_MAX_DOCUMENT_SIZE_BYTES = 100 * 1024 * 1024;
+export const LINKEDIN_MAX_DOCUMENT_PAGES = 300;
 
 export const LINKEDIN_VALIDATION_RULES: PlatformValidationRules = {
   text: { maxLength: LINKEDIN_MAX_TEXT_LENGTH },
@@ -15,11 +18,18 @@ export const LINKEDIN_VALIDATION_RULES: PlatformValidationRules = {
     maxCount: LINKEDIN_MAX_IMAGES,
     maxImages: LINKEDIN_MAX_IMAGES,
     maxVideos: LINKEDIN_MAX_VIDEOS,
+    maxDocuments: LINKEDIN_MAX_DOCUMENTS,
     allowsMixed: false,
   },
   video: { maxSizeBytes: LINKEDIN_MAX_SINGLE_UPLOAD_VIDEO_SIZE_BYTES },
+  document: {
+    maxSizeBytes: LINKEDIN_MAX_DOCUMENT_SIZE_BYTES,
+    maxPages: LINKEDIN_MAX_DOCUMENT_PAGES,
+    supportedFormats: ["application/pdf"],
+  },
   notes: [
     "LinkedIn allows larger multipart video uploads, but this publisher currently uses the single-request Assets API upload.",
+    "LinkedIn documents (PDF carousels) support a single PDF up to 100 MB and 300 pages per post.",
     "LinkedIn documents an image pixel-count limit, but not a maximum image byte size.",
   ],
 };
@@ -30,7 +40,7 @@ export function validateLinkedInContent(content: Content): ValidationResult {
   const text = content.text ?? "";
   const media = content.media ?? [];
   const mediaCount = media.length;
-  const { images, videos } = countMedia(media);
+  const { images, videos, documents } = countMedia(media);
 
   if (!text.trim() && mediaCount === 0) {
     errors.push(
@@ -83,7 +93,20 @@ export function validateLinkedInContent(content: Content): ValidationResult {
     }
   }
 
-  if (videos > 0 && images > 0) {
+  if (documents > 0 && (images > 0 || videos > 0)) {
+    errors.push(
+      describeDisplayMessage(
+        {
+          platform: "linkedin",
+          severity: "error",
+          code: "mixed_media_not_supported",
+          message: "LinkedIn posts cannot mix PDF documents with images or videos.",
+          field: "media",
+        },
+        "LinkedIn posts cannot mix PDF documents with images or videos.",
+      ),
+    );
+  } else if (videos > 0 && images > 0) {
     errors.push(
       describeDisplayMessage(
         {
@@ -94,6 +117,23 @@ export function validateLinkedInContent(content: Content): ValidationResult {
           field: "media",
         },
         "LinkedIn posts cannot mix images and videos.",
+      ),
+    );
+  }
+
+  if (documents > LINKEDIN_MAX_DOCUMENTS) {
+    errors.push(
+      describeDisplayMessage(
+        {
+          platform: "linkedin",
+          severity: "error",
+          code: "too_many_documents",
+          message: "LinkedIn supports only one PDF document per post.",
+          field: "media",
+          limit: LINKEDIN_MAX_DOCUMENTS,
+          actual: documents,
+        },
+        "LinkedIn supports only one PDF document per post.",
       ),
     );
   }
@@ -136,6 +176,7 @@ export function validateLinkedInContent(content: Content): ValidationResult {
   errors.push(
     ...validateMediaSizes("linkedin", "LinkedIn", media, {
       video: LINKEDIN_MAX_SINGLE_UPLOAD_VIDEO_SIZE_BYTES,
+      document: LINKEDIN_MAX_DOCUMENT_SIZE_BYTES,
     }),
   );
 

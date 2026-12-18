@@ -31,7 +31,7 @@ import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
 import { youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "../youtube-analytics";
 
 import { listAccounts } from "./accounts";
-import { resolveUploadSource, uploadMediaSchema } from "./media";
+import { createUploadMediaSchema, resolveUploadSource } from "./media";
 
 import type { McpToolAuthContext } from "../server";
 import type { CallToolResult, McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
@@ -51,12 +51,15 @@ const workspaceIndexCommand = z.discriminatedUnion("action", [
   personalWorkspaceFields.extend({ action: z.literal("personalSettings") }),
   z.object({ action: z.literal("accept"), ...workspace, inviteId: id }),
 ]);
-const uploadWorkspaceFileSchema = z
-  .object({
-    ...workspace,
-    ...uploadMediaSchema.pick({ file: true, url: true, filename: true, mimeType: true }).shape,
-  })
-  .refine(({ file, url }) => Boolean(file) !== Boolean(url), { message: "Provide one file attachment or URL." });
+function createUploadWorkspaceFileSchema(includeDocuments = false) {
+  return z
+    .object({
+      ...workspace,
+      ...createUploadMediaSchema(includeDocuments).pick({ file: true, url: true, filename: true, mimeType: true })
+        .shape,
+    })
+    .refine(({ file, url }) => Boolean(file) !== Boolean(url), { message: "Provide one file attachment or URL." });
+}
 const maxReadBytes = 256 * 1024;
 
 function fileUrl(workspaceId: string, fileId: string) {
@@ -273,7 +276,7 @@ export function registerWorkspaceTools(
     "upload_workspace_file",
     "Upload a private workspace file",
     "Import a registered attachment or a publicly downloadable media URL into the workspace’s private library. Pass exactly one source. Uses the same formats and up to 500 MiB per upload as upload_media, subject to image and provider limits. Use the returned file ID in post variants.",
-    uploadWorkspaceFileSchema,
+    createUploadWorkspaceFileSchema(Boolean(context.bigBangEnabled)),
     { write: true, external: true, fileParam: true },
     async ({ workspaceId, ...input }) => {
       authorize(await membership(prisma, workspaceId, actor.id), "editPost");

@@ -403,6 +403,7 @@ export const downloadToTempFile = async (
             "image/png": ".png",
             "image/gif": ".gif",
             "image/webp": ".webp",
+            "application/pdf": ".pdf",
           };
           const detectedExt = mimeToExt[contentType.split(";")[0]];
           if (detectedExt) {

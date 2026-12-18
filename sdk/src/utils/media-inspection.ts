@@ -26,6 +26,7 @@ import type { Readable } from "node:stream";
 // Bound network traffic and decoder work. Images are decoded; video prefixes
 // identify candidates, then a full local-file probe measures the real streams.
 const VIDEO_PREFIX_BYTES = 4096;
+const MAX_INSPECTABLE_DOCUMENT_BYTES = 100 * 1024 * 1024;
 const REMOTE_INSPECTION_TIMEOUT_MS = 30_000;
 const REMOTE_INSPECTION_IDLE_TIMEOUT_MS = 25_000;
 const REMOTE_INSPECTION_RETRY_DELAY_MS = 250;
@@ -80,7 +81,9 @@ async function inspectStream(
     for await (const value of stream) {
       const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
       length += chunk.length;
-      chunks.push(chunk);
+      if (!contentType || contentType.startsWith("image/")) {
+        chunks.push(chunk);
+      }
       if (!contentType && length >= 12) {
         contentType = detectMediaType(Buffer.concat(chunks, length));
         if (!contentType) throw invalidMedia();
@@ -90,9 +93,21 @@ async function inspectStream(
             displayMessage("The media bytes do not match its Content-Type. Upload the original file directly."),
           );
         }
+        if (!contentType.startsWith("image/")) {
+          chunks.length = 0;
+        }
+      }
+      if (contentType === "application/pdf" && size !== undefined) {
+        return { size, contentType };
       }
       if (contentType?.startsWith("video/") && length >= VIDEO_PREFIX_BYTES && size !== undefined) {
         return { size, contentType };
+      }
+      if (contentType === "application/pdf") {
+        if (length > MAX_INSPECTABLE_DOCUMENT_BYTES) {
+          return { size: length, contentType };
+        }
+        continue;
       }
       if (length > MAX_INSPECTABLE_IMAGE_BYTES) {
         throw new MediaInspectionError(

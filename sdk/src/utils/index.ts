@@ -25,6 +25,10 @@ export const getContentType = (filePath: string): string => {
       contentType = "image/webp";
       break;
     }
+    case "pdf": {
+      contentType = "application/pdf";
+      break;
+    }
   }
 
   return contentType;

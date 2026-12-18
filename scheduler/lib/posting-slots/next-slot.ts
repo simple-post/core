@@ -84,7 +84,7 @@ export function expandSlotOccurrences(
   return [...occurrences.values()].sort((a, b) => a.getTime() - b.getTime());
 }
 
-/** Local minutes already taken per platform by scheduled/pending posts of the workspace. */
+/** Local minutes already taken per account by scheduled/pending posts of the workspace. */
 async function loadOccupiedMinutes(
   workspace: SchedulingWorkspace,
   timeZone: string,
@@ -104,7 +104,7 @@ async function loadOccupiedMinutes(
     },
     select: {
       scheduledFor: true,
-      accounts: { select: { id: true, platform: true } },
+      accounts: { select: { id: true } },
       accountSchedules: { select: { accountId: true, scheduledFor: true } },
     },
   });
@@ -115,10 +115,9 @@ async function loadOccupiedMinutes(
     for (const account of post.accounts) {
       const at = rowByAccount.get(account.id) ?? post.scheduledFor;
       if (!at) continue;
-      const platform = normalizePlatformId(account.platform);
-      const minutes = occupied.get(platform) ?? new Set<string>();
+      const minutes = occupied.get(account.id) ?? new Set<string>();
       minutes.add(localMinuteKey(at, timeZone));
-      occupied.set(platform, minutes);
+      occupied.set(account.id, minutes);
     }
   }
   return occupied;
@@ -133,8 +132,8 @@ function accountScopeWhere(workspace: SchedulingWorkspace) {
 /**
  * The next free posting slot per platform for the given accounts, using the
  * effective (category/platform/general) slots of the workspace and skipping
- * minutes another scheduled post already uses on that platform. Accounts of
- * one platform always share one time. Throws a ValidationError naming the
+ * minutes another scheduled post already uses on one of the selected accounts
+ * of that platform. Accounts of one platform always share one time. Throws a ValidationError naming the
  * platform when it has no free slot within 60 days.
  */
 export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise<NextSlotResult[]> {
@@ -169,11 +168,12 @@ export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise
   const byPlatform = new Map<string, { scheduledFor: Date; source: NextSlotSource }>();
   for (const platform of platforms) {
     const effective = resolveEffectiveSlots(scopes, categoryId, platform);
-    const taken = occupied.get(platform);
+    const platformAccountIds = accountIds.filter((accountId) => platformByAccount.get(accountId) === platform);
     const scheduledFor = effective
-      ? expandSlotOccurrences(effective.slots, timeZone, now).find(
-          (instant) => !taken?.has(localMinuteKey(instant, timeZone)),
-        )
+      ? expandSlotOccurrences(effective.slots, timeZone, now).find((instant) => {
+          const minute = localMinuteKey(instant, timeZone);
+          return platformAccountIds.every((accountId) => !occupied.get(accountId)?.has(minute));
+        })
       : undefined;
     if (!effective || !scheduledFor) {
       throw new ValidationError(

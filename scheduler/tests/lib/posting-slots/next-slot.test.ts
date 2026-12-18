@@ -120,7 +120,7 @@ describe("computeNextSlotTimes", () => {
     ]);
   });
 
-  it("skips minutes occupied on the same platform only, including staggered rows", async () => {
+  it("skips minutes occupied by the selected accounts only, including staggered rows", async () => {
     setup({
       slots: [slotRow("09:00")],
       accounts: [
@@ -128,23 +128,26 @@ describe("computeNextSlotTimes", () => {
         { id: "b1", platform: "bluesky" },
       ],
       posts: [
-        // Plain post: X publishes Tue 09:00.
+        // Plain post: x1 publishes Tue 09:00.
         {
           scheduledFor: new Date("2026-06-02T09:00:00Z"),
-          accounts: [{ id: "xo", platform: "twitter" }],
+          accounts: [{ id: "x1" }],
           accountSchedules: [],
         },
-        // Staggered post: Bluesky Wed 09:00 (row wins over scheduledFor), X Thu 09:00.
+        // Staggered post: b1 Wed 09:00 (row wins over scheduledFor), x1 Thu 09:00.
         {
           scheduledFor: new Date("2026-06-03T09:00:00Z"),
-          accounts: [
-            { id: "bo", platform: "bluesky" },
-            { id: "xo2", platform: "x" },
-          ],
+          accounts: [{ id: "b1" }, { id: "x1" }],
           accountSchedules: [
-            { accountId: "bo", scheduledFor: new Date("2026-06-03T09:00:00Z") },
-            { accountId: "xo2", scheduledFor: new Date("2026-06-04T09:00:00Z") },
+            { accountId: "b1", scheduledFor: new Date("2026-06-03T09:00:00Z") },
+            { accountId: "x1", scheduledFor: new Date("2026-06-04T09:00:00Z") },
           ],
+        },
+        // Another X account's post does not block x1.
+        {
+          scheduledFor: new Date("2026-06-03T09:00:00Z"),
+          accounts: [{ id: "x-other" }],
+          accountSchedules: [],
         },
       ],
     });
@@ -155,6 +158,25 @@ describe("computeNextSlotTimes", () => {
     ]);
   });
 
+  it("gives accounts of one platform the first minute free for all of them", async () => {
+    setup({
+      slots: [slotRow("09:00")],
+      accounts: [
+        { id: "x1", platform: "x" },
+        { id: "x2", platform: "x" },
+      ],
+      posts: [
+        { scheduledFor: new Date("2026-06-02T09:00:00Z"), accounts: [{ id: "x1" }], accountSchedules: [] },
+        { scheduledFor: new Date("2026-06-03T09:00:00Z"), accounts: [{ id: "x2" }], accountSchedules: [] },
+      ],
+    });
+    const result = await compute({ accountIds: ["x1", "x2"] });
+    expect(result.map((entry) => entry.scheduledFor.toISOString())).toEqual([
+      "2026-06-04T09:00:00.000Z",
+      "2026-06-04T09:00:00.000Z",
+    ]);
+  });
+
   it("compares occupancy at local-minute precision in the target zone", async () => {
     setup({
       slots: [slotRow("11:00")],
@@ -162,7 +184,7 @@ describe("computeNextSlotTimes", () => {
         {
           // 09:00 UTC is 11:00 in Berlin during summer time.
           scheduledFor: new Date("2026-06-02T09:00:00Z"),
-          accounts: [{ id: "xo", platform: "x" }],
+          accounts: [{ id: "x1" }],
           accountSchedules: [],
         },
       ],

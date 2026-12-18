@@ -1756,5 +1756,14 @@
   "Posted {{date}}": "Veröffentlicht am {{date}}",
   "Scheduled for {{date}}": "Geplant für {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "Die ausgewählten Konten benötigen Kommentarberechtigungen oder unterstützen keine ersten Kommentare.",
-  "Skipped on {{platforms}}": "Übersprungen auf {{platforms}}"
+  "Skipped on {{platforms}}": "Übersprungen auf {{platforms}}",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Jeder mit dem Link kann die gewährten Rechte für die neueste Version ohne Anmeldung nutzen.",
+  "Comment and approve": "Kommentieren und freigeben",
+  "Comment sent": "Kommentar gesendet",
+  "Copy link": "Link kopieren",
+  "Could not save your response. Reload the post and try again.": "Antwort konnte nicht gespeichert werden. Lade den Beitrag neu und versuche es erneut.",
+  "Create link": "Link erstellen",
+  "Recipient name": "Name des Empfängers",
+  "Revoke link": "Link widerrufen",
+  "Share preview": "Vorschau teilen"
 }

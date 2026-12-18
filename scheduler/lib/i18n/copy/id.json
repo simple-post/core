@@ -1719,5 +1719,14 @@
   "Posted {{date}}": "Diposting {{date}}",
   "Scheduled for {{date}}": "Dijadwalkan untuk {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "Akun yang dipilih memerlukan izin komentar atau tidak mendukung komentar pertama.",
-  "Skipped on {{platforms}}": "Dilewati di {{platforms}}"
+  "Skipped on {{platforms}}": "Dilewati di {{platforms}}",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Siapa pun yang memiliki tautan dapat menggunakan izin tautan pada versi terbaru tanpa masuk.",
+  "Comment and approve": "Komentari dan setujui",
+  "Comment sent": "Komentar terkirim",
+  "Copy link": "Salin tautan",
+  "Could not save your response. Reload the post and try again.": "Respons tidak dapat disimpan. Muat ulang postingan dan coba lagi.",
+  "Create link": "Buat tautan",
+  "Recipient name": "Nama penerima",
+  "Revoke link": "Cabut tautan",
+  "Share preview": "Bagikan pratinjau"
 }

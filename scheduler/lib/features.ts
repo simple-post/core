@@ -1,6 +1,6 @@
-import { appSettings } from "@/lib/config/runtime";
 import { Feature } from "@prisma/client";
 
+import { appSettings } from "@/lib/config/runtime";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";

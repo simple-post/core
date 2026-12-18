@@ -1793,5 +1793,14 @@
   "Posted {{date}}": "Publicado em {{date}}",
   "Scheduled for {{date}}": "Agendado para {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "As contas selecionadas precisam de permissão para comentar ou não oferecem suporte ao primeiro comentário.",
-  "Skipped on {{platforms}}": "Ignorado em {{platforms}}"
+  "Skipped on {{platforms}}": "Ignorado em {{platforms}}",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Qualquer pessoa com o link pode usar as permissões na versão mais recente sem fazer login.",
+  "Comment and approve": "Comentar e aprovar",
+  "Comment sent": "Comentário enviado",
+  "Copy link": "Copiar link",
+  "Could not save your response. Reload the post and try again.": "Não foi possível salvar sua resposta. Recarregue a publicação e tente novamente.",
+  "Create link": "Criar link",
+  "Recipient name": "Nome do destinatário",
+  "Revoke link": "Revogar link",
+  "Share preview": "Compartilhar prévia"
 }

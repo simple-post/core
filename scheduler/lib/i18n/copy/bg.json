@@ -1756,5 +1756,14 @@
   "Posted {{date}}": "Публикувано на {{date}}",
   "Scheduled for {{date}}": "Насрочено за {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "Избраните акаунти се нуждаят от права за коментиране или не поддържат първи коментар.",
-  "Skipped on {{platforms}}": "Пропуснато в {{platforms}}"
+  "Skipped on {{platforms}}": "Пропуснато в {{platforms}}",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Всеки с връзката може да използва дадените права за последната версия без вход в профил.",
+  "Comment and approve": "Коментиране и одобряване",
+  "Comment sent": "Коментарът е изпратен",
+  "Copy link": "Копиране на връзката",
+  "Could not save your response. Reload the post and try again.": "Отговорът не можа да се запази. Презаредете публикацията и опитайте отново.",
+  "Create link": "Създаване на връзка",
+  "Recipient name": "Име на получателя",
+  "Revoke link": "Отмяна на връзката",
+  "Share preview": "Споделяне на преглед"
 }

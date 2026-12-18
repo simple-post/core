@@ -451,6 +451,7 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  shares PostShare[]
   previewLink PreviewPost?
   // Transferred workspace deliveries retain their original media namespace.
   storageOwnerId String?
@@ -1238,6 +1239,7 @@ model TeamState {
 }
 
 model TeamPost {
+  shares PostShare[]
   id String @id @default(cuid())
   workspaceId String
   workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -1444,4 +1446,18 @@ model MediaCaptionRequest {
   createdAt DateTime @default(now())
   @@index([userId,createdAt])
   @@map("media_caption_request")
+}
+
+model PostShare {
+  id String @id @default(cuid())
+  token String @unique
+  fixedKey String? @unique
+  creatorId String
+  postId String?
+  post Post? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamPostId String?
+  teamPost TeamPost? @relation(fields: [teamPostId], references: [id], onDelete: Cascade)
+  name String?
+  permission String
+  @@index([teamPostId])
 }

@@ -14,6 +14,7 @@ import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
+import { SharePost } from "@/components/share-post";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -227,7 +228,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             )}
             {!readOnly && (
-              <div className="flex items-center gap-2" aria-label={copy("Post actions")}>
+              <div className="flex flex-wrap items-center gap-2" aria-label={copy("Post actions")}>
+                {!post.workspaceReviewId && <SharePost key={post.id} postId={post.id} />}
                 {isDraft && (
                   <Button size="sm" onClick={handlePostNow} disabled={submitPostMutation.isPending}>
                     <Send className="h-4 w-4" />

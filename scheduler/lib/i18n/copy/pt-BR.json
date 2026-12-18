@@ -1,4 +1,8 @@
 {
+  "About campaign links": "Sobre links de campanha",
+  "Adds these parameters to links in this post.": "Adiciona estes parâmetros aos links desta publicação.",
+  "Campaign links": "Links de campanha",
+  "Content": "Conteúdo",
   "Disconnected account": "Conta desconectada",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "As publicações permanecem no histórico. Ao desconectar a conta, você perde o acesso às análises e à caixa de entrada dela.",
   "Choose a plan to publish": "Escolha um plano para publicar",
@@ -9,6 +13,7 @@
   "Open composer with video": "Abrir editor com o vídeo",
   "Replace attachments and open composer": "Substituir anexos e abrir o editor",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "O SimplePost usa os Serviços da API do YouTube quando você conecta um canal do YouTube. Armazenamos o ID e o nome do canal, o URL da foto do perfil e as permissões e os tokens OAuth para manter a conexão.",
+  "Term": "Termo",
   "This video is no longer available.": "Este vídeo não está mais disponível.",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "Para remover a conexão armazenada e seus tokens, desconecte o canal do YouTube no SimplePost. Para revogar o acesso no Google, use as <part1>permissões da Conta do Google</part1>. Para solicitar a exclusão de dados armazenados, consulte <part2>exclusão de conta e dados</part2> ou envie um e-mail para <part3></part3>.",
   "Use your video in SimplePost": "Use seu vídeo no SimplePost",
@@ -1808,5 +1813,14 @@
   "Posted {{date}}": "Publicado em {{date}}",
   "Scheduled for {{date}}": "Agendado para {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "As contas selecionadas precisam de permissão para comentar ou não oferecem suporte ao primeiro comentário.",
-  "Skipped on {{platforms}}": "Ignorado em {{platforms}}"
+  "Skipped on {{platforms}}": "Ignorado em {{platforms}}",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Qualquer pessoa com o link pode usar as permissões na versão mais recente sem fazer login.",
+  "Comment and approve": "Comentar e aprovar",
+  "Comment sent": "Comentário enviado",
+  "Copy link": "Copiar link",
+  "Could not save your response. Reload the post and try again.": "Não foi possível salvar sua resposta. Recarregue a publicação e tente novamente.",
+  "Create link": "Criar link",
+  "Recipient name": "Nome do destinatário",
+  "Revoke link": "Revogar link",
+  "Share preview": "Compartilhar prévia"
 }

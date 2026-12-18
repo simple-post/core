@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
@@ -361,6 +362,7 @@ export class PostsModel {
         firstCommentStatus: postData.firstCommentStatus ?? "not_applicable",
         thread: postData.thread ? (postData.thread as unknown as object) : undefined,
         quotePostId: postData.quotePostId ?? undefined,
+        linkUtm: postData.utm ?? undefined,
         accounts: {
           connect: postData.accountIds.map((id) => ({ id, userId, workspaceId: postData.workspaceId ?? null })),
         },
@@ -434,6 +436,7 @@ export class PostsModel {
       threadResults?: unknown | null;
       accountResults?: unknown | null;
       quotePostId?: string | null;
+      linkUtm?: Prisma.InputJsonValue | typeof Prisma.DbNull;
       accounts?: { set: Array<{ id: string }> };
       media?: { deleteMany: Record<string, never>; create: Array<Record<string, unknown>> };
       tiktokPaused: boolean;
@@ -479,6 +482,7 @@ export class PostsModel {
     if (updates.threadResults !== undefined) updateData.threadResults = updates.threadResults ?? null;
     if (updates.accountResults !== undefined) updateData.accountResults = updates.accountResults ?? null;
     if (updates.quotePostId !== undefined) updateData.quotePostId = updates.quotePostId;
+    if (updates.utm !== undefined) updateData.linkUtm = updates.utm || Prisma.DbNull;
 
     // Handle account updates
     if (updates.accountIds !== undefined) {
@@ -648,6 +652,7 @@ export class PostsModel {
     threadResults?: unknown;
     accountResults?: unknown;
     quotePostId: string | null;
+    linkUtm?: unknown;
     accounts: Array<{ id: string }>;
     media: Array<{
       id: string;
@@ -665,6 +670,7 @@ export class PostsModel {
       errorDetails = { ...errorDetails };
       delete errorDetails.stack;
     }
+    const utm = normalizeLinkUtm(post.linkUtm);
     return {
       id: post.id,
       ...(post.workspaceReviewId ? { workspaceReviewId: post.workspaceReviewId } : {}),
@@ -710,6 +716,7 @@ export class PostsModel {
       threadResults: (post.threadResults as Record<string, ThreadSegmentResult[]> | null) ?? undefined,
       accountResults: (post.accountResults as AccountResultsMap | null) ?? undefined,
       quotePostId: post.quotePostId,
+      ...(utm ? { utm } : {}),
     };
   }
 }

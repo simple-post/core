@@ -12,6 +12,7 @@ import { PostsDashboard } from "@/components/posts-dashboard";
 import { Button } from "@/components/ui/button";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useFeatures } from "@/hooks/use-features";
+import { SharePost } from "@/components/share-post";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
@@ -180,6 +181,7 @@ export function TeamScreen({
               </Button>
             )}
             <PostDetail
+              shareAction={<SharePost postId={item.id} workspaceId={w.id} admin={w.member.role === "Admin"} />}
               key={item.id}
               workspace={w}
               post={item}

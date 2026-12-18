@@ -1,4 +1,8 @@
 {
+  "About campaign links": "Tentang tautan kampanye",
+  "Adds these parameters to links in this post.": "Menambahkan parameter ini ke tautan dalam postingan ini.",
+  "Campaign links": "Tautan kampanye",
+  "Content": "Konten",
   "Disconnected account": "Akun terputus",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "Postingan yang sudah diterbitkan tetap ada di riwayat. Memutuskan koneksi menghapus akses ke analitik dan kotak masuk akun ini.",
   "Choose a plan to publish": "Pilih paket untuk memublikasikan",
@@ -9,6 +13,7 @@
   "Open composer with video": "Buka editor postingan dengan video",
   "Replace attachments and open composer": "Ganti lampiran dan buka editor postingan",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "SimplePost menggunakan Layanan API YouTube saat Anda menghubungkan channel YouTube. Kami menyimpan ID dan nama channel, URL foto profil, serta izin dan token OAuth untuk mempertahankan koneksi.",
+  "Term": "Istilah",
   "This video is no longer available.": "Video ini sudah tidak tersedia.",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "Untuk menghapus koneksi yang tersimpan beserta tokennya, putuskan koneksi channel YouTube di SimplePost. Untuk mencabut akses dari Google, buka <part1>izin Akun Google</part1>. Untuk meminta penghapusan data yang tersimpan, lihat <part2>penghapusan akun dan data</part2> atau kirim email ke <part3></part3>.",
   "Use your video in SimplePost": "Gunakan video Anda di SimplePost",
@@ -1734,5 +1739,14 @@
   "Posted {{date}}": "Diposting {{date}}",
   "Scheduled for {{date}}": "Dijadwalkan untuk {{date}}",
   "Selected accounts need comment permissions or don't support first comments.": "Akun yang dipilih memerlukan izin komentar atau tidak mendukung komentar pertama.",
-  "Skipped on {{platforms}}": "Dilewati di {{platforms}}"
+  "Skipped on {{platforms}}": "Dilewati di {{platforms}}",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Siapa pun yang memiliki tautan dapat menggunakan izin tautan pada versi terbaru tanpa masuk.",
+  "Comment and approve": "Komentari dan setujui",
+  "Comment sent": "Komentar terkirim",
+  "Copy link": "Salin tautan",
+  "Could not save your response. Reload the post and try again.": "Respons tidak dapat disimpan. Muat ulang postingan dan coba lagi.",
+  "Create link": "Buat tautan",
+  "Recipient name": "Nama penerima",
+  "Revoke link": "Cabut tautan",
+  "Share preview": "Bagikan pratinjau"
 }

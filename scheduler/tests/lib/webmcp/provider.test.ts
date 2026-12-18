@@ -6,6 +6,7 @@ import { CreatePostWebMcp, WebMcpProvider } from "@/components/create-post-webmc
 import type { ModelContext, WebMcpTool } from "@/lib/webmcp/create-post-tools";
 
 jest.mock("@/hooks/use-billing", () => ({ useWorkspaceReadOnly: () => false }));
+jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
 jest.mock("@radix-ui/react-popover", () => ({
   ...jest.requireActual("@radix-ui/react-popover"),
   Portal: ({ children }: { children: React.ReactNode }) => children,

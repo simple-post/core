@@ -1,4 +1,8 @@
 {
+  "About campaign links": "キャンペーンリンクについて",
+  "Adds these parameters to links in this post.": "この投稿内のリンクにこれらのパラメータを追加します。",
+  "Campaign links": "キャンペーンリンク",
+  "Content": "コンテンツ",
   "Disconnected account": "接続解除済みのアカウント",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "公開済みの投稿は履歴に残ります。接続を解除すると、このアカウントの分析と受信トレイにアクセスできなくなります。",
   "Choose a plan to publish": "公開するにはプランを選択",
@@ -9,6 +13,7 @@
   "Open composer with video": "動画を添付して投稿エディターを開く",
   "Replace attachments and open composer": "添付を差し替えて投稿エディターを開く",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "YouTube チャンネルを接続すると、SimplePost は YouTube API サービスを使用します。接続を維持するために、チャンネル ID、名前、プロフィール画像の URL、および OAuth の権限とトークンを保存します。",
+  "Term": "キーワード",
   "This video is no longer available.": "この動画は利用できなくなりました。",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "保存された接続とトークンを削除するには、SimplePost で YouTube チャンネルの接続を解除してください。Google 側でアクセス権を取り消すには、<part1>Google アカウントの権限設定</part1>を使用してください。保存済みデータの削除を依頼するには、<part2>アカウントとデータの削除</part2>をご覧になるか、<part3></part3>までメールでご連絡ください。",
   "Use your video in SimplePost": "SimplePostで動画を使う",
@@ -1734,5 +1739,14 @@
   "Posted {{date}}": "{{date}} に投稿済み",
   "Scheduled for {{date}}": "{{date}} に予約済み",
   "Selected accounts need comment permissions or don't support first comments.": "選択されたアカウントにはコメント権限が必要か、最初のコメントに対応していません。",
-  "Skipped on {{platforms}}": "{{platforms}} ではスキップ"
+  "Skipped on {{platforms}}": "{{platforms}} ではスキップ",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "リンクを持つ人は誰でもログインせずに最新版に対してリンクの権限を使用できます。",
+  "Comment and approve": "コメントと承認",
+  "Comment sent": "コメントを送信しました",
+  "Copy link": "リンクをコピー",
+  "Could not save your response. Reload the post and try again.": "回答を保存できませんでした。投稿を再読み込みしてもう一度お試しください。",
+  "Create link": "リンクを作成",
+  "Recipient name": "受信者名",
+  "Revoke link": "リンクを無効化",
+  "Share preview": "プレビューを共有"
 }

@@ -18,6 +18,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
@@ -28,6 +29,8 @@ import { usePost } from "@/hooks/use-posts";
 import { getAccountDisplayName } from "@/lib/config";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { logClientError } from "@/lib/logger/client";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import {
@@ -108,6 +111,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     scheduledTime,
     accountOptions,
     accountOverrides,
+    linkUtm,
+    setLinkUtm,
     firstComment,
     thread,
     quotePostId,
@@ -148,6 +153,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const repeat = useRepeatSchedule();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
@@ -170,6 +176,11 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         return acc;
       }, {} as AccountOverridesMap),
     [accountOverrides, selectedAccountIds],
+  );
+  const campaign = useMemo(() => (linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null), [linkUtmEnabled, linkUtm]);
+  const tagged = useMemo(
+    () => tagPostContent({ message, thread, accountOverrides: enabledOverrides }, campaign),
+    [campaign, enabledOverrides, message, thread],
   );
   const shouldPreflightImages = useMemo(
     () =>
@@ -208,25 +219,15 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     }
 
     return validatePostForResolvedAccounts({
-      message,
+      message: tagged.message ?? "",
       media,
       accounts: selectedAccounts,
       accountOptions,
-      accountOverrides: enabledOverrides,
-      thread: thread.length > 0 ? thread : undefined,
+      accountOverrides: tagged.accountOverrides,
+      thread: tagged.thread && tagged.thread.length > 0 ? tagged.thread : undefined,
       firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [
-    accountOptions,
-    enabledOverrides,
-    firstComment,
-    firstCommentFeatureEnabled,
-    media,
-    message,
-    selectedAccountIds,
-    selectedAccounts,
-    thread,
-  ]);
+  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged, firstComment, firstCommentFeatureEnabled]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -255,6 +256,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             accountOptions,
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
+            ...(linkUtmEnabled ? { utm: campaign } : {}),
             firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
@@ -281,6 +283,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       }
     },
     [
+      campaign,
+      linkUtmEnabled,
       accountOptions,
       enabledOverrides,
       firstComment,
@@ -332,12 +336,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const charCounter = useMemo(
     () =>
       getMainFieldCharCounterState({
-        message,
+        message: tagged.message ?? "",
         maxTextLength,
         validationResults: validation?.results ?? [],
         requireXCommonContent: true,
       }),
-    [maxTextLength, message, validation?.results],
+    [maxTextLength, tagged.message, validation?.results],
   );
 
   const canOfferImageFitting =
@@ -425,6 +429,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string | null;
+        utm?: ReturnType<typeof normalizeLinkUtm>;
       } = {
         message: message.trim(),
         accountIds: selectedAccountIds,
@@ -470,7 +475,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       }
 
       if (isCreating) {
-        if (hasFeature("BIGBANG")) body.recycledFromId = existingPost.id;
+        if (hasFeature("BIGBANG") && existingPost.status === "published") body.recycledFromId = existingPost.id;
         body.repost = {
           enabled: existingPost.repostEnabled === true,
           delayHours: normalizeDelayHours(existingPost.repostDelayHours),
@@ -480,6 +485,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         }
       } else if (quotePostId !== (existingPost.quotePostId ?? null)) {
         body.quotePostId = quotePostId;
+      }
+
+      if (linkUtmEnabled) {
+        body.utm = normalizeLinkUtm(linkUtm);
       }
 
       // Submit using mutation
@@ -575,6 +584,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     (!tiktokConsentRequired || tiktokConsent) &&
     !trialAllowance.blocked &&
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
+  const previewShown = tagPostContent({ message, thread, accountOverrides }, campaign);
 
   return (
     <ComposerColumns>
@@ -734,6 +744,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           </div>
         )}
 
+        {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
         {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
           <ComposerFirstComment
             settings={firstComment}
@@ -797,12 +808,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       <div className="lg:sticky lg:top-24 self-start">
         <PlatformPostPreview
-          message={message}
+          message={previewShown.message ?? ""}
           media={media}
           selectedAccounts={selectedAccounts}
           accountOptions={accountOptions}
-          accountOverrides={accountOverrides}
-          thread={thread}
+          accountOverrides={previewShown.accountOverrides ?? accountOverrides}
+          thread={previewShown.thread ?? thread}
           previewDate={scheduledForPreview}
         />
       </div>

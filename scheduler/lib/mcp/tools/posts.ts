@@ -28,6 +28,9 @@ import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { LINK_UTM_DESCRIPTION, LinkUtmSchema, type LinkUtm } from "@/lib/link-utm/schema";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
 import { ingestPostMedia } from "@/lib/media-ingestion";
@@ -117,6 +120,7 @@ export const createPostSchema = z.object({
     .describe(
       "Optional unique key making creation idempotent. If a post was already created with this key, the original post is returned instead of creating and publishing a duplicate. Recommended when retrying after a timeout.",
     ),
+  utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
 });
 
 export const previewPostSchema = createPostSchema;
@@ -309,6 +313,7 @@ export const updateScheduledPostSchema = z.object({
     .describe(
       "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
     ),
+  utm: LinkUtmSchema.nullable().optional().describe(LINK_UTM_DESCRIPTION),
   firstComment: FirstCommentSettingsSchema.nullable()
     .optional()
     .describe(
@@ -435,6 +440,32 @@ export const inspectPostsOutputSchema = z.object({
     ),
 });
 
+export function createPostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? createPostOutputSchema.extend({ post: mcpPostSchema.extend({ utm: LinkUtmSchema.optional() }) })
+    : createPostOutputSchema;
+}
+
+export function previewPostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled ? previewPostOutputSchema.extend({ utm: LinkUtmSchema.optional() }) : previewPostOutputSchema;
+}
+
+export function inspectPostsOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? inspectPostsOutputSchema.extend({
+        posts: z.array(managedPostSchema.extend({ utm: LinkUtmSchema.optional() })),
+      })
+    : inspectPostsOutputSchema;
+}
+
+export function updateScheduledPostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? updateScheduledPostOutputSchema.extend({
+        post: managedPostSchema.extend({ utm: LinkUtmSchema.optional() }),
+      })
+    : updateScheduledPostOutputSchema;
+}
+
 export const updateScheduledPostOutputSchema = z.object({
   kind: z.literal("scheduled_post_update"),
   post: managedPostSchema,
@@ -525,6 +556,7 @@ function mapPost(post: {
   firstCommentedAt?: Date | null;
   firstCommentErrorMessage?: string | null;
   quotePostId?: string | null;
+  utm?: LinkUtm | null;
 }) {
   return {
     id: post.id,
@@ -547,6 +579,7 @@ function mapPost(post: {
     firstCommentedAt: post.firstCommentedAt?.toISOString() ?? null,
     firstCommentErrorMessage: post.firstCommentErrorMessage ?? null,
     quotePostId: post.quotePostId ?? null,
+    ...("utm" in post && post.utm ? { utm: post.utm } : {}),
   };
 }
 
@@ -640,6 +673,7 @@ function mapManagedPost(
     firstCommentedAt: post.firstCommentedAt?.toISOString() ?? null,
     firstCommentErrorMessage: post.firstCommentErrorMessage ?? null,
     quotePostId: post.quotePostId ?? null,
+    ...(post.utm ? { utm: post.utm } : {}),
     mediaCount: post.media.length,
     threadSegmentCount: thread.length,
     ...(post.analytics === undefined ? {} : { analytics: post.analytics }),
@@ -833,6 +867,7 @@ export async function previewPost(
     postingMode,
     scheduledFor,
   });
+  const utm = await resolveCampaignUtm(userId, input.utm);
   const validation = await validatePost(userId, {
     imageFit: input.imageFit,
     message: input.message,
@@ -841,6 +876,7 @@ export async function previewPost(
     media: input.media,
     thread: input.thread,
     accountOverrides: input.accountOverrides,
+    utm: utm ?? undefined,
     firstComment: input.firstComment,
   });
 
@@ -867,6 +903,7 @@ export async function previewPost(
       profilePicture: account.profilePicture,
       placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
     })),
+    ...(utm ? { utm } : {}),
     validation,
     summary: {
       accountCount: validation.summary.accountCount,
@@ -1145,15 +1182,17 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   // Validate the resolved SDK values rather than the MCP wire shapes: fitting
   // rewrites `media`, `thread` and `accountOptions` in place, and the wire
   // schemas cannot carry media IDs or `contentType`.
+  const utm = await resolveCampaignUtm(userId, input.utm, currentPost.utm);
+  const tagged = tagPostContent({ message, thread: threadForValidation, accountOverrides }, utm);
   const validation = await validateResolvedPost(userId, {
     checkAccountReadiness: targetPostingMode !== "draft",
     imageFit: input.imageFit,
-    message,
+    message: tagged.message,
     accountIds,
     accountOptions,
-    accountOverrides,
+    accountOverrides: tagged.accountOverrides,
     media,
-    thread: threadForValidation,
+    thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
 
@@ -1213,6 +1252,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     updates.status = targetPostingMode === "schedule" ? "scheduled" : "draft";
   if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode) updates.scheduledFor = scheduledFor;
   if (input.quotePostId !== undefined) updates.quotePostId = quotePostId;
+  if (input.utm !== undefined) updates.utm = utm;
   if (input.firstComment !== undefined) {
     updates.firstCommentEnabled = firstCommentSettings.enabled;
     updates.firstCommentText = firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null;
@@ -1468,17 +1508,19 @@ export async function createPost(
   accountOverrides = ingested.accountOverrides;
   input = { ...input, accountOptions: ingested.accountOptions };
 
+  const utm = await resolveCampaignUtm(userId, input.utm);
+  const tagged = tagPostContent({ message: input.message, thread: threadForPersistence, accountOverrides }, utm);
   // Validate content
   const validation = await validatePostForAccounts({
     checkAccountReadiness: postingMode !== "draft",
     imageFit: input.imageFit,
     userId,
-    message: input.message,
+    message: tagged.message,
     media: mediaFiles,
     accountIds: input.accountIds,
     accountOptions: input.accountOptions,
-    accountOverrides,
-    thread: threadForPersistence,
+    accountOverrides: tagged.accountOverrides,
+    thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
 
@@ -1574,6 +1616,7 @@ export async function createPost(
           thread: threadForPersistence,
           quotePostId: input.quotePostId,
           idempotencyKey: input.idempotencyKey,
+          utm,
         },
         userId,
         tx,
@@ -1615,12 +1658,12 @@ export async function createPost(
       const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
       const results = await postToAccounts(
         userId,
-        input.message,
+        tagged.message,
         mediaFiles,
         input.accountIds,
         input.accountOptions,
-        accountOverrides,
-        threadForPersistence,
+        tagged.accountOverrides,
+        tagged.thread,
         quoteTargets,
         undefined,
         { postId: post.id, source: "mcp" },

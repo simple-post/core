@@ -1,4 +1,8 @@
 {
+  "About campaign links": "캠페인 링크 정보",
+  "Adds these parameters to links in this post.": "이 게시물의 링크에 이 매개변수를 추가합니다.",
+  "Campaign links": "캠페인 링크",
+  "Content": "콘텐츠",
   "Disconnected account": "연결 해제된 계정",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "게시한 글은 기록에 남습니다. 연결을 해제하면 이 계정의 분석 및 받은편지함에 접근할 수 없습니다.",
   "Choose a plan to publish": "게시하려면 요금제 선택",
@@ -9,6 +13,7 @@
   "Open composer with video": "동영상을 첨부한 상태로 게시물 편집기 열기",
   "Replace attachments and open composer": "첨부 파일을 교체하고 게시물 편집기 열기",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "YouTube 채널을 연결하면 SimplePost는 YouTube API 서비스를 사용합니다. 연결을 유지하기 위해 채널 ID, 이름, 프로필 이미지 URL, OAuth 권한 및 토큰을 저장합니다.",
+  "Term": "검색어",
   "This video is no longer available.": "이 동영상은 더 이상 사용할 수 없습니다.",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "저장된 연결과 토큰을 삭제하려면 SimplePost에서 YouTube 채널 연결을 해제하세요. Google에서 액세스 권한을 철회하려면 <part1>Google 계정 권한</part1>을 이용하세요. 저장된 데이터 삭제를 요청하려면 <part2>계정 및 데이터 삭제</part2>를 참고하거나 <part3></part3>에 이메일을 보내세요.",
   "Use your video in SimplePost": "SimplePost에서 동영상 사용",
@@ -1734,5 +1739,14 @@
   "Posted {{date}}": "{{date}}에 게시됨",
   "Scheduled for {{date}}": "{{date}}에 예약됨",
   "Selected accounts need comment permissions or don't support first comments.": "선택한 계정에 댓글 권한이 필요하거나 첫 댓글을 지원하지 않습니다.",
-  "Skipped on {{platforms}}": "{{platforms}}에서 건너뜀"
+  "Skipped on {{platforms}}": "{{platforms}}에서 건너뜀",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "링크를 가진 사람은 로그인 없이 최신 버전에서 링크의 권한을 사용할 수 있습니다.",
+  "Comment and approve": "댓글 작성 및 승인",
+  "Comment sent": "댓글을 보냈습니다",
+  "Copy link": "링크 복사",
+  "Could not save your response. Reload the post and try again.": "응답을 저장할 수 없습니다. 게시물을 새로고침하고 다시 시도하세요.",
+  "Create link": "링크 만들기",
+  "Recipient name": "받는 사람 이름",
+  "Revoke link": "링크 취소",
+  "Share preview": "미리보기 공유"
 }

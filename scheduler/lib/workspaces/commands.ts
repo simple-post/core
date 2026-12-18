@@ -81,6 +81,7 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
               dueAt: command.dueAt,
               variants: command.variants,
               repost: command.repost,
+              utm: command.utm,
               quotePostId: command.quotePostId,
             }),
           );

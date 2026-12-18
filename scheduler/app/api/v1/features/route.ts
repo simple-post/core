@@ -1,7 +1,7 @@
-import { appSettings } from "@/lib/config/runtime";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
+import { appSettings } from "@/lib/config/runtime";
 import { getUserFeatures, hasFeature } from "@/lib/features";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { pilot } from "@/lib/partner/protocol";
@@ -33,7 +33,8 @@ async function featuresForRequest(req: NextRequest) {
     if (!(error instanceof PaymentRequiredError) || req.headers.has("authorization")) throw error;
     // Planning is available to the private pilot even without personal publishing access.
     const session = await requireBrowserSession(req);
-    if (await hasFeature(session.user.id, "TEAM_WORKSPACES")) return ["TEAM_WORKSPACES"];
+    if (await hasFeature(session.user.id, "TEAM_WORKSPACES"))
+      return (await hasFeature(session.user.id, "BIGBANG")) ? ["TEAM_WORKSPACES", "BIGBANG"] : ["TEAM_WORKSPACES"];
     throw error;
   }
 }

@@ -2,6 +2,7 @@ import { isThreadCapablePlatform } from "@simple-post/sdk/platform-names";
 
 import type { DraftAccountOverridesMap, PostDraftState } from "@/components/post-draft-context";
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import type { Variant } from "@/lib/workspaces/contracts";
 import type { AccountOptionsMap, MediaFile, ThreadSegment } from "@/types";
 
@@ -111,6 +112,7 @@ export function workspaceDraftFromPost(workspaceId: string, files: FileInfo[], p
     accountOptions,
     accountOverrides,
     repostSettings: post.repost ?? { enabled: false, delayHours: 12 },
+    linkUtm: linkUtmDraftFromStored(post.utm),
     firstComment: { enabled: false, text: "", delayMinutes: 0 },
     thread: commonThread,
     quotePostId: post.quotePostId ?? null,

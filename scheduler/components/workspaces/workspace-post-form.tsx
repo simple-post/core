@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { useRouter } from "next/navigation";
 
+import { Feature } from "@prisma/client";
 import { isQuoteCapablePlatform } from "@simple-post/sdk/platform-names";
 import { toast } from "sonner";
 
@@ -18,8 +19,10 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { useSharedComposer } from "@/components/use-shared-composer";
 import { normalizePlatformId } from "@/components/visual/platforms";
 import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
+import { useFeatures } from "@/hooks/use-features";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import { getLocalScheduledDateTimeError } from "@/lib/validations/scheduled-time";
@@ -71,6 +74,7 @@ function WorkspacePostFormContent({
   close,
 }: WorkspacePostFormProps) {
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const router = useRouter();
   const userId = w.member.userId;
   const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
@@ -94,6 +98,7 @@ function WorkspacePostFormContent({
     scheduledTime,
     planning,
     quotePostId,
+    linkUtm,
     repostSettings,
     isHydrated,
     hasDraftContent,
@@ -220,6 +225,7 @@ function WorkspacePostFormContent({
       ownerId: plan.ownerId || null,
       quotePostId: locked ? (post.quotePostId ?? null) : quotePostId || null,
       repost: locked ? (post.repost ?? null) : repost,
+      ...(hasFeature(Feature.BIGBANG) ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
       variants,
     };
     let repeatDates;

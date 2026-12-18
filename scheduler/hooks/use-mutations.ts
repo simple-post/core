@@ -146,6 +146,11 @@ interface PostMutationParams {
       enabled: boolean;
       delayHours: number;
     };
+    firstComment?: {
+      enabled: boolean;
+      text: string;
+      delayMinutes: number;
+    };
     media: Array<{
       id: string;
       url: string;

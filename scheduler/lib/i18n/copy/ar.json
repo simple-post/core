@@ -1902,4 +1902,22 @@
   "Shuffle": "تبديل",
   "Weekly": "أسبوعيًا",
   "Weeks": "أسابيع"
+  "About first comment": "حول التعليق الأول",
+  "Add a link, extra context, or hashtags...": "أضف رابطاً أو سياقاً إضافياً أو وسوماً...",
+  "Automatically add a first comment after publishing": "إضافة تعليق أول تلقائياً بعد النشر",
+  "Delay after publishing": "تأخير بعد النشر",
+  "Delay unit": "وحدة التأخير",
+  "Delayed by {{minutes}} min": "مؤجّل لمدة {{minutes}} دقيقة",
+  "First comment": "التعليق الأول",
+  "First comment delay": "تأخير التعليق الأول",
+  "First comment text": "نص التعليق الأول",
+  "First comment timing": "توقيت التعليق الأول",
+  "Hours": "ساعات",
+  "Immediately with post": "فوراً مع المنشور",
+  "Minutes": "دقائق",
+  "Post immediately": "نشر فوراً",
+  "Posted {{date}}": "نُشر في {{date}}",
+  "Scheduled for {{date}}": "مجدول في {{date}}",
+  "Selected accounts need comment permissions or don't support first comments.": "تحتاج الحسابات المحددة إلى أذونات التعليق أو لا تدعم التعليق الأول.",
+  "Skipped on {{platforms}}": "سيتم التخطي على {{platforms}}"
 }

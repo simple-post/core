@@ -9,6 +9,9 @@ import {
 } from "@/lib/billing/subscriptions";
 import { getChargedTrialAccounts } from "@/lib/billing/trial";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { ingestPostMedia } from "@/lib/media-ingestion";
@@ -108,6 +111,9 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
+  if (validated.firstComment?.enabled) {
+    await requireBigBang(userId);
+  }
   if (external) {
     await assertSupportedAccounts(userId, validated.accountIds);
     const quoteId = validated.quotePostId ?? currentPost.quotePostId;
@@ -171,6 +177,14 @@ export async function executePostUpdate(
   // Media is already uploaded to R2, just use the provided array
   const finalMedia: MediaFile[] = validated.media || [];
 
+  const firstCommentSettings = validated.firstComment
+    ? normalizeFirstCommentSettings(validated.firstComment)
+    : normalizeFirstCommentSettings({
+        enabled: currentPost.firstCommentEnabled,
+        text: currentPost.firstCommentText ?? "",
+        delayMinutes: currentPost.firstCommentDelayMinutes,
+      });
+
   const validation = await validatePostForAccounts({
     checkAccountReadiness: postingMode !== "draft",
     imageFit: validated.imageFit,
@@ -181,6 +195,7 @@ export async function executePostUpdate(
     accountOptions: validated.accountOptions,
     accountOverrides: validated.accountOverrides,
     thread: validated.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== validated.accountIds.length) {
@@ -292,6 +307,15 @@ export async function executePostUpdate(
           repostResults: null,
           repostErrorMessage: null,
           repostErrorDetails: null,
+          firstCommentEnabled: firstCommentSettings.enabled,
+          firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+          firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
+          firstCommentedAt: null,
+          firstCommentResults: null,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: null,
           media: finalMedia,
           thread: validated.thread,
           quotePostId,
@@ -377,6 +401,15 @@ export async function executePostUpdate(
         accountResults,
         publishedAt,
       });
+      const firstCommentState = buildPublishedFirstCommentState({
+        enabled: firstCommentSettings.enabled,
+        text: firstCommentSettings.text,
+        delayMinutes: firstCommentSettings.delayMinutes,
+        accountResults,
+        accounts: validation.accounts,
+        accountOptions: validated.accountOptions,
+        publishedAt,
+      });
       await repository.updatePost(post.id, {
         status: "published",
         publishedAt,
@@ -387,7 +420,23 @@ export async function executePostUpdate(
         repostResults: null,
         repostErrorMessage: null,
         repostErrorDetails: null,
+        firstCommentDueAt: firstCommentState.firstCommentDueAt,
+        firstCommentStatus: firstCommentState.firstCommentStatus,
+        firstCommentResults: null,
+        firstCommentErrorMessage: null,
+        firstCommentErrorDetails: null,
       });
+      if (firstCommentState.shouldDispatchImmediately) {
+        await executeImmediateFirstComment({
+          postId: post.id,
+          userId,
+          text: firstCommentSettings.text,
+          accounts: validation.accounts,
+          accountResults,
+          accountOptions: validated.accountOptions,
+          observability: { source: "api" },
+        });
+      }
       await dispatchPostWebhooks(userId, "post.published", {
         id: post.id,
         status: "published",
@@ -422,6 +471,8 @@ export async function executePostUpdate(
         accountResults,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       });
       await dispatchPostWebhooks(userId, "post.failed", {
         id: post.id,
@@ -453,6 +504,8 @@ export async function executePostUpdate(
       errorDetails,
       repostDueAt: null,
       repostStatus: "not_applicable",
+      firstCommentDueAt: null,
+      firstCommentStatus: "not_applicable",
     });
 
     throw new ApiError(serverMessage("Publishing could not be confirmed. Check Posts before retrying."), 500);

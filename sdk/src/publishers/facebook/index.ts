@@ -15,8 +15,8 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult } from "../../types";
-import type { PostOptions, Content, Image, PostOptionsWithCredentials, Video } from "../../types/post";
+import type { CommentResult, PostResult } from "../../types";
+import type { CommentTarget, PostOptions, Content, Image, PostOptionsWithCredentials, Video } from "../../types/post";
 import type { PlatformValidationRules, ValidationResult } from "../../types/validation";
 import type { AxiosInstance } from "axios";
 
@@ -199,6 +199,57 @@ export class FacebookPublisher extends Publisher {
       );
     } finally {
       await tempFileManager.cleanup();
+    }
+  }
+
+  protected async commentContent(text: string, target: CommentTarget): Promise<CommentResult> {
+    if (text.length > 8000) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, "Facebook comments cannot exceed 8,000 characters.");
+    }
+
+    try {
+      const response = await this.client.post(`/${encodeURIComponent(target.postId)}/comments`, {
+        message: text,
+        access_token: this.pageAccessToken,
+      });
+
+      return {
+        id: response.data?.id,
+        error: PostErrorType.NO_ERROR,
+      };
+    } catch (error: unknown) {
+      this.throwIfCredentialRevoked(error);
+      const err = error as {
+        response?: { status?: number; data?: { error?: { message?: string; code?: number } } };
+        message?: string;
+      };
+      this.logger.error(error instanceof Error ? error : String(error));
+      const status = err.response?.status;
+      let errorType = PostErrorType.API_ERROR;
+      switch (status) {
+        case 401: {
+          errorType = PostErrorType.CREDENTIALS_ERROR;
+          break;
+        }
+        case 429: {
+          errorType = PostErrorType.RATE_LIMIT_ERROR;
+          break;
+        }
+        case 400:
+        case 403: {
+          {
+            errorType = PostErrorType.PUBLISH_REJECTED;
+            // No default
+          }
+          break;
+        }
+      }
+
+      throw new PostError(
+        errorType,
+        `Failed to comment on Facebook: ${err.response?.data?.error?.message || err.message || "Unknown error"}`,
+        err.response?.data,
+      );
     }
   }
 

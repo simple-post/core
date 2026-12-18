@@ -1791,4 +1791,22 @@
   "Shuffle": "Mescola",
   "Weekly": "Settimanale",
   "Weeks": "Settimane"
+  "About first comment": "Informazioni sul primo commento",
+  "Add a link, extra context, or hashtags...": "Aggiungi un link, contesto extra o hashtag...",
+  "Automatically add a first comment after publishing": "Aggiungi automaticamente un primo commento dopo la pubblicazione",
+  "Delay after publishing": "Ritarda dopo la pubblicazione",
+  "Delay unit": "Unità di ritardo",
+  "Delayed by {{minutes}} min": "Ritardato di {{minutes}} min",
+  "First comment": "Primo commento",
+  "First comment delay": "Ritardo del primo commento",
+  "First comment text": "Testo del primo commento",
+  "First comment timing": "Tempistica del primo commento",
+  "Hours": "Ore",
+  "Immediately with post": "Subito con il post",
+  "Minutes": "Minuti",
+  "Post immediately": "Pubblica subito",
+  "Posted {{date}}": "Pubblicato il {{date}}",
+  "Scheduled for {{date}}": "Programmato per {{date}}",
+  "Selected accounts need comment permissions or don't support first comments.": "Gli account selezionati richiedono permessi per i commenti o non supportano il primo commento.",
+  "Skipped on {{platforms}}": "Saltato su {{platforms}}"
 }

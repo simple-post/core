@@ -141,7 +141,7 @@ export class MetaProvider implements SocialActivityProvider {
       fields =
         "id,text,timestamp,from,username,like_count,replies.limit(50){id,text,timestamp,from,username,like_count}";
     } else {
-      fields = "id,text,timestamp,username,permalink,is_quote_post,quoted_post";
+      fields = "id,text,timestamp,username,permalink,is_quote_post,quoted_post,replied_to,is_reply_owned_by_me";
     }
     const path = this.kind === "threads" ? `${post.nativePostId}/conversation` : `${post.nativePostId}/comments`;
     const response = await requestJson(
@@ -177,11 +177,23 @@ export class MetaProvider implements SocialActivityProvider {
       }
       if (this.kind === "threads") {
         const quotedId = string(row.quoted_post) ?? string(record(row.quoted_post).id);
-        return { ...item, kind: row.is_quote_post === true && quotedId === post.nativePostId ? "quote" : "reply" };
+        return {
+          ...item,
+          kind: row.is_quote_post === true && quotedId === post.nativePostId ? "quote" : "reply",
+          parentNativeId: string(record(row.replied_to).id) ?? string(row.replied_to),
+          isOwnedByMe: typeof row.is_reply_owned_by_me === "boolean" ? row.is_reply_owned_by_me : undefined,
+        };
       }
       return item;
     });
     if (!mapped) return invalidResponse(this.platform);
+    // A truncated conversation must never look like a complete duplicate check.
+    if (
+      this.kind === "threads" &&
+      (mapped.data.length !== (response.result.data.data as unknown[]).length ||
+        (record(response.result.data.paging).next && !mapped.nextCursor))
+    )
+      return invalidResponse(this.platform);
     if (this.kind !== "instagram")
       return {
         ok: true as const,

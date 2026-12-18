@@ -927,5 +927,13 @@
   "Campaign link tracking is not enabled for this account.": "Pelacakan tautan kampanye tidak diaktifkan untuk akun ini.",
   "Advanced scheduling is not enabled for this account.": "Penjadwalan lanjutan belum diaktifkan untuk akun ini.",
   "Choose repeat dates after the scheduled post in chronological order.": "Pilih tanggal pengulangan setelah jadwal postingan secara kronologis.",
-  "Retries cannot repeat.": "Percobaan ulang tidak dapat dijadwalkan berulang kali."
+  "Retries cannot repeat.": "Percobaan ulang tidak dapat dijadwalkan berulang kali.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} tidak mendukung komentar pertama melalui SimplePost, jadi komentar pertama akan dilewati di sana.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} memerlukan izin komentar untuk komentar pertama, jadi komentar pertama akan dilewati untuk akun ini.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Stories tidak mendukung komentar, jadi komentar pertama akan dilewati di {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "Komentar pertama melebihi batas {{limit, number}} karakter {{value1}} ({{actual, number}} karakter).",
+  "Enter text for the first comment or turn off first comment.": "Masukkan teks untuk komentar pertama atau nonaktifkan komentar pertama.",
+  "Failed to schedule post.": "Postingan gagal dijadwalkan.",
+  "Add at least one campaign parameter.": "Tambahkan setidaknya satu parameter kampanye.",
+  "Campaign parameters cannot include line breaks or control characters.": "Parameter kampanye tidak boleh berisi baris baru atau karakter kontrol."
 }

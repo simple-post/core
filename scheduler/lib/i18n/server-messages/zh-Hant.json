@@ -927,5 +927,13 @@
   "Campaign link tracking is not enabled for this account.": "此帳戶未啟用行銷活動連結追蹤。",
   "Advanced scheduling is not enabled for this account.": "此帳號尚未啟用進階排程。",
   "Choose repeat dates after the scheduled post in chronological order.": "請依時間順序選擇在預定發佈時間之後的重複日期。",
-  "Retries cannot repeat.": "重試時無法設定重複發佈。"
+  "Retries cannot repeat.": "重試時無法設定重複發佈。",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} 不支援透過 SimplePost 發佈首則留言，因此會略過在該平台發佈首則留言。",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} 需要留言權限才能發佈首則留言，因此會略過此帳戶的首則留言。",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "限時動態不支援留言，因此會略過在 {{value1}} 發佈首則留言。",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "首則留言超出 {{value1}} 的 {{limit, number}} 字限制（目前 {{actual, number}} 字）。",
+  "Enter text for the first comment or turn off first comment.": "請輸入首則留言內容，或關閉首則留言功能。",
+  "Failed to schedule post.": "無法排定貼文發布時間。",
+  "Add at least one campaign parameter.": "請至少新增一個行銷活動參數。",
+  "Campaign parameters cannot include line breaks or control characters.": "行銷活動參數不能包含換行符號或控制字元。"
 }

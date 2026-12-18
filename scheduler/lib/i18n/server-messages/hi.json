@@ -931,5 +931,13 @@
   "Campaign link tracking is not enabled for this account.": "इस खाते के लिए अभियान लिंक ट्रैकिंग सक्षम नहीं है।",
   "Advanced scheduling is not enabled for this account.": "इस खाते के लिए उन्नत शेड्यूलिंग चालू नहीं है।",
   "Choose repeat dates after the scheduled post in chronological order.": "शेड्यूल की गई पोस्ट के बाद की तारीखें समय क्रम में चुनें।",
-  "Retries cannot repeat.": "दोबारा कोशिश को आवर्ती नहीं बनाया जा सकता।"
+  "Retries cannot repeat.": "दोबारा कोशिश को आवर्ती नहीं बनाया जा सकता।",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} SimplePost के ज़रिए पहला कमेंट करने की सुविधा नहीं देता, इसलिए वहाँ पहला कमेंट छोड़ दिया जाएगा।",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "पहले कमेंट के लिए {{value1}} पर कमेंट की अनुमति ज़रूरी है, इसलिए इस खाते के लिए पहला कमेंट छोड़ दिया जाएगा।",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Stories में कमेंट की सुविधा नहीं है, इसलिए {{value1}} पर पहला कमेंट छोड़ दिया जाएगा।",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "पहला कमेंट {{value1}} की {{limit, number}} अक्षरों की सीमा से बड़ा है ({{actual, number}} अक्षर)।",
+  "Enter text for the first comment or turn off first comment.": "पहले कमेंट का टेक्स्ट दर्ज करें या पहला कमेंट बंद करें।",
+  "Failed to schedule post.": "पोस्ट शेड्यूल नहीं हो सकी।",
+  "Add at least one campaign parameter.": "कम से कम एक अभियान पैरामीटर जोड़ें।",
+  "Campaign parameters cannot include line breaks or control characters.": "अभियान पैरामीटर में लाइन ब्रेक या नियंत्रण वर्ण नहीं हो सकते।"
 }

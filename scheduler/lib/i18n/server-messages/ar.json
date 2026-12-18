@@ -947,5 +947,13 @@
   "Campaign link tracking is not enabled for this account.": "تتبع روابط الحملات غير مفعّل لهذا الحساب.",
   "Advanced scheduling is not enabled for this account.": "الجدولة المتقدمة غير مفعّلة لهذا الحساب.",
   "Choose repeat dates after the scheduled post in chronological order.": "اختر تواريخ تكرار بعد موعد المنشور المجدول بترتيب زمني.",
-  "Retries cannot repeat.": "لا يمكن تكرار محاولات إعادة النشر."
+  "Retries cannot repeat.": "لا يمكن تكرار محاولات إعادة النشر.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "لا يدعم {{value1}} التعليقات الأولى عبر SimplePost، لذا سيتم تخطي التعليق الأول هناك.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "يتطلب {{value1}} أذونات التعليق لإضافة التعليقات الأولى، لذا سيتم تخطي التعليق الأول لهذا الحساب.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "لا تدعم القصص التعليقات، لذا سيتم تخطي التعليق الأول على {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "يتجاوز التعليق الأول حد {{value1}} البالغ {{limit, number}} حرفًا ({{actual, number}} حرفًا).",
+  "Enter text for the first comment or turn off first comment.": "أدخل نصًا للتعليق الأول أو أوقف ميزة التعليق الأول.",
+  "Failed to schedule post.": "تعذّرت جدولة المنشور.",
+  "Add at least one campaign parameter.": "أضف مَعلمة حملة واحدة على الأقل.",
+  "Campaign parameters cannot include line breaks or control characters.": "لا يمكن أن تتضمن مَعلمات الحملة فواصل أسطر أو أحرف تحكم."
 }

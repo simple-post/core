@@ -1,4 +1,6 @@
 {
+  "Disconnected account": "接続解除済みのアカウント",
+  "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "公開済みの投稿は履歴に残ります。接続を解除すると、このアカウントの分析と受信トレイにアクセスできなくなります。",
   "Choose a plan to publish": "公開するにはプランを選択",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "下のプロンプトをコピーして、接続したAIアシスタントとの最近のチャットに貼り付けてください。",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "ここ数日で話した面白い話題をもとに、私のSimplePostアカウント向けのSNS投稿を作ってプレビューを見せて",

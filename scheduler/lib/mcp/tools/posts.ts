@@ -33,6 +33,7 @@ import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { latestPublishTime } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { disconnectedPublications } from "@/lib/posting/published-links";
 import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
@@ -386,6 +387,16 @@ const managedPostSchema = z.object({
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
   status: managedPostStatusSchema,
+  disconnectedPublications: z
+    .array(
+      z.object({
+        platform: z.string(),
+        postId: z.string().optional(),
+        postUrl: z.string().optional(),
+      }),
+    )
+    .optional()
+    .describe("Historical publications on disconnected accounts. Do not republish or use as destinations."),
   errorMessage: z.string().nullable(),
   placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
   recovery: recoverySchema.optional(),
@@ -651,12 +662,14 @@ function mapManagedPost(
   bigBang?: boolean,
 ): ManagedPost {
   const thread = mapStoredThread(post.thread);
+  const disconnected = disconnectedPublications(post);
   const placementResults = Object.fromEntries(
     Object.values(post.accountResults ?? {}).flatMap((result) =>
       result.placementResults ? [[result.accountId, result.placementResults]] : [],
     ),
   );
   return {
+    ...(disconnected.length > 0 && { disconnectedPublications: disconnected }),
     ...(Object.keys(placementResults).length > 0 && { placementResults }),
     id: post.id,
     message: post.message,

@@ -32,6 +32,7 @@ import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { disconnectedPublications } from "@/lib/posting/published-links";
 import type { ConnectedAccount } from "@/types";
 
 type FailedPlatform = {
@@ -392,6 +393,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 <span className="section-kicker-label">{copy("Publishing to")}</span>
               </div>
               <div className="space-y-3 mt-2">
+                {disconnectedPublications(post).map(({ platform, postId }, index) => (
+                  <p key={postId ?? index} className="text-sm text-muted-foreground">
+                    {getPlatformById(platform)?.name ?? platform} · {copy("Disconnected account")}
+                  </p>
+                ))}
                 {postAccounts.map((account: ConnectedAccount) => {
                   const platformConfig = getPlatformById(account.platform);
                   const placement = post.accountOptions?.[account.id]?.placement;

@@ -797,3 +797,89 @@ it("checks X on a slower schedule with small pages and applies the background pa
     env.restore();
   }
 });
+
+describe("Threads native replies", () => {
+  const parent = { nativeId: "501", nativePostId: "500", isOwnedByMe: false, body: "Question", canReply: true };
+  const own = {
+    ...parent,
+    nativeId: "502",
+    parentNativeId: "501",
+    isOwnedByMe: true,
+    body: "Answered in Threads",
+    nativeUrl: "https://www.threads.com/@user/post/abc",
+  };
+  const list = jest.mocked(listSocialPostComments);
+  beforeEach(async () => {
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: { platform: "threads", scope: "threads_read_replies,threads_manage_replies" },
+    });
+    await prisma.socialActivityItem.update({ where: { id: itemId }, data: { platform: "threads" } });
+  });
+
+  it("matches an older parent across pages and excludes answered comments after resync", async () => {
+    await prisma.socialActivityItem.delete({ where: { id: itemId } });
+    list
+      .mockResolvedValueOnce({ ok: true, data: { data: [own], nextCursor: "second" } })
+      .mockResolvedValueOnce({ ok: true, data: { data: [parent] } })
+      .mockResolvedValue({ ok: true, data: { data: [own, parent] } });
+    await refreshSocialInbox(userId, { reset: true, platform: "threads" });
+    const inbox = await getSocialInbox(userId);
+    expect(inbox.items).toMatchObject([
+      { canReply: false, body: "Question", reply: { status: "sent", nativeReplyUrl: own.nativeUrl } },
+    ]);
+    await refreshSocialInbox(userId, { reset: true, platform: "threads" });
+    expect(await prisma.socialActivityReply.count({ where: { accountId } })).toBe(1);
+    const unanswered = await getSocialInbox(userId, { needsReply: true });
+    expect(unanswered.items).toEqual([]);
+    await expect(sendSocialReply(userId, { ...input, itemId: inbox.items[0].id })).rejects.toThrow(
+      "already has a reply",
+    );
+    expect(replyToSocialComment).not.toHaveBeenCalled();
+  });
+
+  it("checks all pages before sending and saves a previously unknown native reply", async () => {
+    list
+      .mockResolvedValueOnce({ ok: true, data: { data: [parent], nextCursor: "more" } })
+      .mockResolvedValueOnce({ ok: true, data: { data: [own] } });
+    await expect(sendSocialReply(userId, input)).rejects.toThrow("already has a reply");
+    expect(replyToSocialComment).not.toHaveBeenCalled();
+    const synced = await getSocialInbox(userId);
+    expect(synced.items).toMatchObject([{ canReply: false, reply: { status: "sent", body: own.body } }]);
+  });
+
+  it("rejects a stale read when another send completed during the check", async () => {
+    list.mockImplementationOnce(async () => {
+      await prisma.socialActivityReply.create({
+        data: {
+          userId,
+          accountId,
+          activityItemId: itemId,
+          idempotencyKey: "concurrent-reply",
+          body: "Concurrent answer",
+          status: "sent",
+        },
+      });
+      return { ok: true, data: { data: [parent] } };
+    });
+    await expect(sendSocialReply(userId, input)).rejects.toThrow("already has a reply");
+    expect(replyToSocialComment).not.toHaveBeenCalled();
+    expect(await prisma.socialActivityReply.count({ where: { accountId } })).toBe(1);
+  });
+
+  it("blocks unverified sends without consuming the key, then allows a different parent", async () => {
+    list
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ ok: true, data: { data: [parent, { ...own, parentNativeId: undefined }] } })
+      .mockResolvedValueOnce({ ok: true, data: { data: [] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { data: [parent, { ...own, parentNativeId: "600" }, { ...own, nativeId: "503", isOwnedByMe: false }] },
+      });
+    for (let i = 0; i < 3; i++) await expect(sendSocialReply(userId, input)).rejects.toThrow("Could not verify");
+    expect(replyToSocialComment).not.toHaveBeenCalled();
+    await expect(sendSocialReply(userId, input)).resolves.toMatchObject({ status: "sent" });
+    await expect(sendSocialReply(userId, input)).resolves.toMatchObject({ status: "sent" });
+    expect(replyToSocialComment).toHaveBeenCalledTimes(1);
+  });
+});

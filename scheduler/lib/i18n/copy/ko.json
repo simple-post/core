@@ -1,4 +1,6 @@
 {
+  "Disconnected account": "연결 해제된 계정",
+  "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "게시한 글은 기록에 남습니다. 연결을 해제하면 이 계정의 분석 및 받은편지함에 접근할 수 없습니다.",
   "Choose a plan to publish": "게시하려면 요금제 선택",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "아래 프롬프트를 복사해 연결한 AI 어시스턴트와의 최근 채팅에 붙여넣으세요.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "지난 며칠 동안 나눈 대화에서 흥미로운 주제를 골라 내 SimplePost 계정에 올릴 소셜 미디어 게시물을 만들고 미리보기를 보여줘",

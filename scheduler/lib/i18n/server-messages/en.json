@@ -261,6 +261,7 @@
   "Handle MCP Streamable HTTP JSON-RPC": "Handle MCP Streamable HTTP JSON-RPC",
   "Handle a social platform OAuth callback": "Handle a social platform OAuth callback",
   "Hi,": "Hi,",
+  "Historical publications on disconnected accounts. Do not republish or use as destinations.": "Historical publications on disconnected accounts. Do not republish or use as destinations.",
   "How many top posts to include.": "How many top posts to include.",
   "Human-readable account or page name when available.": "Human-readable account or page name when available.",
   "IANA timezone used by postingMode \"next_slot\" to read posting slots, such as Europe/Berlin. Defaults to the user's publishing timezone preference, then UTC.": "IANA timezone used by postingMode \"next_slot\" to read posting slots, such as Europe/Berlin. Defaults to the user's publishing timezone preference, then UTC.",

@@ -1,4 +1,6 @@
 {
+  "Disconnected account": "已断开连接的账号",
+  "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "已发布的帖子会保留在历史记录中。断开连接后，你将无法访问此账号的分析数据和收件箱。",
   "Choose a plan to publish": "选择套餐以发布",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "复制下方提示词，粘贴到你已连接的 AI 助手的近期对话中。",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "从我们过去几天聊过的内容里选一个有趣的话题，为我的 SimplePost 账号写一条社交媒体帖子，并展示预览",

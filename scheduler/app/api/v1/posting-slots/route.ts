@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ slots: await getUserPostingSlots(userId) });
     }
     const scopes = await listPostingSlotScopes(userId, workspaceId);
-    const slots = scopes.find((scope) => scope.platform === null && scope.categoryId === null)?.slots ?? [];
+    const slots = scopes.find((scope) => scope.accountId === null && scope.categoryId === null)?.slots ?? [];
     return NextResponse.json({ slots, scopes });
   } catch (error) {
     return handleApiError(error, req);
@@ -41,25 +41,25 @@ export async function GET(req: NextRequest) {
 
 // PUT /api/v1/posting-slots[?workspace=<id>]
 // Replaces exactly one scope (default: Personal general slots); other scopes
-// are untouched. `platform`, `categoryId` and `workspace` are BIGBANG-only.
+// are untouched. `accountId`, `categoryId` and `workspace` are BIGBANG-only.
 export async function PUT(req: NextRequest) {
   try {
     const session = await requireAuth(req);
     const userId = session.user.id;
     const body = scopedPostingSlotsRequestSchema.parse(await req.json());
     const workspaceId = workspaceParam(req);
-    const platform = body.platform ?? null;
+    const accountId = body.accountId ?? null;
     const categoryId = body.categoryId ?? null;
 
-    if (workspaceId || platform || categoryId) {
+    if (workspaceId || accountId || categoryId) {
       await requireBigBangScheduling(userId);
     } else if (!(await isBigBangEnabled(userId))) {
       const saved = await updateUserPostingSlots(userId, body.slots);
       return NextResponse.json({ slots: saved });
     }
 
-    const saved = await replaceScopedPostingSlots(userId, { workspaceId, platform, categoryId, slots: body.slots });
-    return NextResponse.json({ slots: saved, platform, categoryId });
+    const saved = await replaceScopedPostingSlots(userId, { workspaceId, accountId, categoryId, slots: body.slots });
+    return NextResponse.json({ slots: saved, accountId, categoryId });
   } catch (error) {
     return handleApiError(error, req);
   }

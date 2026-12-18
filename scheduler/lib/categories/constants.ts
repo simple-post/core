@@ -32,6 +32,8 @@ export const createCategorySchema = z.object({
   name: categoryNameSchema,
   color: categoryColorSchema.default("slate"),
   position: z.number().int().min(0).max(1000).optional(),
+  paused: z.boolean().optional(),
+  shuffle: z.boolean().optional(),
 });
 
 export const updateCategorySchema = z
@@ -39,6 +41,8 @@ export const updateCategorySchema = z
     name: categoryNameSchema.optional(),
     color: categoryColorSchema.optional(),
     position: z.number().int().min(0).max(1000).optional(),
+    paused: z.boolean().optional(),
+    shuffle: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
 
@@ -47,6 +51,8 @@ export interface PostCategorySummary {
   name: string;
   color: CategoryColor;
   position: number;
+  paused: boolean;
+  shuffle: boolean;
 }
 
 export interface PostCategoryWithCounts extends PostCategorySummary {

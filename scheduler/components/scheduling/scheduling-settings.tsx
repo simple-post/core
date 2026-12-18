@@ -3,7 +3,7 @@
 import { CalendarClock, Layers, Tags } from "lucide-react";
 
 import { CategoriesSettings } from "@/components/scheduling/categories-settings";
-import { PlatformSlotOverrides } from "@/components/scheduling/platform-slot-overrides";
+import { AccountSlotOverrides } from "@/components/scheduling/platform-slot-overrides";
 import { SchedulingCard } from "@/components/scheduling/scheduling-card";
 import { ScopedSlotsEditor } from "@/components/scheduling/scoped-slots-editor";
 import { useScopedPostingSlots } from "@/hooks/use-scheduling";
@@ -55,14 +55,14 @@ export function SchedulingSettings({
         </SchedulingCard>
       ) : null}
       <SchedulingCard
-        id="platform-slots"
+        id="account-slots"
         variant={variant}
         icon={<Layers className={iconClass} />}
-        title={copy("Platform-specific slots")}
+        title={copy("Account-specific slots")}
         description={copy(
-          "Give a platform its own posting times. Platforms without an override use the general slots.",
+          "Give an account its own posting times. Accounts without an override use the general slots.",
         )}>
-        {status ?? <PlatformSlotOverrides workspaceId={workspaceId} scopes={scopes} canEdit={canEdit} />}
+        {status ?? <AccountSlotOverrides workspaceId={workspaceId} scopes={scopes} canEdit={canEdit} />}
       </SchedulingCard>
       <SchedulingCard
         id="categories"
@@ -70,7 +70,7 @@ export function SchedulingSettings({
         icon={<Tags className={iconClass} />}
         title={copy("Categories")}
         description={copy(
-          "Group posts by topic. A category can post at its own times, for all platforms or per platform.",
+          "Group posts by topic. A category can post at its own times, for every account or per account, and can be paused or shuffled.",
         )}>
         {isLoading || error ? (
           status

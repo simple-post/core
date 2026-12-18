@@ -60,13 +60,13 @@ export const PostingSlotsRequestSchema = postingSlotsRequestSchema.meta({ id: "P
 
 export const ScopedPostingSlotsRequestSchema = scopedPostingSlotsRequestSchema
   .describe(
-    "Optional platform and/or categoryId replace only that slot scope; omit both to replace the general slots. platform, categoryId and a workspace require the advanced scheduling feature; returns 403 otherwise.",
+    "Optional accountId and/or categoryId replace only that slot scope; omit both to replace the general slots. accountId, categoryId and a workspace require the advanced scheduling feature; returns 403 otherwise.",
   )
   .meta({ id: "ScopedPostingSlotsRequest" });
 
 export const PostingSlotScopeSchema = z
   .object({
-    platform: z.string().nullable().describe("Platform id, or null for all platforms."),
+    accountId: z.string().nullable().describe("Connected account id, or null for every account."),
     categoryId: z.string().nullable().describe("Category id, or null for no category."),
     slots: z.array(PostingSlotSchema),
   })
@@ -81,40 +81,36 @@ export const PostingSlotsEnvelopeSchema = z
       .describe(
         "Every non-empty slot scope, including the general one. Only returned for accounts with the advanced scheduling feature.",
       ),
-    platform: z
+    accountId: z
       .string()
       .nullable()
       .optional()
-      .describe(
-        "The replaced scope's platform. Requires the advanced scheduling feature; returns 403 otherwise.",
-      ),
+      .describe("The replaced scope's account. Requires the advanced scheduling feature; returns 403 otherwise."),
     categoryId: z
       .string()
       .nullable()
       .optional()
-      .describe(
-        "The replaced scope's category. Requires the advanced scheduling feature; returns 403 otherwise.",
-      ),
+      .describe("The replaced scope's category. Requires the advanced scheduling feature; returns 403 otherwise."),
   })
   .meta({ id: "PostingSlotsEnvelope" });
 
 export const NextPostingSlotsSchema = z
   .object({
     timeZone: z.string(),
-    staggered: z.boolean().describe("True when the platforms resolve to different times."),
+    staggered: z.boolean().describe("True when the accounts resolve to different times."),
     accounts: z.array(
       z.object({
         accountId: z.string(),
         platform: z.string(),
         scheduledFor: z.iso.datetime(),
-        source: z.enum(["category_platform", "category", "platform", "general"]),
+        source: z.enum(["category_account", "category", "account", "general"]),
       }),
     ),
     platforms: z.array(
       z.object({
         platform: z.string(),
         scheduledFor: z.iso.datetime(),
-        source: z.enum(["category_platform", "category", "platform", "general"]),
+        source: z.enum(["category_account", "category", "account", "general"]),
       }),
     ),
   })
@@ -126,6 +122,8 @@ export const PostCategorySchema = z
     name: z.string(),
     color: z.enum(CATEGORY_COLORS),
     position: z.number().int(),
+    paused: z.boolean().optional(),
+    shuffle: z.boolean().optional(),
     postCounts: z
       .object({
         drafts: z.number().int(),

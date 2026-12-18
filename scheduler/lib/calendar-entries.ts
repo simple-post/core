@@ -2,16 +2,16 @@
 // BIGBANG only: staggered posts expand into one entry per distinct time and
 // slot markers may be platform specific. No React, no network.
 import type { CalendarPostData, DayEntry } from "@/components/visual/schedule-calendar";
-import { resolveEffectiveSlotsClient, type PostingSlotScopeConfig } from "@/hooks/use-scheduling";
 import { dayKey } from "@/lib/calendar-range";
+import { resolveEffectiveSlotsClient, type PostingSlotScopeConfig } from "@/lib/posting-slots/client-scopes";
 import { type PostingSlotConfig, getSlotOccurrencesInRange, slotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 
 export type SlotScope = PostingSlotScopeConfig;
 
-/** Slot markers to draw: general slots plus per-platform overrides. */
+/** Slot markers to draw: general slots plus per-account overrides. */
 export interface SlotMarkerSet {
   general: PostingSlotConfig[];
-  platforms: { platform: string; slots: PostingSlotConfig[] }[];
+  accounts: { accountId: string; platform: string; slots: PostingSlotConfig[] }[];
 }
 
 export function normalizeCalendarPlatform(platform: string): string {
@@ -25,54 +25,63 @@ function hasActiveSlot(scope: SlotScope | undefined): scope is SlotScope {
 
 /**
  * Which slot markers to draw.
- * - No category filter (or "none"): the general slots plus every platform override.
- * - Category filter: the category's effective slots, resolved for each platform
- *   of the connected accounts (falling back to general).
+ * - No category filter (or "none"): the general slots plus every account override.
+ * - Category filter: the category's effective slots, resolved for each connected
+ *   account (falling back to general).
  */
 export function computeSlotMarkerSet({
   scopes,
   categoryFilter,
-  accountPlatforms,
+  accounts,
 }: {
   scopes: SlotScope[];
   categoryFilter: string | null | undefined;
-  accountPlatforms: string[];
+  accounts: Array<{ id: string; platform: string }>;
 }): SlotMarkerSet {
   const categoryId = categoryFilter && categoryFilter !== "none" ? categoryFilter : null;
 
   if (!categoryId) {
-    const general = scopes.find((scope) => scope.categoryId === null && scope.platform === null);
+    const general = scopes.find((scope) => scope.categoryId === null && scope.accountId === null);
     return {
       general: hasActiveSlot(general) ? general.slots : [],
-      platforms: scopes
-        .filter((scope) => scope.categoryId === null && scope.platform !== null && hasActiveSlot(scope))
-        .map((scope) => ({ platform: normalizeCalendarPlatform(scope.platform as string), slots: scope.slots })),
+      accounts: scopes
+        .filter((scope) => scope.categoryId === null && scope.accountId !== null && hasActiveSlot(scope))
+        .map((scope) => ({
+          accountId: scope.accountId as string,
+          platform: normalizeCalendarPlatform(
+            accounts.find((account) => account.id === scope.accountId)?.platform ?? "",
+          ),
+          slots: scope.slots,
+        })),
     };
   }
 
-  const platforms = [...new Set(accountPlatforms.map((platform) => normalizeCalendarPlatform(platform)))];
-  if (platforms.length === 0) {
-    return { general: resolveEffectiveSlotsClient(scopes, categoryId, null)?.slots ?? [], platforms: [] };
+  if (accounts.length === 0) {
+    return { general: resolveEffectiveSlotsClient(scopes, categoryId, null)?.slots ?? [], accounts: [] };
   }
 
   const general: PostingSlotConfig[] = [];
-  const specific: SlotMarkerSet["platforms"] = [];
+  const specific: SlotMarkerSet["accounts"] = [];
   const seenGeneral = new Set<PostingSlotConfig[]>();
-  for (const platform of platforms) {
-    const resolved = resolveEffectiveSlotsClient(scopes, categoryId, platform);
+  for (const account of accounts) {
+    const resolved = resolveEffectiveSlotsClient(scopes, categoryId, account.id);
     if (!resolved) continue;
-    if (resolved.source === "category_platform" || resolved.source === "platform") {
-      specific.push({ platform, slots: resolved.slots });
+    if (resolved.source === "category_account" || resolved.source === "account") {
+      specific.push({
+        accountId: account.id,
+        platform: normalizeCalendarPlatform(account.platform),
+        slots: resolved.slots,
+      });
     } else if (!seenGeneral.has(resolved.slots)) {
       seenGeneral.add(resolved.slots);
       general.push(...resolved.slots);
     }
   }
-  return { general, platforms: specific };
+  return { general, accounts: specific };
 }
 
 export function hasSlotMarkers(markers: SlotMarkerSet): boolean {
-  return markers.general.length > 0 || markers.platforms.length > 0;
+  return markers.general.length > 0 || markers.accounts.length > 0;
 }
 
 /** Post as drawn in the calendar plus the minute it is drawn at. */
@@ -142,15 +151,15 @@ export function expandPostInstances(
         status = "failed";
       else if (results.every((result) => result?.success)) status = "published";
     }
-    return { time, post: { ...base, platforms, status } };
+    return { time, post: { ...base, platforms, accountIds, status } };
   });
 }
 
 /**
  * Group instances by minute and add slot markers.
  * - A general slot is filled by any entry at that minute.
- * - A platform slot is filled only by an entry that contains that platform at
- *   that minute; otherwise an open marker carrying the platform is added.
+ * - An account slot is filled only by an entry for that account at that
+ *   minute; otherwise an open marker carrying the account's platform is added.
  * Entries are sorted by time within each day.
  */
 export function buildCalendarEntries({
@@ -166,7 +175,7 @@ export function buildCalendarEntries({
 }): Map<string, DayEntry[]> {
   const byDay = new Map<string, DayEntry[]>();
   const entryByKey = new Map<string, DayEntry>();
-  const platformsAtMinute = new Map<string, Set<string>>();
+  const accountsAtMinute = new Map<string, Set<string>>();
 
   const addEntry = (entry: DayEntry) => {
     entryByKey.set(entry.key, entry);
@@ -185,31 +194,39 @@ export function buildCalendarEntries({
     const existing = entryByKey.get(key);
     if (existing) existing.posts.push(post);
     else addEntry({ key, time, isSlot: false, posts: [post] });
-    const present = platformsAtMinute.get(key) ?? new Set<string>();
-    for (const platform of post.platforms ?? []) present.add(normalizeCalendarPlatform(platform));
-    platformsAtMinute.set(key, present);
+    const present = accountsAtMinute.get(key) ?? new Set<string>();
+    for (const accountId of post.accountIds ?? []) present.add(accountId);
+    // Team posts name platforms but not accounts. An account slot of that
+    // platform is filled when the post has no account ids.
+    if ((post.accountIds ?? []).length === 0) {
+      for (const platform of post.platforms ?? []) present.add(`platform:${normalizeCalendarPlatform(platform)}`);
+    }
+    accountsAtMinute.set(key, present);
   }
 
-  const platformSlots = new Map<string, { time: Date; platforms: string[] }>();
-  for (const { platform, slots } of markers.platforms) {
-    for (const occurrence of getSlotOccurrencesInRange(slots, rangeStart, rangeEnd)) {
+  const accountSlots = new Map<string, { time: Date; accounts: SlotMarkerSet["accounts"] }>();
+  for (const account of markers.accounts) {
+    for (const occurrence of getSlotOccurrencesInRange(account.slots, rangeStart, rangeEnd)) {
       const key = slotOccurrenceKey(occurrence);
-      const slot = platformSlots.get(key) ?? { time: occurrence, platforms: [] };
-      if (!slot.platforms.includes(platform)) slot.platforms.push(platform);
-      platformSlots.set(key, slot);
+      const slot = accountSlots.get(key) ?? { time: occurrence, accounts: [] };
+      if (!slot.accounts.some((item) => item.accountId === account.accountId)) slot.accounts.push(account);
+      accountSlots.set(key, slot);
     }
   }
-  for (const [key, { time, platforms }] of platformSlots) {
-    const present = platformsAtMinute.get(key);
-    const open = platforms.filter((platform) => !present?.has(platform));
+  for (const [key, { time, accounts }] of accountSlots) {
+    const present = accountsAtMinute.get(key);
+    const open = accounts.filter(
+      (account) => !present?.has(account.accountId) && !present?.has(`platform:${account.platform}`),
+    );
     const existing = entryByKey.get(key);
-    if (open.length < platforms.length && existing) existing.isSlot = true;
+    if (open.length < accounts.length && existing) existing.isSlot = true;
     // An open general marker at the same minute already offers the time.
     if (open.length === 0 || (existing?.isSlot && existing.posts.length === 0)) continue;
     addEntry({
-      key: `${key}|${open.join(",")}`,
+      key: `${key}|${open.map((account) => account.accountId).join(",")}`,
       slotKey: key,
-      slotPlatforms: open,
+      slotPlatforms: open.map((account) => account.platform).filter(Boolean),
+      slotAccountIds: open.map((account) => account.accountId),
       time,
       isSlot: true,
       posts: [],
@@ -252,6 +269,6 @@ export function toCalendarInstances(
 
 /** Scopes including the general one even if the server sent only `slots`. */
 export function scopesWithGeneral(slots: PostingSlotConfig[], scopes: SlotScope[]): SlotScope[] {
-  const hasGeneral = scopes.some((scope) => scope.platform === null && scope.categoryId === null);
-  return hasGeneral || slots.length === 0 ? scopes : [{ platform: null, categoryId: null, slots }, ...scopes];
+  const hasGeneral = scopes.some((scope) => scope.accountId === null && scope.categoryId === null);
+  return hasGeneral || slots.length === 0 ? scopes : [{ accountId: null, categoryId: null, slots }, ...scopes];
 }

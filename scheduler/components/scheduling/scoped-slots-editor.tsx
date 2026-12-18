@@ -16,13 +16,13 @@ export function slotsEqual(a: PostingSlotConfig[], b: PostingSlotConfig[]): bool
 
 /**
  * Edits the slots of one scope (workspace, optional category, optional
- * platform) and saves them with their own Save button. Saving an empty list
+ * account) and saves them with their own Save button. Saving an empty list
  * clears the scope, which makes it inherit from the next broader one.
  */
 export function ScopedSlotsEditor({
   workspaceId,
   categoryId = null,
-  platform = null,
+  accountId = null,
   saved,
   canEdit,
   removeLabel,
@@ -31,7 +31,7 @@ export function ScopedSlotsEditor({
 }: {
   workspaceId: string | null;
   categoryId?: string | null;
-  platform?: string | null;
+  accountId?: string | null;
   saved: PostingSlotConfig[];
   canEdit: boolean;
   /** When set, shows a button that clears the scope's slots (an override goes back to inheriting). */
@@ -57,7 +57,7 @@ export function ScopedSlotsEditor({
 
   const save = async (slots: PostingSlotConfig[], message: string, afterSave?: () => void) => {
     try {
-      const result = await update.mutateAsync({ workspaceId, platform, categoryId, slots });
+      const result = await update.mutateAsync({ workspaceId, accountId, categoryId, slots });
       syncedKey.current = JSON.stringify(result.slots);
       setRows(createSlotRows(result.slots));
       onSaved?.(result.slots);

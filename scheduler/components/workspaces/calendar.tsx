@@ -1,46 +1,12 @@
-import { useMemo, type ComponentProps } from "react";
-
-import { Feature } from "@prisma/client";
-
 import { useScheduleCalendarState } from "@/components/schedule-calendar-context";
 import { ScheduleCalendarView, type CalendarPostData, type DayEntry } from "@/components/visual/schedule-calendar";
-import { useFeatures } from "@/hooks/use-features";
-import { useScopedPostingSlots } from "@/hooks/use-scheduling";
-import {
-  buildCalendarEntries,
-  computeSlotMarkerSet,
-  scopesWithGeneral,
-  type SlotMarkerSet,
-} from "@/lib/calendar-entries";
+import { buildCalendarEntries, type SlotMarkerSet } from "@/lib/calendar-entries";
 import { addDays, addMonths, dayKey, getCalendarRange, getPeriodLabel } from "@/lib/calendar-range";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { cn } from "@/lib/utils";
 
 import { deliveryStatus, type Workspace } from "./types";
-
-/**
- * Team workspace calendar with this workspace's posting slots (BIGBANG).
- * Kept separate from PlannerCalendar, which the embedded MCP app also renders
- * without a session.
- */
-export function WorkspaceCalendar(props: ComponentProps<typeof PlannerCalendar>) {
-  const { hasFeature } = useFeatures();
-  const bigbang = hasFeature(Feature.BIGBANG);
-  const { data } = useScopedPostingSlots(props.workspace.id, bigbang);
-  const slots = useMemo(
-    () =>
-      bigbang && data && props.create
-        ? computeSlotMarkerSet({
-            scopes: scopesWithGeneral(data.slots, data.scopes),
-            categoryFilter: null,
-            accountPlatforms: [],
-          })
-        : undefined,
-    [bigbang, data, props.create],
-  );
-  return <PlannerCalendar {...props} slots={slots} />;
-}
 
 export function PlannerCalendar({
   workspace,

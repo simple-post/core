@@ -129,7 +129,7 @@ beforeEach(() => {
   (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => callback({}));
   (validatePostForAccounts as jest.Mock).mockImplementation(async ({ accountIds }) => validResult(accountIds));
   jest.mocked(computeNextSlotTimes).mockResolvedValue([
-    { accountId: "x-1", platform: "x", scheduledFor: FIRST, source: "platform" },
+    { accountId: "x-1", platform: "x", scheduledFor: FIRST, source: "account" },
     { accountId: "bluesky-1", platform: "bluesky", scheduledFor: SECOND, source: "general" },
   ]);
 });
@@ -192,7 +192,7 @@ describe("create_post with advanced scheduling", () => {
           platform: "x",
           scheduledFor: FIRST.toISOString(),
           localTime: "2099-01-05 10:00",
-          source: "platform",
+          source: "account",
           accountIds: ["x-1"],
         },
         {

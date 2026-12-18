@@ -17,9 +17,9 @@ jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: jest.fn
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const slotRow = (
   time: string,
-  scope: { platform?: string; categoryId?: string } = {},
+  scope: { accountId?: string; categoryId?: string } = {},
   weekdays: number[] = ALL_DAYS,
-) => ({ time, weekdays, platform: scope.platform ?? null, categoryId: scope.categoryId ?? null });
+) => ({ time, weekdays, accountId: scope.accountId ?? null, categoryId: scope.categoryId ?? null });
 
 // Monday 2026-06-01 10:00 UTC.
 const now = new Date("2026-06-01T10:00:00Z");
@@ -41,7 +41,7 @@ const compute = (overrides: Partial<Parameters<typeof computeNextSlotTimes>[0]> 
 beforeEach(() => jest.resetAllMocks());
 
 describe("computeNextSlotTimes", () => {
-  it("uses the general slots and gives every account of a platform the same time", async () => {
+  it("uses the general slots and gives free accounts the same next time", async () => {
     setup({
       slots: [slotRow("09:00")],
       accounts: [
@@ -70,13 +70,13 @@ describe("computeNextSlotTimes", () => {
     expect(sooner.scheduledFor.toISOString()).toBe("2026-06-01T10:02:00.000Z");
   });
 
-  it("resolves category+platform, category, platform, then general", async () => {
+  it("resolves category+account, category, account, then general", async () => {
     const accounts = [{ id: "b1", platform: "bluesky" }];
     const slots = [
       slotRow("09:00"),
-      slotRow("11:00", { platform: "bluesky" }),
+      slotRow("11:00", { accountId: "b1" }),
       slotRow("13:00", { categoryId: "c1" }),
-      slotRow("15:00", { categoryId: "c1", platform: "bluesky" }),
+      slotRow("15:00", { categoryId: "c1", accountId: "b1" }),
     ];
     jest.mocked(prisma.postCategory.findUnique).mockResolvedValue({
       id: "c1",
@@ -92,22 +92,22 @@ describe("computeNextSlotTimes", () => {
       const [first] = await compute({ accountIds: ["b1"], categoryId });
       return [first.source, first.scheduledFor.toISOString()];
     };
-    expect(await sourceFor("c1")).toEqual(["category_platform", "2026-06-01T15:00:00.000Z"]);
-    expect(await sourceFor(null)).toEqual(["platform", "2026-06-01T11:00:00.000Z"]);
+    expect(await sourceFor("c1")).toEqual(["category_account", "2026-06-01T15:00:00.000Z"]);
+    expect(await sourceFor(null)).toEqual(["account", "2026-06-01T11:00:00.000Z"]);
 
-    setup({ slots: slots.filter((slot) => !(slot.categoryId && slot.platform)), accounts });
+    setup({ slots: slots.filter((slot) => !(slot.categoryId && slot.accountId)), accounts });
     expect(await sourceFor("c1")).toEqual(["category", "2026-06-01T13:00:00.000Z"]);
 
     setup({ slots: slots.filter((slot) => !slot.categoryId), accounts });
-    expect(await sourceFor("c1")).toEqual(["platform", "2026-06-01T11:00:00.000Z"]);
+    expect(await sourceFor("c1")).toEqual(["account", "2026-06-01T11:00:00.000Z"]);
 
     setup({ slots: [slotRow("09:00")], accounts });
     expect(await sourceFor("c1")).toEqual(["general", "2026-06-02T09:00:00.000Z"]);
   });
 
-  it("lets platforms resolve to different times", async () => {
+  it("lets accounts resolve to different times", async () => {
     setup({
-      slots: [slotRow("09:00"), slotRow("14:00", { platform: "bluesky" })],
+      slots: [slotRow("09:00"), slotRow("14:00", { accountId: "b1" })],
       accounts: [
         { id: "x1", platform: "x" },
         { id: "b1", platform: "bluesky" },
@@ -158,7 +158,7 @@ describe("computeNextSlotTimes", () => {
     ]);
   });
 
-  it("gives accounts of one platform the first minute free for all of them", async () => {
+  it("does not make one account wait because another account on the same platform is busy", async () => {
     setup({
       slots: [slotRow("09:00")],
       accounts: [
@@ -172,9 +172,23 @@ describe("computeNextSlotTimes", () => {
     });
     const result = await compute({ accountIds: ["x1", "x2"] });
     expect(result.map((entry) => entry.scheduledFor.toISOString())).toEqual([
-      "2026-06-04T09:00:00.000Z",
-      "2026-06-04T09:00:00.000Z",
+      "2026-06-03T09:00:00.000Z",
+      "2026-06-02T09:00:00.000Z",
     ]);
+  });
+
+  it("picks a random slot inside the shuffle window when the category shuffles", async () => {
+    setup({ slots: [slotRow("09:00")] });
+    jest.mocked(prisma.postCategory.findUnique).mockResolvedValue({
+      id: "c1",
+      userId: "u1",
+      workspaceId: null,
+      shuffle: true,
+    } as never);
+    const [shuffled] = await compute({ categoryId: "c1", random: () => 0.99 });
+    const [soonest] = await compute({ categoryId: "c1", shuffle: false, random: () => 0.99 });
+    expect(soonest.scheduledFor.toISOString()).toBe("2026-06-02T09:00:00.000Z");
+    expect(shuffled.scheduledFor.getTime()).toBeGreaterThan(soonest.scheduledFor.getTime());
   });
 
   it("compares occupancy at local-minute precision in the target zone", async () => {
@@ -205,8 +219,8 @@ describe("computeNextSlotTimes", () => {
     expect(where.OR).toHaveLength(2);
   });
 
-  it("throws a ValidationError naming the platform when it has no slot", async () => {
-    setup({ slots: [slotRow("09:00", { platform: "bluesky" })], accounts: [{ id: "x1", platform: "twitter" }] });
+  it("throws a ValidationError naming the account when it has no slot", async () => {
+    setup({ slots: [slotRow("09:00", { accountId: "b1" })], accounts: [{ id: "x1", platform: "twitter" }] });
     const error = await compute().catch((error_) => error_);
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.statusCode).toBe(400);

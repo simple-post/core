@@ -11,17 +11,22 @@ export interface SlotPrefill {
   category: string | null;
   /** Normalized platform ids whose accounts to preselect. */
   platforms: string[];
+  /** Specific accounts to preselect. Wins over platforms. */
+  accountIds: string[];
 }
 
 export function slotCreateHref({
   slotId,
   platforms,
+  accountIds,
   category,
   bigbang,
 }: {
   slotId: string;
-  /** Platforms of a platform-specific marker; empty for a general one. */
+  /** Platforms of an account-specific marker; empty for a general one. */
   platforms?: string[];
+  /** Accounts the marker is for. Preferred over platforms when opening the composer. */
+  accountIds?: string[];
   /** The dashboard's category filter: a category id, "none" or nothing. */
   category?: string | null;
   bigbang: boolean;
@@ -29,12 +34,16 @@ export function slotCreateHref({
   const base = `/schedule?slot=${slotId}`;
   if (!bigbang) return base;
   const categoryId = category && category !== "none" ? category : null;
+  const markerAccounts = [...new Set((accountIds ?? []).filter(Boolean))];
   const markerPlatforms = [...new Set((platforms ?? []).map((platform) => normalizePlatformId(platform)))];
-  if (markerPlatforms.length === 0 && !categoryId) return base;
+  if (markerAccounts.length === 0 && markerPlatforms.length === 0 && !categoryId) return base;
   return (
     base +
     (categoryId ? `&category=${encodeURIComponent(categoryId)}` : "") +
-    (markerPlatforms.length > 0
+    (markerAccounts.length > 0
+      ? `&accounts=${markerAccounts.map((accountId) => encodeURIComponent(accountId)).join(",")}`
+      : "") +
+    (markerAccounts.length === 0 && markerPlatforms.length > 0
       ? `&platforms=${markerPlatforms.map((platform) => encodeURIComponent(platform)).join(",")}`
       : "")
   );
@@ -48,7 +57,15 @@ export function parseSlotPrefill(read: (name: string) => string | null): SlotPre
     .map((value) => value.trim())
     .filter(Boolean)
     .map((value) => normalizePlatformId(value));
-  return { category: category === "none" ? null : category, platforms: [...new Set(platforms)] };
+  const accountIds = (read("accounts") ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return {
+    category: category === "none" ? null : category,
+    platforms: [...new Set(platforms)],
+    accountIds: [...new Set(accountIds)],
+  };
 }
 
 /** Accounts of the given platforms, in their original order. */

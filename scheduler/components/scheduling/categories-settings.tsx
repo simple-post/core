@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { CategoryColorPicker } from "@/components/scheduling/category-color-picker";
 import { CategoryDot } from "@/components/scheduling/category-dot";
-import { PlatformSlotOverrides } from "@/components/scheduling/platform-slot-overrides";
+import { AccountSlotOverrides } from "@/components/scheduling/platform-slot-overrides";
 import { ScopedSlotsEditor } from "@/components/scheduling/scoped-slots-editor";
 import {
   AlertDialog,
@@ -54,7 +54,7 @@ function CategoryRow({
   busy: boolean;
   onMove: (direction: "up" | "down") => void;
   onDelete: () => void;
-  onUpdate: (input: { name: string; color: CategoryColor }) => Promise<boolean>;
+  onUpdate: (input: { name?: string; color?: CategoryColor; paused?: boolean; shuffle?: boolean }) => Promise<boolean>;
 }) {
   const { copy } = useUiCopy();
   const [expanded, setExpanded] = useState(false);
@@ -62,7 +62,7 @@ function CategoryRow({
   const [name, setName] = useState(category.name);
   const [color, setColor] = useState<CategoryColor>(category.color);
   const hasOwnSlots = scopes.some((scope) => scope.categoryId === category.id);
-  const ownSlots = scopes.find((scope) => scope.categoryId === category.id && scope.platform === null)?.slots ?? [];
+  const ownSlots = scopes.find((scope) => scope.categoryId === category.id && scope.accountId === null)?.slots ?? [];
   const panelId = `category-panel-${category.id}`;
 
   return (
@@ -83,6 +83,16 @@ function CategoryRow({
           />
           <CategoryDot color={category.color} />
           <span className="min-w-0 truncate text-sm font-medium">{category.name}</span>
+          {category.paused ? (
+            <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+              {copy("Paused")}
+            </span>
+          ) : null}
+          {category.shuffle ? (
+            <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+              {copy("Shuffle")}
+            </span>
+          ) : null}
           {hasOwnSlots ? (
             <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
               {copy("Own slots")}
@@ -172,14 +182,39 @@ function CategoryRow({
             <h4 className="text-sm font-medium">{copy("Posting slots for {{name}}", { name: category.name })}</h4>
             <p className="text-xs text-muted-foreground">
               {copy(
-                "Used for every platform unless a platform override below sets its own times. Leave empty to use the general slots.",
+                "Used for every account unless an account override below sets its own times. Leave empty to use the general slots.",
               )}
             </p>
             <ScopedSlotsEditor workspaceId={workspaceId} categoryId={category.id} saved={ownSlots} canEdit={canEdit} />
           </div>
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={category.paused ? "default" : "outline"}
+                disabled={busy}
+                onClick={() => void onUpdate({ paused: !category.paused })}>
+                {category.paused ? copy("Resume category") : copy("Pause category")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={category.shuffle ? "default" : "outline"}
+                disabled={busy}
+                onClick={() => void onUpdate({ shuffle: !category.shuffle })}>
+                {category.shuffle ? copy("Shuffle on") : copy("Shuffle off")}
+              </Button>
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {copy(
+              "Pause holds scheduled posts in this category until you resume it. Shuffle picks a random upcoming slot instead of the soonest one.",
+            )}
+          </p>
           <div className="space-y-2">
-            <h4 className="text-sm font-medium">{copy("Platform overrides")}</h4>
-            <PlatformSlotOverrides
+            <h4 className="text-sm font-medium">{copy("Account overrides")}</h4>
+            <AccountSlotOverrides
               workspaceId={workspaceId}
               categoryId={category.id}
               scopes={scopes}

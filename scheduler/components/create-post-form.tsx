@@ -167,9 +167,10 @@ export function CreatePostForm() {
   // schedule mode at that slot's time. Applied only after the stored draft
   // hydrates, so hydration doesn't overwrite it.
   const slotParam = searchParams.get("slot");
-  // Advanced scheduling adds `category` and `platforms` to the link of a platform-specific marker.
-  const hasSlotPlatformsParam = searchParams.has("platforms");
+  // Advanced scheduling adds `category` and `accounts` (or `platforms`) to an account-specific marker.
+  const hasSlotPlatformsParam = searchParams.has("platforms") || searchParams.has("accounts");
   const [slotPlatforms, setSlotPlatforms] = useState<string[]>([]);
+  const [slotAccountIds, setSlotAccountIds] = useState<string[]>([]);
   const setSchedulingCategory = scheduling.setCategoryId;
   const quotePostParam = searchParams.get("quotePostId");
   const isImportOrRecovery = searchParams.has("preview") || searchParams.has("resumeDraft");
@@ -177,7 +178,7 @@ export function CreatePostForm() {
   useEffect(() => {
     if (!userId || !isHydrated || accountsLoading || isImportOrRecovery || quotePostParam || quotePostId) return;
     // The slot link's platforms take precedence over the saved default destinations.
-    if (hasSlotPlatformsParam || slotPlatforms.length > 0) return;
+    if (hasSlotPlatformsParam || slotPlatforms.length > 0 || slotAccountIds.length > 0) return;
     if (destinationPreferences.isPending && accounts.length !== 1) return;
     const available = new Set(accounts.map((account) => account.id));
     const defaults =
@@ -196,6 +197,7 @@ export function CreatePostForm() {
     isImportOrRecovery,
     quotePostId,
     quotePostParam,
+    slotAccountIds.length,
     slotPlatforms.length,
     userId,
   ]);
@@ -246,7 +248,8 @@ export function CreatePostForm() {
       setScheduledTime(format(slotDate, "HH:mm"));
       // Open slots of a category or platform start the post in that category on those platforms.
       if (prefill.category) setSchedulingCategory(prefill.category);
-      if (prefill.platforms.length > 0) setSlotPlatforms(prefill.platforms);
+      if (prefill.accountIds.length > 0) setSlotAccountIds(prefill.accountIds);
+      else if (prefill.platforms.length > 0) setSlotPlatforms(prefill.platforms);
     }
   }, [
     isHydrated,
@@ -258,6 +261,16 @@ export function CreatePostForm() {
     setScheduledTime,
     slotParam,
   ]);
+
+  useEffect(() => {
+    if (slotAccountIds.length === 0 || accountsLoading || !isHydrated) return;
+    if (selectedAccountIds.length === 0) {
+      const available = new Set(accounts.map((account) => account.id));
+      const ids = slotAccountIds.filter((id) => available.has(id));
+      if (ids.length > 0) setSelectedAccountIds(ids);
+    }
+    setSlotAccountIds([]);
+  }, [accounts, accountsLoading, isHydrated, selectedAccountIds.length, setSelectedAccountIds, slotAccountIds]);
 
   // Preselect the slot's platforms once the accounts are known, unless accounts are already selected.
   useEffect(() => {

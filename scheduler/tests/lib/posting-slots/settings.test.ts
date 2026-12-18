@@ -5,7 +5,6 @@ import {
   listPostingSlotScopes,
   MAX_WORKSPACE_SLOT_ROWS,
   normalizePostingSlots,
-  normalizeSlotPlatform,
   postingSlotsRequestSchema,
   replaceScopedPostingSlots,
   resolveEffectiveSlots,
@@ -21,6 +20,7 @@ jest.mock("@/lib/prisma", () => ({
     $transaction: jest.fn(),
     postingSlot: { findMany: jest.fn(), deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn() },
     postCategory: { findFirst: jest.fn() },
+    connectedAccount: { findFirst: jest.fn() },
   },
 }));
 jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: jest.fn() }));
@@ -31,6 +31,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(prisma.$transaction).mockResolvedValue([] as never);
   slotMock.count.mockResolvedValue(0);
+  jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "acc" } as never);
 });
 
 describe("normalizePostingSlots", () => {
@@ -71,69 +72,60 @@ describe("postingSlotsRequestSchema", () => {
 describe("scopedPostingSlotsRequestSchema", () => {
   it("accepts the legacy body and optional scope fields", () => {
     expect(scopedPostingSlotsRequestSchema.parse({ slots: [] })).toEqual({ slots: [] });
-    expect(scopedPostingSlotsRequestSchema.parse({ slots: [], platform: "bluesky", categoryId: null })).toMatchObject({
-      platform: "bluesky",
+    expect(scopedPostingSlotsRequestSchema.parse({ slots: [], accountId: "acc-1", categoryId: null })).toMatchObject({
+      accountId: "acc-1",
       categoryId: null,
     });
   });
 });
 
-describe("normalizeSlotPlatform", () => {
-  it("canonicalizes legacy ids and rejects unknown platforms", () => {
-    expect(normalizeSlotPlatform(undefined)).toBeNull();
-    expect(normalizeSlotPlatform("twitter")).toBe("x");
-    expect(normalizeSlotPlatform("Bluesky")).toBe("bluesky");
-    expect(() => normalizeSlotPlatform("myspace")).toThrow("Unknown platform");
-  });
-});
-
 describe("resolveEffectiveSlots", () => {
-  const scope = (time: string, platform: string | null, categoryId: string | null, weekdays = [1]) => ({
-    platform,
+  const scope = (time: string, accountId: string | null, categoryId: string | null, weekdays = [1]) => ({
+    accountId,
     categoryId,
     slots: [{ time, weekdays }],
   });
   const scopes = [
     scope("09:00", null, null),
-    scope("10:00", "bluesky", null),
+    scope("10:00", "acc-b", null),
     scope("11:00", null, "c1"),
-    scope("12:00", "bluesky", "c1"),
+    scope("12:00", "acc-b", "c1"),
   ];
 
-  it("prefers category+platform, then category, then platform, then general", () => {
-    expect(resolveEffectiveSlots(scopes, "c1", "bluesky")).toMatchObject({ source: "category_platform" });
-    expect(resolveEffectiveSlots(scopes, "c1", "x")).toMatchObject({ source: "category" });
-    expect(resolveEffectiveSlots(scopes, null, "bluesky")).toMatchObject({ source: "platform" });
-    expect(resolveEffectiveSlots(scopes, "c2", "x")).toMatchObject({ source: "general" });
+  it("prefers category+account, then category, then account, then general", () => {
+    expect(resolveEffectiveSlots(scopes, "c1", "acc-b")).toMatchObject({ source: "category_account" });
+    expect(resolveEffectiveSlots(scopes, "c1", "acc-x")).toMatchObject({ source: "category" });
+    expect(resolveEffectiveSlots(scopes, null, "acc-b")).toMatchObject({ source: "account" });
+    expect(resolveEffectiveSlots(scopes, "c2", "acc-x")).toMatchObject({ source: "general" });
     expect(resolveEffectiveSlots(scopes, null, null)).toMatchObject({ source: "general" });
   });
 
   it("treats a scope with no rows or no enabled weekday as inheriting", () => {
     expect(
-      resolveEffectiveSlots([scope("12:00", "bluesky", "c1", []), scope("09:00", null, null)], "c1", "bluesky"),
+      resolveEffectiveSlots([scope("12:00", "acc-b", "c1", []), scope("09:00", null, null)], "c1", "acc-b"),
     ).toMatchObject({
       source: "general",
     });
   });
 
-  it("returns null when nothing is configured and normalizes legacy platform ids", () => {
-    expect(resolveEffectiveSlots([], "c1", "x")).toBeNull();
-    expect(resolveEffectiveSlots([scope("10:00", "x", null)], null, "twitter")).toMatchObject({ source: "platform" });
+  it("returns null when nothing is configured and does not alias account ids", () => {
+    expect(resolveEffectiveSlots([], "c1", "acc-x")).toBeNull();
+    expect(resolveEffectiveSlots([scope("10:00", "acc-x", null)], null, "acc-x")).toMatchObject({ source: "account" });
   });
 });
 
 describe("groupSlotRows", () => {
   it("groups rows into normalized scopes, general first", () => {
     const grouped = groupSlotRows([
-      { time: "10:00", weekdays: [2], platform: "bluesky", categoryId: null },
-      { time: "09:00", weekdays: [3, 1], platform: null, categoryId: null },
-      { time: "09:00", weekdays: [2], platform: null, categoryId: null },
-      { time: "08:00", weekdays: [1], platform: null, categoryId: "c1" },
+      { time: "10:00", weekdays: [2], accountId: "bluesky", categoryId: null },
+      { time: "09:00", weekdays: [3, 1], accountId: null, categoryId: null },
+      { time: "09:00", weekdays: [2], accountId: null, categoryId: null },
+      { time: "08:00", weekdays: [1], accountId: null, categoryId: "c1" },
     ]);
     expect(grouped).toEqual([
-      { platform: null, categoryId: null, slots: [{ time: "09:00", weekdays: [1, 2, 3] }] },
-      { platform: "bluesky", categoryId: null, slots: [{ time: "10:00", weekdays: [2] }] },
-      { platform: null, categoryId: "c1", slots: [{ time: "08:00", weekdays: [1] }] },
+      { accountId: null, categoryId: null, slots: [{ time: "09:00", weekdays: [1, 2, 3] }] },
+      { accountId: "bluesky", categoryId: null, slots: [{ time: "10:00", weekdays: [2] }] },
+      { accountId: null, categoryId: "c1", slots: [{ time: "08:00", weekdays: [1] }] },
     ]);
   });
 });
@@ -143,31 +135,33 @@ describe("legacy Personal helpers", () => {
     slotMock.findMany.mockResolvedValue([{ time: "09:00", weekdays: [1] }] as never);
     expect(await getUserPostingSlots("u1")).toEqual([{ time: "09:00", weekdays: [1] }]);
     expect(slotMock.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "u1", workspaceId: null, platform: null, categoryId: null } }),
+      expect.objectContaining({ where: { userId: "u1", workspaceId: null, accountId: null, categoryId: null } }),
     );
   });
 
   it("replaces only the general scope and never deletes overrides", async () => {
     await updateUserPostingSlots("u1", [{ time: "09:00", weekdays: [1] }]);
     expect(slotMock.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1", workspaceId: null, platform: null, categoryId: null },
+      where: { userId: "u1", workspaceId: null, accountId: null, categoryId: null },
     });
     expect(slotMock.createMany).toHaveBeenCalledWith({ data: [{ userId: "u1", time: "09:00", weekdays: [1] }] });
   });
 });
 
 describe("replaceScopedPostingSlots", () => {
-  it("replaces exactly the requested Personal platform scope", async () => {
+  it("replaces exactly the requested Personal account scope", async () => {
     const saved = await replaceScopedPostingSlots("u1", {
-      platform: "twitter",
+      accountId: "acc-x",
       slots: [{ time: "10:00", weekdays: [2, 1] }],
     });
     expect(saved).toEqual([{ time: "10:00", weekdays: [1, 2] }]);
     expect(slotMock.deleteMany).toHaveBeenCalledWith({
-      where: { userId: "u1", workspaceId: null, platform: "x", categoryId: null },
+      where: { userId: "u1", workspaceId: null, accountId: "acc-x", categoryId: null },
     });
     expect(slotMock.createMany).toHaveBeenCalledWith({
-      data: [{ userId: "u1", workspaceId: null, platform: "x", categoryId: null, time: "10:00", weekdays: [1, 2] }],
+      data: [
+        { userId: "u1", workspaceId: null, accountId: "acc-x", categoryId: null, time: "10:00", weekdays: [1, 2] },
+      ],
     });
     expect(workspaceConnections).not.toHaveBeenCalled();
   });
@@ -188,10 +182,10 @@ describe("replaceScopedPostingSlots", () => {
     await replaceScopedPostingSlots("admin", { workspaceId: "w1", slots: [{ time: "09:00", weekdays: [1] }] });
     expect(workspaceConnections).toHaveBeenCalledWith("admin", "w1", "connect");
     expect(slotMock.deleteMany).toHaveBeenCalledWith({
-      where: { workspaceId: "w1", platform: null, categoryId: null },
+      where: { workspaceId: "w1", accountId: null, categoryId: null },
     });
     expect(slotMock.createMany).toHaveBeenCalledWith({
-      data: [{ userId: "owner", workspaceId: "w1", platform: null, categoryId: null, time: "09:00", weekdays: [1] }],
+      data: [{ userId: "owner", workspaceId: "w1", accountId: null, categoryId: null, time: "09:00", weekdays: [1] }],
     });
   });
 
@@ -208,14 +202,14 @@ describe("replaceScopedPostingSlots", () => {
     // 59 rows in the workspace: 58 in other scopes (general rows included) and 1 in the scope being replaced.
     function mockCounts(workspaceRows: number, scopeRows: number) {
       slotMock.count.mockImplementation((async ({ where }: { where: Record<string, unknown> }) =>
-        "platform" in where ? scopeRows : workspaceRows) as never);
+        "accountId" in where ? scopeRows : workspaceRows) as never);
     }
 
     it("counts general rows toward the cap when replacing a platform scope", async () => {
       mockCounts(MAX_WORKSPACE_SLOT_ROWS - 1, 0);
       await expect(
         replaceScopedPostingSlots("u1", {
-          platform: "bluesky",
+          accountId: "bluesky",
           slots: [
             { time: "09:00", weekdays: [1] },
             { time: "10:00", weekdays: [1] },
@@ -225,7 +219,7 @@ describe("replaceScopedPostingSlots", () => {
       // No NOT filter: it would exclude rows with a NULL platform or category.
       expect(slotMock.count).toHaveBeenCalledWith({ where: { userId: "u1", workspaceId: null } });
       expect(slotMock.count).toHaveBeenCalledWith({
-        where: { userId: "u1", workspaceId: null, platform: "bluesky", categoryId: null },
+        where: { userId: "u1", workspaceId: null, accountId: "bluesky", categoryId: null },
       });
       expect(JSON.stringify(slotMock.count.mock.calls)).not.toContain("NOT");
     });
@@ -234,7 +228,7 @@ describe("replaceScopedPostingSlots", () => {
       mockCounts(MAX_WORKSPACE_SLOT_ROWS, 2);
       await expect(
         replaceScopedPostingSlots("u1", {
-          platform: "bluesky",
+          accountId: "bluesky",
           slots: [
             { time: "09:00", weekdays: [1] },
             { time: "10:00", weekdays: [1] },
@@ -249,22 +243,22 @@ describe("scoped reads", () => {
   it("lets a member read a team workspace and lists non-empty scopes", async () => {
     jest.mocked(workspaceConnections).mockResolvedValue({ userId: "owner", workspaceId: "w1" } as never);
     slotMock.findMany.mockResolvedValue([
-      { time: "09:00", weekdays: [1], platform: null, categoryId: null },
-      { time: "10:00", weekdays: [2], platform: "x", categoryId: null },
+      { time: "09:00", weekdays: [1], accountId: null, categoryId: null },
+      { time: "10:00", weekdays: [2], accountId: "x", categoryId: null },
     ] as never);
     const scopes = await listPostingSlotScopes("member", "w1");
     expect(workspaceConnections).toHaveBeenCalledWith("member", "w1", false);
-    expect(scopes.map((scope) => scope.platform)).toEqual([null, "x"]);
+    expect(scopes.map((scope) => scope.accountId)).toEqual([null, "x"]);
     expect(slotMock.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: "w1" } }));
   });
 
   it("reads one scope", async () => {
     slotMock.findMany.mockResolvedValue([{ time: "10:00", weekdays: [2] }] as never);
-    expect(await getScopedPostingSlots("u1", { platform: "bluesky", categoryId: "c1" })).toEqual([
+    expect(await getScopedPostingSlots("u1", { accountId: "bluesky", categoryId: "c1" })).toEqual([
       { time: "10:00", weekdays: [2] },
     ]);
     expect(slotMock.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "u1", workspaceId: null, platform: "bluesky", categoryId: "c1" } }),
+      expect.objectContaining({ where: { userId: "u1", workspaceId: null, accountId: "bluesky", categoryId: "c1" } }),
     );
   });
 });

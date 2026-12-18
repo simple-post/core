@@ -73,7 +73,15 @@ describe("createCategory", () => {
     const created = await createCategory("u1", null, { name: "Tips", color: "teal" });
     expect(categoryMock.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { userId: "u1", workspaceId: null, name: "Tips", color: "teal", position: 3 },
+        data: {
+          userId: "u1",
+          workspaceId: null,
+          name: "Tips",
+          color: "teal",
+          position: 3,
+          paused: false,
+          shuffle: false,
+        },
       }),
     );
     expect(created).toMatchObject({ id: "new", name: "Tips", color: "teal", position: 3 });

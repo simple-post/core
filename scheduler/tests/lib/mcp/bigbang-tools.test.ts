@@ -242,10 +242,12 @@ describe("posting slot tools", () => {
 
   it("reads every slot scope with category names and always shows the general scope", async () => {
     jest.mocked(listPostingSlotScopes).mockResolvedValue([
-      { platform: "x", categoryId: null, slots: [{ time: "10:00", weekdays: [1, 3] }] },
-      { platform: null, categoryId: "cat-1", slots: [{ time: "08:30", weekdays: [0, 1, 2, 3, 4, 5, 6] }] },
+      { accountId: "x-1", categoryId: null, slots: [{ time: "10:00", weekdays: [1, 3] }] },
+      { accountId: null, categoryId: "cat-1", slots: [{ time: "08:30", weekdays: [0, 1, 2, 3, 4, 5, 6] }] },
     ]);
-    jest.mocked(listCategories).mockResolvedValue([{ id: "cat-1", name: "Promos", color: "blue", position: 0 }]);
+    jest
+      .mocked(listCategories)
+      .mockResolvedValue([{ id: "cat-1", name: "Promos", color: "blue", position: 0, paused: false, shuffle: false }]);
 
     const result = await tool(calls(), "get_posting_slots").run({});
 
@@ -253,10 +255,10 @@ describe("posting slot tools", () => {
     expect(result.structuredContent).toEqual({
       workspaceId: null,
       scopes: [
-        { platform: null, categoryId: null, categoryName: null, slots: [] },
-        { platform: "x", categoryId: null, categoryName: null, slots: [{ time: "10:00", weekdays: [1, 3] }] },
+        { accountId: null, categoryId: null, categoryName: null, slots: [] },
+        { accountId: "x-1", categoryId: null, categoryName: null, slots: [{ time: "10:00", weekdays: [1, 3] }] },
         {
-          platform: null,
+          accountId: null,
           categoryId: "cat-1",
           categoryName: "Promos",
           slots: [{ time: "08:30", weekdays: [0, 1, 2, 3, 4, 5, 6] }],
@@ -283,18 +285,18 @@ describe("posting slot tools", () => {
     jest.mocked(replaceScopedPostingSlots).mockResolvedValue(slots);
 
     const result = await tool(calls(), "update_posting_slots").run({
-      platform: "bluesky",
+      accountId: "bluesky",
       categoryId: "cat-1",
       slots,
     });
 
     expect(replaceScopedPostingSlots).toHaveBeenCalledWith("user", {
       workspaceId: undefined,
-      platform: "bluesky",
+      accountId: "bluesky",
       categoryId: "cat-1",
       slots,
     });
-    expect(result.structuredContent).toEqual({ workspaceId: null, platform: "bluesky", categoryId: "cat-1", slots });
+    expect(result.structuredContent).toEqual({ workspaceId: null, accountId: "bluesky", categoryId: "cat-1", slots });
     expect(result.content[0].text).toContain("09:00 (Mon, Tue, Wed, Thu, Fri)");
   });
 
@@ -339,8 +341,8 @@ describe("posting slot tools", () => {
     const first = new Date("2099-01-05T09:00:00.000Z");
     const second = new Date("2099-01-05T10:00:00.000Z");
     jest.mocked(computeNextSlotTimes).mockResolvedValue([
-      { accountId: "x-1", platform: "x", scheduledFor: first, source: "platform" },
-      { accountId: "x-2", platform: "x", scheduledFor: first, source: "platform" },
+      { accountId: "x-1", platform: "x", scheduledFor: first, source: "account" },
+      { accountId: "x-2", platform: "x", scheduledFor: first, source: "account" },
       { accountId: "bluesky-1", platform: "bluesky", scheduledFor: second, source: "category" },
     ]);
 
@@ -383,7 +385,7 @@ describe("posting slot tools", () => {
 
 describe("category tools", () => {
   const calls = () => register({ bigBangEnabled: true });
-  const category = { id: "cat-1", name: "Promos", color: "blue" as const, position: 0 };
+  const category = { id: "cat-1", name: "Promos", color: "blue" as const, position: 0, paused: false, shuffle: false };
 
   it("lists categories with post counts", async () => {
     jest
@@ -448,7 +450,7 @@ describe("category tools", () => {
 });
 
 describe("category tools for team-only tokens", () => {
-  const category = { id: "cat-1", name: "Promos", color: "blue" as const, position: 0 };
+  const category = { id: "cat-1", name: "Promos", color: "blue" as const, position: 0, paused: false, shuffle: false };
   const teamOnly = () => register({ bigBangEnabled: true, teamOnly: true });
 
   it("scopes update and delete to the category's team workspace", async () => {
@@ -513,7 +515,7 @@ describe("result text", () => {
             platform: "x",
             scheduledFor: "2099-01-05T09:00:00.000Z",
             localTime: "2099-01-05 09:00",
-            source: "platform",
+            source: "account",
           },
           {
             platform: "bluesky",

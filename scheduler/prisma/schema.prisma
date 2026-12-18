@@ -262,7 +262,8 @@ model PostingSlot {
   // Slot scope. All null = the Personal general scope (every pre-existing row).
   workspaceId String? // null = Personal; else the team workspace the slot belongs to
   workspace   TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  platform    String? // null = all platforms; else a platform id ("x", "bluesky", ...)
+  accountId   String? // null = every account; else one connected account
+  account     ConnectedAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
   categoryId  String? // null = no category
   category    PostCategory? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
@@ -273,6 +274,7 @@ model PostingSlot {
   @@index([userId, workspaceId])
   @@index([workspaceId])
   @@index([categoryId])
+  @@index([accountId])
   @@map("posting_slot")
 }
 
@@ -285,6 +287,8 @@ model PostCategory {
   name        String // 1..40 chars, unique per scope case-insensitively (enforced in code)
   color       String // one of a fixed palette
   position    Int     @default(0)
+  paused      Boolean @default(false) // scheduled posts in this category do not publish
+  shuffle     Boolean @default(false) // next slot is a random upcoming slot, not the soonest
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -414,6 +418,7 @@ model ConnectedAccount {
   // Relations
   posts                   Post[]
   accountSchedules        PostAccountSchedule[]
+  postingSlots            PostingSlot[]
   disconnectNotifications AccountDisconnectNotification[]
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]

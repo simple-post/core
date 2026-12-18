@@ -21,6 +21,7 @@ export type CalendarPostData = {
   message: string;
   status: string;
   platforms?: string[];
+  accountIds?: string[];
   errorMessage?: string | null;
   details?: ReactNode;
   /** Category colour id and name (BIGBANG); drawn as a dot. */
@@ -35,14 +36,15 @@ export interface DayEntry {
   isPast?: boolean;
   isSlot: boolean;
   posts: CalendarPostData[];
-  /** Platform-specific open slot (BIGBANG): the platforms this marker is for. */
+  /** Account-specific open slot (BIGBANG): platforms of the accounts this marker is for. */
   slotPlatforms?: string[];
+  slotAccountIds?: string[];
   /** Minute key used for the "create at this time" link when `key` carries more than the minute. */
   slotKey?: string;
 }
 export type CalendarAction =
   | { kind: "post"; id: string }
-  | { kind: "slot"; id: string; platforms?: string[] }
+  | { kind: "slot"; id: string; platforms?: string[]; accountIds?: string[] }
   | { kind: "settings" }
   | { kind: "create"; day?: Date };
 export type CalendarActionProps = { target: CalendarAction; children: ReactNode; className?: string; title?: string };
@@ -701,7 +703,12 @@ function CalendarEntry({ entry, now, variant }: { entry: DayEntry; now: Date; va
 
       return (
         <Action
-          target={{ kind: "slot", id: entry.slotKey ?? entry.key, platforms: entry.slotPlatforms }}
+          target={{
+            kind: "slot",
+            id: entry.slotKey ?? entry.key,
+            platforms: entry.slotPlatforms,
+            accountIds: entry.slotAccountIds,
+          }}
           title={t("scheduleForDate", { date: date(entry.time, "EEEE, MMMM d 'at' h:mm a") })}
           className="group flex items-center gap-1 rounded-md border border-dashed border-primary/40 px-1.5 py-1 text-[10px] text-muted-foreground transition-colors hover:border-primary hover:bg-primary/10 hover:text-primary">
           <span className="truncate tabular-nums">{timeLabel}</span>
@@ -724,7 +731,12 @@ function CalendarEntry({ entry, now, variant }: { entry: DayEntry; now: Date; va
 
     return (
       <Action
-        target={{ kind: "slot", id: entry.slotKey ?? entry.key, platforms: entry.slotPlatforms }}
+        target={{
+          kind: "slot",
+          id: entry.slotKey ?? entry.key,
+          platforms: entry.slotPlatforms,
+          accountIds: entry.slotAccountIds,
+        }}
         className="group flex min-h-16 items-center gap-3 rounded-xl border border-dashed border-primary/40 bg-primary/[0.035] px-3 py-3 transition-all hover:border-primary hover:bg-primary/[0.075]">
         <time className="w-16 shrink-0 text-xs font-semibold tabular-nums text-primary">{timeLabel}</time>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">

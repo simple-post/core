@@ -30,8 +30,12 @@ describe("slotCreateHref", () => {
 describe("slot prefill", () => {
   it("parses the category and platforms from the composer URL", () => {
     const params = new URLSearchParams("slot=x&category=c1&platforms=bluesky,twitter,,bluesky");
-    expect(parseSlotPrefill((name) => params.get(name))).toEqual({ category: "c1", platforms: ["bluesky", "x"] });
-    expect(parseSlotPrefill(() => null)).toEqual({ category: null, platforms: [] });
+    expect(parseSlotPrefill((name) => params.get(name))).toEqual({
+      category: "c1",
+      platforms: ["bluesky", "x"],
+      accountIds: [],
+    });
+    expect(parseSlotPrefill(() => null)).toEqual({ category: null, platforms: [], accountIds: [] });
   });
 
   it("selects the accounts of those platforms", () => {

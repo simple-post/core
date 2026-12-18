@@ -20,6 +20,8 @@ import { BadRequestError, NotFoundError, ValidationError } from "@/lib/utils/err
 
 /** How far ahead an occurrence may be found. */
 export const NEXT_SLOT_HORIZON_DAYS = 60;
+/** Shuffle picks among free slots inside this window, starting at the soonest. */
+export const SHUFFLE_WINDOW_DAYS = 14;
 export const NEXT_SLOT_MAX_ACCOUNTS = 50;
 
 export type NextSlotSource = EffectiveSlotSource;
@@ -42,6 +44,10 @@ export interface ComputeNextSlotInput {
   now?: Date;
   /** A post being edited: its own occupancy must not block its own slot. */
   excludePostId?: string | null;
+  /** When set, overrides the category's shuffle flag. */
+  shuffle?: boolean;
+  /** Source of randomness for shuffle. Defaults to Math.random. */
+  random?: () => number;
 }
 
 export async function resolveSchedulingTimeZone(userId: string, explicit?: string | null): Promise<string> {
@@ -129,12 +135,34 @@ function accountScopeWhere(workspace: SchedulingWorkspace) {
     : { userId: workspace.ownerId, workspaceId: null };
 }
 
+function accountLabel(account: { platform: string; username: string | null; displayName: string | null }): string {
+  const platform = getPlatformName(normalizePlatformId(account.platform));
+  const name = account.displayName || account.username;
+  return name ? `${platform} (${name})` : platform;
+}
+
+/** Soonest free slot, or a random one inside the shuffle window. */
+export function pickSlotOccurrence(
+  occurrences: Date[],
+  shuffle: boolean,
+  random: () => number = Math.random,
+): Date | undefined {
+  if (occurrences.length === 0) return undefined;
+  if (!shuffle) return occurrences[0];
+  const limit = occurrences[0].getTime() + SHUFFLE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const window = occurrences.filter((instant) => instant.getTime() <= limit);
+  const pool = window.length > 0 ? window : [occurrences[0]];
+  const index = Math.min(pool.length - 1, Math.max(0, Math.floor(random() * pool.length)));
+  return pool[index];
+}
+
 /**
- * The next free posting slot per platform for the given accounts, using the
- * effective (category/platform/general) slots of the workspace and skipping
- * minutes another scheduled post already uses on one of the selected accounts
- * of that platform. Accounts of one platform always share one time. Throws a ValidationError naming the
- * platform when it has no free slot within 60 days.
+ * The next free posting slot for each account, using that account's effective
+ * slots (category+account, category, account, then general) and skipping
+ * minutes that account already has a scheduled post. Accounts do not share a
+ * time just because they are on the same platform. A category with shuffle
+ * picks at random among the free slots in the next 14 days. Throws a
+ * ValidationError naming the account when it has no free slot within 60 days.
  */
 export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise<NextSlotResult[]> {
   const now = input.now ?? new Date();
@@ -150,49 +178,51 @@ export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise
   const timeZone = await resolveSchedulingTimeZone(input.userId, input.timeZone);
   const categoryId = input.categoryId ?? null;
   if (categoryId) await assertCategoryMatchesWorkspace(input.userId, categoryId, workspace.workspaceId);
+  let shuffle = input.shuffle ?? false;
+  if (input.shuffle === undefined && categoryId) {
+    const category = await prisma.postCategory.findUnique({
+      where: { id: categoryId },
+      select: { shuffle: true },
+    });
+    shuffle = category?.shuffle ?? false;
+  }
 
   const accounts = await prisma.connectedAccount.findMany({
     where: { id: { in: accountIds }, ...accountScopeWhere(workspace) },
-    select: { id: true, platform: true },
+    select: { id: true, platform: true, username: true, displayName: true },
   });
   if (accounts.length !== accountIds.length)
     throw new NotFoundError(serverMessage("One or more accounts were not found"));
-  const platformByAccount = new Map(accounts.map((account) => [account.id, normalizePlatformId(account.platform)]));
-  const platforms = [...new Set(platformByAccount.values())];
+  const byId = new Map(accounts.map((account) => [account.id, account]));
 
   const [scopes, occupied] = await Promise.all([
     loadWorkspaceSlotScopes(workspace),
     loadOccupiedMinutes(workspace, timeZone, now, input.excludePostId),
   ]);
 
-  const byPlatform = new Map<string, { scheduledFor: Date; source: NextSlotSource }>();
-  for (const platform of platforms) {
-    const effective = resolveEffectiveSlots(scopes, categoryId, platform);
-    const platformAccountIds = accountIds.filter((accountId) => platformByAccount.get(accountId) === platform);
-    const scheduledFor = effective
-      ? expandSlotOccurrences(effective.slots, timeZone, now).find((instant) => {
-          const minute = localMinuteKey(instant, timeZone);
-          return platformAccountIds.every((accountId) => !occupied.get(accountId)?.has(minute));
-        })
-      : undefined;
+  return accountIds.map((accountId) => {
+    const account = byId.get(accountId)!;
+    const platform = normalizePlatformId(account.platform);
+    const effective = resolveEffectiveSlots(scopes, categoryId, accountId);
+    const occurrences = effective ? expandSlotOccurrences(effective.slots, timeZone, now) : [];
+    const free = occurrences.filter((instant) => !occupied.get(accountId)?.has(localMinuteKey(instant, timeZone)));
+    const scheduledFor = pickSlotOccurrence(free, shuffle, input.random);
     if (!effective || !scheduledFor) {
       throw new ValidationError(
-        { platform },
+        { accountId },
         serverMessage(
-          "No free posting slot for {{platform}} in the next {{days}} days. Add posting slots in Settings.",
+          "No free posting slot for {{account}} in the next {{days}} days. Add posting slots in Settings.",
           {
-            platform: getPlatformName(platform),
+            account: accountLabel(account),
             days: String(NEXT_SLOT_HORIZON_DAYS),
           },
         ),
       );
     }
-    byPlatform.set(platform, { scheduledFor, source: effective.source });
-  }
-
-  return accountIds.map((accountId) => {
-    const platform = platformByAccount.get(accountId)!;
-    return { accountId, platform, ...byPlatform.get(platform)! };
+    const taken = occupied.get(accountId) ?? new Set<string>();
+    taken.add(localMinuteKey(scheduledFor, timeZone));
+    occupied.set(accountId, taken);
+    return { accountId, platform, scheduledFor, source: effective.source };
   });
 }
 

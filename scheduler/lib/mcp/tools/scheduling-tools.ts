@@ -52,15 +52,15 @@ function describeSlots(slots: PostingSlot[]): string {
 }
 
 function scopeLabel(scope: {
-  platform: string | null;
+  accountId: string | null;
   categoryName?: string | null;
   categoryId: string | null;
 }): string {
   const parts = [
     scope.categoryId ? `category "${scope.categoryName ?? scope.categoryId}"` : "",
-    scope.platform ? getPlatformName(scope.platform) : "",
+    scope.accountId ? `account ${scope.accountId}` : "",
   ].filter(Boolean);
-  return parts.length === 0 ? "General (all platforms)" : parts.join(" · ");
+  return parts.length === 0 ? "General (all accounts)" : parts.join(" · ");
 }
 
 const slotSchema = z.object({
@@ -69,7 +69,7 @@ const slotSchema = z.object({
 });
 
 const slotScopeOutputSchema = z.object({
-  platform: z.string().nullable().describe("Platform id, or null when the slots apply to every platform."),
+  accountId: z.string().nullable().describe("Connected account ID, or null when the slots apply to every account."),
   categoryId: z.string().nullable().describe("Category ID, or null when the slots apply to posts of any category."),
   categoryName: z.string().nullable(),
   slots: z.array(slotSchema),
@@ -81,18 +81,18 @@ export const getPostingSlotsOutputSchema = z.object({
   scopes: z
     .array(slotScopeOutputSchema)
     .describe(
-      "Every posting-slot scope with slots, general first. A post uses the first non-empty scope of: its category and platform, its category, its platform, then general.",
+      "Every posting-slot scope with slots, general first. A post uses the first non-empty scope of: its category and account, its category, its account, then general.",
     ),
 });
 
 export const updatePostingSlotsSchema = z.object({
   workspaceId: mcpWorkspaceId,
-  platform: z
+  accountId: z
     .string()
     .min(1)
-    .max(50)
+    .max(100)
     .optional()
-    .describe('Platform id such as "x", "linkedin" or "bluesky". Omit to edit slots that apply to every platform.'),
+    .describe("Connected account ID from list_accounts. Omit to edit slots that apply to every account."),
   categoryId: z
     .string()
     .min(1)
@@ -108,7 +108,7 @@ export const updatePostingSlotsSchema = z.object({
 });
 export const updatePostingSlotsOutputSchema = z.object({
   workspaceId: z.string().nullable(),
-  platform: z.string().nullable(),
+  accountId: z.string().nullable(),
   categoryId: z.string().nullable(),
   slots: z.array(slotSchema),
 });
@@ -133,7 +133,7 @@ export const getNextPostingSlotsOutputSchema = z.object({
   timeZone: z.string(),
   staggered: z
     .boolean()
-    .describe("True when the platforms get different times, so a post would carry per-account times."),
+    .describe("True when the accounts get different times, so a post would carry per-account times."),
   accounts: z.array(
     z.object({
       accountId: z.string(),
@@ -151,6 +151,8 @@ const categoryOutputSchema = z.object({
   name: z.string(),
   color: z.string(),
   position: z.number().int(),
+  paused: z.boolean().describe("When true, scheduled posts in this category do not publish."),
+  shuffle: z.boolean().describe("When true, next-slot scheduling picks a random upcoming slot."),
   postCounts: z.object({ drafts: z.number(), scheduled: z.number(), past: z.number(), failed: z.number() }).optional(),
 });
 
@@ -164,6 +166,8 @@ export const createPostCategorySchema = z.object({
   workspaceId: mcpWorkspaceId,
   name: categoryNameSchema.describe("Category name, 1-40 characters, unique within the workspace."),
   color: categoryColorSchema.optional().describe(`Color: ${CATEGORY_COLORS.join(", ")}. Defaults to slate.`),
+  paused: z.boolean().optional().describe("Start the category paused so its posts do not publish."),
+  shuffle: z.boolean().optional().describe("Pick a random upcoming slot instead of the soonest one."),
 });
 export const postCategoryResultSchema = z.object({ category: categoryOutputSchema });
 
@@ -172,6 +176,8 @@ export const updatePostCategorySchema = z.object({
   name: categoryNameSchema.optional().describe("New name, 1-40 characters, unique within the workspace."),
   color: categoryColorSchema.optional(),
   position: z.number().int().min(0).max(1000).optional().describe("Display order, 0 first."),
+  paused: z.boolean().optional().describe("Pause or resume publishing for this category."),
+  shuffle: z.boolean().optional().describe("Turn random upcoming-slot selection on or off."),
 });
 
 export const deletePostCategorySchema = z.object({
@@ -187,7 +193,8 @@ function describeCategory(category: PostCategoryWithCounts): string {
   const countText = counts
     ? ` · ${counts.drafts} drafts, ${counts.scheduled} scheduled, ${counts.past} posted, ${counts.failed} failed`
     : "";
-  return `${category.name} (${category.color}) · ID ${category.id}${countText}`;
+  const flags = [category.paused ? "paused" : "", category.shuffle ? "shuffle" : ""].filter(Boolean).join(", ");
+  return `${category.name} (${category.color}) · ID ${category.id}${flags ? ` · ${flags}` : ""}${countText}`;
 }
 
 type Scope = McpScope;
@@ -241,7 +248,7 @@ export function registerSchedulingTools(
     {
       title: "Get posting slots",
       description:
-        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all platforms, platform-specific slots, and category slots. A post uses the first non-empty scope of category+platform, category, platform, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the timezone used when scheduling. It only reads SimplePost data.",
+        "Use this when the user asks when they usually post, what their posting slots or schedule times are, or before changing them. Returns every posting-slot scope with slots: general slots for all accounts, account-specific slots, and category slots. A post uses the first non-empty scope of category+account, category, account, then general. Omit workspaceId for Personal; pass a team workspaceId from list_workspaces for that workspace's slots. Slot times are local wall-clock times in the timezone used when scheduling. It only reads SimplePost data.",
       inputSchema: getPostingSlotsSchema,
       outputSchema: getPostingSlotsOutputSchema,
       annotations: read,
@@ -258,8 +265,8 @@ export function registerSchedulingTools(
           ...scope,
           categoryName: scope.categoryId ? (names.get(scope.categoryId) ?? null) : null,
         }));
-        if (!withNames.some((scope) => scope.platform === null && scope.categoryId === null)) {
-          withNames.unshift({ platform: null, categoryId: null, categoryName: null, slots: [] });
+        if (!withNames.some((scope) => scope.accountId === null && scope.categoryId === null)) {
+          withNames.unshift({ accountId: null, categoryId: null, categoryName: null, slots: [] });
         }
         const text = [
           input.workspaceId ? `Posting slots for workspace ${input.workspaceId}:` : "Posting slots (Personal):",
@@ -276,7 +283,7 @@ export function registerSchedulingTools(
     {
       title: "Update posting slots",
       description:
-        "Use this when the user asks to set, change, or clear posting slots. It replaces exactly one scope's slots and leaves every other scope untouched: omit platform and categoryId for the general slots, pass platform for platform-specific slots (they override the general slots for that platform), pass categoryId for a category's own slots, or both. An empty slots list removes that scope so it inherits again. Read the current slots with get_posting_slots first and send the complete new list. In a team workspace only workspace admins can change slots. Do not use for one-off post times; use create_post.",
+        "Use this when the user asks to set, change, or clear posting slots. It replaces exactly one scope's slots and leaves every other scope untouched: omit accountId and categoryId for the general slots, pass accountId for that account's slots (they override the general slots for that account), pass categoryId for a category's own slots, or both. An empty slots list removes that scope so it inherits again. Read the current slots with get_posting_slots first and send the complete new list. In a team workspace only workspace admins can change slots. Do not use for one-off post times; use create_post.",
       inputSchema: updatePostingSlotsSchema,
       outputSchema: updatePostingSlotsOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false, idempotentHint: true },
@@ -286,15 +293,15 @@ export function registerSchedulingTools(
       run("posts:write", input.workspaceId, async () => {
         const slots = await replaceScopedPostingSlots(context.userId, {
           workspaceId: input.workspaceId,
-          platform: input.platform,
+          accountId: input.accountId,
           categoryId: input.categoryId,
           slots: input.slots,
         });
-        const platform = input.platform ?? null;
+        const accountId = input.accountId ?? null;
         const categoryId = input.categoryId ?? null;
         return {
-          result: { workspaceId: input.workspaceId ?? null, platform, categoryId, slots },
-          text: `Saved ${scopeLabel({ platform, categoryId })} posting slots: ${describeSlots(slots)}.`,
+          result: { workspaceId: input.workspaceId ?? null, accountId, categoryId, slots },
+          text: `Saved ${scopeLabel({ accountId, categoryId })} posting slots: ${describeSlots(slots)}.`,
         };
       }),
   );
@@ -306,7 +313,7 @@ export function registerSchedulingTools(
     {
       title: "Get next posting slots",
       description:
-        'Use this when the user asks what the next free posting slot is, or wants to preview "post to the next slot" before scheduling. For the given accounts it returns, per platform, the next free slot using the effective slots (category, platform, then general) and skipping times another scheduled post already uses on that platform. Accounts of one platform share a time; different platforms can differ, which makes a staggered post. It does not create or change anything; to schedule there use create_post with postingMode "next_slot".',
+        'Use this when the user asks what the next free posting slot is, or wants to preview "post to the next slot" before scheduling. For each account it returns the next free slot using the effective slots (category and account, category, account, then general) and skipping times that account already has a scheduled post. Two accounts on the same platform can get different times. A category with shuffle picks a random slot in the next 14 days instead of the soonest one. It does not create or change anything; to schedule there use create_post with postingMode "next_slot".',
       inputSchema: getNextPostingSlotsSchema,
       outputSchema: getNextPostingSlotsOutputSchema,
       annotations: read,
@@ -326,11 +333,11 @@ export function registerSchedulingTools(
         const staggered = !hasSingleNextSlotTime(results);
         const text = [
           staggered
-            ? "Next free slots (platforms get different times, so one post would be staggered):"
+            ? "Next free slots (accounts get different times, so one post would be staggered):"
             : "Next free slot:",
-          ...grouped.platforms.map(
+          ...results.map(
             (entry) =>
-              `- ${getPlatformName(entry.platform)}: ${formatSlotTime(entry.scheduledFor, timeZone)} (${entry.scheduledFor}, ${entry.source} slot)`,
+              `- ${getPlatformName(entry.platform)} ${entry.accountId}: ${formatSlotTime(entry.scheduledFor, timeZone)} (${entry.scheduledFor.toISOString()}, ${entry.source} slot)`,
           ),
         ].join("\n");
         return {
@@ -395,6 +402,8 @@ export function registerSchedulingTools(
         const category = await createCategory(context.userId, input.workspaceId, {
           name: input.name,
           ...(input.color && { color: input.color }),
+          ...(input.paused !== undefined && { paused: input.paused }),
+          ...(input.shuffle !== undefined && { shuffle: input.shuffle }),
         });
         return { result: { category }, text: `Created category ${describeCategory(category)}.` };
       }),
@@ -407,7 +416,7 @@ export function registerSchedulingTools(
     {
       title: "Update a post category",
       description:
-        "Use this when the user asks to rename, recolor, or reorder a post category. Pass categoryId and only the fields that change. Posts and slots keep their category. In a team workspace only workspace admins can change categories.",
+        "Use this when the user asks to rename, recolor, reorder, pause, resume, or shuffle a post category. Pass categoryId and only the fields that change. Pausing holds scheduled posts until you resume the category, which moves overdue ones to the next free slots. Shuffle makes next-slot scheduling pick a random upcoming slot. In a team workspace only workspace admins can change categories.",
       inputSchema: updatePostCategorySchema,
       outputSchema: postCategoryResultSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
@@ -420,7 +429,7 @@ export function registerSchedulingTools(
         async () => {
           const { categoryId, ...changes } = input;
           if (Object.values(changes).every((value) => value === undefined)) {
-            throw new BadRequestError("Provide at least one of name, color, or position to update.");
+            throw new BadRequestError("Provide at least one of name, color, position, paused, or shuffle to update.");
           }
           const category = await updateCategory(context.userId, categoryId, changes);
           return { result: { category }, text: `Updated category ${describeCategory(category)}.` };

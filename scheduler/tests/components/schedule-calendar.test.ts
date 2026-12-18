@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ScheduleCalendar } from "@/components/schedule-calendar";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
-import { PlannerCalendar, WorkspaceCalendar } from "@/components/workspaces/calendar";
+import { PlannerCalendar } from "@/components/workspaces/calendar";
+import { WorkspaceCalendar } from "@/components/workspaces/workspace-calendar";
 import type { Workspace } from "@/components/workspaces/types";
 import { usePostingSlots } from "@/hooks/use-posting-slots";
 import { useCalendarPosts } from "@/hooks/use-posts";
@@ -27,6 +28,7 @@ jest.mock("@/hooks/use-accounts", () => ({
       { id: "two", platform: "linkedin" },
       { id: "three", platform: "instagram" },
       { id: "four", platform: "bluesky" },
+      { id: "x-user", platform: "x" },
     ],
   }),
 }));
@@ -261,59 +263,71 @@ describe("toCalendarInstances", () => {
 });
 
 describe("computeSlotMarkerSet", () => {
+  const accounts = [
+    { id: "x1", platform: "x" },
+    { id: "x2", platform: "twitter" },
+    { id: "bs", platform: "bluesky" },
+    { id: "li", platform: "linkedin" },
+  ];
   const scopes = [
-    { platform: null, categoryId: null, slots: [{ time: "09:00", weekdays: WEEK_DAYS }] },
-    { platform: "x", categoryId: null, slots: [{ time: "12:00", weekdays: WEEK_DAYS }] },
-    { platform: null, categoryId: "news", slots: [{ time: "15:00", weekdays: WEEK_DAYS }] },
-    { platform: "bluesky", categoryId: "news", slots: [{ time: "16:00", weekdays: WEEK_DAYS }] },
+    { accountId: null, categoryId: null, slots: [{ time: "09:00", weekdays: WEEK_DAYS }] },
+    { accountId: "x1", categoryId: null, slots: [{ time: "12:00", weekdays: WEEK_DAYS }] },
+    { accountId: null, categoryId: "news", slots: [{ time: "15:00", weekdays: WEEK_DAYS }] },
+    { accountId: "bs", categoryId: "news", slots: [{ time: "16:00", weekdays: WEEK_DAYS }] },
   ];
 
-  it("shows general plus every platform override without a category filter", () => {
-    for (const filter of [null, "none"]) {
-      const result = computeSlotMarkerSet({ scopes, categoryFilter: filter, accountPlatforms: ["x"] });
+  it("shows general plus every account override without a category filter", () => {
+    for (const filter of [null, "none"] as const) {
+      const result = computeSlotMarkerSet({ scopes, categoryFilter: filter, accounts });
       expect(result.general.map((slot) => slot.time)).toEqual(["09:00"]);
-      expect(result.platforms).toEqual([{ platform: "x", slots: scopes[1].slots }]);
+      expect(result.accounts).toEqual([{ accountId: "x1", platform: "x", slots: scopes[1].slots }]);
     }
   });
 
-  it("resolves the category per platform of the connected accounts", () => {
-    const result = computeSlotMarkerSet({
-      scopes,
-      categoryFilter: "news",
-      accountPlatforms: ["x", "twitter", "bluesky", "linkedin"],
-    });
-    // x and linkedin use the category slots, bluesky its category+platform override.
+  it("resolves the category per connected account", () => {
+    const result = computeSlotMarkerSet({ scopes, categoryFilter: "news", accounts });
+    // x and linkedin use the category slots, bluesky its category+account override.
     expect(result.general.map((slot) => slot.time)).toEqual(["15:00"]);
-    expect(result.platforms).toEqual([{ platform: "bluesky", slots: scopes[3].slots }]);
+    expect(result.accounts).toEqual([{ accountId: "bs", platform: "bluesky", slots: scopes[3].slots }]);
   });
 
-  it("falls back to general when the category has no slots", () => {
-    const result = computeSlotMarkerSet({ scopes, categoryFilter: "other", accountPlatforms: ["x", "linkedin"] });
+  it("falls back to the account override when the category has no slots", () => {
+    const result = computeSlotMarkerSet({
+      scopes,
+      categoryFilter: "other",
+      accounts: [accounts[0], accounts[3]],
+    });
     expect(result.general.map((slot) => slot.time)).toEqual(["09:00"]);
-    expect(result.platforms).toEqual([{ platform: "x", slots: scopes[1].slots }]);
+    expect(result.accounts).toEqual([{ accountId: "x1", platform: "x", slots: scopes[1].slots }]);
   });
 
   it("uses the category scope when no accounts are connected", () => {
-    const result = computeSlotMarkerSet({ scopes, categoryFilter: "news", accountPlatforms: [] });
+    const result = computeSlotMarkerSet({ scopes, categoryFilter: "news", accounts: [] });
     expect(result.general.map((slot) => slot.time)).toEqual(["15:00"]);
   });
 
   it("adds the general scope when the server only sent plain slots", () => {
     const slots = [{ time: "08:00", weekdays: [1] }];
-    expect(scopesWithGeneral(slots, [])).toEqual([{ platform: null, categoryId: null, slots }]);
+    expect(scopesWithGeneral(slots, [])).toEqual([{ accountId: null, categoryId: null, slots }]);
     expect(scopesWithGeneral(slots, scopes)).toBe(scopes);
   });
 });
 
 describe("buildCalendarEntries", () => {
   const range = { rangeStart: new Date(2026, 8, 7), rangeEnd: new Date(2026, 8, 8) };
-  const post = (id: string, platforms: string[]) => ({ id, message: id, status: "scheduled", platforms });
+  const post = (id: string, platforms: string[], accountIds: string[] = []) => ({
+    id,
+    message: id,
+    status: "scheduled",
+    platforms,
+    accountIds,
+  });
 
   it("fills a general slot with any entry at that minute", () => {
     const entries = dayEntries(
       buildCalendarEntries({
         instances: [{ time: at(9), post: post("a", ["x"]) }],
-        markers: { general: [{ time: "09:00", weekdays: WEEK_DAYS }], platforms: [] },
+        markers: { general: [{ time: "09:00", weekdays: WEEK_DAYS }], accounts: [] },
         ...range,
       }),
     );
@@ -322,13 +336,17 @@ describe("buildCalendarEntries", () => {
     expect(entries[0].posts).toHaveLength(1);
   });
 
-  it("fills a platform slot only with an entry that has that platform at that minute", () => {
+  it("fills an account slot only with an entry for that account at that minute", () => {
     const markers = {
       general: [],
-      platforms: [{ platform: "bluesky", slots: [{ time: "09:00", weekdays: WEEK_DAYS }] }],
+      accounts: [{ accountId: "bs", platform: "bluesky", slots: [{ time: "09:00", weekdays: WEEK_DAYS }] }],
     };
     const other = dayEntries(
-      buildCalendarEntries({ instances: [{ time: at(9), post: post("a", ["x"]) }], markers, ...range }),
+      buildCalendarEntries({
+        instances: [{ time: at(9), post: post("a", ["x"], ["x1"]) }],
+        markers,
+        ...range,
+      }),
     );
     const open = other.find((entry) => entry.posts.length === 0);
     expect(open).toMatchObject({ isSlot: true, slotPlatforms: ["bluesky"], slotKey: slotOccurrenceKey(at(9)) });
@@ -336,7 +354,7 @@ describe("buildCalendarEntries", () => {
 
     const filled = dayEntries(
       buildCalendarEntries({
-        instances: [{ time: at(9), post: post("a", ["x", "bluesky"]) }],
+        instances: [{ time: at(9), post: post("a", ["x", "bluesky"], ["x1", "bs"]) }],
         markers,
         ...range,
       }),
@@ -345,7 +363,11 @@ describe("buildCalendarEntries", () => {
     expect(filled[0].isSlot).toBe(true);
 
     const wrongMinute = dayEntries(
-      buildCalendarEntries({ instances: [{ time: at(9, 5), post: post("a", ["bluesky"]) }], markers, ...range }),
+      buildCalendarEntries({
+        instances: [{ time: at(9, 5), post: post("a", ["bluesky"], ["bs"]) }],
+        markers,
+        ...range,
+      }),
     );
     expect(wrongMinute.filter((entry) => entry.slotPlatforms)).toHaveLength(1);
   });
@@ -357,9 +379,9 @@ describe("buildCalendarEntries", () => {
         instances: [],
         markers: {
           general: [],
-          platforms: [
-            { platform: "x", slots },
-            { platform: "bluesky", slots },
+          accounts: [
+            { accountId: "x1", platform: "x", slots },
+            { accountId: "bs", platform: "bluesky", slots },
           ],
         },
         ...range,
@@ -371,7 +393,7 @@ describe("buildCalendarEntries", () => {
     const withGeneral = dayEntries(
       buildCalendarEntries({
         instances: [],
-        markers: { general: slots, platforms: [{ platform: "x", slots }] },
+        markers: { general: slots, accounts: [{ accountId: "x1", platform: "x", slots }] },
         ...range,
       }),
     );
@@ -400,7 +422,7 @@ describe("buildCalendarEntries", () => {
             { time: "09:00", weekdays: WEEK_DAYS },
             { time: "10:00", weekdays: WEEK_DAYS },
           ],
-          platforms: [],
+          accounts: [],
         },
         ...range,
       }),
@@ -437,8 +459,8 @@ describe("category filter URL handling", () => {
 
 describe("BIGBANG calendar rendering", () => {
   const scopes = [
-    { platform: null, categoryId: null, slots: [{ time: "14:00", weekdays: WEEK_DAYS }] },
-    { platform: "bluesky", categoryId: null, slots: [{ time: "16:00", weekdays: WEEK_DAYS }] },
+    { accountId: null, categoryId: null, slots: [{ time: "14:00", weekdays: WEEK_DAYS }] },
+    { accountId: "four", categoryId: null, slots: [{ time: "16:00", weekdays: WEEK_DAYS }] },
   ];
 
   it("splits a staggered post per time with category dots and platform slot badges", () => {
@@ -481,7 +503,7 @@ describe("BIGBANG calendar rendering", () => {
     // With a category filter the links carry the category; platform markers also their platform.
     expect(html).toContain("slot=2026-09-07T14:00&amp;category=c");
     expect(html).not.toContain("slot=2026-09-07T14:00&amp;category=c&amp;platforms");
-    expect(html).toContain("slot=2026-09-07T16:00&amp;category=c&amp;platforms=bluesky");
+    expect(html).toContain("slot=2026-09-07T16:00&amp;category=c&amp;accounts=four");
     // One scoped request only: the legacy slots request is switched off.
     expect(jest.mocked(usePostingSlots).mock.calls.at(-1)![0]).toBe(false);
     expect(html.match(/title="Bluesky"/g)?.length).toBeGreaterThanOrEqual(2);
@@ -506,9 +528,9 @@ describe("BIGBANG calendar rendering", () => {
       data: {
         slots: [{ time: "10:00", weekdays: WEEK_DAYS }],
         scopes: [
-          { platform: null, categoryId: null, slots: [{ time: "10:00", weekdays: WEEK_DAYS }] },
-          { platform: "bluesky", categoryId: null, slots: [{ time: "10:00", weekdays: WEEK_DAYS }] },
-          { platform: "x", categoryId: null, slots: [{ time: "11:00", weekdays: WEEK_DAYS }] },
+          { accountId: null, categoryId: null, slots: [{ time: "10:00", weekdays: WEEK_DAYS }] },
+          { accountId: "four", categoryId: null, slots: [{ time: "10:00", weekdays: WEEK_DAYS }] },
+          { accountId: "x-user", categoryId: null, slots: [{ time: "11:00", weekdays: WEEK_DAYS }] },
         ],
       },
       isLoading: false,

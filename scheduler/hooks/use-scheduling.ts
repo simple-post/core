@@ -8,16 +8,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CategoryColor, PostCategoryWithCounts } from "@/lib/categories/constants";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { type PostingSlotScopeConfig, type SlotSource } from "@/lib/posting-slots/client-scopes";
 import type { PostingSlotConfig } from "@/lib/posting-slots/occurrences";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
 
-export type SlotSource = "category_platform" | "category" | "platform" | "general";
-
-export interface PostingSlotScopeConfig {
-  platform: string | null;
-  categoryId: string | null;
-  slots: PostingSlotConfig[];
-}
+export {
+  resolveEffectiveSlotsClient,
+  type PostingSlotScopeConfig,
+  type SlotSource,
+} from "@/lib/posting-slots/client-scopes";
 
 export interface ScopedPostingSlots {
   /** Personal/workspace general slots (all platforms, no category). */
@@ -84,7 +83,7 @@ export function useScopedPostingSlots(workspaceId: string | null, enabled = true
 
 export interface UpdateScopedSlotsInput {
   workspaceId: string | null;
-  platform?: string | null;
+  accountId?: string | null;
   categoryId?: string | null;
   slots: PostingSlotConfig[];
 }
@@ -93,49 +92,19 @@ export function useUpdateScopedPostingSlots() {
   const { copy } = useUiCopy();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ workspaceId, platform, categoryId, slots }: UpdateScopedSlotsInput) =>
+    mutationFn: ({ workspaceId, accountId, categoryId, slots }: UpdateScopedSlotsInput) =>
       sendJson<{ slots: PostingSlotConfig[] }>(
         withWorkspace("/api/v1/posting-slots", workspaceId),
         "PUT",
-        { slots, ...(platform ? { platform } : {}), ...(categoryId ? { categoryId } : {}) },
+        { slots, ...(accountId ? { accountId } : {}), ...(categoryId ? { categoryId } : {}) },
         copy("Failed to update posting slots"),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["posting-slots"] }),
   });
 }
 
-/** Resolve a post's effective slots for one platform (mirrors the server order). */
-export function resolveEffectiveSlotsClient(
-  scopes: PostingSlotScopeConfig[],
-  categoryId: string | null,
-  platform: string | null,
-): { slots: PostingSlotConfig[]; source: SlotSource } | null {
-  const find = (category: string | null, plat: string | null) =>
-    scopes.find(
-      (scope) =>
-        scope.categoryId === category &&
-        scope.platform === plat &&
-        scope.slots.some((slot) => slot.weekdays.length > 0),
-    );
-  const order: [string | null, string | null, SlotSource][] = [
-    ...(categoryId
-      ? ([
-          ...(platform ? [[categoryId, platform, "category_platform"] as [string, string, SlotSource]] : []),
-          [categoryId, null, "category"],
-        ] as [string | null, string | null, SlotSource][])
-      : []),
-    ...(platform ? ([[null, platform, "platform"]] as [string | null, string | null, SlotSource][]) : []),
-    [null, null, "general"],
-  ];
-  for (const [category, plat, source] of order) {
-    const scope = find(category, plat);
-    if (scope) return { slots: scope.slots, source };
-  }
-  return null;
-}
-
 // ---------------------------------------------------------------------------
-// Next slot per platform
+// Next slot per account
 
 export interface NextSlotsParams {
   accountIds: string[];
@@ -195,6 +164,8 @@ export interface CategoryInput {
   name?: string;
   color?: CategoryColor;
   position?: number;
+  paused?: boolean;
+  shuffle?: boolean;
 }
 
 export function useCategoryMutations(workspaceId: string | null) {

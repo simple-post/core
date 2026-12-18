@@ -186,7 +186,7 @@ describe("post creation with BIGBANG", () => {
     const b = inHours(26);
     jest.mocked(computeNextSlotTimes).mockResolvedValue([
       { accountId: "a", platform: "x", scheduledFor: a, source: "general" },
-      { accountId: "b", platform: "bluesky", scheduledFor: b, source: "platform" },
+      { accountId: "b", platform: "bluesky", scheduledFor: b, source: "account" },
     ]);
     const response = await createPost(request({ postingMode: "next_slot", timeZone: "Europe/Berlin" }));
     expect(response.status).toBe(201);

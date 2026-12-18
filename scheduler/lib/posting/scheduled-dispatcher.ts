@@ -1236,6 +1236,8 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
         scheduledFor: {
           lte: now,
         },
+        // A paused category holds its posts until it is resumed.
+        OR: [{ categoryId: null }, { category: { paused: false } }],
       },
       include: duePostInclude,
       orderBy: {

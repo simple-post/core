@@ -59,9 +59,9 @@ export const bigBangPostFields = {
 };
 
 export const BIGBANG_POSTING_MODE_DESCRIPTION =
-  " 'next_slot' schedules each platform into its next free posting slot (see get_posting_slots); accounts on different platforms may get different times but it stays ONE post.";
+  " 'next_slot' schedules each account into its next free posting slot (see get_posting_slots). Accounts can get different times, including two accounts on the same platform, but it stays ONE post. A category with shuffle picks a random upcoming slot instead of the soonest one.";
 
-export const nextSlotSourceSchema = z.enum(["category_platform", "category", "platform", "general"]);
+export const nextSlotSourceSchema = z.enum(["category_account", "category", "account", "general"]);
 
 const categoryRefSchema = z.object({ id: z.string(), name: z.string(), color: z.string() });
 const accountScheduleOutputSchema = z.object({
@@ -296,12 +296,12 @@ export function formatSlotTime(instant: Date | string, timeZone: string): string
 export function nextSlotOutput(timeZone: string, results: NextSlotResult[]): z.infer<typeof nextSlotOutputSchema> {
   const platforms = new Map<string, z.infer<typeof nextSlotOutputSchema>["platforms"][number]>();
   for (const result of results) {
-    const existing = platforms.get(result.platform);
+    const existing = platforms.get(`${result.platform}|${result.scheduledFor.toISOString()}`);
     if (existing) {
       existing.accountIds.push(result.accountId);
       continue;
     }
-    platforms.set(result.platform, {
+    platforms.set(`${result.platform}|${result.scheduledFor.toISOString()}`, {
       platform: result.platform,
       scheduledFor: result.scheduledFor.toISOString(),
       localTime: localDateTime(result.scheduledFor, timeZone).replace("T", " "),

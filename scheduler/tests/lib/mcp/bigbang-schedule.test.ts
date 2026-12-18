@@ -165,10 +165,10 @@ describe("with advanced scheduling", () => {
     expect(result.summary).toMatchObject({ publishedCount: 1, failedCount: 1 });
   });
 
-  it("labels platform slots and tracks occupancy per platform", async () => {
+  it("labels account slots and tracks occupancy per account", async () => {
     jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([
-      { platform: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
-      { platform: "x", categoryId: null, slots: [{ time: "10:00", weekdays: EVERY_DAY }] },
+      { accountId: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
+      { accountId: "x-1", categoryId: null, slots: [{ time: "10:00", weekdays: EVERY_DAY }] },
     ]);
     getPostsBetween.mockResolvedValue([
       // A Bluesky post at the X slot minute must not hide the X slot.
@@ -180,7 +180,7 @@ describe("with advanced scheduling", () => {
     expect(getUserPostingSlots).not.toHaveBeenCalled();
     expect(entries(result).filter((entry) => entry.kind === "slot")).toEqual([
       expect.objectContaining({ id: "slot:2099-01-05T09:00", platforms: [] }),
-      expect.objectContaining({ id: "slot:2099-01-05T10:00:x", platforms: ["x"] }),
+      expect.objectContaining({ id: "slot:2099-01-05T10:00:x-1", platforms: ["x"] }),
     ]);
 
     // An X post at that minute does.
@@ -195,27 +195,27 @@ describe("with advanced scheduling", () => {
 
   it("filters by category and shows that category's effective slots", async () => {
     jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([
-      { platform: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
-      { platform: "x", categoryId: null, slots: [{ time: "10:00", weekdays: EVERY_DAY }] },
-      { platform: null, categoryId: "cat-1", slots: [{ time: "11:00", weekdays: EVERY_DAY }] },
-      { platform: "bluesky", categoryId: "cat-1", slots: [{ time: "12:00", weekdays: EVERY_DAY }] },
+      { accountId: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
+      { accountId: "x-1", categoryId: null, slots: [{ time: "10:00", weekdays: EVERY_DAY }] },
+      { accountId: null, categoryId: "cat-1", slots: [{ time: "11:00", weekdays: EVERY_DAY }] },
+      { accountId: "bluesky-1", categoryId: "cat-1", slots: [{ time: "12:00", weekdays: EVERY_DAY }] },
     ]);
 
     const result = await getSchedule("user", { ...DAY, categoryId: "cat-1" }, access);
 
     expect(getPostsBetween).toHaveBeenCalledWith(expect.any(Date), expect.any(Date), { category: "cat-1" });
-    // The category's own slots win over general and X-specific slots (category beats platform);
-    // Bluesky has its own category+platform slots.
+    // The category's own slots win over general and account-specific slots;
+    // Bluesky has its own category+account slots.
     expect(entries(result).filter((entry) => entry.kind === "slot")).toEqual([
       expect.objectContaining({ id: "slot:2099-01-05T11:00", platforms: [] }),
-      expect.objectContaining({ id: "slot:2099-01-05T12:00:bluesky", platforms: ["bluesky"] }),
+      expect.objectContaining({ id: "slot:2099-01-05T12:00:bluesky-1", platforms: ["bluesky"] }),
     ]);
   });
 
   it("keeps slot occupancy independent of the category filter", async () => {
     jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([
-      { platform: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
-      { platform: null, categoryId: "cat-1", slots: [{ time: "11:00", weekdays: EVERY_DAY }] },
+      { accountId: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
+      { accountId: null, categoryId: "cat-1", slots: [{ time: "11:00", weekdays: EVERY_DAY }] },
     ]);
     // The post at 11:00 belongs to another category: it is not listed, but it still takes the slot.
     getPostsBetween.mockImplementation(async (_start: Date, _end: Date, options?: { category?: string }) =>
@@ -281,7 +281,7 @@ describe("with advanced scheduling", () => {
     jest.mocked(resolveSchedulingWorkspace).mockResolvedValue({ workspaceId: "ws-1", ownerId: "owner" });
     jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([
       {
-        platform: null,
+        accountId: null,
         categoryId: null,
         slots: [
           { time: "09:00", weekdays: EVERY_DAY },

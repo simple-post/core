@@ -62,9 +62,9 @@ export function ScheduleCalendar({ category = null }: { category?: string | null
         ? computeSlotMarkerSet({
             scopes: scopesWithGeneral(scoped?.slots ?? [], scoped?.scopes ?? []),
             categoryFilter: calendarCategory,
-            accountPlatforms: accounts?.map((account) => account.platform) ?? [],
+            accounts: accounts?.map((account) => ({ id: account.id, platform: account.platform })) ?? [],
           })
-        : { general: legacySlots, platforms: [] },
+        : { general: legacySlots, accounts: [] },
     [accounts, bigbang, calendarCategory, legacySlots, scoped],
   );
 
@@ -147,7 +147,13 @@ function CalendarLink({
     target.kind === "post"
       ? `/posts/${target.id}`
       : target.kind === "slot"
-        ? slotCreateHref({ slotId: target.id, platforms: target.platforms, category, bigbang })
+        ? slotCreateHref({
+            slotId: target.id,
+            platforms: target.platforms,
+            accountIds: target.accountIds,
+            category,
+            bigbang,
+          })
         : target.kind === "settings"
           ? "/settings"
           : "/schedule";

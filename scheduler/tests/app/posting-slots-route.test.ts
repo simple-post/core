@@ -69,8 +69,8 @@ describe("GET /api/v1/posting-slots", () => {
   it("adds scopes for BIGBANG users, keeping `slots` as the general scope", async () => {
     setBigBang(true);
     jest.mocked(listPostingSlotScopes).mockResolvedValue([
-      { platform: null, categoryId: null, slots },
-      { platform: "bluesky", categoryId: null, slots: [{ time: "10:00", weekdays: [2] }] },
+      { accountId: null, categoryId: null, slots },
+      { accountId: "bluesky", categoryId: null, slots: [{ time: "10:00", weekdays: [2] }] },
     ]);
     const response = await GET(new NextRequest(url("/api/v1/posting-slots")));
     const body = await response.json();
@@ -104,7 +104,7 @@ describe("PUT /api/v1/posting-slots", () => {
   });
 
   it.each([
-    ["platform", { slots, platform: "bluesky" }, "/api/v1/posting-slots"],
+    ["accountId", { slots, accountId: "bluesky" }, "/api/v1/posting-slots"],
     ["categoryId", { slots, categoryId: "c1" }, "/api/v1/posting-slots"],
     ["workspace", { slots }, "/api/v1/posting-slots?workspace=w1"],
   ])("returns 403 for non-BIGBANG users sending %s", async (_name, body, path) => {
@@ -118,11 +118,11 @@ describe("PUT /api/v1/posting-slots", () => {
   it("replaces only the requested scope for BIGBANG users", async () => {
     setBigBang(true);
     jest.mocked(replaceScopedPostingSlots).mockResolvedValue(slots);
-    const response = await PUT(json("/api/v1/posting-slots?workspace=w1", "PUT", { slots, platform: "bluesky" }));
-    expect(await response.json()).toEqual({ slots, platform: "bluesky", categoryId: null });
+    const response = await PUT(json("/api/v1/posting-slots?workspace=w1", "PUT", { slots, accountId: "bluesky" }));
+    expect(await response.json()).toEqual({ slots, accountId: "bluesky", categoryId: null });
     expect(replaceScopedPostingSlots).toHaveBeenCalledWith("u1", {
       workspaceId: "w1",
-      platform: "bluesky",
+      accountId: "bluesky",
       categoryId: null,
       slots,
     });
@@ -148,7 +148,7 @@ describe("GET /api/v1/posting-slots/next", () => {
     jest.mocked(computeNextSlotTimes).mockResolvedValue([
       { accountId: "a", platform: "x", scheduledFor: new Date("2026-06-02T09:00:00Z"), source: "general" },
       { accountId: "b", platform: "x", scheduledFor: new Date("2026-06-02T09:00:00Z"), source: "general" },
-      { accountId: "c", platform: "bluesky", scheduledFor: new Date("2026-06-02T11:00:00Z"), source: "platform" },
+      { accountId: "c", platform: "bluesky", scheduledFor: new Date("2026-06-02T11:00:00Z"), source: "account" },
     ]);
     const response = await getNext(
       new NextRequest(
@@ -162,7 +162,7 @@ describe("GET /api/v1/posting-slots/next", () => {
     expect(body.staggered).toBe(true);
     expect(body.platforms).toEqual([
       { platform: "x", scheduledFor: "2026-06-02T09:00:00.000Z", source: "general" },
-      { platform: "bluesky", scheduledFor: "2026-06-02T11:00:00.000Z", source: "platform" },
+      { platform: "bluesky", scheduledFor: "2026-06-02T11:00:00.000Z", source: "account" },
     ]);
     expect(body.accounts).toHaveLength(3);
     expect(computeNextSlotTimes).toHaveBeenCalledWith({
@@ -194,17 +194,25 @@ describe("/api/v1/categories", () => {
 
   it("lists, creates and updates for BIGBANG users", async () => {
     setBigBang(true);
-    jest.mocked(listCategories).mockResolvedValue([{ id: "c1", name: "News", color: "blue", position: 0 }]);
+    jest
+      .mocked(listCategories)
+      .mockResolvedValue([{ id: "c1", name: "News", color: "blue", position: 0, paused: false, shuffle: false }]);
     const list = await getCategories(new NextRequest(url("/api/v1/categories?workspace=w1")));
-    expect(await list.json()).toEqual({ categories: [{ id: "c1", name: "News", color: "blue", position: 0 }] });
+    expect(await list.json()).toEqual({
+      categories: [{ id: "c1", name: "News", color: "blue", position: 0, paused: false, shuffle: false }],
+    });
     expect(listCategories).toHaveBeenCalledWith("u1", "w1", { includePostCounts: true });
 
-    jest.mocked(createCategory).mockResolvedValue({ id: "c2", name: "A", color: "slate", position: 1 });
+    jest
+      .mocked(createCategory)
+      .mockResolvedValue({ id: "c2", name: "A", color: "slate", position: 1, paused: false, shuffle: false });
     const created = await postCategory(json("/api/v1/categories", "POST", { name: "A" }));
     expect(created.status).toBe(201);
     expect(createCategory).toHaveBeenCalledWith("u1", null, { name: "A" });
 
-    jest.mocked(updateCategory).mockResolvedValue({ id: "c2", name: "B", color: "slate", position: 1 });
+    jest
+      .mocked(updateCategory)
+      .mockResolvedValue({ id: "c2", name: "B", color: "slate", position: 1, paused: false, shuffle: false });
     const patched = await patchCategory(json("/api/v1/categories/c2", "PATCH", { name: "B" }), {
       params: Promise.resolve({ id: "c2" }),
     });

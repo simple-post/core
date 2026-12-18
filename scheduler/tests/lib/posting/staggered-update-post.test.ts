@@ -173,7 +173,7 @@ describe("BIGBANG updates", () => {
     const b = inHours(26);
     jest.mocked(computeNextSlotTimes).mockResolvedValue([
       { accountId: "a", platform: "x", scheduledFor: a, source: "general" },
-      { accountId: "b", platform: "bluesky", scheduledFor: b, source: "platform" },
+      { accountId: "b", platform: "bluesky", scheduledFor: b, source: "account" },
     ]);
     await executePostUpdate("u1", "p1", body({ postingMode: "next_slot", timeZone: "Europe/Berlin" }));
     expect(computeNextSlotTimes).toHaveBeenCalledWith(

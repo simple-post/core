@@ -14,7 +14,6 @@ import { useFeatures } from "@/hooks/use-features";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-import { WorkspaceCalendar } from "./calendar";
 import { PostDetail } from "./detail";
 import { TeamSettings } from "./settings";
 import { WorkspaceSettingsLayout } from "./settings-layout";
@@ -22,6 +21,7 @@ import { workspaceHref } from "./switcher";
 import { TeamPosts } from "./team-posts";
 import { json, request, type Run } from "./types";
 import { teamWorkspacePath, useTeamWorkspace } from "./use-team-workspace";
+import { WorkspaceCalendar } from "./workspace-calendar";
 import { WorkspacePostForm } from "./workspace-post-form";
 
 export function TeamScreen({

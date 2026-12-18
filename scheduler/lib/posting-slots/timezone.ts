@@ -13,6 +13,10 @@ export type ZonedParts = CalendarDate & {
 };
 
 export function validateTimeZone(timeZone: string): void {
+  // Intl treats a missing timeZone as "the runtime default" and does not throw.
+  if (typeof timeZone !== "string" || timeZone.length === 0) {
+    throw new Error("Unsupported timezone");
+  }
   try {
     new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date());
   } catch {

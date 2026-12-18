@@ -17,10 +17,31 @@ import {
   type PostCategoryWithCounts,
 } from "./constants";
 
-const categorySelect = { id: true, name: true, color: true, position: true } as const;
+const categorySelect = {
+  id: true,
+  name: true,
+  color: true,
+  position: true,
+  paused: true,
+  shuffle: true,
+} as const;
 
-function toSummary(category: { id: string; name: string; color: string; position: number }): PostCategorySummary {
-  return { id: category.id, name: category.name, color: category.color as CategoryColor, position: category.position };
+function toSummary(category: {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+  paused: boolean;
+  shuffle: boolean;
+}): PostCategorySummary {
+  return {
+    id: category.id,
+    name: category.name,
+    color: category.color as CategoryColor,
+    position: category.position,
+    paused: category.paused,
+    shuffle: category.shuffle,
+  };
 }
 
 function normalizedName(name: string): string {
@@ -119,6 +140,8 @@ export async function createCategory(
       name: data.name,
       color: data.color,
       position,
+      paused: data.paused ?? false,
+      shuffle: data.shuffle ?? false,
     },
     select: categorySelect,
   });
@@ -144,15 +167,22 @@ export async function updateCategory(actorId: string, id: string, input: unknown
   if (data.name !== undefined && normalizedName(data.name) !== normalizedName(category.name)) {
     await assertNameAvailable(workspace, data.name, id);
   }
+  const resuming = data.paused === false && category.paused;
   const updated = await prisma.postCategory.update({
     where: { id },
     data: {
       ...(data.name !== undefined && { name: data.name }),
       ...(data.color !== undefined && { color: data.color }),
       ...(data.position !== undefined && { position: data.position }),
+      ...(data.paused !== undefined && { paused: data.paused }),
+      ...(data.shuffle !== undefined && { shuffle: data.shuffle }),
     },
     select: categorySelect,
   });
+  if (resuming) {
+    const { reflowOverdueCategoryPosts } = await import("@/lib/posting-slots/reflow");
+    await reflowOverdueCategoryPosts(actorId, id, workspace);
+  }
   return toSummary(updated);
 }
 

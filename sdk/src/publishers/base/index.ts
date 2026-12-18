@@ -13,6 +13,7 @@ import {
 import { Logger } from "../../utils/logger";
 import { getMetaCredentialRejection, isMetaCredentialPlatform } from "../../utils/meta-credential-rejection";
 import { validatePostMedia, type MediaInspectionCache } from "../../utils/post-media-validation";
+import { instagramStoryLegSettings } from "../instagram/publishing-options";
 
 import type {
   AccountAnalytics,
@@ -176,13 +177,12 @@ export abstract class Publisher {
       await this.validateBeforeSend(content, options, cache);
       if (platform && settings?.placement === "both") {
         const regular = await this.post(content, { ...options, [platform]: { ...settings, placement: "post" } }, cache);
-        // Instagram's Paid Partnership label applies to the Reel; a Story cannot carry it.
-        const { paidPartnership: _paidPartnership, ...storySettings } = settings as typeof settings & {
-          paidPartnership?: boolean;
-        };
+        // Story containers cannot carry feed-only Instagram fields. The feed post or Reel keeps them.
+        const storySource = platform === "instagram" ? instagramStoryLegSettings({ ...settings }) : { ...settings };
+        delete (storySource as { paidPartnership?: unknown }).paidPartnership;
         const story = await this.post(
           content,
-          { ...options, [platform]: { ...storySettings, placement: "story" } },
+          { ...options, [platform]: { ...storySource, placement: "story" } },
           cache,
         );
         const placementResults = [this.toPlacementResult("post", regular), this.toPlacementResult("story", story)];

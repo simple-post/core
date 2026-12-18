@@ -778,6 +778,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             canValidate={launch.canValidate}
             canWrite={launch.canWrite}
             imageFittingEnabled={launch.imageFittingEnabled}
+            instagramPublishing={launch.instagramPublishingEnabled === true}
             settingsUrl={`${appOrigin}/settings`}
             onConnectAccount={
               canCompose && noAccounts
@@ -841,6 +842,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                     workspaceId={workspaceId}
                     appOrigin={appOrigin}
                     canCollaborate={Boolean(launch.canCollaborate)}
+                    instagramPublishing={launch.instagramPublishingEnabled === true}
                     view={teamView}
                     onChange={setTeamView}
                   />

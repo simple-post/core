@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { StoryPlacementSchema, type Platform } from "./post";
+import { InstagramOptionsSchema, StoryPlacementSchema, type Platform } from "./post";
 
 import { ImageFitSchema } from "../image-fit";
 
@@ -33,12 +33,20 @@ export const AccountOptionsValueSchema = z
     selfDeclaredMadeForKids: z.boolean().optional(),
     publishAt: z.string().optional(),
     placement: StoryPlacementSchema.optional(),
-    paidPartnership: z
-      .boolean()
-      .optional()
-      .describe(
-        'Instagram via Facebook Login only. Apply the native Paid Partnership label to a photo, carousel or Reel. Stories cannot carry it; with placement "both", only the Reel is labeled.',
-      ),
+    paidPartnership: InstagramOptionsSchema.shape.paidPartnership,
+    collaborators: InstagramOptionsSchema.shape.collaborators,
+    userTags: InstagramOptionsSchema.shape.userTags,
+    locationId: InstagramOptionsSchema.shape.locationId,
+    shareToFeed: InstagramOptionsSchema.shape.shareToFeed,
+    coverUrl: InstagramOptionsSchema.shape.coverUrl,
+    thumbOffsetMs: InstagramOptionsSchema.shape.thumbOffsetMs,
+    audioName: InstagramOptionsSchema.shape.audioName,
+    trialGraduation: InstagramOptionsSchema.shape.trialGraduation,
+    aiGenerated: InstagramOptionsSchema.shape.aiGenerated,
+    productTags: InstagramOptionsSchema.shape.productTags,
+    brandedContentSponsorIds: InstagramOptionsSchema.shape.brandedContentSponsorIds,
+    poll: InstagramOptionsSchema.shape.poll,
+    commentPrompt: InstagramOptionsSchema.shape.commentPrompt,
     privacyStatus: z.enum(["public", "private", "unlisted"]).optional(),
     publishMode: z
       .enum(["draft", "public"])

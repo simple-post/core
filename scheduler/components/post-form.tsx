@@ -153,6 +153,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const repeat = useRepeatSchedule();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const instagramPublishing = hasFeature(Feature.BIGBANG);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
@@ -697,6 +698,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           options={accountOptions}
           onChange={setAccountOptions}
           disabled={isRetry}
+          instagramPublishing={instagramPublishing}
         />
 
         <div className="space-y-4">

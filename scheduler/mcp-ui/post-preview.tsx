@@ -75,7 +75,14 @@ function PostPreviewApp() {
                   : preview.placement === "both"
                     ? preview.accountLabel +
                       " · " +
-                      (preview.platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story"))
+                      (preview.platform === "instagram"
+                        ? copy(
+                            (preview.data.media ?? []).length > 0 &&
+                              (preview.data.media ?? []).every((item) => item.type === "image")
+                              ? "Feed and Story"
+                              : "Reel and Story",
+                          )
+                        : copy("Page video and Story"))
                     : preview.accountLabel,
               data: { ...preview.data, threadLayout: "scroll", previewDate: new Date(preview.data.previewDate) },
             }))}

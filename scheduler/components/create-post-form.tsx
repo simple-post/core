@@ -112,6 +112,7 @@ export function CreatePostForm() {
     scheduledTime,
     accountOptions,
     repostSettings,
+    firstComment,
     thread,
     quotePostId,
     hasDraftContent,
@@ -327,6 +328,11 @@ export function CreatePostForm() {
           enabled: boolean;
           delayHours: number;
         };
+        firstComment?: {
+          enabled: boolean;
+          text: string;
+          delayMinutes: number;
+        };
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string;
@@ -341,6 +347,14 @@ export function CreatePostForm() {
         enabled: repostSettings.enabled,
         delayHours: normalizeDelayHours(repostSettings.delayHours),
       };
+
+      if (firstComment.enabled || firstComment.text.trim().length > 0) {
+        body.firstComment = {
+          enabled: firstComment.enabled,
+          text: firstComment.text.trim(),
+          delayMinutes: Math.max(0, Math.round(firstComment.delayMinutes)),
+        };
+      }
 
       if (postingMode === "schedule") {
         const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);

@@ -191,6 +191,14 @@ Use the \`thread\` field on \`validate_post\`, \`preview_post\`, and \`create_po
 - **When to validate**: do not call \`validate_post\` automatically just because \`thread\` is non-empty. \`create_post\` validates every segment before creating or publishing. Use \`validate_post\` only when the user asks for validation-only feedback, and use \`preview_post\` only when the user asks for a preview or details are missing.
 - After \`create_post\` with \`postingMode: "now"\`, inspect \`postingResults[].threadResults\` for per-segment success, \`postId\`, and \`postUrl\` when the platform returned them.
 
+# First comment
+
+Use the \`firstComment\` field on \`validate_post\`, \`preview_post\`, \`create_post\`, and \`update_scheduled_post\` when the user wants SimplePost to automatically post a first comment (e.g. a link, call-to-action, or extra context) after the post is published.
+
+- Shape: \`{ enabled: true, text: "...", delayMinutes: 0 }\`. Set \`delayMinutes: 0\` to post the first comment immediately with the post, or a positive integer (up to 10080 minutes / 7 days) to delay it after publication.
+- **Platform support**: ready out of the box with default permissions on \`x\`, \`bluesky\`, \`threads\`, \`linkedin\`, and \`telegram\`. Also supported on \`facebook\`, \`instagram\`, and \`youtube\` when the connected account has comment-write permissions granted. Not supported on \`tiktok\`, \`pinterest\`, \`forem\`, or Meta Stories — those accounts are skipped with a validation warning while the post itself still publishes normally.
+- Inspect \`post.firstCommentStatus\`, \`post.firstCommentDueAt\`, and \`post.firstCommentErrorMessage\` on tool results to report whether the first comment was posted immediately, scheduled for later, or failed.
+
 # Different content per account in one post
 
 Use \`accountOverrides\` on \`validate_post\`, \`preview_post\`, \`show_post_preview\`, \`create_post\`, and \`update_scheduled_post\` when accounts need different text or a different thread shape. Keep one post rather than creating separate posts per platform. The map is keyed by account ID; each override can set \`message\`, \`media\`, and \`thread\`, and any field it omits falls back to the shared value. An empty \`thread: []\` means that account publishes no follow-ups.
@@ -503,6 +511,7 @@ function formatPreviewDetails(result: {
   scheduledFor: string | null;
   mediaCount: number;
   quotePostId: string | null;
+  firstComment?: { enabled: boolean; text: string; delayMinutes: number } | null;
   recovery?: { title: string; message: string; automaticRetry: boolean };
   accounts: AccountSummary[];
   validation: { accounts: ValidationAccount[]; summary: { errorCount: number; warningCount: number } };
@@ -515,6 +524,13 @@ function formatPreviewDetails(result: {
     result.quotePostId ? mcpText("mcpQuote", { id: result.quotePostId }) : "",
     result.summary.threadSegmentCount > 0
       ? mcpText("mcpThreadCount", { count: result.summary.threadSegmentCount })
+      : "",
+    result.firstComment?.enabled
+      ? formatFirstCommentSummary({
+          firstCommentEnabled: true,
+          firstCommentText: result.firstComment.text,
+          firstCommentDelayMinutes: result.firstComment.delayMinutes,
+        })
       : "",
     formatAccounts(result.accounts),
     formatValidationDetails(result.validation),
@@ -652,6 +668,25 @@ function scheduleSummary(result: Awaited<ReturnType<typeof getSchedule>>, openin
       });
 }
 
+function formatFirstCommentSummary(post: {
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
+  firstCommentDueAt?: string | null;
+  firstCommentStatus?: string | null;
+  firstCommentErrorMessage?: string | null;
+}): string {
+  if (!post.firstCommentEnabled) return "";
+  const timing = (post.firstCommentDelayMinutes ?? 0) > 0 ? `delayed ${post.firstCommentDelayMinutes}m` : "immediate";
+  const status =
+    post.firstCommentStatus && post.firstCommentStatus !== "not_applicable"
+      ? ` (${post.firstCommentStatus}${post.firstCommentDueAt && post.firstCommentStatus === "scheduled" ? ` · ${formatDateTime(post.firstCommentDueAt)}` : ""})`
+      : "";
+  const preview = post.firstCommentText ? `: ${post.firstCommentText}` : "";
+  const error = post.firstCommentErrorMessage ? ` — ${post.firstCommentErrorMessage}` : "";
+  return `First comment [${timing}]${status}${preview}${error}`;
+}
+
 function formatCreatedPostDetails(result: {
   postingMode: string;
   mediaCount: number;
@@ -663,6 +698,12 @@ function formatCreatedPostDetails(result: {
     scheduledFor: string | null;
     publishedAt: string | null;
     quotePostId: string | null;
+    firstCommentEnabled?: boolean;
+    firstCommentText?: string | null;
+    firstCommentDelayMinutes?: number;
+    firstCommentDueAt?: string | null;
+    firstCommentStatus?: string | null;
+    firstCommentErrorMessage?: string | null;
   };
   postingResults: Parameters<typeof formatPostingResults>[0];
   summary: {
@@ -702,6 +743,7 @@ function formatCreatedPostDetails(result: {
     post.quotePostId ? mcpText("mcpQuote", { id: post.quotePostId }) : "",
     result.mediaCount > 0 ? mcpText("mcpMediaCount", { count: result.mediaCount }) : "",
     summary.threadSegmentCount > 0 ? mcpText("mcpThreadCount", { count: summary.threadSegmentCount }) : "",
+    formatFirstCommentSummary(post),
     formatPostingResults(result.postingResults),
   ]
     .filter(Boolean)
@@ -721,6 +763,12 @@ function formatManagedPostDetails(post: {
   threadSegmentCount: number;
   errorMessage: string | null;
   quotePostId: string | null;
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
+  firstCommentDueAt?: string | null;
+  firstCommentStatus?: string | null;
+  firstCommentErrorMessage?: string | null;
   recovery?: { title: string; message: string; automaticRetry: boolean };
 }): string {
   return [
@@ -731,6 +779,7 @@ function formatManagedPostDetails(post: {
       : mcpText("mcpAccountIds", { ids: post.accountIds.join(", ") }),
     post.mediaCount > 0 ? mcpText("mcpMediaCount", { count: post.mediaCount }) : "",
     post.threadSegmentCount > 0 ? mcpText("mcpThreadCount", { count: post.threadSegmentCount }) : "",
+    formatFirstCommentSummary(post),
     post.scheduledFor ? mcpText("mcpScheduledAt", { date: formatDateTime(post.scheduledFor) }) : "",
     post.publishedAt ? mcpText("mcpPublishedAt", { date: formatDateTime(post.publishedAt) }) : "",
     post.quotePostId ? mcpText("mcpQuote", { id: post.quotePostId }) : "",
@@ -1084,7 +1133,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "create_post",
     {
       title: mcpText("createPost"),
-      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}`,
+      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies, first comment (immediate or delayed), or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}`,
       inputSchema: fittingSchema(createPostSchema, context.imageFittingEnabled).extend(
         context.mediaEnabled &&
           context.partnerPilot &&

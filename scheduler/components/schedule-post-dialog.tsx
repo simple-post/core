@@ -45,6 +45,11 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
                 enabled: post.repostEnabled === true,
                 delayHours: post.repostDelayHours ?? 12,
               },
+              firstComment: {
+                enabled: post.firstCommentEnabled === true,
+                text: post.firstCommentText ?? "",
+                delayMinutes: post.firstCommentDelayMinutes ?? 0,
+              },
               media: post.media,
               thread: post.thread,
               quotePostId: post.quotePostId ?? null,

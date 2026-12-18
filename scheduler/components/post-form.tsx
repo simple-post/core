@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
+import { FIRST_COMMENT_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { AlertCircle, Info } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -56,7 +58,7 @@ import type {
 import { AccountSelector } from "./account-selector";
 import { ComposerColumns } from "./composer-columns";
 import { CreatePostForm } from "./create-post-form";
-import { type ExistingPostMode, normalizeDelayHours } from "./edit-post-draft";
+import { type ExistingPostMode, normalizeDelayHours, normalizeFirstCommentDelayMinutes } from "./edit-post-draft";
 import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
@@ -105,6 +107,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     scheduledTime,
     accountOptions,
     accountOverrides,
+    firstComment,
     thread,
     quotePostId,
     setMessage,
@@ -116,6 +119,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     setAccountOptions,
     setAccountOverrideMedia,
     setAccountOverrideThread,
+    setFirstComment,
     setThread,
     setQuotePostId,
     addThreadSegment,
@@ -179,6 +183,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const hasSelectedFirstCommentCapableAccount = useMemo(() => {
+    const capable = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
+    return selectedAccounts.some((account) => capable.has(account.platform.toLowerCase()));
+  }, [selectedAccounts]);
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
 
   useEffect(() => {
@@ -203,8 +211,9 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       accountOptions,
       accountOverrides: enabledOverrides,
       thread: thread.length > 0 ? thread : undefined,
+      firstComment: firstComment.enabled ? firstComment : undefined,
     });
-  }, [accountOptions, enabledOverrides, media, message, selectedAccountIds, selectedAccounts, thread]);
+  }, [accountOptions, enabledOverrides, firstComment, media, message, selectedAccountIds, selectedAccounts, thread]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -233,6 +242,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             accountOptions,
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
+            firstComment: firstComment.enabled ? firstComment : undefined,
           }),
           signal,
         });
@@ -257,7 +267,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         setValidationLoading(false);
       }
     },
-    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread, copy],
+    [accountOptions, enabledOverrides, firstComment, media, message, selectedAccountIds, thread, copy],
   );
 
   useEffect(() => {
@@ -382,6 +392,11 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           enabled: boolean;
           delayHours: number;
         };
+        firstComment?: {
+          enabled: boolean;
+          text: string;
+          delayMinutes: number;
+        };
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string | null;
@@ -419,6 +434,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       if (thread.length > 0) {
         body.thread = thread;
       }
+
+      body.firstComment = {
+        enabled: firstComment.enabled,
+        text: firstComment.text.trim(),
+        delayMinutes: normalizeFirstCommentDelayMinutes(firstComment.delayMinutes),
+      };
 
       if (isCreating) {
         body.repost = {
@@ -682,6 +703,15 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             ) : null}
           </div>
         )}
+
+        {hasSelectedFirstCommentCapableAccount ? (
+          <ComposerFirstComment
+            settings={firstComment}
+            onChange={setFirstComment}
+            accounts={selectedAccounts}
+            accountOptions={accountOptions}
+          />
+        ) : null}
 
         {hasSelectedTikTok ? (
           <TikTokSettings

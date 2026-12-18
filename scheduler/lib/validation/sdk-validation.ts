@@ -4,6 +4,7 @@ import {
   hydrateRemoteMediaSizesForAccounts,
   ImageFitError,
   ImageFitSourceUnavailableError,
+  type FirstCommentSettings,
   type ImageFit,
   type ThreadSegment,
   type ValidationIssue,
@@ -58,6 +59,7 @@ export async function validatePostForAccounts(params: {
   accountOptions?: AccountOptionsMap;
   accountOverrides?: AccountOverridesMap;
   thread?: ThreadSegment[];
+  firstComment?: FirstCommentSettings;
 }): Promise<ValidationResultByPlatform> {
   if (params.imageFit) await requireImageFitting(params.userId);
   const accounts = await prisma.connectedAccount.findMany({
@@ -128,6 +130,7 @@ export async function validatePostForAccounts(params: {
     accountOptions: params.accountOptions,
     accountOverrides: params.accountOverrides,
     thread: params.thread,
+    firstComment: params.firstComment,
   });
 
   addMediaInspectionFailures(validation, inspectionFailures);

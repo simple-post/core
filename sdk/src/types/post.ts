@@ -302,10 +302,18 @@ export const RepostSchema = z.object({
   options: PostOptionsSchema.optional(),
 });
 
-// Quote targets use the same platform identifiers as reposts. Bluesky needs
-// the record uri/cid pair in addition to the public post id; other platforms
+// Quote and comment targets use the same platform identifiers as reposts. Bluesky
+// needs the record uri/cid pair in addition to the public post id; other platforms
 // use postId directly.
 export const QuoteTargetSchema = RepostTargetSchema;
+export const CommentTargetSchema = RepostTargetSchema;
+
+export const CommentSchema = z.object({
+  text: z.string().min(1),
+  target: CommentTargetSchema,
+  platforms: z.array(PlatformSchema),
+  options: PostOptionsSchema.optional(),
+});
 
 export const QuoteSchema = z
   .object({
@@ -348,6 +356,8 @@ export type Post = z.infer<typeof PostSchema>;
 export type RepostTarget = z.infer<typeof RepostTargetSchema>;
 export type Repost = z.infer<typeof RepostSchema>;
 export type QuoteTarget = z.infer<typeof QuoteTargetSchema>;
+export type CommentTarget = z.infer<typeof CommentTargetSchema>;
+export type Comment = z.infer<typeof CommentSchema>;
 export type QuoteTargets = Partial<Record<Platform, QuoteTarget>>;
 export type Quote = z.infer<typeof QuoteSchema>;
 

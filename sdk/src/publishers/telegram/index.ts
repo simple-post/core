@@ -18,8 +18,8 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics } from "../../analytics";
-import type { PostResult } from "../../types";
-import type { PostOptions, Content, Media, PostOptionsWithCredentials } from "../../types/post";
+import type { CommentResult, PostResult } from "../../types";
+import type { CommentTarget, PostOptions, Content, Media, PostOptionsWithCredentials } from "../../types/post";
 import type { PlatformValidationRules, ValidationResult } from "../../types/validation";
 import type { AxiosInstance } from "axios";
 
@@ -371,6 +371,24 @@ export class TelegramPublisher extends Publisher {
     // Otherwise send as text message
     const messageId = await this.sendMessage(chatId, content.text!, parseMode, replyTo);
     return { id: messageId, error: PostErrorType.NO_ERROR };
+  }
+
+  async commentContent(
+    text: string,
+    target: CommentTarget,
+    options?: PostOptionsWithCredentials,
+  ): Promise<CommentResult> {
+    if (!options) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, "Telegram chatId is required in options.telegram.chatId");
+    }
+    this.validateOptions(options);
+    return this.postContent(
+      { text },
+      {
+        ...options,
+        telegram: { ...options.telegram, replyTo: target.postId },
+      },
+    );
   }
 
   protected async fetchAccountAnalytics(

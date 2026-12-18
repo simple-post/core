@@ -4,13 +4,17 @@ import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { assertActiveSubscription, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { summarizeFirstCommentOutcome } from "@/lib/first-comment/results";
+import { buildPublishedFirstCommentState } from "@/lib/first-comment/settings";
+import { buildFirstCommentTargets } from "@/lib/first-comment/targets";
 import { serverMessage } from "@/lib/i18n/server";
 import { createLogger, serializeError } from "@/lib/logger";
 import { dispatchBillingNotifications } from "@/lib/notifications/billing-notifications";
 import { dispatchDisconnectNotifications } from "@/lib/notifications/disconnect-notifications";
 import { refreshExpiringConnectedAccounts } from "@/lib/oauth/credential-health";
 import { recordSchedulerQueueLag, withScheduledDispatch } from "@/lib/observability/telemetry";
-import { postToAccounts, getPostingSummary, repostToAccounts } from "@/lib/posting";
+import { commentOnAccounts, postToAccounts, getPostingSummary, repostToAccounts } from "@/lib/posting";
 import { getSucceededAccountIds, mergeAccountResults } from "@/lib/posting/account-results";
 import { deferPostRetry, getDeferredAccountIds, mergeDeferredFailures } from "@/lib/posting/defer-post-retry";
 import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
@@ -95,6 +99,9 @@ interface DuePost {
   threadResults?: unknown;
   repostEnabled: boolean;
   repostDelayHours: number;
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
   quotePostId: string | null;
   scheduledFor: Date;
   quotePost: { status: string } | null;
@@ -109,6 +116,7 @@ interface DuePost {
     platformAccountId: string;
     username: string | null;
     displayName: string | null;
+    scope?: string | null;
   }>;
 }
 
@@ -128,6 +136,27 @@ interface DueRepostPost {
     platformAccountId: string;
     username: string | null;
     displayName: string | null;
+  }>;
+}
+
+interface DueFirstCommentPost {
+  id: string;
+  updatedAt: Date;
+  userId: string;
+  message: string;
+  accountOptions: unknown;
+  accountResults: unknown;
+  firstCommentText: string | null;
+  firstCommentDelayMinutes: number;
+  firstCommentDueAt: Date | null;
+  user?: { email: string; name: string };
+  accounts: Array<{
+    id: string;
+    platform: string;
+    platformAccountId: string;
+    username: string | null;
+    displayName: string | null;
+    scope?: string | null;
   }>;
 }
 
@@ -172,6 +201,12 @@ export interface DispatchDuePostsResult {
   blockedReposts: number;
   skippedReposts: number;
   staleRecoveredReposts: number;
+  processedFirstComments: number;
+  completedFirstComments: number;
+  failedFirstComments: number;
+  blockedFirstComments: number;
+  skippedFirstComments: number;
+  staleRecoveredFirstComments: number;
   credentialRefresh: {
     checked: number;
     refreshed: number;
@@ -181,6 +216,7 @@ export interface DispatchDuePostsResult {
   platformSummary: DispatchPlatformSummary[];
   postResults: DispatchPostResult[];
   repostResults: DispatchPostResult[];
+  firstCommentResults: DispatchPostResult[];
 }
 
 /**
@@ -252,6 +288,34 @@ async function recoverStalePendingReposts(): Promise<number> {
   });
 
   log.warn({ count, staleMinutes: STALE_PENDING_MINUTES }, "Recovered stale pending reposts");
+  return count;
+}
+
+async function recoverStalePendingFirstComments(): Promise<number> {
+  const cutoff = new Date(Date.now() - STALE_PENDING_MINUTES * 60 * 1000);
+  const errorMessage = "Posting the first comment was interrupted before completion.";
+
+  const stalePosts = await prisma.post.findMany({
+    where: {
+      firstCommentStatus: "pending",
+      updatedAt: { lt: cutoff },
+    },
+    select: { id: true },
+  });
+
+  if (stalePosts.length === 0) {
+    return 0;
+  }
+
+  const { count } = await prisma.post.updateMany({
+    where: { id: { in: stalePosts.map((post) => post.id) }, firstCommentStatus: "pending", updatedAt: { lt: cutoff } },
+    data: {
+      firstCommentStatus: "failed",
+      firstCommentErrorMessage: errorMessage,
+    },
+  });
+
+  log.warn({ count, staleMinutes: STALE_PENDING_MINUTES }, "Recovered stale pending first comments");
   return count;
 }
 
@@ -352,6 +416,31 @@ async function claimReposts(posts: DueRepostPost[]): Promise<DueRepostPost[]> {
   return claimed;
 }
 
+async function claimFirstComments(posts: DueFirstCommentPost[]): Promise<DueFirstCommentPost[]> {
+  const claimed: DueFirstCommentPost[] = [];
+
+  for (const post of posts) {
+    const { count } = await prisma.post.updateMany({
+      where: {
+        id: post.id,
+        status: "published",
+        firstCommentStatus: "scheduled",
+        updatedAt: post.updatedAt,
+        firstCommentDueAt: post.firstCommentDueAt,
+      },
+      data: { firstCommentStatus: "pending" },
+    });
+
+    if (count === 1) {
+      claimed.push(post);
+    } else {
+      log.info({ postId: post.id }, "First comment no longer claimable — skipping");
+    }
+  }
+
+  return claimed;
+}
+
 /**
  * Disconnecting an account removes its link from scheduled posts. Team releases
  * persist every selected destination as an accountOverrides key (one key for
@@ -435,6 +524,15 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       accountResults: previousResults,
       publishedAt,
     });
+    const firstCommentState = buildPublishedFirstCommentState({
+      enabled: post.firstCommentEnabled === true,
+      text: post.firstCommentText,
+      delayMinutes: post.firstCommentDelayMinutes ?? 0,
+      accountResults: previousResults,
+      accounts: post.accounts,
+      accountOptions: (post.accountOptions as AccountOptionsMap | null) ?? undefined,
+      publishedAt,
+    });
     await prisma.post.update({
       where: { id: post.id },
       data: {
@@ -447,8 +545,28 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         repostResults: Prisma.DbNull,
         repostErrorMessage: null,
         repostErrorDetails: Prisma.DbNull,
+        firstCommentDueAt: firstCommentState.firstCommentDueAt,
+        firstCommentStatus: firstCommentState.firstCommentStatus,
+        firstCommentResults: Prisma.DbNull,
+        firstCommentErrorMessage: null,
+        firstCommentErrorDetails: Prisma.DbNull,
       },
     });
+    if (firstCommentState.shouldDispatchImmediately && post.firstCommentText) {
+      await executeImmediateFirstComment({
+        postId: post.id,
+        userId: post.userId,
+        text: post.firstCommentText,
+        accounts: post.accounts,
+        accountResults: previousResults,
+        accountOptions: (post.accountOptions as AccountOptionsMap | null) ?? undefined,
+        observability: {
+          source: "scheduler",
+          ...(post.user?.email ? { userEmail: post.user.email } : {}),
+          ...(post.user?.name ? { userName: post.user.name } : {}),
+        },
+      });
+    }
     await dispatchPostWebhooks(post.userId, "post.published", {
       id: post.id,
       status: "published",
@@ -484,6 +602,13 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       accountOptions: (post.accountOptions as AccountOptionsMap | null) ?? undefined,
       accountOverrides: (post.accountOverrides as AccountOverridesMap | null) ?? undefined,
       thread: post.thread ?? undefined,
+      firstComment: post.firstCommentEnabled
+        ? {
+            enabled: true,
+            text: post.firstCommentText ?? "",
+            delayMinutes: post.firstCommentDelayMinutes ?? 0,
+          }
+        : undefined,
     });
     if (validation.accounts.length !== accountIds.length) {
       throw new Error(ACCOUNTS_NO_LONGER_EXIST);
@@ -586,6 +711,15 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         accountResults,
         publishedAt,
       });
+      const firstCommentState = buildPublishedFirstCommentState({
+        enabled: post.firstCommentEnabled === true,
+        text: post.firstCommentText,
+        delayMinutes: post.firstCommentDelayMinutes ?? 0,
+        accountResults,
+        accounts: post.accounts,
+        accountOptions: (post.accountOptions as AccountOptionsMap | null) ?? undefined,
+        publishedAt,
+      });
       await prisma.post.update({
         where: { id: post.id },
         data: {
@@ -602,8 +736,29 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
           repostResults: Prisma.DbNull,
           repostErrorMessage: null,
           repostErrorDetails: Prisma.DbNull,
+          firstCommentDueAt: firstCommentState.firstCommentDueAt,
+          firstCommentStatus: firstCommentState.firstCommentStatus,
+          firstCommentResults: Prisma.DbNull,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: Prisma.DbNull,
         },
       });
+
+      if (firstCommentState.shouldDispatchImmediately && post.firstCommentText) {
+        await executeImmediateFirstComment({
+          postId: post.id,
+          userId: post.userId,
+          text: post.firstCommentText,
+          accounts: post.accounts,
+          accountResults,
+          accountOptions: (post.accountOptions as AccountOptionsMap | null) ?? undefined,
+          observability: {
+            source: "scheduler",
+            ...(post.user?.email ? { userEmail: post.user.email } : {}),
+            ...(post.user?.name ? { userName: post.user.name } : {}),
+          },
+        });
+      }
 
       await dispatchPostWebhooks(post.userId, "post.published", {
         id: post.id,
@@ -702,6 +857,8 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
           : Prisma.DbNull,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       },
     });
 
@@ -748,6 +905,8 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
           }) as Prisma.InputJsonValue,
           repostDueAt: null,
           repostStatus: "not_applicable",
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
         },
       });
 
@@ -784,6 +943,8 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         }) as Prisma.InputJsonValue,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       },
     });
 
@@ -917,6 +1078,126 @@ async function dispatchAutoRepost(post: DueRepostPost): Promise<DispatchPostResu
   }
 }
 
+async function dispatchScheduledFirstComment(post: DueFirstCommentPost): Promise<DispatchPostResult> {
+  const text = post.firstCommentText?.trim() ?? "";
+  const targets = buildFirstCommentTargets(post);
+
+  if (!text || targets.length === 0) {
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        firstCommentStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentErrorMessage: null,
+        firstCommentErrorDetails: Prisma.DbNull,
+      },
+    });
+    return { postId: post.id, success: true, status: "published" };
+  }
+
+  try {
+    await assertActiveSubscription(post.userId, {
+      action: "publish_scheduled_first_comment",
+      postId: post.id,
+      socialAccounts: toBillingSocialAccounts(post.accounts),
+    });
+
+    const results = await commentOnAccounts(
+      post.userId,
+      text,
+      targets,
+      (post.accountOptions as AccountOptionsMap | null) ?? undefined,
+      {
+        content: text,
+        postId: post.id,
+        source: "scheduler",
+        ...(post.user?.email ? { userEmail: post.user.email } : {}),
+        ...(post.user?.name ? { userName: post.user.name } : {}),
+      },
+    );
+    const outcome = summarizeFirstCommentOutcome(results);
+    const firstCommentResults = outcome.firstCommentResults as unknown as Prisma.InputJsonValue;
+
+    if (
+      results.some((result) => !result.success) &&
+      results.filter((result) => !result.success).every((result) => result.error === "LOCAL_RATE_LIMIT")
+    ) {
+      await prisma.post.update({
+        where: { id: post.id },
+        data: {
+          firstCommentStatus: "scheduled",
+          firstCommentDueAt: new Date(Date.now() + 60_000),
+          firstCommentResults,
+        },
+      });
+      return { postId: post.id, success: false, status: "scheduled" };
+    }
+
+    if (outcome.summary.overallSuccess) {
+      await prisma.post.update({
+        where: { id: post.id },
+        data: {
+          firstCommentStatus: "completed",
+          firstCommentedAt: new Date(),
+          firstCommentResults,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: Prisma.DbNull,
+        },
+      });
+
+      return { postId: post.id, success: true, status: "published" };
+    }
+
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        firstCommentStatus: "failed",
+        firstCommentResults,
+        firstCommentErrorMessage: outcome.errorMessage,
+        firstCommentErrorDetails: (outcome.errorDetails ?? Prisma.DbNull) as Prisma.InputJsonValue,
+      },
+    });
+
+    return { postId: post.id, success: false, status: "failed", errorMessage: outcome.errorMessage ?? undefined };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown error while posting first comment";
+
+    if (error instanceof PaymentRequiredError) {
+      log.info({ ...apiErrorLogPayload(error), postId: post.id }, "Scheduled first comment blocked by billing gate");
+
+      await prisma.post.update({
+        where: { id: post.id },
+        data: {
+          firstCommentStatus: "failed",
+          firstCommentErrorMessage: errorMessage,
+          firstCommentErrorDetails: sanitizeForJson({
+            code: "BILLING_ACCESS_REQUIRED",
+            reason: "billing_access_required",
+          }) as Prisma.InputJsonValue,
+        },
+      });
+
+      return { postId: post.id, success: false, status: "blocked", errorMessage };
+    }
+
+    log.error({ err: serializeError(error), postId: post.id }, "Scheduled first comment failed before completion");
+
+    await prisma.post.update({
+      where: { id: post.id },
+      data: {
+        firstCommentStatus: "failed",
+        firstCommentErrorMessage: errorMessage,
+        firstCommentErrorDetails: sanitizeForJson({
+          error: error instanceof Error ? error.message : String(error),
+          stack: error instanceof Error ? error.stack : undefined,
+        }) as Prisma.InputJsonValue,
+      },
+    });
+
+    return { postId: post.id, success: false, status: "failed", errorMessage };
+  }
+}
+
 const duePostInclude = {
   media: true,
   quotePost: {
@@ -942,6 +1223,7 @@ const duePostInclude = {
       platformAccountId: true,
       username: true,
       displayName: true,
+      scope: true,
     },
   },
 } as const;
@@ -972,12 +1254,13 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
   // The sweep never rejects, so this is only awaited for the run summary.
   const credentialRefreshPromise = refreshExpiringConnectedAccounts();
 
-  const [staleRecoveredPosts, staleRecoveredReposts] = await Promise.all([
+  const [staleRecoveredPosts, staleRecoveredReposts, staleRecoveredFirstComments] = await Promise.all([
     recoverStalePendingPosts(),
     recoverStalePendingReposts(),
+    recoverStalePendingFirstComments(),
   ]);
 
-  const [duePosts, dueReposts] = (await Promise.all([
+  const [duePosts, dueReposts, dueFirstComments] = (await Promise.all([
     prisma.post.findMany({
       where: {
         status: "scheduled",
@@ -1022,7 +1305,38 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       },
       take: MAX_POSTS_PER_RUN,
     }),
-  ])) as [DuePost[], DueRepostPost[]];
+    prisma.post.findMany({
+      where: {
+        status: "published",
+        firstCommentStatus: "scheduled",
+        firstCommentDueAt: {
+          lte: now,
+        },
+      },
+      include: {
+        user: {
+          select: {
+            email: true,
+            name: true,
+          },
+        },
+        accounts: {
+          select: {
+            id: true,
+            platform: true,
+            platformAccountId: true,
+            username: true,
+            displayName: true,
+            scope: true,
+          },
+        },
+      },
+      orderBy: {
+        firstCommentDueAt: "asc",
+      },
+      take: MAX_POSTS_PER_RUN,
+    }),
+  ])) as [DuePost[], DueRepostPost[], DueFirstCommentPost[]];
 
   if (duePosts[0]?.scheduledFor) {
     recordSchedulerQueueLag("post", now.getTime() - duePosts[0].scheduledFor.getTime());
@@ -1030,8 +1344,14 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
   if (dueReposts[0]?.repostDueAt) {
     recordSchedulerQueueLag("repost", now.getTime() - dueReposts[0].repostDueAt.getTime());
   }
+  if (dueFirstComments[0]?.firstCommentDueAt) {
+    recordSchedulerQueueLag("first_comment", now.getTime() - dueFirstComments[0].firstCommentDueAt.getTime());
+  }
 
   const repostTargetsByPostId = new Map(dueReposts.map((post) => [post.id, buildRepostTargets(post)]));
+  const firstCommentTargetsByPostId = new Map(
+    dueFirstComments.map((post) => [post.id, buildFirstCommentTargets(post)]),
+  );
   const duePostIds = new Set(duePosts.map((post) => post.id));
   const dispatchableDuePosts = orderPostsByQuoteDependencies(
     duePosts.filter((post) => {
@@ -1082,7 +1402,24 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     return true;
   });
 
-  if (duePosts.length === 0 && dueReposts.length === 0) {
+  const dispatchableDueFirstComments = dueFirstComments.filter((post) => {
+    const accountById = new Map(post.accounts.map((account) => [account.id, mapPlatformName(account.platform)]));
+    const disabledPlatforms = [
+      ...new Set(
+        (firstCommentTargetsByPostId.get(post.id) ?? [])
+          .map((target) => accountById.get(target.accountId))
+          .filter((platform) => platform !== undefined)
+          .filter((platform) => !isSocialPlatformEnabled(platform)),
+      ),
+    ];
+    if (disabledPlatforms.length > 0) {
+      log.info({ postId: post.id, disabledPlatforms }, "Deferring first comment for disabled social provider");
+      return false;
+    }
+    return true;
+  });
+
+  if (duePosts.length === 0 && dueReposts.length === 0 && dueFirstComments.length === 0) {
     const [credentialRefresh] = await Promise.all([credentialRefreshPromise, storageCollectionPromise]);
     return {
       startedAt: startedAt.toISOString(),
@@ -1105,9 +1442,16 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       blockedReposts: 0,
       skippedReposts: 0,
       staleRecoveredReposts,
+      processedFirstComments: 0,
+      completedFirstComments: 0,
+      failedFirstComments: 0,
+      blockedFirstComments: 0,
+      skippedFirstComments: 0,
+      staleRecoveredFirstComments,
       platformSummary: [],
       postResults: [],
       repostResults: [],
+      firstCommentResults: [],
     };
   }
 
@@ -1117,6 +1461,12 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
       ...dispatchableDueReposts.flatMap((post) => {
         const accountById = new Map(post.accounts.map((account) => [account.id, mapPlatformName(account.platform)]));
         return (repostTargetsByPostId.get(post.id) ?? [])
+          .map((target) => accountById.get(target.accountId))
+          .filter((platform) => platform !== undefined);
+      }),
+      ...dispatchableDueFirstComments.flatMap((post) => {
+        const accountById = new Map(post.accounts.map((account) => [account.id, mapPlatformName(account.platform)]));
+        return (firstCommentTargetsByPostId.get(post.id) ?? [])
           .map((target) => accountById.get(target.accountId))
           .filter((platform) => platform !== undefined);
       }),
@@ -1142,6 +1492,7 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
   const postsToProcess: DuePost[] = [];
   const postsToProcessIds = new Set<string>();
   const repostsToProcess: DueRepostPost[] = [];
+  const firstCommentsToProcess: DueFirstCommentPost[] = [];
   const skippedByPlatform = new Map<string, number>();
 
   for (const post of dispatchableDuePosts) {
@@ -1258,12 +1609,60 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     }
   }
 
+  for (const post of dispatchableDueFirstComments) {
+    const targets = firstCommentTargetsByPostId.get(post.id) ?? [];
+    const accountById = new Map(post.accounts.map((account) => [account.id, mapPlatformName(account.platform)]));
+    const costs = new Map<string, number>();
+
+    const completed = await prisma.publishCheckpoint.findMany({
+      where: { postId: post.id, operation: "first_comment", state: "succeeded" },
+      select: { accountId: true },
+    });
+    for (const target of targets) {
+      if (completed.some((checkpoint) => checkpoint.accountId === target.accountId)) continue;
+      const platform = accountById.get(target.accountId);
+      if (platform) {
+        costs.set(platform, Math.min(getRateLimit(platform).maxPosts, (costs.get(platform) ?? 0) + 1));
+      }
+    }
+
+    if (costs.size === 0) {
+      firstCommentsToProcess.push(post);
+      continue;
+    }
+
+    const canSend = [...costs].every(([platform, cost]) => {
+      const budget = platformBudgets.get(platform);
+      return !!budget && budget.availableSlots - budget.sent >= cost;
+    });
+
+    if (!canSend) {
+      for (const [platform, cost] of costs) {
+        const budget = platformBudgets.get(platform);
+        if (!budget || budget.availableSlots - budget.sent < cost) {
+          skippedByPlatform.set(platform, (skippedByPlatform.get(platform) ?? 0) + 1);
+        }
+      }
+      continue;
+    }
+
+    firstCommentsToProcess.push(post);
+    for (const [platform, cost] of costs) {
+      const budget = platformBudgets.get(platform);
+      if (budget) {
+        budget.sent += cost;
+      }
+    }
+  }
+
   const claimedPosts = await claimPosts(postsToProcess);
   const claimedReposts = await claimReposts(repostsToProcess);
+  const claimedFirstComments = await claimFirstComments(firstCommentsToProcess);
 
-  const [postResults, repostResults] = await Promise.all([
+  const [postResults, repostResults, firstCommentResults] = await Promise.all([
     publishClaimedPosts(claimedPosts),
     Promise.all(claimedReposts.map((post) => dispatchAutoRepost(post))),
+    Promise.all(claimedFirstComments.map((post) => dispatchScheduledFirstComment(post))),
   ]);
 
   const publishedPosts = postResults.filter((result) => result.status === "published").length;
@@ -1272,12 +1671,15 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
   const completedReposts = repostResults.filter((result) => result.success).length;
   const failedReposts = repostResults.filter((result) => result.status === "failed").length;
   const blockedReposts = repostResults.filter((result) => result.status === "blocked").length;
+  const completedFirstComments = firstCommentResults.filter((result) => result.success).length;
+  const failedFirstComments = firstCommentResults.filter((result) => result.status === "failed").length;
+  const blockedFirstComments = firstCommentResults.filter((result) => result.status === "blocked").length;
 
   const actualAttempts = await prisma.publishAttempt.groupBy({
     by: ["platform"],
     where: {
       createdAt: { gte: startedAt },
-      postId: { in: [...claimedPosts, ...claimedReposts].map((post) => post.id) },
+      postId: { in: [...claimedPosts, ...claimedReposts, ...claimedFirstComments].map((post) => post.id) },
     },
     _count: true,
   });
@@ -1306,10 +1708,13 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     {
       duePosts: duePosts.length,
       dueReposts: dueReposts.length,
+      dueFirstComments: dueFirstComments.length,
       processedPosts: claimedPosts.length,
       processedReposts: claimedReposts.length,
+      processedFirstComments: claimedFirstComments.length,
       skippedPosts: duePosts.length - claimedPosts.length,
       skippedReposts: dueReposts.length - claimedReposts.length,
+      skippedFirstComments: dueFirstComments.length - claimedFirstComments.length,
       staleRecoveredPosts,
       credentialRefresh: {
         checked: credentialRefresh.checked,
@@ -1318,12 +1723,16 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
         skipped: credentialRefresh.skipped,
       },
       staleRecoveredReposts,
+      staleRecoveredFirstComments,
       publishedPosts,
       failedPosts,
       blockedPosts,
       completedReposts,
       failedReposts,
       blockedReposts,
+      completedFirstComments,
+      failedFirstComments,
+      blockedFirstComments,
       platformSummary,
     },
     "Scheduled posts dispatch completed",
@@ -1350,9 +1759,16 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
     blockedReposts,
     skippedReposts: dueReposts.length - claimedReposts.length,
     staleRecoveredReposts,
+    processedFirstComments: claimedFirstComments.length,
+    completedFirstComments,
+    failedFirstComments,
+    blockedFirstComments,
+    skippedFirstComments: dueFirstComments.length - claimedFirstComments.length,
+    staleRecoveredFirstComments,
     platformSummary,
     postResults,
     repostResults,
+    firstCommentResults,
   };
 }
 

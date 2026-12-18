@@ -275,6 +275,7 @@ describe("MCP tool JSON schemas", () => {
       message: validation.message,
       postingMode: "now" as const,
       scheduledFor: null,
+      firstComment: { enabled: false, text: "", delayMinutes: 0 },
       quotePostId: null,
       mediaCount: 0,
       accounts: [account],

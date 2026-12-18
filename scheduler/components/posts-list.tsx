@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { PostMetricsInline } from "@/components/analytics/post-metrics-inline";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
+import { PostCategoryBadge } from "@/components/scheduling/post-category-badge";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
 import {
   AlertDialog,
@@ -43,10 +44,23 @@ interface PostsListProps {
   pageSize: number;
   onPageSizeChange: (pageSize: number) => void;
   onPostDeleted?: () => void;
+  /** BIGBANG category filter: a category id, "none" for uncategorized, or null for all. */
+  category?: string | null;
+  /** BIGBANG: show each post's category on its card. */
+  showCategory?: boolean;
 }
 
-export function PostsList({ type, page, pageSize, onPageChange, onPageSizeChange, onPostDeleted }: PostsListProps) {
-  const { data, isLoading: postsLoading, isFetching } = usePaginatedPosts(type, page, pageSize);
+export function PostsList({
+  type,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  onPostDeleted,
+  category = null,
+  showCategory = false,
+}: PostsListProps) {
+  const { data, isLoading: postsLoading, isFetching } = usePaginatedPosts(type, page, pageSize, category);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
 
   const posts = data?.posts ?? [];
@@ -66,7 +80,13 @@ export function PostsList({ type, page, pageSize, onPageChange, onPageSizeChange
       )}
       <div className={`space-y-4 flex flex-col ${isFetching ? "opacity-70" : ""}`}>
         {posts.map((post: SocialPost) => (
-          <PostCard key={post.id} post={post} accounts={accounts} onDeleted={onPostDeleted} />
+          <PostCard
+            key={post.id}
+            post={post}
+            accounts={accounts}
+            onDeleted={onPostDeleted}
+            showCategory={showCategory}
+          />
         ))}
       </div>
 
@@ -88,10 +108,12 @@ function PostCard({
   post,
   accounts,
   onDeleted,
+  showCategory,
 }: {
   post: SocialPost;
   accounts: ConnectedAccount[];
   onDeleted?: () => void;
+  showCategory: boolean;
 }) {
   const { copy, locale } = useUiCopy();
   const { hasFeature } = useFeatures();
@@ -186,7 +208,12 @@ function PostCard({
           }}
           post={post}
           {...summary}
-          metrics={<PostMetricsInline analytics={post.analytics} />}
+          metrics={
+            <>
+              {showCategory && post.category ? <PostCategoryBadge category={post.category} className="mt-2" /> : null}
+              <PostMetricsInline analytics={post.analytics} />
+            </>
+          }
           dateLabel={postCardDateLabel(post, locale, copy)}
           actions={
             readOnly ? undefined : (

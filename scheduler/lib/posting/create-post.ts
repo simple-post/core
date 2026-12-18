@@ -12,6 +12,7 @@ import {
   lockUserForQuota,
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
+import { assertPostCategory } from "@/lib/categories/service";
 import { PostsModel } from "@/lib/db";
 import { requireBigBang } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
@@ -23,33 +24,40 @@ import { tagPostContent } from "@/lib/link-utm/apply";
 import { createLogger, serializeError } from "@/lib/logger";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { requireAuth } from "@/lib/middleware/auth";
-import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import type { PostingResultCallback } from "@/lib/posting";
 import { toAccountResultsMap } from "@/lib/posting/account-results";
+import {
+  latestPublishTime,
+  parseAccountScheduleEntries,
+  planAccountSchedules,
+  type AccountScheduleRow,
+} from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
 import { longestThreadLength } from "@/lib/posting/thread-length";
+import { computeNextSlotTimes } from "@/lib/posting-slots/next-slot";
 import { linkPreviewPost } from "@/lib/preview/receipts";
 import { prisma } from "@/lib/prisma";
 import { validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
+import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { resolveAccountsWorkspace } from "@/lib/scheduling/workspace-scope";
 import { handleApiError, BadRequestError, ApiError, ValidationError, sanitizeForJson } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import { createPostSchema } from "@/lib/validations/posts";
+import { createPostSchema, usesAdvancedScheduling } from "@/lib/validations/posts";
 import { getScheduledForValueError, parseScheduledForValue } from "@/lib/validations/scheduled-time";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import { assertSupportedAccounts, assertSupportedPost, isExternalRestSession } from "@/lib/youtube/api-access";
-import type { AccountResultsMap, MediaFile, ThreadSegmentResult } from "@/types";
+import type { AccountResultsMap, MediaFile, PostingMode, ThreadSegmentResult } from "@/types";
 
 const log = createLogger("api:posts");
-
-type PostingMode = "now" | "schedule" | "draft";
 
 async function getScheduleWarnings(userId: string, scheduledFor: Date | null) {
   if (!scheduledFor) return [];
@@ -109,6 +117,8 @@ export async function createPost(
     const repository = new PostsModel(userId);
 
     const parsed = createPostSchema.parse(await readBody(req));
+    // Categories, per-account times and next-slot scheduling are BIGBANG-only.
+    if (usesAdvancedScheduling(parsed)) await requireBigBangScheduling(userId);
     if (parsed.firstComment?.enabled) {
       await requireBigBang(userId);
     }
@@ -151,10 +161,46 @@ export async function createPost(
       },
     });
 
-    const postingMode = validated.postingMode;
-    const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor);
+    const postingMode: PostingMode = validated.postingMode === "next_slot" ? "schedule" : validated.postingMode;
+    const categoryId = validated.categoryId ?? null;
+    let workspaceId: string | null = null;
+    if (categoryId) workspaceId = await assertPostCategory(userId, categoryId, validated.accountIds);
+    else if (validated.postingMode === "next_slot") {
+      workspaceId = await resolveAccountsWorkspace(userId, validated.accountIds);
+    }
+
+    let scheduledFor: Date | null;
+    let accountSchedules: AccountScheduleRow[] = [];
+    if (validated.postingMode === "next_slot" || validated.accountSchedules?.length) {
+      if (postingMode === "now") {
+        throw new BadRequestError(serverMessage("Per-account times require scheduling or saving as a draft."));
+      }
+      const requested =
+        validated.postingMode === "next_slot"
+          ? await computeNextSlotTimes({
+              userId,
+              workspaceId,
+              categoryId,
+              accountIds: validated.accountIds,
+              timeZone: validated.timeZone,
+            })
+          : parseAccountScheduleEntries(validated.accountSchedules!);
+      const plan = planAccountSchedules({ mode: postingMode, accountIds: validated.accountIds, requested });
+      scheduledFor = plan.scheduledFor;
+      accountSchedules = plan.rows;
+    } else {
+      scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor);
+    }
     const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
-    const scheduleWarnings = await getScheduleWarnings(userId, plan.last);
+    const lastSchedule =
+      plan.dates.length > 0 && scheduledFor && plan.last
+        ? new Date(
+            plan.last.getTime() +
+              (latestPublishTime(accountSchedules, scheduledFor) ?? scheduledFor).getTime() -
+              scheduledFor.getTime(),
+          )
+        : latestPublishTime(accountSchedules, scheduledFor);
+    const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? lastSchedule : null);
     if (postingMode === "now") {
       log.debug("Posting immediately (now)");
     } else if (postingMode === "schedule") {
@@ -215,10 +261,11 @@ export async function createPost(
     }
 
     if (postingMode !== "draft" && scheduledFor) {
-      const credentialIssues = await getCredentialIssuesForPublishTime({
-        accountIds: validated.accountIds,
-        publishAt: plan.last ?? scheduledFor,
+      const credentialIssues = await getCredentialIssuesForSchedule({
         userId,
+        accountIds: validated.accountIds,
+        rows: plan.dates.length > 0 ? [] : accountSchedules,
+        scheduledFor: plan.dates.length > 0 ? (lastSchedule ?? scheduledFor) : scheduledFor,
       });
       if (credentialIssues.length > 0) {
         throw new BadRequestError(joinedValidationMessages(credentialIssues, " "));
@@ -275,6 +322,8 @@ export async function createPost(
               firstCommentDueAt: null,
               thread: validated.thread,
               quotePostId: validated.quotePostId,
+              ...(categoryId ? { categoryId } : {}),
+              ...(accountSchedules.length > 0 ? { accountSchedules } : {}),
               idempotencyKey: validated.idempotencyKey,
               utm,
             },

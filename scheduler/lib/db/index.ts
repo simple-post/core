@@ -25,6 +25,8 @@ type PostSnapshot = SocialPost & { updatedAt: Date };
 export interface PaginationOptions {
   page?: number;
   limit?: number;
+  /** BIGBANG: restrict to one category id, or "none" for uncategorized posts. */
+  category?: PostCategoryFilter;
 }
 
 export interface PaginatedResult<T> {
@@ -37,6 +39,20 @@ export interface PaginatedResult<T> {
     hasNextPage: boolean;
     hasPreviousPage: boolean;
   };
+}
+
+// Category and per-account schedule rows travel with every mapped post.
+const POST_SCHEDULING_INCLUDE = {
+  category: { select: { id: true, name: true, color: true } },
+  accountSchedules: { select: { accountId: true, scheduledFor: true }, orderBy: { scheduledFor: "asc" } },
+} as const;
+
+/** `category` list filter: a category id, or "none" for uncategorized posts. */
+export type PostCategoryFilter = string | "none";
+
+function categoryWhere(category?: PostCategoryFilter): Prisma.PostWhereInput {
+  if (!category) return {};
+  return { categoryId: category === "none" ? null : category };
 }
 
 const POST_ANALYTICS_BADGE_SELECT = {
@@ -88,23 +104,24 @@ export class PostsModel {
     this.userId = userId;
   }
 
-  async getPostCounts() {
+  async getPostCounts(options: { category?: PostCategoryFilter } = {}) {
+    const listFilter = { ...this.listFilter, ...categoryWhere(options.category) };
     const [drafts, scheduled, past, failed, failedLatest] = await Promise.all([
       prisma.post.count({
-        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "draft" },
+        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "draft" },
       }),
       prisma.post.count({
-        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "scheduled" },
+        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "scheduled" },
       }),
       prisma.post.count({
-        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "published" },
+        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "published" },
       }),
       prisma.post.count({
-        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
+        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
       }),
       prisma.post.aggregate({
         _max: { updatedAt: true },
-        where: { ...this.listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
+        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
       }),
     ]);
 
@@ -120,10 +137,11 @@ export class PostsModel {
   }
 
   async getScheduledPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
-    const { page = 1, limit = 25 } = options;
+    const { page = 1, limit = 25, category } = options;
     const skip = (page - 1) * limit;
     const where = {
       ...this.listFilter,
+      ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
       status: "scheduled",
@@ -135,6 +153,7 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
+          ...POST_SCHEDULING_INCLUDE,
         },
         orderBy: [{ scheduledFor: { sort: "asc", nulls: "last" } }, { id: "asc" }],
         skip,
@@ -161,21 +180,28 @@ export class PostsModel {
   // Non-draft posts scheduled inside [start, end), used by the dashboard
   // calendar. Not paginated: the range is capped by the API route and a
   // month of posts is small.
-  async getPostsBetween(start: Date, end: Date): Promise<PostSnapshot[]> {
+  //
+  // A staggered post (per-account times) appears when its dispatcher pointer or
+  // any of its per-account rows falls inside the range.
+  async getPostsBetween(
+    start: Date,
+    end: Date,
+    options: { category?: PostCategoryFilter } = {},
+  ): Promise<PostSnapshot[]> {
+    const range = { gte: start, lt: end };
     const posts = await prisma.post.findMany({
       where: {
         ...this.listFilter,
+        ...categoryWhere(options.category),
         userId: this.userId,
         workspaceReviewId: null,
         status: { not: "draft" },
-        scheduledFor: {
-          gte: start,
-          lt: end,
-        },
+        OR: [{ scheduledFor: range }, { accountSchedules: { some: { scheduledFor: range } } }],
       },
       include: {
         media: true,
         accounts: true,
+        ...POST_SCHEDULING_INCLUDE,
       },
       orderBy: {
         scheduledFor: "asc",
@@ -186,11 +212,12 @@ export class PostsModel {
   }
 
   async getDraftPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
-    const { page = 1, limit = 25 } = options;
+    const { page = 1, limit = 25, category } = options;
     const skip = (page - 1) * limit;
 
     const where = {
       ...this.listFilter,
+      ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
       status: "draft",
@@ -202,6 +229,7 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
+          ...POST_SCHEDULING_INCLUDE,
         },
         orderBy: {
           updatedAt: "desc",
@@ -232,13 +260,14 @@ export class PostsModel {
   }
 
   async getPublishedPosts(options: PaginationOptions = {}, web = false): Promise<PaginatedResult<PostSnapshot>> {
-    const { page = 1, limit = 25 } = options;
+    const { page = 1, limit = 25, category } = options;
     const skip = (page - 1) * limit;
 
     const analyticsEnabled = await hasFeature(this.userId, "POST_ANALYTICS");
     const platforms = analyticsEnabled ? await analyticsPlatforms(this.userId, this.userId, web) : undefined;
     const where = {
       ...this.listFilter,
+      ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
       status: "published",
@@ -250,6 +279,7 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
+          ...POST_SCHEDULING_INCLUDE,
           analytics: analyticsEnabled && {
             where: { platform: { in: platforms } },
             select: POST_ANALYTICS_BADGE_SELECT,
@@ -288,11 +318,12 @@ export class PostsModel {
   }
 
   async getFailedPosts(options: PaginationOptions = {}): Promise<PaginatedResult<PostSnapshot>> {
-    const { page = 1, limit = 25 } = options;
+    const { page = 1, limit = 25, category } = options;
     const skip = (page - 1) * limit;
 
     const where = {
       ...this.listFilter,
+      ...categoryWhere(category),
       userId: this.userId,
       workspaceReviewId: null,
       status: "failed",
@@ -304,6 +335,7 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
+          ...POST_SCHEDULING_INCLUDE,
         },
         orderBy: [{ scheduledFor: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
         skip,
@@ -362,6 +394,17 @@ export class PostsModel {
         firstCommentStatus: postData.firstCommentStatus ?? "not_applicable",
         thread: postData.thread ? (postData.thread as unknown as object) : undefined,
         quotePostId: postData.quotePostId ?? undefined,
+        categoryId: postData.categoryId ?? undefined,
+        ...(postData.accountSchedules?.length
+          ? {
+              accountSchedules: {
+                create: postData.accountSchedules.map((row) => ({
+                  accountId: row.accountId,
+                  scheduledFor: row.scheduledFor,
+                })),
+              },
+            }
+          : {}),
         linkUtm: postData.utm ?? undefined,
         accounts: {
           connect: postData.accountIds.map((id) => ({ id, userId, workspaceId: postData.workspaceId ?? null })),
@@ -382,6 +425,7 @@ export class PostsModel {
       include: {
         media: true,
         accounts: true,
+        ...POST_SCHEDULING_INCLUDE,
       },
     });
 
@@ -437,6 +481,11 @@ export class PostsModel {
       threadResults?: unknown | null;
       accountResults?: unknown | null;
       quotePostId?: string | null;
+      category?: { connect: { id: string } } | { disconnect: true };
+      accountSchedules?: {
+        deleteMany: Record<string, never>;
+        create?: Array<{ accountId: string; scheduledFor: Date }>;
+      };
       linkUtm?: Prisma.InputJsonValue | typeof Prisma.DbNull;
       accounts?: { set: Array<{ id: string }> };
       media?: { deleteMany: Record<string, never>; create: Array<Record<string, unknown>> };
@@ -483,6 +532,23 @@ export class PostsModel {
     if (updates.threadResults !== undefined) updateData.threadResults = updates.threadResults ?? null;
     if (updates.accountResults !== undefined) updateData.accountResults = updates.accountResults ?? null;
     if (updates.quotePostId !== undefined) updateData.quotePostId = updates.quotePostId;
+    if (updates.categoryId !== undefined) {
+      updateData.category = updates.categoryId ? { connect: { id: updates.categoryId } } : { disconnect: true };
+    }
+    // Replaces the per-account times; an empty list makes the post non-staggered.
+    if (updates.accountSchedules !== undefined) {
+      updateData.accountSchedules = {
+        deleteMany: {},
+        ...(updates.accountSchedules.length > 0
+          ? {
+              create: updates.accountSchedules.map((row) => ({
+                accountId: row.accountId,
+                scheduledFor: row.scheduledFor,
+              })),
+            }
+          : {}),
+      };
+    }
     if (updates.utm !== undefined) updateData.linkUtm = updates.utm || Prisma.DbNull;
 
     // Handle account updates
@@ -523,6 +589,8 @@ export class PostsModel {
         updates.accountOverrides,
         updates.thread,
         updates.quotePostId,
+        updates.categoryId,
+        updates.accountSchedules,
         updates.repostEnabled,
         updates.repostDelayHours,
         updates.firstCommentEnabled,
@@ -536,6 +604,7 @@ export class PostsModel {
         include: {
           media: true,
           accounts: true,
+          ...POST_SCHEDULING_INCLUDE,
         },
       })
       .catch((error: unknown) => {
@@ -560,6 +629,7 @@ export class PostsModel {
       include: {
         media: true,
         accounts: true,
+        ...POST_SCHEDULING_INCLUDE,
       },
     });
 
@@ -654,6 +724,9 @@ export class PostsModel {
     threadResults?: unknown;
     accountResults?: unknown;
     quotePostId: string | null;
+    categoryId?: string | null;
+    category?: { id: string; name: string; color: string } | null;
+    accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
     linkUtm?: unknown;
     accounts: Array<{ id: string }>;
     media: Array<{
@@ -720,6 +793,17 @@ export class PostsModel {
       threadResults: (post.threadResults as Record<string, ThreadSegmentResult[]> | null) ?? undefined,
       accountResults: (post.accountResults as AccountResultsMap | null) ?? undefined,
       quotePostId: post.quotePostId,
+      // Scheduling extras are omitted unless set, so posts of users who never
+      // use categories or per-account times serialize exactly as before.
+      ...(post.categoryId ? { categoryId: post.categoryId, category: post.category ?? null } : {}),
+      ...(post.accountSchedules?.length
+        ? {
+            accountSchedules: post.accountSchedules.map((row) => ({
+              accountId: row.accountId,
+              scheduledFor: new Date(row.scheduledFor),
+            })),
+          }
+        : {}),
       ...(utm ? { utm } : {}),
     };
   }

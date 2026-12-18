@@ -20,6 +20,8 @@ import {
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { HelpLink } from "@/components/help-link";
 import { PreviewImport } from "@/components/preview-import";
+import { CategoryPicker } from "@/components/scheduling/category-picker";
+import { useSchedulingState } from "@/components/scheduling/use-scheduling-state";
 import { useRepeatSchedule } from "@/components/repeat-picker";
 import {
   ComposerClearButton,
@@ -48,6 +50,8 @@ import {
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
+import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import { accountIdsForPlatforms, parseSlotPrefill } from "@/lib/scheduling/slot-link";
 import { isScheduledTimeError, isTrialSubmissionError } from "@/lib/utils/api-response-error";
 import {
   getDraftScheduledFor,
@@ -106,6 +110,7 @@ export function CreatePostForm() {
   const submitPostMutation = useSubmitPost();
   const repeat = useRepeatSchedule();
   const { data: defaultRepostSettings } = useRepostSettings();
+  const scheduling = useSchedulingState();
 
   const {
     preview,
@@ -147,7 +152,7 @@ export function CreatePostForm() {
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [trialSubmissionError, setTrialSubmissionError] = useState<string | null>(null);
 
-  const { hasFeature } = useFeatures();
+  const { hasFeature, isPending: featuresPending } = useFeatures();
   const composer = useSharedComposer({
     postingMode,
     requireTikTokConsent: postingMode !== "draft",
@@ -171,11 +176,24 @@ export function CreatePostForm() {
   // schedule mode at that slot's time. Applied only after the stored draft
   // hydrates, so hydration doesn't overwrite it.
   const slotParam = searchParams.get("slot");
+  // Advanced scheduling adds `category` and `accounts` (or `platforms`) to an account-specific marker.
+  const hasSlotOptions =
+    Boolean(slotParam) &&
+    (searchParams.has("platforms") || searchParams.has("accounts") || searchParams.has("category"));
+  const hasSlotPlatformsParam =
+    hasSlotOptions &&
+    (featuresPending || scheduling.enabled) &&
+    (searchParams.has("platforms") || searchParams.has("accounts"));
+  const [slotPlatforms, setSlotPlatforms] = useState<string[]>([]);
+  const [slotAccountIds, setSlotAccountIds] = useState<string[]>([]);
+  const setSchedulingCategory = scheduling.setCategoryId;
   const quotePostParam = searchParams.get("quotePostId");
   const isImportOrRecovery = searchParams.has("preview") || searchParams.has("resumeDraft");
 
   useEffect(() => {
     if (!userId || !isHydrated || accountsLoading || isImportOrRecovery || quotePostParam || quotePostId) return;
+    // The slot link's platforms take precedence over the saved default destinations.
+    if (hasSlotPlatformsParam || slotPlatforms.length > 0 || slotAccountIds.length > 0) return;
     if (destinationPreferences.isPending && accounts.length !== 1) return;
     const available = new Set(accounts.map((account) => account.id));
     const defaults =
@@ -189,10 +207,13 @@ export function CreatePostForm() {
     applyDefaultAccountIds,
     destinationPreferences.data,
     destinationPreferences.isPending,
+    hasSlotPlatformsParam,
     isHydrated,
     isImportOrRecovery,
     quotePostId,
     quotePostParam,
+    slotAccountIds.length,
+    slotPlatforms.length,
     userId,
   ]);
 
@@ -230,21 +251,59 @@ export function CreatePostForm() {
   ]);
 
   useEffect(() => {
-    if (!isHydrated || !slotParam) return;
+    if (!isHydrated || !slotParam || (hasSlotOptions && featuresPending)) return;
 
     const slotDate = parseSlotOccurrenceKey(slotParam);
+    const prefill = parseSlotPrefill((name) => searchParams.get(name));
     router.replace("/schedule", { scroll: false });
 
     if (slotDate && slotDate > new Date()) {
       setPostingMode("schedule");
       setScheduledDate(format(slotDate, "yyyy-MM-dd"));
       setScheduledTime(format(slotDate, "HH:mm"));
+      // Open slots of a category or platform start the post in that category on those platforms.
+      if (!scheduling.enabled) return;
+      if (prefill.category) setSchedulingCategory(prefill.category);
+      if (prefill.accountIds.length > 0) setSlotAccountIds(prefill.accountIds);
+      else if (prefill.platforms.length > 0) setSlotPlatforms(prefill.platforms);
     }
-  }, [isHydrated, router, setPostingMode, setScheduledDate, setScheduledTime, slotParam]);
+  }, [
+    isHydrated,
+    router,
+    searchParams,
+    setSchedulingCategory,
+    scheduling.enabled,
+    hasSlotOptions,
+    featuresPending,
+    setPostingMode,
+    setScheduledDate,
+    setScheduledTime,
+    slotParam,
+  ]);
+
+  useEffect(() => {
+    if (slotAccountIds.length === 0 || accountsLoading || !isHydrated) return;
+    if (selectedAccountIds.length === 0) {
+      const available = new Set(accounts.map((account) => account.id));
+      const ids = slotAccountIds.filter((id) => available.has(id));
+      if (ids.length > 0) setSelectedAccountIds(ids);
+    }
+    setSlotAccountIds([]);
+  }, [accounts, accountsLoading, isHydrated, selectedAccountIds.length, setSelectedAccountIds, slotAccountIds]);
+
+  // Preselect the slot's platforms once the accounts are known, unless accounts are already selected.
+  useEffect(() => {
+    if (slotPlatforms.length === 0 || accountsLoading || !isHydrated) return;
+    if (selectedAccountIds.length === 0) {
+      const ids = accountIdsForPlatforms(accounts, slotPlatforms);
+      if (ids.length > 0) setSelectedAccountIds(ids);
+    }
+    setSlotPlatforms([]);
+  }, [accounts, accountsLoading, isHydrated, selectedAccountIds.length, setSelectedAccountIds, slotPlatforms]);
 
   useEffect(() => {
     setScheduleError(null);
-  }, [postingMode, scheduledDate, scheduledTime]);
+  }, [postingMode, scheduledDate, scheduledTime, scheduling.platformTimes, scheduling.perPlatform]);
 
   // The rejection was about this particular set of accounts and thread length.
   useEffect(() => {
@@ -345,6 +404,8 @@ export function CreatePostForm() {
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string;
+        categoryId?: string;
+        accountSchedules?: { accountId: string; scheduledFor: string }[];
         utm?: ReturnType<typeof normalizeLinkUtm>;
       } = {
         message: message.trim(),
@@ -367,13 +428,35 @@ export function CreatePostForm() {
       }
 
       if (postingMode === "schedule") {
-        const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);
-        if (!scheduledFor) {
-          setScheduleError(copy("Choose a valid date and time before scheduling this post."));
-          return;
+        // Per-platform times only exist for BIGBANG users; equal times collapse to one scheduledFor.
+        const resolution = scheduling.enabled
+          ? resolveScheduleTimes({
+              accounts: selectedAccounts,
+              perPlatform: scheduling.perPlatform,
+              platformTimes: scheduling.platformTimes,
+              scheduledDate,
+              scheduledTime,
+            })
+          : null;
+        if (resolution?.kind === "staggered") {
+          body.accountSchedules = resolution.accountSchedules;
+          body.repeatDates = repeat.dates(resolution.earliest);
+        } else {
+          const scheduledFor =
+            resolution?.kind === "single"
+              ? resolution.scheduledFor
+              : parseLocalScheduledDateTime(scheduledDate, scheduledTime);
+          if (!scheduledFor) {
+            setScheduleError(copy("Choose a valid date and time before scheduling this post."));
+            return;
+          }
+          body.scheduledFor = scheduledFor.toISOString();
+          body.repeatDates = repeat.dates(scheduledFor);
         }
-        body.scheduledFor = scheduledFor.toISOString();
-        body.repeatDates = repeat.dates(scheduledFor);
+      }
+
+      if (scheduling.enabled && scheduling.categoryId) {
+        body.categoryId = scheduling.categoryId;
       }
 
       const filteredAccountOptions = selectedAccountIds.reduce((acc, accountId) => {
@@ -417,6 +500,8 @@ export function CreatePostForm() {
       });
 
       saveDestinationSelection(selectedAccountIds);
+      // The new post occupies slots, so cached next-slot suggestions are stale.
+      if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) clearRecoveryDraft();
 
@@ -477,9 +562,23 @@ export function CreatePostForm() {
     [postingMode, scheduledDate, scheduledTime],
   );
 
+  const hasStaggeredTimeErrors =
+    postingMode === "schedule" &&
+    scheduling.enabled &&
+    Object.keys(
+      staggeredScheduleErrors({
+        accounts: selectedAccounts,
+        perPlatform: scheduling.perPlatform,
+        platformTimes: scheduling.platformTimes,
+        scheduledDate,
+        scheduledTime,
+      }),
+    ).length > 0;
+
   const isFormValid =
     composer.isContentValid &&
     !trialAllowance.blocked &&
+    !hasStaggeredTimeErrors &&
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
 
   return (
@@ -502,6 +601,7 @@ export function CreatePostForm() {
                     enabled={hasDraftContent}
                     onClick={() => {
                       composer.resetFeedback();
+                      scheduling.reset();
                       repeat.reset();
                       resetDraftToDefaults();
                       toast.success(copy("Draft cleared"));
@@ -531,7 +631,16 @@ export function CreatePostForm() {
           {composer.sections.content({ maxThreadSegments: trialAllowance.maxThreadSegments })}
         </div>
       }
-      mediaOptions={composer.sections.mediaOptions}
+      mediaOptions={
+        scheduling.enabled ? (
+          <>
+            {composer.sections.mediaOptions}
+            <CategoryPicker value={scheduling.categoryId} onChange={scheduling.setCategoryId} />
+          </>
+        ) : (
+          composer.sections.mediaOptions
+        )
+      }
       schedule={
         <div id="composer-time" tabIndex={-1} className="space-y-2 scroll-mt-24">
           <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
@@ -540,6 +649,7 @@ export function CreatePostForm() {
             scheduledTime={scheduledTime}
             onScheduledDateChange={setScheduledDate}
             onScheduledTimeChange={setScheduledTime}
+            advanced={{ accounts: selectedAccounts, scheduling }}
           />
           {repeat.picker(scheduledDate, scheduledTime)}
           <TrialExpiryScheduleWarningNotice scheduledFor={scheduledForPreview} />

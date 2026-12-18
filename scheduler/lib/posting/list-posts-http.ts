@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { PostsModel } from "@/lib/db";
 import { analyticsRequestSession } from "@/lib/post-analytics/http/request-session";
+import { categoryFilterFromSearchParams } from "@/lib/scheduling/access";
 import { handleApiError } from "@/lib/utils/errors";
 import { externalPostListFilter, isExternalRestSession } from "@/lib/youtube/api-access";
 
@@ -18,11 +19,12 @@ export async function listPosts(req: NextRequest, web: boolean) {
     const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10));
     const limit = Math.min(100, Math.max(1, Number.parseInt(searchParams.get("limit") || "25", 10)));
 
-    const paginationOptions = { page, limit };
+    const category = await categoryFilterFromSearchParams(session.user.id, searchParams);
+    const paginationOptions = { page, limit, ...(category ? { category } : {}) };
 
     switch (type) {
       case "counts": {
-        return NextResponse.json(await repository.getPostCounts(), {
+        return NextResponse.json(await repository.getPostCounts(category ? { category } : {}), {
           headers: {
             "Cache-Control": "private, no-store",
           },
@@ -47,10 +49,10 @@ export async function listPosts(req: NextRequest, web: boolean) {
       default: {
         // For "all" type, we don't support pagination - return all posts
         const [drafts, scheduled, past, failed] = await Promise.all([
-          repository.getDraftPosts({ page: 1, limit: 1000 }),
-          repository.getScheduledPosts({ page: 1, limit: 1000 }),
-          repository.getPastPosts({ page: 1, limit: 1000 }, web),
-          repository.getFailedPosts({ page: 1, limit: 1000 }),
+          repository.getDraftPosts({ ...paginationOptions, page: 1, limit: 1000 }),
+          repository.getScheduledPosts({ ...paginationOptions, page: 1, limit: 1000 }),
+          repository.getPastPosts({ ...paginationOptions, page: 1, limit: 1000 }, web),
+          repository.getFailedPosts({ ...paginationOptions, page: 1, limit: 1000 }),
         ]);
         const posts = [...drafts.data, ...scheduled.data, ...past.data, ...failed.data];
         return NextResponse.json({ posts });

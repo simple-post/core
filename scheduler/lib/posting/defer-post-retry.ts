@@ -20,6 +20,39 @@ export function getDeferredAccountIds(errorDetails: unknown): Set<string> | unde
   if (Array.isArray(ids) && ids.length > 0 && ids.every((id) => typeof id === "string")) return new Set(ids);
 }
 
+/**
+ * Per-account retry times (epoch ms) of a staggered post's deferred accounts,
+ * stored next to `retryAccountIds` as `retryAccountTimes: { accountId: iso }`.
+ * An account without a stored time is treated as due.
+ */
+export function getDeferredAccountTimes(errorDetails: unknown): Map<string, number> {
+  const stored = errorDetailsRecord(errorDetailsRecord(errorDetails).retryAccountTimes);
+  const times = new Map<string, number>();
+  for (const [accountId, value] of Object.entries(stored)) {
+    const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
+    if (Number.isFinite(at)) times.set(accountId, at);
+  }
+  return times;
+}
+
+function retryTimesRecord(times: Map<string, number>, accountIds: string[]): Record<string, string> {
+  return Object.fromEntries(
+    accountIds.flatMap((accountId) => {
+      const at = times.get(accountId);
+      return at === undefined ? [] : [[accountId, new Date(at).toISOString()]];
+    }),
+  );
+}
+
+/** `errorDetails` fields that record which accounts wait for a retry and when each is due. */
+export function retryAccountFields(
+  accountIds: string[],
+  times: Map<string, number>,
+): { retryAccountIds: string[]; retryAccountTimes: Record<string, string> } {
+  const unique = [...new Set(accountIds)];
+  return { retryAccountIds: unique, retryAccountTimes: retryTimesRecord(times, unique) };
+}
+
 export function mergeDeferredFailures(errorDetails: unknown, results: PostingResult[]): PostingResult[] {
   const previous = errorDetailsRecord(errorDetails).failedPlatforms;
   const attemptedIds = new Set(results.map((result) => result.accountId));
@@ -68,6 +101,17 @@ export async function deferPostRetry(
   threadResults: unknown,
   tiktokRetryApproved = false,
   previousErrorDetails?: unknown,
+  options: {
+    /** Always record `retryAccountIds` so only the retried accounts publish next (staggered posts). */
+    trackRetryAccounts?: boolean;
+    /**
+     * Never schedule the retry later than this (the next staggered account's
+     * time, or the earliest retry of another deferred account).
+     */
+    notLaterThan?: Date | null;
+    /** Deferred accounts that were not part of this batch because their own retry time has not arrived. */
+    carriedRetries?: Map<string, number>;
+  } = {},
 ) {
   const failures = results.filter((result) => !result.success);
   const previous = errorDetailsRecord(previousErrorDetails);
@@ -152,9 +196,20 @@ export async function deferPostRetry(
   const retryAt = Math.min(instagramAt, otherAt);
   const waitingInstagram =
     instagramAt > retryAt && instagramAt !== Infinity ? { accountIds: instagramIds, retryAt: instagramAt } : undefined;
+  const retryTimes = new Map<string, number>([
+    ...regular.map((result): [string, number] => [result.accountId, now + RETRY_DELAY_MS]),
+    ...(waitingInstagram ? [] : instagramIds).map((accountId): [string, number] => [accountId, instagramAt]),
+    ...threadsChecks.map(({ accountId, nextCheckAt }): [string, number] => [accountId, nextCheckAt]),
+  ]);
+  const carried = options.trackRetryAccounts ? (options.carriedRetries ?? new Map<string, number>()) : new Map();
+  for (const [accountId, at] of carried) if (!retryTimes.has(accountId)) retryTimes.set(accountId, at);
   const retryAccountIds =
-    hasThreadsChecks || deferredAccounts || instagramAt !== Infinity
-      ? [...[...threadsChecks, ...regular].map(({ accountId }) => accountId), ...(waitingInstagram ? [] : instagramIds)]
+    hasThreadsChecks || deferredAccounts || instagramAt !== Infinity || options.trackRetryAccounts
+      ? [
+          ...[...threadsChecks, ...regular].map(({ accountId }) => accountId),
+          ...(waitingInstagram ? [] : instagramIds),
+          ...carried.keys(),
+        ]
       : undefined;
   const delay = minutes && minutes > 1 ? `${minutes} minutes` : "one minute";
   await prisma.post.update({
@@ -162,7 +217,7 @@ export async function deferPostRetry(
     data: {
       status: "scheduled",
       tiktokRetryApproved,
-      scheduledFor: new Date(retryAt),
+      scheduledFor: new Date(options.notLaterThan ? Math.min(retryAt, options.notLaterThan.getTime()) : retryAt),
       errorMessage:
         waitingAt !== Infinity && !waitingInstagram
           ? "Instagram media preparation will be retried."
@@ -181,7 +236,10 @@ export async function deferPostRetry(
       errorDetails: sanitizeForJson({
         ...previous,
         failedPlatforms: retryAccountIds ? mergeDeferredFailures(previous, results) : failures,
-        retryAccountIds,
+        retryAccountIds: retryAccountIds && [...new Set(retryAccountIds)],
+        // Per-account retry times let a staggered post leave a deferred account alone until its own time.
+        retryAccountTimes:
+          options.trackRetryAccounts && retryAccountIds ? retryTimesRecord(retryTimes, retryAccountIds) : undefined,
         waitingInstagram,
         ...Object.fromEntries(mediaRetries.map(({ key, count }) => [key, count])),
       }) as Prisma.InputJsonValue,

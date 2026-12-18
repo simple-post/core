@@ -7,6 +7,7 @@ import { validateQuoteSource } from "@/lib/quote/source";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 import { getScheduledForValueError } from "@/lib/validations/scheduled-time";
 
+import { withoutAccountFailures } from "./account-schedules";
 import { getTikTokPostRecovery } from "./tiktok-recovery";
 
 /** A timing-only recovery. Content, media, checkpoints, quotas and successful destinations stay intact. */
@@ -29,7 +30,21 @@ export async function scheduleTikTokRetry(
     throw new BadRequestError(
       serverMessage("This post does not have a recoverable TikTok failure. Inspect its results before retrying."),
     );
-  const failedIds = post.accountIds.filter((id) => !post.accountResults?.[id]?.success);
+  const staggered = (post.accountSchedules?.length ?? 0) > 0;
+  // A staggered post only retries the accounts that failed or were left paused
+  // (named in its failure details); accounts that never ran keep their own times.
+  const recoveredIds = new Set(
+    Array.isArray(post.errorDetails?.failedPlatforms)
+      ? (post.errorDetails.failedPlatforms as Array<{ accountId?: string }>).flatMap((failure) =>
+          failure.accountId ? [failure.accountId] : [],
+        )
+      : [],
+  );
+  const failedIds = post.accountIds.filter((id) => {
+    const result = post.accountResults?.[id];
+    if (result?.success) return false;
+    return !staggered || Boolean(result) || recoveredIds.has(id);
+  });
   const issues = await getCredentialIssuesForPublishTime({ userId, accountIds: failedIds, publishAt: scheduledFor });
   if (issues.length > 0) throw new BadRequestError(joinedValidationMessages(issues, " "));
   await validateQuoteSource({
@@ -53,13 +68,26 @@ export async function scheduleTikTokRetry(
           serverMessage("The previous upload outcome is uncertain. Reconcile it before retrying."),
         );
     }
+    // A staggered post retries its failed accounts at the new time: only their
+    // failure entries are cleared (successes and other accounts kept) so they
+    // are due again. The pointer follows the earliest account still waiting.
+    const rows = post.accountSchedules ?? [];
+    const retried = new Set(failedIds);
+    const movedRows = rows.map((row) =>
+      retried.has(row.accountId) ? { accountId: row.accountId, scheduledFor } : row,
+    );
+    const retainedResults = withoutAccountFailures(post.accountResults, failedIds);
+    const waitingTimes = movedRows
+      .filter((row) => !retainedResults?.[row.accountId])
+      .map((row) => row.scheduledFor.getTime());
     const updated = await repository.updatePost(
       postId,
       {
         status: "scheduled",
         tiktokRetryApproved: true,
-        scheduledFor,
+        scheduledFor: staggered ? new Date(Math.min(scheduledFor.getTime(), ...waitingTimes)) : scheduledFor,
         errorMessage: "Another TikTok attempt is scheduled. Acceptance is not guaranteed.",
+        ...(staggered ? { accountResults: retainedResults, accountSchedules: movedRows } : {}),
       },
       { status: post.status, updatedAt: post.updatedAt },
       tx,

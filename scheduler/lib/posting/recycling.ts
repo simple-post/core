@@ -78,6 +78,11 @@ export async function scheduleRepeats(
         firstCommentText: post.firstCommentText,
         firstCommentDelayMinutes: post.firstCommentDelayMinutes,
         utm: post.utm,
+        categoryId: post.categoryId ?? undefined,
+        accountSchedules: post.accountSchedules?.map((row) => ({
+          accountId: row.accountId,
+          scheduledFor: new Date(scheduledFor.getTime() + row.scheduledFor.getTime() - post.scheduledFor!.getTime()),
+        })),
         thread,
         quotePostId,
         scheduledFor,

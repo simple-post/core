@@ -54,7 +54,10 @@ export function Calendar({
       day.entries.map((entry) => {
         const { threadsSchedule } = entry;
         entries.set(entry.id, entry);
-        if (entry.postId) entries.set(entry.postId, entry);
+        // A staggered post has one entry per distinct time, all with the same
+        // postId; those are addressed by their own entry id.
+        const staggered = entry.postId !== null && entry.id !== `post:${entry.postId}`;
+        if (entry.postId && !staggered) entries.set(entry.postId, entry);
         return {
           key: entry.id,
           // localTime is a display label (for example "5:00 PM"), not an ISO
@@ -69,7 +72,7 @@ export function Calendar({
               ? []
               : [
                   {
-                    id: entry.postId ?? entry.id,
+                    id: staggered ? entry.id : (entry.postId ?? entry.id),
                     message: entry.message ?? "",
                     status: entry.status,
                     platforms: entry.platforms,

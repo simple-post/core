@@ -81,6 +81,8 @@ it.each([
     include: {
       media: true,
       accounts: true,
+      category: expect.any(Object),
+      accountSchedules: expect.any(Object),
       analytics: {
         where: { platform: { in: expect.not.arrayContaining(["youtube"]) } },
         select: expect.objectContaining({ views: true, likes: true }),
@@ -106,7 +108,12 @@ it.each([
 
   expect(postMock.findMany).toHaveBeenCalledWith({
     where: { userId: "u1", workspaceReviewId: null, status },
-    include: include ?? { media: true, accounts: true },
+    include: include ?? {
+      media: true,
+      accounts: true,
+      category: expect.any(Object),
+      accountSchedules: expect.any(Object),
+    },
     orderBy,
     skip: 25,
     take: 25,
@@ -190,3 +197,101 @@ jest.mock("@/lib/utils/storage-lifecycle", () => ({
   assertStorageAvailable: jest.fn(),
   queueStorageDeletion: jest.fn(),
 }));
+
+describe("category filter and staggered posts", () => {
+  it("filters list queries and counts by category id or uncategorized", async () => {
+    postMock.findMany.mockResolvedValue([]);
+    postMock.count.mockResolvedValue(0);
+    postMock.aggregate = jest.fn().mockResolvedValue({ _max: { updatedAt: null } });
+
+    await new PostsModel("u1").getScheduledPosts({ category: "c1" });
+    expect(postMock.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { userId: "u1", workspaceReviewId: null, status: "scheduled", categoryId: "c1" },
+      }),
+    );
+    await new PostsModel("u1").getDraftPosts({ category: "none" });
+    expect(postMock.count).toHaveBeenLastCalledWith({
+      where: { userId: "u1", workspaceReviewId: null, status: "draft", categoryId: null },
+    });
+    await new PostsModel("u1").getPostCounts({ category: "c1" });
+    expect(postMock.count).toHaveBeenCalledWith({
+      where: { userId: "u1", workspaceReviewId: null, status: "failed", categoryId: "c1" },
+    });
+  });
+
+  it("does not filter by category when none is requested", async () => {
+    postMock.findMany.mockResolvedValue([]);
+    postMock.count.mockResolvedValue(0);
+    await new PostsModel("u1").getFailedPosts();
+    expect(postMock.count).toHaveBeenCalledWith({ where: { userId: "u1", workspaceReviewId: null, status: "failed" } });
+  });
+
+  it("returns staggered posts to the calendar when any per-account time is in range", async () => {
+    postMock.findMany.mockResolvedValue([]);
+    const start = new Date("2026-09-01T00:00:00Z");
+    const end = new Date("2026-10-01T00:00:00Z");
+    await new PostsModel("u1").getPostsBetween(start, end, { category: "c1" });
+    expect(postMock.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: "u1",
+          workspaceReviewId: null,
+          status: { not: "draft" },
+          categoryId: "c1",
+          OR: [
+            { scheduledFor: { gte: start, lt: end } },
+            { accountSchedules: { some: { scheduledFor: { gte: start, lt: end } } } },
+          ],
+        },
+      }),
+    );
+  });
+
+  it("maps category and per-account schedules, and omits them when absent", async () => {
+    const plain = row();
+    postMock.findFirst.mockResolvedValueOnce(plain as never);
+    const unchanged = await new PostsModel("u1").getPostById("p1");
+    expect(unchanged).not.toHaveProperty("categoryId");
+    expect(unchanged).not.toHaveProperty("category");
+    expect(unchanged).not.toHaveProperty("accountSchedules");
+
+    const at = new Date("2026-09-02T09:00:00Z");
+    postMock.findFirst.mockResolvedValueOnce({
+      ...plain,
+      categoryId: "c1",
+      category: { id: "c1", name: "News", color: "blue" },
+      accountSchedules: [{ accountId: "a1", scheduledFor: at }],
+    } as never);
+    const staggered = await new PostsModel("u1").getPostById("p1");
+    expect(staggered).toMatchObject({
+      categoryId: "c1",
+      category: { id: "c1", name: "News", color: "blue" },
+      accountSchedules: [{ accountId: "a1", scheduledFor: at }],
+    });
+  });
+
+  it("replaces per-account schedules and category on update, and leaves them alone otherwise", async () => {
+    postMock.update.mockResolvedValue(row() as never);
+    const at = new Date("2026-09-02T09:00:00Z");
+    await new PostsModel("u1").updatePost("p1", {
+      categoryId: "c1",
+      accountSchedules: [{ accountId: "a1", scheduledFor: at }],
+    });
+    expect(postMock.update.mock.calls[0][0].data).toMatchObject({
+      category: { connect: { id: "c1" } },
+      accountSchedules: { deleteMany: {}, create: [{ accountId: "a1", scheduledFor: at }] },
+    });
+
+    await new PostsModel("u1").updatePost("p1", { categoryId: null, accountSchedules: [] });
+    expect(postMock.update.mock.calls[1][0].data).toMatchObject({
+      category: { disconnect: true },
+      accountSchedules: { deleteMany: {} },
+    });
+    expect(postMock.update.mock.calls[1][0].data.accountSchedules).not.toHaveProperty("create");
+
+    await new PostsModel("u1").updatePost("p1", { message: "x" });
+    expect(postMock.update.mock.calls[2][0].data).not.toHaveProperty("category");
+    expect(postMock.update.mock.calls[2][0].data).not.toHaveProperty("accountSchedules");
+  });
+});

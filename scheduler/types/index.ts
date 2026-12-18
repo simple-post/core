@@ -131,10 +131,26 @@ export interface SocialPost {
   accountResults?: AccountResultsMap | null;
   quotePostId?: string | null;
   idempotencyKey?: string | null;
+  /** Optional post category (BIGBANG). Omitted when the post has none. */
+  categoryId?: string | null;
+  category?: PostCategoryRef | null;
+  /** Per-account publish times of a staggered post (BIGBANG). Omitted when not staggered. */
+  accountSchedules?: AccountSchedule[];
   /** Campaign parameters applied to links in this post. Absent when campaign links are off. */
   utm?: LinkUtm | null;
   /** Cross-account metric totals for published posts (lists only). */
   analytics?: PostAnalyticsBadge | null;
+}
+
+export interface PostCategoryRef {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface AccountSchedule {
+  accountId: string;
+  scheduledFor: Date;
 }
 
 export interface PostAnalyticsBadge {

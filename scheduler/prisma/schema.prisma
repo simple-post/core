@@ -92,6 +92,7 @@ model User {
   repostSettings               UserRepostSettings?
   threadsScheduleMarkers        ThreadsScheduleMarker[]
   postingSlots                 PostingSlot[]
+  postCategories               PostCategory[]
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
   photoVideoProjects           PhotoVideoProject[]
@@ -258,12 +259,58 @@ model PostingSlot {
   time     String // "HH:mm" (24h)
   weekdays Int[] // enabled days of week, 0 = Sunday … 6 = Saturday (JS Date#getDay)
 
+  // Slot scope. All null = the Personal general scope (every pre-existing row).
+  workspaceId String? // null = Personal; else the team workspace the slot belongs to
+  workspace   TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  accountId   String? // null = every account; else one connected account
+  account     ConnectedAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  categoryId  String? // null = no category
+  category    PostCategory? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([userId, time])
   @@index([userId])
+  @@index([userId, workspaceId])
+  @@index([workspaceId])
+  @@index([categoryId])
+  @@index([accountId])
   @@map("posting_slot")
+}
+
+model PostCategory {
+  id          String  @id @default(cuid())
+  userId      String // owner: the user (Personal) or the workspace creator
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String? // null = Personal
+  workspace   TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String // 1..40 chars, unique per scope case-insensitively (enforced in code)
+  color       String // one of a fixed palette
+  position    Int     @default(0)
+  paused      Boolean @default(false) // scheduled posts in this category do not publish
+  shuffle     Boolean @default(false) // next slot is a random upcoming slot, not the soonest
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  posts Post[]
+  slots PostingSlot[]
+
+  @@index([userId, workspaceId])
+  @@index([workspaceId])
+  @@map("post_category")
+}
+
+model PostAccountSchedule {
+  postId       String
+  post         Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  accountId    String
+  account      ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  scheduledFor DateTime
+
+  @@id([postId, accountId])
+  @@index([scheduledFor])
+  @@map("post_account_schedule")
 }
 
 // Calendar reminders for schedules verified in the native Threads composer.
@@ -370,6 +417,8 @@ model ConnectedAccount {
 
   // Relations
   posts                   Post[]
+  accountSchedules        PostAccountSchedule[]
+  postingSlots            PostingSlot[]
   disconnectNotifications AccountDisconnectNotification[]
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]
@@ -522,6 +571,13 @@ model Post {
   // of publishing twice.
   idempotencyKey String?
 
+  // Optional category (Personal or workspace scoped); cleared if the category is deleted.
+  categoryId String?
+  category   PostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  // Per-account publish times for staggered posts. Empty = every account
+  // publishes at Post.scheduledFor, which stays the dispatcher pointer.
+  accountSchedules PostAccountSchedule[]
   // Campaign parameters applied to http(s) links in the post text at validation and publish.
   linkUtm Json?
 
@@ -534,6 +590,7 @@ model Post {
   @@unique([userId, idempotencyKey])
   @@index([userId, status])
   @@index([userId, scheduledFor])
+  @@index([userId, categoryId])
   @@index([quotePostId])
   @@index([workspaceReviewId])
   @@index([storageOwnerId])
@@ -1184,6 +1241,8 @@ model SeriesAlbum {
 
 model TeamWorkspace {
   library WorkspaceLibrary?
+  postingSlots PostingSlot[]
+  postCategories PostCategory[]
   mediaSeries MediaSeries[]
   seriesAlbums SeriesAlbum[]
   threadsScheduleMarkers ThreadsScheduleMarker[]

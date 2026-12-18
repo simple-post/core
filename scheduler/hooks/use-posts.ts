@@ -16,7 +16,11 @@ export interface PaginationInfo {
   hasPreviousPage: boolean;
 }
 
-type RawSocialPost = Omit<SocialPost, "scheduledFor" | "createdAt" | "publishedAt" | "updatedAt"> & {
+type RawSocialPost = Omit<
+  SocialPost,
+  "scheduledFor" | "createdAt" | "publishedAt" | "updatedAt" | "accountSchedules"
+> & {
+  accountSchedules?: Array<{ accountId: string; scheduledFor: string }>;
   updatedAt?: string;
   scheduledFor?: string | null;
   createdAt: string;
@@ -44,13 +48,27 @@ export interface PostCountsResult {
 }
 
 function parsePost(post: RawSocialPost): SocialPost {
+  const { accountSchedules, ...rest } = post;
   return {
-    ...post,
+    ...rest,
     updatedAt: post.updatedAt ? new Date(post.updatedAt) : undefined,
     scheduledFor: post.scheduledFor ? new Date(post.scheduledFor) : null,
     createdAt: new Date(post.createdAt),
     publishedAt: post.publishedAt ? new Date(post.publishedAt) : undefined,
+    ...(accountSchedules
+      ? {
+          accountSchedules: accountSchedules.map((schedule) => ({
+            accountId: schedule.accountId,
+            scheduledFor: new Date(schedule.scheduledFor),
+          })),
+        }
+      : {}),
   };
+}
+
+/** `&category=<id>|none` for the BIGBANG category filter; empty without a filter. */
+function categoryQuery(category?: string | null): string {
+  return category ? `&category=${encodeURIComponent(category)}` : "";
 }
 
 export type PostsListType = "drafts" | "scheduled" | "past" | "failed";
@@ -60,9 +78,10 @@ async function fetchPaginatedPosts(
   page: number,
   limit: number,
   copy: SourceCopy,
+  category?: string | null,
 ): Promise<PaginatedPostsResult> {
   const postsPath = type === "past" ? "/api/dashboard/posts" : "/api/v1/posts";
-  const url = `${postsPath}?type=${type}&page=${page}&limit=${limit}`;
+  const url = `${postsPath}?type=${type}&page=${page}&limit=${limit}${categoryQuery(category)}`;
   const response = await fetch(url);
   if (!response.ok) {
     throw new ApiResponseError(await response.json().catch(() => null), copy("Failed to fetch posts"), response.status);
@@ -81,8 +100,9 @@ async function fetchPaginatedPosts(
   };
 }
 
-async function fetchCalendarPosts(from: Date, to: Date, copy: SourceCopy) {
+async function fetchCalendarPosts(from: Date, to: Date, copy: SourceCopy, category?: string | null) {
   const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+  if (category) params.set("category", category);
   const response = await fetch(`/api/v1/posts/calendar?${params.toString()}`);
   if (!response.ok) {
     throw new ApiResponseError(
@@ -118,8 +138,8 @@ async function fetchPost(id: string, copy: SourceCopy): Promise<SocialPost | nul
   return data.post ? parsePost(data.post) : null;
 }
 
-async function fetchPostCounts(copy: SourceCopy): Promise<PostCountsResult> {
-  const response = await fetch("/api/v1/posts?type=counts");
+async function fetchPostCounts(copy: SourceCopy, category?: string | null): Promise<PostCountsResult> {
+  const response = await fetch(`/api/v1/posts?type=counts${categoryQuery(category)}`);
   if (!response.ok) {
     throw new ApiResponseError(
       await response.json().catch(() => null),
@@ -130,20 +150,22 @@ async function fetchPostCounts(copy: SourceCopy): Promise<PostCountsResult> {
   return (await response.json()) as PostCountsResult;
 }
 
-export function usePaginatedPosts(type: PostsListType, page: number = 1, limit: number = 25) {
+export function usePaginatedPosts(type: PostsListType, page: number = 1, limit: number = 25, category?: string | null) {
   const { copy } = useUiCopy();
   return useQuery({
-    queryKey: queryKeys.paginatedPosts(type, page, limit),
-    queryFn: () => fetchPaginatedPosts(type, page, limit, copy),
+    queryKey: queryKeys.paginatedPosts(type, page, limit, category),
+    queryFn: () => fetchPaginatedPosts(type, page, limit, copy, category),
     placeholderData: keepPreviousData,
   });
 }
 
-export function usePostCounts() {
+export function usePostCounts(category?: string | null) {
   const { copy } = useUiCopy();
   return useQuery({
-    queryKey: queryKeys.postCounts,
-    queryFn: () => fetchPostCounts(copy),
+    queryKey: queryKeys.postCountsFor(category),
+    queryFn: () => fetchPostCounts(copy, category),
+    // Only a category filter switches between cached counts; everyone else keeps the original behaviour.
+    placeholderData: category ? keepPreviousData : undefined,
     // A billing denial is terminal until access changes. SubscriptionGate
     // rechecks billing and replaces this dashboard with the subscribe screen.
     refetchInterval: (query) =>
@@ -151,11 +173,11 @@ export function usePostCounts() {
   });
 }
 
-export function useCalendarPosts(from: Date, to: Date) {
+export function useCalendarPosts(from: Date, to: Date, category?: string | null) {
   const { copy } = useUiCopy();
   return useQuery({
-    queryKey: queryKeys.calendarPosts(from.toISOString(), to.toISOString()),
-    queryFn: () => fetchCalendarPosts(from, to, copy),
+    queryKey: queryKeys.calendarPosts(from.toISOString(), to.toISOString(), category),
+    queryFn: () => fetchCalendarPosts(from, to, copy, category),
     placeholderData: keepPreviousData,
   });
 }

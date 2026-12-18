@@ -41,6 +41,8 @@ const SAVED_DATA_TOOLS = new Set([
   "list_post_analytics",
   "get_post_analytics",
   "get_account_analytics",
+  "get_posting_slots",
+  "list_post_categories",
   "list_workspaces",
   "get_team_workspace",
   "get_workspace_connections",

@@ -21,6 +21,7 @@ import {
   type Batch,
   type Config,
 } from "./plan";
+import { delivered } from "./receipts";
 import {
   captions,
   exclusions,
@@ -65,7 +66,7 @@ function following(last: Date, rule: NonNullable<Config["repeat"]>) {
   } while (Date.parse(at) <= Date.now() + 30 * minute);
   return new Date(at);
 }
-async function destinations(userId: string, config: Config, rows: Batch[]) {
+export async function destinations(userId: string, config: Config, rows: Batch[]) {
   const accounts = await targets(userId, config.workspaceId);
   if (
     config.action === "review" &&
@@ -264,7 +265,9 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
     await prisma.mediaSeries.updateMany({ where, data: pending(queue) });
     return;
   }
-  const deliver = await prepare(userId, plan.name, config, row, selected[0].platform, media, selected);
+  const sent = delivered(plan.config);
+  const receipt = sent.find((s) => s.day === current.day);
+  const deliver = await prepare(userId, plan.name, config, row, selected[0].platform, media, selected, receipt);
   const slot = new Date(row.at);
   const latest = lastSlot && lastSlot > slot ? lastSlot : slot;
   queue.splice(index, 1);
@@ -297,7 +300,45 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
       const output = await deliver(tx);
       if (config.action !== "draft" && slot.getTime() <= Date.now())
         throw new LinkError("Planned time has passed. Choose a new time.");
-      await tx.mediaSeriesOutput.create({ data: { ...output, seriesId: id, slot, assetIds: row.assetIds } });
+      const record = { ...output, seriesId: id, slot, assetIds: row.assetIds };
+      if (receipt) {
+        const updated = await tx.mediaSeriesOutput.updateMany({
+          where: { seriesId: id, postId: receipt.postId },
+          data: record,
+        });
+        if (updated.count !== 1) throw new LinkError("Post history changed.");
+      } else await tx.mediaSeriesOutput.create({ data: record });
+      if (current.day !== undefined) {
+        const { postId } = output;
+        let stamp: string;
+        if (config.workspaceId) {
+          const post = await tx.teamPost.findUniqueOrThrow({ where: { id: postId } });
+          stamp = String(post.revision);
+        } else {
+          const post = await tx.post.findUniqueOrThrow({ where: { id: postId } });
+          stamp = post.updatedAt.toISOString();
+        }
+        await tx.mediaSeries.update({
+          where: { id },
+          data: {
+            config: {
+              ...config,
+              profiles,
+              sent: [
+                ...sent.filter((s) => s.day !== current.day),
+                {
+                  day: current.day,
+                  postId,
+                  stamp,
+                  row,
+                  action: config.action,
+                  accounts: config.accountIds ?? [row.accountId],
+                },
+              ],
+            },
+          },
+        });
+      }
     },
     { timeout: 120_000 },
   );

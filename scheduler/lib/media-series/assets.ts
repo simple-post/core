@@ -102,7 +102,7 @@ export async function video(userId: string, row: Batch, scope?: string | null) {
   )
     throw new LinkError("Video preparation failed or changed. Choose a different motion or photo order.");
   if (view.status === "draft") view = await queuePhotoVideo(userId, view.id, 0);
-  return { id: view.id, file: view.video ? await photoVideoAttachment(userId, view.id, 0) : null };
+  return { id: view.id, stage: view.status, file: view.video ? await photoVideoAttachment(userId, view.id, 0) : null };
 }
 
 export async function temporary<T>(file: Pick<MediaFile, "url">, work: (path: string) => Promise<T>) {

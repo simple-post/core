@@ -103,7 +103,7 @@ export const validatePostOutputSchema = z.object({
  *
  * Image fitting rewrites `input.media`, `input.thread` and `input.accountOptions`
  * in place, so callers that persist the post keep the fitted values — including
- * the parts the MCP wire schemas cannot express, such as thread segment media
+ * the parts the MCP wire schemas cannot express, such as media IDs
  * and `contentType`. Never round-trip the returned `fittedMedia` back through
  * `toMediaFiles`; read the arrays passed in here instead.
  */

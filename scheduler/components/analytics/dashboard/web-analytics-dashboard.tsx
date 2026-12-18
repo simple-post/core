@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { getAnalyticsJson, toSearchParams } from "@/hooks/use-analytics";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { usePlatformSupport } from "@/hooks/use-platform-support";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AnalyticsSummary } from "@/lib/post-analytics/query";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
@@ -51,6 +52,7 @@ export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?
     }),
     [copy],
   );
+  const { data: platformSupport } = usePlatformSupport("analytics", workspaceId);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const readOnly = useWorkspaceReadOnly() || !canManage;
@@ -75,6 +77,7 @@ export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?
         workspaceId={workspaceId}
         readOnly={readOnly}
         filters={filters}
+        platformSupport={platformSupport}
         updateFilters={updateFilters}
         renderChannelAnalytics={({ workspace, period, from, to }) => (
           <YouTubeChannelAnalytics filters={{ workspace, period, from, to }} />

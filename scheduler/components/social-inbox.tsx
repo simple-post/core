@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowUpRight, Eye, Heart, MessageSquare, RefreshCw } fro
 
 import { PlatformFilter } from "@/components/platform-filter";
 import { PlatformIconBadge } from "@/components/platform-icons";
+import { PlatformSupportCaption, PlatformSupportPanel } from "@/components/platform-support";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getPlatformById } from "@/components/visual/platforms";
@@ -15,6 +16,7 @@ import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { PlatformPostPreview } from "@/features/platform-preview/platform-post-preview";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { PlatformSupport } from "@/lib/platform-support";
 import type { SocialInbox as InboxPage, SocialInboxItem } from "@/lib/social/activity";
 import { cn } from "@/lib/utils";
 
@@ -332,7 +334,10 @@ export function SocialInbox({
   canManage: canWrite = true,
   viewerId,
   embedded = false,
+  platformSupport,
 }: {
+  /** Which platforms work today and which are coming soon. Without it the inbox shows no platform guidance. */
+  platformSupport?: PlatformSupport;
   viewerId?: string;
   embedded?: boolean;
   connection?: string | null;
@@ -381,6 +386,8 @@ export function SocialInbox({
     .flatMap((account) => account.lastCheckedAt ?? [])
     .sort()
     .at(-1);
+  // No connected account can feed the inbox yet: explain what is supported instead of an empty list.
+  const unsupported = Boolean(platformSupport && feed.data && !feed.isPlaceholderData && accounts.length === 0);
   const canSync = canManage && accounts.some((account) => account.canSync);
   const showSyncMore =
     canManage &&
@@ -460,139 +467,153 @@ export function SocialInbox({
     <Root className={cn("mx-auto max-w-6xl pb-16", !embedded && "px-[clamp(18px,4vw,48px)] pt-6")}>
       <header className="mb-5 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{copy("Inbox")}</h1>
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs text-muted-foreground" role="status">
-            {syncing || autoSync.isFetching
-              ? copy("Checking for new activity…")
-              : lastChecked
-                ? copy("Last checked {{time}}", {
-                    time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
-                      new Date(lastChecked),
-                    ),
-                  })
-                : null}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={copy("Refresh inbox")}
-            title={copy("Refresh inbox")}
-            onClick={() => sync(true)}
-            disabled={syncing || !canSync}>
-            <RefreshCw
-              className={cn("size-4", (syncing || autoSync.isFetching) && "motion-safe:animate-spin")}
-              aria-hidden
-            />
-          </Button>
-        </div>
-      </header>
-      {(syncError || connection) && (
-        <p role="status" className="mb-4 text-sm text-amber-600 dark:text-amber-300">
-          {syncError ?? copy("The platform did not grant all inbox permissions.")}
-        </p>
-      )}
-      <div className="mb-4 space-y-2">
-        {accounts
-          .filter(
-            (account) =>
-              account.error || account.permissionUrl || account.needsLikePermission || account.noTrackedPosts,
-          )
-          .map((account) => (
-            <div
-              key={account.id}
-              className="flex flex-wrap items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
-              <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
-              <PlatformIconBadge platform={account.platform} className="size-5" />
-              <span className="min-w-48 flex-1">
-                {account.name} ·{" "}
-                {account.error ??
-                  (account.permissionUrl
-                    ? copy("Reconnect to enable inbox activity.")
-                    : account.needsLikePermission
-                      ? copy("Reconnect to sync likes from X.")
-                      : copy(
-                          "No posts with a saved platform ID. Activity starts with posts published through SimplePost.",
-                        ))}
-              </span>
-              {(account.permissionUrl || account.needsLikePermission) && canManage && (
-                <Button asChild variant="outline" size="sm">
-                  <Link
-                    href={
-                      (transport && account.permissionUrl) ||
-                      reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)
-                    }>
-                    {copy("Reconnect")}
-                  </Link>
-                </Button>
-              )}
-            </div>
-          ))}
-      </div>
-      <section aria-label={copy("Inbox items")} className="rounded-xl border bg-card px-4 sm:px-5">
-        <div id="inbox-filters" tabIndex={-1} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <PlatformFilter
-            platforms={platforms}
-            selected={selectedPlatforms}
-            onChange={(update) => setSelectedPlatforms((current) => update(current).sort())}
-          />
-          <Button
-            size="sm"
-            type="button"
-            aria-pressed={needsReply}
-            variant={needsReply ? "secondary" : "ghost"}
-            onClick={() => setNeedsReply(!needsReply)}>
-            {copy("Unanswered")}
-          </Button>
-        </div>
-        {items.map((item, index) => (
-          <InboxRow
-            key={item.id}
-            item={item}
-            workspaceId={workspaceId}
-            canManage={canManage}
-            showAccount={(accountCounts.get(item.platform) ?? 0) > 1}
-            refresh={refresh}
-            onLiked={confirmLike}
-            focusNext={() => focusNext(index)}
-          />
-        ))}
-        {items.length === 0 && (
-          <div className="border-t border-border px-5 py-12 text-center text-sm text-muted-foreground">
-            {feed.isPending || feed.isPlaceholderData ? (
-              copy("Loading inbox…")
-            ) : feed.isError ? (
-              feed.error.message
-            ) : accounts.length === 0 ? (
-              <Link
-                className="text-primary underline underline-offset-4"
-                href={workspaceHref("/accounts", workspaceId)}>
-                {copy("Manage accounts")}
-              </Link>
-            ) : !lastSync && autoSync.isFetching ? (
-              copy("Checking for new activity…")
-            ) : !lastSync && autoSync.isError ? (
-              autoSync.error.message
-            ) : (
-              copy("No activity matches these filters.")
-            )}
-          </div>
-        )}
-        {feed.hasNextPage && !feed.isPlaceholderData && (
-          <div className="border-t border-border p-3 text-center">
-            <Button size="sm" variant="ghost" onClick={() => feed.fetchNextPage()} disabled={feed.isFetchingNextPage}>
-              {copy("Load more")}
+        {!unsupported && (
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs text-muted-foreground" role="status">
+              {syncing || autoSync.isFetching
+                ? copy("Checking for new activity…")
+                : lastChecked
+                  ? copy("Last checked {{time}}", {
+                      time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
+                        new Date(lastChecked),
+                      ),
+                    })
+                  : null}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={copy("Refresh inbox")}
+              title={copy("Refresh inbox")}
+              onClick={() => sync(true)}
+              disabled={syncing || !canSync}>
+              <RefreshCw
+                className={cn("size-4", (syncing || autoSync.isFetching) && "motion-safe:animate-spin")}
+                aria-hidden
+              />
             </Button>
           </div>
         )}
-      </section>
+      </header>
+      {unsupported && platformSupport ? (
+        <PlatformSupportPanel feature="inbox" support={platformSupport} workspaceId={workspaceId} />
+      ) : (
+        <>
+          {(syncError || connection) && (
+            <p role="status" className="mb-4 text-sm text-amber-600 dark:text-amber-300">
+              {syncError ?? copy("The platform did not grant all inbox permissions.")}
+            </p>
+          )}
+          <div className="mb-4 space-y-2">
+            {accounts
+              .filter(
+                (account) =>
+                  account.error || account.permissionUrl || account.needsLikePermission || account.noTrackedPosts,
+              )
+              .map((account) => (
+                <div
+                  key={account.id}
+                  className="flex flex-wrap items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm">
+                  <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+                  <PlatformIconBadge platform={account.platform} className="size-5" />
+                  <span className="min-w-48 flex-1">
+                    {account.name} ·{" "}
+                    {account.error ??
+                      (account.permissionUrl
+                        ? copy("Reconnect to enable inbox activity.")
+                        : account.needsLikePermission
+                          ? copy("Reconnect to sync likes from X.")
+                          : copy(
+                              "No posts with a saved platform ID. Activity starts with posts published through SimplePost.",
+                            ))}
+                  </span>
+                  {(account.permissionUrl || account.needsLikePermission) && canManage && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link
+                        href={
+                          (transport && account.permissionUrl) ||
+                          reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)
+                        }>
+                        {copy("Reconnect")}
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              ))}
+          </div>
+          <section aria-label={copy("Inbox items")} className="rounded-xl border bg-card px-4 sm:px-5">
+            <div id="inbox-filters" tabIndex={-1} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <PlatformFilter
+                platforms={platforms}
+                comingSoon={platformSupport?.comingSoon}
+                selected={selectedPlatforms}
+                onChange={(update) => setSelectedPlatforms((current) => update(current).sort())}
+              />
+              <Button
+                size="sm"
+                type="button"
+                aria-pressed={needsReply}
+                variant={needsReply ? "secondary" : "ghost"}
+                onClick={() => setNeedsReply(!needsReply)}>
+                {copy("Unanswered")}
+              </Button>
+            </div>
+            {platformSupport && <PlatformSupportCaption support={platformSupport} className="pb-3" />}
+            {items.map((item, index) => (
+              <InboxRow
+                key={item.id}
+                item={item}
+                workspaceId={workspaceId}
+                canManage={canManage}
+                showAccount={(accountCounts.get(item.platform) ?? 0) > 1}
+                refresh={refresh}
+                onLiked={confirmLike}
+                focusNext={() => focusNext(index)}
+              />
+            ))}
+            {items.length === 0 && (
+              <div className="border-t border-border px-5 py-12 text-center text-sm text-muted-foreground">
+                {feed.isPending || feed.isPlaceholderData ? (
+                  copy("Loading inbox…")
+                ) : feed.isError ? (
+                  feed.error.message
+                ) : accounts.length === 0 ? (
+                  <Link
+                    className="text-primary underline underline-offset-4"
+                    href={workspaceHref("/accounts", workspaceId)}>
+                    {copy("Manage accounts")}
+                  </Link>
+                ) : !lastSync && autoSync.isFetching ? (
+                  copy("Checking for new activity…")
+                ) : !lastSync && autoSync.isError ? (
+                  autoSync.error.message
+                ) : (
+                  copy("No activity matches these filters.")
+                )}
+              </div>
+            )}
+            {feed.hasNextPage && !feed.isPlaceholderData && (
+              <div className="border-t border-border p-3 text-center">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => feed.fetchNextPage()}
+                  disabled={feed.isFetchingNextPage}>
+                  {copy("Load more")}
+                </Button>
+              </div>
+            )}
+          </section>
 
-      {showSyncMore && (
-        <div className="mt-2 flex justify-end">
-          <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
-            {copy("Check older posts")}
-          </Button>
-        </div>
+          {showSyncMore && (
+            <div className="mt-2 flex justify-end">
+              <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
+                {copy("Check older posts")}
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </Root>
   );

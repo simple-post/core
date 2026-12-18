@@ -112,7 +112,7 @@ function RepeatPicker({
                   value={rule.count || ""}
                   onChange={(e) => change({ ...rule, count: Number(e.target.value) })}
                 />{" "}
-                {copy("posts")}
+                {copy("Posts")}
               </label>
             ) : (
               <input

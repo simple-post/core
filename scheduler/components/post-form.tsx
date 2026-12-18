@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Info } from "lucide-react";
 import { toast } from "sonner";
 
@@ -35,6 +36,7 @@ import {
 } from "@/lib/posting/progress-client";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import { longestThreadLength } from "@/lib/posting/thread-length";
+import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
 import { isScheduledTimeError } from "@/lib/utils/api-response-error";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
@@ -63,6 +65,8 @@ import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
+import { CategoryPicker } from "./scheduling/category-picker";
+import { useSchedulingState } from "./scheduling/use-scheduling-state";
 import { TikTokSettings } from "./tiktok-settings";
 import { ValidationIssueList } from "./validation-issue-list";
 
@@ -96,6 +100,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const isDuplicate = mode === "duplicate";
   const isCreating = isDuplicate;
   const router = useRouter();
+  const queryClient = useQueryClient();
   const {
     message,
     media,
@@ -143,6 +148,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
+  // A duplicate keeps the post's category but starts without its (past) times.
+  const scheduling = useSchedulingState({ post: existingPost, prefillSchedule: !isDuplicate });
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
   const selectedAccounts = useMemo(
@@ -189,7 +196,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
   useEffect(() => {
     setScheduleError(null);
-  }, [postingMode, scheduledDate, scheduledTime]);
+  }, [postingMode, scheduledDate, scheduledTime, scheduling.platformTimes, scheduling.perPlatform]);
 
   const localValidation = useMemo<ValidationResponse | null>(() => {
     if (selectedAccountIds.length === 0 || selectedAccounts.length !== selectedAccountIds.length) {
@@ -385,6 +392,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string | null;
+        categoryId?: string | null;
+        accountSchedules?: { accountId: string; scheduledFor: string }[];
       } = {
         message: message.trim(),
         accountIds: selectedAccountIds,
@@ -394,12 +403,35 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       // Only add schedule info if scheduling
       if (postingMode === "schedule") {
-        const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);
-        if (!scheduledFor) {
-          setScheduleError(copy("Choose a valid date and time before scheduling this post."));
-          return;
+        // Per-platform times only exist for BIGBANG users; equal times collapse to one scheduledFor.
+        const resolution = scheduling.enabled
+          ? resolveScheduleTimes({
+              accounts: selectedAccounts,
+              perPlatform: scheduling.perPlatform,
+              platformTimes: scheduling.platformTimes,
+              scheduledDate,
+              scheduledTime,
+            })
+          : null;
+        if (resolution?.kind === "staggered") {
+          body.accountSchedules = resolution.accountSchedules;
+        } else {
+          const scheduledFor =
+            resolution?.kind === "single"
+              ? resolution.scheduledFor
+              : parseLocalScheduledDateTime(scheduledDate, scheduledTime);
+          if (!scheduledFor) {
+            setScheduleError(copy("Choose a valid date and time before scheduling this post."));
+            return;
+          }
+          body.scheduledFor = scheduledFor.toISOString();
         }
-        body.scheduledFor = scheduledFor.toISOString();
+      }
+
+      if (scheduling.enabled) {
+        // null clears the category of an existing post; a new post only sends one that is set.
+        if (!isCreating) body.categoryId = scheduling.categoryId;
+        else if (scheduling.categoryId) body.categoryId = scheduling.categoryId;
       }
 
       if (Object.keys(accountOptions).length > 0) {
@@ -445,6 +477,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             : undefined,
       });
 
+      // The saved post changes which slots are occupied, so cached next-slot suggestions are stale.
+      if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
       // If posting now and we have posting results, show the modal
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) {
@@ -515,7 +549,21 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [postingMode, scheduledDate, scheduledTime],
   );
 
+  const hasStaggeredTimeErrors =
+    postingMode === "schedule" &&
+    scheduling.enabled &&
+    Object.keys(
+      staggeredScheduleErrors({
+        accounts: selectedAccounts,
+        perPlatform: scheduling.perPlatform,
+        platformTimes: scheduling.platformTimes,
+        scheduledDate,
+        scheduledTime,
+      }),
+    ).length > 0;
+
   const isFormValid =
+    !hasStaggeredTimeErrors &&
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
     selectedAccounts.length === selectedAccountIds.length &&
@@ -639,6 +687,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           disabled={isRetry}
         />
 
+        {scheduling.enabled && <CategoryPicker value={scheduling.categoryId} onChange={scheduling.setCategoryId} />}
+
         <div className="space-y-4">
           <div>
             <Label className="text-sm font-medium">{copy("When to Post")}</Label>
@@ -674,6 +724,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               onScheduledDateChange={setScheduledDate}
               onScheduledTimeChange={setScheduledTime}
               excludePostId={existingPost.id}
+              advanced={{ accounts: selectedAccounts, scheduling }}
             />
             {scheduleError ? (
               <p role="alert" className="text-sm text-destructive">

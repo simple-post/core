@@ -5,6 +5,7 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
+import { Feature } from "@prisma/client";
 import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,6 +15,7 @@ import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
+import { CategoryBadge } from "@/components/scheduling/category-dot";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
@@ -147,6 +149,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   }
 
   const postAccounts = accounts.filter((acc: ConnectedAccount) => post.accountIds.includes(acc.id));
+  // Advanced scheduling (BIGBANG): category, and the publish time of each account of a staggered post.
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const accountScheduleTimes = new Map(
+    bigBang ? (post.accountSchedules ?? []).map((row) => [row.accountId, new Date(row.scheduledFor)] as const) : [],
+  );
   const isDraft = post.status === "draft";
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
@@ -208,6 +215,12 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                         )}
                 </span>
               </div>
+              {bigBang && post.category ? (
+                <>
+                  <span className="h-3 w-px bg-border" />
+                  <CategoryBadge category={post.category} />
+                </>
+              ) : null}
             </div>
 
             {post.workspaceReviewId && hasFeature("TEAM_WORKSPACES") && (
@@ -397,6 +410,20 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                               ? ` · ${account.platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story")}`
                               : ""}
                         </div>
+                        {accountScheduleTimes.has(account.id) ? (
+                          <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                            {copy("Scheduled for {{date}}", {
+                              date: new Intl.DateTimeFormat(locale, {
+                                weekday: "short",
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit",
+                              }).format(accountScheduleTimes.get(account.id)),
+                            })}
+                          </p>
+                        ) : null}
                         {outcomes?.length ? (
                           <ul className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                             {outcomes.map((result) => (

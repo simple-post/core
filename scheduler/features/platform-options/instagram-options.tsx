@@ -309,7 +309,7 @@ export function InstagramOptions({
           <Input
             id={`${accountId}-sponsors`}
             value={sponsors}
-            placeholder={copy("17841400000000000")}
+            placeholder="17841400000000000"
             onChange={(event) => {
               const ids = event.target.value
                 .split(",")

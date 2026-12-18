@@ -1,4 +1,6 @@
 {
+  "Disconnected account": "حساب غير متصل",
+  "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "تبقى المنشورات المنشورة في سجلك. يؤدي قطع الاتصال إلى إزالة إمكانية الوصول إلى التحليلات وصندوق الوارد لهذا الحساب.",
   "Choose a plan to publish": "اختر خطة للنشر",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "انسخ الطلب أدناه والصقه في محادثة حديثة مع مساعد الذكاء الاصطناعي الذي ربطته.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "أنشئ منشورًا لحساباتي على SimplePost عن موضوع مثير للاهتمام تحدثنا عنه في الأيام القليلة الماضية، واعرض لي معاينة",

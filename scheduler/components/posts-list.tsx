@@ -31,6 +31,7 @@ import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
 import { usePaginatedPosts, type PostsListType } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { disconnectedPublications } from "@/lib/posting/published-links";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
 import type { SocialPost, ConnectedAccount } from "@/types";
 
@@ -102,6 +103,13 @@ function PostCard({
   // Get accounts for this post
   const postAccounts = accounts.filter((acc) => post.accountIds.includes(acc.id));
 
+  const summary = postCardAccounts(postAccounts);
+  const disconnected = disconnectedPublications(post);
+  if (disconnected.length > 0) {
+    summary.platforms = [...new Set([...summary.platforms, ...disconnected.map((item) => item.platform)])];
+    summary.accountLabels.push(copy("Disconnected account"));
+  }
+
   const hasMedia = post.media.length > 0;
   const isDraft = post.status === "draft";
   const isScheduled = post.status === "scheduled";
@@ -166,7 +174,7 @@ function PostCard({
             if (!target.src.endsWith("/placeholder.jpg")) target.src = "/placeholder.jpg";
           }}
           post={post}
-          {...postCardAccounts(postAccounts)}
+          {...summary}
           metrics={<PostMetricsInline analytics={post.analytics} />}
           dateLabel={postCardDateLabel(post, locale, copy)}
           actions={

@@ -3,7 +3,6 @@ import { useState } from "react";
 import { ChevronDown, Circle, Clock, Link2, Paperclip, Pencil } from "lucide-react";
 
 import { SchedulePostDialogView } from "@/components/schedule-post-dialog-view";
-import { SharePost } from "@/components/share-post";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -113,6 +112,7 @@ export function PostDetail({
   run,
   edit,
   queue = false,
+  shareAction,
   readOnly = false,
 }: {
   workspace: Workspace;
@@ -120,6 +120,7 @@ export function PostDetail({
   run: Run;
   edit: () => void;
   queue?: boolean;
+  shareAction?: React.ReactNode;
   readOnly?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
@@ -164,7 +165,7 @@ export function PostDetail({
           </div>
           {(editor || approver) && (
             <div className="flex flex-wrap gap-1">
-              {editor && <SharePost key={p.id} postId={p.id} workspaceId={w.id} admin={ownsConnections} />}
+              {editor && shareAction}
               <Button variant="ghost" size="sm" onClick={edit}>
                 <Pencil aria-hidden /> {copy("Edit post")}
               </Button>

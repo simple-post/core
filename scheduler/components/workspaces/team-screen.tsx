@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { BackLink } from "@/components/back-link";
 import { Navbar } from "@/components/navbar";
 import { PostsDashboard } from "@/components/posts-dashboard";
+import { SharePost } from "@/components/share-post";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
@@ -159,6 +160,7 @@ export function TeamScreen({
         ) : view === "detail" && item ? (
           <fieldset disabled={busy}>
             <PostDetail
+              shareAction={<SharePost postId={item.id} workspaceId={w.id} admin={w.member.role === "Admin"} />}
               key={item.id}
               workspace={w}
               post={item}

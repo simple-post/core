@@ -1686,5 +1686,14 @@
   "Type {{name}} to confirm": "輸入 {{name}} 以確認",
   "Unscheduled": "未排程",
   "Needs Review": "待審核",
-  "Move back to draft": "移回草稿"
+  "Move back to draft": "移回草稿",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "任何持有連結的人都可以免登入對最新版本使用連結授予的權限。",
+  "Comment and approve": "留言和核准",
+  "Comment sent": "留言已送出",
+  "Copy link": "複製連結",
+  "Could not save your response. Reload the post and try again.": "無法儲存回覆。請重新載入貼文後再試。",
+  "Create link": "建立連結",
+  "Recipient name": "收件者姓名",
+  "Revoke link": "撤銷連結",
+  "Share preview": "分享預覽"
 }

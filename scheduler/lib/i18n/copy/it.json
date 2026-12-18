@@ -1760,5 +1760,14 @@
   "Type {{name}} to confirm": "Digita {{name}} per confermare",
   "Unscheduled": "Non programmato",
   "Needs Review": "Da revisionare",
-  "Move back to draft": "Torna alla bozza"
+  "Move back to draft": "Torna alla bozza",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Chiunque abbia il link può usare i permessi concessi sull’ultima versione senza accedere.",
+  "Comment and approve": "Commenta e approva",
+  "Comment sent": "Commento inviato",
+  "Copy link": "Copia link",
+  "Could not save your response. Reload the post and try again.": "Impossibile salvare la risposta. Ricarica il post e riprova.",
+  "Create link": "Crea link",
+  "Recipient name": "Nome del destinatario",
+  "Revoke link": "Revoca link",
+  "Share preview": "Condividi anteprima"
 }

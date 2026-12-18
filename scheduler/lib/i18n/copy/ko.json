@@ -1686,5 +1686,14 @@
   "Type {{name}} to confirm": "확인하려면 {{name}} 입력",
   "Unscheduled": "예약 안 됨",
   "Needs Review": "검토 필요",
-  "Move back to draft": "초안으로 되돌리기"
+  "Move back to draft": "초안으로 되돌리기",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "링크를 가진 사람은 로그인 없이 최신 버전에서 링크의 권한을 사용할 수 있습니다.",
+  "Comment and approve": "댓글 작성 및 승인",
+  "Comment sent": "댓글을 보냈습니다",
+  "Copy link": "링크 복사",
+  "Could not save your response. Reload the post and try again.": "응답을 저장할 수 없습니다. 게시물을 새로고침하고 다시 시도하세요.",
+  "Create link": "링크 만들기",
+  "Recipient name": "받는 사람 이름",
+  "Revoke link": "링크 취소",
+  "Share preview": "미리보기 공유"
 }

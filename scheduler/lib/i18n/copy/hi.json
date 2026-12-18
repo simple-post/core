@@ -1723,5 +1723,14 @@
   "Type {{name}} to confirm": "पुष्टि के लिए {{name}} लिखें",
   "Unscheduled": "समय तय नहीं है",
   "Needs Review": "समीक्षा आवश्यक",
-  "Move back to draft": "ड्राफ़्ट में वापस भेजें"
+  "Move back to draft": "ड्राफ़्ट में वापस भेजें",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "लिंक वाला कोई भी व्यक्ति बिना साइन इन किए नवीनतम संस्करण पर लिंक की अनुमतियों का उपयोग कर सकता है।",
+  "Comment and approve": "टिप्पणी करें और मंज़ूरी दें",
+  "Comment sent": "टिप्पणी भेजी गई",
+  "Copy link": "लिंक कॉपी करें",
+  "Could not save your response. Reload the post and try again.": "आपका जवाब सेव नहीं हुआ। पोस्ट फिर से लोड करें और दोबारा कोशिश करें।",
+  "Create link": "लिंक बनाएँ",
+  "Recipient name": "प्राप्तकर्ता का नाम",
+  "Revoke link": "लिंक रद्द करें",
+  "Share preview": "पूर्वावलोकन साझा करें"
 }

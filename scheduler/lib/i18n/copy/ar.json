@@ -1871,5 +1871,14 @@
   "Type {{name}} to confirm": "اكتب {{name}} للتأكيد",
   "Unscheduled": "غير مجدول",
   "Needs Review": "بحاجة إلى مراجعة",
-  "Move back to draft": "إعادة إلى المسودات"
+  "Move back to draft": "إعادة إلى المسودات",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "يمكن لأي شخص لديه الرابط استخدام صلاحياته على أحدث نسخة دون تسجيل الدخول.",
+  "Comment and approve": "التعليق والموافقة",
+  "Comment sent": "تم إرسال التعليق",
+  "Copy link": "نسخ الرابط",
+  "Could not save your response. Reload the post and try again.": "تعذر حفظ ردك. أعد تحميل المنشور وحاول مجددًا.",
+  "Create link": "إنشاء رابط",
+  "Recipient name": "اسم المستلم",
+  "Revoke link": "إلغاء الرابط",
+  "Share preview": "مشاركة المعاينة"
 }

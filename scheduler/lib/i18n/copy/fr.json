@@ -1760,5 +1760,14 @@
   "Type {{name}} to confirm": "Saisissez {{name}} pour confirmer",
   "Unscheduled": "Non planifié",
   "Needs Review": "À vérifier",
-  "Move back to draft": "Repasser en brouillon"
+  "Move back to draft": "Repasser en brouillon",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Toute personne disposant du lien peut utiliser ses droits sur la dernière version sans se connecter.",
+  "Comment and approve": "Commenter et approuver",
+  "Comment sent": "Commentaire envoyé",
+  "Copy link": "Copier le lien",
+  "Could not save your response. Reload the post and try again.": "Impossible d’enregistrer votre réponse. Rechargez la publication et réessayez.",
+  "Create link": "Créer un lien",
+  "Recipient name": "Nom du destinataire",
+  "Revoke link": "Révoquer le lien",
+  "Share preview": "Partager l’aperçu"
 }

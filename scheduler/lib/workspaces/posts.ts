@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { Prisma } from "@prisma/client";
+import { Prisma, type TeamPost, type TeamReview } from "@prisma/client";
 
 import { normalizePlatformId } from "@/components/visual/platforms";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
@@ -15,7 +15,14 @@ import { prepareOwnerRemoval } from "./ownership";
 import { removeDeliveries } from "./remove-deliveries";
 import { changeSettings } from "./settings";
 
-export async function recordEvent(tx: Tx, postId: string, actor: Actor, kind: string, body: string, reviewId?: string) {
+export async function recordEvent(
+  tx: Tx,
+  postId: string,
+  actor: Pick<Actor, "id" | "name">,
+  kind: string,
+  body: string,
+  reviewId?: string,
+) {
   await tx.teamEvent.create({ data: { postId, actorId: actor.id, actorName: actor.name, kind, body, reviewId } });
 }
 export function stale(): never {
@@ -27,7 +34,9 @@ export async function runCommand(
   cmd: Exclude<WorkspaceCommand, { action: "release" }>,
   options?: { transaction: Tx; newPostId?: string },
 ) {
-  const execute = async (tx: Tx) => {
+  const execute = async (
+    tx: Tx,
+  ): Promise<Awaited<ReturnType<typeof changeSettings>> | Awaited<ReturnType<typeof applyReviewAction>> | TeamPost> => {
     const successor =
       cmd.action === "remove" ? await prepareOwnerRemoval(tx, workspaceId, actor.id, cmd.userId) : undefined;
     let lockedOwner: string | undefined;
@@ -67,39 +76,15 @@ export async function runCommand(
           })
         : null;
     if (cmd.action !== "createPost" && !post) throw new NotFoundError(serverMessage("Post not found"));
+    if (cmd.action === "comment" || cmd.action === "decide" || cmd.action === "submit" || cmd.action === "approve") {
+      if (cmd.action === "approve" || cmd.action === "decide") authorize(member, "approve");
+      else if (cmd.action === "submit" || !member.approver) authorize(member, "edit");
+      if (!post) stale();
+      return applyReviewAction(tx, post, actor, cmd);
+    }
     const states = await tx.teamState.findMany({ where: { workspaceId } });
     const state = (kind: string) => states.find((s) => s.kind === kind)!.id;
-    if (cmd.action === "comment") {
-      if (!member.approver) authorize(member, "edit");
-      await recordEvent(tx, cmd.postId, actor, "comment", cmd.body, post?.currentReviewId ?? undefined);
-      return;
-    }
-    if (cmd.action === "decide") {
-      authorize(member, "approve");
-      if (post?.currentReviewId !== cmd.reviewId) stale();
-      const review = await tx.teamReview.findFirstOrThrow({ where: { id: cmd.reviewId, postId: cmd.postId } });
-      if (review.outcome === cmd.outcome && review.decidedBy === actor.id) return;
-      if (review.outcome || post.state.kind !== "review") stale();
-      if (cmd.outcome === "approved") {
-        const snapshot = snapshotSchema.parse(review.snapshot);
-        await requireWorkspaceDestinations(tx, workspaceId, post.workspace.creatorId, snapshot);
-      }
-      await tx.teamReview.update({
-        where: { id: review.id },
-        data: { outcome: cmd.outcome, decidedBy: actor.id, decidedAt: new Date() },
-      });
-      await recordEvent(tx, post.id, actor, cmd.outcome, cmd.body, review.id);
-      return tx.teamPost.update({
-        where: { id: post.id },
-        data: { revision: { increment: 1 }, stateId: state(cmd.outcome === "approved" ? "approved" : "draft") },
-      });
-    }
-    authorize(
-      member,
-      cmd.action === "approve" ? "approve" : cmd.action === "edit" || cmd.action === "move" ? "editPost" : "edit",
-    );
-    if (cmd.action === "submit" && post?.state.kind === "review" && post.revision === cmd.revision + 1)
-      return { id: post.currentReviewId };
+    authorize(member, cmd.action === "edit" || cmd.action === "move" ? "editPost" : "edit");
     if (post && "revision" in cmd && cmd.revision !== post.revision) stale();
     const current = post ? snapshotSchema.parse({ ...post, plannedAt: post.plannedAt?.toISOString() ?? null }) : null;
     async function invalidate() {
@@ -111,34 +96,6 @@ export async function runCommand(
       if (pending.count) await recordEvent(tx, post.id, actor, "superseded", "", post.currentReviewId);
       else if (post.state.kind === "approved")
         await recordEvent(tx, post.id, actor, "approval invalidated", "", post.currentReviewId);
-    }
-    if ((cmd.action === "submit" || cmd.action === "approve") && post && current) {
-      const direct = cmd.action === "approve";
-      if (direct && post.state.kind === "review") stale();
-      if (post.deliveredAt || post.state.kind === "approved")
-        throw new ConflictError(serverMessage("This version is already approved"));
-      if (post.state.kind === "review") return { id: post.currentReviewId };
-      if (current.variants.some((v) => !v.caption.trim() && v.fileIds.length === 0))
-        throw new BadRequestError(serverMessage("Add a caption or media to each platform"));
-      await requireWorkspaceDestinations(tx, workspaceId, post.workspace.creatorId, current);
-      const review = await tx.teamReview.create({
-        data: {
-          postId: post.id,
-          snapshot: current,
-          requestedBy: actor.id,
-          ...(direct && { outcome: "approved", decidedBy: actor.id, decidedAt: new Date() }),
-        },
-      });
-      await tx.teamPost.update({
-        where: { id: post.id },
-        data: {
-          stateId: state(direct ? "approved" : "review"),
-          currentReviewId: review.id,
-          revision: { increment: 1 },
-        },
-      });
-      await recordEvent(tx, post.id, actor, direct ? "approved" : "submitted", "", review.id);
-      return review;
     }
     if (cmd.action === "deletePost" && post) {
       if (post.deliveredAt && current?.variants.every((v) => !v.accountId)) stale();
@@ -252,4 +209,69 @@ export async function runCommand(
     });
   };
   return options ? execute(options.transaction) : prisma.$transaction(execute);
+}
+
+// Caller holds the workspace lock and has authorized this specific action.
+export async function applyReviewAction(
+  tx: Tx,
+  post: Prisma.TeamPostGetPayload<{ include: { state: true; workspace: { select: { creatorId: true } } } }>,
+  actor: Pick<Actor, "id" | "name">,
+  cmd: Extract<WorkspaceCommand, { action: "comment" | "decide" | "submit" | "approve" }>,
+): Promise<TeamPost | TeamReview | { id: string | null } | undefined> {
+  const { workspaceId } = post;
+  const states = await tx.teamState.findMany({ where: { workspaceId } });
+  const state = (kind: string) => states.find((s) => s.kind === kind)!.id;
+  if (cmd.action === "comment") {
+    await recordEvent(tx, cmd.postId, actor, "comment", cmd.body, post.currentReviewId ?? undefined);
+    return;
+  }
+  if (cmd.action === "decide") {
+    if (post.currentReviewId !== cmd.reviewId) stale();
+    const review = await tx.teamReview.findFirstOrThrow({ where: { id: cmd.reviewId, postId: cmd.postId } });
+    if (review.outcome === cmd.outcome && review.decidedBy === actor.id) return;
+    if (review.outcome || post.state.kind !== "review") stale();
+    if (cmd.outcome === "approved") {
+      const snapshot = snapshotSchema.parse(review.snapshot);
+      await requireWorkspaceDestinations(tx, workspaceId, post.workspace.creatorId, snapshot);
+    }
+    await tx.teamReview.update({
+      where: { id: review.id },
+      data: { outcome: cmd.outcome, decidedBy: actor.id, decidedAt: new Date() },
+    });
+    await recordEvent(tx, post.id, actor, cmd.outcome, cmd.body, review.id);
+    return tx.teamPost.update({
+      where: { id: post.id },
+      data: { revision: { increment: 1 }, stateId: state(cmd.outcome === "approved" ? "approved" : "draft") },
+    });
+  }
+  if (cmd.action === "submit" && post.state.kind === "review" && post.revision === cmd.revision + 1)
+    return { id: post.currentReviewId };
+  if (cmd.revision !== post.revision) stale();
+  const current = snapshotSchema.parse({ ...post, plannedAt: post.plannedAt?.toISOString() ?? null });
+  const direct = cmd.action === "approve";
+  if (direct && post.state.kind === "review") stale();
+  if (post.deliveredAt || post.state.kind === "approved")
+    throw new ConflictError(serverMessage("This version is already approved"));
+  if (post.state.kind === "review") return { id: post.currentReviewId };
+  if (current.variants.some((v) => !v.caption.trim() && v.fileIds.length === 0))
+    throw new BadRequestError(serverMessage("Add a caption or media to each platform"));
+  await requireWorkspaceDestinations(tx, workspaceId, post.workspace.creatorId, current);
+  const review = await tx.teamReview.create({
+    data: {
+      postId: post.id,
+      snapshot: current,
+      requestedBy: actor.id,
+      ...(direct && { outcome: "approved", decidedBy: actor.id, decidedAt: new Date() }),
+    },
+  });
+  await tx.teamPost.update({
+    where: { id: post.id },
+    data: {
+      stateId: state(direct ? "approved" : "review"),
+      currentReviewId: review.id,
+      revision: { increment: 1 },
+    },
+  });
+  await recordEvent(tx, post.id, actor, direct ? "approved" : "submitted", "", review.id);
+  return review;
 }

@@ -1723,5 +1723,14 @@
   "Type {{name}} to confirm": "Gib zur Bestätigung {{name}} ein",
   "Unscheduled": "Nicht geplant",
   "Needs Review": "Prüfung erforderlich",
-  "Move back to draft": "Zurück zum Entwurf"
+  "Move back to draft": "Zurück zum Entwurf",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Jeder mit dem Link kann die gewährten Rechte für die neueste Version ohne Anmeldung nutzen.",
+  "Comment and approve": "Kommentieren und freigeben",
+  "Comment sent": "Kommentar gesendet",
+  "Copy link": "Link kopieren",
+  "Could not save your response. Reload the post and try again.": "Antwort konnte nicht gespeichert werden. Lade den Beitrag neu und versuche es erneut.",
+  "Create link": "Link erstellen",
+  "Recipient name": "Name des Empfängers",
+  "Revoke link": "Link widerrufen",
+  "Share preview": "Vorschau teilen"
 }

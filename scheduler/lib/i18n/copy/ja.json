@@ -1686,5 +1686,14 @@
   "Type {{name}} to confirm": "確認のため {{name}} と入力してください",
   "Unscheduled": "日時未設定",
   "Needs Review": "要レビュー",
-  "Move back to draft": "下書きに戻す"
+  "Move back to draft": "下書きに戻す",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "リンクを持つ人は誰でもログインせずに最新版に対してリンクの権限を使用できます。",
+  "Comment and approve": "コメントと承認",
+  "Comment sent": "コメントを送信しました",
+  "Copy link": "リンクをコピー",
+  "Could not save your response. Reload the post and try again.": "回答を保存できませんでした。投稿を再読み込みしてもう一度お試しください。",
+  "Create link": "リンクを作成",
+  "Recipient name": "受信者名",
+  "Revoke link": "リンクを無効化",
+  "Share preview": "プレビューを共有"
 }

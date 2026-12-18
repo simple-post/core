@@ -1760,5 +1760,14 @@
   "Type {{name}} to confirm": "Escribe {{name}} para confirmar",
   "Unscheduled": "Sin programar",
   "Needs Review": "Necesita revisión",
-  "Move back to draft": "Volver a borrador"
+  "Move back to draft": "Volver a borrador",
+  "Anyone with a link can use its permissions on the latest version without signing in.": "Quien tenga el enlace podrá usar sus permisos en la última versión sin iniciar sesión.",
+  "Comment and approve": "Comentar y aprobar",
+  "Comment sent": "Comentario enviado",
+  "Copy link": "Copiar enlace",
+  "Could not save your response. Reload the post and try again.": "No se pudo guardar tu respuesta. Vuelve a cargar la publicación e inténtalo de nuevo.",
+  "Create link": "Crear enlace",
+  "Recipient name": "Nombre del destinatario",
+  "Revoke link": "Revocar enlace",
+  "Share preview": "Compartir vista previa"
 }

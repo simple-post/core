@@ -111,6 +111,7 @@ export function workspaceDraftFromPost(workspaceId: string, files: FileInfo[], p
     accountOptions,
     accountOverrides,
     repostSettings: post.repost ?? { enabled: false, delayHours: 12 },
+    firstComment: { enabled: false, text: "", delayMinutes: 0 },
     thread: commonThread,
     quotePostId: post.quotePostId ?? null,
     planning: {

@@ -27,7 +27,7 @@ export default defineRoute({
             .string()
             .optional()
             .describe(
-              "A category id, or `none` for uncategorized posts. Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.",
+              "A category id, or `none` for uncategorized posts. Requires the advanced scheduling feature; returns 403 otherwise.",
             ),
         }),
       },

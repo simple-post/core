@@ -556,7 +556,7 @@
   "IANA timezone used by postingMode \"next_slot\" to read posting slots, such as Europe/Berlin. Defaults to the user's publishing timezone preference, then UTC.": [
     "lib/mcp/tools/scheduling.ts:57"
   ],
-  "IANA timezone used by postingMode \"next_slot\". Defaults to the account timezone preference. Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.": [
+  "IANA timezone used by postingMode \"next_slot\". Defaults to the account timezone preference. Requires the advanced scheduling feature; returns 403 otherwise.": [
     "lib/validations/posts.ts:48"
   ],
   "IANA timezone used for calendar boundaries and recurring posting slots, such as Europe/Berlin.": [
@@ -706,7 +706,7 @@
   "Lists drafts, scheduled, past, failed, or all posts for the authenticated user. REST bearer clients see only posts without YouTube destinations or upload results.": [
     "app/api/v1/posts/openapi.ts:25"
   ],
-  "Lists the user's recurring weekly posting time slots (local wall-clock times). `scopes` (platform and category specific slots) and the `workspace` parameter require the advanced scheduling (BIGBANG) feature; `workspace` returns 403 otherwise.": [
+  "Lists the user's recurring weekly posting time slots (local wall-clock times). `scopes` (platform and category specific slots) and the `workspace` parameter require the advanced scheduling feature; `workspace` returns 403 otherwise.": [
     "app/api/v1/posting-slots/openapi.ts:20"
   ],
   "Lists webhook endpoints for the signed-in user. Signing secrets are never returned.": [
@@ -886,7 +886,7 @@
   "Per-account content, keyed by account ID (not platform name). Each field replaces the shared value for that account only; omitted fields fall back to the shared message, media, or thread. Use this to keep platform variants in ONE post instead of creating separate posts, e.g. one long post on X and LinkedIn plus a thread on Bluesky and Threads: put the long text in the shared message with no shared thread, and give each Bluesky/Threads account {\"message\":\"first segment\",\"thread\":[{\"message\":\"...\"}]}. Ignored when postId is provided.": [
     "lib/mcp/tools/post-preview-ui.ts:43"
   ],
-  "Per-account publish times. With postingMode schedule or draft; scheduledFor is derived from the earliest time. Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.": [
+  "Per-account publish times. With postingMode schedule or draft; scheduledFor is derived from the earliest time. Requires the advanced scheduling feature; returns 403 otherwise.": [
     "lib/validations/posts.ts:43"
   ],
   "Per-account times require scheduling or saving as a draft.": ["lib/posting/create-post.ts:163"],
@@ -1110,7 +1110,7 @@
   "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.": [
     "lib/mcp/tools/posts.ts:329"
   ],
-  "Replaces the general recurring weekly posting time slots only; platform and category specific slots are left untouched. Replacing a single platform and/or category scope, or a team workspace's slots (workspace Admin) with `workspace`, requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.": [
+  "Replaces the general recurring weekly posting time slots only; platform and category specific slots are left untouched. Replacing a single platform and/or category scope, or a team workspace's slots (workspace Admin) with `workspace`, requires the advanced scheduling feature; returns 403 otherwise.": [
     "app/api/v1/posting-slots/openapi.ts:41"
   ],
   "Reply as the connected account": ["app/api/v1/social/items/[id]/reply/openapi.ts:18"],
@@ -1128,16 +1128,16 @@
   "Requires a signed-in SimplePost session. REST bearer clients receive HTTP 403 (YOUTUBE_NOT_SUPPORTED). Fetches current owner-authorized data from YouTube using the connected account. Does not return tokens or infer metadata from saved posting options.": [
     "app/api/v1/accounts/[id]/youtube/library/openapi.ts:20"
   ],
-  "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise. Lists the categories of the Personal workspace, or of a team workspace the user belongs to.": [
+  "Requires the advanced scheduling feature; returns 403 otherwise. Lists the categories of the Personal workspace, or of a team workspace the user belongs to.": [
     "app/api/v1/categories/openapi.ts:22"
   ],
-  "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise. Names are unique per workspace (case-insensitive), at most 40 characters; at most 20 categories per workspace. Team workspaces require an Admin.": [
+  "Requires the advanced scheduling feature; returns 403 otherwise. Names are unique per workspace (case-insensitive), at most 40 characters; at most 20 categories per workspace. Team workspaces require an Admin.": [
     "app/api/v1/categories/openapi.ts:36"
   ],
-  "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise. Posts in the category become uncategorized and the category's posting slots are removed.": [
+  "Requires the advanced scheduling feature; returns 403 otherwise. Posts in the category become uncategorized and the category's posting slots are removed.": [
     "app/api/v1/categories/[id]/openapi.ts:38"
   ],
-  "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise. Renames, recolors or repositions a category.": [
+  "Requires the advanced scheduling feature; returns 403 otherwise. Renames, recolors or repositions a category.": [
     "app/api/v1/categories/[id]/openapi.ts:20"
   ],
   "Resource conflict": ["lib/utils/errors.ts:182"],
@@ -1162,7 +1162,7 @@
   "Returns non-draft posts scheduled between from (inclusive) and to (exclusive) without pagination. The range must be at most 62 days. Posts with per-account times (advanced scheduling) are included when any of their times falls inside the range.": [
     "app/api/v1/posts/calendar/openapi.ts:20"
   ],
-  "Returns the next free slot for each platform of the selected accounts, using the category, platform and general posting slots in that order and skipping times another scheduled post already uses for one of the selected accounts (categories do not matter for occupancy). Accounts of one platform share one time. Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.": [
+  "Returns the next free slot for each platform of the selected accounts, using the category, platform and general posting slots in that order and skipping times another scheduled post already uses for one of the selected accounts (categories do not matter for occupancy). Accounts of one platform share one time. Requires the advanced scheduling feature; returns 403 otherwise.": [
     "app/api/v1/posting-slots/next/openapi.ts:20"
   ],
   "Returns views, likes, comments, shares and other metrics for every account the post was published to, with platform-native metrics and the post's metric history. Values are cached; by default stale values are refreshed from the platforms first (refresh=auto). Use refresh=none for cached values only.": [
@@ -1416,7 +1416,7 @@
   "The post selected for quoting was not found.": ["lib/quote/source.ts:40"],
   "The post text content": ["lib/mcp/tools/posts.ts:91", "lib/mcp/tools/validation.ts:38"],
   "The post text that was validated, echoed back so the UI can show a preview.": ["lib/mcp/tools/validation.ts:78"],
-  "The post's category id (null removes it on update). Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.": [
+  "The post's category id (null removes it on update). Requires the advanced scheduling feature; returns 403 otherwise.": [
     "lib/validations/posts.ts:39"
   ],
   "The previous upload outcome is uncertain. Reconcile it before retrying.": [

@@ -475,7 +475,7 @@ export const discardScheduledPostOutputSchema = z.object({
   }),
 });
 
-// Output shapes for accounts with advanced scheduling (BIGBANG): the same
+// Output shapes for accounts with advanced scheduling: the same
 // results plus the post's category and per-account times. Other accounts keep
 // the schemas above untouched.
 const bigBangManagedPostSchema = managedPostSchema.extend(bigBangPostOutputFields);

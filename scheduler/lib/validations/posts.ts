@@ -26,7 +26,7 @@ export const requestPostingModeSchema = z.enum(["now", "schedule", "draft", "nex
 
 // Advanced scheduling inputs. Sending any of them without the BIGBANG feature
 // is rejected with 403 by the post endpoints.
-const BIGBANG_REQUIRED = "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.";
+const BIGBANG_REQUIRED = "Requires the advanced scheduling feature; returns 403 otherwise.";
 const POSTING_MODE_DESCRIPTION = `now, schedule or draft. "next_slot" schedules each platform into its next free posting slot. ${BIGBANG_REQUIRED.replace("Requires", '"next_slot" requires')}`;
 
 const advancedSchedulingFields = {

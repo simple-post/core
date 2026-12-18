@@ -60,7 +60,7 @@ export const PostingSlotsRequestSchema = postingSlotsRequestSchema.meta({ id: "P
 
 export const ScopedPostingSlotsRequestSchema = scopedPostingSlotsRequestSchema
   .describe(
-    "Optional platform and/or categoryId replace only that slot scope; omit both to replace the general slots. platform, categoryId and a workspace require the advanced scheduling (BIGBANG) feature; returns 403 otherwise.",
+    "Optional platform and/or categoryId replace only that slot scope; omit both to replace the general slots. platform, categoryId and a workspace require the advanced scheduling feature; returns 403 otherwise.",
   )
   .meta({ id: "ScopedPostingSlotsRequest" });
 
@@ -79,21 +79,21 @@ export const PostingSlotsEnvelopeSchema = z
       .array(PostingSlotScopeSchema)
       .optional()
       .describe(
-        "Every non-empty slot scope, including the general one. Only returned for accounts with the advanced scheduling (BIGBANG) feature.",
+        "Every non-empty slot scope, including the general one. Only returned for accounts with the advanced scheduling feature.",
       ),
     platform: z
       .string()
       .nullable()
       .optional()
       .describe(
-        "The replaced scope's platform. Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.",
+        "The replaced scope's platform. Requires the advanced scheduling feature; returns 403 otherwise.",
       ),
     categoryId: z
       .string()
       .nullable()
       .optional()
       .describe(
-        "The replaced scope's category. Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.",
+        "The replaced scope's category. Requires the advanced scheduling feature; returns 403 otherwise.",
       ),
   })
   .meta({ id: "PostingSlotsEnvelope" });
@@ -197,17 +197,17 @@ export const PostSchema = z
     categoryId: z
       .string()
       .optional()
-      .describe("The post's category. Only returned for accounts with the advanced scheduling (BIGBANG) feature."),
+      .describe("The post's category. Only returned for accounts with the advanced scheduling feature."),
     category: z
       .object({ id: z.string(), name: z.string(), color: z.string() })
       .nullable()
       .optional()
-      .describe("The post's category. Only returned for accounts with the advanced scheduling (BIGBANG) feature."),
+      .describe("The post's category. Only returned for accounts with the advanced scheduling feature."),
     accountSchedules: z
       .array(z.object({ accountId: z.string(), scheduledFor: z.iso.datetime() }))
       .optional()
       .describe(
-        "Per-account publish times of a staggered post; scheduledFor is the earliest time not yet attempted. Only returned for accounts with the advanced scheduling (BIGBANG) feature.",
+        "Per-account publish times of a staggered post; scheduledFor is the earliest time not yet attempted. Only returned for accounts with the advanced scheduling feature.",
       ),
     analytics: z
       .object({

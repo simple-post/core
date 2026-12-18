@@ -17,7 +17,7 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "Update a post category",
       description:
-        "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise. Renames, recolors or repositions a category.",
+        "Requires the advanced scheduling feature; returns 403 otherwise. Renames, recolors or repositions a category.",
       security: userAuthSecurity,
       requestParams: { path: z.object({ id: z.string() }) },
       requestBody: {
@@ -35,7 +35,7 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "Delete a post category",
       description:
-        "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise. Posts in the category become uncategorized and the category's posting slots are removed.",
+        "Requires the advanced scheduling feature; returns 403 otherwise. Posts in the category become uncategorized and the category's posting slots are removed.",
       security: userAuthSecurity,
       requestParams: { path: z.object({ id: z.string() }) },
       responses: {

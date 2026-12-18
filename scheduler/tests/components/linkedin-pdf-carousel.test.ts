@@ -44,10 +44,30 @@ afterEach(() => {
 });
 
 describe("LinkedIn-only PDF upload in MediaUpload", () => {
-  it("rejects PDFs with a LinkedIn-only error when allowPdf is false", async () => {
+  it("treats PDFs as unsupported when BIGBANG feature is not enabled", async () => {
     const ref = createRef<MediaUploadHandle>();
     const onMediaChange = jest.fn();
-    const { container } = renderWithProviders(createElement(MediaUpload, { ref, media: [], onMediaChange }));
+    const { container } = renderWithProviders(
+      createElement(MediaUpload, { ref, media: [], onMediaChange, pdfEnabled: false, allowPdf: true }),
+    );
+
+    const fileInput = container.querySelector('input[type="file"]');
+    expect(fileInput?.getAttribute("accept")).not.toContain("application/pdf");
+
+    const pdf = new File([Buffer.from("%PDF-1.7\n")], "deck.pdf", { type: "application/pdf" });
+    await act(async () => ref.current!.processFiles([pdf]));
+
+    expect(container.textContent).toContain("deck.pdf is not a supported file type.");
+    expect(container.textContent).not.toContain("PDF carousels are only supported for LinkedIn.");
+    expect(onMediaChange).not.toHaveBeenCalled();
+  });
+
+  it("rejects PDFs with a LinkedIn-only error when BIGBANG is enabled but allowPdf is false", async () => {
+    const ref = createRef<MediaUploadHandle>();
+    const onMediaChange = jest.fn();
+    const { container } = renderWithProviders(
+      createElement(MediaUpload, { ref, media: [], onMediaChange, pdfEnabled: true, allowPdf: false }),
+    );
 
     const fileInput = container.querySelector('input[type="file"]');
     expect(fileInput?.getAttribute("accept")).not.toContain("application/pdf");
@@ -59,7 +79,7 @@ describe("LinkedIn-only PDF upload in MediaUpload", () => {
     expect(onMediaChange).not.toHaveBeenCalled();
   });
 
-  it("allows uploading PDFs when allowPdf is true and supports editing the carousel title", async () => {
+  it("allows uploading PDFs when BIGBANG and allowPdf are true and supports editing the carousel title", async () => {
     const ref = createRef<MediaUploadHandle>();
     const onMediaChange = jest.fn();
     const storeFile = jest.fn(
@@ -74,7 +94,7 @@ describe("LinkedIn-only PDF upload in MediaUpload", () => {
     );
 
     const { container, rerender } = renderWithProviders(
-      createElement(MediaUpload, { ref, media: [], onMediaChange, allowPdf: true, storeFile }),
+      createElement(MediaUpload, { ref, media: [], onMediaChange, pdfEnabled: true, allowPdf: true, storeFile }),
     );
 
     const fileInput = container.querySelector('input[type="file"]');
@@ -130,7 +150,7 @@ describe("LinkedIn-only PDF upload in MediaUpload", () => {
     const storeFile = jest.fn();
 
     const { container } = renderWithProviders(
-      createElement(MediaUpload, { ref, media: [], onMediaChange, allowPdf: true, storeFile }),
+      createElement(MediaUpload, { ref, media: [], onMediaChange, pdfEnabled: true, allowPdf: true, storeFile }),
     );
 
     const pdf = new File([Buffer.from("%PDF-1.7\n")], "huge.pdf", { type: "application/pdf" });
@@ -203,11 +223,36 @@ describe("LinkedInPdfCarouselPreview and PlatformPostPreview", () => {
     });
   });
 
-  it("renders the PDF carousel preview only for LinkedIn in PlatformPostPreview", async () => {
+  it("does not render the PDF carousel preview when BIGBANG feature is disabled", () => {
     renderWithProviders(
       createElement(PlatformPostPreview, {
         message: "PDF post",
         media: [sampleDocument],
+        pdfPreviewEnabled: false,
+        selectedAccounts: [
+          {
+            id: "li-1",
+            platform: "linkedin",
+            username: "janedoe",
+            displayName: "Jane Doe",
+            profilePicture: null,
+            email: null,
+            platformAccountId: "member-1",
+          },
+        ],
+      }),
+    );
+
+    expect(screen.queryByTestId("linkedin-pdf-carousel-preview")).toBeNull();
+    expect(screen.getByTestId("mock-post-preview-linkedin")).toBeTruthy();
+  });
+
+  it("renders the PDF carousel preview only for LinkedIn in PlatformPostPreview when BIGBANG is enabled", async () => {
+    renderWithProviders(
+      createElement(PlatformPostPreview, {
+        message: "PDF post",
+        media: [sampleDocument],
+        pdfPreviewEnabled: true,
         selectedAccounts: [
           {
             id: "li-1",

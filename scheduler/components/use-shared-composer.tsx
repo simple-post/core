@@ -87,6 +87,7 @@ export function useSharedComposer({
 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = serverChecks && hasFeature(Feature.IMAGE_FITTING);
+  const bigBangEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts(workspaceId);
   const uploads = useComposerUploads(workspaceId);
   const [uploadsInFlight, setUploadsInFlight] = useState<Record<string, boolean>>({});
@@ -146,8 +147,10 @@ export function useSharedComposer({
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const allowPdf = useMemo(
     () =>
-      selectedAccounts.length > 0 && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
-    [selectedAccounts],
+      bigBangEnabled &&
+      selectedAccounts.length > 0 &&
+      selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [bigBangEnabled, selectedAccounts],
   );
   const tiktokConsentRequired = hasSelectedTikTok && requireTikTokConsent;
 
@@ -380,6 +383,7 @@ export function useSharedComposer({
       charCounter={charCounter}
       onPasteMedia={() => setContentTouched(true)}
       uploadProps={{
+        pdfEnabled: bigBangEnabled,
         allowPdf,
         ...(uploads
           ? {
@@ -476,6 +480,7 @@ export function useSharedComposer({
       accountOverrides={accountOverrides}
       thread={thread}
       previewDate={previewDate}
+      pdfPreviewEnabled={bigBangEnabled}
     />
   );
 

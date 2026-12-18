@@ -9,13 +9,14 @@ import {
 import { copyDisplayMessage } from "@simple-post/sdk/validation";
 import { z } from "zod";
 
-import { hasFeature } from "@/lib/features";
+import { hasFeature, requireBigBang } from "@/lib/features";
 import { serverT } from "@/lib/i18n/server";
 import { validationMessage } from "@/lib/i18n/validation-display";
 import { mediaLogger, serializeError } from "@/lib/logger";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { prisma } from "@/lib/prisma";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import type { ValidationResultByPlatform } from "@/lib/validation/post-validation";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import type { AccountOverridesMap, MediaFile, ThreadSegment } from "@/types";
@@ -206,6 +207,9 @@ export async function validatePost(
   const mediaFiles = toMediaFiles(input.media);
   const threadSegments = toThreadSegments(input.thread);
   const accountOverrides = toAccountOverrides(input.accountOverrides);
+  if (hasDocumentMedia({ media: mediaFiles, thread: threadSegments, accountOverrides })) {
+    await requireBigBang(userId);
+  }
   assertOverridesTargetAccounts(accountOverrides, accountIds);
   const accountOptions = await resolveMcpAccountOptions(userId, accountIds, input.accountOptions, mediaFiles);
 

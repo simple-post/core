@@ -3,7 +3,9 @@ import { AccountIdsSchema, AccountOptionsMapSchema, StoryPlacementSchema } from 
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
 import {
@@ -209,6 +211,9 @@ export async function showPostPreview(
   input: z.infer<typeof showPostPreviewSchema>,
 ): Promise<z.infer<typeof showPostPreviewOutputSchema>> {
   const source = await resolveSource(userId, input);
+  if (hasDocumentMedia(source)) {
+    await requireBigBang(userId);
+  }
   const accounts = await prisma.connectedAccount.findMany({
     where: { userId, workspaceId: null, id: { in: source.accountIds } },
     select: {

@@ -11,6 +11,7 @@ import {
 } from "@simple-post/sdk/media-types";
 import { z } from "zod";
 
+import { requireBigBang } from "@/lib/features";
 import { serverMessage, type AuthoredMessage } from "@/lib/i18n/server";
 import { mediaLogger, serializeError } from "@/lib/logger";
 import { McpToolError, mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
@@ -419,6 +420,9 @@ export async function uploadMedia(userId: string, input: UploadMediaInput) {
     );
 
     source = await resolveUploadSource(input);
+    if (source.mimeType === "application/pdf") {
+      await requireBigBang(userId);
+    }
     log.info(
       {
         sourceType,

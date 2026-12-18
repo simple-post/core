@@ -23,6 +23,7 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.SOCIAL_INBOX,
     Feature.TEAM_WORKSPACES,
     Feature.VIDEO_EDITOR,
+    Feature.BIGBANG,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set(
@@ -73,5 +74,11 @@ export async function requireSocialInbox(userId: string): Promise<void> {
 export async function requireFeed(userId: string): Promise<void> {
   if (!(await hasFeature(userId, Feature.FEED))) {
     throw new ForbiddenError(serverMessage("The Feed is not enabled for this account."));
+  }
+}
+
+export async function requireBigBang(userId: string): Promise<void> {
+  if (!(await hasFeature(userId, Feature.BIGBANG))) {
+    throw new ForbiddenError(serverMessage("LinkedIn PDF carousels are not enabled for this account."));
   }
 }

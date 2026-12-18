@@ -38,6 +38,9 @@ interface MediaUploadProps {
   maxFiles?: number;
   maxFileSize?: number; // in bytes
   acceptedTypes?: string[];
+  /** Whether the user has access to the LinkedIn PDF carousel feature (BIGBANG). */
+  pdfEnabled?: boolean;
+  /** Whether the currently selected destination accounts allow PDF uploads (LinkedIn-only). */
   allowPdf?: boolean;
   storeFile?: (file: File) => Promise<MediaFile>;
   onUploadingChange?: (busy: boolean) => void;
@@ -244,6 +247,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     maxFiles = WEB_UPLOAD_MAX_FILES,
     maxFileSize = WEB_UPLOAD_MAX_BYTES,
     acceptedTypes = ["image/*", "video/*"],
+    pdfEnabled = false,
     allowPdf = false,
     compact = false,
     storeFile,
@@ -257,8 +261,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   const [errors, setErrors] = useState<string[]>([]);
   const [uploading, setUploading] = useState<UploadingFile[]>([]);
 
-  const effectiveAcceptedTypes = allowPdf ? [...new Set([...acceptedTypes, "application/pdf"])] : acceptedTypes;
-  const inputAccept = allowPdf ? [...effectiveAcceptedTypes, ".pdf"].join(",") : effectiveAcceptedTypes.join(",");
+  const canUploadPdf = pdfEnabled && allowPdf;
+  const effectiveAcceptedTypes = canUploadPdf ? [...new Set([...acceptedTypes, "application/pdf"])] : acceptedTypes;
+  const inputAccept = canUploadPdf ? [...effectiveAcceptedTypes, ".pdf"].join(",") : effectiveAcceptedTypes.join(",");
   const pdfMaxFileSize = storeFile ? maxFileSize : Math.max(maxFileSize, WEB_PDF_UPLOAD_MAX_BYTES);
 
   const validateFile = useCallback(
@@ -268,7 +273,10 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         return copy("{{filename}} is not a supported file type.", { filename: file.name });
       }
 
-      if (resolvedType === "application/pdf" && !allowPdf) {
+      if (resolvedType === "application/pdf" && !canUploadPdf) {
+        if (!pdfEnabled) {
+          return copy("{{filename}} is not a supported file type.", { filename: file.name });
+        }
         return copy(
           "PDF carousels are only supported for LinkedIn. Select only LinkedIn accounts or customize your LinkedIn post.",
         );
@@ -295,7 +303,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
 
       return null;
     },
-    [allowPdf, effectiveAcceptedTypes, maxFileSize, pdfMaxFileSize, copy],
+    [canUploadPdf, pdfEnabled, effectiveAcceptedTypes, maxFileSize, pdfMaxFileSize, copy],
   );
 
   const uploadFile = useCallback(
@@ -633,7 +641,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       aria-disabled={cannotAddMore}
       onKeyDown={handleKeyDown}>
       <input
-        aria-label={allowPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
+        aria-label={canUploadPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
         type="file"
         multiple
         accept={inputAccept}
@@ -666,7 +674,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       aria-disabled={isUploading || totalFiles >= maxFiles}
       onKeyDown={handleKeyDown}>
       <input
-        aria-label={allowPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
+        aria-label={canUploadPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
         type="file"
         id="media-upload"
         multiple
@@ -720,7 +728,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       tabIndex={0}
       onKeyDown={handleKeyDown}>
       <input
-        aria-label={allowPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
+        aria-label={canUploadPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
         type="file"
         multiple
         accept={inputAccept}
@@ -732,7 +740,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       {mediaEnabled && !isUploading ? (
         <span className="text-xs">Upload from device</span>
       ) : (
-        <MediaAddStripLabel uploading={isUploading} allowPdf={allowPdf} />
+        <MediaAddStripLabel uploading={isUploading} allowPdf={canUploadPdf} />
       )}
     </div>
   );

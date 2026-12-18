@@ -142,6 +142,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const submitPostMutation = useSubmitPost();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const bigBangEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
@@ -181,8 +182,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const allowPdf = useMemo(
     () =>
-      selectedAccounts.length > 0 && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
-    [selectedAccounts],
+      bigBangEnabled &&
+      selectedAccounts.length > 0 &&
+      selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [bigBangEnabled, selectedAccounts],
   );
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
 
@@ -565,7 +568,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
-            uploadProps={{ allowPdf }}
+            uploadProps={{ pdfEnabled: bigBangEnabled, allowPdf }}
             thread={{
               segments: thread,
               onAdd: addThreadSegment,
@@ -750,6 +753,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountOverrides={accountOverrides}
           thread={thread}
           previewDate={scheduledForPreview}
+          pdfPreviewEnabled={bigBangEnabled}
         />
       </div>
 

@@ -9,6 +9,7 @@ import {
 } from "@/lib/billing/subscriptions";
 import { getChargedTrialAccounts } from "@/lib/billing/trial";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
 import { ingestPostMedia } from "@/lib/media-ingestion";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/utils/errors";
 import { deleteMediaFiles, deleteStorageUrls, getRemovedAccountOptionThumbnailUrls } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { updatePostSchema } from "@/lib/validations/posts";
@@ -107,6 +109,9 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
+  if (hasDocumentMedia(validated)) {
+    await requireBigBang(userId);
+  }
   if (external) {
     await assertSupportedAccounts(userId, validated.accountIds);
     const quoteId = validated.quotePostId ?? currentPost.quotePostId;

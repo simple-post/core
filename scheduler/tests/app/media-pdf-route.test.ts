@@ -3,9 +3,15 @@ import { NextRequest } from "next/server";
 import { getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
 
 import { GET } from "@/app/api/v1/media/pdf/route";
+import { requireBigBang } from "@/lib/features";
+import { ForbiddenError } from "@/lib/utils/errors";
 
 jest.mock("@simple-post/sdk", () => ({
   getOwnedStorageKeyFromUrl: jest.fn(),
+}));
+
+jest.mock("@/lib/features", () => ({
+  requireBigBang: jest.fn(async () => {}),
 }));
 
 jest.mock("@/lib/middleware/auth", () => ({
@@ -18,16 +24,32 @@ jest.mock("@/lib/logger", () => ({
 }));
 
 const mockedGetOwnedKey = getOwnedStorageKeyFromUrl as jest.MockedFunction<typeof getOwnedStorageKeyFromUrl>;
+const mockedRequireBigBang = requireBigBang as jest.MockedFunction<typeof requireBigBang>;
 
 describe("GET /api/v1/media/pdf", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedRequireBigBang.mockResolvedValue();
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
+  });
+
+  it("rejects users without the BIGBANG feature", async () => {
+    mockedRequireBigBang.mockRejectedValueOnce(
+      new ForbiddenError("LinkedIn PDF carousels are not enabled for this account."),
+    );
+    const response = await GET(
+      new NextRequest(
+        "https://app.simplepost.social/api/v1/media/pdf?url=" +
+          encodeURIComponent("https://files.simplepost.social/uploads/user-1/carousel.pdf"),
+      ),
+    );
+    expect(response.status).toBe(403);
+    expect(mockedRequireBigBang).toHaveBeenCalledWith("user-1");
   });
 
   it("rejects requests without a url parameter", async () => {

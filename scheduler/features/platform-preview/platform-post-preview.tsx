@@ -36,6 +36,8 @@ interface PlatformPostPreviewProps {
   thread?: ThreadSegment[];
   /** When the post goes out, shown as the post's timestamp. Defaults to now. */
   previewDate?: Date | null;
+  /** Whether the user has the BIGBANG feature for LinkedIn PDF carousel previews. */
+  pdfPreviewEnabled?: boolean;
 }
 
 interface PreviewAccountOverride {
@@ -150,6 +152,7 @@ export function PlatformPostPreview({
   accountOverrides = {},
   thread = [],
   previewDate: publishDate,
+  pdfPreviewEnabled = false,
 }: PlatformPostPreviewProps) {
   const { copy } = useUiCopy();
   const { t } = useUiTranslation();
@@ -192,7 +195,7 @@ export function PlatformPostPreview({
   );
 
   const activeLinkedInDocument =
-    platform === "linkedin" ? effectiveMedia.find((file) => file.type === "document") : undefined;
+    pdfPreviewEnabled && platform === "linkedin" ? effectiveMedia.find((file) => file.type === "document") : undefined;
 
   const previewData = useMemo<PostPreviewData | undefined>(() => {
     if (!activeAccount || !platform) return undefined;

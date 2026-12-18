@@ -21,7 +21,7 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
-import { hasFeature } from "@/lib/features";
+import { hasFeature, requireBigBang } from "@/lib/features";
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
@@ -43,6 +43,7 @@ import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repo
 import { ConflictError, sanitizeForJson } from "@/lib/utils/errors";
 import { deleteMediaFiles } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
@@ -1344,6 +1345,9 @@ export async function createPost(
   let threadForPersistence = threadSegments.length > 0 ? threadSegments : undefined;
   const threadSegmentCount = threadSegments.length;
   let accountOverrides = toAccountOverrides(input.accountOverrides);
+  if (hasDocumentMedia({ media: mediaFiles, thread: threadForPersistence, accountOverrides })) {
+    await requireBigBang(userId);
+  }
   assertOverridesTargetAccounts(accountOverrides, input.accountIds);
   const repostSettings = await resolvePostRepostSettings(userId, repost);
   const quoteSource = await validateQuoteSource({

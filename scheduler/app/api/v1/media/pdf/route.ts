@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
 import { mediaHeaderMatchesContentType } from "@simple-post/sdk/media-types";
 
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { BadRequestError, ForbiddenError, handleApiError, NotFoundError } from "@/lib/utils/errors";
@@ -18,6 +19,7 @@ const MAX_PDF_PROXY_BYTES = 100 * 1024 * 1024;
 export async function GET(req: NextRequest) {
   try {
     const session = await requireReadAuth(req, { action: "preview_pdf" });
+    await requireBigBang(session.user.id);
     const rawUrl = req.nextUrl.searchParams.get("url");
 
     if (!rawUrl) {

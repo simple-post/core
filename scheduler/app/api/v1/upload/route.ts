@@ -6,6 +6,7 @@ import { deleteFromStorage, generateFileKey, S3MediaUploader } from "@simple-pos
 import { ALLOWED_MEDIA_TYPES, mediaHeaderMatchesContentType, normalizeContentType } from "@simple-post/sdk/media-types";
 import Busboy from "busboy";
 
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { requireAuth } from "@/lib/middleware/auth";
@@ -132,28 +133,49 @@ async function streamMultipartUpload(req: NextRequest, userId: string): Promise<
           return;
         }
 
-        keyForCleanup = generateFileKey(userId, filename);
-        const verifiedStream = new MediaSignatureTransform(resolvedType);
-        stream.on("data", (chunk: Buffer) => {
-          size += chunk.length;
-        });
-        stream.on("limit", () => {
-          fileTooLarge = true;
-        });
-        verifiedStream.on("error", (error) => {
-          failure ??= error;
-          stream.resume();
-        });
-        stream.pipe(verifiedStream);
-        // Observe rejection immediately: storage can fail before Busboy finishes.
-        uploadPromise = uploader
-          .uploadStream(verifiedStream, keyForCleanup, resolvedType, {
-            timeoutMs: STORAGE_UPLOAD_TIMEOUT_MS,
-          })
-          .then(
-            (url) => ({ url }),
-            (error: unknown) => ({ error }),
+        const startUpload = () => {
+          keyForCleanup = generateFileKey(userId, filename);
+          const verifiedStream = new MediaSignatureTransform(resolvedType);
+          stream.on("data", (chunk: Buffer) => {
+            size += chunk.length;
+          });
+          stream.on("limit", () => {
+            fileTooLarge = true;
+          });
+          verifiedStream.on("error", (error) => {
+            failure ??= error;
+            stream.resume();
+          });
+          stream.pipe(verifiedStream);
+          // Observe rejection immediately: storage can fail before Busboy finishes.
+          return uploader
+            .uploadStream(verifiedStream, keyForCleanup, resolvedType, {
+              timeoutMs: STORAGE_UPLOAD_TIMEOUT_MS,
+            })
+            .then(
+              (url) => ({ url }),
+              (error: unknown) => ({ error }),
+            );
+        };
+
+        if (resolvedType === "application/pdf") {
+          stream.pause();
+          uploadPromise = requireBigBang(userId).then(
+            () => {
+              const promise = startUpload();
+              stream.resume();
+              return promise;
+            },
+            (error: unknown) => {
+              failure ??= error instanceof Error ? error : new ForbiddenError();
+              stream.resume();
+              return { error };
+            },
           );
+          return;
+        }
+
+        uploadPromise = startUpload();
       });
 
       parser.on("filesLimit", () => {
@@ -168,7 +190,7 @@ async function streamMultipartUpload(req: NextRequest, userId: string): Promise<
       parser.on("error", reject);
       parser.on("finish", () => {
         void (async () => {
-          if (!fileSeen || !uploadPromise || !keyForCleanup) {
+          if (!fileSeen || !uploadPromise) {
             throw failure ?? new BadRequestError(serverMessage("No file provided"));
           }
 
@@ -182,6 +204,9 @@ async function streamMultipartUpload(req: NextRequest, userId: string): Promise<
           }
           if (failure) throw failure;
           if ("error" in upload) throw upload.error;
+          if (!keyForCleanup) {
+            throw new BadRequestError(serverMessage("No file provided"));
+          }
 
           resolve({ url: upload.url, key: keyForCleanup, filename, size, type: resolvedType });
         })().catch(reject);

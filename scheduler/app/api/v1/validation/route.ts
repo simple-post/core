@@ -4,7 +4,7 @@ import { Feature } from "@prisma/client";
 import { canFitImageIssue, IMAGE_FIT_HELP } from "@simple-post/sdk";
 
 import { recordPostStep, sessionInterface } from "@/lib/analytics/post-steps";
-import { hasFeature } from "@/lib/features";
+import { hasFeature, requireBigBang } from "@/lib/features";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { createServerCopy } from "@/lib/i18n/server";
 import { validationDisplay } from "@/lib/i18n/validation-display";
@@ -13,6 +13,7 @@ import { requireAuth } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { validationRequestSchema } from "@/lib/validations/posts";
 import { assertSupportedAccounts, isExternalRestSession } from "@/lib/youtube/api-access";
@@ -24,6 +25,10 @@ export async function POST(req: NextRequest) {
     const mediaPreflight = req.nextUrl.searchParams.get("mediaPreflight") === "1";
 
     let validated = validationRequestSchema.parse(body);
+
+    if (hasDocumentMedia(validated)) {
+      await requireBigBang(session.user.id);
+    }
 
     if (isExternalRestSession(session)) await assertSupportedAccounts(session.user.id, validated.accountIds);
 

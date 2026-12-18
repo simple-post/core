@@ -112,6 +112,79 @@ export const postFlags = {
     description: "Facebook scheduled publish timestamp",
     helpGroup: "Facebook",
   }),
+  "instagram-placement": Flags.string({
+    options: ["post", "story", "both"],
+    description:
+      "Instagram destination for one photo or video: post (feed photo or Reel), story, or both. Facebook Stories remain video-only.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-paid-partnership": Flags.boolean({
+    allowNo: true,
+    description:
+      "Apply Instagram's Paid Partnership label. Requires a Facebook Page connection. Stories cannot carry it.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-collaborators": Flags.string({
+    description: "Comma-separated Instagram usernames to invite as collaborators (max 3). Not supported on Stories.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-location-id": Flags.string({
+    description: "Numeric Facebook Page ID of a place to tag. Not supported on Stories.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-user-tags": Flags.string({
+    description:
+      'JSON array of photo or Story tags, for example [{"username":"friend","x":0.5,"y":0.4}]. Reels use username only.',
+    helpGroup: "Instagram",
+  }),
+  "instagram-share-to-feed": Flags.boolean({
+    allowNo: true,
+    description:
+      "Show a Reel on the feed as well as Reels. Use --no-instagram-share-to-feed to keep it out of the feed.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-cover-url": Flags.string({
+    description: "Public HTTPS image URL used as the Reel cover.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-thumb-offset": Flags.integer({
+    min: 0,
+    description: "Milliseconds into a Reel or carousel video to use as the cover frame.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-audio-name": Flags.string({
+    description: "Name for a Reel's original audio.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-trial": Flags.string({
+    options: ["MANUAL", "SS_PERFORMANCE"],
+    description:
+      "Publish a Reel as a trial. MANUAL graduates in the app. SS_PERFORMANCE graduates it if it performs well.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-ai-generated": Flags.boolean({
+    description: "Disclose that the Instagram post was generated or edited with AI.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-product-tags": Flags.string({
+    description:
+      'JSON array of product tags, for example [{"productId":"123","x":0.5,"y":0.5}]. Requires a Facebook Page connection.',
+    helpGroup: "Instagram",
+  }),
+  "instagram-sponsor-ids": Flags.string({
+    description:
+      "Comma-separated numeric Instagram user IDs of brand partners (max 2). Requires a Facebook Page connection.",
+    helpGroup: "Instagram",
+  }),
+  "instagram-poll": Flags.string({
+    description:
+      'JSON caption poll, for example {"optionA":"Yes","optionB":"No"}. Requires a caption and a Facebook Page connection.',
+    helpGroup: "Instagram",
+  }),
+  "instagram-comment-prompt": Flags.boolean({
+    description: "Use the caption as a comment prompt. Requires a Facebook Page connection.",
+    helpGroup: "Instagram",
+  }),
   "tiktok-publish-mode": Flags.string({
     description: "public: Direct Post; draft: upload to TikTok inbox to add music and publish manually",
     options: ["public", "draft"],

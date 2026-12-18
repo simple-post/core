@@ -35,7 +35,21 @@ function mount(
   let repaired = false;
   let chat = "idle";
   const fetcher = jest.fn(async (_url: string, options: RequestInit) => {
+    if (!options?.body) return { ok: true, json: async () => [] };
     const input = JSON.parse(String(options.body));
+    if (input.action === "dayList" || input.action === "status") return { ok: true, json: async () => [] };
+    if (input.action === "daySave") return { ok: true, json: async () => ({ ...input, revision: input.revision + 1 }) };
+    if (input.action === "dayAgent")
+      return {
+        ok: true,
+        json: async () => ({
+          answer: "Picked the second photo.",
+          plan: {
+            ...input.plan,
+            rows: input.plan.rows.map((r: object, i: number) => (i === 0 ? { ...r, assetIds: ["b"] } : r)),
+          },
+        }),
+      };
     if (input.action === "analyze") {
       if (input.missingOnly && input.albumId === undefined) repaired = true;
       return { ok: true, json: async () => ({ total: 1 }) };
@@ -128,7 +142,11 @@ function mount(
       createElement(MediaUploads, { userId: "me", children: createElement(Library, {}) }),
     ),
   );
-  return { view, actions: () => fetcher.mock.calls.map(([, options]) => JSON.parse(String(options.body)).action) };
+  return {
+    view,
+    actions: () =>
+      fetcher.mock.calls.flatMap(([, options]) => (options?.body ? [JSON.parse(String(options.body)).action] : [])),
+  };
 }
 
 afterEach(() => {
@@ -315,7 +333,7 @@ it("filters the open album on a new assistant search and lets the user restore o
   expect(actions()).not.toContain("apply");
   fireEvent.click(await screen.findByRole("button", { name: "Use in post series" }));
   await screen.findByRole("dialog");
-  expect(screen.getByRole("button", { name: /Post 1.*2 photos.*Change photos/i })).toBeTruthy();
+  expect(screen.getByText(/2 selected/)).toBeTruthy();
   expect(actions()).not.toContain("create");
 });
 
@@ -360,4 +378,33 @@ it("replaces a photo in place only after explicit confirmation", async () => {
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Use photos" }));
   expect(save).toHaveBeenCalledWith([expect.objectContaining({ id: "c" }), expect.objectContaining({ id: "b" })]);
+});
+
+it("moves picks between days and groups just the selection without editing the gallery", async () => {
+  const { actions } = mount();
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
+  fireEvent.click(screen.getAllByRole("button", { name: "Create Post Series" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
+  await screen.findByRole("button", { name: /Day 1/ });
+  fireEvent.click(screen.getByRole("button", { name: "a.jpg" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Day 2/ }));
+  fireEvent.click(screen.getByRole("button", { name: "a.jpg, Day 1, photo 1" }));
+  expect(screen.getByRole("button", { name: "a.jpg, Day 2, photo 1" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Message the assistant"), {
+    target: { value: "Choose a photo for day one." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await screen.findByText("Picked the second photo.");
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  expect(screen.getByRole("button", { name: "b.jpg, Day 1, photo 1" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "c.jpg" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "All photos" }));
+  expect(screen.getByRole("button", { name: "c.jpg" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Save and close series" }));
+  await screen.findByRole("button", { name: "a.jpg" });
+  expect(actions().filter((a) => a === "daySave")).toHaveLength(2);
+  expect(actions()).not.toContain("create");
+  expect(actions()).not.toContain("file");
+  expect(actions()).not.toContain("regroup");
 });

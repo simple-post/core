@@ -64,6 +64,22 @@ export async function summaries(userId: string, workspaceId: string | null = nul
   // Completing generation does not mean the posts have been published. Use
   // actual deliveries so moving or deleting a scheduled post updates the rail.
   const ids = plans.filter((p) => p.status === "done").flatMap((p) => p.outputs.map((o) => o.postId));
+  const draftIds = plans
+    .filter((p) => p.status === "done" && configSchema.parse(p.config).action === "draft")
+    .flatMap((p) => p.outputs.map((o) => o.postId));
+  const drafts =
+    draftIds.length === 0
+      ? []
+      : workspaceId
+        ? await prisma.teamPost.findMany({
+            where: { workspaceId, id: { in: draftIds }, state: { kind: "draft" } },
+            select: { id: true },
+          })
+        : await prisma.post.findMany({
+            where: { userId, id: { in: draftIds }, status: "draft" },
+            select: { id: true },
+          });
+  const editable = new Set(drafts.map((d) => d.id));
   const pending = { in: ["scheduled", "pending"] };
   const open =
     ids.length === 0
@@ -83,6 +99,7 @@ export async function summaries(userId: string, workspaceId: string | null = nul
     const parsed = configSchema.parse(config);
     return {
       ...rest,
+      hasDrafts: rest.outputs.some((o) => editable.has(o.postId)),
       inFlight: rest.status === "done" && rest.outputs.some((o) => inFlight.has(o.postId)),
       pending: queueSchema.parse(queue).map((item) => ({ slot: item.row.at, error: item.error })),
       brief: parsed.brief,
@@ -190,14 +207,18 @@ export async function captions(
     if (!account) throw new LinkError("Choose a connected account.");
     return { assetIds, platform: account.platform };
   });
+  await consumeAssistantQuota(userId, groups.length);
+  return (await seriesRpc(userId, { action: "draftCaptions", groups, brief }, scope)) as { captions: string[] };
+}
+
+export async function consumeAssistantQuota(userId: string, count: number) {
   await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
     const day = new Date(Date.now() - 86_400_000);
     await tx.mediaCaptionRequest.deleteMany({ where: { userId, createdAt: { lt: day } } });
     const usage = await tx.mediaCaptionRequest.aggregate({ where: { userId }, _sum: { count: true } });
-    if ((usage._sum.count ?? 0) + groups.length > 100)
-      throw new LinkError("Daily limit of 100 caption drafts reached.", 429);
-    await tx.mediaCaptionRequest.create({ data: { userId, count: groups.length } });
+    if ((usage._sum.count ?? 0) + count > 100)
+      throw new LinkError("Daily limit of 100 assistant requests reached.", 429);
+    await tx.mediaCaptionRequest.create({ data: { userId, count: count } });
   });
-  return (await seriesRpc(userId, { action: "draftCaptions", groups, brief }, scope)) as { captions: string[] };
 }

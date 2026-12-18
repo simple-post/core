@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type AxiosInstance } from "axios";
 
 import { fetchInstagramAccountAnalytics, fetchInstagramPostAnalytics } from "./analytics";
+import { instagramPublishingFields, type InstagramSettings } from "./publishing-options";
 import { INSTAGRAM_MAX_MEDIA_COUNT, INSTAGRAM_VALIDATION_RULES } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
@@ -451,16 +452,21 @@ export class InstagramPublisher extends Publisher {
   private async createMediaObject(
     media: Media,
     isCarousel: boolean,
-    caption?: string,
-    story = false,
-    paidPartnership = false,
+    caption: string | undefined,
+    settings: InstagramSettings | undefined,
+    mediaIndex: number,
   ): Promise<string> {
     // Get the Instagram media type
     // Standalone videos are Reels, while a video inside a carousel is a
     // carousel video child. Meta rejects a REELS child in a mixed carousel.
+    const story = settings?.placement === "story";
     const regularType = isCarousel ? "VIDEO" : "REELS";
     const videoType = media.type === "video" ? regularType : undefined;
     const mediaType = story ? "STORIES" : videoType;
+    let kind: "story" | "carousel-child" | "reel" | "image" = "image";
+    if (story) kind = "story";
+    else if (isCarousel) kind = "carousel-child";
+    else if (media.type === "video") kind = "reel";
 
     const mediaUrl = await this.stageMedia(media);
 
@@ -472,10 +478,10 @@ export class InstagramPublisher extends Publisher {
         () =>
           this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
             media_type: mediaType,
-            caption: isCarousel ? undefined : caption,
+            ...(!story && !isCarousel && caption !== undefined ? { caption } : {}),
             ...(!story && media.type === "image" && media.altText ? { alt_text: media.altText } : {}),
             is_carousel_item: story ? undefined : isCarousel,
-            ...(paidPartnership && { is_paid_partnership: true }),
+            ...instagramPublishingFields(kind, settings, media, mediaIndex),
             ...(media.type === "video" ? { video_url: mediaUrl } : { image_url: mediaUrl }),
           }),
         { shouldRetry: (error) => this.retryPreparation(error) },
@@ -496,19 +502,13 @@ export class InstagramPublisher extends Publisher {
     }
   }
 
-  private async createMediaContainer(content: Content, paidPartnership = false): Promise<string> {
+  private async createMediaContainer(content: Content, settings?: InstagramSettings): Promise<string> {
     // Create containers for each object
     const mediaObjectIds: string[] = [];
-    for (const media of content.media!) {
+    for (const [index, media] of content.media!.entries()) {
       const isCarousel = content.media!.length > 1;
-      // A carousel carries the label on its parent container, like its caption.
-      const mediaObjectId = await this.createMediaObject(
-        media,
-        isCarousel,
-        content.text,
-        false,
-        paidPartnership && !isCarousel,
-      );
+      // A carousel carries partnership, caption, and post-level tags on its parent.
+      const mediaObjectId = await this.createMediaObject(media, isCarousel, content.text, settings, index);
       // A carousel cannot reference a video child that is still processing.
       if (content.media!.length > 1 && media.type === "video") await this.waitForMediaReady(mediaObjectId);
       mediaObjectIds.push(mediaObjectId);
@@ -526,7 +526,7 @@ export class InstagramPublisher extends Publisher {
               media_type: "CAROUSEL",
               caption: content.text,
               children: mediaObjectIds.join(","),
-              ...(paidPartnership && { is_paid_partnership: true }),
+              ...instagramPublishingFields("carousel", settings),
             }),
           { shouldRetry: (error) => this.retryPreparation(error) },
         );
@@ -554,10 +554,23 @@ export class InstagramPublisher extends Publisher {
   }
 
   async postContent(content: Content, _options: PostOptionsWithCredentials): Promise<PostResult> {
-    if (_options?.instagram?.paidPartnership && this.graphApi !== "facebook") {
+    const instagram = _options?.instagram;
+    if (instagram?.paidPartnership && this.graphApi !== "facebook") {
       throw new PostError(
         PostErrorType.INVALID_CONTENT,
         "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+      );
+    }
+    if (
+      this.graphApi !== "facebook" &&
+      (instagram?.poll ||
+        instagram?.commentPrompt ||
+        (instagram?.productTags?.length ?? 0) > 0 ||
+        (instagram?.brandedContentSponsorIds?.length ?? 0) > 0)
+    ) {
+      throw new PostError(
+        PostErrorType.INVALID_CONTENT,
+        "Polls, comment prompts, product tags, and brand partner IDs require Instagram connected through a Facebook Page.",
       );
     }
     if (_options?.instagram?.placement === "both") return this.post(content, _options);
@@ -587,8 +600,8 @@ export class InstagramPublisher extends Publisher {
       // Create media container
       const story = _options?.instagram?.placement === "story";
       containerId = story
-        ? await this.createMediaObject(normalizedContent.media![0], false, undefined, true)
-        : await this.createMediaContainer(normalizedContent, _options?.instagram?.paidPartnership);
+        ? await this.createMediaObject(normalizedContent.media![0], false, undefined, _options?.instagram, 0)
+        : await this.createMediaContainer(normalizedContent, _options?.instagram);
 
       // Wait for the container to be ready
       await this.waitForMediaReady(containerId);

@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformById, getAccountDisplayName } from "@/components/visual/platforms";
+import { InstagramOptions } from "@/features/platform-options/instagram-options";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
@@ -24,7 +25,7 @@ import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
 type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
-  Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata"> & {
+  Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata" | "instagramViaFacebook"> & {
     credentialStatus?: Pick<NonNullable<ConnectedAccount["credentialStatus"]>, "action" | "severity" | "message"> & {
       lastRefreshError?: string | null;
     };
@@ -38,6 +39,8 @@ export interface AccountOptionsProps {
   onOptionsChange: (options: AccountOptionsMap) => void;
   media?: MediaFile[];
   onBlockingChange?: (blocked: boolean) => void;
+  /** Shows Instagram photo tags, collaborators, locations, and the other container options. */
+  instagramPublishing?: boolean;
 }
 
 export interface PinterestBoard {
@@ -213,6 +216,7 @@ export function AccountOptionsView({
   onOptionsChange,
   media = [],
   onBlockingChange,
+  instagramPublishing = false,
 }: AccountOptionsProps & {
   accounts: OptionsAccount[];
   loading?: boolean;
@@ -1171,11 +1175,14 @@ export function AccountOptionsView({
               </div>
             )}
 
-            {/* Instagram - No additional options needed */}
-            {account.platform === "instagram" && (
-              <p className="text-xs text-muted-foreground">
-                {copy("No additional options required. Media and captions will be posted as configured above.")}{" "}
-              </p>
+            {account.platform === "instagram" && instagramPublishing && (
+              <InstagramOptions
+                accountId={account.id}
+                media={media ?? []}
+                options={accountOptions}
+                viaFacebook={account.instagramViaFacebook === true}
+                onChange={(updates) => updateOptions(account.id, updates)}
+              />
             )}
 
             {/* Bluesky - No additional options needed */}

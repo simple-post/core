@@ -665,6 +665,9 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
       expect(await list("posts:write", true)).not.toContain("list_media");
       const read = await list("posts:read media:read", true);
       expect(read).toContain("list_media");
+      expect(read).toContain("list_post_series");
+      expect(read).toContain("browse_series_photos");
+      expect(read).not.toContain("set_series_days");
       expect(read).not.toContain("organize_media");
       expect(read).not.toContain("attach_library_media");
       const attach = await list("media:read posts:write", true);
@@ -699,7 +702,13 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
         run.mockRestore();
       }
       expect(await list("posts:write media:read media:write", true)).toEqual(
-        expect.arrayContaining(["list_media", "organize_media", "attach_library_media", "suggest_media_sort"]),
+        expect.arrayContaining([
+          "list_media",
+          "organize_media",
+          "attach_library_media",
+          "suggest_media_sort",
+          "set_series_days",
+        ]),
       );
     } finally {
       check.mockRestore();

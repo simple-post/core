@@ -16,6 +16,7 @@ import type { AccountOptionsMap, MediaFile } from "@/types";
 import { temporary } from "./assets";
 
 import type { Batch, Config } from "./plan";
+import type { Receipt } from "./receipts";
 import type { Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
@@ -27,6 +28,7 @@ export async function prepare(
   platformId: string,
   media: MediaFile[],
   selected = [{ id: row.accountId, platform: platformId }],
+  receipt?: Receipt,
 ) {
   const { workspaceId, action } = config;
   const variants = selected.map(({ id: accountId, platform: target }) => {
@@ -48,19 +50,33 @@ export async function prepare(
         const copy = await temporary(file, (path) => saveFile(actor, workspaceId, file.filename, path, undefined, tx));
         fileIds.push(copy.id);
       }
-      const newPostId = randomUUID();
+      const newPostId = receipt?.postId ?? randomUUID();
+      const revision = Number(receipt?.stamp ?? 0);
+      if (
+        receipt &&
+        !(await tx.teamPost.findFirst({
+          where: {
+            id: newPostId,
+            workspaceId,
+            revision,
+            deliveredAt: null,
+            state: { kind: { in: ["draft", "review"] } },
+          },
+        }))
+      )
+        throw new LinkError("This team post changed or was released. Check the workspace.");
       const cmd = commandSchema.parse({
-        action: "createPost",
+        ...(receipt ? { action: "edit", postId: newPostId, revision } : { action: "createPost" }),
         plannedAt: row.at,
         ownerId: userId,
         dueAt: null,
         variants: variants.map((v) => ({ ...v, fileIds })),
       });
-      if (cmd.action !== "createPost") throw new LinkError("Invalid team post.");
+      if (cmd.action !== "createPost" && cmd.action !== "edit") throw new LinkError("Invalid team post.");
       const opts = { transaction: tx, newPostId };
       await runCommand(actor, workspaceId, cmd, opts);
       if (action === "review")
-        await runCommand(actor, workspaceId, { action: "submit", postId: newPostId, revision: 1 }, opts);
+        await runCommand(actor, workspaceId, { action: "submit", postId: newPostId, revision: revision + 1 }, opts);
       return { postId: newPostId, fileIds };
     };
   }
@@ -91,12 +107,32 @@ export async function prepare(
       socialAccounts: toBillingSocialAccounts(validation.accounts),
       threadSegments: 1,
       isDraft: draft,
+      isExistingPostUpdate: !!receipt,
     });
-    const post = await new PostsModel(userId).createPost(
-      { ...data, scheduledFor, status: draft ? "draft" : "scheduled" },
-      userId,
-      tx,
-    );
+    const model = new PostsModel(userId);
+    if (
+      receipt &&
+      (receipt.action === "review" ||
+        (receipt.action === "schedule" && Date.parse(receipt.row.at) <= Date.now()) ||
+        !(await tx.post.findFirst({
+          where: {
+            id: receipt.postId,
+            userId,
+            workspaceReviewId: null,
+            updatedAt: new Date(receipt.stamp),
+            status: receipt.action === "draft" ? "draft" : "scheduled",
+          },
+        })))
+    )
+      throw new LinkError("Calendar post changed or is already publishing. Review it in Posts.");
+    const post = receipt
+      ? await model.updatePost(
+          receipt.postId,
+          { ...data, scheduledFor, status: draft ? "draft" : "scheduled" },
+          { status: receipt.action === "draft" ? "draft" : "scheduled", updatedAt: new Date(receipt.stamp) },
+          tx,
+        )
+      : await model.createPost({ ...data, scheduledFor, status: draft ? "draft" : "scheduled" }, userId, tx);
     await tx.mediaSource.createMany({
       data: media.map((file, i) => ({
         userId,

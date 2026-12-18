@@ -29,9 +29,11 @@ import { keepDialogFocus } from "./controls";
 import { Description } from "./description";
 import { History, UsageBadge } from "./discovery";
 import { insertionAnchor, type gallerySections } from "./gallery";
+import { Thumbnail } from "./thumbnail";
 import { tileStyle, UploadTile, type UploadTask, type useUploads } from "./uploads";
 
 import type { Item } from "./client";
+import type { Mark } from "./day-planner";
 
 export function Lightbox({ items, id, show }: { items: Item[]; id: string; show: (id: string) => void }) {
   const index = items.findIndex((i) => i.id === id);
@@ -130,6 +132,8 @@ export function Lightbox({ items, id, show }: { items: Item[]; id: string; show:
 
 type Section = ReturnType<typeof gallerySections>[number];
 type Props = {
+  marks?: Map<string, Mark>;
+  editing?: boolean;
   waitingSections?: Set<string>;
   loadFailed?: boolean;
   controls?: (id: string) => React.ReactNode;
@@ -206,6 +210,7 @@ export function GalleryView(props: Props) {
   const initialSelection = useRef<string[]>([]);
   const preventClick = useRef(false);
   function start(e: PointerEvent<HTMLDivElement>) {
+    if (props.marks) return;
     preventClick.current = false;
     if (e.pointerType !== "mouse" || e.button !== 0 || !(e.target instanceof Element)) return;
     const tile = e.target.closest<HTMLElement>("[data-asset]");
@@ -326,7 +331,12 @@ export function GalleryView(props: Props) {
                 if (tasks.has(item.id)) return null;
                 const number = selected.indexOf(item.id) + 1;
                 const ratio = item.width && item.height ? item.width / item.height : 4 / 3;
-                const disabled = item.status === "processing" || (picker && item.status !== "ready");
+                const mark = props.marks?.get(item.id);
+                const disabled =
+                  !!props.editing ||
+                  (!!props.marks && !["image/jpeg", "image/png", "image/webp"].includes(item.mimeType)) ||
+                  item.status === "processing" ||
+                  (picker && item.status !== "ready");
                 return (
                   <div
                     key={item.id}
@@ -346,8 +356,8 @@ export function GalleryView(props: Props) {
                       type="button"
                       disabled={disabled}
                       data-asset={item.id}
-                      aria-label={item.name}
-                      aria-pressed={!!number}
+                      aria-label={mark ? item.name + ", Day " + (mark.day + 1) + ", photo " + mark.position : item.name}
+                      aria-pressed={!!number || !!mark}
                       draggable={!picker && !!s.id && !disabled}
                       onDragStart={(e) => {
                         if (e.shiftKey) {
@@ -362,13 +372,7 @@ export function GalleryView(props: Props) {
                       onClick={(e) => props.select(item.id, e.shiftKey)}
                       className="absolute inset-0 size-full cursor-pointer overflow-hidden outline-offset-2 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary">
                       {item.thumbnailUrl ? (
-                        <img
-                          draggable={false}
-                          alt={item.description || item.name}
-                          src={item.thumbnailUrl}
-                          loading="lazy"
-                          className="pointer-events-none size-full object-contain"
-                        />
+                        <Thumbnail key={item.thumbnailUrl} item={item} />
                       ) : (
                         <span className="text-xs">{item.status}</span>
                       )}
@@ -385,6 +389,17 @@ export function GalleryView(props: Props) {
                         {!number && item.analysisState && <AnalysisBadge state={item.analysisState} />}
                       </span>
                       {item.usage && <UsageBadge usage={item.usage} />}
+                      {mark && (
+                        <span
+                          className="absolute inset-0 rounded-sm"
+                          style={{ boxShadow: "inset 0 0 0 4px " + mark.color }}>
+                          <span
+                            className="absolute top-1 left-1 whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] sm:top-2 sm:left-2 sm:text-[11px] font-semibold text-black"
+                            style={{ background: mark.color }}>
+                            Day {mark.day + 1} · {mark.position}
+                          </span>
+                        </span>
+                      )}
                       {number > 0 && (
                         <span className="absolute top-2 left-2 flex size-6 items-center justify-center rounded-full bg-primary font-mono text-xs font-semibold text-primary-foreground">
                           {number}

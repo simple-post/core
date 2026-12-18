@@ -1,0 +1,605 @@
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUp, Check, Eye, Film, Images, LoaderCircle, Plus, Undo2, X } from "lucide-react";
+
+import { AccountSelector } from "@/components/account-selector";
+import { MediaContext } from "@/components/partner-context";
+import { Button } from "@/components/ui/button";
+import { dayRows, resize, setGroups, togglePhoto, type DayPlan, type SavedDays } from "@/lib/media-series/days";
+import type { Setup } from "@/lib/media-series/plan";
+import { cn } from "@/lib/utils";
+
+import { api, field, shortDate, soft, Time } from "./series-parts";
+import { PreviewVideo } from "./studio";
+
+import type { Item } from "./client";
+
+const Video = lazy(() => import("./series-video"));
+const colors = [
+  "#69d6fc",
+  "#ffb469",
+  "#c2a2ff",
+  "#70e1ae",
+  "#ff96ad",
+  "#ffe376",
+  "#86aaff",
+  "#f8a6e8",
+  "#63e5dd",
+  "#e5ae8a",
+  "#9dd96b",
+  "#b0bcca",
+];
+export type Mark = { day: number; position: number; color: string };
+export function usePlanner(items: Item[], enabled: boolean, history: (id: string) => void, ai: boolean) {
+  const ctx = useContext(MediaContext);
+  const workspaceId = ctx?.workspaceId ?? null;
+  const client = useQueryClient();
+  const root = ["media-library", ctx?.userId, ctx?.workspaceId];
+  const [draft, setDraft] = useState<SavedDays>();
+  const [plan, edit] = useState<DayPlan>();
+  const [preview, review] = useState(false);
+  const [day, focus] = useState(0);
+  const dayStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dayStrip.current
+      ?.querySelector("button[aria-pressed=true]")
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [day, preview]);
+
+  const [video, editor] = useState<number>();
+  const [busy, work] = useState("");
+  const [error, fail] = useState("");
+  const [messages, thread] = useState<string[]>([]);
+  const [undo, remember] = useState<DayPlan>();
+  const [prompt, setPrompt] = useState("");
+  const end = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const dirty = !!draft && draft.plan !== plan;
+  const list = useQuery({
+    queryKey: [...root, "day-list"],
+    queryFn: () => api<SavedDays[]>("dayList", { workspaceId }),
+    enabled: enabled && !!ctx?.userId,
+    refetchInterval: draft ? 10_000 : false,
+  });
+  const drafts = Array.isArray(list.data) ? list.data : [];
+  const latest = drafts.find((d) => d.id === draft?.id);
+  const setup = useQuery({
+    queryKey: [...root, "day-setup"],
+    queryFn: () => api<Setup>("setup", { workspaceId }),
+    enabled: !!draft,
+  });
+  const stale = !!latest && !!draft && latest.revision > draft.revision;
+  useEffect(() => {
+    if (stale && latest && !dirty && !busy && video === undefined) {
+      setDraft(latest);
+      edit(latest.plan);
+      remember(undefined);
+      focus((i) => Math.min(i, latest.plan.rows.length - 1));
+    }
+  }, [stale, latest, dirty, busy, video]);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "nearest" });
+  }, [messages, busy]);
+  function open(next?: SavedDays) {
+    setDraft(next);
+    edit(next?.plan);
+    focus(0);
+    review(false);
+    editor(undefined);
+    thread([]);
+    setPrompt("");
+    remember(undefined);
+    fail("");
+    if (next) void list.refetch();
+  }
+  function change(next: DayPlan) {
+    if (busy) return;
+    remember(plan);
+    edit(next);
+    fail("");
+  }
+  async function save() {
+    if (!draft || !plan || !dirty) return draft;
+    const saved = await api<SavedDays>("daySave", { workspaceId, id: draft.id, revision: draft.revision, plan });
+    setDraft(saved);
+    edit(saved.plan);
+    void list.refetch();
+    return saved;
+  }
+  async function run(label: string, fn: () => Promise<void>) {
+    work(label);
+    fail("");
+    try {
+      await fn();
+      return true;
+    } catch (error_) {
+      fail((error_ as Error).message);
+      return false;
+    } finally {
+      work("");
+    }
+  }
+  async function leave() {
+    if (busy) return false;
+    if (
+      dirty &&
+      !(await run("Saving", async () => {
+        await save();
+      }))
+    )
+      return false;
+    open();
+    return true;
+  }
+  const markers = new Map<string, Mark>();
+  plan?.rows.forEach((row, i) =>
+    row.assetIds.forEach((id, j) => markers.set(id, { day: i, position: j + 1, color: colors[i] })),
+  );
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const sections = preview
+    ? plan?.rows.map((row, i) => ({
+        id: String(i),
+        title: "Day " + (i + 1),
+        files: row.assetIds.flatMap((id) => byId.get(id) ?? []),
+      }))
+    : undefined;
+  if (!draft || !plan) return { drafts, open, leave, active: false as const, listError: list.error?.message };
+  const current = plan;
+  const active = draft;
+  const rows = dayRows(plan);
+  const count = plan.rows.length;
+  const assigned = plan.rows.reduce((n, r) => n + r.assetIds.length, 0);
+  const waiting = plan.rows.some((r) => r.assetIds.some((id) => !byId.has(id)));
+  const empty = plan.rows.findIndex((r) => r.assetIds.length === 0);
+  function select(id: string) {
+    const target = preview ? (markers.get(id)?.day ?? day) : day;
+    try {
+      change(togglePhoto(current, target, id));
+    } catch (error_) {
+      fail((error_ as Error).message);
+    }
+  }
+  function patch(i: number, values: Partial<DayPlan["rows"][number]>) {
+    change({ ...current, rows: current.rows.map((r, j) => (i === j ? { ...r, ...values } : r)) });
+  }
+  function pick(i: number) {
+    focus(i);
+    review(false);
+    fail("");
+    top.current?.scrollIntoView?.({ block: "start" });
+  }
+  function submit() {
+    if (!prompt.trim() || busy) return;
+    const request = prompt.trim();
+    void run("Choosing photos", async () => {
+      const result = await api<{ plan: DayPlan; answer: string }>("dayAgent", {
+        workspaceId,
+        plan: current,
+        focus: day + 1,
+        prompt: request,
+        previous: messages.slice(-6).map((m) => m.slice(0, 2000)),
+      });
+      thread([...messages, request, result.answer]);
+      setPrompt("");
+      if (
+        JSON.stringify(result.plan.rows.map((r) => r.assetIds)) !== JSON.stringify(current.rows.map((r) => r.assetIds))
+      )
+        change(result.plan);
+    });
+  }
+  const chat = ai ? (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex-1 space-y-4 overflow-auto p-4 text-sm" aria-live="polite">
+        {messages.length === 0 && (
+          <div className="mt-4">
+            <h3 className="font-medium">Choose photos by day</h3>
+            <p className="mt-2 text-muted-foreground">
+              Try “Day 1, pick castle photos. Day 2, show the train journey.”
+            </p>
+            <button
+              type="button"
+              className="mt-4 cursor-pointer rounded-xl border p-3 text-left hover:bg-muted"
+              onClick={() => setPrompt("Fill the empty days with a varied story in album order. Keep my picks.")}>
+              Fill empty days in album order
+            </button>
+          </div>
+        )}
+        {messages.map((m, i) => (
+          <p key={i} className={cn("whitespace-pre-wrap", i % 2 === 0 && "ml-6 rounded-xl bg-muted p-3")}>
+            {m}
+          </p>
+        ))}
+        {busy === "Choosing photos" && (
+          <p role="status" className={soft}>
+            Looking through the album…
+          </p>
+        )}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <div ref={end} />
+      </div>
+      <div className="border-t p-3">
+        <p className={soft}>
+          Editing Day {day + 1} · {assigned} photos selected
+        </p>
+        <div className="mt-2 rounded-xl border bg-background p-2 focus-within:ring-1">
+          <textarea
+            aria-label="Message the assistant"
+            className="min-h-16 w-full resize-none outline-none"
+            value={prompt}
+            maxLength={2000}
+            placeholder="Tell me what to pick for each day…"
+            disabled={!!busy}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <div className="flex justify-end">
+            <Button
+              size="icon"
+              className="size-8"
+              aria-label="Send message"
+              disabled={!!busy || !prompt.trim()}
+              onClick={submit}>
+              {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <p className="p-4 text-sm text-muted-foreground">
+      Enable AI analysis for this album to ask the assistant to choose photos.
+    </p>
+  );
+  async function schedule() {
+    await run("Saving", async () => {
+      const saved = await save();
+      if (!saved) return;
+      const queued = await api<SavedDays>("daySchedule", { workspaceId, id: saved.id, revision: saved.revision });
+      open();
+      void list.refetch();
+      void client.invalidateQueries({ queryKey: [...root, "series-notice"] });
+      history(queued.runId!);
+    });
+  }
+  const label =
+    plan.action === "review"
+      ? "Send for approval"
+      : plan.action === "draft"
+        ? draft.runId
+          ? "Update drafts"
+          : "Create drafts"
+        : draft.runId
+          ? "Reschedule"
+          : "Schedule";
+  const bar = (
+    <>
+      <div ref={top} className="scroll-mt-24" />
+      <div className="sticky top-16 z-10 -mx-1 mb-3 border-b bg-card px-1 pb-2">
+        <div className="flex items-center gap-1 py-1">
+          <strong className="mr-auto min-w-0 truncate">{plan.name}</strong>
+          {busy && (
+            <span role="status" className={soft}>
+              {busy}…
+            </span>
+          )}
+          {undo && (
+            <Button
+              aria-label="Undo selection"
+              title="Undo last edit"
+              variant="ghost"
+              size="icon"
+              className="size-8"
+              disabled={!!busy}
+              onClick={() => {
+                edit(undo);
+                focus(Math.min(day, undo.rows.length - 1));
+                remember(undefined);
+                fail("");
+              }}>
+              <Undo2 />
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!dirty || !!busy}
+            onClick={() =>
+              run("Saving", async () => {
+                await save();
+              })
+            }>
+            {dirty ? "Save" : "Saved"}
+          </Button>
+          <Button
+            size="sm"
+            variant={preview ? "outline" : "default"}
+            disabled={!!busy}
+            onClick={() => {
+              review(!preview);
+              top.current?.scrollIntoView?.({ block: "start" });
+            }}>
+            {preview ? <Images /> : <Eye />}
+            {preview ? "All photos" : "Preview"}
+          </Button>
+          <Button
+            className="size-8"
+            variant="ghost"
+            size="icon"
+            aria-label="Save and close series"
+            disabled={!!busy}
+            onClick={leave}>
+            <X />
+          </Button>
+        </div>
+        {!preview && (
+          <div ref={dayStrip} className="flex gap-2 overflow-x-auto py-1">
+            {rows.map((row, i) => (
+              <button
+                type="button"
+                key={i}
+                aria-pressed={i === day}
+                disabled={!!busy}
+                onClick={(event) => {
+                  focus(i);
+                  event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+                }}
+                className="min-w-28 cursor-pointer rounded-xl border px-2 py-2 text-left sm:min-w-32 sm:px-3"
+                style={{
+                  borderColor: i === day ? colors[i] : undefined,
+                  backgroundColor: i === day ? colors[i] + "16" : undefined,
+                }}>
+                <span className="flex items-center gap-2 text-xs font-semibold">
+                  <span className="size-2.5 rounded-full" style={{ background: colors[i] }} />
+                  Day {i + 1}
+                  <span className="ml-auto font-mono">
+                    {row.assetIds.length}/{plan.size}
+                  </span>
+                </span>
+                <span className="mt-1 block whitespace-nowrap text-xs text-muted-foreground">
+                  {shortDate(row.at, plan.zone)}
+                </span>
+              </button>
+            ))}
+            {count < 12 && (
+              <Button
+                variant="outline"
+                aria-label="Add day"
+                className="my-auto"
+                disabled={!!busy}
+                onClick={() => {
+                  try {
+                    change(resize(plan, count + 1));
+                    focus(count);
+                  } catch {
+                    fail("Choose a valid time first.");
+                  }
+                }}>
+                <Plus />
+                Day
+              </Button>
+            )}
+          </div>
+        )}
+        {!preview && (
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="mr-auto">Click to add or move photos to Day {day + 1}. Click again to remove.</span>
+            <label>
+              Per day{" "}
+              <select
+                aria-label="Photos per day"
+                className="rounded border bg-card p-1"
+                disabled={!!busy}
+                value={plan.size}
+                onChange={(e) => change({ ...plan, size: Number(e.target.value) })}>
+                {Array.from({ length: 10 }, (_, i) => (
+                  <option key={i} disabled={rows.some((r) => r.assetIds.length > i + 1)}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {rows[day]?.assetIds.length > 0 && (
+              <button
+                type="button"
+                disabled={!!busy}
+                className="cursor-pointer underline"
+                onClick={() =>
+                  change(
+                    setGroups(
+                      plan,
+                      rows.map((r, i) => (i === day ? [] : r.assetIds)),
+                    ),
+                  )
+                }>
+                Clear day
+              </button>
+            )}
+            {!draft.runId && count > 1 && day === count - 1 && !rows[day]?.assetIds.length && (
+              <button
+                type="button"
+                className="cursor-pointer underline"
+                onClick={() => {
+                  change(resize(plan, count - 1));
+                  focus(day - 1);
+                }}>
+                Remove day
+              </button>
+            )}
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {stale && dirty && (
+          <Button variant="outline" size="sm" onClick={() => open(latest)}>
+            Discard local edits and load newer selections
+          </Button>
+        )}
+      </div>
+      {preview && (
+        <fieldset disabled={!!busy} className="mb-5 grid min-w-0 gap-3 border-b pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="mr-auto">Post to</strong>
+            <select
+              aria-label="Delivery"
+              value={plan.action}
+              className={cn(field, "w-auto")}
+              onChange={(e) => change({ ...plan, action: e.target.value as DayPlan["action"] })}>
+              {workspaceId ? <option value="review">Team approval</option> : <option value="schedule">Calendar</option>}
+              <option value="draft">Drafts</option>
+            </select>
+            <Button onClick={schedule} disabled={plan.accountIds.length === 0 || empty !== -1 || waiting || stale}>
+              {label}
+              <Check />
+            </Button>
+          </div>
+          <AccountSelector
+            compact
+            layout="row"
+            maxSelections={20}
+            workspaceId={workspaceId}
+            selectedAccountIds={plan.accountIds}
+            onSelectionChange={(accountIds) => change({ ...plan, accountIds })}
+          />
+          {ai && plan.accountIds.length > 0 && empty === -1 && rows.some((r) => !r.caption.trim()) && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-fit"
+              onClick={() =>
+                run("Drafting captions", async () => {
+                  const missing = rows.filter((r) => !r.caption.trim());
+                  const { captions } = await api<{ captions: string[] }>("captions", {
+                    workspaceId,
+                    rows: missing,
+                    brief: plan.name,
+                  });
+                  let n = 0;
+                  change({
+                    ...plan,
+                    rows: plan.rows.map((r) => (r.caption.trim() ? r : { ...r, caption: captions[n++] ?? "" })),
+                  });
+                })
+              }>
+              Draft missing captions
+            </Button>
+          )}
+          <span className={soft}>
+            {waiting
+              ? "Some photos are still loading or unavailable."
+              : empty === -1
+                ? plan.accountIds.length === 0
+                  ? "Select an account to continue."
+                  : count + " posts · " + assigned + " photos · " + plan.zone
+                : "Choose photos for Day " + (empty + 1) + "."}
+          </span>
+        </fieldset>
+      )}
+      {video !== undefined && (
+        <Suspense fallback={<p role="status">Opening video editor…</p>}>
+          <Video
+            index={video}
+            rows={rows.map((r, i) => (i === video ? { ...r, format: "video" as const } : r))}
+            items={items}
+            close={() => editor(undefined)}
+            save={async (next) => {
+              change({ ...plan, rows: next });
+              editor(undefined);
+            }}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+  function controls(key: string) {
+    const index = Number(key),
+      row = rows[index];
+    if (!row) return null;
+    const ready =
+      row.assetIds.length >= 2 && row.assetIds.every((id) => byId.get(id)?.url || byId.get(id)?.thumbnailUrl);
+    return (
+      <fieldset disabled={!!busy} className="mb-3 grid min-w-0 gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Time at={row.at} zone={current.zone} change={(at) => patch(index, { at })} />
+          <Button size="sm" variant="outline" onClick={() => pick(index)}>
+            Choose photos
+          </Button>
+          {setup.data?.video && (
+            <Button
+              size="sm"
+              variant="outline"
+              title={ready ? undefined : "Choose at least two photos"}
+              disabled={!ready}
+              onClick={() => editor(index)}>
+              <Film />
+              {row.format === "video" ? "Edit video" : "Create video"}
+            </Button>
+          )}
+          {row.format === "video" && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => patch(index, { format: "photos", cut: undefined })}>
+                Use photos
+              </Button>
+              {setup.data?.spaces.some((s) =>
+                s.accounts.some((a) => a.platform === "youtube" && current.accountIds.includes(a.id)),
+              ) && (
+                <select
+                  aria-label="YouTube visibility"
+                  className={cn(field, "w-auto")}
+                  value={row.privacy}
+                  onChange={(e) => patch(index, { privacy: e.target.value as typeof row.privacy })}>
+                  <option value="private">Private</option>
+                  <option value="unlisted">Unlisted</option>
+                  <option value="public">Public</option>
+                </select>
+              )}
+              <PreviewVideo key={row.assetIds.join(",")} row={row} workspaceId={workspaceId} busy={!!busy} />
+            </>
+          )}
+        </div>
+        <textarea
+          className={field + " h-auto py-2"}
+          rows={2}
+          placeholder="Write a caption…"
+          aria-label={"Day " + (index + 1) + " caption"}
+          value={row.caption}
+          maxLength={5000}
+          onChange={(e) => patch(index, { caption: e.target.value })}
+        />
+      </fieldset>
+    );
+  }
+  return {
+    active: true as const,
+    bar,
+    chat,
+    markers,
+    sections,
+    select,
+    controls: preview ? controls : undefined,
+    leave,
+    open,
+    drafts,
+    day,
+    busy,
+    draft: active,
+    preview,
+  };
+}

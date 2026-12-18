@@ -66,6 +66,7 @@ export function PostEditor({
   uploadFile,
   onPreviewFile,
   renderAccountOptions,
+  instagramPublishing = false,
   ContentEditor = PostContentEditorFields,
 }: {
   workspace: Workspace;
@@ -77,6 +78,7 @@ export function PostEditor({
   onPreviewFile?: (id: string) => void;
   ContentEditor?: (props: PostContentEditorProps) => ReactNode;
   renderAccountOptions?: (props: ComponentProps<typeof AccountOptionsComponent>) => ReactNode;
+  instagramPublishing?: boolean;
 }) {
   const { copy } = useUiCopy();
   const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
@@ -411,6 +413,7 @@ export function PostEditor({
                     overrides={{}}
                     options={{ [optionAccount.id]: optionValues }}
                     onChange={changeOptions}
+                    instagramPublishing={instagramPublishing}
                   />
                   {renderAccountOptions?.({
                     workspaceId: w.id,

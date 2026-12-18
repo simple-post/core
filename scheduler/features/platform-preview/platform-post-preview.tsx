@@ -244,7 +244,15 @@ export function PlatformPostPreview({
             {options.placement === "story"
               ? ` · ${copy("Story only")}`
               : options.placement === "both"
-                ? ` · ${platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story")}`
+                ? ` · ${
+                    platform === "instagram"
+                      ? copy(
+                          effectiveMedia.length > 0 && effectiveMedia.every((item) => item.type === "image")
+                            ? "Feed and Story"
+                            : "Reel and Story",
+                        )
+                      : copy("Page video and Story")
+                  }`
                 : ""}
           </span>
         ) : null}

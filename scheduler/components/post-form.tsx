@@ -706,6 +706,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           options={accountOptions}
           onChange={setAccountOptions}
           disabled={isRetry}
+          instagramPublishing={bigBangEnabled}
         />
 
         <div className="space-y-4">

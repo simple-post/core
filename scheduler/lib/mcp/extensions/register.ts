@@ -132,6 +132,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     teamWorkspacesEnabled: Boolean(context.teamWorkspacesEnabled && context.workspaceActor),
     canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
+    instagramPublishingEnabled: await hasFeature(context.userId, Feature.BIGBANG),
     ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
     ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),
     onboarding: context.readOnly

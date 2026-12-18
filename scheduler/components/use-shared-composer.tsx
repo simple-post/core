@@ -451,6 +451,7 @@ export function useSharedComposer({
       overrides={enabledOverrides}
       options={accountOptions}
       onChange={setAccountOptions}
+      instagramPublishing={bigBangEnabled}
     />
   );
 

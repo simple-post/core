@@ -18,6 +18,7 @@ import type { PostingResultCallback } from "@/lib/posting";
 import { mergeAccountResults, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
 import { isConfirmedUnattemptedScheduledPost } from "@/lib/posting/scheduled-preflight-failure";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
@@ -155,7 +156,9 @@ export async function executePostUpdate(
     (isRetry || validated.scheduledFor !== undefined || postingMode === "now") &&
     Boolean(getTikTokPostRecovery(currentPost));
   const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor, currentPost.scheduledFor);
-  const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? scheduledFor : null);
+  if (isRetry && validated.repeatDates) throw new BadRequestError(serverMessage("Retries cannot repeat."));
+  const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
+  const scheduleWarnings = await getScheduleWarnings(userId, plan.last);
   const quotePostId = validated.quotePostId === undefined ? currentPost.quotePostId : validated.quotePostId;
   const quoteSource = await validateQuoteSource({
     userId: userId,
@@ -203,7 +206,7 @@ export async function executePostUpdate(
   if (postingMode !== "draft" && scheduledFor) {
     const credentialIssues = await getCredentialIssuesForPublishTime({
       accountIds: validated.accountIds,
-      publishAt: scheduledFor,
+      publishAt: plan.last ?? scheduledFor,
       userId: userId,
     });
     if (credentialIssues.length > 0) {
@@ -254,48 +257,61 @@ export async function executePostUpdate(
   ).filter((url) => !newMediaUrls.has(url) && !newMediaThumbnailUrls.has(url));
 
   // Update the post
-  const post = await prisma.$transaction(async (tx) => {
-    await lockUserForQuota(tx, userId);
-    await assertCanCreatePost(userId, tx, {
-      action: `update_${postingMode}_post`,
-      postId: id,
-      socialAccounts: toBillingSocialAccounts(validation.accounts),
-      replacingSocialAccounts,
-      threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
-      isDraft: postingMode === "draft",
-      isExistingPostUpdate: currentPost.status !== "draft",
-    });
-    return repository.updatePost(
-      id,
-      {
-        message: validated.message,
-        accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
-        scheduledFor,
-        status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
-        tiktokRetryApproved: postingMode === "schedule" && tiktokRetryApproved,
-        errorMessage: null,
-        errorDetails: null,
-        publishedAt: null,
-        threadResults: keepPublishingResults ? currentPost.threadResults : null,
-        accountResults: keepPublishingResults ? currentPost.accountResults : null,
-        accountOptions: validated.accountOptions,
-        accountOverrides: validated.accountOverrides,
-        repostEnabled: repostSettings.enabled,
-        repostDelayHours: repostSettings.delayHours,
-        repostDueAt: null,
-        repostStatus: "not_applicable",
-        repostedAt: null,
-        repostResults: null,
-        repostErrorMessage: null,
-        repostErrorDetails: null,
-        media: finalMedia,
-        thread: validated.thread,
-        quotePostId,
-      },
-      { status: currentPost.status, updatedAt: currentPost.updatedAt },
-      tx,
-    );
-  });
+  const post = await prisma.$transaction(
+    async (tx) => {
+      await lockUserForQuota(tx, userId);
+      await assertCanCreatePost(userId, tx, {
+        action: `update_${postingMode}_post`,
+        postId: id,
+        socialAccounts: toBillingSocialAccounts(validation.accounts),
+        replacingSocialAccounts,
+        threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
+        isDraft: postingMode === "draft",
+        isExistingPostUpdate: currentPost.status !== "draft",
+      });
+      const updated = await repository.updatePost(
+        id,
+        {
+          message: validated.message,
+          accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
+          scheduledFor,
+          status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
+          tiktokRetryApproved: postingMode === "schedule" && tiktokRetryApproved,
+          errorMessage: null,
+          errorDetails: null,
+          publishedAt: null,
+          threadResults: keepPublishingResults ? currentPost.threadResults : null,
+          accountResults: keepPublishingResults ? currentPost.accountResults : null,
+          accountOptions: validated.accountOptions,
+          accountOverrides: validated.accountOverrides,
+          repostEnabled: repostSettings.enabled,
+          repostDelayHours: repostSettings.delayHours,
+          repostDueAt: null,
+          repostStatus: "not_applicable",
+          repostedAt: null,
+          repostResults: null,
+          repostErrorMessage: null,
+          repostErrorDetails: null,
+          media: finalMedia,
+          thread: validated.thread,
+          quotePostId,
+        },
+        { status: currentPost.status, updatedAt: currentPost.updatedAt },
+        tx,
+      );
+      if (plan.dates.length > 0)
+        await scheduleRepeats(
+          tx,
+          repository,
+          userId,
+          updated,
+          plan.dates,
+          toBillingSocialAccounts(validation.accounts),
+        );
+      return updated;
+    },
+    plan.dates.length > 0 ? { timeout: 30_000 } : undefined,
+  );
 
   // Clean up removed media from R2 (best-effort, don't fail the request)
   if (removedMedia.length > 0) {

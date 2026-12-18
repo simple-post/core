@@ -9,12 +9,24 @@ import { Navbar } from "@/components/navbar";
 import { PostForm } from "@/components/post-form";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
+import { TeamScreen } from "@/components/workspaces/team-screen";
+import { useFeatures } from "@/hooks/use-features";
 import { usePost } from "@/hooks/use-posts";
+import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function DuplicatePostPage({ params }: { params: Promise<{ id: string }> }) {
-  const { copy } = useUiCopy();
   const { id } = use(params);
+  const workspace = useWorkspaceScope().id;
+  return workspace ? (
+    <TeamScreen key={workspace} id={workspace} view="compose" recycleId={id} />
+  ) : (
+    <PersonalCopy id={id} />
+  );
+}
+function PersonalCopy({ id }: { id: string }) {
+  const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const { data: post, isLoading } = usePost(id);
 
   if (isLoading) {
@@ -75,7 +87,9 @@ export default function DuplicatePostPage({ params }: { params: Promise<{ id: st
           <div className="flex items-center gap-3">
             <div className="section-kicker !mb-0">
               <span className="section-kicker-dot" />
-              <span className="section-kicker-label">{copy("Duplicate")}</span>
+              <span className="section-kicker-label">
+                {hasFeature("BIGBANG") ? copy("Recycle") : copy("Duplicate")}
+              </span>
             </div>
             <span className="h-3 w-px bg-border" />
             <h1 className="text-xl font-semibold tracking-[-0.025em] text-foreground">

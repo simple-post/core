@@ -17,10 +17,14 @@ export type { ValidationRequestInput } from "@simple-post/sdk";
 
 export const postingModeSchema = z.enum(["now", "schedule", "draft"]);
 
+const repeatDates = z.array(z.iso.datetime()).min(1).max(51).optional();
+
 export const createPostSchema = sdkCreatePostSchema.extend({
   postingMode: postingModeSchema.default("schedule"),
   scheduledFor: z.iso.datetime().optional(),
+  repeatDates,
   quotePostId: z.string().min(1).optional(),
+  recycledFromId: z.string().min(1).max(100).optional(),
 });
 
 export type CreatePostInput = z.infer<typeof createPostSchema>;
@@ -32,6 +36,7 @@ export const updatePostSchema = z.object({
   accountIds: AccountIdsSchema,
   postingMode: postingModeSchema.optional(),
   scheduledFor: z.iso.datetime().optional(),
+  repeatDates,
   accountOptions: AccountOptionsMapSchema.optional(),
   accountOverrides: AccountOverridesMapSchema.optional(),
   repost: RepostSettingsSchema.optional(),

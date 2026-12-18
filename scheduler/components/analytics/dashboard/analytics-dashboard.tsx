@@ -105,6 +105,7 @@ function browserTimeZone(): string {
 }
 
 export function AnalyticsDashboard({
+  canRecycle,
   workspaceId,
   readOnly,
   filters,
@@ -113,6 +114,7 @@ export function AnalyticsDashboard({
   embedded = false,
   renderChannelAnalytics,
 }: {
+  canRecycle?: boolean;
   workspaceId?: string;
   readOnly: boolean;
   filters: DashboardFilters;
@@ -387,7 +389,7 @@ export function AnalyticsDashboard({
             </Section>
 
             <Section title={copy("All posts")}>
-              <PostsTable filters={queryFilters} supportedMetrics={supportedMetrics} />
+              <PostsTable canRecycle={canRecycle} filters={queryFilters} supportedMetrics={supportedMetrics} />
             </Section>
           </>
         )}

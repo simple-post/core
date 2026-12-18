@@ -55,6 +55,7 @@ export const snapshotSchema = z.object({
     ),
 });
 const fields = snapshotSchema.omit({ title: true }).extend({
+  repeatDates: z.array(timestamp).min(1).max(51).optional(),
   intent: z.enum(["now", "schedule", "review"]).optional(),
   ownerId: id.nullable(),
   dueAt: timestamp.nullable(),

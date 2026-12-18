@@ -1,6 +1,6 @@
-import { appSettings } from "@/lib/config/runtime";
 import { Feature } from "@prisma/client";
 
+import { appSettings } from "@/lib/config/runtime";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
@@ -23,6 +23,7 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.SOCIAL_INBOX,
     Feature.TEAM_WORKSPACES,
     Feature.VIDEO_EDITOR,
+    Feature.BIGBANG,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set(

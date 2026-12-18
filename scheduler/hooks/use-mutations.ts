@@ -138,6 +138,8 @@ interface PostMutationParams {
     accountIds: string[];
     postingMode: PostingMode;
     scheduledFor?: string;
+    repeatDates?: string[];
+    recycledFromId?: string;
     accountOptions?: Record<string, unknown>;
     accountOverrides?: Record<string, unknown>;
     repost?: {

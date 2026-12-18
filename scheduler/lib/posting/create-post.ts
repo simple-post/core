@@ -24,6 +24,7 @@ import type { PostingResultCallback } from "@/lib/posting";
 import { toAccountResultsMap } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { linkPreviewPost } from "@/lib/preview/receipts";
 import { prisma } from "@/lib/prisma";
@@ -140,7 +141,8 @@ export async function createPost(
 
     const postingMode = validated.postingMode;
     const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor);
-    const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? scheduledFor : null);
+    const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
+    const scheduleWarnings = await getScheduleWarnings(userId, plan.last);
     if (postingMode === "now") {
       log.debug("Posting immediately (now)");
     } else if (postingMode === "schedule") {
@@ -193,7 +195,7 @@ export async function createPost(
     if (postingMode !== "draft" && scheduledFor) {
       const credentialIssues = await getCredentialIssuesForPublishTime({
         accountIds: validated.accountIds,
-        publishAt: scheduledFor,
+        publishAt: plan.last ?? scheduledFor,
         userId,
       });
       if (credentialIssues.length > 0) {
@@ -209,47 +211,60 @@ export async function createPost(
     log.debug("Creating post record in database");
     let post;
     try {
-      const creation = await prisma.$transaction(async (tx) => {
-        await lockUserForQuota(tx, userId);
+      const creation = await prisma.$transaction(
+        async (tx) => {
+          await lockUserForQuota(tx, userId);
 
-        if (validated.idempotencyKey) {
-          const existing = await tx.post.findUnique({
-            where: { userId_idempotencyKey: { userId, idempotencyKey: validated.idempotencyKey } },
-            select: { id: true },
-          });
-          if (existing) {
-            return { replayedPostId: existing.id } as const;
+          if (validated.idempotencyKey) {
+            const existing = await tx.post.findUnique({
+              where: { userId_idempotencyKey: { userId, idempotencyKey: validated.idempotencyKey } },
+              select: { id: true },
+            });
+            if (existing) {
+              return { replayedPostId: existing.id } as const;
+            }
           }
-        }
 
-        await assertCanCreatePost(userId, tx, {
-          action: `create_${postingMode}_post`,
-          socialAccounts: toBillingSocialAccounts(validation.accounts),
-          threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
-          isDraft: postingMode === "draft",
-        });
-        const createdPost = await repository.createPost(
-          {
-            message: validated.message,
-            accountIds: validated.accountIds,
-            media: mediaFiles,
-            scheduledFor,
-            status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
-            accountOptions: validated.accountOptions,
-            accountOverrides: validated.accountOverrides,
-            repostEnabled: repostSettings.enabled,
-            repostDelayHours: repostSettings.delayHours,
-            repostStatus: "not_applicable",
-            repostDueAt: null,
-            thread: validated.thread,
-            quotePostId: validated.quotePostId,
-            idempotencyKey: validated.idempotencyKey,
-          },
-          userId,
-          tx,
-        );
-        return { post: createdPost } as const;
-      });
+          await assertCanCreatePost(userId, tx, {
+            action: `create_${postingMode}_post`,
+            socialAccounts: toBillingSocialAccounts(validation.accounts),
+            threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
+            isDraft: postingMode === "draft",
+          });
+          const createdPost = await repository.createPost(
+            {
+              message: validated.message,
+              recycledFromId: plan.root,
+              accountIds: validated.accountIds,
+              media: mediaFiles,
+              scheduledFor,
+              status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
+              accountOptions: validated.accountOptions,
+              accountOverrides: validated.accountOverrides,
+              repostEnabled: repostSettings.enabled,
+              repostDelayHours: repostSettings.delayHours,
+              repostStatus: "not_applicable",
+              repostDueAt: null,
+              thread: validated.thread,
+              quotePostId: validated.quotePostId,
+              idempotencyKey: validated.idempotencyKey,
+            },
+            userId,
+            tx,
+          );
+          if (plan.dates.length > 0)
+            await scheduleRepeats(
+              tx,
+              repository,
+              userId,
+              createdPost,
+              plan.dates,
+              toBillingSocialAccounts(validation.accounts),
+            );
+          return { post: createdPost } as const;
+        },
+        plan.dates.length > 0 ? { timeout: 30_000 } : undefined,
+      );
 
       if ("replayedPostId" in creation) {
         const replayedPostId = creation.replayedPostId!;

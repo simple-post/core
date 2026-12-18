@@ -241,7 +241,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 {isPublished && (
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/posts/${id}/duplicate`}>
-                      <UiCopy source="<part1></part1>Duplicate" components={{ part1: <Copy className="h-4 w-4" /> }} />
+                      <Copy className="h-4 w-4" />
+                      {hasFeature("BIGBANG") ? copy("Recycle") : copy("Duplicate")}
                     </Link>
                   </Button>
                 )}

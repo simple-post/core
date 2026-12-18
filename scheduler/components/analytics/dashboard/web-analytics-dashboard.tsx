@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { getAnalyticsJson, toSearchParams } from "@/hooks/use-analytics";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AnalyticsSummary } from "@/lib/post-analytics/query";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
@@ -14,8 +15,17 @@ import { AnalyticsDashboard, readAnalyticsFilters, type ChangeAnalyticsFilters }
 import { AnalyticsTransport, type AnalyticsData } from "./queries";
 import { YouTubeChannelAnalytics } from "./youtube-channel-analytics";
 
-export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?: string; canManage: boolean }) {
+export function WebAnalyticsDashboard({
+  workspaceId,
+  canManage,
+  canEdit,
+}: {
+  workspaceId?: string;
+  canManage: boolean;
+  canEdit: boolean;
+}) {
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const transport = useMemo<AnalyticsData>(
     () => ({
       summary: async (filters) => {
@@ -72,6 +82,7 @@ export function WebAnalyticsDashboard({ workspaceId, canManage }: { workspaceId?
   return (
     <AnalyticsTransport.Provider value={transport}>
       <AnalyticsDashboard
+        canRecycle={canEdit && hasFeature("BIGBANG")}
         workspaceId={workspaceId}
         readOnly={readOnly}
         filters={filters}

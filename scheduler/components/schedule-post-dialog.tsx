@@ -3,6 +3,7 @@
 import { toast } from "sonner";
 
 import { TrialExpiryScheduleWarningNotice } from "@/components/billing/trial-post-allowance";
+import { useRepeatSchedule } from "@/components/repeat-picker";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
@@ -21,13 +22,23 @@ interface SchedulePostDialogProps {
 export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: SchedulePostDialogProps) {
   const { copy } = useUiCopy();
   const submitPostMutation = useSubmitPost();
+  const repeat = useRepeatSchedule();
   const isRescheduling = post.status === "scheduled";
   return (
     <SchedulePostDialogView
-      {...{ open, onOpenChange, isRescheduling }}
+      {...{ open, isRescheduling }}
+      onOpenChange={(next) => {
+        if (!next) repeat.reset();
+        onOpenChange(next);
+      }}
       scheduledFor={post.scheduledFor}
       busy={submitPostMutation.isPending}
-      renderPicker={(props) => <SchedulePicker {...props} excludePostId={post.id} />}
+      renderPicker={(props) => (
+        <>
+          <SchedulePicker {...props} excludePostId={post.id} />
+          {repeat.picker(props.scheduledDate, props.scheduledTime)}
+        </>
+      )}
       warning={(date) => <TrialExpiryScheduleWarningNotice scheduledFor={date} />}
       onSchedule={async (scheduledFor) => {
         try {
@@ -39,6 +50,7 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
               accountIds: post.accountIds,
               postingMode: "schedule",
               scheduledFor: scheduledFor.toISOString(),
+              repeatDates: repeat.dates(scheduledFor),
               accountOptions: post.accountOptions,
               accountOverrides: post.accountOverrides,
               repost: {

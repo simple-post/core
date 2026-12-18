@@ -82,7 +82,7 @@ export function SchedulePostDialogView({
         if (!nextOpen && busy) return;
         onOpenChange(nextOpen);
       }}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isRescheduling ? copy("Reschedule post") : copy("Schedule draft")}</DialogTitle>
           <DialogDescription>

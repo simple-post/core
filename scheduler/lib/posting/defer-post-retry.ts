@@ -68,6 +68,12 @@ export async function deferPostRetry(
   threadResults: unknown,
   tiktokRetryApproved = false,
   previousErrorDetails?: unknown,
+  options: {
+    /** Always record `retryAccountIds` so only the retried accounts publish next (staggered posts). */
+    trackRetryAccounts?: boolean;
+    /** Never schedule the retry later than this (the next staggered account's time). */
+    notLaterThan?: Date | null;
+  } = {},
 ) {
   const failures = results.filter((result) => !result.success);
   const previous = errorDetailsRecord(previousErrorDetails);
@@ -153,7 +159,7 @@ export async function deferPostRetry(
   const waitingInstagram =
     instagramAt > retryAt && instagramAt !== Infinity ? { accountIds: instagramIds, retryAt: instagramAt } : undefined;
   const retryAccountIds =
-    hasThreadsChecks || deferredAccounts || instagramAt !== Infinity
+    hasThreadsChecks || deferredAccounts || instagramAt !== Infinity || options.trackRetryAccounts
       ? [...[...threadsChecks, ...regular].map(({ accountId }) => accountId), ...(waitingInstagram ? [] : instagramIds)]
       : undefined;
   const delay = minutes && minutes > 1 ? `${minutes} minutes` : "one minute";
@@ -162,7 +168,7 @@ export async function deferPostRetry(
     data: {
       status: "scheduled",
       tiktokRetryApproved,
-      scheduledFor: new Date(retryAt),
+      scheduledFor: new Date(options.notLaterThan ? Math.min(retryAt, options.notLaterThan.getTime()) : retryAt),
       errorMessage:
         waitingAt !== Infinity && !waitingInstagram
           ? "Instagram media preparation will be retried."

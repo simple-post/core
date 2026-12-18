@@ -84,6 +84,19 @@ export function dueStaggeredAccountIds(post: StaggeredPostState, now: Date): str
   });
 }
 
+/**
+ * One row per account: its stored time, or `fallback` (Post.scheduledFor) for
+ * an account whose row is missing. Used to compute the next pointer.
+ */
+export function effectiveScheduleRows(
+  accountIds: string[],
+  rows: AccountScheduleRow[] | null | undefined,
+  fallback: Date,
+): AccountScheduleRow[] {
+  const rowByAccount = new Map((rows ?? []).map((row) => [row.accountId, row.scheduledFor]));
+  return accountIds.map((accountId) => ({ accountId, scheduledFor: rowByAccount.get(accountId) ?? fallback }));
+}
+
 /** Accounts with no `accountResults` entry yet, whether or not their time has arrived. */
 export function remainingStaggeredAccountIds(
   post: Pick<StaggeredPostState, "accountIds" | "accountResults">,

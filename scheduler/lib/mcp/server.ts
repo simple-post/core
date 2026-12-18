@@ -55,24 +55,24 @@ import { registerPhotoVideoTools } from "./tools/photo-video";
 import { showPostPreview, showPostPreviewOutputSchema, showPostPreviewSchema } from "./tools/post-preview-ui";
 import {
   createPost,
-  createPostOutputSchema,
+  createPostOutputFor,
   createPostSchema,
   discardScheduledPost,
   discardScheduledPostOutputSchema,
   discardScheduledPostSchema,
   inspectPosts,
-  inspectPostsOutputSchema,
+  inspectPostsOutputFor,
   inspectPostsSchema,
   previewPost,
-  previewPostOutputSchema,
+  previewPostOutputFor,
   previewPostSchema,
   updateScheduledPost,
-  updateScheduledPostOutputSchema,
+  updateScheduledPostOutputFor,
   updateScheduledPostSchema,
 } from "./tools/posts";
 import { getSchedule, showScheduleOutputSchema, showScheduleSchema } from "./tools/schedule";
 import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoOutputSchema } from "./tools/tiktok";
-import { validatePost, validatePostOutputSchema, validatePostSchema } from "./tools/validation";
+import { validatePost, validatePostOutputFor, validatePostSchema } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
 import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
@@ -251,6 +251,7 @@ export interface McpToolAuthContext {
   onboardingTrialDays?: number | null;
   dashboardTrial?: import("@/lib/billing/subscriptions").BillingTrialStatus | null;
   imageFittingEnabled?: boolean;
+  linkUtmEnabled?: boolean;
   bigBangEnabled?: boolean;
   postAnalyticsEnabled?: boolean;
   socialInboxEnabled?: boolean;
@@ -277,6 +278,13 @@ function postToolSchema<T extends z.ZodRawShape & { imageFit: z.ZodType; firstCo
   if (!context.imageFittingEnabled) omitted.imageFit = true;
   if (!context.bigBangEnabled) omitted.firstComment = true;
   return (Object.keys(omitted).length > 0 ? schema.omit(omitted as never) : schema) as z.ZodObject<T>;
+}
+
+function linkUtmSchema<T extends z.ZodRawShape & { utm: z.ZodType }>(
+  schema: z.ZodObject<T>,
+  enabled?: boolean,
+): z.ZodObject<T> {
+  return (enabled ? schema : schema.omit({ utm: true } as never)) as z.ZodObject<T>;
 }
 
 const OAUTH_SECURITY_SCHEMES = [{ type: "oauth2", scopes: [...MCP_SCOPES] }];
@@ -976,8 +984,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpValidatePost"),
       description: `Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally.${context.imageFittingEnabled ? " Optional imageFit uploads fitted image previews and requires posts:write scope." : ""}`,
-      inputSchema: postToolSchema(validatePostSchema, context),
-      outputSchema: validatePostOutputSchema,
+      outputSchema: validatePostOutputFor(context.linkUtmEnabled),
+      inputSchema: linkUtmSchema(postToolSchema(validatePostSchema, context), context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.validate_post,
       _meta: toolMeta("mcpCheckingPost", "mcpCheckComplete"),
     },
@@ -987,7 +995,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         if (input.imageFit) requireScope(context, "posts:write");
         const result = await validatePost(context.userId, input);
         return {
-          structuredContent: result,
+          structuredContent: context.linkUtmEnabled && input.utm ? { ...result, utm: input.utm } : result,
           content: [
             {
               type: "text",
@@ -1024,8 +1032,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpPreviewPost"),
       description: `Use this for a text and structured-data preflight before creating a post. It resolves accounts, media, thread, quote source, timing, and validation without saving a post or rendering UI.${context.imageFittingEnabled ? " Optional imageFit uploads fitted image previews and requires posts:write scope." : ""} scheduledFor must be a timezone-aware ISO 8601 datetime.`,
-      inputSchema: postToolSchema(previewPostSchema, context),
-      outputSchema: previewPostOutputSchema,
+      outputSchema: previewPostOutputFor(context.linkUtmEnabled),
+      inputSchema: linkUtmSchema(postToolSchema(previewPostSchema, context), context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.preview_post,
       _meta: toolMeta("mcpPreparePreview", "mcpPreviewReady"),
     },
@@ -1137,8 +1145,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "create_post",
     {
       title: mcpText("createPost"),
-      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed)," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}`,
-      inputSchema: postToolSchema(createPostSchema, context).extend(
+      description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed)," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape (for example a long post on X and LinkedIn with a thread on Bluesky and Threads) instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.linkUtmEnabled ? " Optional utm adds campaign parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written." : ""}`,
+      inputSchema: linkUtmSchema(postToolSchema(createPostSchema, context), context.linkUtmEnabled).extend(
         context.mediaEnabled &&
           context.partnerPilot &&
           configured() &&
@@ -1156,7 +1164,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
             }
           : {},
       ),
-      outputSchema: createPostOutputSchema,
+      outputSchema: createPostOutputFor(context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.create_post,
       _meta: toolMeta("mcpWorkingPost", "mcpWorkedPost"),
     },
@@ -1239,7 +1247,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpInspectPosts"),
       description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages. ${youtubeAnalyticsToolGuidance}`,
       inputSchema: inspectPostsSchema,
-      outputSchema: inspectPostsOutputSchema,
+      outputSchema: inspectPostsOutputFor(context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
       _meta: toolMeta("mcpLookingPosts", "mcpFoundPosts"),
     },
@@ -1474,8 +1482,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpUpdateScheduled"),
       description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}`,
-      inputSchema: postToolSchema(updateScheduledPostSchema, context),
-      outputSchema: updateScheduledPostOutputSchema,
+      outputSchema: updateScheduledPostOutputFor(context.linkUtmEnabled),
+      inputSchema: linkUtmSchema(postToolSchema(updateScheduledPostSchema, context), context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.update_scheduled_post,
       _meta: toolMeta("mcpUpdatingPost", "mcpPostUpdated"),
     },

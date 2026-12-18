@@ -8,13 +8,18 @@ import {
   RepostSettingsSchema,
   ThreadSchema,
   createPostSchema as sdkCreatePostSchema,
+  validationRequestSchema as sdkValidationRequestSchema,
 } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { LinkUtmSchema } from "@/lib/link-utm/schema";
+
 // Schemas shared with the @simple-post/server HTTP API live in @simple-post/sdk.
 // Scheduler-specific schemas (e.g. updatePostSchema) stay here.
-export { validationRequestSchema } from "@simple-post/sdk";
-export type { ValidationRequestInput } from "@simple-post/sdk";
+export const validationRequestSchema = sdkValidationRequestSchema.extend({
+  utm: LinkUtmSchema.nullish(),
+});
+export type ValidationRequestInput = z.infer<typeof validationRequestSchema>;
 
 export const postingModeSchema = z.enum(["now", "schedule", "draft"]);
 
@@ -22,6 +27,7 @@ export const createPostSchema = sdkCreatePostSchema.extend({
   postingMode: postingModeSchema.default("schedule"),
   scheduledFor: z.iso.datetime().optional(),
   quotePostId: z.string().min(1).optional(),
+  utm: LinkUtmSchema.nullish(),
 });
 
 export type CreatePostInput = z.infer<typeof createPostSchema>;
@@ -40,6 +46,7 @@ export const updatePostSchema = z.object({
   media: z.array(MediaFileSchema).optional(),
   thread: ThreadSchema.optional(),
   quotePostId: z.string().min(1).nullable().optional(),
+  utm: LinkUtmSchema.nullish(),
 });
 
 export type UpdatePostInput = z.infer<typeof updatePostSchema>;

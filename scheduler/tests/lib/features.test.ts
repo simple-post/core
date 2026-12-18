@@ -71,6 +71,12 @@ describe("GLOBAL_FEATURES", () => {
     expect(await hasFeature("other", Feature.MEDIA)).toBe(false);
   });
 
+  it("keeps BIGBANG behind an individual grant", async () => {
+    process.env.GLOBAL_FEATURES = "BIGBANG";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+  });
+
   it("keeps the Feed pilot behind an individual grant", async () => {
     process.env.GLOBAL_FEATURES = "FEED";
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);

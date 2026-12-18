@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 
+import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import type { SocialPost } from "@/types";
 
 import type { DraftAccountOverridesMap, PostDraftState } from "./post-draft-context";
@@ -76,6 +77,7 @@ export function buildExistingPostDraft(post: SocialPost, mode: ExistingPostMode)
       enabled: post.repostEnabled === true,
       delayHours: normalizeDelayHours(post.repostDelayHours),
     },
+    linkUtm: linkUtmDraftFromStored(post.utm),
     firstComment: {
       enabled: post.firstCommentEnabled === true,
       text: post.firstCommentText ?? "",

@@ -121,6 +121,16 @@ export const PostSchema = z
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     quotePostId: z.string().nullable().optional(),
+    utm: z
+      .object({
+        source: z.string().optional(),
+        medium: z.string().optional(),
+        campaign: z.string().optional(),
+        content: z.string().optional(),
+        term: z.string().optional(),
+      })
+      .optional()
+      .describe("Campaign parameters added to http(s) links in this post."),
     analytics: z
       .object({
         views: z.number().nullable(),

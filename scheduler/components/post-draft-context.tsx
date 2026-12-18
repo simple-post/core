@@ -6,6 +6,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSession } from "@/lib/auth/auth-client";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { LinkUtmDraft } from "@/lib/link-utm/schema";
+import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import { previewId } from "@/lib/preview/recovery";
 import type { AccountOptionsMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
@@ -52,6 +54,7 @@ export interface PostDraftState {
   accountOptions: AccountOptionsMap;
   accountOverrides: DraftAccountOverridesMap;
   repostSettings: DraftRepostSettings;
+  linkUtm: LinkUtmDraft;
   firstComment: DraftFirstCommentSettings;
   thread: ThreadSegment[];
   quotePostId: string | null;
@@ -79,6 +82,7 @@ interface PostDraftContextValue extends PostDraftState {
   setAccountOptions: (value: AccountOptionsMap) => void;
   setAccountOverrides: (value: DraftAccountOverridesMap) => void;
   setRepostSettings: (value: DraftRepostSettings) => void;
+  setLinkUtm: (value: LinkUtmDraft) => void;
   setFirstComment: (value: DraftFirstCommentSettings) => void;
   updateAccountOverride: (accountId: string, updates: Partial<DraftAccountOverride>) => void;
   setAccountOverrideEnabled: (accountId: string, enabled: boolean) => void;
@@ -112,6 +116,7 @@ const DEFAULT_DRAFT: PostDraftState = {
     enabled: false,
     delayHours: 12,
   },
+  linkUtm: null,
   firstComment: {
     enabled: false,
     text: "",
@@ -273,6 +278,9 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
     accountOptions: isRecord(candidate.accountOptions) ? (candidate.accountOptions as AccountOptionsMap) : {},
     accountOverrides: normalizeAccountOverrides(candidate.accountOverrides),
     repostSettings: normalizeRepostSettings(candidate.repostSettings),
+    linkUtm: linkUtmDraftFromStored(
+      candidate.linkUtm && typeof candidate.linkUtm === "object" ? (candidate.linkUtm as Record<string, string>) : null,
+    ),
     firstComment: normalizeFirstCommentSettings(candidate.firstComment),
     thread: normalizeThread(candidate.thread),
     quotePostId: typeof candidate.quotePostId === "string" ? candidate.quotePostId : null,
@@ -394,6 +402,7 @@ export function PostDraftProvider({
   const [accountOptions, setAccountOptionsState] = useState<AccountOptionsMap>(initial.accountOptions);
   const [accountOverrides, setAccountOverridesState] = useState<DraftAccountOverridesMap>(initial.accountOverrides);
   const [repostSettings, setRepostSettingsState] = useState<DraftRepostSettings>(initial.repostSettings);
+  const [linkUtm, setLinkUtmState] = useState<LinkUtmDraft>(initial.linkUtm ?? null);
   const [firstComment, setFirstCommentState] = useState<DraftFirstCommentSettings>(
     initial.firstComment ?? DEFAULT_DRAFT.firstComment,
   );
@@ -413,6 +422,7 @@ export function PostDraftProvider({
     setAccountOptionsState(draft.accountOptions);
     setAccountOverridesState(draft.accountOverrides);
     setRepostSettingsState(draft.repostSettings);
+    setLinkUtmState(draft.linkUtm ?? null);
     setFirstCommentState(draft.firstComment ?? DEFAULT_DRAFT.firstComment);
     setThreadState(draft.thread);
     setQuotePostIdState(draft.quotePostId);
@@ -484,6 +494,7 @@ export function PostDraftProvider({
     (value: DraftRepostSettings) => updateDraft({ repostSettings: value }),
     [updateDraft],
   );
+  const setLinkUtm = useCallback((value: LinkUtmDraft) => updateDraft({ linkUtm: value }), [updateDraft]);
   const setFirstComment = useCallback(
     (value: DraftFirstCommentSettings) => updateDraft({ firstComment: value }),
     [updateDraft],
@@ -503,6 +514,7 @@ export function PostDraftProvider({
       accountOptions,
       accountOverrides,
       repostSettings,
+      linkUtm,
       firstComment,
       thread,
       quotePostId,
@@ -516,6 +528,7 @@ export function PostDraftProvider({
       media,
       postingMode,
       repostSettings,
+      linkUtm,
       firstComment,
       scheduledDate,
       scheduledTime,
@@ -764,6 +777,7 @@ export function PostDraftProvider({
       accountOptions,
       accountOverrides,
       repostSettings,
+      linkUtm,
       firstComment,
       thread,
       quotePostId,
@@ -779,6 +793,7 @@ export function PostDraftProvider({
       setAccountOptions,
       setAccountOverrides,
       setRepostSettings,
+      setLinkUtm,
       setFirstComment,
       setThread,
       setQuotePostId,
@@ -809,6 +824,7 @@ export function PostDraftProvider({
       media,
       postingMode,
       repostSettings,
+      linkUtm,
       firstComment,
       scheduledDate,
       scheduledTime,
@@ -828,6 +844,7 @@ export function PostDraftProvider({
       setAccountOptions,
       setAccountOverrides,
       setRepostSettings,
+      setLinkUtm,
       setFirstComment,
       setThread,
       setQuotePostId,

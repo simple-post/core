@@ -5,6 +5,7 @@ import { Prisma, type TeamPost, type TeamReview } from "@prisma/client";
 import { normalizePlatformId } from "@/components/visual/platforms";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { serverMessage } from "@/lib/i18n/server";
+import { requireLinkUtm } from "@/lib/link-utm/access";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
@@ -121,6 +122,7 @@ export async function runCommand(
     }
     if (cmd.action !== "edit" && cmd.action !== "createPost")
       throw new BadRequestError(serverMessage("Unknown post action"));
+    if (cmd.utm) await requireLinkUtm(actor.id);
     if (cmd.ownerId) await membership(tx, workspaceId, cmd.ownerId);
     const snapshot: Snapshot = snapshotSchema.parse({
       ...cmd,
@@ -134,7 +136,9 @@ export async function runCommand(
               .slice(0, 80) || "Untitled post",
       quotePostId: cmd.quotePostId === undefined ? (current?.quotePostId ?? null) : cmd.quotePostId,
       repost: cmd.repost === undefined ? (current?.repost ?? null) : cmd.repost,
+      utm: cmd.utm === undefined ? current?.utm : cmd.utm,
     });
+    if (!snapshot.utm) delete snapshot.utm;
     const fileIds = [...new Set(snapshot.variants.flatMap((variant) => variantFileIds(variant)))];
     if (fileIds.length !== (await tx.teamFile.count({ where: { workspaceId, id: { in: fileIds } } })))
       throw new BadRequestError(serverMessage("File unavailable"));

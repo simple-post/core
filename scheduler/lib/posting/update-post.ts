@@ -14,6 +14,8 @@ import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
 import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
@@ -174,6 +176,15 @@ export async function executePostUpdate(
   // Media is already uploaded to R2, just use the provided array
   const finalMedia: MediaFile[] = validated.media || [];
 
+  const utm = await resolveCampaignUtm(userId, validated.utm, currentPost.utm);
+  const tagged = tagPostContent(
+    {
+      message: validated.message,
+      thread: validated.thread,
+      accountOverrides: validated.accountOverrides,
+    },
+    utm,
+  );
   const firstCommentSettings = validated.firstComment
     ? normalizeFirstCommentSettings(validated.firstComment)
     : normalizeFirstCommentSettings({
@@ -186,12 +197,12 @@ export async function executePostUpdate(
     checkAccountReadiness: postingMode !== "draft",
     imageFit: validated.imageFit,
     userId: userId,
-    message: validated.message,
+    message: tagged.message,
     media: finalMedia,
     accountIds: validated.accountIds,
     accountOptions: validated.accountOptions,
-    accountOverrides: validated.accountOverrides,
-    thread: validated.thread,
+    accountOverrides: tagged.accountOverrides,
+    thread: tagged.thread,
     firstComment: firstCommentSettings,
   });
 
@@ -315,6 +326,7 @@ export async function executePostUpdate(
         media: finalMedia,
         thread: validated.thread,
         quotePostId,
+        ...(validated.utm === undefined ? {} : { utm }),
       },
       { status: currentPost.status, updatedAt: currentPost.updatedAt },
       tx,
@@ -340,12 +352,12 @@ export async function executePostUpdate(
     const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
     const results = await postToAccounts(
       userId,
-      validated.message,
+      tagged.message,
       finalMedia,
       validated.accountIds,
       validated.accountOptions,
-      validated.accountOverrides,
-      validated.thread,
+      tagged.accountOverrides,
+      tagged.thread,
       quoteTargets,
       onPostingResult,
       { postId: post.id, source: "api" },

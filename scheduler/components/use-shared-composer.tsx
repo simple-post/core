@@ -6,6 +6,7 @@ import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 
+import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
@@ -15,6 +16,8 @@ import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
@@ -71,6 +74,7 @@ export function useSharedComposer({
     accountOptions,
     accountOverrides,
     repostSettings,
+    linkUtm,
     firstComment,
     thread,
     setMessage,
@@ -80,6 +84,7 @@ export function useSharedComposer({
     setAccountOverrideMedia,
     setAccountOverrideThread,
     setRepostSettings,
+    setLinkUtm,
     setFirstComment,
     addThreadSegment,
     removeThreadSegment,
@@ -91,6 +96,7 @@ export function useSharedComposer({
 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = serverChecks && hasFeature(Feature.IMAGE_FITTING);
+  const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = serverChecks && hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts(workspaceId);
   const uploads = useComposerUploads(workspaceId);
@@ -122,6 +128,11 @@ export function useSharedComposer({
         return acc;
       }, {} as AccountOverridesMap),
     [accountOverrides, selectedAccountIds],
+  );
+  const campaign = useMemo(() => (linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null), [linkUtmEnabled, linkUtm]);
+  const tagged = useMemo(
+    () => tagPostContent({ message, thread, accountOverrides: enabledOverrides }, campaign),
+    [campaign, enabledOverrides, message, thread],
   );
   const shouldPreflightImages = useMemo(
     () => hasImageContent({ media, accountOptions, accountOverrides: enabledOverrides, thread }),
@@ -162,25 +173,15 @@ export function useSharedComposer({
   const localValidation = useMemo<ValidationResultByPlatform | null>(() => {
     if (selectedAccountIds.length === 0 || selectedAccounts.length !== selectedAccountIds.length) return null;
     return validatePostForResolvedAccounts({
-      message,
+      message: tagged.message,
       media,
       accounts: selectedAccounts,
       accountOptions,
-      accountOverrides: enabledOverrides,
-      thread: thread.length > 0 ? thread : undefined,
+      accountOverrides: tagged.accountOverrides,
+      thread: tagged.thread && tagged.thread.length > 0 ? tagged.thread : undefined,
       firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [
-    accountOptions,
-    enabledOverrides,
-    firstComment,
-    firstCommentFeatureEnabled,
-    media,
-    message,
-    selectedAccountIds,
-    selectedAccounts,
-    thread,
-  ]);
+  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged, firstComment, firstCommentFeatureEnabled]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -211,6 +212,7 @@ export function useSharedComposer({
             accountOptions,
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
+            ...(linkUtmEnabled ? { utm: campaign } : {}),
             firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
@@ -235,6 +237,8 @@ export function useSharedComposer({
       }
     },
     [
+      campaign,
+      linkUtmEnabled,
       accountOptions,
       copy,
       enabledOverrides,
@@ -291,12 +295,12 @@ export function useSharedComposer({
   const charCounter = useMemo(
     () =>
       getMainFieldCharCounterState({
-        message,
+        message: tagged.message ?? "",
         maxTextLength,
         validationResults: validation?.results ?? [],
         requireXCommonContent: true,
       }),
-    [maxTextLength, message, validation?.results],
+    [maxTextLength, tagged.message, validation?.results],
   );
 
   const hasComposedContent = useMemo(
@@ -440,6 +444,7 @@ export function useSharedComposer({
 
   const platformOptions = (
     <>
+      {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
       {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
         <ComposerFirstComment
           settings={firstComment}
@@ -503,17 +508,20 @@ export function useSharedComposer({
     </>
   );
 
-  const preview = (previewDate: Date | null | undefined) => (
-    <PlatformPostPreview
-      message={message}
-      media={media}
-      selectedAccounts={previewAccounts}
-      accountOptions={accountOptions}
-      accountOverrides={accountOverrides}
-      thread={thread}
-      previewDate={previewDate}
-    />
-  );
+  const preview = (previewDate: Date | null | undefined) => {
+    const shown = tagPostContent({ message, thread, accountOverrides }, campaign);
+    return (
+      <PlatformPostPreview
+        message={shown.message ?? ""}
+        media={media}
+        selectedAccounts={previewAccounts}
+        accountOptions={accountOptions}
+        accountOverrides={shown.accountOverrides ?? accountOverrides}
+        thread={shown.thread ?? thread}
+        previewDate={previewDate}
+      />
+    );
+  };
 
   return {
     draft,

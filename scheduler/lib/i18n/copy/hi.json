@@ -1,4 +1,8 @@
 {
+  "About campaign links": "कैंपेन लिंक के बारे में",
+  "Adds these parameters to links in this post.": "इस पोस्ट के लिंक में ये पैरामीटर जोड़ता है।",
+  "Campaign links": "कैंपेन लिंक",
+  "Content": "सामग्री",
   "Disconnected account": "डिस्कनेक्ट किया गया खाता",
   "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "प्रकाशित पोस्ट आपके इतिहास में रहती हैं। डिस्कनेक्ट करने पर इस खाते के एनालिटिक्स और इनबॉक्स का ऐक्सेस हट जाता है।",
   "Choose a plan to publish": "प्रकाशित करने के लिए प्लान चुनें",
@@ -9,6 +13,7 @@
   "Open composer with video": "वीडियो के साथ पोस्ट एडिटर खोलें",
   "Replace attachments and open composer": "अटैचमेंट बदलें और पोस्ट एडिटर खोलें",
   "SimplePost uses YouTube API Services when you connect a YouTube channel. We store the channel ID, name, profile image URL, and OAuth permissions and tokens to maintain the connection.": "जब आप YouTube चैनल जोड़ते हैं, तो SimplePost YouTube API सेवाओं का इस्तेमाल करता है। कनेक्शन बनाए रखने के लिए हम चैनल आईडी, नाम, प्रोफ़ाइल फ़ोटो का URL और OAuth अनुमतियाँ व टोकन सहेजते हैं।",
+  "Term": "शब्द",
   "This video is no longer available.": "यह वीडियो अब उपलब्ध नहीं है।",
   "To remove the stored connection and its tokens, disconnect the YouTube channel in SimplePost. To revoke access at Google, use <part1>Google Account permissions</part1>. To request deletion of stored data, see <part2>account and data deletion</part2> or email <part3></part3>.": "सहेजा गया कनेक्शन और उसके टोकन हटाने के लिए SimplePost में YouTube चैनल को डिस्कनेक्ट करें। Google से ऐक्सेस रद्द करने के लिए <part1>Google खाते की अनुमतियाँ</part1> खोलें। सहेजे गए डेटा को मिटाने का अनुरोध करने के लिए <part2>खाता और डेटा मिटाने के निर्देश</part2> देखें या <part3></part3> पर ईमेल करें।",
   "Use your video in SimplePost": "SimplePost में अपना वीडियो इस्तेमाल करें",

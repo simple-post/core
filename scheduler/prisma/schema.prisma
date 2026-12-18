@@ -520,6 +520,9 @@ model Post {
   // of publishing twice.
   idempotencyKey String?
 
+  // Campaign parameters applied to http(s) links in the post text at validation and publish.
+  linkUtm Json?
+
   // Relations
   accounts  ConnectedAccount[]
   media     MediaFile[]

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import path from "node:path";
 
 import { NextResponse } from "next/server";
 
@@ -9,8 +9,9 @@ let cachedWorkerBytes: Buffer | null = null;
 
 async function getWorkerBytes(): Promise<Buffer> {
   if (cachedWorkerBytes) return cachedWorkerBytes;
-  const require = createRequire(import.meta.url);
-  const workerPath = require.resolve("pdfjs-dist/build/pdf.worker.min.mjs");
+  // Use Node's runtime resolver so Webpack treats the ESM worker as a file, not a server import.
+  const nodeRequire = process.getBuiltinModule("node:module").createRequire(path.join(process.cwd(), "package.json"));
+  const workerPath = nodeRequire.resolve("pdfjs-dist/build/pdf.worker.min.mjs");
   cachedWorkerBytes = await readFile(workerPath);
   return cachedWorkerBytes;
 }

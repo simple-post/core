@@ -1,4 +1,6 @@
 {
+  "Disconnected account": "Compte déconnecté",
+  "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "Les publications restent dans votre historique. La déconnexion supprime l’accès aux statistiques et à la boîte de réception de ce compte.",
   "Choose a plan to publish": "Choisir une formule pour publier",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "Copiez le texte ci-dessous et collez-le dans une conversation récente avec l’assistant IA que vous avez connecté.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "Crée une publication pour mes comptes SimplePost à partir d’un sujet intéressant dont nous avons parlé ces derniers jours et montre-moi un aperçu",

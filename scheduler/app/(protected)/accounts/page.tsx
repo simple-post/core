@@ -913,7 +913,11 @@ function ScopedAccountsPage({
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-xl tracking-tight">{t("disconnectAccount")}</DialogTitle>
-            <DialogDescription>{t("cannotUndo")}</DialogDescription>
+            <DialogDescription>
+              {copy(
+                "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.",
+              )}
+            </DialogDescription>
           </DialogHeader>
           {accountToDisconnect && (
             <div className="py-2">

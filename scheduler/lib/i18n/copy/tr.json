@@ -1,4 +1,6 @@
 {
+  "Disconnected account": "Bağlantısı kesilmiş hesap",
+  "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.": "Yayımlanan gönderiler geçmişinizde kalır. Bağlantıyı keserseniz bu hesabın analizlerine ve gelen kutusuna erişemezsiniz.",
   "Choose a plan to publish": "Yayınlamak için bir plan seçin",
   "Copy the prompt below and paste it into a recent chat with the AI assistant you connected.": "Aşağıdaki istemi kopyalayıp bağladığınız yapay zekâ asistanıyla yakın zamanda yaptığınız bir sohbete yapıştırın.",
   "Create a social media post for my SimplePost accounts with something interesting we chatted about in the last days and show a preview": "Son birkaç günde konuştuğumuz ilginç bir konuyla ilgili SimplePost hesaplarım için bir sosyal medya gönderisi hazırla ve önizlemesini göster",

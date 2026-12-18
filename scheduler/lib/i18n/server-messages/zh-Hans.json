@@ -927,5 +927,13 @@
   "Campaign link tracking is not enabled for this account.": "此账户未启用营销活动链接跟踪。",
   "Advanced scheduling is not enabled for this account.": "此账号尚未启用高级排程。",
   "Choose repeat dates after the scheduled post in chronological order.": "请按时间顺序选择在预定发布时间之后的重复日期。",
-  "Retries cannot repeat.": "重试时无法设置重复发布。"
+  "Retries cannot repeat.": "重试时无法设置重复发布。",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} 不支持通过 SimplePost 发布首条评论，因此会跳过在该平台发布首条评论。",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} 需要评论权限才能发布首条评论，因此会跳过此账户的首条评论。",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "快拍不支持评论，因此会跳过在 {{value1}} 发布首条评论。",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "首条评论超出 {{value1}} 的 {{limit, number}} 字限制（当前 {{actual, number}} 字）。",
+  "Enter text for the first comment or turn off first comment.": "请输入首条评论内容，或关闭首条评论功能。",
+  "Failed to schedule post.": "无法安排帖子发布。",
+  "Add at least one campaign parameter.": "请至少添加一个广告系列参数。",
+  "Campaign parameters cannot include line breaks or control characters.": "广告系列参数不能包含换行符或控制字符。"
 }

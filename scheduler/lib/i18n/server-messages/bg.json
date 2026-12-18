@@ -931,5 +931,13 @@
   "Campaign link tracking is not enabled for this account.": "Проследяването на кампанийни връзки не е активирано за този акаунт.",
   "Advanced scheduling is not enabled for this account.": "Разширеното планиране не е активирано за този профил.",
   "Choose repeat dates after the scheduled post in chronological order.": "Изберете дати за повторение след планираната публикация в хронологичен ред.",
-  "Retries cannot repeat.": "Повторните опити не могат да се повтарят по график."
+  "Retries cannot repeat.": "Повторните опити не могат да се повтарят по график.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} не поддържа първи коментари чрез SimplePost, затова първият коментар ще бъде пропуснат там.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "За първи коментари {{value1}} изисква разрешения за коментари, затова първият коментар ще бъде пропуснат за този акаунт.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Историите не поддържат коментари, затова първият коментар ще бъде пропуснат в {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "Първият коментар надвишава ограничението от {{limit, number}} знака за {{value1}} ({{actual, number}} знака).",
+  "Enter text for the first comment or turn off first comment.": "Въведете текст за първия коментар или изключете функцията за първи коментар.",
+  "Failed to schedule post.": "Публикацията не можа да бъде планирана.",
+  "Add at least one campaign parameter.": "Добавете поне един параметър на кампанията.",
+  "Campaign parameters cannot include line breaks or control characters.": "Параметрите на кампанията не могат да съдържат нови редове или контролни знаци."
 }

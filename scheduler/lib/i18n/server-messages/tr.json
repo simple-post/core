@@ -931,5 +931,13 @@
   "Campaign link tracking is not enabled for this account.": "Kampanya bağlantısı takibi bu hesap için etkin değil.",
   "Advanced scheduling is not enabled for this account.": "Bu hesapta gelişmiş planlama etkin değil.",
   "Choose repeat dates after the scheduled post in chronological order.": "Planlanan gönderiden sonraki tekrar tarihlerini kronolojik sırayla seçin.",
-  "Retries cannot repeat.": "Yeniden denemeler için tekrar ayarlanamaz."
+  "Retries cannot repeat.": "Yeniden denemeler için tekrar ayarlanamaz.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} SimplePost üzerinden ilk yorumları desteklemiyor; bu nedenle ilk yorum orada atlanacak.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "İlk yorumlar için {{value1}} üzerinde yorum izni gerekir; bu hesapta ilk yorum atlanacak.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Hikâyeler yorumları desteklemez; bu nedenle {{value1}} üzerinde ilk yorum atlanacak.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "İlk yorum, {{value1}} için {{limit, number}} karakter sınırını aşıyor ({{actual, number}} karakter).",
+  "Enter text for the first comment or turn off first comment.": "İlk yorum için metin girin veya ilk yorum özelliğini kapatın.",
+  "Failed to schedule post.": "Gönderi planlanamadı.",
+  "Add at least one campaign parameter.": "En az bir kampanya parametresi ekleyin.",
+  "Campaign parameters cannot include line breaks or control characters.": "Kampanya parametreleri satır sonu veya denetim karakterleri içeremez."
 }

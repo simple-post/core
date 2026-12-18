@@ -935,5 +935,13 @@
   "Campaign link tracking is not enabled for this account.": "Le suivi des liens de campagne n’est pas activé pour ce compte.",
   "Advanced scheduling is not enabled for this account.": "La planification avancée n’est pas activée pour ce compte.",
   "Choose repeat dates after the scheduled post in chronological order.": "Choisissez des dates de répétition après la publication programmée, dans l’ordre chronologique.",
-  "Retries cannot repeat.": "Les nouvelles tentatives ne peuvent pas être récurrentes."
+  "Retries cannot repeat.": "Les nouvelles tentatives ne peuvent pas être récurrentes.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} ne permet pas les premiers commentaires via SimplePost ; le commentaire sera donc ignoré sur cette plateforme.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} nécessite l’autorisation de commenter ; le premier commentaire sera donc ignoré pour ce compte.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Les stories ne permettent pas les commentaires ; le premier commentaire sera donc ignoré sur {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "Le premier commentaire dépasse la limite de {{limit, number}} caractères de {{value1}} ({{actual, number}} caractères).",
+  "Enter text for the first comment or turn off first comment.": "Saisissez le texte du premier commentaire ou désactivez cette option.",
+  "Failed to schedule post.": "Impossible de programmer la publication.",
+  "Add at least one campaign parameter.": "Ajoutez au moins un paramètre de campagne.",
+  "Campaign parameters cannot include line breaks or control characters.": "Les paramètres de campagne ne peuvent pas contenir de sauts de ligne ni de caractères de contrôle."
 }

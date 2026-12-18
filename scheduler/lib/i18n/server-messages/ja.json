@@ -927,5 +927,13 @@
   "Campaign link tracking is not enabled for this account.": "このアカウントではキャンペーンリンクの追跡が有効になっていません。",
   "Advanced scheduling is not enabled for this account.": "このアカウントでは高度な予約機能が有効になっていません。",
   "Choose repeat dates after the scheduled post in chronological order.": "予約投稿より後の繰り返し日を古い順に選んでください。",
-  "Retries cannot repeat.": "再試行には繰り返しを設定できません。"
+  "Retries cannot repeat.": "再試行には繰り返しを設定できません。",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} は SimplePost 経由の最初のコメントに対応していないため、そこでのコメントはスキップされます。",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} で最初のコメントを投稿するにはコメント権限が必要なため、このアカウントではスキップされます。",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "ストーリーズはコメントに対応していないため、{{value1}} では最初のコメントがスキップされます。",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "最初のコメントが {{value1}} の上限 {{limit, number}} 文字を超えています（{{actual, number}} 文字）。",
+  "Enter text for the first comment or turn off first comment.": "最初のコメントのテキストを入力するか、最初のコメント機能をオフにしてください。",
+  "Failed to schedule post.": "投稿を予約できませんでした。",
+  "Add at least one campaign parameter.": "キャンペーンパラメータを1つ以上追加してください。",
+  "Campaign parameters cannot include line breaks or control characters.": "キャンペーンパラメータには改行や制御文字を含めることができません。"
 }

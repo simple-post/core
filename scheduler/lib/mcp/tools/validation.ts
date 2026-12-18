@@ -25,32 +25,42 @@ import { resolveMcpAccountOptions } from "./account-options";
 import { mcpAccountIdentitySchema } from "./accounts";
 import {
   assertOverridesTargetAccounts,
+  getMcpAccountOverridesSchema,
+  getMcpMediaArraySchema,
   MCP_ACCOUNT_OVERRIDES_DESCRIPTION,
-  mcpAccountOverridesSchema,
-  mcpMediaArraySchema,
+  mcpMediaArrayWithDocumentsSchema,
   mcpThreadSchema,
   toAccountOverrides,
   toMediaFiles,
   toThreadSegments,
 } from "./media-schema";
 
-export const validatePostSchema = z.object({
-  imageFit: ImageFitSchema.optional(),
-  message: z.string().describe("The post text content"),
-  accountIds: AccountIdsSchema.describe(
-    "IDs of connected accounts to validate against. Use list_accounts to get available IDs.",
-  ),
-  accountOptions: AccountOptionsMapSchema.optional().describe(
-    'Platform settings keyed by account ID, not platform name. For Instagram or Facebook video placement use post (default), story, or both. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
-  ),
-  media: mcpMediaArraySchema
-    .optional()
-    .describe(
-      "Optional images/videos to validate alongside the text. Each item needs a public URL (user-provided or returned by upload_media).",
+export function createValidatePostSchema(includeDocuments = false) {
+  return z.object({
+    imageFit: ImageFitSchema.optional(),
+    message: z.string().describe("The post text content"),
+    accountIds: AccountIdsSchema.describe(
+      "IDs of connected accounts to validate against. Use list_accounts to get available IDs.",
     ),
-  thread: mcpThreadSchema,
-  accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
-});
+    accountOptions: AccountOptionsMapSchema.optional().describe(
+      'Platform settings keyed by account ID, not platform name. For Instagram or Facebook video placement use post (default), story, or both. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
+    ),
+    media: getMcpMediaArraySchema(includeDocuments)
+      .optional()
+      .describe(
+        includeDocuments
+          ? "Optional images, videos, or a LinkedIn PDF document to validate alongside the text. Each item needs a public URL (user-provided or returned by upload_media)."
+          : "Optional images/videos to validate alongside the text. Each item needs a public URL (user-provided or returned by upload_media).",
+      ),
+    thread: mcpThreadSchema,
+    accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
+      .optional()
+      .describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
+  });
+}
+
+export const validatePostSchema = createValidatePostSchema(false);
+type ValidatePostInput = z.infer<ReturnType<typeof createValidatePostSchema>>;
 
 const validationIssueSchema = z.object({
   code: z.string(),
@@ -67,27 +77,32 @@ export const validationAccountSchema = mcpAccountIdentitySchema.extend({
   warnings: z.array(validationIssueSchema),
 });
 
-export const validatePostOutputSchema = z.object({
-  imageFitHelp: z.string().optional(),
-  fittedMedia: mcpMediaArraySchema
-    .optional()
-    .describe(
-      "The media as SimplePost stored it: imported into SimplePost storage, and fitted when imageFit was set. Reuse these items in create_post so the published bytes are the ones that were checked and nothing is imported twice.",
-    ),
-  fittedAccountOptions: AccountOptionsMapSchema.optional(),
-  kind: z.literal("validation"),
-  message: z.string().describe("The post text that was validated, echoed back so the UI can show a preview."),
-  mediaCount: z.number().describe("Number of media items that were validated alongside the message."),
-  isValid: z.boolean(),
-  platforms: z.array(z.string()),
-  accounts: z.array(validationAccountSchema),
-  summary: z.object({
-    accountCount: z.number(),
-    mediaCount: z.number(),
-    errorCount: z.number(),
-    warningCount: z.number(),
-  }),
-});
+export function createValidatePostOutputSchema(includeDocuments = false) {
+  return z.object({
+    imageFitHelp: z.string().optional(),
+    fittedMedia: getMcpMediaArraySchema(includeDocuments)
+      .optional()
+      .describe(
+        "The media as SimplePost stored it: imported into SimplePost storage, and fitted when imageFit was set. Reuse these items in create_post so the published bytes are the ones that were checked and nothing is imported twice.",
+      ),
+    fittedAccountOptions: AccountOptionsMapSchema.optional(),
+    kind: z.literal("validation"),
+    message: z.string().describe("The post text that was validated, echoed back so the UI can show a preview."),
+    mediaCount: z.number().describe("Number of media items that were validated alongside the message."),
+    isValid: z.boolean(),
+    platforms: z.array(z.string()),
+    accounts: z.array(validationAccountSchema),
+    summary: z.object({
+      accountCount: z.number(),
+      mediaCount: z.number(),
+      errorCount: z.number(),
+      warningCount: z.number(),
+    }),
+  });
+}
+
+export const validatePostOutputSchema = createValidatePostOutputSchema(false);
+type ValidatePostOutput = z.infer<ReturnType<typeof createValidatePostOutputSchema>>;
 
 /**
  * Validates content that the caller has already materialized as SDK types.
@@ -110,7 +125,7 @@ export async function validateResolvedPost(
     media: MediaFile[];
     thread?: ThreadSegment[];
   },
-): Promise<z.infer<typeof validatePostOutputSchema>> {
+): Promise<ValidatePostOutput> {
   const result = await validatePostForAccounts({
     checkAccountReadiness: input.checkAccountReadiness,
     imageFit: input.imageFit,
@@ -142,7 +157,7 @@ export async function toMcpValidationResult(
     media: MediaFile[];
   },
   result: ValidationResultByPlatform,
-): Promise<z.infer<typeof validatePostOutputSchema>> {
+): Promise<ValidatePostOutput> {
   return {
     imageFitHelp:
       [...result.summary.errors, ...(result.summary.warnings ?? [])].some((issue) => canFitImageIssue(issue)) &&
@@ -151,7 +166,7 @@ export async function toMcpValidationResult(
         : undefined,
     // Return a wire-safe copy; persistence and dispatch still need the internal
     // media IDs and contentType added by ingestion and image fitting.
-    fittedMedia: mcpMediaArraySchema.parse(input.media),
+    fittedMedia: mcpMediaArrayWithDocumentsSchema.parse(input.media),
     fittedAccountOptions: input.accountOptions,
     kind: "validation" as const,
     message: input.message,
@@ -199,10 +214,7 @@ export async function toMcpValidationResult(
 }
 
 /** MCP `validate_post` entry point: materializes wire input, then validates it. */
-export async function validatePost(
-  userId: string,
-  input: z.infer<typeof validatePostSchema>,
-): Promise<z.infer<typeof validatePostOutputSchema>> {
+export async function validatePost(userId: string, input: ValidatePostInput): Promise<ValidatePostOutput> {
   const accountIds = [...new Set(input.accountIds)];
   const mediaFiles = toMediaFiles(input.media);
   const threadSegments = toThreadSegments(input.thread);

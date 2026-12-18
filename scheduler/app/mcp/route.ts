@@ -36,6 +36,7 @@ import {
   WHATS_NEW_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
   WORKSPACE_INSTRUCTIONS,
+  BIGBANG_PDF_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
   THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
@@ -167,6 +168,7 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
   const [
+    bigBangEnabled,
     imageFittingEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
@@ -176,6 +178,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     feedEnabled,
     mediaEnabled,
   ] = await Promise.all([
+    hasFeature(authContext.userId, Feature.BIGBANG),
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
@@ -187,6 +190,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   ]);
   authContext = {
     ...authContext,
+    bigBangEnabled,
     imageFittingEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
@@ -224,6 +228,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
+        (bigBangEnabled && !authContext.videoOnly ? "\n\n" + copy(BIGBANG_PDF_INSTRUCTIONS) : "") +
         (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")
           ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
           : "") +

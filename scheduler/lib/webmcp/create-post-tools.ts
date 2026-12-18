@@ -9,92 +9,111 @@ import type { ConnectedAccount, SocialPost } from "@/types";
 
 // Browser-only adapter: use the same authenticated HTTP endpoints as the form,
 // never import the Node-only MCP server or SDK publisher barrel here.
-const mediaSchema = z.object({
+const baseMediaShape = {
   url: z
     .url({ protocol: /^https?$/ })
     .describe(
       sourceCopy("Public HTTP(S) media URL supplied by the user or an upload result; not a local file or blob URL."),
     ),
-  type: z.enum(["image", "video", "document"]),
   id: z.string().optional(),
   filename: z.string().optional(),
-  title: z.string().trim().max(400).optional(),
   size: z.number().int().nonnegative().optional(),
   durationSec: z.number().nonnegative().optional(),
   altText: z.string().trim().max(500).optional(),
   thumbnailUrl: z.url({ protocol: /^https?$/ }).optional(),
+};
+const standardMediaSchema = z.object({
+  ...baseMediaShape,
+  type: z.enum(["image", "video"]),
 });
-const threadSchema = z.array(z.object({ message: z.string(), media: z.array(mediaSchema).optional() })).max(24);
-const contentSchema = z.object({
-  imageFit: ImageFitSchema.optional().describe(
-    sourceCopy(
-      "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.",
-    ),
-  ),
-  message: z.string(),
-  accountIds: z
-    .array(z.string().min(1))
-    .min(1)
-    .describe(
-      sourceCopy("Use actual connected account IDs from list_accounts. Ask which account to use if ambiguous."),
-    ),
-  media: z.array(mediaSchema).optional(),
-  thread: threadSchema.optional(),
-  accountOverrides: z
-    .record(
-      z.string(),
-      z.object({
-        message: z.string().optional(),
-        media: z.array(mediaSchema).optional(),
-        thread: threadSchema.optional(),
-      }),
-    )
-    .optional()
-    .describe(
+const documentMediaSchema = z.object({
+  ...baseMediaShape,
+  type: z.enum(["image", "video", "document"]),
+  title: z.string().trim().max(400).optional(),
+});
+
+function buildPostSchemas(includeDocuments = false) {
+  const mediaSchema = (includeDocuments ? documentMediaSchema : standardMediaSchema) as typeof documentMediaSchema;
+  const threadSchema = z.array(z.object({ message: z.string(), media: z.array(mediaSchema).optional() })).max(24);
+  const contentSchema = z.object({
+    imageFit: ImageFitSchema.optional().describe(
       sourceCopy(
-        "Platform-specific text, media, or threads keyed by connected account ID. Omitted fields inherit the root content.",
+        "Use only after validate_post offers automatic image fitting. Ask the user to choose crop or blur, then pass that method to validate_post and create_post. If the user already requested fitting without choosing, use blur.",
       ),
     ),
-  accountOptions: z
-    .record(z.string(), z.record(z.string(), z.unknown()))
-    .optional()
-    .describe(
-      sourceCopy(
-        "Platform settings keyed by account ID, e.g. YouTube title, privacyStatus and selfDeclaredMadeForKids, Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.",
-      ),
-    ),
-});
-const createSchema = contentSchema
-  .extend({
-    postingMode: z
-      .enum(["draft", "schedule", "now"])
+    message: z.string(),
+    accountIds: z
+      .array(z.string().min(1))
+      .min(1)
       .describe(
-        sourceCopy("Required explicit intent: draft saves only, schedule publishes later, now publishes immediately."),
+        sourceCopy("Use actual connected account IDs from list_accounts. Ask which account to use if ambiguous."),
       ),
-    scheduledFor: z.iso
-      .datetime({ offset: true })
+    media: z.array(mediaSchema).optional(),
+    thread: threadSchema.optional(),
+    accountOverrides: z
+      .record(
+        z.string(),
+        z.object({
+          message: z.string().optional(),
+          media: z.array(mediaSchema).optional(),
+          thread: threadSchema.optional(),
+        }),
+      )
       .optional()
       .describe(
-        sourceCopy("For schedule: future ISO 8601 datetime including timezone. Resolve ambiguous times with the user."),
-      ),
-    idempotencyKey: z
-      .string()
-      .min(1)
-      .max(255)
-      .describe(
         sourceCopy(
-          "Unique key per logical post. Reuse EXACTLY this key and content on retries after an uncertain response; use a new key only for a new post.",
+          "Platform-specific text, media, or threads keyed by connected account ID. Omitted fields inherit the root content.",
         ),
       ),
-    userConfirmed: z
-      .literal(true)
+    accountOptions: z
+      .record(z.string(), z.record(z.string(), z.unknown()))
+      .optional()
       .describe(
         sourceCopy(
-          "Set true only when the user's request authorizes this content, target accounts, posting mode and time. A request to preview or edit does not authorize publishing.",
+          "Platform settings keyed by account ID, e.g. YouTube title, privacyStatus and selfDeclaredMadeForKids, Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.",
         ),
       ),
-  })
-  .strict();
+  });
+  const createSchema = contentSchema
+    .extend({
+      postingMode: z
+        .enum(["draft", "schedule", "now"])
+        .describe(
+          sourceCopy(
+            "Required explicit intent: draft saves only, schedule publishes later, now publishes immediately.",
+          ),
+        ),
+      scheduledFor: z.iso
+        .datetime({ offset: true })
+        .optional()
+        .describe(
+          sourceCopy(
+            "For schedule: future ISO 8601 datetime including timezone. Resolve ambiguous times with the user.",
+          ),
+        ),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(255)
+        .describe(
+          sourceCopy(
+            "Unique key per logical post. Reuse EXACTLY this key and content on retries after an uncertain response; use a new key only for a new post.",
+          ),
+        ),
+      userConfirmed: z
+        .literal(true)
+        .describe(
+          sourceCopy(
+            "Set true only when the user's request authorizes this content, target accounts, posting mode and time. A request to preview or edit does not authorize publishing.",
+          ),
+        ),
+    })
+    .strict();
+
+  return { mediaSchema, threadSchema, contentSchema, createSchema };
+}
+
+type PostSchemas = ReturnType<typeof buildPostSchemas>;
 
 export interface WebMcpTool {
   name: string;
@@ -123,13 +142,14 @@ export interface CreatedPostResult {
 }
 
 type ToolDependencies = {
+  bigBangEnabled?: boolean;
   copy?: SourceCopy;
   locale?: Locale;
   fetch: typeof fetch;
   onCreated: (result: CreatedPostResult) => void;
 };
 
-function normalizeMedia(items: z.infer<typeof mediaSchema>[] | undefined) {
+function normalizeMedia(items: z.infer<PostSchemas["mediaSchema"]>[] | undefined) {
   return items?.map((item) => ({
     ...item,
     id: item.id ?? crypto.randomUUID(),
@@ -138,11 +158,11 @@ function normalizeMedia(items: z.infer<typeof mediaSchema>[] | undefined) {
   }));
 }
 
-function normalizeThread(items: z.infer<typeof threadSchema> | undefined) {
+function normalizeThread(items: z.infer<PostSchemas["threadSchema"]> | undefined) {
   return items?.map((item) => ({ ...item, media: normalizeMedia(item.media) }));
 }
 
-function normalizeContent(input: z.infer<typeof contentSchema>) {
+function normalizeContent(input: z.infer<PostSchemas["contentSchema"]>) {
   return {
     ...input,
     accountIds: [...new Set(input.accountIds)],
@@ -164,6 +184,7 @@ function normalizeContent(input: z.infer<typeof contentSchema>) {
 }
 
 export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
+  const { contentSchema, createSchema } = buildPostSchemas(Boolean(dependencies.bigBangEnabled));
   const copy = dependencies.copy ?? sourceCopy;
   const parseOptions =
     dependencies.locale && dependencies.locale !== "en" ? { error: schemaErrorMap(copy) } : undefined;

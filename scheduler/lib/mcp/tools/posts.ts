@@ -54,10 +54,10 @@ import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
 import {
   assertOverridesTargetAccounts,
+  getMcpAccountOverridesSchema,
+  getMcpMediaArraySchema,
+  getMcpMediaItemSchema,
   MCP_ACCOUNT_OVERRIDES_DESCRIPTION,
-  mcpAccountOverridesSchema,
-  mcpMediaArraySchema,
-  mcpMediaItemSchema,
   mcpThreadArraySchema,
   mcpThreadSchema,
   mcpThreadSegmentSchema,
@@ -65,54 +65,69 @@ import {
   toMediaFiles,
   toThreadSegments,
 } from "./media-schema";
-import { toMcpValidationResult, validatePost, validatePostOutputSchema, validateResolvedPost } from "./validation";
+import {
+  createValidatePostOutputSchema,
+  toMcpValidationResult,
+  validatePost,
+  validateResolvedPost,
+} from "./validation";
 
-export const createPostSchema = z.object({
-  imageFit: ImageFitSchema.optional(),
-  message: z.string().describe("The post text content"),
-  accountIds: AccountIdsSchema.describe(
-    "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
-  ),
-  accountOptions: AccountOptionsMapSchema.optional().describe(
-    'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
-  ),
-  media: mcpMediaArraySchema
-    .optional()
-    .describe(
-      "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.",
+export function createCreatePostSchema(includeDocuments = false) {
+  return z.object({
+    imageFit: ImageFitSchema.optional(),
+    message: z.string().describe("The post text content"),
+    accountIds: AccountIdsSchema.describe(
+      "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
     ),
-  thread: mcpThreadSchema,
-  accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
-  postingMode: z
-    .enum(["now", "schedule", "draft"])
-    .default("now")
-    .describe(
-      "'now' to post immediately, 'schedule' to schedule for later, or 'draft' to save in SimplePost without uploading. To upload to TikTok inbox, use 'now' with accountOptions[accountId].publishMode='draft'",
+    accountOptions: AccountOptionsMapSchema.optional().describe(
+      'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
     ),
-  scheduledFor: z
-    .string()
-    .datetime({ offset: true })
-    .optional()
-    .describe(
-      "Required when postingMode is 'schedule'; ignored for 'draft'. Use a full ISO 8601 datetime with timezone: YYYY-MM-DDTHH:mm:ssZ or YYYY-MM-DDTHH:mm:ss+HH:mm (examples: 2026-05-01T14:30:00Z, 2026-05-01T16:30:00+02:00). Never send date-only or local time without timezone.",
-    ),
-  quotePostId: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.",
-    ),
-  idempotencyKey: z
-    .string()
-    .min(1)
-    .max(255)
-    .optional()
-    .describe(
-      "Optional unique key making creation idempotent. If a post was already created with this key, the original post is returned instead of creating and publishing a duplicate. Recommended when retrying after a timeout.",
-    ),
-});
+    media: getMcpMediaArraySchema(includeDocuments)
+      .optional()
+      .describe(
+        includeDocuments
+          ? 'Optional images, videos, or a LinkedIn PDF document to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. For a LinkedIn PDF carousel, pass one item with type "document" and an optional title (LinkedIn only). TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.'
+          : "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.",
+      ),
+    thread: mcpThreadSchema,
+    accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
+      .optional()
+      .describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
+    postingMode: z
+      .enum(["now", "schedule", "draft"])
+      .default("now")
+      .describe(
+        "'now' to post immediately, 'schedule' to schedule for later, or 'draft' to save in SimplePost without uploading. To upload to TikTok inbox, use 'now' with accountOptions[accountId].publishMode='draft'",
+      ),
+    scheduledFor: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Required when postingMode is 'schedule'; ignored for 'draft'. Use a full ISO 8601 datetime with timezone: YYYY-MM-DDTHH:mm:ssZ or YYYY-MM-DDTHH:mm:ss+HH:mm (examples: 2026-05-01T14:30:00Z, 2026-05-01T16:30:00+02:00). Never send date-only or local time without timezone.",
+      ),
+    quotePostId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.",
+      ),
+    idempotencyKey: z
+      .string()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe(
+        "Optional unique key making creation idempotent. If a post was already created with this key, the original post is returned instead of creating and publishing a duplicate. Recommended when retrying after a timeout.",
+      ),
+  });
+}
 
+export const createPostSchema = createCreatePostSchema(false);
+type CreatePostInput = z.infer<ReturnType<typeof createCreatePostSchema>>;
+
+export const createPreviewPostSchema = createCreatePostSchema;
 export const previewPostSchema = createPostSchema;
 
 const recoverySchema = z.object({
@@ -171,53 +186,63 @@ const scheduleWarningSchema = z.object({
   trialExpiresAt: z.string(),
 });
 
-export const previewPostOutputSchema = z.object({
-  kind: z.literal("preview"),
-  message: z.string(),
-  postingMode: z.enum(["now", "schedule", "draft"]),
-  scheduledFor: z.string().nullable(),
-  quotePostId: z.string().nullable(),
-  mediaCount: z.number(),
-  accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
-  validation: validatePostOutputSchema,
-  summary: z.object({
-    accountCount: z.number(),
+export function createPreviewPostOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("preview"),
+    message: z.string(),
+    postingMode: z.enum(["now", "schedule", "draft"]),
+    scheduledFor: z.string().nullable(),
+    quotePostId: z.string().nullable(),
     mediaCount: z.number(),
-    threadSegmentCount: z.number(),
-    errorCount: z.number(),
-    warningCount: z.number(),
-  }),
-});
+    accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
+    validation: createValidatePostOutputSchema(includeDocuments),
+    summary: z.object({
+      accountCount: z.number(),
+      mediaCount: z.number(),
+      threadSegmentCount: z.number(),
+      errorCount: z.number(),
+      warningCount: z.number(),
+    }),
+  });
+}
 
-export const createPostOutputSchema = z.object({
-  imageFitHelp: z.string().optional(),
-  validation: validatePostOutputSchema
-    .optional()
-    .describe(
-      "Platform validation for the content that was saved. A draft is saved even when this reports errors, so check isValid before telling the user the post is ready to go out. Absent only when idempotencyKey replayed an earlier post.",
-    ),
-  kind: z.literal("post"),
-  message: z.string(),
-  postingMode: z.enum(["now", "schedule", "draft"]),
-  mediaCount: z.number(),
-  post: mcpPostSchema,
-  postingResults: z.array(postingResultSchema),
-  warnings: z.array(scheduleWarningSchema).optional(),
-  summary: z.object({
-    accountCount: z.number(),
-    mediaCount: z.number(),
-    threadSegmentCount: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
-    scheduledCount: z.number(),
-    draftCount: z.number(),
-    overallSuccess: z.boolean(),
-    replayed: z
-      .boolean()
+export const previewPostOutputSchema = createPreviewPostOutputSchema(false);
+type PreviewPostOutput = z.infer<ReturnType<typeof createPreviewPostOutputSchema>>;
+
+export function createCreatePostOutputSchema(includeDocuments = false) {
+  return z.object({
+    imageFitHelp: z.string().optional(),
+    validation: createValidatePostOutputSchema(includeDocuments)
       .optional()
-      .describe("True when this response returns a previously created post matched by idempotencyKey."),
-  }),
-});
+      .describe(
+        "Platform validation for the content that was saved. A draft is saved even when this reports errors, so check isValid before telling the user the post is ready to go out. Absent only when idempotencyKey replayed an earlier post.",
+      ),
+    kind: z.literal("post"),
+    message: z.string(),
+    postingMode: z.enum(["now", "schedule", "draft"]),
+    mediaCount: z.number(),
+    post: mcpPostSchema,
+    postingResults: z.array(postingResultSchema),
+    warnings: z.array(scheduleWarningSchema).optional(),
+    summary: z.object({
+      accountCount: z.number(),
+      mediaCount: z.number(),
+      threadSegmentCount: z.number(),
+      successCount: z.number(),
+      failureCount: z.number(),
+      scheduledCount: z.number(),
+      draftCount: z.number(),
+      overallSuccess: z.boolean(),
+      replayed: z
+        .boolean()
+        .optional()
+        .describe("True when this response returns a previously created post matched by idempotencyKey."),
+    }),
+  });
+}
+
+export const createPostOutputSchema = createCreatePostOutputSchema(false);
+type CreatePostOutput = z.infer<ReturnType<typeof createCreatePostOutputSchema>>;
 
 export const inspectPostsSchema = z.object({
   status: z
@@ -240,62 +265,71 @@ export const inspectPostsSchema = z.object({
     .describe("Maximum posts to return. For status='all', this is the maximum returned per status."),
 });
 
-export const updateScheduledPostSchema = z.object({
-  expectedUpdatedAt: z.iso
-    .datetime()
-    .optional()
-    .describe("Version returned by inspect_posts; reject stale edits when provided."),
-  imageFit: ImageFitSchema.optional(),
-  postId: z
-    .string()
-    .describe(
-      "ID of a draft, upcoming scheduled post, or recoverable TikTok failure. Use inspect_posts. For a failed TikTok post, change only scheduledFor and postingMode='schedule'; keep content and destinations intact.",
+export function createUpdateScheduledPostSchema(includeDocuments = false) {
+  return z.object({
+    expectedUpdatedAt: z.iso
+      .datetime()
+      .optional()
+      .describe("Version returned by inspect_posts; reject stale edits when provided."),
+    imageFit: ImageFitSchema.optional(),
+    postId: z
+      .string()
+      .describe(
+        "ID of a draft, upcoming scheduled post, or recoverable TikTok failure. Use inspect_posts. For a failed TikTok post, change only scheduledFor and postingMode='schedule'; keep content and destinations intact.",
+      ),
+    postingMode: z
+      .enum(["draft", "schedule"])
+      .optional()
+      .describe(
+        "Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state.",
+      ),
+    message: z.string().optional().describe("Replacement root post text. Omit to keep the current text."),
+    accountIds: AccountIdsSchema.optional().describe(
+      "Replacement connected account IDs. Use list_accounts to get valid IDs. Omit to keep current targets.",
     ),
-  postingMode: z
-    .enum(["draft", "schedule"])
-    .optional()
-    .describe("Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state."),
-  message: z.string().optional().describe("Replacement root post text. Omit to keep the current text."),
-  accountIds: AccountIdsSchema.optional().describe(
-    "Replacement connected account IDs. Use list_accounts to get valid IDs. Omit to keep current targets.",
-  ),
-  accountOptions: AccountOptionsMapSchema.optional().describe(
-    "Replacement platform settings keyed by account ID. Instagram and Facebook video placement accepts post, story, or both. Also includes TikTok privacyLevel, publishMode (public or draft for TikTok inbox upload), autoAddMusic (photo Direct Post only), title, description, and photoCoverIndex. Use get_tiktok_creator_info for allowed privacy choices. Omit to keep current settings; when supplied, this replaces the entire map.",
-  ),
-  media: mcpMediaArraySchema
-    .nullable()
-    .optional()
-    .describe(
-      'Replacement root media array. Each item is {"type":"image"|"video","url":"https://...","thumbnailUrl"?}. Omit to keep current root media; pass null or [] to clear root media.',
+    accountOptions: AccountOptionsMapSchema.optional().describe(
+      "Replacement platform settings keyed by account ID. Instagram and Facebook video placement accepts post, story, or both. Also includes TikTok privacyLevel, publishMode (public or draft for TikTok inbox upload), autoAddMusic (photo Direct Post only), title, description, and photoCoverIndex. Use get_tiktok_creator_info for allowed privacy choices. Omit to keep current settings; when supplied, this replaces the entire map.",
     ),
-  thread: mcpThreadArraySchema
-    .nullable()
-    .optional()
-    .describe(
-      'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Any media already attached to a segment is kept at the same position, so editing text never drops images. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
-    ),
-  accountOverrides: mcpAccountOverridesSchema
-    .nullable()
-    .optional()
-    .describe(
-      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
-    ),
-  scheduledFor: z
-    .string()
-    .datetime({ offset: true })
-    .optional()
-    .describe(
-      "Replacement future scheduled time as a full ISO 8601 datetime with timezone. Omit to keep the current scheduled time. Providing this for a draft moves it to scheduled.",
-    ),
-  quotePostId: z
-    .string()
-    .min(1)
-    .nullable()
-    .optional()
-    .describe(
-      "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
-    ),
-});
+    media: getMcpMediaArraySchema(includeDocuments)
+      .nullable()
+      .optional()
+      .describe(
+        includeDocuments
+          ? 'Replacement root media array. Each item is {"type":"image"|"video"|"document","url":"https://...","thumbnailUrl"?,"title"?}. Omit to keep current root media; pass null or [] to clear root media.'
+          : 'Replacement root media array. Each item is {"type":"image"|"video","url":"https://...","thumbnailUrl"?}. Omit to keep current root media; pass null or [] to clear root media.',
+      ),
+    thread: mcpThreadArraySchema
+      .nullable()
+      .optional()
+      .describe(
+        'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Any media already attached to a segment is kept at the same position, so editing text never drops images. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
+      ),
+    accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
+      .nullable()
+      .optional()
+      .describe(
+        `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
+      ),
+    scheduledFor: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Replacement future scheduled time as a full ISO 8601 datetime with timezone. Omit to keep the current scheduled time. Providing this for a draft moves it to scheduled.",
+      ),
+    quotePostId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
+      ),
+  });
+}
+
+export const updateScheduledPostSchema = createUpdateScheduledPostSchema(false);
+type UpdateScheduledPostInput = z.infer<ReturnType<typeof createUpdateScheduledPostSchema>>;
 
 export const discardScheduledPostSchema = z.object({
   expectedUpdatedAt: z.iso.datetime().optional(),
@@ -304,68 +338,84 @@ export const discardScheduledPostSchema = z.object({
     .describe("ID of the draft or future scheduled SimplePost post to discard. Use inspect_posts to find it."),
 });
 
-const storedMediaSchema = mcpMediaItemSchema.extend({
-  id: z.string().optional(),
-  filename: z.string().optional(),
-  size: z.number().optional(),
-});
+function createStoredMediaSchema(includeDocuments = false) {
+  return getMcpMediaItemSchema(includeDocuments).extend({
+    id: z.string().optional(),
+    filename: z.string().optional(),
+    size: z.number().optional(),
+  });
+}
 
-const storedThreadSegmentSchema = mcpThreadSegmentSchema.extend({
-  media: z.array(storedMediaSchema).optional(),
-});
+type StoredMedia = z.infer<ReturnType<typeof createStoredMediaSchema>>;
 
-const storedAccountOverrideSchema = z.object({
-  message: z.string().optional(),
-  media: z.array(storedMediaSchema).optional(),
-  thread: z.array(storedThreadSegmentSchema).optional(),
-});
+function createStoredThreadSegmentSchema(includeDocuments = false) {
+  return mcpThreadSegmentSchema.extend({
+    media: z.array(createStoredMediaSchema(includeDocuments)).optional(),
+  });
+}
+
+type StoredThreadSegment = z.infer<ReturnType<typeof createStoredThreadSegmentSchema>>;
+
+function createStoredAccountOverrideSchema(includeDocuments = false) {
+  return z.object({
+    message: z.string().optional(),
+    media: z.array(createStoredMediaSchema(includeDocuments)).optional(),
+    thread: z.array(createStoredThreadSegmentSchema(includeDocuments)).optional(),
+  });
+}
+
+type StoredAccountOverride = z.infer<ReturnType<typeof createStoredAccountOverrideSchema>>;
 
 const managedPostStatusSchema = z.enum(["draft", "scheduled", "pending", "posted", "failed"]);
 
-const managedPostSchema = z.object({
-  id: z.string(),
-  message: z.string(),
-  accountIds: z.array(z.string()),
-  accountOptions: AccountOptionsMapSchema,
-  accounts: z.array(mcpAccountSchema),
-  media: z.array(storedMediaSchema),
-  thread: z.array(storedThreadSegmentSchema),
-  accountOverrides: z
-    .record(z.string(), storedAccountOverrideSchema)
-    .describe("Per-account content that replaces the shared message, media, or thread for that account."),
-  scheduledFor: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  publishedAt: z.string().nullable(),
-  status: managedPostStatusSchema,
-  errorMessage: z.string().nullable(),
-  placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
-  recovery: recoverySchema.optional(),
-  repostEnabled: z.boolean(),
-  repostDelayHours: z.number(),
-  repostDueAt: z.string().nullable(),
-  repostStatus: z.string().nullable(),
-  repostedAt: z.string().nullable(),
-  repostErrorMessage: z.string().nullable(),
-  quotePostId: z.string().nullable(),
-  mediaCount: z.number(),
-  threadSegmentCount: z.number(),
-  analytics: z
-    .object({
-      views: z.number().nullable(),
-      likes: z.number().nullable(),
-      comments: z.number().nullable(),
-      shares: z.number().nullable(),
-      engagements: z.number().nullable(),
-      updatedAt: z.string().nullable(),
-      hasData: z.boolean(),
-    })
-    .nullable()
-    .optional()
-    .describe(
-      "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
-    ),
-});
+function createManagedPostSchema(includeDocuments = false) {
+  return z.object({
+    id: z.string(),
+    message: z.string(),
+    accountIds: z.array(z.string()),
+    accountOptions: AccountOptionsMapSchema,
+    accounts: z.array(mcpAccountSchema),
+    media: z.array(createStoredMediaSchema(includeDocuments)),
+    thread: z.array(createStoredThreadSegmentSchema(includeDocuments)),
+    accountOverrides: z
+      .record(z.string(), createStoredAccountOverrideSchema(includeDocuments))
+      .describe("Per-account content that replaces the shared message, media, or thread for that account."),
+    scheduledFor: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    publishedAt: z.string().nullable(),
+    status: managedPostStatusSchema,
+    errorMessage: z.string().nullable(),
+    placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
+    recovery: recoverySchema.optional(),
+    repostEnabled: z.boolean(),
+    repostDelayHours: z.number(),
+    repostDueAt: z.string().nullable(),
+    repostStatus: z.string().nullable(),
+    repostedAt: z.string().nullable(),
+    repostErrorMessage: z.string().nullable(),
+    quotePostId: z.string().nullable(),
+    mediaCount: z.number(),
+    threadSegmentCount: z.number(),
+    analytics: z
+      .object({
+        views: z.number().nullable(),
+        likes: z.number().nullable(),
+        comments: z.number().nullable(),
+        shares: z.number().nullable(),
+        engagements: z.number().nullable(),
+        updatedAt: z.string().nullable(),
+        hasData: z.boolean(),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
+      ),
+  });
+}
+
+type ManagedPost = z.infer<ReturnType<typeof createManagedPostSchema>>;
 
 const paginationSchema = z
   .object({
@@ -378,56 +428,68 @@ const paginationSchema = z
   })
   .nullable();
 
-export const inspectPostsOutputSchema = z.object({
-  kind: z.literal("posts"),
-  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
-  posts: z.array(managedPostSchema),
-  pagination: paginationSchema,
-  summary: z.object({
-    totalReturned: z.number(),
-    draftCount: z.number(),
-    scheduledCount: z.number(),
-    postedCount: z.number(),
-    failedCount: z.number(),
-  }),
-  connectAccountsUrl: z
-    .string()
-    .optional()
-    .describe(
-      "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.",
-    ),
-});
+export function createInspectPostsOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("posts"),
+    youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
+    status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
+    posts: z.array(createManagedPostSchema(includeDocuments)),
+    pagination: paginationSchema,
+    summary: z.object({
+      totalReturned: z.number(),
+      draftCount: z.number(),
+      scheduledCount: z.number(),
+      postedCount: z.number(),
+      failedCount: z.number(),
+    }),
+    connectAccountsUrl: z
+      .string()
+      .optional()
+      .describe(
+        "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.",
+      ),
+  });
+}
 
-export const updateScheduledPostOutputSchema = z.object({
-  kind: z.literal("scheduled_post_update"),
-  post: managedPostSchema,
-  validation: validatePostOutputSchema.optional(),
-  retryKind: z.literal("story").optional(),
-  warnings: z.array(scheduleWarningSchema).optional(),
-  summary: z.object({
-    updated: z.boolean(),
-    messageChanged: z.boolean(),
-    accountsChanged: z.boolean(),
-    mediaChanged: z.boolean(),
-    threadChanged: z.boolean(),
-    accountOverridesChanged: z.boolean(),
-    statusChanged: z.boolean(),
-    scheduledForChanged: z.boolean(),
-    quoteChanged: z.boolean(),
-  }),
-});
+export const inspectPostsOutputSchema = createInspectPostsOutputSchema(false);
 
-export const discardScheduledPostOutputSchema = z.object({
-  kind: z.literal("scheduled_post_discard"),
-  post: managedPostSchema,
-  summary: z.object({
-    discarded: z.boolean(),
-    deletedMediaCount: z.number(),
-  }),
-});
+export function createUpdateScheduledPostOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("scheduled_post_update"),
+    post: createManagedPostSchema(includeDocuments),
+    validation: createValidatePostOutputSchema(includeDocuments).optional(),
+    retryKind: z.literal("story").optional(),
+    warnings: z.array(scheduleWarningSchema).optional(),
+    summary: z.object({
+      updated: z.boolean(),
+      messageChanged: z.boolean(),
+      accountsChanged: z.boolean(),
+      mediaChanged: z.boolean(),
+      threadChanged: z.boolean(),
+      accountOverridesChanged: z.boolean(),
+      statusChanged: z.boolean(),
+      scheduledForChanged: z.boolean(),
+      quoteChanged: z.boolean(),
+    }),
+  });
+}
 
-function resolveScheduledFor(input: z.infer<typeof createPostSchema>): Date | null {
+export const updateScheduledPostOutputSchema = createUpdateScheduledPostOutputSchema(false);
+
+export function createDiscardScheduledPostOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("scheduled_post_discard"),
+    post: createManagedPostSchema(includeDocuments),
+    summary: z.object({
+      discarded: z.boolean(),
+      deletedMediaCount: z.number(),
+    }),
+  });
+}
+
+export const discardScheduledPostOutputSchema = createDiscardScheduledPostOutputSchema(false);
+
+function resolveScheduledFor(input: CreatePostInput): Date | null {
   const postingMode = input.postingMode ?? "now";
   if (postingMode === "draft") {
     return null;
@@ -500,14 +562,13 @@ function mapPost(post: {
 }
 
 type ManagedPostStatus = z.infer<typeof managedPostStatusSchema>;
-type ManagedPost = z.infer<typeof managedPostSchema>;
 
 function mapManagedStatus(status: SocialPost["status"]): ManagedPostStatus {
   if (status === "published") return "posted";
   return status;
 }
 
-function mapStoredMedia(media: MediaFile): z.infer<typeof storedMediaSchema> {
+function mapStoredMedia(media: MediaFile): StoredMedia {
   return {
     id: media.id,
     type: media.type,
@@ -520,16 +581,14 @@ function mapStoredMedia(media: MediaFile): z.infer<typeof storedMediaSchema> {
   };
 }
 
-function mapStoredThread(thread: ThreadSegment[] | undefined): z.infer<typeof storedThreadSegmentSchema>[] {
+function mapStoredThread(thread: ThreadSegment[] | undefined): StoredThreadSegment[] {
   return (thread ?? []).map((segment) => ({
     message: segment.message,
     media: segment.media?.map(mapStoredMedia),
   }));
 }
 
-function mapStoredAccountOverrides(
-  overrides: AccountOverridesMap | undefined,
-): Record<string, z.infer<typeof storedAccountOverrideSchema>> {
+function mapStoredAccountOverrides(overrides: AccountOverridesMap | undefined): Record<string, StoredAccountOverride> {
   return Object.fromEntries(
     Object.entries(overrides ?? {}).map(([accountId, override]) => [
       accountId,
@@ -754,10 +813,7 @@ function mergeOverrideThreadMedia(
   );
 }
 
-export async function previewPost(
-  userId: string,
-  input: z.infer<typeof previewPostSchema>,
-): Promise<z.infer<typeof previewPostOutputSchema>> {
+export async function previewPost(userId: string, input: CreatePostInput): Promise<PreviewPostOutput> {
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const postingMode = input.postingMode ?? "now";
   const scheduledFor = postingMode === "schedule" ? resolveScheduledFor(input) : null;
@@ -873,7 +929,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
   };
 }
 
-export async function updateScheduledPost(userId: string, input: z.infer<typeof updateScheduledPostSchema>) {
+export async function updateScheduledPost(userId: string, input: UpdateScheduledPostInput) {
   const hasChanges =
     input.message !== undefined ||
     input.accountIds !== undefined ||
@@ -1271,7 +1327,7 @@ async function getScheduleWarnings(userId: string, scheduledFor: Date | string |
 
 function buildReplayResponse(
   post: SocialPost,
-  input: z.infer<typeof createPostSchema>,
+  input: CreatePostInput,
   warnings: z.infer<typeof scheduleWarningSchema>[],
 ) {
   const accountResults = Object.values(post.accountResults ?? {});
@@ -1311,9 +1367,9 @@ function buildReplayResponse(
 
 export async function createPost(
   userId: string,
-  input: z.infer<typeof createPostSchema>,
+  input: CreatePostInput,
   repost?: RepostSettings,
-): Promise<z.infer<typeof createPostOutputSchema>> {
+): Promise<CreatePostOutput> {
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const repository = new PostsModel(userId);
 

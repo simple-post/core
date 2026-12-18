@@ -5,53 +5,73 @@ import { z } from "zod";
 
 import type { AccountOverridesMap, MediaFile, ThreadSegment } from "@/types";
 
-function createMcpMediaItemSchema() {
-  return z.object({
-    type: z
-      .enum(["image", "video", "document"])
-      .describe(
-        "Media kind. Bluesky accepts up to 4 images or one MP4 video (300 MB, 10 minutes); images and video cannot be mixed. Use document for LinkedIn PDF carousels (LinkedIn only).",
-      ),
-    url: z
-      .string()
-      .url()
-      .describe(
-        "Public URL of the media. External URLs are imported into SimplePost storage before the post is saved or published.",
-      ),
-    altText: z.string().trim().max(500).optional(),
-    title: z
-      .string()
-      .trim()
-      .max(400)
-      .optional()
-      .describe("Optional document title shown above a LinkedIn PDF carousel."),
-    thumbnailUrl: z.string().url().optional().describe("Optional public thumbnail URL. Recommended for videos."),
-    filename: z.string().min(1).optional().describe("Original filename when known, such as the upload_media result."),
-    durationSec: z
-      .number()
-      .nonnegative()
-      .optional()
-      .describe("Video duration in seconds, when known, for platform validation."),
-    size: z
-      .number()
-      .int()
-      .nonnegative()
-      .optional()
-      .describe("File size in bytes. Preserve this value when reusing an upload_media result."),
-  });
+const baseMcpMediaItemShape = {
+  url: z
+    .string()
+    .url()
+    .describe(
+      "Public URL of the media. External URLs are imported into SimplePost storage before the post is saved or published.",
+    ),
+  altText: z.string().trim().max(500).optional(),
+  thumbnailUrl: z.string().url().optional().describe("Optional public thumbnail URL. Recommended for videos."),
+  filename: z.string().min(1).optional().describe("Original filename when known, such as the upload_media result."),
+  durationSec: z
+    .number()
+    .nonnegative()
+    .optional()
+    .describe("Video duration in seconds, when known, for platform validation."),
+  size: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("File size in bytes. Preserve this value when reusing an upload_media result."),
+};
+
+export const mcpMediaItemSchema = z.object({
+  type: z
+    .enum(["image", "video"])
+    .describe(
+      "Media kind. Bluesky accepts up to 4 images or one MP4 video (300 MB, 10 minutes); images and video cannot be mixed.",
+    ),
+  ...baseMcpMediaItemShape,
+});
+
+export const mcpMediaItemWithDocumentsSchema = z.object({
+  type: z
+    .enum(["image", "video", "document"])
+    .describe(
+      "Media kind. Bluesky accepts up to 4 images or one MP4 video (300 MB, 10 minutes); images and video cannot be mixed. Use document for LinkedIn PDF carousels (LinkedIn only).",
+    ),
+  ...baseMcpMediaItemShape,
+  title: z.string().trim().max(400).optional().describe("Optional document title shown above a LinkedIn PDF carousel."),
+});
+
+export function getMcpMediaItemSchema(includeDocuments = false): typeof mcpMediaItemWithDocumentsSchema {
+  return (
+    includeDocuments ? mcpMediaItemWithDocumentsSchema : mcpMediaItemSchema
+  ) as typeof mcpMediaItemWithDocumentsSchema;
 }
 
-function createMcpMediaArraySchema(description: string) {
-  return z.array(createMcpMediaItemSchema()).max(50).describe(description);
+export type McpMediaItem = z.infer<typeof mcpMediaItemWithDocumentsSchema>;
+
+const MCP_MEDIA_ARRAY_DESCRIPTION =
+  'Media items. Each item must have {"type":"image"|"video","url":"https://..."}. Preserve optional filename, size, durationSec, and thumbnailUrl values returned by upload_media so platform validation can enforce media limits. Bluesky supports up to 4 images or one MP4 video (300 MB, 10 minutes); images and video cannot be mixed.';
+
+const MCP_MEDIA_ARRAY_WITH_DOCUMENTS_DESCRIPTION =
+  'Media items. Each item must have {"type":"image"|"video"|"document","url":"https://..."}. Preserve optional filename, size, durationSec, title, and thumbnailUrl values returned by upload_media so platform validation can enforce media limits. Bluesky supports up to 4 images or one MP4 video (300 MB, 10 minutes); images and video cannot be mixed. PDF documents (type "document") are supported for LinkedIn carousels only.';
+
+export const mcpMediaArraySchema = z.array(mcpMediaItemSchema).max(50).describe(MCP_MEDIA_ARRAY_DESCRIPTION);
+export const mcpMediaArrayWithDocumentsSchema = z
+  .array(mcpMediaItemWithDocumentsSchema)
+  .max(50)
+  .describe(MCP_MEDIA_ARRAY_WITH_DOCUMENTS_DESCRIPTION);
+
+export function getMcpMediaArraySchema(includeDocuments = false): typeof mcpMediaArrayWithDocumentsSchema {
+  return (
+    includeDocuments ? mcpMediaArrayWithDocumentsSchema : mcpMediaArraySchema
+  ) as typeof mcpMediaArrayWithDocumentsSchema;
 }
-
-export const mcpMediaItemSchema = createMcpMediaItemSchema();
-
-export type McpMediaItem = z.infer<typeof mcpMediaItemSchema>;
-
-export const mcpMediaArraySchema = createMcpMediaArraySchema(
-  'Media items. Each item must have {"type":"image"|"video"|"document","url":"https://..."}. Preserve optional filename, size, durationSec, title, and thumbnailUrl values returned by upload_media so platform validation can enforce media limits. Bluesky supports up to 4 images or one MP4 video (300 MB, 10 minutes); images and video cannot be mixed. PDF documents (type "document") are supported for LinkedIn carousels only.',
-);
 
 /** Follow-up text segments after the root post. Segment media is intentionally omitted from MCP inputs. */
 export const mcpThreadSegmentSchema = z.object({
@@ -77,24 +97,34 @@ export const mcpThreadSchema = mcpThreadArraySchema
 
 export type McpThreadSegment = z.infer<typeof mcpThreadSegmentSchema>;
 
-export const mcpAccountOverrideSchema = z.object({
-  message: z.string().optional().describe("Root post text for this account. Omit to use the shared message."),
-  media: mcpMediaArraySchema
-    .optional()
-    .describe("Root media for this account. Omit to use the shared media; pass [] for no media on this account."),
-  thread: mcpThreadArraySchema
-    .optional()
-    .describe(
-      "Follow-up segments for this account only. Omit to use the shared thread; pass [] so this account publishes no follow-ups.",
-    ),
-});
+function createMcpAccountOverrideSchema(includeDocuments = false) {
+  return z.object({
+    message: z.string().optional().describe("Root post text for this account. Omit to use the shared message."),
+    media: getMcpMediaArraySchema(includeDocuments)
+      .optional()
+      .describe("Root media for this account. Omit to use the shared media; pass [] for no media on this account."),
+    thread: mcpThreadArraySchema
+      .optional()
+      .describe(
+        "Follow-up segments for this account only. Omit to use the shared thread; pass [] so this account publishes no follow-ups.",
+      ),
+  });
+}
+
+export const mcpAccountOverrideSchema = createMcpAccountOverrideSchema(false);
+export const mcpAccountOverrideWithDocumentsSchema = createMcpAccountOverrideSchema(true);
 
 export const MCP_ACCOUNT_OVERRIDES_DESCRIPTION =
   'Per-account content, keyed by account ID (not platform name). Each field replaces the shared value for that account only; omitted fields fall back to the shared message, media, or thread. Use this to keep platform variants in ONE post instead of creating separate posts, e.g. one long post on X and LinkedIn plus a thread on Bluesky and Threads: put the long text in the shared message with no shared thread, and give each Bluesky/Threads account {"message":"first segment","thread":[{"message":"..."}]}.';
 
 export const mcpAccountOverridesSchema = z.record(z.string(), mcpAccountOverrideSchema);
+export const mcpAccountOverridesWithDocumentsSchema = z.record(z.string(), mcpAccountOverrideWithDocumentsSchema);
 
-export type McpAccountOverrides = z.infer<typeof mcpAccountOverridesSchema>;
+export function getMcpAccountOverridesSchema(includeDocuments = false) {
+  return includeDocuments ? mcpAccountOverridesWithDocumentsSchema : mcpAccountOverridesSchema;
+}
+
+export type McpAccountOverrides = z.infer<typeof mcpAccountOverridesWithDocumentsSchema>;
 
 export function toMediaFiles(items: McpMediaItem[] | undefined): MediaFile[] {
   if (!items || items.length === 0) return [];

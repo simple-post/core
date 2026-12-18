@@ -1,6 +1,6 @@
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { dispatchDisconnectNotifications } from "@/lib/notifications/disconnect-notifications";
-import { postToAccounts, repostToAccounts } from "@/lib/posting";
+import { commentOnAccounts, postToAccounts, repostToAccounts } from "@/lib/posting";
 import type { PostingResult } from "@/lib/posting";
 import { toAccountResultsMap } from "@/lib/posting/account-results";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
@@ -40,6 +40,9 @@ jest.mock("@/lib/prisma", () => ({
     user: {
       findUnique: jest.fn(),
     },
+    userFeature: {
+      findUnique: jest.fn(async () => ({ userId: "user-1" })),
+    },
     connectedAccount: {
       count: jest.fn(),
       findMany: jest.fn(),
@@ -54,6 +57,7 @@ jest.mock("@/lib/prisma", () => ({
 jest.mock("@/lib/posting", () => ({
   postToAccounts: jest.fn(),
   repostToAccounts: jest.fn(),
+  commentOnAccounts: jest.fn(),
   getPostingSummary: (results: Array<{ success: boolean }>) => {
     const successCount = results.filter((r) => r.success).length;
     const failureCount = results.length - successCount;
@@ -69,6 +73,19 @@ jest.mock("@simple-post/sdk", () => ({
   isThreadCapable: (platform: string) => ["x", "threads", "bluesky", "mastodon"].includes(platform),
   isRepostCapablePlatform: (platform: string) => ["x", "bluesky", "threads", "linkedin"].includes(platform),
   isQuoteCapablePlatform: (platform: string) => ["x", "bluesky", "threads", "linkedin"].includes(platform),
+  isFirstCommentCapablePlatform: (platform: string) =>
+    ["x", "bluesky", "threads", "linkedin", "telegram", "facebook", "instagram", "youtube"].includes(platform),
+  hasFirstCommentPermission: (platform: string, scope?: string | null) => {
+    if (["x", "bluesky", "threads", "linkedin", "telegram"].includes(platform)) return true;
+    if (platform === "facebook") return (scope ?? "").includes("pages_manage_engagement");
+    if (platform === "instagram")
+      return (
+        (scope ?? "").includes("instagram_business_manage_comments") ||
+        (scope ?? "").includes("instagram_manage_comments")
+      );
+    if (platform === "youtube") return (scope ?? "").includes("youtube.force-ssl");
+    return false;
+  },
 }));
 
 const prismaMock = prisma as unknown as {
@@ -93,6 +110,7 @@ const prismaMock = prisma as unknown as {
 };
 const postToAccountsMock = postToAccounts as jest.Mock;
 const repostToAccountsMock = repostToAccounts as jest.Mock;
+const commentOnAccountsMock = commentOnAccounts as jest.Mock;
 const isSocialPlatformEnabledMock = isSocialPlatformEnabled as jest.MockedFunction<typeof isSocialPlatformEnabled>;
 const validatePostForAccountsMock = validatePostForAccounts as jest.MockedFunction<typeof validatePostForAccounts>;
 
@@ -105,7 +123,12 @@ interface DuePostFixture {
   accountResults?: unknown;
   threadResults?: unknown;
   media?: unknown[];
-  accounts: Array<{ id: string; platform: string }>;
+  accounts: Array<{ id: string; platform: string; scope?: string | null }>;
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
+  firstCommentDueAt?: Date | null;
+  firstCommentStatus?: string;
   quotePostId?: string | null;
   tiktokRetryApproved?: boolean;
   errorDetails?: unknown;
@@ -126,6 +149,11 @@ function duePost(fixture: DuePostFixture) {
     accountResults: null,
     repostEnabled: false,
     repostDelayHours: 12,
+    firstCommentEnabled: false,
+    firstCommentText: null,
+    firstCommentDelayMinutes: 0,
+    firstCommentDueAt: null,
+    firstCommentStatus: "not_applicable",
     quotePostId: null,
     quotePost: null,
     media: [],
@@ -163,12 +191,14 @@ function successFor(accountIds: string[], platform = "x"): PostingResult[] {
 function mockUpdateMany({
   claims = {},
   repostClaims = {},
+  firstCommentClaims = {},
 }: {
   claims?: Record<string, number>;
   repostClaims?: Record<string, number>;
+  firstCommentClaims?: Record<string, number>;
 }) {
   prismaMock.post.updateMany.mockImplementation(
-    ({ where }: { where: { status?: string; repostStatus?: string; id?: unknown } }) => {
+    ({ where }: { where: { status?: string; repostStatus?: string; firstCommentStatus?: string; id?: unknown } }) => {
       if (where.status === "pending") {
         if (typeof where.id === "string") return Promise.resolve({ count: 1 });
         const ids = (where.id as { in?: string[] } | undefined)?.in ?? [];
@@ -178,11 +208,18 @@ function mockUpdateMany({
         const ids = (where.id as { in?: string[] } | undefined)?.in ?? [];
         return Promise.resolve({ count: ids.length });
       }
+      if (where.firstCommentStatus === "pending") {
+        const ids = (where.id as { in?: string[] } | undefined)?.in ?? [];
+        return Promise.resolve({ count: ids.length });
+      }
       if (where.status === "scheduled" && typeof where.id === "string") {
         return Promise.resolve({ count: claims[where.id] ?? 1 });
       }
       if (where.repostStatus === "scheduled" && typeof where.id === "string") {
         return Promise.resolve({ count: repostClaims[where.id] ?? 1 });
+      }
+      if (where.firstCommentStatus === "scheduled" && typeof where.id === "string") {
+        return Promise.resolve({ count: firstCommentClaims[where.id] ?? 1 });
       }
       throw new Error(`Unexpected updateMany where: ${JSON.stringify(where)}`);
     },
@@ -196,22 +233,31 @@ function mockUpdateMany({
 function mockFindMany({
   due = [],
   dueReposts = [],
+  dueFirstComments = [],
   stale = [],
   staleReposts = [],
+  staleFirstComments = [],
 }: {
   due?: unknown[];
   dueReposts?: unknown[];
+  dueFirstComments?: unknown[];
   stale?: Array<{ id: string; userId: string; message: string }>;
   staleReposts?: Array<{ id: string }>;
+  staleFirstComments?: Array<{ id: string }>;
 }) {
-  prismaMock.post.findMany.mockImplementation(({ where }: { where: { status?: string; repostStatus?: string } }) => {
-    if (typeof where.status === "object") return Promise.resolve([]);
-    if (where.status === "pending") return Promise.resolve(stale);
-    if (where.repostStatus === "pending") return Promise.resolve(staleReposts);
-    if (where.status === "scheduled") return Promise.resolve(due);
-    if (where.status === "published" && where.repostStatus === "scheduled") return Promise.resolve(dueReposts);
-    throw new Error(`Unexpected findMany where: ${JSON.stringify(where)}`);
-  });
+  prismaMock.post.findMany.mockImplementation(
+    ({ where }: { where: { status?: string; repostStatus?: string; firstCommentStatus?: string } }) => {
+      if (typeof where.status === "object") return Promise.resolve([]);
+      if (where.status === "pending") return Promise.resolve(stale);
+      if (where.repostStatus === "pending") return Promise.resolve(staleReposts);
+      if (where.firstCommentStatus === "pending") return Promise.resolve(staleFirstComments);
+      if (where.status === "scheduled") return Promise.resolve(due);
+      if (where.status === "published" && where.repostStatus === "scheduled") return Promise.resolve(dueReposts);
+      if (where.status === "published" && where.firstCommentStatus === "scheduled")
+        return Promise.resolve(dueFirstComments);
+      throw new Error(`Unexpected findMany where: ${JSON.stringify(where)}`);
+    },
+  );
 }
 
 beforeEach(() => {
@@ -1359,4 +1405,126 @@ it("publishes due posts while storage collection is still waiting for its provid
   finishCollection();
   const result = await dispatch;
   expect(result.publishedPosts).toBe(1);
+});
+
+it("executes an immediate first comment after publishing a scheduled post", async () => {
+  mockFindMany({
+    due: [
+      duePost({
+        id: "post-immediate-fc",
+        accounts: [{ id: "a1", platform: "x" }],
+        firstCommentEnabled: true,
+        firstCommentText: "Immediate follow-up link",
+        firstCommentDelayMinutes: 0,
+      }),
+    ],
+  });
+  postToAccountsMock.mockResolvedValue(successFor(["a1"], "x"));
+  commentOnAccountsMock.mockResolvedValue([
+    { accountId: "a1", platform: "x", success: true, postId: "reply-1", postUrl: "https://x.com/u/status/reply-1" },
+  ]);
+
+  const result = await dispatchDueScheduledPosts();
+  expect(result.publishedPosts).toBe(1);
+  expect(commentOnAccountsMock).toHaveBeenCalledWith(
+    "user-1",
+    "Immediate follow-up link",
+    [expect.objectContaining({ accountId: "a1", postId: "post-a1" })],
+    undefined,
+    expect.objectContaining({ postId: "post-immediate-fc" }),
+  );
+  expect(prismaMock.post.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { id: "post-immediate-fc" },
+      data: expect.objectContaining({
+        firstCommentStatus: "completed",
+      }),
+    }),
+  );
+});
+
+it("schedules a delayed first comment when delayMinutes > 0 on a published scheduled post", async () => {
+  mockFindMany({
+    due: [
+      duePost({
+        id: "post-delayed-fc",
+        accounts: [{ id: "a1", platform: "x" }],
+        firstCommentEnabled: true,
+        firstCommentText: "Delayed follow-up",
+        firstCommentDelayMinutes: 30,
+      }),
+    ],
+  });
+  postToAccountsMock.mockResolvedValue(successFor(["a1"], "x"));
+
+  const result = await dispatchDueScheduledPosts();
+  expect(result.publishedPosts).toBe(1);
+  expect(commentOnAccountsMock).not.toHaveBeenCalled();
+  expect(prismaMock.post.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { id: "post-delayed-fc" },
+      data: expect.objectContaining({
+        status: "published",
+        firstCommentStatus: "scheduled",
+        firstCommentDueAt: expect.any(Date),
+      }),
+    }),
+  );
+});
+
+it("dispatches due delayed first comments and marks them completed", async () => {
+  mockFindMany({
+    dueFirstComments: [
+      duePost({
+        id: "post-due-fc",
+        accounts: [{ id: "a1", platform: "x" }],
+        accountResults: toAccountResultsMap(successFor(["a1"], "x")),
+        firstCommentEnabled: true,
+        firstCommentText: "Due delayed comment",
+        firstCommentDelayMinutes: 15,
+        firstCommentDueAt: new Date("2026-09-01T11:15:00Z"),
+        firstCommentStatus: "scheduled",
+      }),
+    ],
+  });
+  commentOnAccountsMock.mockResolvedValue([{ accountId: "a1", platform: "x", success: true, postId: "reply-due-1" }]);
+
+  const result = await dispatchDueScheduledPosts();
+  expect(result.completedFirstComments).toBe(1);
+  expect(result.failedFirstComments).toBe(0);
+  expect(commentOnAccountsMock).toHaveBeenCalledWith(
+    "user-1",
+    "Due delayed comment",
+    [expect.objectContaining({ accountId: "a1", postId: "post-a1" })],
+    undefined,
+    expect.objectContaining({ postId: "post-due-fc" }),
+  );
+  expect(prismaMock.post.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { id: "post-due-fc" },
+      data: expect.objectContaining({
+        firstCommentStatus: "completed",
+      }),
+    }),
+  );
+});
+
+it("recovers stale pending first comments as failed", async () => {
+  mockFindMany({
+    staleFirstComments: [{ id: "stale-fc-1" }],
+  });
+
+  const result = await dispatchDueScheduledPosts();
+  expect(result.staleRecoveredFirstComments).toBe(1);
+  expect(prismaMock.post.updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        id: { in: ["stale-fc-1"] },
+        firstCommentStatus: "pending",
+      }),
+      data: expect.objectContaining({
+        firstCommentStatus: "failed",
+      }),
+    }),
+  );
 });

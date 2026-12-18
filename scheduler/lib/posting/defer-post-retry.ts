@@ -247,6 +247,8 @@ export async function deferPostRetry(
       threadResults: sanitizeForJson(threadResults) as Prisma.InputJsonValue,
       repostStatus: "not_applicable",
       repostDueAt: null,
+      firstCommentStatus: "not_applicable",
+      firstCommentDueAt: null,
     },
   });
   return true;

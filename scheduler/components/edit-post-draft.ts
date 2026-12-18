@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 
+import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import type { SocialPost } from "@/types";
 
 import type { DraftAccountOverridesMap, PostDraftState } from "./post-draft-context";
@@ -9,6 +10,11 @@ export type ExistingPostMode = "duplicate" | "edit" | "retry";
 export function normalizeDelayHours(value: number | undefined) {
   if (!Number.isFinite(value)) return 12;
   return Math.min(720, Math.max(1, Math.round(value ?? 12)));
+}
+
+export function normalizeFirstCommentDelayMinutes(value: number | undefined) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(24 * 60 * 7, Math.max(0, Math.round(value ?? 0)));
 }
 
 export function getFailedRetryAccountIds(post: SocialPost): string[] {
@@ -70,6 +76,12 @@ export function buildExistingPostDraft(post: SocialPost, mode: ExistingPostMode)
     repostSettings: {
       enabled: post.repostEnabled === true,
       delayHours: normalizeDelayHours(post.repostDelayHours),
+    },
+    linkUtm: linkUtmDraftFromStored(post.utm),
+    firstComment: {
+      enabled: post.firstCommentEnabled === true,
+      text: post.firstCommentText ?? "",
+      delayMinutes: normalizeFirstCommentDelayMinutes(post.firstCommentDelayMinutes),
     },
     thread: post.thread || [],
     quotePostId: post.quotePostId ?? null,

@@ -6,6 +6,8 @@ import { toast } from "sonner";
 
 import { TrialExpiryScheduleWarningNotice } from "@/components/billing/trial-post-allowance";
 import { useAccounts } from "@/hooks/use-accounts";
+import { useRepeatSchedule } from "@/components/repeat-picker";
+import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
@@ -25,8 +27,10 @@ interface SchedulePostDialogProps {
 
 export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: SchedulePostDialogProps) {
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const submitPostMutation = useSubmitPost();
   const queryClient = useQueryClient();
+  const repeat = useRepeatSchedule();
   const isRescheduling = post.status === "scheduled";
   // Advanced scheduling (BIGBANG): a staggered post is rescheduled per platform; its category stays as is.
   const scheduling = useSchedulingState({ post, active: open });
@@ -34,11 +38,18 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
   const postAccounts = accounts.filter((account) => post.accountIds.includes(account.id));
   return (
     <SchedulePostDialogView
-      {...{ open, onOpenChange, isRescheduling }}
+      {...{ open, isRescheduling }}
+      onOpenChange={(next) => {
+        if (!next) repeat.reset();
+        onOpenChange(next);
+      }}
       scheduledFor={post.scheduledFor}
       busy={submitPostMutation.isPending}
       renderPicker={(props) => (
-        <SchedulePicker {...props} excludePostId={post.id} advanced={{ accounts: postAccounts, scheduling }} />
+        <>
+          <SchedulePicker {...props} excludePostId={post.id} advanced={{ accounts: postAccounts, scheduling }} />
+          {repeat.picker(props.scheduledDate, props.scheduledTime)}
+        </>
       )}
       warning={(date) => <TrialExpiryScheduleWarningNotice scheduledFor={date} />}
       onSchedule={async (scheduledFor) => {
@@ -80,12 +91,24 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
               ...(schedule?.kind === "staggered"
                 ? { accountSchedules: schedule.accountSchedules }
                 : { scheduledFor: (schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor).toISOString() }),
+              ...(schedule?.kind === "staggered"
+                ? {}
+                : { repeatDates: repeat.dates(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor) }),
               accountOptions: post.accountOptions,
               accountOverrides: post.accountOverrides,
               repost: {
                 enabled: post.repostEnabled === true,
                 delayHours: post.repostDelayHours ?? 12,
               },
+              ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+                ? {
+                    firstComment: {
+                      enabled: true,
+                      text: post.firstCommentText ?? "",
+                      delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                    },
+                  }
+                : {}),
               media: post.media,
               thread: post.thread,
               quotePostId: post.quotePostId ?? null,

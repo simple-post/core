@@ -28,6 +28,7 @@ import { EmptyPosts } from "@/components/visual/posts-dashboard";
 import { PostListFooter } from "@/components/visual/posts-pagination";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
 import { usePaginatedPosts, type PostsListType } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -115,6 +116,7 @@ function PostCard({
   showCategory: boolean;
 }) {
   const { copy, locale } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const readOnly = useWorkspaceReadOnly();
   const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -166,6 +168,15 @@ function PostCard({
             enabled: post.repostEnabled === true,
             delayHours: post.repostDelayHours ?? 12,
           },
+          ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+            ? {
+                firstComment: {
+                  enabled: true,
+                  text: post.firstCommentText ?? "",
+                  delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                },
+              }
+            : {}),
           media: post.media,
           thread: post.thread,
           quotePostId: post.quotePostId ?? null,

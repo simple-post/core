@@ -138,11 +138,18 @@ interface PostMutationParams {
     accountIds: string[];
     postingMode: PostingMode;
     scheduledFor?: string;
+    repeatDates?: string[];
+    recycledFromId?: string;
     accountOptions?: Record<string, unknown>;
     accountOverrides?: Record<string, unknown>;
     repost?: {
       enabled: boolean;
       delayHours: number;
+    };
+    firstComment?: {
+      enabled: boolean;
+      text: string;
+      delayMinutes: number;
     };
     media: Array<{
       id: string;

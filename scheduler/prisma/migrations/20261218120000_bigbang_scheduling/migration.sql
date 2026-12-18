@@ -73,4 +73,3 @@ ALTER TABLE "post_account_schedule" ADD CONSTRAINT "post_account_schedule_accoun
 
 -- AddForeignKey
 ALTER TABLE "post" ADD CONSTRAINT "post_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "post_category"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-

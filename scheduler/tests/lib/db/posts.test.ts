@@ -187,6 +187,7 @@ it("turns a conflicting delete into an actionable conflict and excludes active p
       updatedAt: snapshotTime,
       status: { not: "pending" },
       repostStatus: { not: "pending" },
+      firstCommentStatus: { not: "pending" },
     },
   });
 });

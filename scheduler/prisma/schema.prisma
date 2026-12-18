@@ -500,6 +500,9 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  // Root of a recycled post family. Survives deletion of the original.
+  recycledFromId String?
+  shares PostShare[]
   previewLink PreviewPost?
   // Transferred workspace deliveries retain their original media namespace.
   storageOwnerId String?
@@ -533,6 +536,17 @@ model Post {
   repostErrorMessage String?
   repostErrorDetails Json?
 
+  // First comment configuration and execution state.
+  firstCommentEnabled      Boolean   @default(false)
+  firstCommentText         String?
+  firstCommentDelayMinutes Int       @default(0)
+  firstCommentDueAt        DateTime?
+  firstCommentStatus       String    @default("not_applicable") // "not_applicable", "scheduled", "pending", "completed", "failed"
+  firstCommentedAt         DateTime?
+  firstCommentResults      Json?
+  firstCommentErrorMessage String?
+  firstCommentErrorDetails Json?
+
   // Thread support: additional segments after the root post (whose content is
   // Post.message + Post.media). Stored as ThreadSegment[] (see SDK types).
   thread        Json?
@@ -564,6 +578,8 @@ model Post {
   // Per-account publish times for staggered posts. Empty = every account
   // publishes at Post.scheduledFor, which stays the dispatcher pointer.
   accountSchedules PostAccountSchedule[]
+  // Campaign parameters applied to http(s) links in the post text at validation and publish.
+  linkUtm Json?
 
   // Relations
   accounts  ConnectedAccount[]
@@ -579,6 +595,7 @@ model Post {
   @@index([workspaceReviewId])
   @@index([storageOwnerId])
   @@index([repostStatus, repostDueAt])
+  @@index([firstCommentStatus, firstCommentDueAt])
   @@map("post")
 }
 
@@ -1283,6 +1300,7 @@ model TeamState {
 }
 
 model TeamPost {
+  shares PostShare[]
   id String @id @default(cuid())
   workspaceId String
   workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -1489,4 +1507,18 @@ model MediaCaptionRequest {
   createdAt DateTime @default(now())
   @@index([userId,createdAt])
   @@map("media_caption_request")
+}
+
+model PostShare {
+  id String @id @default(cuid())
+  token String @unique
+  fixedKey String? @unique
+  creatorId String
+  postId String?
+  post Post? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamPostId String?
+  teamPost TeamPost? @relation(fields: [teamPostId], references: [id], onDelete: Cascade)
+  name String?
+  permission String
+  @@index([teamPostId])
 }

@@ -188,6 +188,7 @@ function mockFindMany({
   staleReposts?: Array<{ id: string }>;
 }) {
   prismaMock.post.findMany.mockImplementation(({ where }: { where: { status?: string; repostStatus?: string } }) => {
+    if ("firstCommentStatus" in where) return Promise.resolve([]);
     if (typeof where.status === "object") return Promise.resolve([]);
     if (where.status === "pending") return Promise.resolve(stale);
     if (where.repostStatus === "pending") return Promise.resolve(staleReposts);

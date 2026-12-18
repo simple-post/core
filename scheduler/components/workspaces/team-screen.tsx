@@ -8,8 +8,12 @@ import { toast } from "sonner";
 
 import { BackLink } from "@/components/back-link";
 import { Navbar } from "@/components/navbar";
+import { PostInspiration } from "@/components/post-inspiration";
 import { PostsDashboard } from "@/components/posts-dashboard";
 import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
+import { Button } from "@/components/ui/button";
+import { deliveryStatus } from "@/components/workspaces/types";
+import { SharePost } from "@/components/share-post";
 import { useFeatures } from "@/hooks/use-features";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -29,9 +33,11 @@ export function TeamScreen({
   postId,
   view,
   embedded = false,
+  recycleId,
 }: {
   id: string;
   postId?: string;
+  recycleId?: string;
   view: "dashboard" | "compose" | "edit" | "detail" | "settings";
   embedded?: boolean;
 }) {
@@ -97,6 +103,7 @@ export function TeamScreen({
     </p>
   );
   const item = w?.posts.find((p) => p.id === postId);
+  const bigbang = useFeatures().hasFeature("BIGBANG");
   const canEdit = w?.member.role !== "Viewer";
   if (view === "dashboard" && !w)
     return (
@@ -113,13 +120,18 @@ export function TeamScreen({
     return (
       <PostsDashboard
         calendar={
-          <WorkspaceCalendar
-            workspace={w}
-            open={(key) => router.push(postHref(key))}
-            create={
-              canEdit ? (day) => router.push(href("/schedule?day=" + encodeURIComponent(day.toISOString()))) : undefined
-            }
-          />
+          <>
+            <WorkspaceCalendar
+              workspace={w}
+              open={(key) => router.push(postHref(key))}
+              create={
+                canEdit
+                  ? (day) => router.push(href("/schedule?day=" + encodeURIComponent(day.toISOString())))
+                  : undefined
+              }
+            />
+            {canEdit && <PostInspiration workspace={id} />}
+          </>
         }>
         {notice}
         <TeamPosts
@@ -182,7 +194,17 @@ export function TeamScreen({
           <p>{copy("Post unavailable.")}</p>
         ) : view === "detail" && item ? (
           <fieldset disabled={busy}>
+            {bigbang && canEdit && deliveryStatus(item) === "published" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mb-3"
+                onClick={() => router.push(href("/posts/" + item.id + "/duplicate"))}>
+                {copy("Recycle")}
+              </Button>
+            )}
             <PostDetail
+              shareAction={<SharePost postId={item.id} workspaceId={w.id} admin={w.member.role === "Admin"} />}
               key={item.id}
               workspace={w}
               post={item}
@@ -196,6 +218,7 @@ export function TeamScreen({
             key={`${item?.id ?? "draft"}:${reload}`}
             workspace={w}
             post={item}
+            recycle={w.posts.find((p) => p.id === recycleId)}
             plannedDay={plannedDay}
             busy={busy}
             run={run}

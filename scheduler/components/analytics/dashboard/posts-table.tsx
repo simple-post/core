@@ -42,9 +42,11 @@ const BASE_COLUMNS: SortableMetric[] = ["views", "likes", "comments", "shares", 
 
 /** Every post in the period with sortable metric columns. Columns follow what the selected platforms report. */
 export function PostsTable({
+  canRecycle,
   filters,
   supportedMetrics,
 }: {
+  canRecycle?: boolean;
   filters: AnalyticsFilters;
   supportedMetrics: Set<PostMetric>;
 }) {
@@ -150,6 +152,17 @@ export function PostsTable({
                     </div>
                     <PostThumb post={post} />
                   </Link>
+                  {canRecycle && (
+                    <Link
+                      className="inline-flex py-1 text-xs font-medium text-primary hover:underline"
+                      href={
+                        post.teamWorkspaceId && post.teamPostId
+                          ? `/posts/${post.teamPostId}/duplicate?workspace=${encodeURIComponent(post.teamWorkspaceId)}`
+                          : `/posts/${post.postId}/duplicate`
+                      }>
+                      {copy("Recycle")}
+                    </Link>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
                   <PostMetricValue post={post} metric="publishedAt" locale={locale} />

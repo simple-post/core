@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Feature } from "@prisma/client";
-import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
+import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, MessageSquarePlus, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { PostAnalyticsPanel } from "@/components/analytics/post-analytics-panel";
@@ -16,7 +16,9 @@ import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
 import { CategoryBadge } from "@/components/scheduling/category-dot";
+import { SharePost } from "@/components/share-post";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
 import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
@@ -97,6 +99,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             enabled: post.repostEnabled === true,
             delayHours: post.repostDelayHours ?? 12,
           },
+          ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+            ? {
+                firstComment: {
+                  enabled: true,
+                  text: post.firstCommentText ?? "",
+                  delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                },
+              }
+            : {}),
           media: post.media,
           thread: post.thread,
           quotePostId: post.quotePostId ?? null,
@@ -230,7 +241,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             )}
             {!readOnly && (
-              <div className="flex items-center gap-2" aria-label={copy("Post actions")}>
+              <div className="flex flex-wrap items-center gap-2" aria-label={copy("Post actions")}>
+                {!post.workspaceReviewId && <SharePost key={post.id} postId={post.id} />}
                 {isDraft && (
                   <Button size="sm" onClick={handlePostNow} disabled={submitPostMutation.isPending}>
                     <Send className="h-4 w-4" />
@@ -255,7 +267,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 {isPublished && (
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/posts/${id}/duplicate`}>
-                      <UiCopy source="<part1></part1>Duplicate" components={{ part1: <Copy className="h-4 w-4" /> }} />
+                      <Copy className="h-4 w-4" />
+                      {hasFeature("BIGBANG") ? copy("Recycle") : copy("Duplicate")}
                     </Link>
                   </Button>
                 )}
@@ -379,6 +392,64 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             />
 
             <PublishedPostLinks post={post} accounts={postAccounts} />
+
+            {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="section-kicker !mb-0">
+                    <span className="section-kicker-dot" />
+                    <span className="section-kicker-label">{copy("First comment")}</span>
+                  </div>
+                  <Badge
+                    variant={
+                      post.firstCommentStatus === "failed"
+                        ? "destructive"
+                        : post.firstCommentStatus === "completed"
+                          ? "default"
+                          : "secondary"
+                    }>
+                    {post.firstCommentStatus === "completed"
+                      ? copy("Posted")
+                      : post.firstCommentStatus === "scheduled"
+                        ? copy("Scheduled")
+                        : post.firstCommentStatus === "pending"
+                          ? copy("Posting...")
+                          : post.firstCommentStatus === "failed"
+                            ? copy("Failed")
+                            : (post.firstCommentDelayMinutes ?? 0) > 0
+                              ? copy("Delayed by {{minutes}} min", { minutes: post.firstCommentDelayMinutes ?? 0 })
+                              : copy("Immediately with post")}
+                  </Badge>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <MessageSquarePlus className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                  <p className="text-sm whitespace-pre-wrap text-foreground" dir="auto">
+                    {post.firstCommentText}
+                  </p>
+                </div>
+                {post.firstCommentStatus === "scheduled" && post.firstCommentDueAt ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Scheduled for {{date}}", {
+                      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                        new Date(post.firstCommentDueAt),
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {post.firstCommentStatus === "completed" && post.firstCommentedAt ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Posted {{date}}", {
+                      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                        new Date(post.firstCommentedAt),
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {post.firstCommentStatus === "failed" && post.firstCommentErrorMessage ? (
+                  <p className="text-xs text-destructive">{post.firstCommentErrorMessage}</p>
+                ) : null}
+              </div>
+            ) : null}
 
             {hasFeature("POST_ANALYTICS") &&
               (isPublished ||

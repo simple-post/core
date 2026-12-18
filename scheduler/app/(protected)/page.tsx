@@ -10,6 +10,7 @@ import { TrialBanner } from "@/components/billing/trial-banner";
 import { DashboardStatusTabs } from "@/components/dashboard-status-tabs";
 import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { OnboardingModal } from "@/components/onboarding/onboarding-modal";
+import { PostInspiration } from "@/components/post-inspiration";
 import { PostsDashboard } from "@/components/posts-dashboard";
 import { PostsList } from "@/components/posts-list";
 import { ScheduleCalendar } from "@/components/schedule-calendar";
@@ -157,7 +158,12 @@ function PersonalDashboard() {
           <CategoryFilterChips categories={categories} value={categoryFilter} onChange={handleCategoryChange} />
         ) : undefined
       }
-      calendar={<ScheduleCalendar category={categoryFilter} />}>
+      calendar={
+        <>
+          <ScheduleCalendar category={categoryFilter} />
+          <PostInspiration />
+        </>
+      }>
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <DashboardStatusTabs counts={tabCounts} hasUnseenFailed={hasUnseenFailed} />
         <TabsContent value="drafts" className="mt-0">

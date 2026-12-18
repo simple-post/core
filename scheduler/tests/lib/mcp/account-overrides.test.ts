@@ -126,6 +126,24 @@ it.each(["now", "schedule", "draft"] as const)(
   },
 );
 
+it("sends images and video on the intended X replies without adding root media", async () => {
+  const image = { type: "image", url: "https://example.com/image.jpg", altText: "A tree" };
+  const video = { type: "video", url: "https://example.com/movie.mp4", durationSec: 10, size: 1024 };
+  const thread = [{ message: "Second", media: [image] }, { message: "Third", media: [video] }, { message: "Fourth" }];
+  await createPost(
+    "user-1",
+    createPostSchema.parse({ message: "Root", accountIds: ["x-1"], thread, postingMode: "now" }),
+  );
+
+  const saved = savePost.mock.calls[0][0];
+  expect(saved.media).toEqual([]);
+  expect(saved.thread).toMatchObject(thread);
+  expect(saved.thread[0].media[0]).toMatchObject({ id: expect.any(String), filename: "image.jpg" });
+  expect(saved.thread[2]).not.toHaveProperty("media");
+  expect(validatePostForAccounts).toHaveBeenCalledWith(expect.objectContaining({ thread: saved.thread }));
+  expect((postToAccounts as jest.Mock).mock.calls[0][6]).toEqual(saved.thread);
+});
+
 it("keeps an omitted override field distinct from an empty one", async () => {
   await createPost(
     "user-1",
@@ -226,6 +244,24 @@ describe("update_scheduled_post", () => {
     expect(result.summary.accountOverridesChanged).toBe(true);
     expect(result.post.accountOverrides["bluesky-1"].thread?.[0].message).toBe("Edited part 2");
   });
+
+  it.each([{ media: [] }, { media: [{ type: "image", url: "https://example.com/new.jpg" }] }])(
+    "replaces account reply attachments when media is $media",
+    async ({ media }) => {
+      await updateScheduledPost(
+        "user-1",
+        updateScheduledPostSchema.parse({
+          postId: "post-1",
+          accountOverrides: { "bluesky-1": { thread: [{ message: "Edited", media }] } },
+        }),
+      );
+
+      expect(updatePost.mock.calls[0][1].accountOverrides["bluesky-1"].thread).toMatchObject([
+        { message: "Edited", media },
+      ]);
+      expect(deleteMediaFiles).toHaveBeenCalledWith("user-1", [expect.objectContaining({ id: "seg" })]);
+    },
+  );
 
   it("clears overrides with null and releases their media", async () => {
     await updateScheduledPost("user-1", updateScheduledPostSchema.parse({ postId: "post-1", accountOverrides: null }));

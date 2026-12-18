@@ -23,6 +23,7 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.SOCIAL_INBOX,
     Feature.TEAM_WORKSPACES,
     Feature.VIDEO_EDITOR,
+    Feature.BIGBANG,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set(

@@ -8,7 +8,31 @@ const gaps: Record<string, string> = {
   "instagram.paidPartnership":
     "Publisher tests verify the Meta request for photos, carousels and Reels, the unlabeled Story leg of Reel and Story, and direct-login rejection. Automated live coverage needs a Facebook Page-linked Instagram test profile and a verifier for the native label.",
   "instagram.placement":
-    "Mocked publishing tests cover Reel and Story placement and retrying only the failed Story. Live verification needs an eligible Instagram Business account and a Story verifier.",
+    "Mocked publishing tests cover photo Stories, Reel and Story placement, and retrying only the failed Story. Live verification needs an eligible Instagram Business account and a Story verifier.",
+  "instagram.collaborators":
+    "Mocked container tests send up to 3 usernames on feed photos, Reels, and carousels, and omit them from Stories. Live verification needs accepted collaborator invites.",
+  "instagram.userTags":
+    "Mocked container tests send photo coordinates, Story mentions, and Reel usernames. Live verification needs public accounts that can be tagged.",
+  "instagram.locationId":
+    "Mocked container tests send a numeric Facebook Page location ID on feed media and omit it from Stories. Live verification needs a Page with location data.",
+  "instagram.shareToFeed": "Mocked Reel tests send share_to_feed. Live placement still depends on Meta eligibility.",
+  "instagram.coverUrl":
+    "Mocked Reel tests send a public cover URL. Live verification needs a JPEG that meets Meta's cover rules.",
+  "instagram.thumbOffsetMs":
+    "Mocked Reel tests send thumb_offset in milliseconds. Live verification needs a video long enough for the chosen frame.",
+  "instagram.audioName": "Mocked Reel tests send audio_name. Meta allows the original audio to be renamed only once.",
+  "instagram.trialGraduation":
+    "Mocked Reel tests send trial_params. Live verification needs an account allowed to publish trial Reels.",
+  "instagram.aiGenerated":
+    "Mocked container tests send is_ai_generated. The disclosure is self-reported and is not verified against the media.",
+  "instagram.productTags":
+    "Mocked container tests send product_tags. Live use needs a Facebook Page connection, an Instagram Shop, and catalog permissions.",
+  "instagram.brandedContentSponsorIds":
+    "Mocked container tests send branded_content_sponsor_ids and the partnership label. Live use needs a Facebook Page connection and brand user IDs.",
+  "instagram.poll":
+    "Mocked container tests send poll_attachment on feed media. Live use needs a Facebook Page connection and a caption.",
+  "instagram.commentPrompt":
+    "Mocked container tests send is_comment_prompt_used on feed media. Live use needs a Facebook Page connection and a caption.",
   "facebook.placement":
     "Mocked publishing tests cover the Page Story upload and publish flow. Live verification needs a Page with Story publishing permission and a Story verifier.",
   "facebook.publishAt":

@@ -1,4 +1,3 @@
-import { appSettings } from "@/lib/config/runtime";
 import {
   fitRemoteImagesForAccounts,
   hydrateRemoteMediaSizesForAccounts,
@@ -12,10 +11,12 @@ import { getDisplayMessage } from "@simple-post/sdk/validation";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { appSettings } from "@/lib/config/runtime";
 import { requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
 import { recordFittedSource } from "@/lib/media-library/usage";
+import { assertInstagramPublishingAccess } from "@/lib/posting/instagram-publishing-access";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { BadRequestError } from "@/lib/utils/errors";
@@ -67,6 +68,13 @@ export async function validatePostForAccounts(params: {
       id: { in: params.accountIds },
     },
   });
+  await assertInstagramPublishingAccess(
+    params.userId,
+    accounts,
+    params.accountOptions,
+    params.media,
+    params.accountOverrides,
+  );
 
   const resolvedAccounts: ConnectedAccount[] = accounts.map((account) => {
     const tokenMetadata = decryptTokenMetadata(account.tokenMetadata);

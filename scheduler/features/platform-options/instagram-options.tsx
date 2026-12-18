@@ -1,0 +1,366 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { AccountOptionsMap, MediaFile } from "@/types";
+
+type UserTag = { username?: string; x?: number; y?: number; mediaIndex?: number };
+type ProductTag = { productId?: string; x?: number; y?: number; mediaIndex?: number };
+type Poll = { optionA?: string; optionB?: string; optionC?: string; optionD?: string; extended?: boolean };
+
+const asString = (value: unknown) => (typeof value === "string" ? value : "");
+const asStringList = (value: unknown) => (Array.isArray(value) ? value.filter((item) => typeof item === "string") : []);
+const asTags = (value: unknown): UserTag[] => (Array.isArray(value) ? (value as UserTag[]) : []);
+const asProducts = (value: unknown): ProductTag[] => (Array.isArray(value) ? (value as ProductTag[]) : []);
+
+function numberOrUndefined(value: string) {
+  if (!value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function InstagramOptions({
+  accountId,
+  media,
+  options,
+  viaFacebook,
+  onChange,
+}: {
+  accountId: string;
+  media: MediaFile[];
+  options: AccountOptionsMap[string];
+  viaFacebook: boolean;
+  onChange: (updates: Record<string, unknown>) => void;
+}) {
+  const { copy } = useUiCopy();
+  const settings = options ?? {};
+  const placement = settings.placement;
+  const storyOnly = placement === "story";
+  const video = media.length === 1 && media[0]?.type === "video";
+  const photos = media.flatMap((item, index) => (item.type === "image" ? [{ index }] : []));
+  const tags = asTags(settings.userTags);
+  const products = asProducts(settings.productTags);
+  const poll = (settings.poll ?? {}) as Poll;
+  const collaborators = asStringList(settings.collaborators).join(", ");
+  const sponsors = asStringList(settings.brandedContentSponsorIds).join(", ");
+
+  const updateTag = (index: number, patch: UserTag) => {
+    const next = tags.map((tag, tagIndex) => (tagIndex === index ? { ...tag, ...patch } : tag));
+    onChange({ userTags: next.length > 0 ? next : undefined });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <Label htmlFor={`${accountId}-collaborators`} className="text-sm text-muted-foreground">
+          {copy("Collaborators")}
+        </Label>
+        <Input
+          id={`${accountId}-collaborators`}
+          value={collaborators}
+          placeholder={copy("username, another.account")}
+          onChange={(event) => {
+            const names = event.target.value
+              .split(",")
+              .map((name) => name.trim())
+              .filter(Boolean);
+            onChange({ collaborators: names.length > 0 ? names : undefined });
+          }}
+          className="mt-1 border-border"
+        />
+        <p className="mt-1 text-xs text-muted-foreground">
+          {storyOnly
+            ? copy("Stories cannot invite collaborators. Choose Feed only, Reel only, or both.")
+            : copy("Invite up to 3 Instagram usernames. Stories published alongside this post do not include them.")}
+        </p>
+      </div>
+
+      <div>
+        <Label htmlFor={`${accountId}-location`} className="text-sm text-muted-foreground">
+          {copy("Location")}
+        </Label>
+        <Input
+          id={`${accountId}-location`}
+          inputMode="numeric"
+          value={asString(settings.locationId)}
+          placeholder={copy("Facebook Page ID of a place")}
+          onChange={(event) => onChange({ locationId: event.target.value.replaceAll(/\D/g, "") || undefined })}
+          className="mt-1 border-border"
+        />
+        <p className="mt-1 text-xs text-muted-foreground">
+          {storyOnly
+            ? copy("Stories cannot tag a location.")
+            : copy("Use the numeric Facebook Page ID of a place. Stories cannot tag a location.")}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <div>
+          <p className="text-sm text-muted-foreground">{copy("Photo tags")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {copy(
+              "Tag public accounts. Feed photos need a position from the top left, between 0 and 1. Stories can omit it. Reels use the username only.",
+            )}
+          </p>
+        </div>
+        {tags.map((tag, index) => (
+          <div key={index} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_auto]">
+            {photos.length > 1 ? (
+              <Select
+                value={tag.mediaIndex === undefined ? String(photos[0]?.index ?? 0) : String(tag.mediaIndex)}
+                onValueChange={(value) => updateTag(index, { mediaIndex: Number(value) })}>
+                <SelectTrigger aria-label={copy("Tagged photo")} className="border-border sm:col-span-4">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {photos.map((photo, photoNumber) => (
+                    <SelectItem key={photo.index} value={String(photo.index)}>
+                      {copy("Photo {{number}}", { number: photoNumber + 1 })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
+            <Input
+              aria-label={copy("Username")}
+              value={tag.username ?? ""}
+              placeholder={copy("username")}
+              onChange={(event) => updateTag(index, { username: event.target.value })}
+              className="border-border"
+            />
+            <Input
+              aria-label={copy("Horizontal position")}
+              inputMode="decimal"
+              value={tag.x ?? ""}
+              placeholder="0.5"
+              onChange={(event) => updateTag(index, { x: numberOrUndefined(event.target.value) })}
+              className="border-border"
+            />
+            <Input
+              aria-label={copy("Vertical position")}
+              inputMode="decimal"
+              value={tag.y ?? ""}
+              placeholder="0.5"
+              onChange={(event) => updateTag(index, { y: numberOrUndefined(event.target.value) })}
+              className="border-border"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = tags.filter((_, tagIndex) => tagIndex !== index);
+                onChange({ userTags: next.length > 0 ? next : undefined });
+              }}>
+              {copy("Remove")}
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange({
+              userTags: [
+                ...tags,
+                { username: "", ...(photos.length > 1 ? { mediaIndex: photos[0]?.index ?? 0 } : {}) },
+              ],
+            })
+          }>
+          {copy("Add tag")}
+        </Button>
+      </div>
+
+      {video ||
+      settings.shareToFeed !== undefined ||
+      settings.coverUrl ||
+      settings.audioName ||
+      settings.trialGraduation ||
+      settings.thumbOffsetMs !== undefined ? (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${accountId}-share-to-feed`}
+              checked={settings.shareToFeed !== false}
+              onCheckedChange={(checked) => onChange({ shareToFeed: checked === true })}
+            />
+            <Label htmlFor={`${accountId}-share-to-feed`} className="text-sm">
+              {copy("Also show this Reel on the feed")}
+            </Label>
+          </div>
+          <div>
+            <Label htmlFor={`${accountId}-cover`} className="text-sm text-muted-foreground">
+              {copy("Reel cover image URL")}
+            </Label>
+            <Input
+              id={`${accountId}-cover`}
+              value={asString(settings.coverUrl)}
+              placeholder="https://"
+              onChange={(event) => onChange({ coverUrl: event.target.value || undefined })}
+              className="mt-1 border-border"
+            />
+          </div>
+          <div>
+            <Label htmlFor={`${accountId}-thumb`} className="text-sm text-muted-foreground">
+              {copy("Cover frame (milliseconds)")}
+            </Label>
+            <Input
+              id={`${accountId}-thumb`}
+              inputMode="numeric"
+              value={typeof settings.thumbOffsetMs === "number" ? settings.thumbOffsetMs : ""}
+              onChange={(event) =>
+                onChange({ thumbOffsetMs: numberOrUndefined(event.target.value.replaceAll(/\D/g, "")) })
+              }
+              className="mt-1 border-border"
+            />
+          </div>
+          <div>
+            <Label htmlFor={`${accountId}-audio`} className="text-sm text-muted-foreground">
+              {copy("Original audio name")}
+            </Label>
+            <Input
+              id={`${accountId}-audio`}
+              value={asString(settings.audioName)}
+              onChange={(event) => onChange({ audioName: event.target.value || undefined })}
+              className="mt-1 border-border"
+            />
+          </div>
+          <div>
+            <Label htmlFor={`${accountId}-trial`} className="text-sm text-muted-foreground">
+              {copy("Trial Reel")}
+            </Label>
+            <Select
+              value={asString(settings.trialGraduation) || "off"}
+              onValueChange={(value) => onChange({ trialGraduation: value === "off" ? undefined : value })}>
+              <SelectTrigger id={`${accountId}-trial`} className="mt-1 border-border">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">{copy("Off")}</SelectItem>
+                <SelectItem value="MANUAL">{copy("Graduate manually")}</SelectItem>
+                <SelectItem value="SS_PERFORMANCE">{copy("Graduate if it performs well")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={`${accountId}-ai`}
+          checked={settings.aiGenerated === true}
+          onCheckedChange={(checked) => onChange({ aiGenerated: checked === true || undefined })}
+        />
+        <Label htmlFor={`${accountId}-ai`} className="text-sm">
+          {copy("Label this post as AI-generated")}
+        </Label>
+      </div>
+
+      <div className="space-y-3 rounded-lg border border-border p-3">
+        <p className="text-sm font-medium">{copy("Shopping, polls, and brand partners")}</p>
+        <p className="text-xs text-muted-foreground">
+          {viaFacebook
+            ? copy("These use Instagram connected through a Facebook Page. Stories cannot include them.")
+            : copy(
+                "Connect this Instagram account through a Facebook Page to use product tags, polls, comment prompts, and brand partners.",
+              )}
+        </p>
+        {products.map((product, index) => (
+          <div key={index} className="flex gap-2">
+            <Input
+              aria-label={copy("Product ID")}
+              value={product.productId ?? ""}
+              onChange={(event) => {
+                const next = products.map((item, itemIndex) =>
+                  itemIndex === index ? { ...item, productId: event.target.value } : item,
+                );
+                onChange({ productTags: next });
+              }}
+              className="border-border"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = products.filter((_, itemIndex) => itemIndex !== index);
+                onChange({ productTags: next.length > 0 ? next : undefined });
+              }}>
+              {copy("Remove")}
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange({ productTags: [...products, { productId: "" }] })}>
+          {copy("Add product tag")}
+        </Button>
+        <div>
+          <Label htmlFor={`${accountId}-sponsors`} className="text-sm text-muted-foreground">
+            {copy("Brand partner IDs")}
+          </Label>
+          <Input
+            id={`${accountId}-sponsors`}
+            value={sponsors}
+            placeholder={copy("17841400000000000")}
+            onChange={(event) => {
+              const ids = event.target.value
+                .split(",")
+                .map((id) => id.trim())
+                .filter(Boolean);
+              onChange({ brandedContentSponsorIds: ids.length > 0 ? ids : undefined });
+            }}
+            className="mt-1 border-border"
+          />
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(["optionA", "optionB", "optionC", "optionD"] as const).map((key, index) => (
+            <div key={key}>
+              <Label htmlFor={`${accountId}-poll-${key}`} className="text-sm text-muted-foreground">
+                {copy("Poll option {{number}}", { number: index + 1 })}
+              </Label>
+              <Input
+                id={`${accountId}-poll-${key}`}
+                value={poll[key] ?? ""}
+                maxLength={25}
+                onChange={(event) => {
+                  const next = { ...poll, [key]: event.target.value || undefined };
+                  const filled = next.optionA || next.optionB || next.optionC || next.optionD;
+                  onChange({ poll: filled ? next : undefined });
+                }}
+                className="mt-1 border-border"
+              />
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${accountId}-poll-extended`}
+            checked={poll.extended === true}
+            onCheckedChange={(checked) => onChange({ poll: { ...poll, extended: checked === true || undefined } })}
+          />
+          <Label htmlFor={`${accountId}-poll-extended`} className="text-sm">
+            {copy("Keep the poll open")}
+          </Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${accountId}-comment-prompt`}
+            checked={settings.commentPrompt === true}
+            onCheckedChange={(checked) => onChange({ commentPrompt: checked === true || undefined })}
+          />
+          <Label htmlFor={`${accountId}-comment-prompt`} className="text-sm">
+            {copy("Ask people to answer the caption in comments")}
+          </Label>
+        </div>
+      </div>
+    </div>
+  );
+}

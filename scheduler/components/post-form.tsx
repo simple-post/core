@@ -142,6 +142,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const submitPostMutation = useSubmitPost();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const instagramPublishing = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
@@ -637,6 +638,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           options={accountOptions}
           onChange={setAccountOptions}
           disabled={isRetry}
+          instagramPublishing={instagramPublishing}
         />
 
         <div className="space-y-4">

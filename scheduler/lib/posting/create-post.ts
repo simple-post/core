@@ -189,7 +189,7 @@ export async function createPost(
     }
     const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
     const lastSchedule =
-      plan.dates.length && scheduledFor && plan.last
+      plan.dates.length > 0 && scheduledFor && plan.last
         ? new Date(
             plan.last.getTime() +
               (latestPublishTime(accountSchedules, scheduledFor) ?? scheduledFor).getTime() -
@@ -260,8 +260,8 @@ export async function createPost(
       const credentialIssues = await getCredentialIssuesForSchedule({
         userId,
         accountIds: validated.accountIds,
-        rows: plan.dates.length ? [] : accountSchedules,
-        scheduledFor: plan.dates.length ? (lastSchedule ?? scheduledFor) : scheduledFor,
+        rows: plan.dates.length > 0 ? [] : accountSchedules,
+        scheduledFor: plan.dates.length > 0 ? (lastSchedule ?? scheduledFor) : scheduledFor,
       });
       if (credentialIssues.length > 0) {
         throw new BadRequestError(joinedValidationMessages(credentialIssues, " "));

@@ -267,7 +267,7 @@ export async function executePostUpdate(
   if (isRetry && validated.repeatDates) throw new BadRequestError(serverMessage("Retries cannot repeat."));
   const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
   const lastSchedule =
-    plan.dates.length && scheduledFor && plan.last
+    plan.dates.length > 0 && scheduledFor && plan.last
       ? new Date(
           plan.last.getTime() +
             (latestPublishTime(publishSchedules, scheduledFor) ?? scheduledFor).getTime() -
@@ -341,8 +341,8 @@ export async function executePostUpdate(
     const credentialIssues = await getCredentialIssuesForSchedule({
       userId,
       accountIds: validated.accountIds,
-      rows: plan.dates.length ? [] : publishSchedules,
-      scheduledFor: plan.dates.length ? (lastSchedule ?? scheduledFor) : scheduledFor,
+      rows: plan.dates.length > 0 ? [] : publishSchedules,
+      scheduledFor: plan.dates.length > 0 ? (lastSchedule ?? scheduledFor) : scheduledFor,
     });
     if (credentialIssues.length > 0) {
       throw new BadRequestError(joinedValidationMessages(credentialIssues, " "));

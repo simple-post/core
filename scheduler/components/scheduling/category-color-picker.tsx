@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 
-import { categoryColorHex } from "@/components/scheduling/category-dot";
+import { categoryColorHex } from "@/lib/categories/colors";
 import { CATEGORY_COLORS, type CategoryColor } from "@/lib/categories/constants";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";

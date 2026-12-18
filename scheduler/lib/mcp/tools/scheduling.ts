@@ -199,6 +199,12 @@ export interface PlannedPostUpdate {
   accountSchedules: AccountScheduleRow[] | undefined;
   /** True when the update changes the post's timing. */
   touched: boolean;
+  /**
+   * True when the stored dispatcher pointer (`scheduledFor`) must be written
+   * with this update: the per-account rows may change (account list edits
+   * included), so the pointer has to follow them.
+   */
+  writeScheduledFor: boolean;
   nextSlot?: { timeZone: string; results: NextSlotResult[] };
 }
 
@@ -242,6 +248,7 @@ export async function planUpdatedPostSchedule(params: {
       scheduledFor: params.targetPostingMode === "schedule" ? params.plainScheduledFor() : null,
       accountSchedules: clear && isStaggered ? [] : undefined,
       touched,
+      writeScheduledFor: touched,
     };
   }
 
@@ -275,6 +282,7 @@ export async function planUpdatedPostSchedule(params: {
       params.targetPostingMode === "schedule" && !plan.scheduledFor ? params.plainScheduledFor() : plan.scheduledFor,
     accountSchedules: plan.rows.length > 0 || isStaggered ? plan.rows : undefined,
     touched,
+    writeScheduledFor: true,
     ...(nextSlotResult && { nextSlot: nextSlotResult }),
   };
 }

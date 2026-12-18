@@ -164,7 +164,8 @@ export function usePostCounts(category?: string | null) {
   return useQuery({
     queryKey: queryKeys.postCountsFor(category),
     queryFn: () => fetchPostCounts(copy, category),
-    placeholderData: keepPreviousData,
+    // Only a category filter switches between cached counts; everyone else keeps the original behaviour.
+    placeholderData: category ? keepPreviousData : undefined,
     // A billing denial is terminal until access changes. SubscriptionGate
     // rechecks billing and replaces this dashboard with the subscribe screen.
     refetchInterval: (query) =>

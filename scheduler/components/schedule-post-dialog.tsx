@@ -50,6 +50,8 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
                 platformTimes: scheduling.platformTimes,
                 scheduledDate: format(scheduledFor, "yyyy-MM-dd"),
                 scheduledTime: format(scheduledFor, "HH:mm"),
+                lockedAccountIds: scheduling.lockedAccountIds,
+                original: scheduling.original,
               })
             : null;
           if (
@@ -61,6 +63,7 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
                 platformTimes: scheduling.platformTimes,
                 scheduledDate: format(scheduledFor, "yyyy-MM-dd"),
                 scheduledTime: format(scheduledFor, "HH:mm"),
+                lockedAccountIds: scheduling.lockedAccountIds,
               }),
             ).length > 0
           ) {

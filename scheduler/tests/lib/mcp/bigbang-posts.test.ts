@@ -414,6 +414,27 @@ describe("update_scheduled_post with advanced scheduling", () => {
     expect(updates.accountSchedules).toEqual([]);
   });
 
+  it("moves the dispatcher pointer when only the account list of a staggered post changes", async () => {
+    loadPost.mockResolvedValue({
+      ...scheduled,
+      scheduledFor: FIRST,
+      accountSchedules: [
+        { accountId: "x-1", scheduledFor: FIRST },
+        { accountId: "bluesky-1", scheduledFor: SECOND },
+      ],
+    });
+
+    await updateScheduledPost(
+      "user-1",
+      updateScheduledPostSchema.parse({ postId: "post-1", accountIds: ["bluesky-1"] }),
+      { bigBangEnabled: true },
+    );
+
+    const [, updates] = updatePost.mock.calls[0];
+    expect(updates.scheduledFor).toEqual(SECOND);
+    expect(updates.accountSchedules).toEqual([]);
+  });
+
   it("clears per-account times with an empty accountSchedules list", async () => {
     loadPost.mockResolvedValue({
       ...scheduled,

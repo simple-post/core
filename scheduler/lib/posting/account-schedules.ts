@@ -104,6 +104,21 @@ export function remainingStaggeredAccountIds(
   return post.accountIds.filter((accountId) => !post.accountResults?.[accountId]);
 }
 
+/**
+ * Drops the failure entries of `accountIds` so those accounts become due again;
+ * successes and failures of other accounts are kept. Returns null when nothing is left.
+ */
+export function withoutAccountFailures(
+  accountResults: AccountResultsMap | null | undefined,
+  accountIds: Iterable<string>,
+): AccountResultsMap | null {
+  const retried = new Set(accountIds);
+  const kept = Object.fromEntries(
+    Object.entries(accountResults ?? {}).filter(([accountId, result]) => result.success || !retried.has(accountId)),
+  );
+  return Object.keys(kept).length > 0 ? (kept as AccountResultsMap) : null;
+}
+
 /** Keeps successful entries only, so failed accounts become due (retryable) again. Returns null when nothing is left. */
 export function withoutFailedAccountResults(
   accountResults: AccountResultsMap | null | undefined,
@@ -128,6 +143,8 @@ export interface PlanAccountSchedulesInput {
   requested?: AccountScheduleRow[];
   /** Explicit plain time from the request; applies to every unattempted account. */
   plainScheduledFor?: Date | null;
+  /** Limits `plainScheduledFor` to these accounts (a retry resets only the accounts it retries). */
+  plainAccountIds?: Iterable<string>;
   now?: Date;
 }
 
@@ -165,7 +182,11 @@ export function planAccountSchedules(input: PlanAccountSchedulesInput): AccountS
   }
 
   if (!input.requested && input.plainScheduledFor) {
-    for (const accountId of input.accountIds) if (!frozen.has(accountId)) times.set(accountId, input.plainScheduledFor);
+    const plainScope = input.plainAccountIds ? new Set(input.plainAccountIds) : undefined;
+    for (const accountId of input.accountIds) {
+      if (!frozen.has(accountId) && (!plainScope || plainScope.has(accountId)))
+        times.set(accountId, input.plainScheduledFor);
+    }
   }
 
   const known = [...times].map(([accountId, scheduledFor]) => ({ accountId, scheduledFor }));

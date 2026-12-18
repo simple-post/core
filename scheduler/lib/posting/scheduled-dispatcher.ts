@@ -19,7 +19,13 @@ import {
   nextStaggeredScheduledFor,
   type AccountScheduleRow,
 } from "@/lib/posting/account-schedules";
-import { deferPostRetry, getDeferredAccountIds, mergeDeferredFailures } from "@/lib/posting/defer-post-retry";
+import {
+  deferPostRetry,
+  getDeferredAccountIds,
+  getDeferredAccountTimes,
+  mergeDeferredFailures,
+  retryAccountFields,
+} from "@/lib/posting/defer-post-retry";
 import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
 import { pausedTikTokResults } from "@/lib/posting/tiktok-pause";
 import { prisma } from "@/lib/prisma";
@@ -376,8 +382,8 @@ function hasMissingTeamDestination(post: DuePost, succeededAccountIds: Set<strin
 
 /**
  * Accounts this dispatch may publish to. A staggered post only publishes the
- * accounts whose own time has arrived (plus accounts waiting on a deferred
- * retry); every other post keeps the pre-existing selection.
+ * accounts whose own time has arrived (plus deferred accounts whose own retry
+ * time has arrived); every other post keeps the pre-existing selection.
  */
 function getDispatchAccounts(post: DuePost, now: Date): DuePost["accounts"] {
   const deferredAccountIds = getDeferredAccountIds(post.errorDetails);
@@ -394,20 +400,55 @@ function getDispatchAccounts(post: DuePost, now: Date): DuePost["accounts"] {
       now,
     ),
   );
-  return post.accounts.filter((account) => due.has(account.id) || deferredAccountIds?.has(account.id));
+  // A deferred account is retried at its own time, not when a later account's batch happens to run.
+  const retryTimes = getDeferredAccountTimes(post.errorDetails);
+  const retryDue = (accountId: string) => (retryTimes.get(accountId) ?? 0) <= now.getTime();
+  return post.accounts.filter(
+    (account) => due.has(account.id) || (deferredAccountIds?.has(account.id) && retryDue(account.id)),
+  );
 }
 
-/** Earliest time among staggered accounts not attempted yet; null when none remain (or not staggered). */
-function nextStaggeredTime(post: DuePost, accountResults: AccountResultsMap | null | undefined): Date | null {
+/**
+ * Deferred accounts of a staggered post whose own retry time has not arrived,
+ * so this batch leaves them alone. Accounts the batch handled are excluded.
+ */
+function carriedRetries(post: DuePost, attemptedIds: ReadonlySet<string>): Map<string, number> {
+  if (!isStaggered(post)) return new Map();
+  const deferred = getDeferredAccountIds(post.errorDetails);
+  const results = post.accountResults as AccountResultsMap | null;
+  const times = getDeferredAccountTimes(post.errorDetails);
+  const carried = new Map<string, number>();
+  for (const account of post.accounts) {
+    const at = times.get(account.id);
+    if (!deferred?.has(account.id) || at === undefined || attemptedIds.has(account.id)) continue;
+    if (results?.[account.id]?.success) continue;
+    carried.set(account.id, at);
+  }
+  return carried;
+}
+
+/**
+ * When a staggered post must run next: the earliest time among accounts not
+ * attempted yet and deferred accounts still waiting for their own retry time.
+ * `attemptedIds` (accounts this batch handled, e.g. paused TikTok accounts)
+ * never count, so their own past row cannot pull the pointer into the past.
+ * Null when nothing is left (or the post is not staggered).
+ */
+function nextStaggeredTime(
+  post: DuePost,
+  accountResults: AccountResultsMap | null | undefined,
+  attemptedIds: ReadonlySet<string> = new Set(),
+): Date | null {
   if (!isStaggered(post)) return null;
-  return nextStaggeredScheduledFor(
-    effectiveScheduleRows(
-      post.accounts.map((account) => account.id),
-      post.accountSchedules,
-      post.scheduledFor,
-    ),
-    accountResults,
-  );
+  const rows = effectiveScheduleRows(
+    post.accounts.map((account) => account.id),
+    post.accountSchedules,
+    post.scheduledFor,
+  ).filter((row) => !attemptedIds.has(row.accountId));
+  const next = nextStaggeredScheduledFor(rows, accountResults);
+  const retryTimes = [...carriedRetries(post, attemptedIds).values()];
+  const times = [...(next ? [next.getTime()] : []), ...retryTimes];
+  return times.length > 0 ? new Date(Math.min(...times)) : null;
 }
 
 function earlierOf(...dates: Array<Date | null>): Date {
@@ -451,7 +492,11 @@ async function continueStaggeredPost(
   accountResults: Prisma.InputJsonValue,
   threadResultsByAccount: Record<string, unknown> | undefined,
   anyFailure: boolean,
+  carried: Map<string, number> = new Map(),
 ): Promise<DispatchPostResult> {
+  // Deferred accounts still waiting for their own retry time keep their bookkeeping.
+  const previousFailures = (post.errorDetails as { failedPlatforms?: Array<{ accountId?: string }> } | null)
+    ?.failedPlatforms;
   await prisma.post.update({
     where: { id: post.id },
     data: {
@@ -459,7 +504,15 @@ async function continueStaggeredPost(
       scheduledFor: nextAt,
       tiktokRetryApproved: false,
       errorMessage: null,
-      errorDetails: Prisma.DbNull,
+      errorDetails:
+        carried.size > 0
+          ? (sanitizeForJson({
+              ...retryAccountFields([...carried.keys()], carried),
+              failedPlatforms: Array.isArray(previousFailures)
+                ? previousFailures.filter((failure) => failure.accountId && carried.has(failure.accountId))
+                : [],
+            }) as Prisma.InputJsonValue)
+          : Prisma.DbNull,
       accountResults,
       threadResults: threadResultsByAccount
         ? (sanitizeForJson(threadResultsByAccount) as Prisma.InputJsonValue)
@@ -483,6 +536,7 @@ async function failPostWithResults(
   const errorDetails = sanitizeForJson({
     ...(post.errorDetails as Record<string, unknown> | null),
     retryAccountIds: undefined,
+    retryAccountTimes: undefined,
     failedPlatforms: failedResults.map((result) => ({
       accountId: result.accountId,
       platform: result.platform,
@@ -549,14 +603,21 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
 
   if (accountIds.length === 0 && pausedResults.length > 0 && !missingAccount) {
     const minuteOnly = pausedResults.every((result) => result.error === "LOCAL_RATE_LIMIT");
+    // A staggered post with other accounts still waiting must not be paused as
+    // a whole: the paused account stays un-attempted and the pointer moves to
+    // the next account that can publish. Its own past row never counts.
+    const nextOther = nextStaggeredTime(post, previousResults, pausedIds);
+    const othersWaiting = nextOther !== null;
     await prisma.post.update({
       where: { id: post.id },
       data: {
         status: "scheduled",
-        tiktokPaused: !minuteOnly,
+        tiktokPaused: !minuteOnly && !othersWaiting,
         ...(minuteOnly
-          ? { scheduledFor: earlierOf(new Date(Date.now() + 60_000), nextStaggeredTime(post, previousResults)) }
-          : {}),
+          ? { scheduledFor: earlierOf(new Date(Date.now() + 60_000), nextOther) }
+          : othersWaiting
+            ? { scheduledFor: nextOther }
+            : {}),
         errorMessage: pausedResults[0].message,
         errorDetails: sanitizeForJson({
           ...(post.errorDetails as Record<string, unknown> | null),
@@ -567,7 +628,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     return {
       postId: post.id,
       success: false,
-      status: minuteOnly ? "scheduled" : "blocked",
+      status: minuteOnly || othersWaiting ? "scheduled" : "blocked",
       errorMessage: pausedResults[0].message,
     };
   }
@@ -750,7 +811,10 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
 
     // Staggered posts: accounts whose own time has not arrived yet are still
     // waiting, and failures from earlier batches stay on the final outcome.
-    const nextAt = nextStaggeredTime(post, accountResults);
+    // Deferred accounts whose own retry time has not arrived are left for later.
+    const attemptedIds = new Set(postingResults.map((result) => result.accountId));
+    const carried = carriedRetries(post, attemptedIds);
+    const nextAt = nextStaggeredTime(post, accountResults, attemptedIds);
     const priorFailures = staggered ? priorStaggeredFailures(accountResults, postingResults) : [];
     const keepWaiting = (anyFailure: boolean) =>
       continueStaggeredPost(
@@ -759,9 +823,11 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         sanitizedAccountResults,
         hasThreadResults ? threadResultsByAccount : undefined,
         anyFailure,
+        carried,
       );
 
-    if (summary.overallSuccess && failedResults.length === 0 && nextAt) return keepWaiting(false);
+    const onlyCarriedFailures = failedResults.every((failure) => carried.has(failure.accountId));
+    if (summary.overallSuccess && onlyCarriedFailures && nextAt) return keepWaiting(false);
 
     if (summary.overallSuccess && failedResults.length === 0 && priorFailures.length === 0) {
       const publishedAt = new Date();
@@ -811,11 +877,16 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       currentFailures.every((result) => ["LOCAL_RATE_LIMIT", "TIKTOK_ACCOUNT_PAUSED"].includes(result.error ?? "")) &&
       currentFailures.some((result) => result.error === "TIKTOK_ACCOUNT_PAUSED")
     ) {
+      // A staggered post with other accounts still waiting is not paused as a
+      // whole: later accounts keep their own times and only the paused TikTok
+      // account waits. With nothing else left it falls back to a post-level pause.
+      const othersWaiting = staggered && nextAt !== null;
       await prisma.post.update({
         where: { id: post.id },
         data: {
           status: "scheduled",
-          tiktokPaused: true,
+          tiktokPaused: !othersWaiting,
+          ...(othersWaiting ? { scheduledFor: nextAt } : {}),
           // A staggered post leaves paused accounts unattempted so they publish once uploads resume.
           accountResults: staggered
             ? (sanitizeForJson(
@@ -831,11 +902,15 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
           errorMessage: "TikTok uploads are paused. Schedule another attempt later.",
           errorDetails: sanitizeForJson({
             ...(post.errorDetails as Record<string, unknown> | null),
+            ...(staggered &&
+              (carried.size > 0
+                ? retryAccountFields([...carried.keys()], carried)
+                : { retryAccountIds: undefined, retryAccountTimes: undefined })),
             failedPlatforms: failedResults,
           }) as Prisma.InputJsonValue,
         },
       });
-      return { postId: post.id, success: false, status: "blocked" };
+      return { postId: post.id, success: false, status: othersWaiting ? "scheduled" : "blocked" };
     }
     if (
       await deferPostRetry(
@@ -845,7 +920,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
         threadResultsByAccount,
         post.tiktokRetryApproved ?? false,
         post.errorDetails,
-        staggered ? { trackRetryAccounts: true, notLaterThan: nextAt } : undefined,
+        staggered ? { trackRetryAccounts: true, notLaterThan: nextAt, carriedRetries: carried } : undefined,
       )
     )
       return { postId: post.id, success: false, status: "scheduled" };
@@ -861,7 +936,14 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
             ...(post.errorDetails as Record<string, unknown> | null),
             failedPlatforms: failedResults,
             // Retry only these accounts; the staggered ones keep their own times.
-            ...(staggered && { retryAccountIds: currentFailures.map((result) => result.accountId) }),
+            ...(staggered &&
+              retryAccountFields(
+                [...currentFailures.map((result) => result.accountId), ...carried.keys()],
+                new Map([
+                  ...carried,
+                  ...currentFailures.map((result): [string, number] => [result.accountId, Date.now() + 60_000]),
+                ]),
+              )),
           }) as Prisma.InputJsonValue,
           accountResults: sanitizedAccountResults,
           threadResults: sanitizeForJson(threadResultsByAccount) as Prisma.InputJsonValue,
@@ -870,7 +952,7 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
       return { postId: post.id, success: false, status: "scheduled" };
     }
 
-    if (nextAt) return keepWaiting(true);
+    if (nextAt) return keepWaiting(currentFailures.length > 0);
 
     const finalFailures = staggered
       ? [

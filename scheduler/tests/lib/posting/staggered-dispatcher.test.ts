@@ -518,31 +518,231 @@ describe("staggered per-account schedules", () => {
     expect(lastUpdate()).toMatchObject({ status: "scheduled", scheduledFor: T_BSKY });
   });
 
-  it("leaves paused TikTok accounts unattempted so they publish after uploads resume", async () => {
+  describe("TikTok pauses", () => {
     const tiktokAccounts = [
       { id: "t1", platform: "tiktok" },
       { id: "b1", platform: "bluesky" },
     ];
-    setNow(T_X);
-    mockFindMany({
-      due: [
-        staggeredPost({
-          accounts: tiktokAccounts,
-          accountSchedules: [
-            { accountId: "t1", scheduledFor: T_X },
-            { accountId: "b1", scheduledFor: T_BSKY },
-          ],
-        }),
-      ],
+    const tiktokThenBluesky = [
+      { accountId: "t1", scheduledFor: T_X },
+      { accountId: "b1", scheduledFor: T_BSKY },
+    ];
+    const pause = (code: string, resumeAt: Date | null = null) =>
+      jest.mocked(prisma.tikTokUploadPause.findMany).mockResolvedValue([{ accountId: "t1", code, resumeAt }] as never);
+
+    afterEach(() => {
+      jest.mocked(prisma.tikTokUploadPause.findMany).mockResolvedValue([]);
     });
-    postToAccountsMock.mockResolvedValue([failureFor("t1", "tiktok", "TIKTOK_ACCOUNT_PAUSED")]);
 
-    await dispatchDueScheduledPosts();
+    it("does not pause the whole post when the paused account is hit mid-batch and later accounts remain", async () => {
+      setNow(T_X);
+      mockFindMany({ due: [staggeredPost({ accounts: tiktokAccounts, accountSchedules: tiktokThenBluesky })] });
+      postToAccountsMock.mockResolvedValue([failureFor("t1", "tiktok", "TIKTOK_ACCOUNT_PAUSED")]);
 
-    const data = lastUpdate();
-    expect(data).toMatchObject({ status: "scheduled", tiktokPaused: true });
-    expect(data.accountResults).toEqual({});
-    expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+      const result = await dispatchDueScheduledPosts();
+
+      const data = lastUpdate();
+      expect(data).toMatchObject({ status: "scheduled", tiktokPaused: false, scheduledFor: T_BSKY });
+      expect(data.accountResults).toEqual({});
+      expect(result.postResults).toMatchObject([{ postId: "p1", status: "scheduled" }]);
+      expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+    });
+
+    it("falls back to a post-level pause once only the paused account is left", async () => {
+      setNow(T_BSKY);
+      mockFindMany({
+        due: [
+          staggeredPost({
+            accounts: tiktokAccounts,
+            scheduledFor: T_BSKY,
+            accountSchedules: tiktokThenBluesky,
+            accountResults: toAccountResultsMap(successFor(["b1"], "bluesky")),
+          }),
+        ],
+      });
+      postToAccountsMock.mockResolvedValue([failureFor("t1", "tiktok", "TIKTOK_ACCOUNT_PAUSED")]);
+
+      await dispatchDueScheduledPosts();
+
+      expect(lastUpdate()).toMatchObject({ status: "scheduled", tiktokPaused: true });
+    });
+
+    it("moves the pointer to the next other account instead of pausing when only the paused account is due", async () => {
+      setNow(T_X);
+      pause("spam_risk_too_many_posts");
+      mockFindMany({ due: [staggeredPost({ accounts: tiktokAccounts, accountSchedules: tiktokThenBluesky })] });
+
+      const result = await dispatchDueScheduledPosts();
+
+      expect(postToAccountsMock).not.toHaveBeenCalled();
+      expect(lastUpdate()).toMatchObject({ status: "scheduled", tiktokPaused: false, scheduledFor: T_BSKY });
+      expect(result.postResults).toMatchObject([{ postId: "p1", status: "scheduled" }]);
+    });
+
+    it("pauses the post as before when the paused account is the only one left", async () => {
+      setNow(T_X);
+      pause("spam_risk_too_many_posts");
+      mockFindMany({
+        due: [
+          staggeredPost({
+            accounts: tiktokAccounts,
+            accountSchedules: tiktokThenBluesky,
+            accountResults: toAccountResultsMap(successFor(["b1"], "bluesky")),
+          }),
+        ],
+      });
+
+      const result = await dispatchDueScheduledPosts();
+
+      const data = lastUpdate();
+      expect(data).toMatchObject({ status: "scheduled", tiktokPaused: true });
+      expect(data).not.toHaveProperty("scheduledFor");
+      expect(result.postResults).toMatchObject([{ status: "blocked" }]);
+    });
+
+    it("never moves the pointer into the past for a minute-limit pause of its own past row", async () => {
+      setNow(T_X);
+      pause("rate_limit_exceeded", new Date(T_X.getTime() + 30_000));
+      mockFindMany({ due: [staggeredPost({ accounts: tiktokAccounts, accountSchedules: tiktokThenBluesky })] });
+
+      await dispatchDueScheduledPosts();
+
+      // T_X is the paused account's own (past) row; the retry is one minute out.
+      expect(lastUpdate()).toMatchObject({ status: "scheduled", scheduledFor: new Date(T_X.getTime() + 60_000) });
+      expect(lastUpdate().tiktokPaused).toBe(false);
+    });
+
+    it("keeps the retry pointer when only a minute-limited TikTok account is left", async () => {
+      setNow(T_BSKY);
+      pause("rate_limit_exceeded", new Date(T_BSKY.getTime() + 30_000));
+      mockFindMany({
+        due: [
+          staggeredPost({
+            accounts: tiktokAccounts,
+            scheduledFor: T_X,
+            accountSchedules: tiktokThenBluesky,
+            accountResults: toAccountResultsMap(successFor(["b1"], "bluesky")),
+          }),
+        ],
+      });
+
+      await dispatchDueScheduledPosts();
+
+      expect(lastUpdate()).toMatchObject({ scheduledFor: new Date(T_BSKY.getTime() + 60_000) });
+    });
+  });
+
+  describe("deferred account retries", () => {
+    const threeAccounts = [
+      { id: "i1", platform: "instagram" },
+      { id: "b1", platform: "bluesky" },
+      { id: "x1", platform: "x" },
+    ];
+    const retryAt = new Date("2026-09-01T13:05:00Z");
+    const bluesky = new Date("2026-09-01T13:01:00Z");
+    const x = new Date("2026-09-01T13:10:00Z");
+    const deferredPost = (overrides: Record<string, unknown> = {}) =>
+      staggeredPost({
+        accounts: threeAccounts,
+        scheduledFor: bluesky,
+        accountSchedules: [
+          { accountId: "i1", scheduledFor: T_X },
+          { accountId: "b1", scheduledFor: bluesky },
+          { accountId: "x1", scheduledFor: x },
+        ],
+        accountResults: toAccountResultsMap([failureFor("i1", "instagram", "PREPARATION_ERROR")]),
+        errorDetails: {
+          retryAccountIds: ["i1"],
+          retryAccountTimes: { i1: retryAt.toISOString() },
+          failedPlatforms: [failureFor("i1", "instagram", "PREPARATION_ERROR")],
+        },
+        ...overrides,
+      });
+
+    it("does not pull a deferred account into a later account's batch before its own retry time", async () => {
+      setNow(bluesky);
+      mockFindMany({ due: [deferredPost()] });
+      postToAccountsMock.mockResolvedValue(successFor(["b1"], "bluesky"));
+
+      await dispatchDueScheduledPosts();
+
+      expect(postToAccountsMock.mock.calls[0][3]).toEqual(["b1"]);
+      const data = lastUpdate();
+      // Pointer = earliest of the next unattempted row (x1 at 13:10) and the retry (13:05).
+      expect(data).toMatchObject({ status: "scheduled", scheduledFor: retryAt });
+      expect(data.errorDetails).toMatchObject({
+        retryAccountIds: ["i1"],
+        retryAccountTimes: { i1: retryAt.toISOString() },
+      });
+      expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+    });
+
+    it("keeps the post scheduled for the retry when every other account is done", async () => {
+      setNow(bluesky);
+      mockFindMany({
+        due: [
+          deferredPost({
+            accountSchedules: [
+              { accountId: "i1", scheduledFor: T_X },
+              { accountId: "b1", scheduledFor: bluesky },
+              { accountId: "x1", scheduledFor: bluesky },
+            ],
+          }),
+        ],
+      });
+      postToAccountsMock.mockResolvedValue([...successFor(["b1"], "bluesky"), ...successFor(["x1"])]);
+
+      await dispatchDueScheduledPosts();
+
+      expect(lastUpdate()).toMatchObject({ status: "scheduled", scheduledFor: retryAt });
+      expect(lastUpdate().status).not.toBe("failed");
+      expect(dispatchPostWebhooks).not.toHaveBeenCalled();
+    });
+
+    it("retries the deferred account once its own time has arrived", async () => {
+      setNow(retryAt);
+      mockFindMany({
+        due: [
+          deferredPost({
+            scheduledFor: retryAt,
+            accountResults: toAccountResultsMap([
+              failureFor("i1", "instagram", "PREPARATION_ERROR"),
+              ...successFor(["b1"], "bluesky"),
+            ]),
+          }),
+        ],
+      });
+      postToAccountsMock.mockResolvedValue(successFor(["i1"], "instagram"));
+
+      await dispatchDueScheduledPosts();
+
+      expect(postToAccountsMock.mock.calls[0][3]).toEqual(["i1"]);
+      expect(lastUpdate()).toMatchObject({ status: "scheduled", scheduledFor: x });
+    });
+
+    it("records a per-account retry time when a deferral is scheduled", async () => {
+      const t0 = new Date("2026-09-01T13:00:00Z");
+      setNow(t0);
+      mockFindMany({
+        due: [
+          staggeredPost({
+            accounts: [{ id: "t1", platform: "tiktok" }, ...accounts.slice(1)],
+            accountSchedules: [
+              { accountId: "t1", scheduledFor: t0 },
+              { accountId: "b1", scheduledFor: T_BSKY },
+            ],
+          }),
+        ],
+      });
+      postToAccountsMock.mockResolvedValue([failureFor("t1", "tiktok", "LOCAL_RATE_LIMIT")]);
+
+      await dispatchDueScheduledPosts();
+
+      expect(lastUpdate().errorDetails).toMatchObject({
+        retryAccountIds: ["t1"],
+        retryAccountTimes: { t1: new Date(t0.getTime() + 60_000).toISOString() },
+      });
+    });
   });
 
   it("publishes a non-staggered post to every account as before", async () => {

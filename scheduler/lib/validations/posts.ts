@@ -26,20 +26,31 @@ export const requestPostingModeSchema = z.enum(["now", "schedule", "draft", "nex
 
 // Advanced scheduling inputs. Sending any of them without the BIGBANG feature
 // is rejected with 403 by the post endpoints.
+const BIGBANG_REQUIRED = "Requires the advanced scheduling (BIGBANG) feature; returns 403 otherwise.";
+const POSTING_MODE_DESCRIPTION = `now, schedule or draft. "next_slot" schedules each platform into its next free posting slot. ${BIGBANG_REQUIRED.replace("Requires", '"next_slot" requires')}`;
+
 const advancedSchedulingFields = {
-  categoryId: z.string().min(1).max(100).nullable().optional(),
+  categoryId: z
+    .string()
+    .min(1)
+    .max(100)
+    .nullable()
+    .optional()
+    .describe(`The post's category id (null removes it on update). ${BIGBANG_REQUIRED}`),
   accountSchedules: accountSchedulesSchema
     .optional()
     .describe(
-      "Per-account publish times (advanced scheduling). With postingMode schedule or draft; scheduledFor is derived from the earliest time.",
+      `Per-account publish times. With postingMode schedule or draft; scheduledFor is derived from the earliest time. ${BIGBANG_REQUIRED}`,
     ),
   timeZone: timeZoneSchema
     .optional()
-    .describe('IANA timezone used by postingMode "next_slot". Defaults to the account timezone preference.'),
+    .describe(
+      `IANA timezone used by postingMode "next_slot". Defaults to the account timezone preference. ${BIGBANG_REQUIRED}`,
+    ),
 };
 
 export const createPostSchema = sdkCreatePostSchema.extend({
-  postingMode: requestPostingModeSchema.default("schedule"),
+  postingMode: requestPostingModeSchema.default("schedule").describe(POSTING_MODE_DESCRIPTION),
   scheduledFor: z.iso.datetime().optional(),
   quotePostId: z.string().min(1).optional(),
   ...advancedSchedulingFields,
@@ -52,7 +63,7 @@ export const updatePostSchema = z.object({
   imageFit: ImageFitSchema.optional(),
   message: z.string().default(""),
   accountIds: AccountIdsSchema,
-  postingMode: requestPostingModeSchema.optional(),
+  postingMode: requestPostingModeSchema.optional().describe(POSTING_MODE_DESCRIPTION),
   scheduledFor: z.iso.datetime().optional(),
   accountOptions: AccountOptionsMapSchema.optional(),
   accountOverrides: AccountOverridesMapSchema.optional(),

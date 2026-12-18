@@ -204,19 +204,43 @@ describe("replaceScopedPostingSlots", () => {
     expect(slotMock.deleteMany).not.toHaveBeenCalled();
   });
 
-  it("caps the total slot rows of a workspace, counting only other scopes", async () => {
-    slotMock.count.mockResolvedValue(MAX_WORKSPACE_SLOT_ROWS - 1);
-    await expect(
-      replaceScopedPostingSlots("u1", {
-        platform: "bluesky",
-        slots: [
-          { time: "09:00", weekdays: [1] },
-          { time: "10:00", weekdays: [1] },
-        ],
-      }),
-    ).rejects.toMatchObject({ statusCode: 400 });
-    expect(slotMock.count).toHaveBeenCalledWith({
-      where: { userId: "u1", workspaceId: null, NOT: { platform: "bluesky", categoryId: null } },
+  describe("workspace row cap", () => {
+    // 59 rows in the workspace: 58 in other scopes (general rows included) and 1 in the scope being replaced.
+    function mockCounts(workspaceRows: number, scopeRows: number) {
+      slotMock.count.mockImplementation((async ({ where }: { where: Record<string, unknown> }) =>
+        "platform" in where ? scopeRows : workspaceRows) as never);
+    }
+
+    it("counts general rows toward the cap when replacing a platform scope", async () => {
+      mockCounts(MAX_WORKSPACE_SLOT_ROWS - 1, 0);
+      await expect(
+        replaceScopedPostingSlots("u1", {
+          platform: "bluesky",
+          slots: [
+            { time: "09:00", weekdays: [1] },
+            { time: "10:00", weekdays: [1] },
+          ],
+        }),
+      ).rejects.toMatchObject({ statusCode: 400 });
+      // No NOT filter: it would exclude rows with a NULL platform or category.
+      expect(slotMock.count).toHaveBeenCalledWith({ where: { userId: "u1", workspaceId: null } });
+      expect(slotMock.count).toHaveBeenCalledWith({
+        where: { userId: "u1", workspaceId: null, platform: "bluesky", categoryId: null },
+      });
+      expect(JSON.stringify(slotMock.count.mock.calls)).not.toContain("NOT");
+    });
+
+    it("does not count the replaced scope itself", async () => {
+      mockCounts(MAX_WORKSPACE_SLOT_ROWS, 2);
+      await expect(
+        replaceScopedPostingSlots("u1", {
+          platform: "bluesky",
+          slots: [
+            { time: "09:00", weekdays: [1] },
+            { time: "10:00", weekdays: [1] },
+          ],
+        }),
+      ).resolves.toHaveLength(2);
     });
   });
 });

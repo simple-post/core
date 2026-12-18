@@ -47,6 +47,7 @@ import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import { accountIdsForPlatforms, parseSlotPrefill } from "@/lib/scheduling/slot-link";
 import { isScheduledTimeError, isTrialSubmissionError } from "@/lib/utils/api-response-error";
 import {
   getDraftScheduledFor,
@@ -166,11 +167,17 @@ export function CreatePostForm() {
   // schedule mode at that slot's time. Applied only after the stored draft
   // hydrates, so hydration doesn't overwrite it.
   const slotParam = searchParams.get("slot");
+  // Advanced scheduling adds `category` and `platforms` to the link of a platform-specific marker.
+  const hasSlotPlatformsParam = searchParams.has("platforms");
+  const [slotPlatforms, setSlotPlatforms] = useState<string[]>([]);
+  const setSchedulingCategory = scheduling.setCategoryId;
   const quotePostParam = searchParams.get("quotePostId");
   const isImportOrRecovery = searchParams.has("preview") || searchParams.has("resumeDraft");
 
   useEffect(() => {
     if (!userId || !isHydrated || accountsLoading || isImportOrRecovery || quotePostParam || quotePostId) return;
+    // The slot link's platforms take precedence over the saved default destinations.
+    if (hasSlotPlatformsParam || slotPlatforms.length > 0) return;
     if (destinationPreferences.isPending && accounts.length !== 1) return;
     const available = new Set(accounts.map((account) => account.id));
     const defaults =
@@ -184,10 +191,12 @@ export function CreatePostForm() {
     applyDefaultAccountIds,
     destinationPreferences.data,
     destinationPreferences.isPending,
+    hasSlotPlatformsParam,
     isHydrated,
     isImportOrRecovery,
     quotePostId,
     quotePostParam,
+    slotPlatforms.length,
     userId,
   ]);
 
@@ -228,14 +237,37 @@ export function CreatePostForm() {
     if (!isHydrated || !slotParam) return;
 
     const slotDate = parseSlotOccurrenceKey(slotParam);
+    const prefill = parseSlotPrefill((name) => searchParams.get(name));
     router.replace("/schedule", { scroll: false });
 
     if (slotDate && slotDate > new Date()) {
       setPostingMode("schedule");
       setScheduledDate(format(slotDate, "yyyy-MM-dd"));
       setScheduledTime(format(slotDate, "HH:mm"));
+      // Open slots of a category or platform start the post in that category on those platforms.
+      if (prefill.category) setSchedulingCategory(prefill.category);
+      if (prefill.platforms.length > 0) setSlotPlatforms(prefill.platforms);
     }
-  }, [isHydrated, router, setPostingMode, setScheduledDate, setScheduledTime, slotParam]);
+  }, [
+    isHydrated,
+    router,
+    searchParams,
+    setSchedulingCategory,
+    setPostingMode,
+    setScheduledDate,
+    setScheduledTime,
+    slotParam,
+  ]);
+
+  // Preselect the slot's platforms once the accounts are known, unless accounts are already selected.
+  useEffect(() => {
+    if (slotPlatforms.length === 0 || accountsLoading || !isHydrated) return;
+    if (selectedAccountIds.length === 0) {
+      const ids = accountIdsForPlatforms(accounts, slotPlatforms);
+      if (ids.length > 0) setSelectedAccountIds(ids);
+    }
+    setSlotPlatforms([]);
+  }, [accounts, accountsLoading, isHydrated, selectedAccountIds.length, setSelectedAccountIds, slotPlatforms]);
 
   useEffect(() => {
     setScheduleError(null);

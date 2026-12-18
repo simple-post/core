@@ -42,11 +42,13 @@ async function updatePostingSlots(slots: PostingSlotConfig[], copy: SourceCopy):
   return data.slots;
 }
 
-export function usePostingSlots() {
+/** `enabled` is false for callers that already read the slots another way (e.g. BIGBANG's scoped slots). */
+export function usePostingSlots(enabled = true) {
   const { copy } = useUiCopy();
   return useQuery({
     queryKey: queryKeys.postingSlots,
     queryFn: () => fetchPostingSlots(copy),
+    enabled,
   });
 }
 

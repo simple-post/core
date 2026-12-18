@@ -67,9 +67,67 @@ export function earliestWallTime(times: PlatformTimes): string | null {
 }
 
 /**
+ * What a post being edited had stored. It lets the composer tell an edited
+ * time from an untouched one, so saving never rewrites times the user did not
+ * change (accounts of one platform may carry different times via API/MCP).
+ */
+export interface OriginalSchedule {
+  /** Stored per-account times of the post. */
+  rows: Array<{ accountId: string; scheduledFor: Date | string }>;
+  /** Wall time the single date/time inputs started with (the dispatcher pointer). */
+  singleWall: string;
+  /** Wall time per platform the inputs started with (earliest of its accounts). */
+  platformWalls: PlatformTimes;
+  /** Whether the per-platform switch started on. */
+  perPlatform: boolean;
+}
+
+/** The composer's starting point for an existing staggered post; null when it is not staggered. */
+export function originalScheduleFromPost(
+  accounts: ScheduleAccount[],
+  schedules: Array<{ accountId: string; scheduledFor: Date | string }> | undefined | null,
+  pointer: Date | string | null | undefined,
+): OriginalSchedule | null {
+  if (!schedules?.length) return null;
+  const prefill = platformTimesFromSchedules(accounts, schedules);
+  return {
+    rows: schedules,
+    singleWall: pointer ? toWallTime(new Date(pointer)) : "",
+    platformWalls: prefill.platformTimes,
+    perPlatform: prefill.perPlatform,
+  };
+}
+
+/** Accounts whose time can still change: those that have not published yet. */
+export function unlockedAccounts(
+  accounts: ScheduleAccount[],
+  lockedAccountIds: ReadonlySet<string> | undefined,
+): ScheduleAccount[] {
+  return lockedAccountIds?.size ? accounts.filter((account) => !lockedAccountIds.has(account.id)) : accounts;
+}
+
+/** Accounts of a staggered post that already published; the server keeps their times. */
+export function publishedAccountIds(
+  post: {
+    accountSchedules?: unknown[] | null;
+    accountResults?: Record<string, { success: boolean }> | null;
+  } | null,
+): Set<string> {
+  if (!post?.accountSchedules?.length) return new Set();
+  return new Set(
+    Object.entries(post.accountResults ?? {}).flatMap(([accountId, result]) => (result?.success ? [accountId] : [])),
+  );
+}
+
+/**
  * Turns the composer's schedule inputs into what the API needs. Per-platform
  * times that are all equal collapse to a plain `scheduledFor`, matching how
  * the server stores a post that is not staggered.
+ *
+ * Accounts that already published (`lockedAccountIds`) are left out: they are
+ * neither validated nor submitted, the server keeps their times. With an
+ * `original` schedule, accounts whose platform time (or the single time) was
+ * not edited keep their stored time instead of the platform's representative one.
  */
 export function resolveScheduleTimes(input: {
   accounts: ScheduleAccount[];
@@ -77,36 +135,56 @@ export function resolveScheduleTimes(input: {
   platformTimes: PlatformTimes;
   scheduledDate: string;
   scheduledTime: string;
+  lockedAccountIds?: ReadonlySet<string>;
+  original?: OriginalSchedule | null;
 }): ScheduleResolution {
+  const accounts = unlockedAccounts(input.accounts, input.lockedAccountIds);
+  const singleWall = joinWallTime(input.scheduledDate, input.scheduledTime);
   const single = parseLocalScheduledDateTime(input.scheduledDate, input.scheduledTime);
-  const platforms = distinctPlatforms(input.accounts);
-  if (!input.perPlatform || platforms.length < 2) {
-    return single ? { kind: "single", scheduledFor: single } : { kind: "invalid", platform: null };
-  }
-
-  const times = effectivePlatformTimes(
-    platforms,
-    input.platformTimes,
-    joinWallTime(input.scheduledDate, input.scheduledTime),
+  const platforms = distinctPlatforms(accounts);
+  const staggering = input.perPlatform && platforms.length >= 2;
+  const original = input.original ?? null;
+  const originalTime = new Map(
+    (original?.rows ?? []).map((row) => [row.accountId, new Date(row.scheduledFor)] as const),
   );
-  const byPlatform = new Map<string, Date>();
-  for (const platform of platforms) {
-    const { date, time } = splitWallTime(times[platform]);
-    const parsed = parseLocalScheduledDateTime(date, time);
-    if (!parsed) return { kind: "invalid", platform };
-    byPlatform.set(platform, parsed);
-  }
+  // Switching the per-platform toggle off is an explicit request for one time.
+  const singleEdited =
+    !original ||
+    singleWall !== original.singleWall ||
+    (original.perPlatform && !input.perPlatform && platforms.length >= 2);
 
-  const distinct = new Set([...byPlatform.values()].map((date) => date.getTime()));
+  const platformWall = (platform: string) => input.platformTimes[platform] || singleWall;
+  const times: Array<{ accountId: string; platform: string; at: Date }> = [];
+  for (const account of accounts) {
+    const platform = normalizePlatformId(account.platform);
+    const stored = originalTime.get(account.id);
+    const storedValid = stored && !Number.isNaN(stored.getTime()) ? stored : undefined;
+    if (staggering) {
+      if (storedValid && original && platformWall(platform) === original.platformWalls[platform]) {
+        times.push({ accountId: account.id, platform, at: storedValid });
+        continue;
+      }
+      const { date, time } = splitWallTime(platformWall(platform));
+      const parsed = parseLocalScheduledDateTime(date, time);
+      if (!parsed) return { kind: "invalid", platform };
+      times.push({ accountId: account.id, platform, at: parsed });
+    } else if (storedValid && !singleEdited) {
+      times.push({ accountId: account.id, platform, at: storedValid });
+    } else {
+      if (!single) return { kind: "invalid", platform: null };
+      times.push({ accountId: account.id, platform, at: single });
+    }
+  }
+  if (times.length === 0)
+    return single ? { kind: "single", scheduledFor: single } : { kind: "invalid", platform: null };
+
+  const distinct = new Set(times.map(({ at }) => at.getTime()));
   const earliest = new Date(Math.min(...distinct));
   if (distinct.size === 1) return { kind: "single", scheduledFor: earliest };
   return {
     kind: "staggered",
     earliest,
-    accountSchedules: input.accounts.map((account) => ({
-      accountId: account.id,
-      scheduledFor: byPlatform.get(normalizePlatformId(account.platform))!.toISOString(),
-    })),
+    accountSchedules: times.map(({ accountId, at }) => ({ accountId, scheduledFor: at.toISOString() })),
   };
 }
 
@@ -187,11 +265,14 @@ export function staggeredScheduleErrors(input: {
   platformTimes: PlatformTimes;
   scheduledDate: string;
   scheduledTime: string;
+  /** Accounts that already published are not validated. */
+  lockedAccountIds?: ReadonlySet<string>;
   now?: Date;
 }): Record<string, string> {
-  if (!input.perPlatform || !canStaggerPlatforms(input.accounts)) return {};
+  const accounts = unlockedAccounts(input.accounts, input.lockedAccountIds);
+  if (!input.perPlatform || !canStaggerPlatforms(accounts)) return {};
   return platformTimeErrors(
-    distinctPlatforms(input.accounts),
+    distinctPlatforms(accounts),
     input.platformTimes,
     joinWallTime(input.scheduledDate, input.scheduledTime),
     input.now,

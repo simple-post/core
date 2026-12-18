@@ -3,7 +3,9 @@ import {
   distinctPlatforms,
   earliestWallTime,
   effectivePlatformTimes,
+  originalScheduleFromPost,
   platformTimesFromSchedules,
+  publishedAccountIds,
   resolveScheduleTimes,
   scheduleFromNextSlots,
   staggeredScheduleErrors,
@@ -202,5 +204,154 @@ describe("next slot results", () => {
   it("returns null without usable results", () => {
     expect(scheduleFromNextSlots([])).toBeNull();
     expect(scheduleFromNextSlots([{ platform: "x", scheduledFor: "nope" }])).toBeNull();
+  });
+});
+
+describe("editing a staggered post that is part-way through", () => {
+  const now = new Date(2027, 0, 4, 12, 0);
+  const rows = [
+    { accountId: "x1", scheduledFor: local("2027-01-04", "09:00") },
+    { accountId: "bs1", scheduledFor: local("2027-01-04", "14:00") },
+  ];
+  const twoPlatforms = [accounts[0], accounts[2]];
+
+  it("finds the accounts that already published", () => {
+    expect(publishedAccountIds({ accountSchedules: rows, accountResults: { x1: { success: true } } })).toEqual(
+      new Set(["x1"]),
+    );
+    expect(publishedAccountIds({ accountSchedules: rows, accountResults: { x1: { success: false } } })).toEqual(
+      new Set(),
+    );
+    // A post that is not staggered never locks accounts.
+    expect(publishedAccountIds({ accountSchedules: [], accountResults: { x1: { success: true } } })).toEqual(new Set());
+  });
+
+  it("does not flag or submit a published platform's past time", () => {
+    const input = {
+      accounts: twoPlatforms,
+      perPlatform: true,
+      platformTimes: { x: "2027-01-04T09:00", bluesky: "2027-01-04T14:00" },
+      scheduledDate: "2027-01-04",
+      scheduledTime: "14:00",
+      now,
+    };
+    expect(staggeredScheduleErrors(input)).toEqual({ x: expect.any(String) });
+    expect(staggeredScheduleErrors({ ...input, lockedAccountIds: new Set(["x1"]) })).toEqual({});
+
+    const result = resolveScheduleTimes({ ...input, lockedAccountIds: new Set(["x1"]) });
+    expect(result).toEqual({ kind: "single", scheduledFor: local("2027-01-04", "14:00") });
+  });
+
+  it("leaves published accounts out of the submitted schedule", () => {
+    const three = [...accounts, { id: "li1", platform: "linkedin" }];
+    const staggered = resolveScheduleTimes({
+      accounts: three,
+      perPlatform: true,
+      platformTimes: { x: "2027-01-04T09:00", bluesky: "2027-01-04T14:00", linkedin: "2027-01-04T15:00" },
+      scheduledDate: "2027-01-04",
+      scheduledTime: "09:00",
+      lockedAccountIds: new Set(["x1", "x2"]),
+    });
+    expect(staggered).toMatchObject({
+      kind: "staggered",
+      accountSchedules: [
+        { accountId: "bs1", scheduledFor: local("2027-01-04", "14:00").toISOString() },
+        { accountId: "li1", scheduledFor: local("2027-01-04", "15:00").toISOString() },
+      ],
+    });
+    const result = resolveScheduleTimes({
+      accounts: [...accounts],
+      perPlatform: true,
+      platformTimes: { x: "2027-01-04T09:00", bluesky: "2027-01-04T14:00" },
+      scheduledDate: "2027-01-04",
+      scheduledTime: "14:00",
+      lockedAccountIds: new Set(["bs1"]),
+    });
+    // Only the x accounts remain: one platform left, so the single time applies to both and bs1 is not submitted.
+    expect(result).toEqual({ kind: "single", scheduledFor: local("2027-01-04", "14:00") });
+  });
+});
+
+describe("accounts of one platform with different times", () => {
+  const rows = [
+    { accountId: "x1", scheduledFor: local("2027-01-04", "10:00") },
+    { accountId: "x2", scheduledFor: local("2027-01-04", "12:00") },
+    { accountId: "bs1", scheduledFor: local("2027-01-04", "15:00") },
+  ];
+  const original = originalScheduleFromPost(accounts, rows, local("2027-01-04", "10:00"))!;
+  const inputs = {
+    accounts,
+    perPlatform: true,
+    platformTimes: { ...original.platformWalls },
+    scheduledDate: "2027-01-04",
+    scheduledTime: "10:00",
+    original,
+  };
+
+  it("keeps every account's own time when nothing was edited", () => {
+    expect(original.perPlatform).toBe(true);
+    const result = resolveScheduleTimes(inputs);
+    expect(result).toEqual({
+      kind: "staggered",
+      earliest: local("2027-01-04", "10:00"),
+      accountSchedules: rows.map((row) => ({ accountId: row.accountId, scheduledFor: row.scheduledFor.toISOString() })),
+    });
+  });
+
+  it("applies an edited platform time to that platform only", () => {
+    const result = resolveScheduleTimes({
+      ...inputs,
+      platformTimes: { ...inputs.platformTimes, bluesky: "2027-01-04T16:00" },
+    });
+    expect(result).toMatchObject({
+      kind: "staggered",
+      accountSchedules: [
+        { accountId: "x1", scheduledFor: rows[0].scheduledFor.toISOString() },
+        { accountId: "x2", scheduledFor: rows[1].scheduledFor.toISOString() },
+        { accountId: "bs1", scheduledFor: local("2027-01-04", "16:00").toISOString() },
+      ],
+    });
+    const edited = resolveScheduleTimes({
+      ...inputs,
+      platformTimes: { ...inputs.platformTimes, x: "2027-01-04T11:00" },
+    });
+    expect(edited).toMatchObject({
+      accountSchedules: [
+        { accountId: "x1", scheduledFor: local("2027-01-04", "11:00").toISOString() },
+        { accountId: "x2", scheduledFor: local("2027-01-04", "11:00").toISOString() },
+        { accountId: "bs1", scheduledFor: rows[2].scheduledFor.toISOString() },
+      ],
+    });
+  });
+
+  it("keeps the stored times of a single platform until its time is edited", () => {
+    const xOnly = accounts.slice(0, 2);
+    const xRows = rows.slice(0, 2);
+    const xOriginal = originalScheduleFromPost(xOnly, xRows, xRows[0].scheduledFor)!;
+    const base = {
+      accounts: xOnly,
+      perPlatform: false,
+      platformTimes: {},
+      scheduledDate: "2027-01-04",
+      scheduledTime: "10:00",
+      original: xOriginal,
+    };
+    expect(xOriginal.perPlatform).toBe(false);
+    expect(resolveScheduleTimes(base)).toMatchObject({
+      kind: "staggered",
+      accountSchedules: [
+        { accountId: "x1", scheduledFor: xRows[0].scheduledFor.toISOString() },
+        { accountId: "x2", scheduledFor: xRows[1].scheduledFor.toISOString() },
+      ],
+    });
+    expect(resolveScheduleTimes({ ...base, scheduledTime: "11:30" })).toEqual({
+      kind: "single",
+      scheduledFor: local("2027-01-04", "11:30"),
+    });
+  });
+
+  it("collapses to one time when the per-platform switch is turned off", () => {
+    const result = resolveScheduleTimes({ ...inputs, perPlatform: false });
+    expect(result).toEqual({ kind: "single", scheduledFor: local("2027-01-04", "10:00") });
   });
 });

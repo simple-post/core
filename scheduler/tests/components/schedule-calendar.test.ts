@@ -196,6 +196,47 @@ describe("expandPostInstances", () => {
   });
 });
 
+describe("expandPostInstances terminal failures", () => {
+  const base = { id: "post", message: "Hello", status: "scheduled", platforms: ["x", "bluesky", "linkedin"] };
+  const accountSchedules = [
+    { accountId: "x1", scheduledFor: at(9) },
+    { accountId: "bs", scheduledFor: at(10) },
+    { accountId: "li", scheduledFor: at(11) },
+  ];
+
+  it("keeps accounts awaiting a deferred retry or not yet attempted scheduled", () => {
+    const [first, second, third] = expandPostInstances(
+      {
+        id: "post",
+        status: "scheduled",
+        accountSchedules,
+        accountResults: { x1: { success: true }, bs: { success: false } },
+        errorDetails: { retryAccountIds: ["bs"] },
+      },
+      base,
+      platformByAccount,
+    );
+    expect(first.post.status).toBe("published");
+    expect(second.post.status).toBe("scheduled");
+    expect(third.post.status).toBe("scheduled");
+  });
+
+  it("fails a group with a terminal failure", () => {
+    const [, second] = expandPostInstances(
+      {
+        id: "post",
+        status: "scheduled",
+        accountSchedules,
+        accountResults: { bs: { success: false } },
+        errorDetails: { retryAccountIds: ["li"] },
+      },
+      base,
+      platformByAccount,
+    );
+    expect(second.post.status).toBe("failed");
+  });
+});
+
 describe("toCalendarInstances", () => {
   it("ignores category and staggering without BIGBANG", () => {
     const item = {
@@ -435,10 +476,14 @@ describe("BIGBANG calendar rendering", () => {
     // Two entries (mobile agenda + desktop grid each) linking to the same post.
     expect(html.split('href="/posts/stagger"')).toHaveLength(5);
     expect(html).toContain("Launches");
-    expect(html).toContain("bg-red-500");
+    expect(html).toContain("background-color:#ef4444");
     // General slot 14:00 plus the Bluesky slot 16:00 as an open marker.
-    expect(html).toContain("slot=2026-09-07T14:00");
-    expect(html).toContain("slot=2026-09-07T16:00");
+    // With a category filter the links carry the category; platform markers also their platform.
+    expect(html).toContain("slot=2026-09-07T14:00&amp;category=c");
+    expect(html).not.toContain("slot=2026-09-07T14:00&amp;category=c&amp;platforms");
+    expect(html).toContain("slot=2026-09-07T16:00&amp;category=c&amp;platforms=bluesky");
+    // One scoped request only: the legacy slots request is switched off.
+    expect(jest.mocked(usePostingSlots).mock.calls.at(-1)![0]).toBe(false);
     expect(html.match(/title="Bluesky"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -451,6 +496,7 @@ describe("BIGBANG calendar rendering", () => {
     );
     expect(jest.mocked(useCalendarPosts).mock.calls.at(-1)![2]).toBeNull();
     expect(jest.mocked(useScopedPostingSlots).mock.calls.at(-1)![1]).toBe(false);
+    expect(jest.mocked(usePostingSlots).mock.calls.at(-1)![0]).toBe(true);
   });
 
   it("shows workspace slots in the team calendar and fills them by minute and platform", () => {

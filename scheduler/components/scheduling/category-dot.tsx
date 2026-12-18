@@ -1,22 +1,5 @@
-import type { CategoryColor } from "@/lib/categories/constants";
+import { categoryColorHex } from "@/lib/categories/colors";
 import { cn } from "@/lib/utils";
-
-const CATEGORY_COLOR_HEX: Record<CategoryColor, string> = {
-  slate: "#64748b",
-  red: "#ef4444",
-  orange: "#f97316",
-  amber: "#f59e0b",
-  green: "#22c55e",
-  teal: "#14b8a6",
-  blue: "#3b82f6",
-  indigo: "#6366f1",
-  violet: "#8b5cf6",
-  pink: "#ec4899",
-};
-
-export function categoryColorHex(color: string): string {
-  return CATEGORY_COLOR_HEX[color as CategoryColor] ?? CATEGORY_COLOR_HEX.slate;
-}
 
 /** Small round swatch in a category's colour. */
 export function CategoryDot({ color, className }: { color: string; className?: string }) {

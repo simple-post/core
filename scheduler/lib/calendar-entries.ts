@@ -87,6 +87,8 @@ interface CalendarSourcePost {
   scheduledFor?: Date | string | null;
   accountSchedules?: { accountId: string; scheduledFor: Date | string }[];
   accountResults?: Record<string, { success: boolean }> | null;
+  /** `retryAccountIds` lists accounts that wait for an automatic retry (not a terminal failure). */
+  errorDetails?: { retryAccountIds?: unknown } | null;
 }
 
 function toDate(value: Date | string): Date {
@@ -130,8 +132,14 @@ export function expandPostInstances(
     ];
     let status = base.status;
     if (source.accountResults && (status === "scheduled" || status === "pending")) {
+      // Only a terminal failure fails the group; an account awaiting its
+      // deferred retry, or one not attempted yet, still counts as scheduled.
+      const retrying = new Set(
+        Array.isArray(source.errorDetails?.retryAccountIds) ? (source.errorDetails.retryAccountIds as string[]) : [],
+      );
       const results = accountIds.map((id) => source.accountResults?.[id]);
-      if (results.some((result) => result && !result.success)) status = "failed";
+      if (results.some((result, index) => result && !result.success && !retrying.has(accountIds[index])))
+        status = "failed";
       else if (results.every((result) => result?.success)) status = "published";
     }
     return { time, post: { ...base, platforms, status } };
@@ -221,6 +229,7 @@ export type CalendarFeedItem = Omit<CalendarPostData, "platforms"> & {
   accountIds?: string[];
   accountSchedules?: { accountId: string; scheduledFor: Date | string }[];
   accountResults?: Record<string, { success: boolean }> | null;
+  errorDetails?: { retryAccountIds?: unknown } | null;
   category?: { name: string; color: string } | null;
 };
 

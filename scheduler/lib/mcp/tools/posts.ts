@@ -1286,7 +1286,12 @@ export async function updateScheduledPost(
   updates.thread = thread ?? [];
   if (targetPostingMode !== currentPostingMode)
     updates.status = targetPostingMode === "schedule" ? "scheduled" : "draft";
-  if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode || advancedSchedule?.touched)
+  if (
+    input.scheduledFor !== undefined ||
+    targetPostingMode !== currentPostingMode ||
+    advancedSchedule?.touched ||
+    advancedSchedule?.writeScheduledFor
+  )
     updates.scheduledFor = scheduledFor;
   if (input.quotePostId !== undefined) updates.quotePostId = quotePostId;
   if (input.categoryId !== undefined) updates.categoryId = input.categoryId;

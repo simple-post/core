@@ -220,6 +220,39 @@ describe("BIGBANG updates", () => {
     ]);
   });
 
+  it("retry resets only failed accounts; never-attempted accounts keep their own rows", async () => {
+    repository.getPostById.mockResolvedValue(
+      currentPost({
+        status: "failed",
+        accountIds: ["a", "b", "c", "d"],
+        scheduledFor: new Date(now - 3_600_000),
+        accountResults: { a: result("a", true), b: result("b", false) },
+        accountSchedules: [
+          { accountId: "a", scheduledFor: new Date(now - 7_200_000) },
+          { accountId: "b", scheduledFor: new Date(now - 3_600_000) },
+          { accountId: "c", scheduledFor: inHours(5) },
+          // Never attempted and already overdue: it can only go out at the retry time.
+          { accountId: "d", scheduledFor: new Date(now - 1_800_000) },
+        ],
+      }),
+    );
+    const retryAt = inHours(1);
+    await executePostUpdate(
+      "u1",
+      "p1",
+      body({ accountIds: ["a", "b", "c", "d"], postingMode: "schedule", scheduledFor: retryAt.toISOString() }),
+    );
+    const data = savedUpdate();
+    expect(Object.keys(data.accountResults)).toEqual(["a"]);
+    expect(data.scheduledFor).toEqual(retryAt);
+    expect(data.accountSchedules).toEqual([
+      { accountId: "a", scheduledFor: new Date(now - 7_200_000) },
+      { accountId: "b", scheduledFor: retryAt },
+      { accountId: "c", scheduledFor: inHours(5) },
+      { accountId: "d", scheduledFor: retryAt },
+    ]);
+  });
+
   it("rejects retrying a staggered post whose failed account time is still in the past", async () => {
     repository.getPostById.mockResolvedValue(
       currentPost({

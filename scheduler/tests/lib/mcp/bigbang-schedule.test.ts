@@ -212,6 +212,55 @@ describe("with advanced scheduling", () => {
     ]);
   });
 
+  it("keeps slot occupancy independent of the category filter", async () => {
+    jest.mocked(loadWorkspaceSlotScopes).mockResolvedValue([
+      { platform: null, categoryId: null, slots: [{ time: "09:00", weekdays: EVERY_DAY }] },
+      { platform: null, categoryId: "cat-1", slots: [{ time: "11:00", weekdays: EVERY_DAY }] },
+    ]);
+    // The post at 11:00 belongs to another category: it is not listed, but it still takes the slot.
+    getPostsBetween.mockImplementation(async (_start: Date, _end: Date, options?: { category?: string }) =>
+      options?.category
+        ? []
+        : [post({ id: "other", categoryId: "cat-2", scheduledFor: new Date("2099-01-05T11:00:00Z") })],
+    );
+
+    const result = await getSchedule("user", { ...DAY, categoryId: "cat-1" }, access);
+
+    expect(entries(result).filter((entry) => entry.kind === "post")).toEqual([]);
+    expect(entries(result).filter((entry) => entry.kind === "slot")).toEqual([]);
+    expect(result.summary.openSlotCount).toBe(0);
+  });
+
+  it("calls a staggered group failed only for a terminal failure", async () => {
+    getPostsBetween.mockResolvedValue([
+      post({
+        status: "scheduled",
+        scheduledFor: new Date("2099-01-05T11:00:00Z"),
+        accountIds: ["x-1", "bluesky-1", "mastodon-1"],
+        // bluesky-1 waits for an automatic retry; mastodon-1 has not been attempted yet.
+        errorDetails: { retryAccountIds: ["bluesky-1"] },
+        accountSchedules: [
+          { accountId: "x-1", scheduledFor: new Date("2099-01-05T09:00:00Z") },
+          { accountId: "bluesky-1", scheduledFor: new Date("2099-01-05T10:00:00Z") },
+          { accountId: "mastodon-1", scheduledFor: new Date("2099-01-05T11:00:00Z") },
+        ],
+        accountResults: {
+          "x-1": { accountId: "x-1", platform: "x", success: true },
+          "bluesky-1": { accountId: "bluesky-1", platform: "bluesky", success: false, error: "LOCAL_RATE_LIMIT" },
+        },
+      }),
+    ]);
+
+    const result = await getSchedule("user", DAY, access);
+
+    expect(entries(result).filter((entry) => entry.kind === "post")).toEqual([
+      expect.objectContaining({ platforms: ["x"], status: "published" }),
+      expect.objectContaining({ platforms: ["bluesky"], status: "scheduled", errorMessage: null }),
+      expect.objectContaining({ at: "2099-01-05T11:00:00.000Z", status: "scheduled" }),
+    ]);
+    expect(result.summary.failedCount).toBe(0);
+  });
+
   it("shows a team workspace's own slots", async () => {
     jest.mocked(loadTeamCalendar).mockResolvedValue({
       workspace: { id: "ws-1", name: "Team", color: "blue" },

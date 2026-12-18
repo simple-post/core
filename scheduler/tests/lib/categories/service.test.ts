@@ -3,11 +3,12 @@ import {
   assertPostCategory,
   createCategory,
   deleteCategory,
+  getCategoryWorkspaceId,
   listCategories,
   updateCategory,
 } from "@/lib/categories/service";
 import { prisma } from "@/lib/prisma";
-import { ForbiddenError } from "@/lib/utils/errors";
+import { ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 jest.mock("@/lib/prisma", () => ({
@@ -198,5 +199,30 @@ describe("assertPostCategory", () => {
 
     accounts([]);
     await expect(assertPostCategory("u1", "c1", ["a0"])).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe("getCategoryWorkspaceId", () => {
+  it("returns the workspace of a category the actor may read", async () => {
+    categoryMock.findUnique.mockResolvedValue(row("c1", "A", { userId: "owner", workspaceId: "w1" }) as never);
+    jest.mocked(workspaceConnections).mockResolvedValue({ userId: "owner", workspaceId: "w1" } as never);
+    await expect(getCategoryWorkspaceId("member", "c1")).resolves.toBe("w1");
+    categoryMock.findUnique.mockResolvedValue(row("c2", "B") as never);
+    await expect(getCategoryWorkspaceId("u1", "c2")).resolves.toBeNull();
+  });
+
+  it("does not tell a missing category from another user's or another workspace's", async () => {
+    categoryMock.findUnique.mockResolvedValue(null);
+    const missing = await getCategoryWorkspaceId("u1", "nope").catch((error: unknown) => error);
+    categoryMock.findUnique.mockResolvedValue(row("c3", "C", { userId: "other" }) as never);
+    const foreignPersonal = await getCategoryWorkspaceId("u1", "c3").catch((error: unknown) => error);
+    categoryMock.findUnique.mockResolvedValue(row("c4", "D", { userId: "other", workspaceId: "w9" }) as never);
+    jest.mocked(workspaceConnections).mockRejectedValue(new NotFoundError("Workspace not found"));
+    const foreignWorkspace = await getCategoryWorkspaceId("u1", "c4").catch((error: unknown) => error);
+
+    for (const error of [missing, foreignPersonal, foreignWorkspace]) {
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect((error as Error).message).toBe("Category not found");
+    }
   });
 });

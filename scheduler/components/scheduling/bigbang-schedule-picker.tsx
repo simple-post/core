@@ -24,6 +24,7 @@ import {
   platformTimeErrors,
   scheduleFromNextSlots,
   splitWallTime,
+  unlockedAccounts,
   type ScheduleAccount,
 } from "@/lib/scheduling/per-platform-times";
 
@@ -37,7 +38,7 @@ export function BigBangSchedulePicker({
   scheduledTime,
   onScheduledDateChange,
   onScheduledTimeChange,
-  accounts,
+  accounts: allAccounts,
   scheduling,
   workspaceId = null,
   excludePostId,
@@ -46,7 +47,7 @@ export function BigBangSchedulePicker({
   scheduledTime: string;
   onScheduledDateChange: (value: string) => void;
   onScheduledTimeChange: (value: string) => void;
-  /** The accounts the post goes to. */
+  /** The accounts the post goes to, including ones that already published. */
   accounts: ScheduleAccount[];
   scheduling: SchedulingState;
   workspaceId?: string | null;
@@ -54,6 +55,18 @@ export function BigBangSchedulePicker({
   excludePostId?: string;
 }) {
   const { copy, locale } = useUiCopy();
+  // Accounts that already published keep their time: shown read-only, never scheduled again.
+  const accounts = useMemo(
+    () => unlockedAccounts(allAccounts, scheduling.lockedAccountIds),
+    [allAccounts, scheduling.lockedAccountIds],
+  );
+  const publishedPlatforms = useMemo(
+    () =>
+      distinctPlatforms(allAccounts.filter((account) => scheduling.lockedAccountIds.has(account.id))).filter(
+        (platform) => !distinctPlatforms(accounts).includes(platform),
+      ),
+    [accounts, allAccounts, scheduling.lockedAccountIds],
+  );
   const platforms = useMemo(() => distinctPlatforms(accounts), [accounts]);
   const canStagger = canStaggerPlatforms(accounts);
   const staggering = scheduling.perPlatform && canStagger;
@@ -131,6 +144,21 @@ export function BigBangSchedulePicker({
   return (
     <div className="space-y-3">
       <Label className="text-sm font-medium">{copy("Schedule")}</Label>
+
+      {publishedPlatforms.length > 0 ? (
+        <ul className="space-y-1" aria-label={copy("Published")}>
+          {publishedPlatforms.map((platform) => (
+            <li key={platform} className="flex items-center gap-2 text-sm text-muted-foreground">
+              <PlatformIconBadge platform={platform} className="size-5" iconClassName="text-[10px]" />
+              <span className="font-medium text-foreground">{getPlatformName(platform)}</span>
+              <span className="ms-auto inline-flex items-center gap-1 text-xs">
+                <Check className="h-3.5 w-3.5" aria-hidden />
+                {copy("Published")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <button
         type="button"

@@ -162,6 +162,31 @@ export async function deleteCategory(actorId: string, id: string): Promise<void>
   await prisma.postCategory.delete({ where: { id } });
 }
 
+/**
+ * Workspace of a category the actor may read (null = Personal), for callers
+ * that must check a scope against it before acting. A category of another
+ * user's Personal scope, of a workspace the actor is not in, and a missing
+ * one are all the same "Category not found".
+ */
+export async function getCategoryWorkspaceId(actorId: string, id: string): Promise<string | null> {
+  const category = await prisma.postCategory.findUnique({
+    where: { id },
+    select: { userId: true, workspaceId: true },
+  });
+  if (!category || (!category.workspaceId && category.userId !== actorId)) {
+    throw new NotFoundError(serverMessage("Category not found"));
+  }
+  if (category.workspaceId) {
+    try {
+      await resolveSchedulingWorkspace(actorId, category.workspaceId, "read");
+    } catch (error) {
+      if (error instanceof NotFoundError) throw new NotFoundError(serverMessage("Category not found"));
+      throw error;
+    }
+  }
+  return category.workspaceId;
+}
+
 /** Summary of a category the actor may read (route/MCP helper). */
 export async function getCategory(actorId: string, id: string): Promise<PostCategorySummary> {
   const { category } = await resolveCategory(actorId, id, "read");

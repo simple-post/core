@@ -24,6 +24,7 @@ import {
 } from "@/lib/calendar-entries";
 import { addDays, addMonths, getCalendarRange, getPeriodLabel } from "@/lib/calendar-range";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { slotCreateHref } from "@/lib/scheduling/slot-link";
 
 import { ScheduleCalendarView, type CalendarActionProps } from "./visual/schedule-calendar";
 
@@ -49,7 +50,7 @@ export function ScheduleCalendar({ category = null }: { category?: string | null
   const { data: accounts } = useAccounts();
   // BIGBANG reads scoped slots (general + per platform + per category); everyone
   // else keeps the plain slot list and the same requests as before.
-  const { data: legacySlots = [], isLoading: legacySlotsLoading } = usePostingSlots();
+  const { data: legacySlots = [], isLoading: legacySlotsLoading } = usePostingSlots(!bigbang);
   const { data: scoped, isLoading: scopedLoading } = useScopedPostingSlots(null, bigbang);
   const calendarCategory = bigbang ? category : null;
   const { data: posts, isLoading: postsLoading } = useCalendarPosts(range.fetchStart, range.fetchEnd, calendarCategory);
@@ -130,18 +131,23 @@ export function ScheduleCalendar({ category = null }: { category?: string | null
       setView={setView}
       move={move}
       onToday={() => setAnchorDate(new Date())}
-      renderAction={CalendarLink}
+      renderAction={(props) => <CalendarLink {...props} bigbang={bigbang} category={calendarCategory} />}
     />
   );
 }
-function CalendarLink({ target, ...props }: CalendarActionProps) {
+function CalendarLink({
+  target,
+  bigbang,
+  category,
+  ...props
+}: CalendarActionProps & { bigbang: boolean; category: string | null }) {
   const readOnly = useWorkspaceReadOnly();
   if (readOnly && target.kind !== "post") return null;
   const href =
     target.kind === "post"
       ? `/posts/${target.id}`
       : target.kind === "slot"
-        ? `/schedule?slot=${target.id}`
+        ? slotCreateHref({ slotId: target.id, platforms: target.platforms, category, bigbang })
         : target.kind === "settings"
           ? "/settings"
           : "/schedule";

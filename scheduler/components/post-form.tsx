@@ -411,6 +411,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               platformTimes: scheduling.platformTimes,
               scheduledDate,
               scheduledTime,
+              lockedAccountIds: scheduling.lockedAccountIds,
+              original: isCreating ? null : scheduling.original,
             })
           : null;
         if (resolution?.kind === "staggered") {
@@ -559,6 +561,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         platformTimes: scheduling.platformTimes,
         scheduledDate,
         scheduledTime,
+        lockedAccountIds: scheduling.lockedAccountIds,
       }),
     ).length > 0;
 

@@ -1,7 +1,14 @@
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
-import { createCategory, deleteCategory, getCategory, listCategories, updateCategory } from "@/lib/categories/service";
+import {
+  createCategory,
+  deleteCategory,
+  getCategory,
+  getCategoryWorkspaceId,
+  listCategories,
+  updateCategory,
+} from "@/lib/categories/service";
 import { BIGBANG_SCHEDULING_INSTRUCTIONS, registerTools, SERVER_INSTRUCTIONS } from "@/lib/mcp/server";
 import { createPost } from "@/lib/mcp/tools/posts";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
@@ -17,6 +24,7 @@ jest.mock("@/lib/categories/service", () => ({
   createCategory: jest.fn(),
   deleteCategory: jest.fn(),
   getCategory: jest.fn(),
+  getCategoryWorkspaceId: jest.fn(),
   listCategories: jest.fn(),
   updateCategory: jest.fn(),
   assertPostCategory: jest.fn(),
@@ -428,6 +436,45 @@ describe("category tools", () => {
     expect(JSON.stringify(await tool(noWrite, "delete_post_category").run({ categoryId: "cat-1" }))).toContain(
       "posts:write",
     );
+  });
+});
+
+describe("category tools for team-only tokens", () => {
+  const category = { id: "cat-1", name: "Promos", color: "blue" as const, position: 0 };
+  const teamOnly = () => register({ bigBangEnabled: true, teamOnly: true });
+
+  it("scopes update and delete to the category's team workspace", async () => {
+    jest.mocked(getCategoryWorkspaceId).mockResolvedValue("ws-1");
+    jest.mocked(updateCategory).mockResolvedValue({ ...category, name: "Sales" } as never);
+    jest.mocked(getCategory).mockResolvedValue(category as never);
+    jest.mocked(deleteCategory).mockResolvedValue(undefined);
+
+    const updated = await tool(teamOnly(), "update_post_category").run({ categoryId: "cat-1", name: "Sales" });
+    const deleted = await tool(teamOnly(), "delete_post_category").run({ categoryId: "cat-1" });
+
+    expect(getCategoryWorkspaceId).toHaveBeenCalledWith("user", "cat-1");
+    expect(updated.isError).toBeUndefined();
+    expect(deleted.isError).toBeUndefined();
+    expect(resolveMcpWorkspace).toHaveBeenCalledWith(expect.anything(), "ws-1", false);
+  });
+
+  it("still refuses a team-only token for a Personal category", async () => {
+    jest.mocked(getCategoryWorkspaceId).mockResolvedValue(null);
+
+    const result = await tool(teamOnly(), "update_post_category").run({ categoryId: "cat-1", name: "Sales" });
+
+    expect(result.isError).toBe(true);
+    expect(updateCategory).not.toHaveBeenCalled();
+  });
+
+  it("reports an unknown or inaccessible category the same way", async () => {
+    jest.mocked(getCategoryWorkspaceId).mockRejectedValue(new NotFoundError("Category not found"));
+
+    const result = await tool(teamOnly(), "delete_post_category").run({ categoryId: "someone-elses" });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).toContain("Category not found");
+    expect(deleteCategory).not.toHaveBeenCalled();
   });
 });
 

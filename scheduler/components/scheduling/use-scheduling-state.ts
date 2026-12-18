@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Feature } from "@prisma/client";
 
 import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import {
+  originalScheduleFromPost,
   platformTimesFromSchedules,
+  publishedAccountIds,
+  type OriginalSchedule,
   type PlatformTimes,
   type ScheduleAccount,
 } from "@/lib/scheduling/per-platform-times";
@@ -23,6 +26,13 @@ export interface SchedulingState {
   setPerPlatform: (value: boolean) => void;
   platformTimes: PlatformTimes;
   setPlatformTimes: (value: PlatformTimes) => void;
+  /**
+   * Accounts of a staggered post that already published. Their times are fixed:
+   * shown read-only, excluded from validation and from the submitted schedule.
+   */
+  lockedAccountIds: ReadonlySet<string>;
+  /** The post's stored times, so untouched platforms keep them on save. Null for new or non-staggered posts. */
+  original: OriginalSchedule | null;
   /** Back to "no category, one time" (used when the draft is cleared). */
   reset: () => void;
 }
@@ -38,7 +48,8 @@ export function useSchedulingState({
   active = true,
   prefillSchedule = true,
 }: {
-  post?: Pick<SocialPost, "id" | "categoryId" | "accountSchedules">;
+  post?: Pick<SocialPost, "id" | "categoryId" | "accountSchedules"> &
+    Partial<Pick<SocialPost, "scheduledFor" | "accountResults">>;
   active?: boolean;
   /** Duplicating a post keeps its category but not its (past) times. */
   prefillSchedule?: boolean;
@@ -48,6 +59,7 @@ export function useSchedulingState({
   const [categoryId, setCategoryId] = useState<string | null>(post?.categoryId ?? null);
   const [perPlatform, setPerPlatform] = useState(false);
   const [platformTimes, setPlatformTimes] = useState<PlatformTimes>({});
+  const [original, setOriginal] = useState<OriginalSchedule | null>(null);
   const prefilled = useRef(false);
 
   const postId = post?.id;
@@ -57,10 +69,12 @@ export function useSchedulingState({
     setCategoryId(postCategoryId);
     setPerPlatform(false);
     setPlatformTimes({});
+    setOriginal(null);
     prefilled.current = false;
   }, [active, postCategoryId, postId]);
 
   const schedules = post?.accountSchedules;
+  const pointer = post?.scheduledFor;
   useEffect(() => {
     if (!enabled || !active || !prefillSchedule || prefilled.current || accounts.length === 0) return;
     prefilled.current = true;
@@ -68,13 +82,35 @@ export function useSchedulingState({
     const prefill = platformTimesFromSchedules(accounts as ScheduleAccount[], schedules);
     setPerPlatform(prefill.perPlatform);
     setPlatformTimes(prefill.platformTimes);
-  }, [accounts, active, enabled, prefillSchedule, schedules]);
+    setOriginal(originalScheduleFromPost(accounts as ScheduleAccount[], schedules, pointer));
+  }, [accounts, active, enabled, pointer, prefillSchedule, schedules]);
+
+  const accountResults = post?.accountResults;
+  const lockedAccountIds = useMemo(
+    () =>
+      enabled && prefillSchedule
+        ? publishedAccountIds({ accountSchedules: schedules, accountResults })
+        : new Set<string>(),
+    [accountResults, enabled, prefillSchedule, schedules],
+  );
 
   const reset = useCallback(() => {
     setCategoryId(null);
     setPerPlatform(false);
     setPlatformTimes({});
+    setOriginal(null);
   }, []);
 
-  return { enabled, categoryId, setCategoryId, perPlatform, setPerPlatform, platformTimes, setPlatformTimes, reset };
+  return {
+    enabled,
+    categoryId,
+    setCategoryId,
+    perPlatform,
+    setPerPlatform,
+    platformTimes,
+    setPlatformTimes,
+    lockedAccountIds,
+    original,
+    reset,
+  };
 }

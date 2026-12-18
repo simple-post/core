@@ -204,6 +204,14 @@ function postStatus(post: { status: string; scheduledFor: Date | null }, now: Da
   return "scheduled" as const;
 }
 
+function withPlatforms<T extends { accountIds: string[] }>(post: T, platformByAccount: ReadonlyMap<string, string>) {
+  return {
+    ...post,
+    platforms: [...new Set(post.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
+    workflowState: undefined,
+  };
+}
+
 async function loadPersonalCalendar(
   userId: string,
   rangeStart: Date,
@@ -211,17 +219,19 @@ async function loadPersonalCalendar(
   options: { bigBang: boolean; category?: string },
 ) {
   const repository = new PostsModel(userId);
-  const [slots, scopes, posts, connected, markers] = await Promise.all([
+  const [slots, scopes, posts, allPosts, connected, markers] = await Promise.all([
     options.bigBang ? [] : getUserPostingSlots(userId),
     options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }) : undefined,
     options.category
       ? repository.getPostsBetween(rangeStart, rangeEnd, { category: options.category })
       : repository.getPostsBetween(rangeStart, rangeEnd),
+    // Slot occupancy ignores categories: a post in another category still takes the slot.
+    options.category ? repository.getPostsBetween(rangeStart, rangeEnd) : undefined,
     hasConnectedAccounts(userId),
     listThreadsScheduleMarkers(userId, rangeStart, rangeEnd),
   ]);
 
-  const accountIds = [...new Set(posts.flatMap((post) => post.accountIds))];
+  const accountIds = [...new Set([...posts, ...(allPosts ?? [])].flatMap((post) => post.accountIds))];
   const accounts =
     accountIds.length === 0
       ? []
@@ -236,11 +246,9 @@ async function loadPersonalCalendar(
     connected,
     markers,
     platformByAccount,
-    posts: posts.map((post) => ({
-      ...post,
-      platforms: [...new Set(post.accountIds.flatMap((id) => platformByAccount.get(id) ?? []))],
-      workflowState: undefined,
-    })),
+    posts: posts.map((post) => withPlatforms(post, platformByAccount)),
+    // Every post in range, whatever its category; only used for slot occupancy.
+    occupancyPosts: allPosts?.map((post) => withPlatforms(post, platformByAccount)),
   };
 }
 
@@ -254,6 +262,7 @@ interface CalendarPost {
   workflowState?: string;
   accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
   accountResults?: AccountResultsMap | null;
+  errorDetails?: { retryAccountIds?: unknown } | null;
 }
 
 /** One calendar entry of a post: a staggered post has one per distinct time. */
@@ -266,13 +275,24 @@ interface PostOccurrence {
   errorMessage: string | null;
 }
 
+/** Accounts waiting for an automatic retry; these are not terminal failures. */
+function retryingAccountIds(post: CalendarPost): Set<string> {
+  return new Set(
+    Array.isArray(post.errorDetails?.retryAccountIds) ? (post.errorDetails.retryAccountIds as string[]) : [],
+  );
+}
+
 function groupStatus(post: CalendarPost, accountIds: string[], at: Date, now: Date) {
   if (post.status === "canceled") return "canceled" as const;
   if (post.status === "draft") return "draft" as const;
+  const retrying = retryingAccountIds(post);
   const results = accountIds.map((accountId) => post.accountResults?.[accountId]);
-  if (results.every(Boolean))
-    return results.every((result) => result?.success) ? ("published" as const) : ("failed" as const);
+  if (results.some((result, index) => result && !result.success && !retrying.has(accountIds[index])))
+    return "failed" as const;
+  if (results.every((result) => result?.success)) return "published" as const;
   if (post.status === "pending") return "pending" as const;
+  // Deferred retries and accounts not attempted yet are still scheduled.
+  if (results.some((result, index) => result && retrying.has(accountIds[index]))) return "scheduled" as const;
   return at <= now ? ("past_due" as const) : ("scheduled" as const);
 }
 
@@ -297,7 +317,9 @@ function postOccurrences(
       return [...groups.values()]
         .sort((a, b) => a.at.getTime() - b.at.getTime())
         .map((group) => {
+          const retrying = retryingAccountIds(post);
           const failed = group.accountIds
+            .filter((accountId) => !retrying.has(accountId))
             .map((accountId) => post.accountResults?.[accountId])
             .find((result) => result && !result.success);
           const status = groupStatus(post, group.accountIds, group.at, now);
@@ -465,7 +487,10 @@ export async function getSchedule(
       occupiedByPlatform.set(platform, set);
     }
   };
-  for (const occurrence of occurrences) occupy(occurrence.at, occurrence.platforms);
+  const occupancyOccurrences = personal?.occupancyPosts
+    ? postOccurrences(personal.occupancyPosts as CalendarPost[], personal.platformByAccount, now)
+    : occurrences;
+  for (const occurrence of occupancyOccurrences) occupy(occurrence.at, occurrence.platforms);
 
   const summary = {
     openSlotCount: 0,

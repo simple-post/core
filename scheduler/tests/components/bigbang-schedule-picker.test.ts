@@ -16,6 +16,8 @@ const scheduling: SchedulingState = {
   setPerPlatform: jest.fn(),
   platformTimes: {},
   setPlatformTimes: jest.fn(),
+  lockedAccountIds: new Set<string>(),
+  original: null,
   reset: jest.fn(),
 };
 
@@ -96,5 +98,26 @@ describe("BigBangSchedulePicker", () => {
     );
     expect(html).toContain("Bluesky");
     expect(html).toContain("X (Twitter)");
+  });
+
+  it("shows accounts that already published as read-only and only schedules the rest", () => {
+    jest.mocked(useNextSlots).mockReturnValue({ data: undefined, error: null, isFetching: false } as never);
+    const html = render(
+      [
+        { id: "x1", platform: "x" },
+        { id: "bs1", platform: "bluesky" },
+        { id: "li1", platform: "linkedin" },
+      ],
+      {
+        lockedAccountIds: new Set(["x1"]),
+        perPlatform: true,
+        platformTimes: { bluesky: "2027-01-04T14:00", linkedin: "2027-01-04T15:00" },
+      },
+    );
+    expect(html).toContain("Published");
+    expect(useNextSlots).toHaveBeenLastCalledWith(expect.objectContaining({ accountIds: ["bs1", "li1"] }));
+    // Only the platforms that can still change get a time field.
+    expect(html.match(/Different time per platform/g)).toHaveLength(1);
+    expect(html).not.toContain("alert");
   });
 });

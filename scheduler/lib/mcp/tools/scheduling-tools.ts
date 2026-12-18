@@ -8,8 +8,15 @@ import {
   CATEGORY_COLORS,
   type PostCategoryWithCounts,
 } from "@/lib/categories/constants";
-import { createCategory, deleteCategory, getCategory, listCategories, updateCategory } from "@/lib/categories/service";
-import type { McpScope } from "@/lib/mcp/config";
+import {
+  createCategory,
+  deleteCategory,
+  getCategory,
+  getCategoryWorkspaceId,
+  listCategories,
+  updateCategory,
+} from "@/lib/categories/service";
+import { hasMcpScope, type McpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
@@ -196,14 +203,26 @@ export function registerSchedulingTools(
     securitySchemes: [{ type: "oauth2" as const, scopes: [scope] }],
     ui: { visibility: ["model"] as "model"[] },
   });
+  // `workspace` is the target workspace, or a lookup for tools addressed by an
+  // object ID (a category) whose workspace is only known after loading it.
   const run = async (
     scope: Scope,
-    workspaceId: string | undefined,
+    target: string | undefined | (() => Promise<string | null>),
     action: () => Promise<{ result: Record<string, unknown>; text: string }>,
   ): Promise<CallToolResult> => {
     try {
-      requireScope(scope, workspaceId);
-      await requireBigBangScheduling(context.userId);
+      let workspaceId: string | undefined;
+      if (typeof target === "function") {
+        // A missing OAuth scope is reported before anything is looked up.
+        if (!hasMcpScope(context.scope, scope)) requireScope(scope, undefined);
+        await requireBigBangScheduling(context.userId);
+        workspaceId = (await target()) ?? undefined;
+        requireScope(scope, workspaceId);
+      } else {
+        workspaceId = target;
+        requireScope(scope, workspaceId);
+        await requireBigBangScheduling(context.userId);
+      }
       // Membership and the team pilot are checked here; admin-only writes are
       // enforced by the service, which resolves the same workspace again.
       if (workspaceId) await resolveMcpWorkspace(context, workspaceId, false);
@@ -395,14 +414,18 @@ export function registerSchedulingTools(
       _meta: meta("posts:write"),
     },
     (input) =>
-      run("posts:write", undefined, async () => {
-        const { categoryId, ...changes } = input;
-        if (Object.values(changes).every((value) => value === undefined)) {
-          throw new BadRequestError("Provide at least one of name, color, or position to update.");
-        }
-        const category = await updateCategory(context.userId, categoryId, changes);
-        return { result: { category }, text: `Updated category ${describeCategory(category)}.` };
-      }),
+      run(
+        "posts:write",
+        () => getCategoryWorkspaceId(context.userId, input.categoryId),
+        async () => {
+          const { categoryId, ...changes } = input;
+          if (Object.values(changes).every((value) => value === undefined)) {
+            throw new BadRequestError("Provide at least one of name, color, or position to update.");
+          }
+          const category = await updateCategory(context.userId, categoryId, changes);
+          return { result: { category }, text: `Updated category ${describeCategory(category)}.` };
+        },
+      ),
   );
 
   registerMeasuredTool(
@@ -419,13 +442,17 @@ export function registerSchedulingTools(
       _meta: meta("posts:write"),
     },
     (input) =>
-      run("posts:write", undefined, async () => {
-        const category = await getCategory(context.userId, input.categoryId);
-        await deleteCategory(context.userId, input.categoryId);
-        return {
-          result: { deleted: true, category },
-          text: `Deleted category "${category.name}". Its posts are now uncategorized and its own posting slots were removed.`,
-        };
-      }),
+      run(
+        "posts:write",
+        () => getCategoryWorkspaceId(context.userId, input.categoryId),
+        async () => {
+          const category = await getCategory(context.userId, input.categoryId);
+          await deleteCategory(context.userId, input.categoryId);
+          return {
+            result: { deleted: true, category },
+            text: `Deleted category "${category.name}". Its posts are now uncategorized and its own posting slots were removed.`,
+          };
+        },
+      ),
   );
 }

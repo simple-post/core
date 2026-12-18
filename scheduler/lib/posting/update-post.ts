@@ -92,6 +92,22 @@ function resolveScheduledFor(
   return parseScheduledForValue(scheduledForValue)!;
 }
 
+/** Accounts a manual retry of a failed staggered post publishes again. */
+function retriedStaggeredAccountIds(post: {
+  accountIds: string[];
+  accountResults?: AccountResultsMap | null;
+  accountSchedules?: AccountScheduleRow[] | null;
+}): string[] {
+  const now = Date.now();
+  const rowByAccount = new Map((post.accountSchedules ?? []).map((row) => [row.accountId, row.scheduledFor]));
+  return post.accountIds.filter((accountId) => {
+    const result = post.accountResults?.[accountId];
+    if (result) return !result.success;
+    const at = rowByAccount.get(accountId);
+    return !at || at.getTime() <= now;
+  });
+}
+
 async function getScheduleWarnings(userId: string, scheduledFor: Date | null) {
   if (!scheduledFor) return [];
   const warning = getTrialExpiryScheduleWarning(await getBillingStatus(userId), scheduledFor);
@@ -195,6 +211,11 @@ export async function executePostUpdate(
       ? withoutFailedAccountResults(currentPost.accountResults)
       : currentPost.accountResults;
 
+  // A retry resets only the accounts it retries: the ones with a failure entry,
+  // plus never-attempted accounts whose own time has already passed. Other
+  // never-attempted accounts keep their rows; successes are frozen.
+  const retriedAccountIds = isRetry && isStaggered ? retriedStaggeredAccountIds(currentPost) : undefined;
+
   let scheduledFor: Date | null;
   let accountSchedulesUpdate: AccountScheduleRow[] | undefined;
   const clearSchedules = validated.accountSchedules?.length === 0 || postingMode === "now";
@@ -222,6 +243,7 @@ export async function executePostUpdate(
       existingRows: currentSchedules,
       requested,
       plainScheduledFor: validated.scheduledFor ? new Date(validated.scheduledFor) : undefined,
+      plainAccountIds: retriedAccountIds,
     });
     scheduledFor =
       postingMode === "schedule" && !plan.scheduledFor

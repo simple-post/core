@@ -235,9 +235,13 @@ export async function replaceScopedPostingSlots(
   if (categoryId) await assertCategoryInWorkspace(workspace, categoryId);
 
   const where = { ...schedulingWorkspaceWhere(workspace), platform, categoryId };
-  const otherRows = await prisma.postingSlot.count({
-    where: { ...schedulingWorkspaceWhere(workspace), NOT: { platform, categoryId } },
-  });
+  // `NOT: { platform, categoryId }` would drop every row with a NULL platform
+  // or category (SQL three-valued logic), so count everything and subtract this scope.
+  const [workspaceRows, scopeRows] = await Promise.all([
+    prisma.postingSlot.count({ where: schedulingWorkspaceWhere(workspace) }),
+    prisma.postingSlot.count({ where }),
+  ]);
+  const otherRows = workspaceRows - scopeRows;
   if (otherRows + normalized.length > MAX_WORKSPACE_SLOT_ROWS) {
     throw new BadRequestError(
       serverMessage("A workspace can have at most {{max}} posting slots in total.", {

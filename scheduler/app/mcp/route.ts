@@ -37,6 +37,7 @@ import {
   POST_ANALYTICS_INSTRUCTIONS,
   WORKSPACE_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
+  FIRST_COMMENT_INSTRUCTIONS,
   THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
@@ -168,7 +169,7 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
   const [
     imageFittingEnabled,
-    linkUtmEnabled,
+    bigBangEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
@@ -190,7 +191,8 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   authContext = {
     ...authContext,
     imageFittingEnabled,
-    linkUtmEnabled,
+    linkUtmEnabled: bigBangEnabled,
+    bigBangEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
@@ -233,6 +235,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
               "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.",
             )
           : "") +
+        (authContext.bigBangEnabled ? "\n\n" + copy(FIRST_COMMENT_INSTRUCTIONS) : "") +
         (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")
           ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
           : "") +

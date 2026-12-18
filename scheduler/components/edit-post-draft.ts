@@ -12,6 +12,11 @@ export function normalizeDelayHours(value: number | undefined) {
   return Math.min(720, Math.max(1, Math.round(value ?? 12)));
 }
 
+export function normalizeFirstCommentDelayMinutes(value: number | undefined) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(24 * 60 * 7, Math.max(0, Math.round(value ?? 0)));
+}
+
 export function getFailedRetryAccountIds(post: SocialPost): string[] {
   const originalAccountIds = new Set(post.accountIds);
   const failedFromAccountResults = Object.values(post.accountResults ?? {})
@@ -73,6 +78,11 @@ export function buildExistingPostDraft(post: SocialPost, mode: ExistingPostMode)
       delayHours: normalizeDelayHours(post.repostDelayHours),
     },
     linkUtm: linkUtmDraftFromStored(post.utm),
+    firstComment: {
+      enabled: post.firstCommentEnabled === true,
+      text: post.firstCommentText ?? "",
+      delayMinutes: normalizeFirstCommentDelayMinutes(post.firstCommentDelayMinutes),
+    },
     thread: post.thread || [],
     quotePostId: post.quotePostId ?? null,
   };

@@ -23,14 +23,17 @@ const utmValue = z
   .trim()
   .min(1)
   .max(120)
-  .refine((value) => {
-    return [...value].every((char) => {
-      const code = char.codePointAt(0) ?? 0;
-      return code > 31 && code !== 127;
-    });
-  }, {
-    message: "Campaign parameters cannot include line breaks or control characters.",
-  });
+  .refine(
+    (value) => {
+      return [...value].every((char) => {
+        const code = char.codePointAt(0) ?? 0;
+        return code > 31 && code !== 127;
+      });
+    },
+    {
+      message: "Campaign parameters cannot include line breaks or control characters.",
+    },
+  );
 
 export const LinkUtmSchema = z
   .object({

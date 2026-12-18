@@ -116,6 +116,7 @@ export function CreatePostForm() {
     accountOptions,
     repostSettings,
     linkUtm,
+    firstComment,
     thread,
     quotePostId,
     hasDraftContent,
@@ -159,6 +160,7 @@ export function CreatePostForm() {
     selectedAccounts,
     enabledOverrides,
     imageFittingEnabled,
+    firstCommentFeatureEnabled,
     shouldPreflightImages,
     runBackendValidation,
   } = composer;
@@ -332,6 +334,11 @@ export function CreatePostForm() {
           enabled: boolean;
           delayHours: number;
         };
+        firstComment?: {
+          enabled: boolean;
+          text: string;
+          delayMinutes: number;
+        };
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string;
@@ -347,6 +354,14 @@ export function CreatePostForm() {
         enabled: repostSettings.enabled,
         delayHours: normalizeDelayHours(repostSettings.delayHours),
       };
+
+      if (firstCommentFeatureEnabled && (firstComment.enabled || firstComment.text.trim().length > 0)) {
+        body.firstComment = {
+          enabled: firstComment.enabled,
+          text: firstComment.text.trim(),
+          delayMinutes: Math.max(0, Math.round(firstComment.delayMinutes)),
+        };
+      }
 
       if (postingMode === "schedule") {
         const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);

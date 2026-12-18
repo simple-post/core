@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
+import { FIRST_COMMENT_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { AlertCircle, Info } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
+import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -59,7 +61,7 @@ import type {
 import { AccountSelector } from "./account-selector";
 import { ComposerColumns } from "./composer-columns";
 import { CreatePostForm } from "./create-post-form";
-import { type ExistingPostMode, normalizeDelayHours } from "./edit-post-draft";
+import { type ExistingPostMode, normalizeDelayHours, normalizeFirstCommentDelayMinutes } from "./edit-post-draft";
 import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
@@ -110,6 +112,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     accountOverrides,
     linkUtm,
     setLinkUtm,
+    firstComment,
     thread,
     quotePostId,
     setMessage,
@@ -121,6 +124,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     setAccountOptions,
     setAccountOverrideMedia,
     setAccountOverrideThread,
+    setFirstComment,
     setThread,
     setQuotePostId,
     addThreadSegment,
@@ -148,6 +152,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
+  const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
@@ -170,7 +175,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       }, {} as AccountOverridesMap),
     [accountOverrides, selectedAccountIds],
   );
-  const campaign = linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null;
+  const campaign = useMemo(() => (linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null), [linkUtmEnabled, linkUtm]);
   const tagged = useMemo(
     () => tagPostContent({ message, thread, accountOverrides: enabledOverrides }, campaign),
     [campaign, enabledOverrides, message, thread],
@@ -190,6 +195,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const hasSelectedFirstCommentCapableAccount = useMemo(() => {
+    const capable = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
+    return selectedAccounts.some((account) => capable.has(account.platform.toLowerCase()));
+  }, [selectedAccounts]);
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
 
   useEffect(() => {
@@ -214,8 +223,9 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       accountOptions,
       accountOverrides: tagged.accountOverrides,
       thread: tagged.thread && tagged.thread.length > 0 ? tagged.thread : undefined,
+      firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged]);
+  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged, firstComment, firstCommentFeatureEnabled]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -245,6 +255,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
             ...(linkUtmEnabled ? { utm: campaign } : {}),
+            firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
         });
@@ -269,7 +280,19 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         setValidationLoading(false);
       }
     },
-    [accountOptions, campaign, copy, enabledOverrides, linkUtmEnabled, media, message, selectedAccountIds, thread],
+    [
+      campaign,
+      linkUtmEnabled,
+      accountOptions,
+      enabledOverrides,
+      firstComment,
+      firstCommentFeatureEnabled,
+      media,
+      message,
+      selectedAccountIds,
+      thread,
+      copy,
+    ],
   );
 
   useEffect(() => {
@@ -394,6 +417,11 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           enabled: boolean;
           delayHours: number;
         };
+        firstComment?: {
+          enabled: boolean;
+          text: string;
+          delayMinutes: number;
+        };
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string | null;
@@ -431,6 +459,14 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       if (thread.length > 0) {
         body.thread = thread;
+      }
+
+      if (firstCommentFeatureEnabled) {
+        body.firstComment = {
+          enabled: firstComment.enabled,
+          text: firstComment.text.trim(),
+          delayMinutes: normalizeFirstCommentDelayMinutes(firstComment.delayMinutes),
+        };
       }
 
       if (isCreating) {
@@ -702,6 +738,14 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         )}
 
         {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
+        {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
+          <ComposerFirstComment
+            settings={firstComment}
+            onChange={setFirstComment}
+            accounts={selectedAccounts}
+            accountOptions={accountOptions}
+          />
+        ) : null}
 
         {hasSelectedTikTok ? (
           <TikTokSettings

@@ -70,7 +70,10 @@ export function applyLinkUtm(text: string, utm: LinkUtm | null | undefined): str
 type Taggable = {
   message?: string | null;
   thread?: Array<{ message?: string | null }> | null;
-  accountOverrides?: Record<string, { message?: string | null; thread?: Array<{ message?: string | null }> | null }> | null;
+  accountOverrides?: Record<
+    string,
+    { message?: string | null; thread?: Array<{ message?: string | null }> | null }
+  > | null;
 };
 
 function tagMessage<T extends { message?: string | null }>(segment: T, utm: LinkUtm): T {

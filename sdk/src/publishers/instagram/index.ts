@@ -12,8 +12,8 @@ import { Publisher } from "../base";
 import { isMetaPublishRejection } from "../meta-publish-rejection";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult } from "../../types";
-import type { PostOptions, Content, Media, PostOptionsWithCredentials } from "../../types/post";
+import type { CommentResult, PostResult } from "../../types";
+import type { CommentTarget, PostOptions, Content, Media, PostOptionsWithCredentials } from "../../types/post";
 import type { PlatformValidationRules, ValidationResult } from "../../types/validation";
 
 const INSTAGRAM_API_VERSION = "v25.0";
@@ -636,6 +636,72 @@ export class InstagramPublisher extends Publisher {
       );
     } finally {
       await this.cleanupS3Files();
+    }
+  }
+
+  protected async commentContent(text: string, target: CommentTarget): Promise<CommentResult> {
+    if (text.length > 2200) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, "Instagram comments cannot exceed 2,200 characters.");
+    }
+    await this.ensureValidToken();
+
+    try {
+      const params = new URLSearchParams({ message: text });
+      if (this.graphApi === "facebook") {
+        params.set("access_token", this.refreshedCredentials?.accessToken ?? this.accessToken);
+      }
+
+      const response = await this.client.post(`/${encodeURIComponent(target.postId)}/comments`, params.toString(), {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+      });
+
+      const result: CommentResult = {
+        id: response.data?.id,
+        error: PostErrorType.NO_ERROR,
+      };
+      if (this.refreshedCredentials) {
+        result.extraData = {
+          refreshedCredentials: {
+            accessToken: this.refreshedCredentials.accessToken,
+            expiresAt: this.refreshedCredentials.expiresAt,
+          },
+        };
+      }
+      return result;
+    } catch (error: unknown) {
+      if (error instanceof PostError) throw error;
+      this.throwIfCredentialRevoked(error);
+      const err = error as { response?: { status?: number } };
+      const message = this.failureMessage(error);
+      this.logger.error(`Failed to comment on Instagram: ${message}`);
+      const status = err.response?.status;
+      let errorType = PostErrorType.API_ERROR;
+      switch (status) {
+        case 401: {
+          errorType = PostErrorType.CREDENTIALS_ERROR;
+          break;
+        }
+        case 429: {
+          errorType = PostErrorType.RATE_LIMIT_ERROR;
+          break;
+        }
+        case 400:
+        case 403: {
+          {
+            errorType = PostErrorType.PUBLISH_REJECTED;
+            // No default
+          }
+          break;
+        }
+      }
+
+      throw new PostError(
+        errorType,
+        `Failed to comment on Instagram: ${message}`,
+        this.diagnostic(error, { phase: "publish" }),
+      );
     }
   }
 

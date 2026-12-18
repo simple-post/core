@@ -948,5 +948,7 @@
   "Your current plan includes {{count, number}} posts per month_one": "Your current plan includes {{count, number}} post per month",
   "Your current plan includes {{count, number}} posts per month_other": "Your current plan includes {{count, number}} posts per month",
   "Your {{plan}} plan includes {{count, number}} social accounts_one": "Your {{plan}} plan includes {{count, number}} social account",
-  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts"
+  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts",
+  "First comment is not enabled for this account.": "First comment is not enabled for this account.",
+  "Campaign link tracking is not enabled for this account.": "Campaign link tracking is not enabled for this account."
 }

@@ -1,10 +1,12 @@
 import { Feature } from "@prisma/client";
 import {
+  FirstCommentSettingsSchema,
   ImageFitSchema,
   canFitImageIssue,
   IMAGE_FIT_HELP,
   AccountIdsSchema,
   AccountOptionsMapSchema,
+  type FirstCommentSettings,
 } from "@simple-post/sdk";
 import { copyDisplayMessage } from "@simple-post/sdk/validation";
 import { z } from "zod";
@@ -53,6 +55,9 @@ export const validatePostSchema = z.object({
   thread: mcpThreadSchema,
   accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
   utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
+  firstComment: FirstCommentSettingsSchema.optional().describe(
+    "Optional first comment to post automatically after publishing. Set enabled: true, text to the comment body, and delayMinutes to 0 for immediate posting or a positive number of minutes (up to 10080 / 7 days) to delay it. Supported with default permissions on X, Bluesky, Threads, LinkedIn, and Telegram, and on Facebook, Instagram, and YouTube when comment permissions are granted.",
+  ),
 });
 
 const validationIssueSchema = z.object({
@@ -71,9 +76,7 @@ export const validationAccountSchema = mcpAccountIdentitySchema.extend({
 });
 
 export function validatePostOutputFor(linkUtmEnabled?: boolean) {
-  return linkUtmEnabled
-    ? validatePostOutputSchema.extend({ utm: LinkUtmSchema.optional() })
-    : validatePostOutputSchema;
+  return linkUtmEnabled ? validatePostOutputSchema.extend({ utm: LinkUtmSchema.optional() }) : validatePostOutputSchema;
 }
 
 export const validatePostOutputSchema = z.object({
@@ -118,6 +121,7 @@ export async function validateResolvedPost(
     accountOverrides?: AccountOverridesMap;
     media: MediaFile[];
     thread?: ThreadSegment[];
+    firstComment?: FirstCommentSettings;
   },
 ): Promise<z.infer<typeof validatePostOutputSchema>> {
   const result = await validatePostForAccounts({
@@ -130,6 +134,7 @@ export async function validateResolvedPost(
     accountOptions: input.accountOptions,
     accountOverrides: input.accountOverrides,
     thread: input.thread,
+    firstComment: input.firstComment,
   });
 
   return await toMcpValidationResult(userId, input, result);
@@ -262,5 +267,6 @@ export async function validatePost(
     accountOverrides: tagged.accountOverrides,
     media: ingested?.media ?? mediaFiles,
     thread: tagged.thread,
+    firstComment: input.firstComment,
   });
 }

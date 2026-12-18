@@ -7,12 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import {
-  EMPTY_LINK_UTM_DRAFT,
-  LINK_UTM_FIELDS,
-  type LinkUtmDraft,
-  type LinkUtmField,
-} from "@/lib/link-utm/schema";
+import { EMPTY_LINK_UTM_DRAFT, LINK_UTM_FIELDS, type LinkUtmDraft, type LinkUtmField } from "@/lib/link-utm/schema";
 
 const PLACEHOLDERS: Record<LinkUtmField, string> = {
   source: "newsletter",
@@ -22,13 +17,7 @@ const PLACEHOLDERS: Record<LinkUtmField, string> = {
   term: "launch",
 };
 
-export function ComposerLinkUtm({
-  value,
-  onChange,
-}: {
-  value: LinkUtmDraft;
-  onChange: (value: LinkUtmDraft) => void;
-}) {
+export function ComposerLinkUtm({ value, onChange }: { value: LinkUtmDraft; onChange: (value: LinkUtmDraft) => void }) {
   const { copy } = useUiCopy();
   const id = useId();
   const fields = value ?? EMPTY_LINK_UTM_DRAFT;

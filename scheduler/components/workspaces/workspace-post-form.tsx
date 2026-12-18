@@ -211,9 +211,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
       ownerId: plan.ownerId || null,
       quotePostId: locked ? (post.quotePostId ?? null) : quotePostId || null,
       repost: locked ? (post.repost ?? null) : repost,
-      ...(hasFeature(Feature.BIGBANG)
-        ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) }
-        : {}),
+      ...(hasFeature(Feature.BIGBANG) ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
       variants,
     };
     const saved = await run(

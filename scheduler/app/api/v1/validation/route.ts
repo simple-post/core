@@ -62,6 +62,7 @@ export async function POST(req: NextRequest) {
       accountOptions: validated.accountOptions,
       accountOverrides: tagged.accountOverrides || {},
       thread: tagged.thread,
+      firstComment: validated.firstComment,
     });
     const fittingIssues = [...validation.summary.errors, ...validation.summary.warnings].filter((issue) =>
       canFitImageIssue(issue),

@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
+import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 
 import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
+import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { useComposerUploads } from "@/components/workspaces/uploads";
@@ -30,6 +31,7 @@ import { usePostDraft } from "./post-draft-context";
 import { TikTokSettings } from "./tiktok-settings";
 
 const REPOST_CAPABLE_PLATFORM_IDS = new Set<string>([...REPOST_CAPABLE_PLATFORMS, "twitter"]);
+const FIRST_COMMENT_CAPABLE_PLATFORM_IDS = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
 
 export interface SharedComposerOptions {
   /** How the post is validated: "draft" shows only image-fit issues, any other mode shows every issue. */
@@ -73,6 +75,7 @@ export function useSharedComposer({
     accountOverrides,
     repostSettings,
     linkUtm,
+    firstComment,
     thread,
     setMessage,
     setMedia,
@@ -82,6 +85,7 @@ export function useSharedComposer({
     setAccountOverrideThread,
     setRepostSettings,
     setLinkUtm,
+    setFirstComment,
     addThreadSegment,
     removeThreadSegment,
     updateThreadSegmentMessage,
@@ -93,6 +97,7 @@ export function useSharedComposer({
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = serverChecks && hasFeature(Feature.IMAGE_FITTING);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
+  const firstCommentFeatureEnabled = serverChecks && hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts(workspaceId);
   const uploads = useComposerUploads(workspaceId);
   const [uploadsInFlight, setUploadsInFlight] = useState<Record<string, boolean>>({});
@@ -124,7 +129,7 @@ export function useSharedComposer({
       }, {} as AccountOverridesMap),
     [accountOverrides, selectedAccountIds],
   );
-  const campaign = linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null;
+  const campaign = useMemo(() => (linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null), [linkUtmEnabled, linkUtm]);
   const tagged = useMemo(
     () => tagPostContent({ message, thread, accountOverrides: enabledOverrides }, campaign),
     [campaign, enabledOverrides, message, thread],
@@ -154,6 +159,10 @@ export function useSharedComposer({
     () => selectedAccounts.some((account) => REPOST_CAPABLE_PLATFORM_IDS.has(account.platform.toLowerCase())),
     [selectedAccounts],
   );
+  const hasSelectedFirstCommentCapableAccount = useMemo(
+    () => selectedAccounts.some((account) => FIRST_COMMENT_CAPABLE_PLATFORM_IDS.has(account.platform.toLowerCase())),
+    [selectedAccounts],
+  );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const tiktokConsentRequired = hasSelectedTikTok && requireTikTokConsent;
 
@@ -170,8 +179,9 @@ export function useSharedComposer({
       accountOptions,
       accountOverrides: tagged.accountOverrides,
       thread: tagged.thread && tagged.thread.length > 0 ? tagged.thread : undefined,
+      firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged]);
+  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged, firstComment, firstCommentFeatureEnabled]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -203,6 +213,7 @@ export function useSharedComposer({
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
             ...(linkUtmEnabled ? { utm: campaign } : {}),
+            firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
         });
@@ -225,7 +236,20 @@ export function useSharedComposer({
         setValidationLoading(false);
       }
     },
-    [accountOptions, campaign, copy, enabledOverrides, linkUtmEnabled, media, message, selectedAccountIds, serverChecks, thread],
+    [
+      campaign,
+      linkUtmEnabled,
+      accountOptions,
+      copy,
+      enabledOverrides,
+      firstComment,
+      firstCommentFeatureEnabled,
+      media,
+      message,
+      selectedAccountIds,
+      serverChecks,
+      thread,
+    ],
   );
 
   // Local validation cannot decode remote image bytes, so it cannot know the
@@ -283,6 +307,7 @@ export function useSharedComposer({
     () =>
       message.trim().length > 0 ||
       media.length > 0 ||
+      (firstCommentFeatureEnabled && firstComment.enabled) ||
       thread.some((segment) => segment.message.trim().length > 0 || (segment.media?.length ?? 0) > 0) ||
       Object.values(enabledOverrides).some(
         (override) =>
@@ -290,7 +315,7 @@ export function useSharedComposer({
           (override.media?.length ?? 0) > 0 ||
           (override.thread ?? []).some((segment) => segment.message.trim().length > 0),
       ),
-    [enabledOverrides, media.length, message, thread],
+    [enabledOverrides, firstComment.enabled, firstCommentFeatureEnabled, media.length, message, thread],
   );
   const shouldShowValidationFeedback =
     (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) &&
@@ -420,6 +445,17 @@ export function useSharedComposer({
   const platformOptions = (
     <>
       {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
+      {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
+        <ComposerFirstComment
+          settings={firstComment}
+          onChange={(next) => {
+            setContentTouched(true);
+            setFirstComment(next);
+          }}
+          accounts={selectedAccounts}
+          accountOptions={accountOptions}
+        />
+      ) : null}
       {hasSelectedRepostCapableAccount ? (
         <ComposerRepost settings={repostSettings} onChange={setRepostSettings} />
       ) : null}
@@ -495,6 +531,7 @@ export function useSharedComposer({
     selectedAccounts,
     enabledOverrides,
     imageFittingEnabled,
+    firstCommentFeatureEnabled,
     shouldPreflightImages,
     validation,
     validationLoading,

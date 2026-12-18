@@ -27,10 +27,12 @@ import { EmptyPosts } from "@/components/visual/posts-dashboard";
 import { PostListFooter } from "@/components/visual/posts-pagination";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
 import { usePaginatedPosts, type PostsListType } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { disconnectedPublications } from "@/lib/posting/published-links";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
 import type { SocialPost, ConnectedAccount } from "@/types";
 
@@ -92,6 +94,7 @@ function PostCard({
   onDeleted?: () => void;
 }) {
   const { copy, locale } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const readOnly = useWorkspaceReadOnly();
   const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -101,6 +104,13 @@ function PostCard({
 
   // Get accounts for this post
   const postAccounts = accounts.filter((acc) => post.accountIds.includes(acc.id));
+
+  const summary = postCardAccounts(postAccounts);
+  const disconnected = disconnectedPublications(post);
+  if (disconnected.length > 0) {
+    summary.platforms = [...new Set([...summary.platforms, ...disconnected.map((item) => item.platform)])];
+    summary.accountLabels.push(copy("Disconnected account"));
+  }
 
   const hasMedia = post.media.length > 0;
   const isDraft = post.status === "draft";
@@ -136,6 +146,15 @@ function PostCard({
             enabled: post.repostEnabled === true,
             delayHours: post.repostDelayHours ?? 12,
           },
+          ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+            ? {
+                firstComment: {
+                  enabled: true,
+                  text: post.firstCommentText ?? "",
+                  delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                },
+              }
+            : {}),
           media: post.media,
           thread: post.thread,
           quotePostId: post.quotePostId ?? null,
@@ -166,7 +185,7 @@ function PostCard({
             if (!target.src.endsWith("/placeholder.jpg")) target.src = "/placeholder.jpg";
           }}
           post={post}
-          {...postCardAccounts(postAccounts)}
+          {...summary}
           metrics={<PostMetricsInline analytics={post.analytics} />}
           dateLabel={postCardDateLabel(post, locale, copy)}
           actions={

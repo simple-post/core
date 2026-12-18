@@ -259,6 +259,34 @@ describe("social activity adapters", () => {
     expect(new URL(String(fetchMock.mock.calls[1][0])).pathname).toBe("/v25.0/111/replies");
   });
 
+  it("reads explicit Threads reply ownership and direct parent IDs", async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        data: [
+          { id: "102", is_reply_owned_by_me: true, replied_to: { id: "101" } },
+          { id: "101", is_reply_owned_by_me: false, replied_to: { id: "100" } },
+        ],
+      }),
+    );
+    const result = await listSocialPostComments(account("threads"), post("100"));
+    const fields = new URL(String(fetchMock.mock.calls[0][0])).searchParams.get("fields")?.split(",");
+    expect(fields).toEqual(expect.arrayContaining(["is_reply_owned_by_me", "replied_to"]));
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        data: [
+          { nativeId: "102", isOwnedByMe: true, parentNativeId: "101" },
+          { nativeId: "101", isOwnedByMe: false, parentNativeId: "100" },
+        ],
+      },
+    });
+  });
+
+  it("rejects an incomplete Threads page with no usable next cursor", async () => {
+    fetchMock.mockResolvedValueOnce(json({ data: [], paging: { next: "next" } }));
+    await expect(listSocialPostComments(account("threads"), post("100"))).resolves.toMatchObject({ ok: false });
+  });
+
   it("recognizes a Threads quote reply when it quotes the tracked post", async () => {
     fetchMock.mockResolvedValueOnce(
       json({

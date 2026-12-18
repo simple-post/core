@@ -23,9 +23,10 @@ import type {
   PostAnalyticsResponse,
   RefreshedAnalyticsCredentials,
 } from "../../analytics";
-import type { PostResult, QuoteResult, RepostResult } from "../../types";
+import type { CommentResult, PostResult, QuoteResult, RepostResult } from "../../types";
 import type { PlacementResult } from "../../types/api";
 import type {
+  CommentTarget,
   Content,
   Platform,
   PostOptions,
@@ -65,6 +66,17 @@ export abstract class Publisher {
 
   protected async repostContent(_target: RepostTarget, _options?: PostOptionsWithCredentials): Promise<RepostResult> {
     throw new PostError(PostErrorType.INVALID_CONTENT, "This platform does not support reposting through SimplePost");
+  }
+
+  protected async commentContent(
+    _text: string,
+    _target: CommentTarget,
+    _options?: PostOptionsWithCredentials,
+  ): Promise<CommentResult> {
+    throw new PostError(
+      PostErrorType.INVALID_CONTENT,
+      "This platform does not support first comments through SimplePost",
+    );
   }
 
   /**
@@ -254,6 +266,42 @@ export abstract class Publisher {
       } else {
         this.logger.error(error instanceof Error ? error : message);
         return { error: PostErrorType.OTHER, message: `Error reposting: ${message}`, details: data };
+      }
+    }
+  }
+
+  async comment(text: string, target: CommentTarget, options?: PostOptionsWithCredentials): Promise<CommentResult> {
+    try {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        return { error: PostErrorType.INVALID_CONTENT, message: "Comment text cannot be empty." };
+      }
+      this.logger.info(`Posting first comment...`);
+      const mergedOptions = (options ?? this.initialOptions) as PostOptionsWithCredentials | undefined;
+      const result = await this.commentContent(trimmed, target, mergedOptions);
+
+      if (result.error === PostErrorType.NO_ERROR) {
+        this.logger.info(`First comment successful: ${result.id}`);
+      } else {
+        this.logger.info(`First comment failed: ${result.error} - ${result.message}`);
+      }
+
+      return result;
+    } catch (error: unknown) {
+      const issue = this.credentialRejectionIssue(error);
+      if (issue) return { error: PostErrorType.CREDENTIALS_ERROR, message: issue.message, details: [issue] };
+
+      const message = error instanceof Error ? error.message : "Unknown error";
+      const data =
+        typeof error === "object" && error && "data" in error ? (error as { data?: unknown }).data : undefined;
+
+      this.logger.info(`First comment failed: ${message}`);
+
+      if (error instanceof PostError) {
+        return { error: error.errorType, message: error.message, details: error.details };
+      } else {
+        this.logger.error(error instanceof Error ? error : message);
+        return { error: PostErrorType.OTHER, message: `Error commenting: ${message}`, details: data };
       }
     }
   }

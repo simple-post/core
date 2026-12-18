@@ -1,5 +1,6 @@
 import { Feature, Prisma } from "@prisma/client";
 import {
+  FirstCommentSettingsSchema,
   ImageFitSchema,
   canFitImageIssue,
   getThreadsVideoProcessing,
@@ -22,9 +23,14 @@ import {
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { LINK_UTM_DESCRIPTION, LinkUtmSchema, type LinkUtm } from "@/lib/link-utm/schema";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
 import { ingestPostMedia } from "@/lib/media-ingestion";
@@ -32,6 +38,7 @@ import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
+import { disconnectedPublications } from "@/lib/posting/published-links";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
@@ -40,7 +47,7 @@ import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
-import { ConflictError, sanitizeForJson } from "@/lib/utils/errors";
+import { ConflictError, ForbiddenError, sanitizeForJson } from "@/lib/utils/errors";
 import { deleteMediaFiles } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
@@ -102,6 +109,9 @@ export const createPostSchema = z.object({
     .describe(
       "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.",
     ),
+  firstComment: FirstCommentSettingsSchema.optional().describe(
+    "Optional first comment posted automatically after this post publishes. Pass { enabled: true, text: '...', delayMinutes: 0 } to post immediately with the post, or set delayMinutes > 0 (up to 10080 minutes / 7 days) to delay the first comment. Ready out of the box on X, Bluesky, Threads, LinkedIn, and Telegram; also works on Facebook, Instagram, and YouTube when comment permissions are granted on the account.",
+  ),
   idempotencyKey: z
     .string()
     .min(1)
@@ -110,6 +120,7 @@ export const createPostSchema = z.object({
     .describe(
       "Optional unique key making creation idempotent. If a post was already created with this key, the original post is returned instead of creating and publishing a duplicate. Recommended when retrying after a timeout.",
     ),
+  utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
 });
 
 export const previewPostSchema = createPostSchema;
@@ -139,6 +150,13 @@ const mcpPostSchema = z.object({
   repostDelayHours: z.number(),
   repostDueAt: z.string().nullable(),
   repostStatus: z.string(),
+  firstCommentEnabled: z.boolean(),
+  firstCommentText: z.string().nullable(),
+  firstCommentDelayMinutes: z.number(),
+  firstCommentDueAt: z.string().nullable(),
+  firstCommentStatus: z.string(),
+  firstCommentedAt: z.string().nullable(),
+  firstCommentErrorMessage: z.string().nullable(),
   quotePostId: z.string().nullable(),
 });
 
@@ -176,6 +194,7 @@ export const previewPostOutputSchema = z.object({
   postingMode: z.enum(["now", "schedule", "draft"]),
   scheduledFor: z.string().nullable(),
   quotePostId: z.string().nullable(),
+  firstComment: FirstCommentSettingsSchema.nullable(),
   mediaCount: z.number(),
   accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
   validation: validatePostOutputSchema,
@@ -271,13 +290,13 @@ export const updateScheduledPostSchema = z.object({
     .nullable()
     .optional()
     .describe(
-      'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Any media already attached to a segment is kept at the same position, so editing text never drops images. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
+      'Replacement follow-ups. Each requires "message". Omit "media" to keep attachments at that position, supply an array to replace them or [] to clear them. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
     ),
   accountOverrides: mcpAccountOverridesSchema
     .nullable()
     .optional()
     .describe(
-      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
+      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; each thread segment keeps media at its position unless you supply media (use [] to clear). Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
     ),
   scheduledFor: z
     .string()
@@ -293,6 +312,12 @@ export const updateScheduledPostSchema = z.object({
     .optional()
     .describe(
       "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
+    ),
+  utm: LinkUtmSchema.nullable().optional().describe(LINK_UTM_DESCRIPTION),
+  firstComment: FirstCommentSettingsSchema.nullable()
+    .optional()
+    .describe(
+      "Replacement first comment configuration. Pass { enabled: true, text: '...', delayMinutes: 0 } (or delayMinutes > 0 for delayed posting), pass null or { enabled: false } to disable/remove it, or omit to keep the current first comment.",
     ),
 });
 
@@ -337,6 +362,16 @@ const managedPostSchema = z.object({
   updatedAt: z.string(),
   publishedAt: z.string().nullable(),
   status: managedPostStatusSchema,
+  disconnectedPublications: z
+    .array(
+      z.object({
+        platform: z.string(),
+        postId: z.string().optional(),
+        postUrl: z.string().optional(),
+      }),
+    )
+    .optional()
+    .describe("Historical publications on disconnected accounts. Do not republish or use as destinations."),
   errorMessage: z.string().nullable(),
   placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
   recovery: recoverySchema.optional(),
@@ -346,6 +381,13 @@ const managedPostSchema = z.object({
   repostStatus: z.string().nullable(),
   repostedAt: z.string().nullable(),
   repostErrorMessage: z.string().nullable(),
+  firstCommentEnabled: z.boolean(),
+  firstCommentText: z.string().nullable(),
+  firstCommentDelayMinutes: z.number(),
+  firstCommentDueAt: z.string().nullable(),
+  firstCommentStatus: z.string().nullable(),
+  firstCommentedAt: z.string().nullable(),
+  firstCommentErrorMessage: z.string().nullable(),
   quotePostId: z.string().nullable(),
   mediaCount: z.number(),
   threadSegmentCount: z.number(),
@@ -398,6 +440,32 @@ export const inspectPostsOutputSchema = z.object({
     ),
 });
 
+export function createPostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? createPostOutputSchema.extend({ post: mcpPostSchema.extend({ utm: LinkUtmSchema.optional() }) })
+    : createPostOutputSchema;
+}
+
+export function previewPostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled ? previewPostOutputSchema.extend({ utm: LinkUtmSchema.optional() }) : previewPostOutputSchema;
+}
+
+export function inspectPostsOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? inspectPostsOutputSchema.extend({
+        posts: z.array(managedPostSchema.extend({ utm: LinkUtmSchema.optional() })),
+      })
+    : inspectPostsOutputSchema;
+}
+
+export function updateScheduledPostOutputFor(linkUtmEnabled?: boolean) {
+  return linkUtmEnabled
+    ? updateScheduledPostOutputSchema.extend({
+        post: managedPostSchema.extend({ utm: LinkUtmSchema.optional() }),
+      })
+    : updateScheduledPostOutputSchema;
+}
+
 export const updateScheduledPostOutputSchema = z.object({
   kind: z.literal("scheduled_post_update"),
   post: managedPostSchema,
@@ -414,6 +482,7 @@ export const updateScheduledPostOutputSchema = z.object({
     statusChanged: z.boolean(),
     scheduledForChanged: z.boolean(),
     quoteChanged: z.boolean(),
+    firstCommentChanged: z.boolean(),
   }),
 });
 
@@ -479,7 +548,15 @@ function mapPost(post: {
   repostDelayHours?: number;
   repostDueAt?: Date | null;
   repostStatus?: string;
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
+  firstCommentDueAt?: Date | null;
+  firstCommentStatus?: string;
+  firstCommentedAt?: Date | null;
+  firstCommentErrorMessage?: string | null;
   quotePostId?: string | null;
+  utm?: LinkUtm | null;
 }) {
   return {
     id: post.id,
@@ -494,7 +571,15 @@ function mapPost(post: {
     repostDelayHours: post.repostDelayHours ?? 12,
     repostDueAt: post.repostDueAt?.toISOString() ?? null,
     repostStatus: post.repostStatus ?? "not_applicable",
+    firstCommentEnabled: post.firstCommentEnabled ?? false,
+    firstCommentText: post.firstCommentText ?? null,
+    firstCommentDelayMinutes: post.firstCommentDelayMinutes ?? 0,
+    firstCommentDueAt: post.firstCommentDueAt?.toISOString() ?? null,
+    firstCommentStatus: post.firstCommentStatus ?? "not_applicable",
+    firstCommentedAt: post.firstCommentedAt?.toISOString() ?? null,
+    firstCommentErrorMessage: post.firstCommentErrorMessage ?? null,
     quotePostId: post.quotePostId ?? null,
+    ...("utm" in post && post.utm ? { utm: post.utm } : {}),
   };
 }
 
@@ -550,12 +635,14 @@ function mapManagedPost(
   accountMap: Awaited<ReturnType<typeof getAccountMap>>,
 ): ManagedPost {
   const thread = mapStoredThread(post.thread);
+  const disconnected = disconnectedPublications(post);
   const placementResults = Object.fromEntries(
     Object.values(post.accountResults ?? {}).flatMap((result) =>
       result.placementResults ? [[result.accountId, result.placementResults]] : [],
     ),
   );
   return {
+    ...(disconnected.length > 0 && { disconnectedPublications: disconnected }),
     ...(Object.keys(placementResults).length > 0 && { placementResults }),
     id: post.id,
     message: post.message,
@@ -578,7 +665,15 @@ function mapManagedPost(
     repostStatus: post.repostStatus ?? "not_applicable",
     repostedAt: post.repostedAt?.toISOString() ?? null,
     repostErrorMessage: post.repostErrorMessage ?? null,
+    firstCommentEnabled: post.firstCommentEnabled ?? false,
+    firstCommentText: post.firstCommentText ?? null,
+    firstCommentDelayMinutes: post.firstCommentDelayMinutes ?? 0,
+    firstCommentDueAt: post.firstCommentDueAt?.toISOString() ?? null,
+    firstCommentStatus: post.firstCommentStatus ?? "not_applicable",
+    firstCommentedAt: post.firstCommentedAt?.toISOString() ?? null,
+    firstCommentErrorMessage: post.firstCommentErrorMessage ?? null,
     quotePostId: post.quotePostId ?? null,
+    ...(post.utm ? { utm: post.utm } : {}),
     mediaCount: post.media.length,
     threadSegmentCount: thread.length,
     ...(post.analytics === undefined ? {} : { analytics: post.analytics }),
@@ -666,13 +761,10 @@ function validationFailureError(
   });
 }
 
-/**
- * MCP thread segments are text-only, so a replacement would otherwise delete
- * images a thread already carries. Media stays with its position: a segment the
- * caller still sends keeps whatever was attached at that index.
- */
+// A text edit keeps attachments at the same position. An explicit [] clears them.
 function mergeThreadMedia(replacement: ThreadSegment[], current: ThreadSegment[] | undefined): ThreadSegment[] {
   return replacement.map((segment, index) => {
+    if (segment.media !== undefined) return segment;
     const media = current?.[index]?.media;
     return media && media.length > 0 ? { ...segment, media } : segment;
   });
@@ -752,10 +844,17 @@ function mergeOverrideThreadMedia(
   );
 }
 
+async function assertFirstCommentAccess(userId: string, enabled?: boolean): Promise<void> {
+  if (enabled && !(await hasFeature(userId, Feature.BIGBANG))) {
+    throw new ForbiddenError(serverMessage("First comment is not enabled for this account."));
+  }
+}
+
 export async function previewPost(
   userId: string,
   input: z.infer<typeof previewPostSchema>,
 ): Promise<z.infer<typeof previewPostOutputSchema>> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const postingMode = input.postingMode ?? "now";
   const scheduledFor = postingMode === "schedule" ? resolveScheduledFor(input) : null;
@@ -768,6 +867,7 @@ export async function previewPost(
     postingMode,
     scheduledFor,
   });
+  const utm = await resolveCampaignUtm(userId, input.utm);
   const validation = await validatePost(userId, {
     imageFit: input.imageFit,
     message: input.message,
@@ -776,6 +876,8 @@ export async function previewPost(
     media: input.media,
     thread: input.thread,
     accountOverrides: input.accountOverrides,
+    utm: utm ?? undefined,
+    firstComment: input.firstComment,
   });
 
   if (validation.accounts.length !== input.accountIds.length) {
@@ -791,6 +893,7 @@ export async function previewPost(
     postingMode,
     scheduledFor: scheduledFor?.toISOString() ?? null,
     quotePostId: input.quotePostId ?? null,
+    firstComment: input.firstComment?.enabled ? normalizeFirstCommentSettings(input.firstComment) : null,
     mediaCount,
     accounts: validation.accounts.map((account) => ({
       accountId: account.accountId,
@@ -800,6 +903,7 @@ export async function previewPost(
       profilePicture: account.profilePicture,
       placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
     })),
+    ...(utm ? { utm } : {}),
     validation,
     summary: {
       accountCount: validation.summary.accountCount,
@@ -872,6 +976,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
 }
 
 export async function updateScheduledPost(userId: string, input: z.infer<typeof updateScheduledPostSchema>) {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   const hasChanges =
     input.message !== undefined ||
     input.accountIds !== undefined ||
@@ -882,7 +987,8 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     input.imageFit !== undefined ||
     input.postingMode !== undefined ||
     input.scheduledFor !== undefined ||
-    input.quotePostId !== undefined;
+    input.quotePostId !== undefined ||
+    input.firstComment !== undefined;
 
   if (!hasChanges) {
     throw new Error(
@@ -905,6 +1011,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       "accountOptions",
       "imageFit",
       "quotePostId",
+      "firstComment",
     ] as const;
     if (
       input.scheduledFor &&
@@ -925,6 +1032,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
           statusChanged: currentPost.status !== "scheduled",
           scheduledForChanged: true,
           quoteChanged: false,
+          firstCommentChanged: false,
         },
       };
     }
@@ -987,6 +1095,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
         statusChanged: true,
         scheduledForChanged: true,
         quoteChanged: false,
+        firstCommentChanged: false,
       },
     };
   }
@@ -1052,6 +1161,16 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     targetPostingMode === "schedule" ? resolveUpdatedScheduledFor(input.scheduledFor, currentPost.scheduledFor) : null;
   const scheduleWarnings = targetPostingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
   const quotePostId = input.quotePostId === undefined ? currentPost.quotePostId : input.quotePostId;
+  const firstCommentSettings =
+    input.firstComment === undefined
+      ? normalizeFirstCommentSettings({
+          enabled: currentPost.firstCommentEnabled,
+          text: currentPost.firstCommentText ?? "",
+          delayMinutes: currentPost.firstCommentDelayMinutes,
+        })
+      : input.firstComment === null
+        ? normalizeFirstCommentSettings({ enabled: false, text: "", delayMinutes: 0 })
+        : normalizeFirstCommentSettings(input.firstComment);
   await validateQuoteSource({
     userId,
     quotePostId: quotePostId ?? undefined,
@@ -1062,16 +1181,19 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
 
   // Validate the resolved SDK values rather than the MCP wire shapes: fitting
   // rewrites `media`, `thread` and `accountOptions` in place, and the wire
-  // schemas cannot carry thread segment media or `contentType`.
+  // schemas cannot carry media IDs or `contentType`.
+  const utm = await resolveCampaignUtm(userId, input.utm, currentPost.utm);
+  const tagged = tagPostContent({ message, thread: threadForValidation, accountOverrides }, utm);
   const validation = await validateResolvedPost(userId, {
     checkAccountReadiness: targetPostingMode !== "draft",
     imageFit: input.imageFit,
-    message,
+    message: tagged.message,
     accountIds,
     accountOptions,
-    accountOverrides,
+    accountOverrides: tagged.accountOverrides,
     media,
-    thread: threadForValidation,
+    thread: tagged.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== accountIds.length) {
@@ -1130,6 +1252,18 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     updates.status = targetPostingMode === "schedule" ? "scheduled" : "draft";
   if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode) updates.scheduledFor = scheduledFor;
   if (input.quotePostId !== undefined) updates.quotePostId = quotePostId;
+  if (input.utm !== undefined) updates.utm = utm;
+  if (input.firstComment !== undefined) {
+    updates.firstCommentEnabled = firstCommentSettings.enabled;
+    updates.firstCommentText = firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null;
+    updates.firstCommentDelayMinutes = firstCommentSettings.delayMinutes;
+    updates.firstCommentDueAt = null;
+    updates.firstCommentStatus = "not_applicable";
+    updates.firstCommentedAt = null;
+    updates.firstCommentResults = null;
+    updates.firstCommentErrorMessage = null;
+    updates.firstCommentErrorDetails = null;
+  }
 
   const updatedPost = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
@@ -1186,6 +1320,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       statusChanged: targetPostingMode !== currentPostingMode,
       scheduledForChanged: input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode,
       quoteChanged: input.quotePostId !== undefined,
+      firstCommentChanged: input.firstComment !== undefined,
     },
   };
 }
@@ -1312,6 +1447,7 @@ export async function createPost(
   input: z.infer<typeof createPostSchema>,
   repost?: RepostSettings,
 ): Promise<z.infer<typeof createPostOutputSchema>> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const repository = new PostsModel(userId);
 
@@ -1345,6 +1481,7 @@ export async function createPost(
   let accountOverrides = toAccountOverrides(input.accountOverrides);
   assertOverridesTargetAccounts(accountOverrides, input.accountIds);
   const repostSettings = await resolvePostRepostSettings(userId, repost);
+  const firstCommentSettings = normalizeFirstCommentSettings(input.firstComment);
   const quoteSource = await validateQuoteSource({
     userId,
     quotePostId: input.quotePostId,
@@ -1371,17 +1508,20 @@ export async function createPost(
   accountOverrides = ingested.accountOverrides;
   input = { ...input, accountOptions: ingested.accountOptions };
 
+  const utm = await resolveCampaignUtm(userId, input.utm);
+  const tagged = tagPostContent({ message: input.message, thread: threadForPersistence, accountOverrides }, utm);
   // Validate content
   const validation = await validatePostForAccounts({
     checkAccountReadiness: postingMode !== "draft",
     imageFit: input.imageFit,
     userId,
-    message: input.message,
+    message: tagged.message,
     media: mediaFiles,
     accountIds: input.accountIds,
     accountOptions: input.accountOptions,
-    accountOverrides,
-    thread: threadForPersistence,
+    accountOverrides: tagged.accountOverrides,
+    thread: tagged.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== input.accountIds.length) {
@@ -1468,9 +1608,15 @@ export async function createPost(
           repostDelayHours: repostSettings.delayHours,
           repostStatus: "not_applicable",
           repostDueAt: null,
+          firstCommentEnabled: firstCommentSettings.enabled,
+          firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+          firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+          firstCommentStatus: "not_applicable",
+          firstCommentDueAt: null,
           thread: threadForPersistence,
           quotePostId: input.quotePostId,
           idempotencyKey: input.idempotencyKey,
+          utm,
         },
         userId,
         tx,
@@ -1512,12 +1658,12 @@ export async function createPost(
       const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
       const results = await postToAccounts(
         userId,
-        input.message,
+        tagged.message,
         mediaFiles,
         input.accountIds,
         input.accountOptions,
-        accountOverrides,
-        threadForPersistence,
+        tagged.accountOverrides,
+        tagged.thread,
         quoteTargets,
         undefined,
         { postId: post.id, source: "mcp" },
@@ -1542,6 +1688,15 @@ export async function createPost(
           accountResults,
           publishedAt,
         });
+        const firstCommentState = buildPublishedFirstCommentState({
+          enabled: firstCommentSettings.enabled,
+          text: firstCommentSettings.text,
+          delayMinutes: firstCommentSettings.delayMinutes,
+          accountResults,
+          accounts: validation.accounts,
+          accountOptions: input.accountOptions,
+          publishedAt,
+        });
         await repository.updatePost(post.id, {
           status: "published",
           publishedAt,
@@ -1552,7 +1707,23 @@ export async function createPost(
           repostResults: null,
           repostErrorMessage: null,
           repostErrorDetails: null,
+          firstCommentDueAt: firstCommentState.firstCommentDueAt,
+          firstCommentStatus: firstCommentState.firstCommentStatus,
+          firstCommentResults: null,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: null,
         });
+        if (firstCommentState.shouldDispatchImmediately) {
+          await executeImmediateFirstComment({
+            postId: post.id,
+            userId,
+            text: firstCommentSettings.text,
+            accounts: validation.accounts,
+            accountResults,
+            accountOptions: input.accountOptions,
+            observability: { source: "mcp" },
+          });
+        }
         await dispatchPostWebhooks(userId, "post.published", {
           id: post.id,
           status: "published",
@@ -1585,6 +1756,8 @@ export async function createPost(
           accountResults,
           repostDueAt: null,
           repostStatus: "not_applicable",
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
         });
         await dispatchPostWebhooks(userId, "post.failed", {
           id: post.id,
@@ -1625,6 +1798,8 @@ export async function createPost(
         errorMessage,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       });
       throw new Error(`Something went wrong while publishing the post: ${errorMessage}`);
     }

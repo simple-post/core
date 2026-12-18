@@ -15,8 +15,9 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult, RepostResult } from "../../types";
+import type { CommentResult, PostResult, RepostResult } from "../../types";
 import type {
+  CommentTarget,
   PostOptions,
   Content,
   Image,
@@ -790,6 +791,40 @@ export class BlueskyPublisher extends Publisher {
 
   async quoteContent(content: Content, target: QuoteTarget, options?: PostOptionsWithCredentials): Promise<PostResult> {
     return this.postContent(content, options, target);
+  }
+
+  async commentContent(
+    text: string,
+    target: CommentTarget,
+    options?: PostOptionsWithCredentials,
+  ): Promise<CommentResult> {
+    if (!target.uri || !target.cid) {
+      throw new PostError(
+        PostErrorType.INVALID_CONTENT,
+        "Bluesky comments require both uri and cid for the target post.",
+      );
+    }
+
+    const base = (options ?? this.initialOptions) as PostOptionsWithCredentials | undefined;
+    if (!base?.bluesky) {
+      throw new PostError(
+        PostErrorType.CREDENTIALS_ERROR,
+        "Bluesky credentials are required in options.bluesky.credentials",
+      );
+    }
+    return this.postContent(
+      { text },
+      {
+        ...base,
+        bluesky: {
+          ...base.bluesky,
+          replyTo: {
+            root: { uri: target.uri, cid: target.cid },
+            parent: { uri: target.uri, cid: target.cid },
+          },
+        },
+      },
+    );
   }
 
   async repostContent(target: RepostTarget): Promise<RepostResult> {

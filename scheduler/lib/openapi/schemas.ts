@@ -108,10 +108,29 @@ export const PostSchema = z
     repostResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     repostErrorMessage: z.string().optional(),
     repostErrorDetails: z.record(z.string(), JsonValueSchema).optional(),
+    firstCommentEnabled: z.boolean().optional(),
+    firstCommentText: z.string().nullable().optional(),
+    firstCommentDelayMinutes: z.number().int().nonnegative().optional(),
+    firstCommentDueAt: z.iso.datetime().nullable().optional(),
+    firstCommentStatus: z.enum(["not_applicable", "scheduled", "pending", "completed", "failed"]).optional(),
+    firstCommentedAt: z.iso.datetime().nullable().optional(),
+    firstCommentResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
+    firstCommentErrorMessage: z.string().optional(),
+    firstCommentErrorDetails: z.record(z.string(), JsonValueSchema).optional(),
     thread: ThreadSchema.optional(),
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     quotePostId: z.string().nullable().optional(),
+    utm: z
+      .object({
+        source: z.string().optional(),
+        medium: z.string().optional(),
+        campaign: z.string().optional(),
+        content: z.string().optional(),
+        term: z.string().optional(),
+      })
+      .optional()
+      .describe("Campaign parameters added to http(s) links in this post."),
     analytics: z
       .object({
         views: z.number().nullable(),
@@ -711,6 +730,12 @@ export const DispatchScheduledPostsResponseSchema = z
     blockedReposts: z.number().int().nonnegative(),
     skippedReposts: z.number().int().nonnegative(),
     staleRecoveredReposts: z.number().int().nonnegative(),
+    processedFirstComments: z.number().int().nonnegative(),
+    completedFirstComments: z.number().int().nonnegative(),
+    failedFirstComments: z.number().int().nonnegative(),
+    blockedFirstComments: z.number().int().nonnegative(),
+    skippedFirstComments: z.number().int().nonnegative(),
+    staleRecoveredFirstComments: z.number().int().nonnegative(),
     platformSummary: z.array(
       z.object({
         platform: z.string(),
@@ -732,6 +757,14 @@ export const DispatchScheduledPostsResponseSchema = z
       }),
     ),
     repostResults: z.array(
+      z.object({
+        postId: z.string(),
+        success: z.boolean(),
+        status: z.enum(["published", "failed", "scheduled", "blocked"]),
+        errorMessage: z.string().optional(),
+      }),
+    ),
+    firstCommentResults: z.array(
       z.object({
         postId: z.string(),
         success: z.boolean(),

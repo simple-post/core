@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import {
   buildReplyOverlay,
+  comment as sdkComment,
   extractChainStep,
   getThreadsVideoProcessing,
+  hasFirstCommentPermission,
+  isFirstCommentCapablePlatform,
   isRepostCapablePlatform,
   isThreadCapable,
   MediaResolver,
@@ -43,6 +46,7 @@ import { reloadAccountSecrets, withAccountLock } from "./account-lock";
 import { buildPostOptions } from "./credentials";
 
 import type {
+  CommentTarget,
   PlacementResult,
   Post,
   PostOptionsWithCredentials,
@@ -109,6 +113,11 @@ export interface AccountRepostTarget extends RepostTarget {
 }
 
 export interface AccountQuoteTarget extends QuoteTarget {
+  accountId: string;
+  postUrl?: string;
+}
+
+export interface AccountCommentTarget extends CommentTarget {
   accountId: string;
   postUrl?: string;
 }
@@ -1053,6 +1062,225 @@ export async function repostToAccounts(...args: Parameters<typeof repostToAccoun
       ...(observability?.source ? { "simplepost.source": observability.source } : {}),
     },
     () => repostToAccountsInternal(...args),
+  );
+}
+
+async function commentSingleTarget(
+  account: ConnectedAccount,
+  text: string,
+  target: AccountCommentTarget,
+  accountOptions: AccountOptionsMap | undefined,
+  log: Logger,
+): Promise<PostingResult> {
+  const platform = mapPlatformName(account.platform);
+  if (!isFirstCommentCapablePlatform(platform)) {
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: PostErrorType.INVALID_CONTENT,
+      message: `${account.platform} does not support first comments through SimplePost.`,
+    };
+  }
+  if (!hasFirstCommentPermission(platform, account.scope)) {
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: PostErrorType.PUBLISH_REJECTED,
+      message: `${account.platform} account is missing comment permissions required for first comments.`,
+    };
+  }
+
+  return withAccountLock(account.id, async () => {
+    let freshAccount = await reloadAccountSecrets(account);
+    const refreshResult = await refreshConnectedAccountIfNeeded(freshAccount, {
+      minValidityMs: POST_CREDENTIAL_MIN_VALIDITY_MS,
+      reason: "post",
+    });
+    if (refreshResult.error) {
+      return {
+        accountId: account.id,
+        error: "CREDENTIALS_ERROR",
+        message: refreshResult.error,
+        platform: account.platform,
+        success: false,
+      };
+    }
+    freshAccount = refreshResult.account;
+    const options = meterXRequests(buildPostOptions(freshAccount, accountOptions), freshAccount.userId);
+
+    const results = await sdkComment({
+      text,
+      target,
+      platforms: [platform],
+      options,
+    });
+    const result = results.get(platform);
+
+    if (result?.extraData?.refreshedCredentials) {
+      applyRefreshedCredentialsToAccount(freshAccount, result.extraData.refreshedCredentials);
+      await persistRefreshedCredentials(freshAccount, result.extraData.refreshedCredentials, log);
+    }
+
+    if (result?.error === PostErrorType.NO_ERROR) {
+      const commentId = result.id ?? target.postId;
+      const postUrl =
+        result.url ??
+        (platform === "x" || platform === "bluesky" || platform === "threads" || platform === "telegram"
+          ? generatePostUrl(platform, commentId, {
+              username: freshAccount.username ?? undefined,
+              platformAccountId: freshAccount.platformAccountId ?? undefined,
+            })
+          : target.postUrl);
+
+      return {
+        accountId: account.id,
+        platform: account.platform,
+        success: true,
+        postId: commentId,
+        postUrl,
+        message: result.message,
+        details: sanitizeForJson(result.details),
+        platformData: result.extraData?.platformData,
+        extraData: result.extraData,
+      };
+    }
+
+    const errorMsg = result?.error || "Unknown error occurred";
+    await recordRevokedMetaSession(freshAccount, result?.details).catch((error: unknown) => {
+      log.warn({ err: serializeError(error) }, "Could not record revoked account session");
+    });
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: errorMsg,
+      message: result?.message ?? errorMsg,
+      details: sanitizeForJson(result?.details),
+      platformData: result?.extraData?.platformData,
+      extraData: result?.extraData,
+    };
+  });
+}
+
+async function commentOnAccountsInternal(
+  userId: string,
+  text: string,
+  targets: AccountCommentTarget[],
+  accountOptions?: AccountOptionsMap,
+  observability?: PostingObservabilityContext,
+): Promise<PostingResult[]> {
+  const log = postingLogger.child({
+    fn: "commentOnAccounts",
+    userId,
+    userEmail: observability?.userEmail,
+    userName: observability?.userName,
+    postId: observability?.postId,
+    postingSource: observability?.source,
+    ...contentLogContext(text),
+  });
+  const targetByAccountId = new Map(targets.map((target) => [target.accountId, target]));
+  const accountIds = [...targetByAccountId.keys()];
+
+  const storedAccounts = await prisma.connectedAccount.findMany({
+    where: {
+      id: { in: accountIds },
+      userId,
+    },
+  });
+
+  const accounts = storedAccounts.map((account) => decryptConnectedAccountSecrets(account));
+  const foundIds = new Set(accounts.map((account) => account.id));
+  const missingResults: PostingResult[] = accountIds
+    .filter((accountId) => !foundIds.has(accountId))
+    .map((accountId) => ({
+      accountId,
+      platform: "unknown",
+      success: false,
+      error: "ACCOUNT_NOT_FOUND",
+      message: "Account was not found or no longer belongs to this user.",
+    }));
+
+  const results: PostingResult[] = await Promise.all(
+    accounts.map((account) => {
+      const target = targetByAccountId.get(account.id);
+      if (!target) {
+        return Promise.resolve({
+          accountId: account.id,
+          platform: account.platform,
+          success: false,
+          error: PostErrorType.INVALID_CONTENT,
+          message: "No comment target was provided for this account.",
+        });
+      }
+
+      const accountUsername = account.username || account.displayName || account.platformAccountId;
+      const accountLog = log.child({
+        accountId: account.id,
+        accountUsername,
+        accountHandle: getPlatformAccountHandle(account.platform, account.username),
+        platform: account.platform,
+      });
+      return withAccountPublishSpan(
+        "post",
+        account.platform,
+        {
+          "enduser.id": userId,
+          "simplepost.account.id": account.id,
+          ...(observability?.postId ? { "simplepost.post.id": observability.postId } : {}),
+        },
+        () =>
+          runDurablePublish(
+            {
+              postId: observability?.postId ?? randomUUID(),
+              accountId: account.id,
+              platform: account.platform,
+              operation: "first_comment",
+              segment: 0,
+              fingerprint: publishFingerprint({ text, target, options: accountOptions?.[account.id] }),
+            },
+            () => commentSingleTarget(account, text, target, accountOptions, accountLog),
+          ),
+      );
+    }),
+  );
+
+  const allResults = [...missingResults, ...results];
+  for (const result of allResults) {
+    if (!result.success) {
+      const account = accounts.find((candidate) => candidate.id === result.accountId);
+      log.error(
+        {
+          accountId: result.accountId,
+          accountUsername: account?.username || account?.displayName || account?.platformAccountId,
+          accountHandle: resultAccountHandle(result, account),
+          platform: result.platform,
+          error: result.error,
+          message: result.message,
+          details: sanitizeForJson(result.details),
+        },
+        "Platform first comment failed",
+      );
+    }
+  }
+  return allResults;
+}
+
+export async function commentOnAccounts(
+  ...args: Parameters<typeof commentOnAccountsInternal>
+): Promise<PostingResult[]> {
+  const [userId, , targets, , observability] = args;
+  return withPostingBatch(
+    "post",
+    "simplepost.first_comment",
+    {
+      "simplepost.account_count": targets.length,
+      "enduser.id": userId,
+      ...(observability?.postId ? { "simplepost.post.id": observability.postId } : {}),
+      ...(observability?.source ? { "simplepost.source": observability.source } : {}),
+    },
+    () => commentOnAccountsInternal(...args),
   );
 }
 

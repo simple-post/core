@@ -3,6 +3,7 @@ import {
   hydrateRemoteMediaSizesForAccounts,
   ImageFitError,
   ImageFitSourceUnavailableError,
+  type FirstCommentSettings,
   type ImageFit,
   type ThreadSegment,
   type ValidationIssue,
@@ -12,7 +13,7 @@ import { getDisplayMessage } from "@simple-post/sdk/validation";
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { appSettings } from "@/lib/config/runtime";
-import { requireImageFitting } from "@/lib/features";
+import { requireBigBang, requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
 import { recordFittedSource } from "@/lib/media-library/usage";
@@ -59,8 +60,10 @@ export async function validatePostForAccounts(params: {
   accountOptions?: AccountOptionsMap;
   accountOverrides?: AccountOverridesMap;
   thread?: ThreadSegment[];
+  firstComment?: FirstCommentSettings;
 }): Promise<ValidationResultByPlatform> {
   if (params.imageFit) await requireImageFitting(params.userId);
+  if (params.firstComment?.enabled) await requireBigBang(params.userId);
   const accounts = await prisma.connectedAccount.findMany({
     where: {
       userId: params.userId,
@@ -136,6 +139,7 @@ export async function validatePostForAccounts(params: {
     accountOptions: params.accountOptions,
     accountOverrides: params.accountOverrides,
     thread: params.thread,
+    firstComment: params.firstComment,
   });
 
   addMediaInspectionFailures(validation, inspectionFailures);

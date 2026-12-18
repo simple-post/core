@@ -1,8 +1,9 @@
 import { serverMessage } from "@/lib/i18n/server";
+import { recyclingPlan } from "@/lib/posting/recycling";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError } from "@/lib/utils/errors";
 
-import { authorize, membership } from "./access";
+import { authorize, membership, type Tx } from "./access";
 import { deliverWorkspaceInvitation } from "./invitations";
 import { normalizeWorkspaceLogo } from "./logo";
 import { runCommand } from "./posts";
@@ -32,7 +33,8 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
       throw new BadRequestError(serverMessage("Choose a future publication time before continuing."));
     // Saving and requesting or granting approval share a lock. A rejected
     // Post Now request cannot leave a draft or change an existing post.
-    const { postId, reviewId } = await prisma.$transaction(async (transaction) => {
+    const plan = await recyclingPlan(actor.id, command.plannedAt ? new Date(command.plannedAt) : null, command);
+    const save = async (transaction: Tx, command: Extract<WorkspaceCommand, { action: "edit" | "createPost" }>) => {
       const options = { transaction };
       const saved = await runCommand(actor, id, command, options);
       if (!saved || !("revision" in saved)) throw new Error("Missing saved workspace post");
@@ -65,20 +67,42 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
       );
       if (!review || !("id" in review) || !review.id) throw new Error("Missing workspace review");
       return { postId: saved.id, reviewId: review.id };
-    });
+    };
+    const saved = await prisma.$transaction(
+      async (tx) => {
+        const results = [await save(tx, command)];
+        for (const date of plan.dates) {
+          results.push(
+            await save(tx, {
+              action: "createPost",
+              intent,
+              plannedAt: date.toISOString(),
+              ownerId: command.ownerId,
+              dueAt: command.dueAt,
+              variants: command.variants,
+              repost: command.repost,
+              utm: command.utm,
+              quotePostId: command.quotePostId,
+            }),
+          );
+        }
+        return results;
+      },
+      plan.dates.length > 0 ? { timeout: 30_000 } : undefined,
+    );
+    let deliveryError: string | ReturnType<typeof serverMessage> | undefined;
     if (intent !== "review") {
-      try {
-        await release(actor, id, postId, reviewId, undefined, intent === "now");
-      } catch (error) {
-        // The approved post already exists. Return its ID so retrying does
-        // not create a duplicate or publish twice.
-        return {
-          id: postId,
-          deliveryError: error instanceof BadRequestError ? error.message : serverMessage("Failed to schedule post."),
-        };
-      }
+      for (const { postId, reviewId } of saved)
+        try {
+          await release(actor, id, postId, reviewId, undefined, intent === "now");
+        } catch (error) {
+          // The approved post already exists. Return its ID so retrying does
+          // not create a duplicate or publish twice.
+          deliveryError ??=
+            error instanceof BadRequestError ? error.message : serverMessage("Failed to schedule post.");
+        }
     }
-    return { id: postId };
+    return { id: saved[0].postId, ...(deliveryError ? { deliveryError } : {}) };
   }
   const result =
     command.action === "release"

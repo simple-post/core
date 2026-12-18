@@ -5,6 +5,7 @@ import type { ScheduleWarning } from "@/lib/billing/schedule-warning";
 import type { Locale } from "@/lib/i18n/locales";
 import { schemaDisplay, schemaErrorMap } from "@/lib/i18n/schema-display";
 import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
+import { LINK_UTM_DESCRIPTION, LinkUtmSchema } from "@/lib/link-utm/schema";
 import type { ConnectedAccount, SocialPost } from "@/types";
 
 // Browser-only adapter: use the same authenticated HTTP endpoints as the form,
@@ -124,6 +125,7 @@ export interface CreatedPostResult {
 type ToolDependencies = {
   copy?: SourceCopy;
   locale?: Locale;
+  linkUtmEnabled?: boolean;
   fetch: typeof fetch;
   onCreated: (result: CreatedPostResult) => void;
 };
@@ -164,6 +166,12 @@ function normalizeContent(input: z.infer<typeof contentSchema>) {
 
 export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
   const copy = dependencies.copy ?? sourceCopy;
+  const content = dependencies.linkUtmEnabled
+    ? contentSchema.extend({ utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION) })
+    : contentSchema;
+  const create = dependencies.linkUtmEnabled
+    ? createSchema.extend({ utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION) })
+    : createSchema;
   const parseOptions =
     dependencies.locale && dependencies.locale !== "en" ? { error: schemaErrorMap(copy) } : undefined;
   async function request<T>(path: string, body?: unknown): Promise<T> {
@@ -228,9 +236,9 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
       description: copy(
         "Check text, media, thread and per-account variants against platform rules before creating. Returns validation errors and warnings. Does not save, schedule, publish, or change the form. Use the same content with create_post after resolving errors. If imageFitHelp is returned, offer crop or blur and validate again with imageFit before creating.",
       ),
-      inputSchema: schemaDisplay(z.toJSONSchema(contentSchema, { io: "input" }), copy),
+      inputSchema: schemaDisplay(z.toJSONSchema(content, { io: "input" }), copy),
       annotations: { readOnlyHint: true, idempotentHint: true, untrustedContentHint: true },
-      execute: async (raw) => request("/api/v1/validation", normalizeContent(contentSchema.parse(raw, parseOptions))),
+      execute: async (raw) => request("/api/v1/validation", normalizeContent(content.parse(raw, parseOptions))),
     },
     {
       name: "create_post",
@@ -238,7 +246,7 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
       description: copy(
         "Create directly through WebMCP, not the form. First list_accounts and validate_post. Requires explicit postingMode, user authorization and an idempotencyKey. Draft saves only; schedule and now can publish publicly and consume posting allowance. Supports per-account variants, media, threads and imageFit when validate_post offered fitting. Returns the saved post and individual publishing results: report partial failures honestly. On timeout or network error, retry only with the SAME idempotencyKey and content, never by clicking Submit. Does not clear or submit any existing manual form draft. TikTok non-draft posting requires the user to review platform settings and give consent in the form and is not supported by this tool.",
       ),
-      inputSchema: schemaDisplay(z.toJSONSchema(createSchema, { io: "input" }), copy),
+      inputSchema: schemaDisplay(z.toJSONSchema(create, { io: "input" }), copy),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
       execute: async (raw) => {
         const {
@@ -247,7 +255,7 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
           scheduledFor,
           idempotencyKey,
           ...content
-        } = createSchema.parse(raw, parseOptions);
+        } = create.parse(raw, parseOptions);
         if (postingMode === "schedule" && (!scheduledFor || Date.parse(scheduledFor) <= Date.now())) {
           throw new Error(copy("Scheduling requires a future scheduledFor with an explicit timezone."));
         }

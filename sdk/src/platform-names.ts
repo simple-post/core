@@ -56,6 +56,80 @@ export function isQuoteCapablePlatform(platform: string): platform is QuoteCapab
   return (QUOTE_CAPABLE_PLATFORMS as readonly string[]).includes(platform);
 }
 
+/**
+ * Platforms whose APIs support posting a first comment/reply on a newly published
+ * post. Browser-safe so web composer and previews can import directly.
+ */
+export const FIRST_COMMENT_CAPABLE_PLATFORMS = [
+  "x",
+  "bluesky",
+  "threads",
+  "linkedin",
+  "telegram",
+  "facebook",
+  "instagram",
+  "youtube",
+] as const;
+export type FirstCommentCapablePlatform = (typeof FIRST_COMMENT_CAPABLE_PLATFORMS)[number];
+
+export function isFirstCommentCapablePlatform(platform: string): platform is FirstCommentCapablePlatform {
+  return (FIRST_COMMENT_CAPABLE_PLATFORMS as readonly string[]).includes(mapPlatformName(platform));
+}
+
+/**
+ * Platforms whose default SimplePost OAuth/connection permissions already allow
+ * posting a first comment without requesting additional scopes.
+ */
+export const FIRST_COMMENT_DEFAULT_SCOPE_PLATFORMS = ["x", "bluesky", "threads", "linkedin", "telegram"] as const;
+export type FirstCommentDefaultScopePlatform = (typeof FIRST_COMMENT_DEFAULT_SCOPE_PLATFORMS)[number];
+
+/**
+ * Extra OAuth scopes required to post a first comment on platforms where the
+ * default publish grant does not include comment-write permissions. Any listed
+ * scope satisfies the requirement (e.g. Instagram Login vs Facebook Login).
+ */
+export const FIRST_COMMENT_REQUIRED_SCOPES: Readonly<Partial<Record<FirstCommentCapablePlatform, readonly string[]>>> =
+  {
+    facebook: ["pages_manage_engagement"],
+    instagram: ["instagram_business_manage_comments", "instagram_manage_comments"],
+    youtube: ["https://www.googleapis.com/auth/youtube.force-ssl"],
+  };
+
+/** Maximum first-comment character counts per platform. */
+export const FIRST_COMMENT_MAX_LENGTHS: Readonly<Record<FirstCommentCapablePlatform, number>> = {
+  x: 280,
+  bluesky: 300,
+  threads: 500,
+  linkedin: 1250,
+  instagram: 2200,
+  telegram: 4096,
+  facebook: 8000,
+  youtube: 10_000,
+};
+
+export function getFirstCommentMaxLength(platform: string): number | undefined {
+  const mapped = mapPlatformName(platform);
+  if (!isFirstCommentCapablePlatform(mapped)) return undefined;
+  return FIRST_COMMENT_MAX_LENGTHS[mapped];
+}
+
+/**
+ * Checks whether a connected account's granted scope string allows posting a
+ * first comment on the given platform. Platforms covered by SimplePost's default
+ * permissions always return true. Platforms that require an opt-in scope
+ * (Facebook, Instagram, YouTube) return true only when one of their required
+ * comment-write scopes is present on the token.
+ */
+export function hasFirstCommentPermission(platform: string, scope?: string | null): boolean {
+  const mapped = mapPlatformName(platform);
+  if (!isFirstCommentCapablePlatform(mapped)) return false;
+  const required = FIRST_COMMENT_REQUIRED_SCOPES[mapped];
+  if (!required || required.length === 0) return true;
+  if (!scope) return false;
+  const granted = new Set(scope.split(/[\s,]+/u).filter(Boolean));
+  return required.some((entry) => granted.has(entry));
+}
+
 export interface PostUrlContext {
   username?: string;
   platformAccountId?: string;

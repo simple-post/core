@@ -45,6 +45,8 @@ const gaps: Record<string, string> = {
     "Custom thumbnail content is covered through URL input and the UI file picker; this local CLI option variant remains untested live.",
   "tiktok.visibility": "Legacy audience alias; live cases exercise explicit privacyLevel values.",
   "bluesky.replyTo": "Thread chaining is covered; direct nested root/parent input remains untested live.",
+  "linkedin.title":
+    "LinkedIn PDF carousel publishing is gated behind the private BIGBANG pilot and covered by mocked SDK publisher and scheduler feature-gate tests; live verification needs a BIGBANG-enabled LinkedIn account.",
 };
 const defaults: Record<string, string[]> = {
   "telegram.chatId": ["telegram.smoke"],

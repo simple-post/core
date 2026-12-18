@@ -48,6 +48,7 @@ import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveAccountsWorkspace } from "@/lib/scheduling/workspace-scope";
 import { handleApiError, BadRequestError, ApiError, ValidationError, sanitizeForJson } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { createPostSchema, usesAdvancedScheduling } from "@/lib/validations/posts";
@@ -128,6 +129,9 @@ export async function createPost(
     }
     log.debug({ postingMode: parsed.postingMode, messageLength: parsed.message.length }, "Request body parsed");
     let validated = { ...parsed, accountIds: [...new Set(parsed.accountIds)] };
+    if (hasDocumentMedia(validated)) {
+      await requireBigBang(userId);
+    }
     log.debug({ accountCount: validated.accountIds.length }, "Validation successful");
 
     // Idempotent creation: a retried request with the same key returns the

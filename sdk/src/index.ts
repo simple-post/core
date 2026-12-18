@@ -312,6 +312,7 @@ export type {
   Media,
   Image,
   Video,
+  DocumentMedia,
   PostOptions,
   PostOptionsWithCredentials,
   CommonOptions,
@@ -401,8 +402,15 @@ export type {
 // Shared platform-name aliasing, post URL construction, and accepted media
 // content types (also available as browser-safe subpath exports
 // @simple-post/sdk/platform-names and @simple-post/sdk/media-types).
-export { mapPlatformName, generatePostUrl, QUOTE_CAPABLE_PLATFORMS, isQuoteCapablePlatform } from "./platform-names";
-export type { PostUrlContext, QuoteCapablePlatform } from "./platform-names";
+export {
+  mapPlatformName,
+  generatePostUrl,
+  QUOTE_CAPABLE_PLATFORMS,
+  isQuoteCapablePlatform,
+  DOCUMENT_CAPABLE_PLATFORMS,
+  isDocumentCapablePlatform,
+} from "./platform-names";
+export type { PostUrlContext, QuoteCapablePlatform, DocumentCapablePlatform } from "./platform-names";
 export {
   ALLOWED_MEDIA_TYPES,
   detectMediaType,
@@ -451,6 +459,7 @@ export {
   MediaSchema,
   ImageSchema,
   VideoSchema,
+  DocumentSchema,
   PostOptionsSchema,
   CommonOptionsSchema,
   XOptionsSchema,

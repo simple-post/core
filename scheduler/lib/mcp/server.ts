@@ -50,37 +50,46 @@ import {
   refreshAnalyticsOutputSchema,
   refreshAnalyticsTool,
 } from "./tools/analytics";
-import { UPLOAD_MEDIA_DESCRIPTION, uploadMedia, uploadMediaOutputSchema, uploadMediaSchema } from "./tools/media";
+import {
+  createUploadMediaOutputSchema,
+  createUploadMediaSchema,
+  getUploadMediaDescription,
+  uploadMedia,
+} from "./tools/media";
 import { registerPhotoVideoTools } from "./tools/photo-video";
-import { showPostPreview, showPostPreviewOutputSchema, showPostPreviewSchema } from "./tools/post-preview-ui";
+import {
+  createShowPostPreviewOutputSchema,
+  createShowPostPreviewSchema,
+  showPostPreview,
+} from "./tools/post-preview-ui";
 import {
   bigBangCreatePostOutputSchema,
   bigBangDiscardScheduledPostOutputSchema,
   bigBangInspectPostsOutputSchema,
   bigBangUpdateScheduledPostOutputSchema,
+  createCreatePostOutputSchema,
+  bigBangCreatePostSchema,
+  createDiscardScheduledPostOutputSchema,
+  createInspectPostsOutputSchema,
   createPost,
-  createPostOutputFor,
-  createPostSchema,
+  createPreviewPostOutputSchema,
+  createPreviewPostSchema,
+  createUpdateScheduledPostOutputSchema,
+  bigBangUpdateScheduledPostSchema,
   discardScheduledPost,
-  discardScheduledPostOutputSchema,
   discardScheduledPostSchema,
   inspectPosts,
-  inspectPostsOutputFor,
   inspectPostsSchema,
-  legacyCreatePostSchema,
-  legacyUpdateScheduledPostSchema,
-  previewPost,
-  previewPostOutputFor,
-  previewPostSchema,
-  updateScheduledPost,
-  updateScheduledPostOutputFor,
+  createPostSchema,
   updateScheduledPostSchema,
+  previewPost,
+  updateScheduledPost,
 } from "./tools/posts";
 import { getSchedule, showScheduleOutputSchema, showScheduleSchema } from "./tools/schedule";
 import { BIGBANG_POST_FIELD_NAMES, formatPlatformTimes, type BigBangPostOutput } from "./tools/scheduling";
 import { registerSchedulingTools } from "./tools/scheduling-tools";
 import { getTikTokCreatorInfo, getTikTokCreatorInfoSchema, getTikTokCreatorInfoOutputSchema } from "./tools/tiktok";
-import { validatePost, validatePostOutputFor, validatePostSchema } from "./tools/validation";
+import { createValidatePostOutputSchema, createValidatePostSchema, validatePost } from "./tools/validation";
 import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
 import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
@@ -97,6 +106,8 @@ const accountGuidance = (url?: string) => formatConnectAccountsGuidance(url, mcp
 export const IMAGE_FITTING_INSTRUCTIONS =
   "When image validation fails, offer crop (trim edges) or blur (keep the full image over a blurred background). Pass imageFit with the chosen method to create_post, update_scheduled_post, or validate_post. A call that fails with recovery retry_with_image_fit means exactly this: repeat it once with imageFit set. Drafts are saved either way — when a saved draft reports fixable image errors, say so and offer to fit rather than re-saving it. If the user already asked to fit images, proceed without asking again; use blur unless they chose crop. Originals are preserved. Images needing conversion become JPEG stills, including animations. Never claim fitting fixes attachment counts or mixed-media restrictions.";
 
+export const BIGBANG_PDF_INSTRUCTIONS =
+  'LinkedIn PDF carousels are enabled for this account. To publish a LinkedIn PDF carousel, upload an application/pdf file with upload_media (or pass a public PDF URL) and attach one item with type "document" and an optional title on validate_post, preview_post, show_post_preview, create_post, or update_scheduled_post. PDF documents work on LinkedIn only (max 1 PDF, 100 MB, 300 pages; cannot be mixed with images or videos).';
 export const FIRST_COMMENT_INSTRUCTIONS = `# First comment
 
 Use the \`firstComment\` field on \`validate_post\`, \`preview_post\`, \`create_post\`, and \`update_scheduled_post\` when the user wants SimplePost to automatically post a first comment (e.g. a link, call-to-action, or extra context) after the post is published.
@@ -1025,15 +1036,17 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
   );
 
+  const bigBang = Boolean(context.bigBangEnabled);
+
   registerMeasuredTool(
     context,
     server,
     "upload_media",
     {
       title: mcpText("mcpUploadMedia"),
-      description: UPLOAD_MEDIA_DESCRIPTION,
-      inputSchema: uploadMediaSchema,
-      outputSchema: uploadMediaOutputSchema,
+      description: getUploadMediaDescription(bigBang),
+      inputSchema: createUploadMediaSchema(bigBang),
+      outputSchema: createUploadMediaOutputSchema(bigBang),
       annotations: MCP_TOOL_ANNOTATIONS.upload_media,
       _meta: {
         ...toolMeta("mcpUploadingMedia", "mcpMediaUploaded"),
@@ -1078,8 +1091,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpValidatePost"),
       description: `Use this when the user asks to validate, check, test, or troubleshoot post text and optional media for selected accounts. It returns platform-specific errors and warnings without creating, scheduling, or publishing a post. create_post performs the same blocking validation internally.${context.imageFittingEnabled ? " Optional imageFit uploads fitted image previews and requires posts:write scope." : ""}`,
-      inputSchema: linkUtmSchema(postToolSchema(validatePostSchema, context), context.linkUtmEnabled),
-      outputSchema: validatePostOutputFor(context.linkUtmEnabled),
+      outputSchema: createValidatePostOutputSchema(bigBang),
+      inputSchema: linkUtmSchema(postToolSchema(createValidatePostSchema(bigBang), context), context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.validate_post,
       _meta: toolMeta("mcpCheckingPost", "mcpCheckComplete"),
     },
@@ -1126,8 +1139,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpPreviewPost"),
       description: `Use this for a text and structured-data preflight before creating a post. It resolves accounts, media, thread, quote source, timing, and validation without saving a post or rendering UI.${context.imageFittingEnabled ? " Optional imageFit uploads fitted image previews and requires posts:write scope." : ""} scheduledFor must be a timezone-aware ISO 8601 datetime.`,
-      inputSchema: linkUtmSchema(postToolSchema(previewPostSchema, context), context.linkUtmEnabled),
-      outputSchema: previewPostOutputFor(context.linkUtmEnabled),
+      outputSchema: createPreviewPostOutputSchema(bigBang),
+      inputSchema: linkUtmSchema(postToolSchema(createPreviewPostSchema(bigBang), context), context.linkUtmEnabled),
       annotations: MCP_TOOL_ANNOTATIONS.preview_post,
       _meta: toolMeta("mcpPreparePreview", "mcpPreviewReady"),
     },
@@ -1174,8 +1187,8 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpShowPreview"),
       description: `Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.`,
-      inputSchema: showPostPreviewSchema,
-      outputSchema: showPostPreviewOutputSchema,
+      inputSchema: createShowPostPreviewSchema(bigBang),
+      outputSchema: createShowPostPreviewOutputSchema(bigBang),
       annotations: MCP_TOOL_ANNOTATIONS.show_post_preview,
       _meta: widgetToolMeta("buildPreviews", "mcpPreviewsReady", POST_PREVIEW_WIDGET_URI),
     },
@@ -1241,7 +1254,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("createPost"),
       description: `Connected-account publishing supports X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Use this when the user wants to publish a social post now, schedule it for later, or save a draft to connected accounts, with optional media, thread replies,${context.bigBangEnabled ? " first comment (immediate or delayed), advanced scheduling," : ""} or a quoted SimplePost source. Do not use for copywriting alone, private messages, or editing already-published social content. One call covers every selected account; use accountOverrides for per-account text or thread shape instead of creating separate posts. postingMode "now" publishes immediately, "schedule" requires a future timezone-aware scheduledFor, and "draft" saves without publishing. The tool validates internally and returns per-account results. TikTok defaults to public (PUBLIC_TO_EVERYONE) when privacy is omitted. Photo posts use message as the description and as a short title, and default autoAddMusic to true. Pass autoAddMusic:false, title, description, or photoCoverIndex inside accountOptions[accountId] to override. Respect an explicit audience by passing privacyLevel in accountOptions keyed by account ID. get_tiktok_creator_info returns allowed choices when needed. ${TIKTOK_INTERACTION_GUIDANCE} ${threadsPaidPartnershipToolGuidance}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm adds campaign parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written." : ""}`,
       inputSchema: linkUtmSchema(
-        postToolSchema(createPostSchema, context, legacyCreatePostSchema),
+        postToolSchema(bigBangCreatePostSchema, context, createPostSchema),
         context.linkUtmEnabled,
       ).extend(
         context.mediaEnabled &&
@@ -1261,9 +1274,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
             }
           : {},
       ),
-      outputSchema: context.bigBangEnabled
-        ? bigBangCreatePostOutputSchema
-        : createPostOutputFor(context.linkUtmEnabled),
+      outputSchema: context.bigBangEnabled ? bigBangCreatePostOutputSchema : createCreatePostOutputSchema(false),
       annotations: MCP_TOOL_ANNOTATIONS.create_post,
       _meta: toolMeta("mcpWorkingPost", "mcpWorkedPost"),
     },
@@ -1351,9 +1362,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpInspectPosts"),
       description: `Use this to list or inspect the authenticated user's SimplePost records that are drafts, scheduled, posted, or failed. It supports status filtering, pagination, and exact postId lookup, and returns IDs needed to quote, update, or discard a post. It only reads SimplePost data and does not render UI. It has no text-search parameter.${context.postAnalyticsEnabled ? " Posted posts may include cached engagement totals for supported platforms; use get_post_analytics, get_analytics_summary or list_post_analytics for details." : ""} It cannot read comment text or social inbox messages.${context.bigBangEnabled ? ' Pass categoryId (an ID, or "none") to filter by category; results include categories and per-account times.' : ""} ${youtubeAnalyticsToolGuidance}`,
       inputSchema: postToolSchema(inspectPostsSchema, context),
-      outputSchema: context.bigBangEnabled
-        ? bigBangInspectPostsOutputSchema
-        : inspectPostsOutputFor(context.linkUtmEnabled),
+      outputSchema: context.bigBangEnabled ? bigBangInspectPostsOutputSchema : createInspectPostsOutputSchema(false),
       annotations: MCP_TOOL_ANNOTATIONS.inspect_posts,
       _meta: toolMeta("mcpLookingPosts", "mcpFoundPosts"),
     },
@@ -1595,12 +1604,12 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpUpdateScheduled"),
       description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm tags links in the saved post when publishing." : ""}`,
       inputSchema: linkUtmSchema(
-        postToolSchema(updateScheduledPostSchema, context, legacyUpdateScheduledPostSchema),
+        postToolSchema(bigBangUpdateScheduledPostSchema, context, updateScheduledPostSchema),
         context.linkUtmEnabled,
       ),
       outputSchema: context.bigBangEnabled
         ? bigBangUpdateScheduledPostOutputSchema
-        : updateScheduledPostOutputFor(context.linkUtmEnabled),
+        : createUpdateScheduledPostOutputSchema(false),
       annotations: MCP_TOOL_ANNOTATIONS.update_scheduled_post,
       _meta: toolMeta("mcpUpdatingPost", "mcpPostUpdated"),
     },
@@ -1658,7 +1667,9 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       title: mcpText("mcpDiscardScheduled"),
       description: `Use this when the user asks to cancel, delete, or discard a draft or future scheduled SimplePost post by postId. It permanently deletes the SimplePost record and stored media. It cannot remove or undo posts already published to external platforms.`,
       inputSchema: discardScheduledPostSchema,
-      outputSchema: context.bigBangEnabled ? bigBangDiscardScheduledPostOutputSchema : discardScheduledPostOutputSchema,
+      outputSchema: context.bigBangEnabled
+        ? bigBangDiscardScheduledPostOutputSchema
+        : createDiscardScheduledPostOutputSchema(false),
       annotations: MCP_TOOL_ANNOTATIONS.discard_scheduled_post,
       _meta: toolMeta("mcpDeletingPost", "mcpPostDeleted"),
     },

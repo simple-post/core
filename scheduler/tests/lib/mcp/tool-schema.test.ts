@@ -118,6 +118,7 @@ function assertMediaItems(schema: JsonSchemaObject): void {
   expect(mediaItem?.type).toBe("object");
   expect(mediaItem?.required).toEqual(expect.arrayContaining(["type", "url"]));
   expect(mediaItem?.properties?.type.enum).toEqual(["image", "video"]);
+  expect(mediaItem?.properties?.title).toBeUndefined();
   expect(mediaItem?.properties?.url.type).toBe("string");
   expect(mediaItem?.properties?.filename?.type).toBe("string");
   expect(mediaItem?.properties?.size?.type).toBe("integer");

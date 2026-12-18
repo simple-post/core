@@ -28,7 +28,7 @@ import {
 import { getAccountTikTokCreatorInfo } from "@/lib/tiktok/account-creator-info";
 import { ForbiddenError } from "@/lib/utils/errors";
 
-import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionValidationSchema } from "./contracts";
+import { getExtensionEditorSchemas, sessionCommitSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
 import {
@@ -263,6 +263,9 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     z.object({ sessionId: z.string().uuid() }),
     ["posts:read"],
     ({ sessionId }) => readEditor(context.userId, sessionId),
+  );
+  const { sessionUpdateSchema, sessionValidationSchema, proposalSchema } = getExtensionEditorSchemas(
+    Boolean(context.bigBangEnabled),
   );
   tool("update_post_editor_session", "Keep editor changes", sessionUpdateSchema, ["posts:write"], (input) =>
     updateEditor(context.userId, input),

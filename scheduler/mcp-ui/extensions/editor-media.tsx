@@ -68,6 +68,10 @@ export function EditorMedia({
                 <div className="aspect-square bg-muted">
                   {file.type === "video" && !file.thumbnailUrl ? (
                     <video src={file.url} muted playsInline preload="metadata" className="size-full object-cover" />
+                  ) : file.type === "document" && !file.thumbnailUrl ? (
+                    <div className="flex size-full items-center justify-center text-xs font-semibold uppercase text-muted-foreground">
+                      PDF
+                    </div>
                   ) : (
                     <img src={file.thumbnailUrl || file.url} alt={file.filename} className="size-full object-cover" />
                   )}

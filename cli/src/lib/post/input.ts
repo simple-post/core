@@ -40,6 +40,7 @@ export type PostFlagValues = {
   text?: string;
   image?: string[];
   video?: string[];
+  document?: string[];
   "media-json"?: string;
   "post-json"?: string;
   "options-json"?: string;
@@ -418,7 +419,8 @@ function describeMedia(media: NonNullable<Post["content"]["media"]>): string {
   }
 
   const imageCount = media.filter((entry) => entry.type === "image").length;
-  const videoCount = media.length - imageCount;
+  const videoCount = media.filter((entry) => entry.type === "video").length;
+  const documentCount = media.filter((entry) => entry.type === "document").length;
   const parts: string[] = [];
 
   if (imageCount > 0) {
@@ -427,6 +429,10 @@ function describeMedia(media: NonNullable<Post["content"]["media"]>): string {
 
   if (videoCount > 0) {
     parts.push(`${videoCount} video${videoCount === 1 ? "" : "s"}`);
+  }
+
+  if (documentCount > 0) {
+    parts.push(`${documentCount} document${documentCount === 1 ? "" : "s"}`);
   }
 
   return parts.join(", ");
@@ -488,6 +494,7 @@ async function collectInteractiveMedia(
     const typeInput = await prompt.select("Media type", [
       { label: "Image", value: "image" },
       { label: "Video", value: "video" },
+      { label: "PDF Document (LinkedIn carousel)", value: "document" },
     ]);
     const source = (await prompt.text("Path or URL", { required: true })).trim();
 
@@ -497,6 +504,16 @@ async function collectInteractiveMedia(
         isUrl(source)
           ? { type: "image", url: source, ...(caption ? { caption } : {}) }
           : { type: "image", path: source, ...(caption ? { caption } : {}) },
+      );
+      continue;
+    }
+
+    if (typeInput === "document") {
+      const title = (await prompt.text("Document title (optional)")).trim();
+      media.push(
+        isUrl(source)
+          ? { type: "document", url: source, ...(title ? { title } : {}) }
+          : { type: "document", path: source, ...(title ? { title } : {}) },
       );
       continue;
     }
@@ -888,6 +905,10 @@ async function buildPostFromFlags(
 
   for (const video of flags.video ?? []) {
     media.push(isUrl(video) ? { type: "video", url: video } : { type: "video", path: video });
+  }
+
+  for (const document of flags.document ?? []) {
+    media.push(isUrl(document) ? { type: "document", url: document } : { type: "document", path: document });
   }
 
   if (flags["media-json"]) {

@@ -94,10 +94,16 @@ export async function release(
           timeoutMs: 10 * 60_000,
         });
     await prisma.$transaction((tx) => queueStorageDeletion(tx, ownerId, url));
+    let mediaType: "image" | "video" | "document" = "image";
+    if (file.mime.startsWith("video/")) {
+      mediaType = "video";
+    } else if (file.mime === "application/pdf") {
+      mediaType = "document";
+    }
     const media: MediaFile = {
       id: file.id,
       url,
-      type: file.mime.startsWith("video/") ? "video" : "image",
+      type: mediaType,
       filename: file.filename,
       size: file.size,
       contentType: file.mime,

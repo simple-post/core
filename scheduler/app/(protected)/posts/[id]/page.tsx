@@ -389,6 +389,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null
               }
+              pdfPreviewEnabled={hasFeature("BIGBANG")}
             />
 
             <PublishedPostLinks post={post} accounts={postAccounts} />

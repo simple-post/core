@@ -13,6 +13,7 @@ export const ALLOWED_MEDIA_TYPES = new Set([
   "video/mp4",
   "video/quicktime",
   "video/webm",
+  "application/pdf",
 ]);
 
 /**
@@ -32,6 +33,7 @@ export const EXTENSION_TO_TYPE: Record<string, string> = {
   m4v: "video/mp4",
   mov: "video/quicktime",
   webm: "video/webm",
+  pdf: "application/pdf",
 };
 
 /**
@@ -106,6 +108,9 @@ export function mediaHeaderMatchesContentType(bytes: Uint8Array, contentType: st
   }
   if (contentType === "video/webm") {
     return bytes.length >= 4 && bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163;
+  }
+  if (contentType === "application/pdf") {
+    return bytes.length >= 5 && ascii(bytes, 0, 5) === "%PDF-";
   }
   return false;
 }

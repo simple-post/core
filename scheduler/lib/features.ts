@@ -79,6 +79,6 @@ export async function requireFeed(userId: string): Promise<void> {
 
 export async function requireBigBang(userId: string): Promise<void> {
   if (!(await hasFeature(userId, Feature.BIGBANG))) {
-    throw new ForbiddenError(serverMessage("First comment is not enabled for this account."));
+    throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
   }
 }

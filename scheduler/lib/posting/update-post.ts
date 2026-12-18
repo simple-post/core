@@ -52,6 +52,7 @@ import {
 } from "@/lib/utils/errors";
 import { deleteMediaFiles, deleteStorageUrls, getRemovedAccountOptionThumbnailUrls } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { updatePostSchema, usesAdvancedScheduling } from "@/lib/validations/posts";
@@ -142,7 +143,7 @@ export async function executePostUpdate(
   let validated = updatePostSchema.parse(body);
   // Categories, per-account times and next-slot scheduling are BIGBANG-only.
   if (usesAdvancedScheduling(validated)) await requireBigBangScheduling(userId);
-  if (validated.firstComment?.enabled) {
+  if (hasDocumentMedia(validated) || validated.firstComment?.enabled) {
     await requireBigBang(userId);
   }
   if (external) {

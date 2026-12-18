@@ -5,8 +5,8 @@ const workspaceRoot = fileURLToPath(new URL("../", import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Allow the native image-processing package to load outside the bundle.
-  serverExternalPackages: ["sharp", "@prisma/instrumentation"],
+  // Allow native/server packages to load outside the bundle.
+  serverExternalPackages: ["sharp", "@prisma/instrumentation", "pdfjs-dist"],
 
   // Transpiling makes Turbopack watch these packages, so rebuilds reach the
   // dev server when they are portal-linked to the sibling preview repository

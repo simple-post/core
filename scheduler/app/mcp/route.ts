@@ -36,6 +36,7 @@ import {
   WHATS_NEW_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
   WORKSPACE_INSTRUCTIONS,
+  BIGBANG_PDF_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
   BIGBANG_SCHEDULING_INSTRUCTIONS,
   FIRST_COMMENT_INSTRUCTIONS,
@@ -231,6 +232,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
         (bigBangEnabled && !authContext.videoOnly ? "\n\n" + copy(BIGBANG_SCHEDULING_INSTRUCTIONS) : "") +
+        (bigBangEnabled && !authContext.videoOnly ? "\n\n" + copy(BIGBANG_PDF_INSTRUCTIONS) : "") +
         (authContext.linkUtmEnabled
           ? "\n\n" +
             copy(

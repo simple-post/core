@@ -1,7 +1,7 @@
 import twitterText from "twitter-text";
 
 import { describeDisplayMessage } from "../../validation/display-message";
-import { hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content, Media } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -50,6 +50,7 @@ export function validateXContent(content: Content): ValidationResult {
   const textLength = getXTextLength(text);
   const media = content.media ?? [];
   const mediaCount = media.length;
+  errors.push(...validateUnsupportedDocuments("x", "X", media));
 
   // Count occurrences, not unique symbols. URLs and currency amounts are not
   // cashtags. X's API rejects even two mentions of the same ticker.

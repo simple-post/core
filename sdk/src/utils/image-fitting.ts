@@ -211,6 +211,7 @@ export async function fitPostImages(post: Post, mode: ImageFit): Promise<{ post:
         }
         continue;
       }
+      if (media.type !== "image") continue;
       const result = await fitImage(media, post.platforms, mode, { mediaCount: content.media!.length });
       if (!result) continue;
       const file = await save(result);

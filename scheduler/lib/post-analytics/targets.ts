@@ -67,8 +67,14 @@ export function analyticsTargetFor(
   const result = ((post?.accountResults as AccountResultsMap | null) ?? {})[row.accountId];
   const platformData = result?.platformData;
   const media = post?.media ?? [];
-  const mediaType: AnalyticsTarget["mediaType"] =
-    media.length === 0 ? "text" : media.length > 1 ? "carousel" : media[0].type === "video" ? "video" : "image";
+  let mediaType: AnalyticsTarget["mediaType"] = "image";
+  if (media.length === 0) {
+    mediaType = "text";
+  } else if (media.length > 1 || media[0].type === "document") {
+    mediaType = "carousel";
+  } else if (media[0].type === "video") {
+    mediaType = "video";
+  }
 
   return {
     postId: row.platformPostId,

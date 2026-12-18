@@ -96,7 +96,7 @@ export function useSharedComposer({
 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = serverChecks && hasFeature(Feature.IMAGE_FITTING);
-  const instagramPublishing = hasFeature(Feature.BIGBANG);
+  const bigBangEnabled = hasFeature(Feature.BIGBANG);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = serverChecks && hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts(workspaceId);
@@ -165,6 +165,13 @@ export function useSharedComposer({
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const allowPdf = useMemo(
+    () =>
+      bigBangEnabled &&
+      selectedAccounts.length > 0 &&
+      selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [bigBangEnabled, selectedAccounts],
+  );
   const tiktokConsentRequired = hasSelectedTikTok && requireTikTokConsent;
 
   useEffect(() => {
@@ -412,13 +419,17 @@ export function useSharedComposer({
       maxTextLength={maxTextLength}
       charCounter={charCounter}
       onPasteMedia={() => setContentTouched(true)}
-      uploadProps={
-        uploads && {
-          storeFile: uploads.storeFile,
-          maxFileSize: uploads.maxFileSize,
-          onUploadingChange: (busy) => setUploading("message", busy),
-        }
-      }
+      uploadProps={{
+        pdfEnabled: bigBangEnabled,
+        allowPdf,
+        ...(uploads
+          ? {
+              storeFile: uploads.storeFile,
+              maxFileSize: uploads.maxFileSize,
+              onUploadingChange: (busy) => setUploading("message", busy),
+            }
+          : {}),
+      }}
       thread={{
         segments: thread,
         onAdd: handleAddThreadSegment,
@@ -440,7 +451,7 @@ export function useSharedComposer({
       overrides={enabledOverrides}
       options={accountOptions}
       onChange={setAccountOptions}
-      instagramPublishing={instagramPublishing}
+      instagramPublishing={bigBangEnabled}
     />
   );
 
@@ -521,6 +532,7 @@ export function useSharedComposer({
         accountOverrides={shown.accountOverrides ?? accountOverrides}
         thread={shown.thread ?? thread}
         previewDate={previewDate}
+        pdfPreviewEnabled={bigBangEnabled}
       />
     );
   };

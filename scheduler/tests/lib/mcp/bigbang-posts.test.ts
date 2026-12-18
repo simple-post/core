@@ -6,11 +6,11 @@ import {
   bigBangUpdateScheduledPostOutputSchema,
   createPost,
   createPostOutputSchema,
-  createPostSchema,
+  bigBangCreatePostSchema,
   inspectPosts,
   inspectPostsSchema,
   updateScheduledPost,
-  updateScheduledPostSchema,
+  bigBangUpdateScheduledPostSchema,
 } from "@/lib/mcp/tools/posts";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { postToAccounts } from "@/lib/posting";
@@ -138,7 +138,7 @@ describe("create_post with advanced scheduling", () => {
   it("schedules every platform into its next slot as ONE post with per-account times", async () => {
     const result = await createPost(
       "user-1",
-      createPostSchema.parse({
+      bigBangCreatePostSchema.parse({
         message: "Launch day",
         accountIds: ["x-1", "bluesky-1"],
         postingMode: "next_slot",
@@ -215,7 +215,11 @@ describe("create_post with advanced scheduling", () => {
 
     const result = await createPost(
       "user-1",
-      createPostSchema.parse({ message: "Same time", accountIds: ["x-1", "bluesky-1"], postingMode: "next_slot" }),
+      bigBangCreatePostSchema.parse({
+        message: "Same time",
+        accountIds: ["x-1", "bluesky-1"],
+        postingMode: "next_slot",
+      }),
       undefined,
       { bigBangEnabled: true },
     );
@@ -230,7 +234,7 @@ describe("create_post with advanced scheduling", () => {
   it("stores explicit per-account times and derives scheduledFor from the earliest", async () => {
     const result = await createPost(
       "user-1",
-      createPostSchema.parse({
+      bigBangCreatePostSchema.parse({
         message: "Staggered",
         accountIds: ["x-1", "bluesky-1"],
         postingMode: "schedule",
@@ -256,7 +260,7 @@ describe("create_post with advanced scheduling", () => {
   it("keeps planned per-account times on a draft", async () => {
     await createPost(
       "user-1",
-      createPostSchema.parse({
+      bigBangCreatePostSchema.parse({
         message: "Plan",
         accountIds: ["x-1", "bluesky-1"],
         postingMode: "draft",
@@ -277,7 +281,7 @@ describe("create_post with advanced scheduling", () => {
     await expect(
       createPost(
         "user-1",
-        createPostSchema.parse({
+        bigBangCreatePostSchema.parse({
           message: "Now",
           accountIds: ["x-1", "bluesky-1"],
           postingMode: "now",
@@ -290,7 +294,7 @@ describe("create_post with advanced scheduling", () => {
     await expect(
       createPost(
         "user-1",
-        createPostSchema.parse({
+        bigBangCreatePostSchema.parse({
           message: "Wrong account",
           accountIds: ["x-1"],
           postingMode: "schedule",
@@ -307,7 +311,10 @@ describe("create_post with advanced scheduling", () => {
     jest.mocked(requireBigBangScheduling).mockRejectedValue(new ForbiddenError("Advanced scheduling is not enabled"));
 
     await expect(
-      createPost("user-1", createPostSchema.parse({ message: "Nope", accountIds: ["x-1"], postingMode: "next_slot" })),
+      createPost(
+        "user-1",
+        bigBangCreatePostSchema.parse({ message: "Nope", accountIds: ["x-1"], postingMode: "next_slot" }),
+      ),
     ).rejects.toThrow("not enabled");
     expect(savePost).not.toHaveBeenCalled();
   });
@@ -315,7 +322,7 @@ describe("create_post with advanced scheduling", () => {
   it("leaves ordinary posts exactly as they were", async () => {
     const result = await createPost(
       "user-1",
-      createPostSchema.parse({
+      bigBangCreatePostSchema.parse({
         message: "Plain",
         accountIds: ["x-1"],
         postingMode: "schedule",
@@ -360,7 +367,7 @@ describe("update_scheduled_post with advanced scheduling", () => {
   it("moves a post to its next slots without creating another post", async () => {
     const result = await updateScheduledPost(
       "user-1",
-      updateScheduledPostSchema.parse({ postId: "post-1", postingMode: "next_slot", categoryId: "cat-1" }),
+      bigBangUpdateScheduledPostSchema.parse({ postId: "post-1", postingMode: "next_slot", categoryId: "cat-1" }),
       { bigBangEnabled: true },
     );
 
@@ -405,7 +412,7 @@ describe("update_scheduled_post with advanced scheduling", () => {
 
     await updateScheduledPost(
       "user-1",
-      updateScheduledPostSchema.parse({ postId: "post-1", scheduledFor: "2099-03-01T08:00:00Z" }),
+      bigBangUpdateScheduledPostSchema.parse({ postId: "post-1", scheduledFor: "2099-03-01T08:00:00Z" }),
       { bigBangEnabled: true },
     );
 
@@ -426,7 +433,7 @@ describe("update_scheduled_post with advanced scheduling", () => {
 
     await updateScheduledPost(
       "user-1",
-      updateScheduledPostSchema.parse({ postId: "post-1", accountIds: ["bluesky-1"] }),
+      bigBangUpdateScheduledPostSchema.parse({ postId: "post-1", accountIds: ["bluesky-1"] }),
       { bigBangEnabled: true },
     );
 
@@ -445,9 +452,13 @@ describe("update_scheduled_post with advanced scheduling", () => {
       ],
     });
 
-    await updateScheduledPost("user-1", updateScheduledPostSchema.parse({ postId: "post-1", accountSchedules: [] }), {
-      bigBangEnabled: true,
-    });
+    await updateScheduledPost(
+      "user-1",
+      bigBangUpdateScheduledPostSchema.parse({ postId: "post-1", accountSchedules: [] }),
+      {
+        bigBangEnabled: true,
+      },
+    );
 
     const [, updates] = updatePost.mock.calls[0];
     expect(updates.accountSchedules).toEqual([]);
@@ -457,9 +468,13 @@ describe("update_scheduled_post with advanced scheduling", () => {
   it("removes the category with null", async () => {
     loadPost.mockResolvedValue({ ...scheduled, categoryId: "cat-1", category: CATEGORY });
 
-    await updateScheduledPost("user-1", updateScheduledPostSchema.parse({ postId: "post-1", categoryId: null }), {
-      bigBangEnabled: true,
-    });
+    await updateScheduledPost(
+      "user-1",
+      bigBangUpdateScheduledPostSchema.parse({ postId: "post-1", categoryId: null }),
+      {
+        bigBangEnabled: true,
+      },
+    );
 
     expect(updatePost.mock.calls[0][1].categoryId).toBeNull();
   });
@@ -468,7 +483,10 @@ describe("update_scheduled_post with advanced scheduling", () => {
     jest.mocked(requireBigBangScheduling).mockRejectedValue(new ForbiddenError("Advanced scheduling is not enabled"));
 
     await expect(
-      updateScheduledPost("user-1", updateScheduledPostSchema.parse({ postId: "post-1", postingMode: "next_slot" })),
+      updateScheduledPost(
+        "user-1",
+        bigBangUpdateScheduledPostSchema.parse({ postId: "post-1", postingMode: "next_slot" }),
+      ),
     ).rejects.toThrow("not enabled");
     expect(updatePost).not.toHaveBeenCalled();
   });

@@ -13,6 +13,7 @@ export function WorkspacePreview({
   onAccountChange,
   files = workspace.files,
   date,
+  pdfPreviewEnabled = false,
 }: {
   workspace: Workspace;
   variants: Variant[];
@@ -20,6 +21,7 @@ export function WorkspacePreview({
   onAccountChange?: (accountId: string) => void;
   files?: FileInfo[];
   date?: Date;
+  pdfPreviewEnabled?: boolean;
 }) {
   const accounts = variants.map((v) => {
     const account = workspace.accounts.find((a) => a.id === v.accountId);
@@ -61,6 +63,7 @@ export function WorkspacePreview({
         ]),
       )}
       previewDate={date}
+      pdfPreviewEnabled={pdfPreviewEnabled}
     />
   );
 }

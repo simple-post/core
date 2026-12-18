@@ -1039,6 +1039,14 @@
           "multiple": true,
           "type": "option"
         },
+        "document": {
+          "description": "PDF document path or URL for a LinkedIn carousel.",
+          "helpGroup": "Media",
+          "name": "document",
+          "hasDynamicHelp": false,
+          "multiple": true,
+          "type": "option"
+        },
         "media-json": {
           "description": "JSON array of media entries or a path to a JSON file",
           "helpGroup": "JSON Input",

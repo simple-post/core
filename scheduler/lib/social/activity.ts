@@ -822,7 +822,7 @@ function hasMoreInboxWork(
   return Boolean(sync.providerCursor || sync.targetIndex < snapshot.targets.length || snapshot.nextPostCursor);
 }
 
-function supportsInbox(platform: string) {
+export function supportsInbox(platform: string) {
   // LinkedIn comment reads require a feed permission that our app is awaiting.
   if (mapPlatformName(platform) === "linkedin") return false;
   const capabilities = getSocialActivityCapabilities(platform);

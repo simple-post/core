@@ -1,9 +1,22 @@
 import { seriesRpc, library } from "@/lib/media-library/service";
 import { albumCommand, albumRequests } from "@/lib/media-series/albums";
+import { dayAgent } from "@/lib/media-series/day-store";
+import { dayPlan } from "@/lib/media-series/days";
 import { filterPhotos } from "@/lib/media-series/sources";
 
-jest.mock("@/lib/prisma", () => ({}));
-jest.mock("@/lib/billing/subscriptions", () => ({}));
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        mediaCaptionRequest: {
+          deleteMany: jest.fn(),
+          aggregate: async () => ({ _sum: { count: 0 } }),
+          create: jest.fn(),
+        },
+      }),
+  },
+}));
+jest.mock("@/lib/billing/subscriptions", () => ({ lockUserForQuota: jest.fn() }));
 jest.mock("@/lib/features", () => ({}));
 jest.mock("@/lib/photo-video/access", () => ({}));
 jest.mock("@/lib/partner/protocol", () => ({ LinkError: class extends Error {} }));
@@ -63,4 +76,50 @@ test("a brief searches the connected album and cannot inject photos from another
     null,
   );
   expect(result.sections[0].photos.map((p) => p.id)).toEqual(["photo:blue"]);
+});
+
+test("linked assistant requests pass only the active album and ordered picks, then verify every returned ID", async () => {
+  const plan = dayPlan.parse({
+    name: "Japan",
+    albumId: "photo:trip",
+    zone: "UTC",
+    size: 2,
+    accountIds: [],
+    action: "schedule",
+    rows: [
+      {
+        at: "2030-01-02T10:00:00.000Z",
+        format: "photos",
+        caption: "",
+        assetIds: [],
+        motion: "zoom_in",
+        crop: "original",
+        privacy: "private",
+      },
+    ],
+  });
+  const request = { action: "dayAgent" as const, plan, prompt: "Pick the castle", previous: [], focus: 1 };
+  const rpc = seriesRpc as jest.Mock;
+  const source = { sections: [{ id: "s", photos: [{ id: "photo:a", key: "k" }] }] };
+  rpc
+    .mockReset()
+    .mockResolvedValueOnce({ answer: "Selected.", groups: [["photo:a"]] })
+    .mockResolvedValueOnce(source);
+  expect(await dayAgent("u", null, request)).toMatchObject({ plan: { rows: [{ assetIds: ["photo:a"] }] } });
+  expect(rpc).toHaveBeenNthCalledWith(
+    1,
+    "u",
+    {
+      action: "selectDays",
+      albumId: "photo:trip",
+      size: 2,
+      groups: [[]],
+      focus: 1,
+      prompt: "Pick the castle",
+      previous: [],
+    },
+    null,
+  );
+  rpc.mockResolvedValueOnce({ answer: "Selected.", groups: [["photo:other"]] }).mockResolvedValueOnce(source);
+  await expect(dayAgent("u", null, request)).rejects.toThrow("Choose visible");
 });

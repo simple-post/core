@@ -82,8 +82,19 @@ export const queryKeys = {
   postingSlots: ["posting-slots"],
   posts: (type?: string) => (type ? ["posts", type] : ["posts"]),
   postCounts: ["posts", "counts"],
-  paginatedPosts: (type: string, page: number, limit: number) => ["posts", type, { page, limit }],
-  calendarPosts: (from: string, to: string) => ["posts", "calendar", { from, to }],
+  // Category filter (BIGBANG) is part of the key only when set, so the keys of
+  // everyone else are unchanged.
+  postCountsFor: (category?: string | null) => (category ? ["posts", "counts", { category }] : ["posts", "counts"]),
+  paginatedPosts: (type: string, page: number, limit: number, category?: string | null) => [
+    "posts",
+    type,
+    category ? { page, limit, category } : { page, limit },
+  ],
+  calendarPosts: (from: string, to: string, category?: string | null) => [
+    "posts",
+    "calendar",
+    category ? { from, to, category } : { from, to },
+  ],
   post: (id: string) => ["posts", "detail", id],
   tiktokCreatorInfo: (accountId: string) => ["tiktok-creator-info", accountId],
   analytics: ["analytics"],

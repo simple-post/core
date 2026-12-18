@@ -8,7 +8,7 @@ const id = z.string().min(1).max(128);
 const distinct = (list: string[]) => new Set(list).size === list.length;
 const ids = z.array(id).min(1).max(10).refine(distinct);
 export const format = z.enum(["photos", "video"]);
-const layout = {
+export const layout = {
   cut: seriesCut.optional(),
   crop: z.enum(["original", "square", "portrait"]),
   motion: z.enum(["zoom_in", "pan_left", "still"]),
@@ -28,6 +28,7 @@ export const batchSchema = z
 export const queueSchema = z.array(
   z.object({
     row: batchSchema,
+    day: z.int().min(0).max(11).optional(),
     generate: z.boolean(),
     error: z.string().optional(),
     retryAt: z.number().optional(),
@@ -106,6 +107,7 @@ export type Destination = { id: string; platform: string; label: string };
 export type Space = { id: string | null; name: string; accounts: Destination[] };
 export type PlanSummary = {
   inFlight?: boolean;
+  hasDrafts?: boolean;
   albumId?: string;
   id: string;
   name: string;

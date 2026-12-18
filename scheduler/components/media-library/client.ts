@@ -6,6 +6,7 @@ import { MediaContext } from "@/components/partner-context";
 import type { Counts } from "@/lib/media-library/usage";
 import type { MediaFile } from "@/types";
 export type Item = {
+  blurHash?: string | null;
   usage?: Counts;
   analysisState?: "ready" | "pending" | "failed" | "missing";
   description?: string | null;

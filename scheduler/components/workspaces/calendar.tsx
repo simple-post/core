@@ -1,7 +1,9 @@
 import { useScheduleCalendarState } from "@/components/schedule-calendar-context";
-import { ScheduleCalendarView, type DayEntry } from "@/components/visual/schedule-calendar";
+import { ScheduleCalendarView, type CalendarPostData, type DayEntry } from "@/components/visual/schedule-calendar";
+import { buildCalendarEntries, type SlotMarkerSet } from "@/lib/calendar-entries";
 import { addDays, addMonths, dayKey, getCalendarRange, getPeriodLabel } from "@/lib/calendar-range";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { cn } from "@/lib/utils";
 
 import { deliveryStatus, type Workspace } from "./types";
@@ -10,16 +12,19 @@ export function PlannerCalendar({
   workspace,
   open,
   create,
+  slots,
 }: {
   workspace: Workspace;
   open: (id: string) => void;
   create?: (day: Date) => void;
+  /** Open-slot markers for this workspace (BIGBANG). Omit for no markers. */
+  slots?: SlotMarkerSet;
 }) {
   const { copy, locale } = useUiCopy();
   const { view, setView, anchorDate: anchor, setAnchorDate: setAnchor } = useScheduleCalendarState();
   const now = new Date();
   const range = getCalendarRange(view, anchor);
-  const entries = new Map<string, DayEntry[]>();
+  const items: { key: string; time: Date; post: CalendarPostData }[] = [];
   for (const post of workspace.posts) {
     if (!post.plannedAt) continue;
     const time = new Date(post.plannedAt);
@@ -27,49 +32,56 @@ export function PlannerCalendar({
     const status = deliveryStatus(post);
     if (status === "canceled") continue;
     const state = workspace.states.find((s) => s.id === post.stateId);
-    const key = dayKey(time);
-    const day = entries.get(key) ?? [];
-    day.push({
+    items.push({
       key: post.id,
       time,
-      isSlot: false,
-      posts: [
-        {
-          id: post.id,
-          message: post.title,
-          status,
-          platforms: post.variants.map((v) => v.platform),
-          details: state && (
-            <span className="block truncate text-[10px] text-muted-foreground">
-              {state.kind === "approved" ? copy("Approved") : state.name}
-            </span>
-          ),
-        },
-      ],
+      post: {
+        id: post.id,
+        message: post.title,
+        status,
+        platforms: post.variants.map((v) => v.platform),
+        details: state && (
+          <span className="block truncate text-[10px] text-muted-foreground">
+            {state.kind === "approved" ? copy("Approved") : state.name}
+          </span>
+        ),
+      },
     });
-    entries.set(key, day);
   }
   for (const marker of workspace.threadsScheduleMarkers ?? []) {
     const time = new Date(marker.scheduledFor);
     if (time < range.fetchStart || time >= range.fetchEnd) continue;
-    const key = dayKey(time);
-    const day = entries.get(key) ?? [];
-    day.push({
+    items.push({
       key: marker.id,
       time,
-      isSlot: false,
-      posts: [
-        {
-          id: marker.id,
-          message: marker.message,
-          status: "external",
-          threadsSchedule: { handle: marker.handle, url: marker.threadsUrl },
-        },
-      ],
+      post: {
+        id: marker.id,
+        message: marker.message,
+        status: "external",
+        threadsSchedule: { handle: marker.handle, url: marker.threadsUrl },
+      },
     });
-    entries.set(key, day);
   }
-  for (const day of entries.values()) day.sort((a, b) => a.time.getTime() - b.time.getTime());
+
+  let entries: Map<string, DayEntry[]>;
+  if (slots) {
+    // BIGBANG: this workspace's slots are open-slot markers that planned posts
+    // fill by minute (and by platform for platform-specific slots).
+    entries = buildCalendarEntries({
+      instances: items.map(({ time, post }) => ({ time, post })),
+      markers: slots,
+      rangeStart: range.fetchStart,
+      rangeEnd: range.fetchEnd,
+    });
+  } else {
+    entries = new Map<string, DayEntry[]>();
+    for (const { key, time, post } of items) {
+      const dayEntries = entries.get(dayKey(time)) ?? [];
+      dayEntries.push({ key, time, isSlot: false, posts: [post] });
+      entries.set(dayKey(time), dayEntries);
+    }
+    for (const day of entries.values()) day.sort((a, b) => a.time.getTime() - b.time.getTime());
+  }
   return (
     <section aria-label={copy("Editorial calendar")}>
       <ScheduleCalendarView
@@ -94,8 +106,23 @@ export function PlannerCalendar({
             type="button"
             className={cn(className, target.kind === "post" && "w-full text-start")}
             onClick={() => {
-              if (target.kind === "post") open(target.id);
-              else if (target.kind === "create") create?.(target.day ?? anchor);
+              switch (target.kind) {
+                case "post": {
+                  open(target.id);
+                  break;
+                }
+                case "create": {
+                  create?.(target.day ?? anchor);
+                  break;
+                }
+                case "slot": {
+                  {
+                    create?.(parseSlotOccurrenceKey(target.id) ?? anchor);
+                    // No default
+                  }
+                  break;
+                }
+              }
             }}
           />
         )}

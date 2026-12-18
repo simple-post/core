@@ -65,6 +65,11 @@ export function PostCardView({
                     else event.currentTarget.style.visibility = "hidden";
                   }}
                 />
+              ) : post.media[0].type === "document" ? (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-secondary gap-1">
+                  <FileText className="h-8 w-8 text-muted-foreground" />
+                  <span className="text-[10px] font-semibold uppercase text-muted-foreground">PDF</span>
+                </div>
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center bg-secondary gap-1">
                   <svg
@@ -80,6 +85,11 @@ export function PostCardView({
                     />
                   </svg>
                   <span className="text-[10px] text-muted-foreground">{t("video")}</span>
+                </div>
+              )}
+              {post.media[0].type === "document" && post.media[0].thumbnailUrl && (
+                <div className="absolute bottom-1 start-1 rounded bg-black/75 px-1 py-0.5 text-[9px] font-semibold uppercase text-white">
+                  PDF
                 </div>
               )}
               {post.media.length > 1 && (

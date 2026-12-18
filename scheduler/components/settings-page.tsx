@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
+import { Feature } from "@prisma/client";
+import { useQueryClient } from "@tanstack/react-query";
 import { Repeat2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,11 +13,13 @@ import { Navbar } from "@/components/navbar";
 import { SetupReminderPreference } from "@/components/onboarding/setup-reminder-preference";
 import { PartnerSettingsLink } from "@/components/partner-library";
 import { createSlotRows, PostingSlotsSection, type PostingSlotRow } from "@/components/posting-slots-settings";
+import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { useFeatures } from "@/hooks/use-features";
 import { usePostingSlots, useUpdatePostingSlots } from "@/hooks/use-posting-slots";
 import { useRepostSettings, useUpdateRepostSettings } from "@/hooks/use-repost-settings";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -86,6 +90,9 @@ function RepostDefaultsSection({
 export default function SettingsPage() {
   const { t } = useUiTranslation();
   const readOnly = useWorkspaceReadOnly();
+  const queryClient = useQueryClient();
+  const { hasFeature } = useFeatures();
+  const bigBang = hasFeature(Feature.BIGBANG);
   const { data: settings, isLoading } = useRepostSettings();
   const updateSettings = useUpdateRepostSettings();
   const { data: savedSlots, isLoading: slotsLoading } = usePostingSlots();
@@ -123,6 +130,8 @@ export default function SettingsPage() {
       setEnabled(saved.enabled);
       setDelayHours(saved.delayHours);
       setSlots(createSlotRows(savedSlotList));
+      // Scoped slot lists and next-slot suggestions are cached separately from the general slots.
+      if (bigBang) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
       toast.success(t("settingsSaved"));
     } catch (error) {
       logClientError(error, "Failed to save settings");
@@ -160,6 +169,7 @@ export default function SettingsPage() {
 
         <HelpLink path="/scheduling#calendar-and-posting-slots">{t("postingSlotHelp")}</HelpLink>
         <PostingSlotsSection slots={slots} onChange={setSlots} disabled={disabled} />
+        {bigBang && <SchedulingSettings workspaceId={null} canEdit={!readOnly} variant="page" includeGeneral={false} />}
         {!readOnly && (
           <>
             <SetupReminderPreference />

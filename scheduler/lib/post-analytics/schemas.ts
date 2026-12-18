@@ -184,7 +184,7 @@ export const PostSummaryItemSchema = z
       }),
     ),
     thumbnailUrl: z.string().nullable(),
-    mediaType: z.enum(["image", "video"]).nullable(),
+    mediaType: z.enum(["image", "video", "document"]).nullable(),
   })
   .meta({ id: "PostAnalyticsSummaryItem" });
 

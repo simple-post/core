@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { PostsModel } from "@/lib/db";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireReadAuth } from "@/lib/middleware/auth";
+import { categoryFilterFromSearchParams } from "@/lib/scheduling/access";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { externalPostListFilter, isExternalRestSession } from "@/lib/youtube/api-access";
@@ -49,8 +50,9 @@ export async function GET(req: NextRequest) {
       session.user.id,
       isExternalRestSession(session) ? await externalPostListFilter(session.user.id) : undefined,
     );
+    const category = await categoryFilterFromSearchParams(session.user.id, searchParams);
     const [posts, threadsSchedules] = await Promise.all([
-      repository.getPostsBetween(from, to),
+      repository.getPostsBetween(from, to, category ? { category } : {}),
       listThreadsScheduleMarkers(session.user.id, from, to),
     ]);
     return NextResponse.json({ posts, threadsSchedules });

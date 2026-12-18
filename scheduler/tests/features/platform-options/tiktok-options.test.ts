@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { AccountOptionsComponent } from "@/features/platform-options/account-options";
 
+jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
+
 jest.mock("@/hooks/use-accounts", () => ({
   useAccounts: () => ({ data: [{ id: "tt", platform: "tiktok", username: "creator" }], isLoading: false }),
 }));

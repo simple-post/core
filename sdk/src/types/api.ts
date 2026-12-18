@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { StoryPlacementSchema, type Platform } from "./post";
+import { InstagramOptionsSchema, StoryPlacementSchema, type Platform } from "./post";
 
 import { ImageFitSchema } from "../image-fit";
 
@@ -9,7 +9,8 @@ export const MediaFileSchema = z.object({
   url: z.url(),
   thumbnailUrl: z.url().optional(),
   altText: z.string().trim().max(500).optional(),
-  type: z.enum(["image", "video"]),
+  title: z.string().trim().max(400).optional(),
+  type: z.enum(["image", "video", "document"]),
   contentType: z.string().optional(),
   filename: z.string(),
   size: z.number().int().nonnegative(),
@@ -33,12 +34,20 @@ export const AccountOptionsValueSchema = z
     selfDeclaredMadeForKids: z.boolean().optional(),
     publishAt: z.string().optional(),
     placement: StoryPlacementSchema.optional(),
-    paidPartnership: z
-      .boolean()
-      .optional()
-      .describe(
-        'Instagram via Facebook Login only. Apply the native Paid Partnership label to a photo, carousel or Reel. Stories cannot carry it; with placement "both", only the Reel is labeled.',
-      ),
+    paidPartnership: InstagramOptionsSchema.shape.paidPartnership,
+    collaborators: InstagramOptionsSchema.shape.collaborators,
+    userTags: InstagramOptionsSchema.shape.userTags,
+    locationId: InstagramOptionsSchema.shape.locationId,
+    shareToFeed: InstagramOptionsSchema.shape.shareToFeed,
+    coverUrl: InstagramOptionsSchema.shape.coverUrl,
+    thumbOffsetMs: InstagramOptionsSchema.shape.thumbOffsetMs,
+    audioName: InstagramOptionsSchema.shape.audioName,
+    trialGraduation: InstagramOptionsSchema.shape.trialGraduation,
+    aiGenerated: InstagramOptionsSchema.shape.aiGenerated,
+    productTags: InstagramOptionsSchema.shape.productTags,
+    brandedContentSponsorIds: InstagramOptionsSchema.shape.brandedContentSponsorIds,
+    poll: InstagramOptionsSchema.shape.poll,
+    commentPrompt: InstagramOptionsSchema.shape.commentPrompt,
     privacyStatus: z.enum(["public", "private", "unlisted"]).optional(),
     publishMode: z
       .enum(["draft", "public"])
@@ -124,6 +133,17 @@ export const RepostSettingsSchema = z.object({
 
 export type RepostSettings = z.infer<typeof RepostSettingsSchema>;
 
+export const FIRST_COMMENT_MAX_DELAY_MINUTES = 24 * 60 * 7;
+export const FIRST_COMMENT_MAX_LENGTH = 10_000;
+
+export const FirstCommentSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  text: z.string().max(FIRST_COMMENT_MAX_LENGTH).default(""),
+  delayMinutes: z.number().int().min(0).max(FIRST_COMMENT_MAX_DELAY_MINUTES).default(0),
+});
+
+export type FirstCommentSettings = z.infer<typeof FirstCommentSettingsSchema>;
+
 export const RepostTargetSchema = z.object({
   postId: z.string().min(1),
   uri: z.string().optional(),
@@ -163,8 +183,22 @@ export type RepostPostInput = z.infer<typeof repostPostSchema>;
 // Repost capability lives in the browser-safe platform-names module so client
 // bundles can import it without dragging in the Node-only SDK barrel. Re-exported
 // here to keep the `@simple-post/sdk` barrel surface unchanged for server callers.
-export { REPOST_CAPABLE_PLATFORMS, isRepostCapablePlatform } from "../platform-names";
-export type { RepostCapablePlatform } from "../platform-names";
+export {
+  REPOST_CAPABLE_PLATFORMS,
+  isRepostCapablePlatform,
+  FIRST_COMMENT_CAPABLE_PLATFORMS,
+  FIRST_COMMENT_DEFAULT_SCOPE_PLATFORMS,
+  FIRST_COMMENT_REQUIRED_SCOPES,
+  FIRST_COMMENT_MAX_LENGTHS,
+  isFirstCommentCapablePlatform,
+  hasFirstCommentPermission,
+  getFirstCommentMaxLength,
+} from "../platform-names";
+export type {
+  RepostCapablePlatform,
+  FirstCommentCapablePlatform,
+  FirstCommentDefaultScopePlatform,
+} from "../platform-names";
 
 export const createPostSchema = z.object({
   imageFit: ImageFitSchema.optional(),
@@ -175,6 +209,7 @@ export const createPostSchema = z.object({
   accountOptions: AccountOptionsMapSchema.optional(),
   accountOverrides: AccountOverridesMapSchema.optional(),
   repost: RepostSettingsSchema.optional(),
+  firstComment: FirstCommentSettingsSchema.optional(),
   media: z.array(MediaFileSchema).optional(),
   thread: ThreadSchema.optional(),
   idempotencyKey: z
@@ -197,6 +232,7 @@ export const validationRequestSchema = z.object({
   accountOptions: AccountOptionsMapSchema.optional(),
   accountOverrides: AccountOverridesMapSchema.optional(),
   thread: ThreadSchema.optional(),
+  firstComment: FirstCommentSettingsSchema.optional(),
 });
 
 export type ValidationRequestInput = z.infer<typeof validationRequestSchema>;

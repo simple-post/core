@@ -1,9 +1,15 @@
 import fs from "node:fs";
+import path from "node:path";
 
 import axios from "axios";
 
 import { fetchLinkedInAccountAnalytics, fetchLinkedInPostAnalytics } from "./analytics";
-import { LINKEDIN_MAX_IMAGES, LINKEDIN_MAX_VIDEOS, LINKEDIN_VALIDATION_RULES } from "./validation";
+import {
+  LINKEDIN_MAX_DOCUMENTS,
+  LINKEDIN_MAX_IMAGES,
+  LINKEDIN_MAX_VIDEOS,
+  LINKEDIN_VALIDATION_RULES,
+} from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
 import { getContentType, resolveMediaPath, TempFileManager } from "../../utils";
@@ -12,10 +18,12 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult, RepostResult } from "../../types";
+import type { CommentResult, PostResult, RepostResult } from "../../types";
 import type {
+  CommentTarget,
   PostOptions,
   Content,
+  DocumentMedia,
   Media,
   PostOptionsWithCredentials,
   QuoteTarget,
@@ -34,11 +42,28 @@ interface LinkedInAssetStatus {
   recipes?: { recipe?: string; status?: string }[];
 }
 
+interface LinkedInDocumentUploadInfo {
+  document: string;
+  uploadUrl: string;
+}
+
+interface LinkedInDocumentStatus {
+  status?: string;
+}
+
 const LINKEDIN_REST_VERSION = "202606";
 const LINKEDIN_VIDEO_RECIPE = "urn:li:digitalmediaRecipe:feedshare-video";
 const ASSET_PROCESSING_TIMEOUT_MS = 180_000;
 const ASSET_POLL_INTERVAL_MS = 3000;
 const UPLOAD_TIMEOUT_MS = 600_000;
+
+function deriveDocumentTitle(document: DocumentMedia, resolvedPath: string, options?: PostOptions["linkedin"]): string {
+  const explicit = document.title?.trim() || options?.title?.trim();
+  if (explicit) return explicit;
+  const rawName = document.filename?.trim() || path.basename(resolvedPath);
+  const stripped = rawName.replace(/\.pdf$/i, "").trim();
+  return stripped || "Document";
+}
 
 /** Allowlisted diagnostics only: provider errors carry the bearer token and signed upload URL. */
 function stageDetails(stage: string, error: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -255,6 +280,146 @@ export class LinkedInPublisher extends Publisher {
     }
   }
 
+  private restHeaders(contentType?: string): Record<string, string> {
+    return {
+      Authorization: `Bearer ${this.accessToken}`,
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Linkedin-Version": LINKEDIN_REST_VERSION,
+      ...(contentType ? { "Content-Type": contentType } : {}),
+    };
+  }
+
+  private async initializeDocumentUpload(): Promise<LinkedInDocumentUploadInfo> {
+    try {
+      const response = await withTransientRetry(() =>
+        axios.post(
+          "https://api.linkedin.com/rest/documents?action=initializeUpload",
+          {
+            initializeUploadRequest: {
+              owner: `urn:li:person:${this.memberId}`,
+            },
+          },
+          {
+            timeout: 30_000,
+            headers: this.restHeaders("application/json"),
+          },
+        ),
+      );
+
+      const uploadUrl = response.data?.value?.uploadUrl;
+      const documentUrn = response.data?.value?.document;
+
+      if (typeof uploadUrl !== "string" || !uploadUrl || typeof documentUrn !== "string" || !documentUrn) {
+        throw new PostError(PostErrorType.PREPARATION_ERROR, "LinkedIn did not return document upload information.", {
+          stage: "register",
+        });
+      }
+
+      return { document: documentUrn, uploadUrl };
+    } catch (error: unknown) {
+      if (error instanceof PostError) throw error;
+      const status = httpStatus(error);
+      this.logger.error(`Failed to initialize LinkedIn document upload${status ? ` (HTTP ${status})` : ""}.`);
+      throw new PostError(
+        status === 401 ? PostErrorType.CREDENTIALS_ERROR : PostErrorType.PREPARATION_ERROR,
+        status === 401
+          ? "LinkedIn rejected the credentials while registering the document upload."
+          : "LinkedIn did not register the document upload. No post was created; retry the post.",
+        stageDetails("register", error),
+      );
+    }
+  }
+
+  private async uploadDocument(resolvedPath: string, uploadUrl: string): Promise<void> {
+    if (!fs.existsSync(resolvedPath)) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, `Media file not found: ${resolvedPath}`);
+    }
+
+    try {
+      await withTransientRetry(async (remainingMs) => {
+        const fileStream = fs.createReadStream(resolvedPath);
+        try {
+          await axios.put(uploadUrl, fileStream, {
+            timeout: Math.min(UPLOAD_TIMEOUT_MS, remainingMs),
+            headers: {
+              Authorization: `Bearer ${this.accessToken}`,
+              "Content-Type": "application/pdf",
+            },
+            maxContentLength: Infinity,
+            maxBodyLength: Infinity,
+          });
+        } finally {
+          fileStream.destroy();
+        }
+      });
+    } catch (error: unknown) {
+      const status = httpStatus(error);
+      this.logger.error(`Failed to upload LinkedIn document${status ? ` (HTTP ${status})` : ""}.`);
+      throw new PostError(
+        PostErrorType.PREPARATION_ERROR,
+        "LinkedIn did not accept the uploaded PDF document. No post was created; retry the post.",
+        stageDetails("upload", error),
+      );
+    }
+  }
+
+  private async waitForDocument(documentUrn: string): Promise<void> {
+    const deadline = Date.now() + ASSET_PROCESSING_TIMEOUT_MS;
+    const details = (extra: Record<string, unknown> = {}) => ({ stage: "processing", documentUrn, ...extra });
+    let status: string | undefined;
+
+    while (true) {
+      if (Date.now() >= deadline) {
+        throw new PostError(
+          PostErrorType.PREPARATION_ERROR,
+          "LinkedIn did not finish processing the PDF document within 3 minutes. No post was created; retry the post.",
+          details({ status }),
+        );
+      }
+
+      try {
+        const response = await withTransientRetry(
+          (remainingMs) =>
+            axios.get<LinkedInDocumentStatus>(
+              `https://api.linkedin.com/rest/documents/${encodeURIComponent(documentUrn)}`,
+              {
+                timeout: Math.min(30_000, remainingMs),
+                headers: this.restHeaders(),
+              },
+            ),
+          { deadline },
+        );
+        status = response.data?.status;
+      } catch (error: unknown) {
+        throw new PostError(
+          PostErrorType.PREPARATION_ERROR,
+          "Could not confirm that LinkedIn finished processing the PDF document. No post was created; retry the post.",
+          stageDetails("processing", error, { documentUrn }),
+        );
+      }
+
+      if (status === "AVAILABLE") return;
+      if (status === "PROCESSING_FAILED") {
+        throw new PostError(
+          PostErrorType.INVALID_CONTENT,
+          "LinkedIn could not process the uploaded PDF document. Check the file before publishing again.",
+          details({ code: "document_processing_failed", status }),
+        );
+      }
+      if (status !== "PROCESSING" && status !== "WAITING_UPLOAD") {
+        throw new PostError(
+          PostErrorType.PREPARATION_ERROR,
+          "LinkedIn returned an unrecognized document processing status. No post was created; retry the post.",
+          details({ status }),
+        );
+      }
+
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(ASSET_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now()))),
+      );
+    }
+  }
+
   static validate(content: Content, options?: PostOptions["linkedin"]): ValidationResult {
     return validateContentForPlatform("linkedin", content, { linkedin: options });
   }
@@ -273,8 +438,53 @@ export class LinkedInPublisher extends Publisher {
 
     try {
       const media = content.media ?? [];
+      const documents = media
+        .filter((item): item is DocumentMedia => item.type === "document")
+        .slice(0, LINKEDIN_MAX_DOCUMENTS);
       const images = media.filter((item) => item.type === "image").slice(0, LINKEDIN_MAX_IMAGES);
       const videos = media.filter((item) => item.type === "video").slice(0, LINKEDIN_MAX_VIDEOS);
+      const visibility = options?.linkedin?.visibility ?? "PUBLIC";
+
+      if (documents.length > 0) {
+        const document = documents[0];
+        const { path: resolvedPath, cleanup } = await resolveMediaPath(document);
+        tempFileManager.add(cleanup);
+
+        const { document: documentUrn, uploadUrl } = await this.initializeDocumentUpload();
+        await this.uploadDocument(resolvedPath, uploadUrl);
+        await this.waitForDocument(documentUrn);
+
+        const title = deriveDocumentTitle(document, resolvedPath, options?.linkedin);
+        const restPayload = {
+          author: `urn:li:person:${this.memberId}`,
+          commentary: content.text ?? "",
+          visibility,
+          distribution: {
+            feedDistribution: "MAIN_FEED",
+            targetEntities: [],
+            thirdPartyDistributionChannels: [],
+          },
+          content: {
+            media: {
+              id: documentUrn,
+              title,
+            },
+          },
+          lifecycleState: "PUBLISHED",
+          isReshareDisabledByAuthor: false,
+        };
+
+        publishSubmitted = true;
+        const response = await axios.post("https://api.linkedin.com/rest/posts", restPayload, {
+          timeout: 30_000,
+          headers: this.restHeaders("application/json"),
+        });
+
+        return {
+          id: response.data?.id || response.headers?.["x-restli-id"],
+          error: PostErrorType.NO_ERROR,
+        };
+      }
 
       let shareMediaCategory: "NONE" | "IMAGE" | "VIDEO" = "NONE";
       const mediaEntries: Array<Record<string, unknown>> = [];
@@ -312,8 +522,6 @@ export class LinkedInPublisher extends Publisher {
           });
         }
       }
-
-      const visibility = options?.linkedin?.visibility ?? "PUBLIC";
 
       const payload: Record<string, unknown> = {
         author: `urn:li:person:${this.memberId}`,
@@ -420,6 +628,53 @@ export class LinkedInPublisher extends Publisher {
 
   async repostContent(target: RepostTarget, options?: PostOptionsWithCredentials): Promise<RepostResult> {
     return this.publishReshare(target.postId, "", options, "repost");
+  }
+
+  async commentContent(text: string, target: CommentTarget): Promise<CommentResult> {
+    if (text.length > 1250) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, "LinkedIn comments cannot exceed 1,250 characters.");
+    }
+
+    try {
+      const response = await this.client.post(`/socialActions/${encodeURIComponent(target.postId)}/comments`, {
+        actor: `urn:li:person:${this.memberId}`,
+        object: target.postId,
+        message: { text },
+      });
+
+      return {
+        id: response.data?.id || response.headers?.["x-restli-id"] || target.postId,
+        error: PostErrorType.NO_ERROR,
+      };
+    } catch (error: unknown) {
+      const status = httpStatus(error);
+      const err = error as { response?: { data?: { message?: string } }; message?: string };
+      this.logger.error(`Failed to comment on LinkedIn${status ? ` (HTTP ${status})` : ""}.`);
+      let errorType = PostErrorType.API_ERROR;
+      switch (status) {
+        case 401: {
+          errorType = PostErrorType.CREDENTIALS_ERROR;
+          break;
+        }
+        case 429: {
+          errorType = PostErrorType.RATE_LIMIT_ERROR;
+          break;
+        }
+        case 400:
+        case 403: {
+          {
+            errorType = PostErrorType.PUBLISH_REJECTED;
+            // No default
+          }
+          break;
+        }
+      }
+      throw new PostError(
+        errorType,
+        `Failed to comment on LinkedIn: ${err.response?.data?.message || err.message || "Unknown error"}`,
+        stageDetails("comment", error),
+      );
+    }
   }
 
   protected async fetchPostAnalytics(

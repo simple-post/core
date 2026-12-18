@@ -1,4 +1,5 @@
 import { describeDisplayMessage } from "../../validation/display-message";
+import { validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -13,6 +14,7 @@ export function validateForemContent(content: Content): ValidationResult {
   const warnings: ValidationIssue[] = [];
   const text = content.text ?? "";
   const media = content.media ?? [];
+  errors.push(...validateUnsupportedDocuments("forem", "Forem", media));
   if (!text.trim() && media.length === 0)
     errors.push(
       describeDisplayMessage(

@@ -32,6 +32,13 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       contentLength: input.size,
     });
 
+    let mediaType: "image" | "video" | "document" = "image";
+    if (contentType.startsWith("video/")) {
+      mediaType = "video";
+    } else if (contentType === "application/pdf") {
+      mediaType = "document";
+    }
+
     res.json({
       uploadUrl,
       method: "PUT",
@@ -41,7 +48,7 @@ router.post("/", async (req: Request, res: Response): Promise<void> => {
       media: {
         id: randomUUID(),
         url: publicUrl,
-        type: contentType.startsWith("video/") ? "video" : "image",
+        type: mediaType,
         filename: input.filename,
         size: input.size,
       },

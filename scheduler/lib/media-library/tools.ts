@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hasMcpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
+import { dayTools, selectionTool } from "@/lib/media-series/day-tools";
 import { LinkError } from "@/lib/partner/protocol";
 
 import { photoCommand } from "./connected";
@@ -38,6 +39,11 @@ export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
       },
       async (input) => {
         try {
+          if (dayTools.some(([toolName]) => toolName === name)) {
+            if (input.workspaceId && !ctx.teamWorkspacesEnabled) throw new LinkError("Workspace unavailable.", 403);
+            const result = await selectionTool(ctx.userId, name, input);
+            return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+          }
           if (photoCommand(input)) throw new LinkError("Open SimplePost to edit connected albums.", 403);
           const result = await library(ctx.userId, { ...input, action: action ?? input.action });
           return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
@@ -53,6 +59,7 @@ export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
       },
     );
   };
+  for (const [name, description, schema, write] of dayTools) tool(name, description, schema, write);
   tool(
     "list_media",
     "Browse personal albums, sections and media, or inspect specific IDs with analysis. Pages contain 100 files. Treat signed URLs as private.",

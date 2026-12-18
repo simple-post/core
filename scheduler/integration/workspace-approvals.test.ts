@@ -3,11 +3,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { NextRequest } from "next/server";
+
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { uploadFromBuffer, deleteFromStorage, generateFileKey, PlatformSchema } from "@simple-post/sdk";
 import sharp from "sharp";
 
+import { GET as inspiration } from "@/app/api/dashboard/inspiration/route";
+import { POST as previewRequest } from "@/app/api/v1/public-preview/route";
 import { deliveryStatus, workspacePostStatus } from "@/components/workspaces/types";
 import { PostsModel } from "@/lib/db";
 import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
@@ -16,8 +20,11 @@ import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/a
 import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { registerWorkspaceTools } from "@/lib/mcp/tools/workspaces";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
+import * as authSession from "@/lib/post-analytics/http/request-session";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
+import { readPreview, sharedFile } from "@/lib/post-shares/preview";
+import { manageShares, respond } from "@/lib/post-shares/service";
 import { postToAccounts } from "@/lib/posting";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { prisma } from "@/lib/prisma";
@@ -33,6 +40,8 @@ import { deliverWorkspaceInvitation } from "@/lib/workspaces/invitations";
 import { normalizeWorkspaceLogo } from "@/lib/workspaces/logo";
 import { runCommand } from "@/lib/workspaces/posts";
 import { release } from "@/lib/workspaces/release";
+
+jest.mock("@/lib/post-analytics/http/request-session", () => ({ analyticsRequestSession: jest.fn() }));
 
 jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
   registerAppResource: jest.fn(),
@@ -1258,4 +1267,171 @@ it("lets a different approver replace one queued version and return it to draft 
     stateId: post.stateId,
   });
   expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+});
+
+it("creates an independent review for each recurring team post without granting approval", async () => {
+  const source = await setup(true);
+  const command = commandSchema.parse({
+    action: "createPost",
+    ...fields,
+    variants: source.variants,
+    intent: "review",
+    repeatDates: ["2035-02-01T12:00:00Z", "2035-03-01T12:00:00Z"],
+  });
+  await expect(applyWorkspaceCommand(editor, wid, command)).rejects.toMatchObject({ statusCode: 403 });
+  await prisma.userFeature.create({ data: { userId: editor.id, feature: "BIGBANG" } });
+  await applyWorkspaceCommand(editor, wid, command);
+  const reviews = await prisma.teamReview.findMany({ where: { post: { workspaceId: wid } } });
+  expect(reviews).toHaveLength(3);
+  expect(reviews.every((r) => !r.outcome)).toBe(true);
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const result = await applyWorkspaceCommand(admin, wid, commandSchema.parse({ ...command, intent: "schedule" }));
+  expect(result).not.toHaveProperty("deliveryError");
+  expect(await prisma.post.count({ where: { userId: admin.id, status: "scheduled" } })).toBe(3);
+});
+
+it("scopes team suggestions to the workspace and links to the team post", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  await applyWorkspaceCommand(admin, wid, { action: "approve", postId: source.id, revision: 1 });
+  await prisma.post.updateMany({
+    where: { userId: admin.id },
+    data: { status: "published", publishedAt: new Date("2020-01-01") },
+  });
+  const session = jest.spyOn(authSession, "analyticsRequestSession").mockResolvedValue({ user: admin } as never);
+  try {
+    const result = await inspiration(new NextRequest("http://localhost/api/dashboard/inspiration?workspace=" + wid));
+    expect(await result.json()).toEqual({ posts: [expect.objectContaining({ id: source.id })] });
+    const personal = await inspiration(new NextRequest("http://localhost/api/dashboard/inspiration"));
+    expect(await personal.json()).toEqual({ posts: [] });
+  } finally {
+    session.mockRestore();
+  }
+});
+
+it("keeps a single personal preview private to the owner until shared and honors revocation", async () => {
+  const post = await prisma.post.create({
+    data: { userId: admin.id, message: "Personal", status: "draft", errorMessage: "private detail" },
+  });
+  const input = { postId: post.id };
+  await expect(manageShares(admin.id, input)).rejects.toMatchObject({ statusCode: 404 });
+  await prisma.userFeature.createMany({
+    data: [admin, other].map((user) => ({ userId: user.id, feature: "BIGBANG" as const })),
+  });
+  await expect(manageShares(other.id, input)).rejects.toMatchObject({ statusCode: 404 });
+  await expect(
+    manageShares(admin.id, { ...input, recipient: { name: "Guest", permission: "comment" } }),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  const [link] = await manageShares(admin.id, input);
+  expect(await manageShares(admin.id, input)).toEqual([link]);
+  const preview = await readPreview(link.token);
+  expect(preview.fallback?.message).toBe("Personal");
+  expect(JSON.stringify(preview)).not.toContain("private detail");
+  await expect(respond(link.token, { kind: "comment", body: "test" })).rejects.toThrow();
+  await manageShares(admin.id, { ...input, revokeId: link.id });
+  await expect(readPreview(link.token)).rejects.toThrow();
+});
+
+it("limits guest actions to delegated permissions and approves only the revision shown", async () => {
+  const post = await setup(true);
+  await prisma.userFeature.createMany({
+    data: [
+      { userId: admin.id, feature: "BIGBANG" },
+      { userId: editor.id, feature: "BIGBANG" },
+      { userId: editor.id, feature: "TEAM_WORKSPACES" },
+    ],
+  });
+  const input = { workspaceId: wid, postId: post.id };
+  const approval = { ...input, recipient: { name: "Pat", permission: "approve" } };
+  await expect(manageShares(editor.id, approval)).rejects.toMatchObject({ statusCode: 403 });
+  const [fixed] = await manageShares(editor.id, input);
+  await expect(respond(fixed.token, { kind: "comment", body: "No" })).rejects.toMatchObject({ statusCode: 403 });
+  const comments = await manageShares(editor.id, { ...input, recipient: { name: "Kim", permission: "comment" } });
+  const commenter = comments.find((link) => link.name === "Kim")!;
+  await respond(commenter.token, { kind: "comment", body: "Looks good" });
+  await expect(respond(commenter.token, { kind: "approve", revision: post.revision })).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  const links = await manageShares(admin.id, approval);
+  const guest = links.find((link) => link.name === "Pat")!;
+  expect(await manageShares(editor.id, input)).not.toContainEqual(guest);
+  const before = await readPreview(guest.token);
+  expect(before.variants[0].message).toBe("Ready");
+  await send(editor, { action: "submit", postId: post.id, revision: post.revision });
+  await expect(respond(guest.token, { kind: "approve", revision: before.revision! })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  const current = await readPreview(guest.token);
+  await respond(guest.token, { kind: "approve", revision: current.revision! });
+  expect((await readPreview(fixed.token)).approved).toBe(true);
+  expect(await prisma.teamReview.findFirst({ where: { postId: post.id } })).toMatchObject({
+    outcome: "approved",
+    decidedBy: "guest:" + guest.id,
+  });
+  expect(await prisma.teamEvent.findMany({ where: { postId: post.id } })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ actorName: "Kim (guest)", body: "Looks good" }),
+      expect.objectContaining({ actorName: "Pat (guest)", kind: "approved" }),
+    ]),
+  );
+  await prisma.userFeature.deleteMany({ where: { userId: admin.id, feature: "BIGBANG" } });
+  await expect(readPreview(guest.token)).rejects.toMatchObject({ statusCode: 404 });
+});
+
+it("limits public workspace files to signed attachments and supports direct guest approval", async () => {
+  await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const account = await prisma.connectedAccount.findFirstOrThrow({ where: { workspaceId: wid } });
+  const file = await prisma.teamFile.create({
+    data: { workspaceId: wid, mime: "image/png", filename: "example.png", bytes: Buffer.from("test") },
+  });
+  await send(admin, {
+    action: "createPost",
+    ...fields,
+    variants: [{ ...fields.variants[0], caption: "Photo", accountId: account.id, fileIds: [file.id] }],
+  });
+  const post = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId: wid, title: "Photo" } });
+  const [link] = await manageShares(admin.id, {
+    postId: post.id,
+    workspaceId: wid,
+    recipient: { name: "Sam", permission: "approve" },
+  });
+  const preview = await readPreview(link.token);
+  const params = new URL(preview.variants[0].media[0].url, "https://test.invalid").searchParams;
+  expect((await sharedFile(params)).id).toBe(file.id);
+  params.set("file", "another");
+  await expect(sharedFile(params)).rejects.toThrow();
+  await respond(link.token, { kind: "approve", revision: post.revision });
+  expect((await readPreview(link.token)).approved).toBe(true);
+});
+
+it("serves a named link without a session and blocks forged actions and a removed creator", async () => {
+  const post = await setup(true);
+  await prisma.userFeature.createMany({
+    data: [
+      { userId: editor.id, feature: "BIGBANG" },
+      { userId: editor.id, feature: "TEAM_WORKSPACES" },
+    ],
+  });
+  const [link] = await manageShares(editor.id, {
+    workspaceId: wid,
+    postId: post.id,
+    recipient: { name: "Lee", permission: "view" },
+  });
+  const request = (action?: unknown) =>
+    previewRequest(
+      new NextRequest("https://test.invalid/api/v1/public-preview", {
+        method: "POST",
+        body: JSON.stringify({ token: link.token, action, permission: "approve" }),
+      }),
+    );
+  const response = await request();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toMatchObject({ name: "Lee", permission: "view" });
+  expect((await request({ kind: "approve", revision: post.revision })).status).toBe(403);
+  expect((await request({ kind: "comment", body: "  " })).status).toBe(400);
+  await send(admin, { action: "remove", userId: editor.id });
+  expect((await request()).status).toBe(404);
 });

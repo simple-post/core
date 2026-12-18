@@ -51,7 +51,21 @@ export const VideoSchema = BaseVideoSchema.refine((data) => data.path || data.ur
   message: "Either path or url must be provided",
 });
 
-export const MediaSchema = z.discriminatedUnion("type", [ImageSchema, VideoSchema]);
+const BaseDocumentSchema = z.object({
+  type: z.literal("document"),
+  contentType: z.string().optional(),
+  path: z.string().optional(),
+  url: z.url().optional(),
+  size: z.number().int().nonnegative().optional(),
+  title: z.string().trim().max(400).optional(),
+  filename: z.string().optional(),
+});
+
+export const DocumentSchema = BaseDocumentSchema.refine((data) => data.path || data.url, {
+  message: "Either path or url must be provided",
+});
+
+export const MediaSchema = z.discriminatedUnion("type", [ImageSchema, VideoSchema, DocumentSchema]);
 
 export const CommonOptionsSchema = z.object({
   logLevel: z.enum(["none", "error", "warn", "info"]).optional(),
@@ -139,9 +153,151 @@ export const FacebookOptionsSchema = z.object({
     .optional(),
 });
 
+export const InstagramUsernameSchema = z
+  .string()
+  .trim()
+  .max(31)
+  .describe("Instagram username. A leading @ is optional.");
+
+export const InstagramUserTagSchema = z
+  .object({
+    username: InstagramUsernameSchema,
+    x: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe("Distance from the left edge, from 0 to 1. Required on a feed photo."),
+    y: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe("Distance from the top edge, from 0 to 1. Required on a feed photo."),
+    mediaIndex: z
+      .number()
+      .int()
+      .min(0)
+      .max(9)
+      .optional()
+      .describe("Carousel photo index, starting at 0. Required when the post has more than one photo."),
+  })
+  .describe("Tag a public Instagram account on a photo, Reel, or Story.");
+
+export const InstagramProductTagSchema = z
+  .object({
+    productId: z.string().describe("Numeric product ID from the account catalog."),
+    x: z.number().min(0).max(1).optional().describe("Photo-only distance from the left edge, from 0 to 1."),
+    y: z.number().min(0).max(1).optional().describe("Photo-only distance from the top edge, from 0 to 1."),
+    mediaIndex: z
+      .number()
+      .int()
+      .min(0)
+      .max(9)
+      .optional()
+      .describe("Carousel item index, starting at 0. Omit to tag the whole carousel."),
+  })
+  .describe("Tag a catalog product. Requires Instagram connected through a Facebook Page.");
+
+const InstagramPollOptionSchema = z.string().trim().min(1).max(25);
+
+export const InstagramPollSchema = z
+  .object({
+    optionA: InstagramPollOptionSchema.optional(),
+    optionB: InstagramPollOptionSchema.optional(),
+    optionC: InstagramPollOptionSchema.optional(),
+    optionD: InstagramPollOptionSchema.optional(),
+    extended: z.boolean().optional().describe("Leave the poll open instead of closing it after 3 days."),
+  })
+  .describe(
+    "Caption poll for a feed photo, Reel, or carousel. optionD requires optionC. Requires a caption and Instagram connected through a Facebook Page. Stories cannot carry a poll.",
+  );
+
 export const InstagramOptionsSchema = z.object({
   placement: StoryPlacementSchema.optional(),
-  paidPartnership: z.boolean().optional(),
+  paidPartnership: z
+    .boolean()
+    .optional()
+    .describe(
+      'Instagram via Facebook Login only. Apply the native Paid Partnership label to a photo, carousel, or Reel. Stories cannot carry it; with placement "both", only the feed post or Reel is labeled.',
+    ),
+  collaborators: z
+    .array(InstagramUsernameSchema)
+    .min(1)
+    .max(3)
+    .optional()
+    .describe(
+      "Up to 3 Instagram usernames invited as collaborators on a feed photo, Reel, or carousel. Not supported on Stories.",
+    ),
+  userTags: z
+    .array(InstagramUserTagSchema)
+    .min(1)
+    .max(20)
+    .optional()
+    .describe(
+      "Public accounts to tag. Feed photos need x and y. Stories may omit the position. Reels take a username only.",
+    ),
+  locationId: z
+    .string()
+    .regex(/^\d+$/u)
+    .optional()
+    .describe(
+      "Numeric Facebook Page ID of a place to tag on a feed photo, Reel, or carousel. The Page must have location data. Not supported on Stories.",
+    ),
+  shareToFeed: z
+    .boolean()
+    .optional()
+    .describe(
+      "Reels and carousels. False keeps a Reel out of the main feed. Meta does not guarantee where it appears.",
+    ),
+  coverUrl: z
+    .url()
+    .optional()
+    .describe("Public HTTPS JPEG used as the Reel cover. Overrides thumbOffsetMs when both are set."),
+  thumbOffsetMs: z
+    .number()
+    .int()
+    .min(0)
+    .max(900_000)
+    .optional()
+    .describe("Milliseconds into a Reel or carousel video to use as the cover frame."),
+  audioName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("Name for a Reel's original audio. Meta allows renaming it once."),
+  trialGraduation: z
+    .enum(["MANUAL", "SS_PERFORMANCE"])
+    .optional()
+    .describe(
+      "Publish a Reel as a trial. MANUAL graduates it in the Instagram app. SS_PERFORMANCE graduates it automatically if it performs well.",
+    ),
+  aiGenerated: z.boolean().optional().describe("Disclose that the post was generated or edited with AI."),
+  productTags: z
+    .array(InstagramProductTagSchema)
+    .min(1)
+    .max(5)
+    .optional()
+    .describe(
+      "Up to 5 catalog products. Requires Instagram connected through a Facebook Page and shopping permissions. Not supported on Stories.",
+    ),
+  brandedContentSponsorIds: z
+    .array(z.string().regex(/^\d+$/u))
+    .min(1)
+    .max(2)
+    .optional()
+    .describe(
+      "Up to 2 numeric Instagram user IDs tagged as brand partners. Requires Instagram connected through a Facebook Page. Not supported on Stories.",
+    ),
+  poll: InstagramPollSchema.optional(),
+  commentPrompt: z
+    .boolean()
+    .optional()
+    .describe(
+      "Use the caption as a comment prompt. Requires a caption and Instagram connected through a Facebook Page. Cannot be combined with a poll. Not supported on Stories.",
+    ),
   credentials: z
     .object({
       accessToken: z.string(),
@@ -231,6 +387,7 @@ export const ThreadsOptionsSchema = z.object({
 
 export const LinkedInOptionsSchema = z.object({
   visibility: z.enum(["PUBLIC", "CONNECTIONS"]).optional(),
+  title: z.string().trim().max(400).optional(),
   credentials: z
     .object({
       accessToken: z.string(),
@@ -302,10 +459,18 @@ export const RepostSchema = z.object({
   options: PostOptionsSchema.optional(),
 });
 
-// Quote targets use the same platform identifiers as reposts. Bluesky needs
-// the record uri/cid pair in addition to the public post id; other platforms
+// Quote and comment targets use the same platform identifiers as reposts. Bluesky
+// needs the record uri/cid pair in addition to the public post id; other platforms
 // use postId directly.
 export const QuoteTargetSchema = RepostTargetSchema;
+export const CommentTargetSchema = RepostTargetSchema;
+
+export const CommentSchema = z.object({
+  text: z.string().min(1),
+  target: CommentTargetSchema,
+  platforms: z.array(PlatformSchema),
+  options: PostOptionsSchema.optional(),
+});
 
 export const QuoteSchema = z
   .object({
@@ -322,6 +487,7 @@ export const QuoteSchema = z
 export type Platform = z.infer<typeof PlatformSchema>;
 export type Image = z.infer<typeof ImageSchema>;
 export type Video = z.infer<typeof VideoSchema>;
+export type DocumentMedia = z.infer<typeof DocumentSchema>;
 export type Media = z.infer<typeof MediaSchema>;
 export type CommonOptions = z.infer<typeof CommonOptionsSchema>;
 export type XCredentials = z.infer<typeof XCredentialsSchema>;
@@ -348,6 +514,8 @@ export type Post = z.infer<typeof PostSchema>;
 export type RepostTarget = z.infer<typeof RepostTargetSchema>;
 export type Repost = z.infer<typeof RepostSchema>;
 export type QuoteTarget = z.infer<typeof QuoteTargetSchema>;
+export type CommentTarget = z.infer<typeof CommentTargetSchema>;
+export type Comment = z.infer<typeof CommentSchema>;
 export type QuoteTargets = Partial<Record<Platform, QuoteTarget>>;
 export type Quote = z.infer<typeof QuoteSchema>;
 

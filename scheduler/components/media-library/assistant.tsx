@@ -74,6 +74,7 @@ function statusText(proposal?: Proposal) {
   }
 }
 type Props = {
+  planner?: React.ReactNode;
   activeFilter?: AssistantFilter;
   onSeries?: () => void;
   onFilter: (match?: AssistantFilter) => void;
@@ -136,25 +137,26 @@ export function Assistant(props: Props) {
           <span className="w-6" />
         )}
       </header>
-      {current && (
-        <Chat
-          key={current.id}
-          {...props}
-          onSeries={
-            props.onSeries && !current.series
-              ? () => {
-                  if (!wide) close();
-                  props.onSeries?.();
-                }
-              : undefined
-          }
-          album={current}
-          onFilter={(match) => {
-            props.onFilter(match);
-            if (!wide && match) close();
-          }}
-        />
-      )}
+      {props.planner ??
+        (current && (
+          <Chat
+            key={current.id}
+            {...props}
+            onSeries={
+              props.onSeries && !current.series
+                ? () => {
+                    if (!wide) close();
+                    props.onSeries?.();
+                  }
+                : undefined
+            }
+            album={current}
+            onFilter={(match) => {
+              props.onFilter(match);
+              if (!wide && match) close();
+            }}
+          />
+        ))}
     </div>
   );
   return wide ? (

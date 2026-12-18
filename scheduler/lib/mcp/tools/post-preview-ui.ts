@@ -3,96 +3,123 @@ import { AccountIdsSchema, AccountOptionsMapSchema, StoryPlacementSchema } from 
 import { z } from "zod";
 
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
 import {
+  getMcpAccountOverridesSchema,
+  getMcpMediaArraySchema,
   MCP_ACCOUNT_OVERRIDES_DESCRIPTION,
-  mcpAccountOverridesSchema,
-  mcpMediaArraySchema,
   mcpThreadSchema,
   toAccountOverrides,
   toMediaFiles,
   toThreadSegments,
 } from "./media-schema";
 
-export const showPostPreviewSchema = z.object({
-  postId: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("Saved SimplePost post ID. When provided, the saved post is the authoritative preview source."),
-  message: z
-    .string()
-    .optional()
-    .describe(
-      "Proposed post text when previewing content that has not been saved yet. Ignored when postId is provided.",
+export function createShowPostPreviewSchema(includeDocuments = false) {
+  return z.object({
+    postId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Saved SimplePost post ID. When provided, the saved post is the authoritative preview source."),
+    message: z
+      .string()
+      .optional()
+      .describe(
+        "Proposed post text when previewing content that has not been saved yet. Ignored when postId is provided.",
+      ),
+    accountIds: AccountIdsSchema.optional().describe(
+      "Connected account IDs for an unsaved preview. Use list_accounts first. Ignored when postId is provided.",
     ),
-  accountIds: AccountIdsSchema.optional().describe(
-    "Connected account IDs for an unsaved preview. Use list_accounts first. Ignored when postId is provided.",
-  ),
-  accountOptions: AccountOptionsMapSchema.optional().describe(
-    "Options keyed by account ID, including Instagram and Facebook video placement. Ignored when postId is provided.",
-  ),
-  media: mcpMediaArraySchema
-    .optional()
-    .describe("Optional media for an unsaved preview. Ignored when postId is provided."),
-  thread: mcpThreadSchema,
-  accountOverrides: mcpAccountOverridesSchema
-    .optional()
-    .describe(`${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} Ignored when postId is provided.`),
-});
+    accountOptions: AccountOptionsMapSchema.optional().describe(
+      "Options keyed by account ID, including Instagram and Facebook video placement. Ignored when postId is provided.",
+    ),
+    media: getMcpMediaArraySchema(includeDocuments)
+      .optional()
+      .describe("Optional media for an unsaved preview. Ignored when postId is provided."),
+    thread: mcpThreadSchema,
+    accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
+      .optional()
+      .describe(`${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} Ignored when postId is provided.`),
+  });
+}
 
-const previewMediaSchema = z.object({
+export const showPostPreviewSchema = createShowPostPreviewSchema(false);
+type ShowPostPreviewInput = z.infer<ReturnType<typeof createShowPostPreviewSchema>>;
+
+const basePreviewMediaShape = {
   id: z.string(),
-  type: z.enum(["image", "video"]),
   url: z.string(),
   thumbnailUrl: z.string().nullable(),
   filename: z.string().nullable(),
+};
+
+const previewMediaSchema = z.object({
+  ...basePreviewMediaShape,
+  type: z.enum(["image", "video"]),
 });
 
-const previewThreadSchema = z.object({
-  message: z.string(),
-  media: z.array(previewMediaSchema),
+const previewMediaWithDocumentsSchema = z.object({
+  ...basePreviewMediaShape,
+  type: z.enum(["image", "video", "document"]),
+  title: z.string().nullable().optional(),
 });
 
-const renderedPlatformPreviewSchema = z.object({
-  accountId: z.string(),
-  platform: z.string(),
-  platformLabel: z.string(),
-  accountLabel: z.string(),
-  placement: StoryPlacementSchema.optional(),
-  data: z.object({
-    platform: z.string(),
-    account: z.object({
-      id: z.string(),
-      platform: z.string(),
-      displayName: z.string(),
-      username: z.string().nullable(),
-      profilePicture: z.string().nullable(),
-    }),
+function createPreviewMediaSchema(includeDocuments = false): typeof previewMediaWithDocumentsSchema {
+  return (
+    includeDocuments ? previewMediaWithDocumentsSchema : previewMediaSchema
+  ) as typeof previewMediaWithDocumentsSchema;
+}
+
+export function createShowPostPreviewOutputSchema(includeDocuments = false) {
+  const previewMediaSchema = createPreviewMediaSchema(includeDocuments);
+  const previewThreadSchema = z.object({
     message: z.string(),
     media: z.array(previewMediaSchema),
-    options: z.record(z.string(), z.unknown()),
-    thread: z.array(previewThreadSchema),
-    previewDate: z.string(),
-  }),
-});
+  });
+  const renderedPlatformPreviewSchema = z.object({
+    accountId: z.string(),
+    platform: z.string(),
+    platformLabel: z.string(),
+    accountLabel: z.string(),
+    placement: StoryPlacementSchema.optional(),
+    data: z.object({
+      platform: z.string(),
+      account: z.object({
+        id: z.string(),
+        platform: z.string(),
+        displayName: z.string(),
+        username: z.string().nullable(),
+        profilePicture: z.string().nullable(),
+      }),
+      message: z.string(),
+      media: z.array(previewMediaSchema),
+      options: z.record(z.string(), z.unknown()),
+      thread: z.array(previewThreadSchema),
+      previewDate: z.string(),
+    }),
+  });
+  return z.object({
+    kind: z.literal("post_preview"),
+    postId: z.string().nullable(),
+    status: z.enum(["preview", "draft", "scheduled", "pending", "published", "failed"]),
+    scheduledFor: z.string().nullable(),
+    message: z.string(),
+    previews: z.array(renderedPlatformPreviewSchema),
+    summary: z.object({
+      accountCount: z.number(),
+      platformCount: z.number(),
+      mediaCount: z.number(),
+      threadSegmentCount: z.number(),
+    }),
+  });
+}
 
-export const showPostPreviewOutputSchema = z.object({
-  kind: z.literal("post_preview"),
-  postId: z.string().nullable(),
-  status: z.enum(["preview", "draft", "scheduled", "pending", "published", "failed"]),
-  scheduledFor: z.string().nullable(),
-  message: z.string(),
-  previews: z.array(renderedPlatformPreviewSchema),
-  summary: z.object({
-    accountCount: z.number(),
-    platformCount: z.number(),
-    mediaCount: z.number(),
-    threadSegmentCount: z.number(),
-  }),
-});
+export const showPostPreviewOutputSchema = createShowPostPreviewOutputSchema(false);
+type ShowPostPreviewOutput = z.infer<ReturnType<typeof createShowPostPreviewOutputSchema>>;
 
 type PreviewAccount = {
   id: string;
@@ -144,6 +171,7 @@ function toPreviewMedia(media: MediaFile[]) {
     url: file.url,
     thumbnailUrl: file.thumbnailUrl ?? null,
     filename: file.filename || null,
+    ...(file.type === "document" ? { title: file.title ?? null } : {}),
   }));
 }
 
@@ -176,7 +204,7 @@ function savedPreviewSource(post: SocialPost): PreviewSource {
   };
 }
 
-async function resolveSource(userId: string, input: z.infer<typeof showPostPreviewSchema>): Promise<PreviewSource> {
+async function resolveSource(userId: string, input: ShowPostPreviewInput): Promise<PreviewSource> {
   if (input.postId) {
     const post = await new PostsModel(userId).getPostById(input.postId);
     if (!post) {
@@ -202,11 +230,11 @@ async function resolveSource(userId: string, input: z.infer<typeof showPostPrevi
   };
 }
 
-export async function showPostPreview(
-  userId: string,
-  input: z.infer<typeof showPostPreviewSchema>,
-): Promise<z.infer<typeof showPostPreviewOutputSchema>> {
+export async function showPostPreview(userId: string, input: ShowPostPreviewInput): Promise<ShowPostPreviewOutput> {
   const source = await resolveSource(userId, input);
+  if (hasDocumentMedia(source)) {
+    await requireBigBang(userId);
+  }
   const accounts = await prisma.connectedAccount.findMany({
     where: { userId, workspaceId: null, id: { in: source.accountIds } },
     select: {
@@ -228,7 +256,7 @@ export async function showPostPreview(
 
   const seenPlatforms = new Set<string>();
   const previewDate = source.scheduledFor ?? new Date();
-  const previews: z.infer<typeof renderedPlatformPreviewSchema>[] = [];
+  const previews: ShowPostPreviewOutput["previews"] = [];
 
   for (const account of orderedAccounts) {
     const platform = normalizePreviewPlatform(account.platform);

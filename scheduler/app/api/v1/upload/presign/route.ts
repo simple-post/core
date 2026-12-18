@@ -4,6 +4,7 @@ import { getPresignedUploadUrl, generateFileKey } from "@simple-post/sdk";
 import { ALLOWED_MEDIA_TYPES, normalizeContentType } from "@simple-post/sdk/media-types";
 import { z } from "zod";
 
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { requireAuth } from "@/lib/middleware/auth";
@@ -37,6 +38,10 @@ export async function POST(req: NextRequest) {
           resolvedContentType: String(resolvedContentType),
         }),
       );
+    }
+
+    if (resolvedContentType === "application/pdf") {
+      await requireBigBang(userId);
     }
 
     // Generate a unique key for the file

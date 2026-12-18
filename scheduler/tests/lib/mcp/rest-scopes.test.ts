@@ -17,6 +17,8 @@ it.each([
   "/api/v1/posts/calendar",
   "/api/v1/features",
   "/api/v1/posting-slots",
+  "/api/v1/posting-slots/next",
+  "/api/v1/categories",
   "/api/v1/publishing-preferences",
 ])("permits read-only access to %s", async (path) => {
   expect(await allowsMcpRestRequest(request(path), readOnly)).toBe(true);
@@ -31,6 +33,9 @@ it.each([
   ["/api/v1/upload/presign", "POST"],
   ["/api/v1/accounts/id", "DELETE"],
   ["/api/v1/posting-slots", "PUT"],
+  ["/api/v1/categories", "POST"],
+  ["/api/v1/categories/id", "PATCH"],
+  ["/api/v1/categories/id", "DELETE"],
   ["/api/v1/publishing-preferences", "PATCH"],
   ["/api/v1/features/extra", "GET"],
   ["/api/v1/unknown", "GET"],

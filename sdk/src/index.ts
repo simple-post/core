@@ -7,8 +7,8 @@ import { MediaResolver } from "./utils/media-resolver";
 import { validatePostMedia, type MediaInspectionCache } from "./utils/post-media-validation";
 
 import type { AccountAnalyticsResponse, AnalyticsTarget, PostAnalyticsResponse } from "./analytics";
-import type { PostResult, QuoteResult, RepostResult } from "./types";
-import type { PostOptions, Content, Platform, Post, Quote, Repost } from "./types/post";
+import type { CommentResult, PostResult, QuoteResult, RepostResult } from "./types";
+import type { Comment, PostOptions, Content, Platform, Post, Quote, Repost } from "./types/post";
 import type { ValidationIssue } from "./types/validation";
 
 export interface PreparedPost {
@@ -155,6 +155,23 @@ export async function repost(repostRequest: Repost): Promise<Map<Platform, Repos
   return results;
 }
 
+export async function comment(commentRequest: Comment): Promise<Map<Platform, CommentResult>> {
+  const results = new Map<Platform, CommentResult>();
+  const envCredentials = getCredentialsFromEnv();
+  const mergedOptions = mergeOptions(envCredentials, commentRequest.options);
+
+  for (const platform of commentRequest.platforms) {
+    results.set(
+      platform,
+      await runForPlatform(() =>
+        getPublisher(platform, mergedOptions).comment(commentRequest.text, commentRequest.target, mergedOptions),
+      ),
+    );
+  }
+
+  return results;
+}
+
 /**
  * Publishes content as a native quote on supported platforms. Publishers that
  * do not support native quotes deliberately fall back to an ordinary post.
@@ -289,10 +306,13 @@ export type {
   Quote,
   QuoteTarget,
   QuoteTargets,
+  Comment,
+  CommentTarget,
   Content,
   Media,
   Image,
   Video,
+  DocumentMedia,
   PostOptions,
   PostOptionsWithCredentials,
   CommonOptions,
@@ -315,7 +335,7 @@ export type {
   LogLevel,
 } from "./types/post";
 
-export type { PostResult, QuoteResult, RepostResult } from "./types";
+export type { CommentResult, PostResult, QuoteResult, RepostResult } from "./types";
 
 // Unified analytics model (also available as the browser-safe subpath export
 // @simple-post/sdk/analytics).
@@ -346,6 +366,16 @@ export {
   repostPostSchema,
   REPOST_CAPABLE_PLATFORMS,
   isRepostCapablePlatform,
+  FIRST_COMMENT_MAX_DELAY_MINUTES,
+  FIRST_COMMENT_MAX_LENGTH,
+  FirstCommentSettingsSchema,
+  FIRST_COMMENT_CAPABLE_PLATFORMS,
+  FIRST_COMMENT_DEFAULT_SCOPE_PLATFORMS,
+  FIRST_COMMENT_REQUIRED_SCOPES,
+  FIRST_COMMENT_MAX_LENGTHS,
+  isFirstCommentCapablePlatform,
+  hasFirstCommentPermission,
+  getFirstCommentMaxLength,
 } from "./types/api";
 export type {
   MediaFile,
@@ -364,13 +394,23 @@ export type {
   RepostPostInput,
   RepostTargetsMap,
   RepostCapablePlatform,
+  FirstCommentSettings,
+  FirstCommentCapablePlatform,
+  FirstCommentDefaultScopePlatform,
 } from "./types/api";
 
 // Shared platform-name aliasing, post URL construction, and accepted media
 // content types (also available as browser-safe subpath exports
 // @simple-post/sdk/platform-names and @simple-post/sdk/media-types).
-export { mapPlatformName, generatePostUrl, QUOTE_CAPABLE_PLATFORMS, isQuoteCapablePlatform } from "./platform-names";
-export type { PostUrlContext, QuoteCapablePlatform } from "./platform-names";
+export {
+  mapPlatformName,
+  generatePostUrl,
+  QUOTE_CAPABLE_PLATFORMS,
+  isQuoteCapablePlatform,
+  DOCUMENT_CAPABLE_PLATFORMS,
+  isDocumentCapablePlatform,
+} from "./platform-names";
+export type { PostUrlContext, QuoteCapablePlatform, DocumentCapablePlatform } from "./platform-names";
 export {
   ALLOWED_MEDIA_TYPES,
   detectMediaType,
@@ -413,10 +453,13 @@ export {
   RepostTargetSchema,
   QuoteSchema,
   QuoteTargetSchema,
+  CommentSchema,
+  CommentTargetSchema,
   ContentSchema,
   MediaSchema,
   ImageSchema,
   VideoSchema,
+  DocumentSchema,
   PostOptionsSchema,
   CommonOptionsSchema,
   XOptionsSchema,

@@ -1,5 +1,6 @@
 import { Feature, Prisma } from "@prisma/client";
 import {
+  FirstCommentSettingsSchema,
   ImageFitSchema,
   canFitImageIssue,
   getThreadsVideoProcessing,
@@ -21,18 +22,25 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
-import { hasFeature } from "@/lib/features";
+import { hasFeature, requireBigBang } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { LINK_UTM_DESCRIPTION, LinkUtmSchema, type LinkUtm } from "@/lib/link-utm/schema";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import { toAccountResultsMap, videoPlacementsChanged } from "@/lib/posting/account-results";
+import { latestPublishTime } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { disconnectedPublications } from "@/lib/posting/published-links";
+import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { scheduleTikTokRetry } from "@/lib/posting/schedule-tiktok-retry";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery, recoveryForResult } from "@/lib/posting/tiktok-recovery";
@@ -41,10 +49,13 @@ import { prisma } from "@/lib/prisma";
 import { assertNoUnresolvedQuotes, validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, resolvePostRepostSettings } from "@/lib/repost/settings";
-import { ConflictError, sanitizeForJson } from "@/lib/utils/errors";
+import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { ConflictError, ForbiddenError, sanitizeForJson } from "@/lib/utils/errors";
 import { deleteMediaFiles } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
+import { usesAdvancedScheduling } from "@/lib/validations/posts";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
 import type { AccountOverridesMap, AccountResultsMap, MediaFile, SocialPost, ThreadSegment } from "@/types";
 
@@ -54,10 +65,10 @@ import { resolveMcpAccountOptions } from "./account-options";
 import { listAccounts, mcpAccountIdentitySchema, mcpAccountSchema } from "./accounts";
 import {
   assertOverridesTargetAccounts,
+  getMcpAccountOverridesSchema,
+  getMcpMediaArraySchema,
+  getMcpMediaItemSchema,
   MCP_ACCOUNT_OVERRIDES_DESCRIPTION,
-  mcpAccountOverridesSchema,
-  mcpMediaArraySchema,
-  mcpMediaItemSchema,
   mcpThreadArraySchema,
   mcpThreadSchema,
   mcpThreadSegmentSchema,
@@ -65,55 +76,92 @@ import {
   toMediaFiles,
   toThreadSegments,
 } from "./media-schema";
-import { toMcpValidationResult, validatePost, validatePostOutputSchema, validateResolvedPost } from "./validation";
+import {
+  BIGBANG_POSTING_MODE_DESCRIPTION,
+  bigBangPostFields,
+  bigBangPostOutput,
+  bigBangPostOutputFields,
+  nextSlotOutput,
+  nextSlotOutputSchema,
+  planNewPostSchedule,
+  planUpdatedPostSchedule,
+  type PlannedPostSchedule,
+} from "./scheduling";
+import {
+  createValidatePostOutputSchema,
+  toMcpValidationResult,
+  validatePost,
+  validateResolvedPost,
+} from "./validation";
 
-export const createPostSchema = z.object({
-  imageFit: ImageFitSchema.optional(),
-  message: z.string().describe("The post text content"),
-  accountIds: AccountIdsSchema.describe(
-    "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
-  ),
-  accountOptions: AccountOptionsMapSchema.optional().describe(
-    'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
-  ),
-  media: mcpMediaArraySchema
-    .optional()
-    .describe(
-      "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.",
+export function createCreatePostSchema(includeDocuments = false) {
+  return z.object({
+    imageFit: ImageFitSchema.optional(),
+    message: z.string().describe("The post text content"),
+    accountIds: AccountIdsSchema.describe(
+      "IDs of connected accounts to post to. Use list_accounts to get available IDs.",
     ),
-  thread: mcpThreadSchema,
-  accountOverrides: mcpAccountOverridesSchema.optional().describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
+    accountOptions: AccountOptionsMapSchema.optional().describe(
+      'Platform settings keyed by account ID, not platform name. For a single video on Instagram or Facebook Pages, set placement to "post" (default), "story", or "both". YouTube supports title, description, privacyStatus and selfDeclaredMadeForKids; playlist assignment is unavailable. Pinterest requires a real boardId supplied by the user; no MCP board-listing tool is available. TikTok defaults to PUBLIC_TO_EVERYONE when privacy is omitted. Pass privacyLevel to override, e.g. {"ACCOUNT_ID":{"privacyLevel":"SELF_ONLY"}} for only me. Explicit privacyLevel or legacy visibility choices are preserved. Use get_tiktok_creator_info to inspect allowed choices. For TikTok photo carousels pass 1–35 image URLs, autoAddMusic (defaults to true for photo Direct Post; pass false for no music), photoCoverIndex (zero-based, default 0), title (90 characters, defaults to the start of message), and description (4000 characters, defaults to the full message including hashtags). Set publishMode:"draft" to upload to the TikTok inbox and manually add music/edit/publish; omit autoAddMusic or set false. Use postingMode:"now" (or "schedule") for the upload to run; postingMode:"draft" only saves a SimplePost draft. Also supports allowComment, allowDuet, allowStitch and commercial disclosure choices.',
+    ),
+    media: getMcpMediaArraySchema(includeDocuments)
+      .optional()
+      .describe(
+        includeDocuments
+          ? 'Optional images, videos, or a LinkedIn PDF document to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. For a LinkedIn PDF carousel, pass one item with type "document" and an optional title (LinkedIn only). TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.'
+          : "Optional images/videos to attach. Each item must have a public URL. External URLs are imported into SimplePost storage before saving or publishing. For an Instagram photo carousel, pass multiple ordered image items (up to 10); Instagram requires media. TikTok and YouTube video posts use a video item; YouTube requires a video. A carousel is not a generated slideshow video.",
+      ),
+    thread: mcpThreadSchema,
+    accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
+      .optional()
+      .describe(MCP_ACCOUNT_OVERRIDES_DESCRIPTION),
+    postingMode: z
+      .enum(["now", "schedule", "draft"])
+      .default("now")
+      .describe(
+        "'now' to post immediately, 'schedule' to schedule for later, or 'draft' to save in SimplePost without uploading. To upload to TikTok inbox, use 'now' with accountOptions[accountId].publishMode='draft'",
+      ),
+    scheduledFor: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Required when postingMode is 'schedule'; ignored for 'draft'. Use a full ISO 8601 datetime with timezone: YYYY-MM-DDTHH:mm:ssZ or YYYY-MM-DDTHH:mm:ss+HH:mm (examples: 2026-05-01T14:30:00Z, 2026-05-01T16:30:00+02:00). Never send date-only or local time without timezone.",
+      ),
+    quotePostId: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.",
+      ),
+    firstComment: FirstCommentSettingsSchema.optional().describe(
+      "Optional first comment posted automatically after this post publishes. Pass { enabled: true, text: '...', delayMinutes: 0 } to post immediately with the post, or set delayMinutes > 0 (up to 10080 minutes / 7 days) to delay the first comment. Ready out of the box on X, Bluesky, Threads, LinkedIn, and Telegram; also works on Facebook, Instagram, and YouTube when comment permissions are granted on the account.",
+    ),
+    utm: LinkUtmSchema.optional().describe(LINK_UTM_DESCRIPTION),
+    idempotencyKey: z
+      .string()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe(
+        "Optional unique key making creation idempotent. If a post was already created with this key, the original post is returned instead of creating and publishing a duplicate. Recommended when retrying after a timeout.",
+      ),
+  });
+}
+
+export const createPreviewPostSchema = createCreatePostSchema;
+export const previewPostSchema = createCreatePostSchema(false);
+export const createPostSchema = previewPostSchema;
+/** Adds categories, per-account times and "next_slot". Only advertised with BIGBANG. */
+export const bigBangCreatePostSchema = createCreatePostSchema(true).extend({
   postingMode: z
-    .enum(["now", "schedule", "draft"])
+    .enum(["now", "schedule", "draft", "next_slot"])
     .default("now")
-    .describe(
-      "'now' to post immediately, 'schedule' to schedule for later, or 'draft' to save in SimplePost without uploading. To upload to TikTok inbox, use 'now' with accountOptions[accountId].publishMode='draft'",
-    ),
-  scheduledFor: z
-    .string()
-    .datetime({ offset: true })
-    .optional()
-    .describe(
-      "Required when postingMode is 'schedule'; ignored for 'draft'. Use a full ISO 8601 datetime with timezone: YYYY-MM-DDTHH:mm:ssZ or YYYY-MM-DDTHH:mm:ss+HH:mm (examples: 2026-05-01T14:30:00Z, 2026-05-01T16:30:00+02:00). Never send date-only or local time without timezone.",
-    ),
-  quotePostId: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Optional SimplePost post ID to quote. Use inspect_posts to find the user's published or scheduled source post; never invent this ID. Scheduled sources may only be quoted by a post scheduled after them.",
-    ),
-  idempotencyKey: z
-    .string()
-    .min(1)
-    .max(255)
-    .optional()
-    .describe(
-      "Optional unique key making creation idempotent. If a post was already created with this key, the original post is returned instead of creating and publishing a duplicate. Recommended when retrying after a timeout.",
-    ),
+    .describe(createPostSchema.shape.postingMode.description! + BIGBANG_POSTING_MODE_DESCRIPTION),
+  ...bigBangPostFields,
 });
-
-export const previewPostSchema = createPostSchema;
+type CreatePostInput = z.infer<typeof bigBangCreatePostSchema>;
 
 const recoverySchema = z.object({
   code: z.string(),
@@ -140,6 +188,13 @@ const mcpPostSchema = z.object({
   repostDelayHours: z.number(),
   repostDueAt: z.string().nullable(),
   repostStatus: z.string(),
+  firstCommentEnabled: z.boolean(),
+  firstCommentText: z.string().nullable(),
+  firstCommentDelayMinutes: z.number(),
+  firstCommentDueAt: z.string().nullable(),
+  firstCommentStatus: z.string(),
+  firstCommentedAt: z.string().nullable(),
+  firstCommentErrorMessage: z.string().nullable(),
   quotePostId: z.string().nullable(),
 });
 
@@ -171,53 +226,64 @@ const scheduleWarningSchema = z.object({
   trialExpiresAt: z.string(),
 });
 
-export const previewPostOutputSchema = z.object({
-  kind: z.literal("preview"),
-  message: z.string(),
-  postingMode: z.enum(["now", "schedule", "draft"]),
-  scheduledFor: z.string().nullable(),
-  quotePostId: z.string().nullable(),
-  mediaCount: z.number(),
-  accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
-  validation: validatePostOutputSchema,
-  summary: z.object({
-    accountCount: z.number(),
+export function createPreviewPostOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("preview"),
+    message: z.string(),
+    postingMode: z.enum(["now", "schedule", "draft"]),
+    scheduledFor: z.string().nullable(),
+    quotePostId: z.string().nullable(),
+    firstComment: FirstCommentSettingsSchema.nullable(),
+    ...(includeDocuments ? { utm: LinkUtmSchema.optional() } : {}),
     mediaCount: z.number(),
-    threadSegmentCount: z.number(),
-    errorCount: z.number(),
-    warningCount: z.number(),
-  }),
-});
+    accounts: z.array(mcpAccountIdentitySchema.extend({ placement: StoryPlacementSchema.optional() })),
+    validation: createValidatePostOutputSchema(includeDocuments),
+    summary: z.object({
+      accountCount: z.number(),
+      mediaCount: z.number(),
+      threadSegmentCount: z.number(),
+      errorCount: z.number(),
+      warningCount: z.number(),
+    }),
+  });
+}
 
-export const createPostOutputSchema = z.object({
-  imageFitHelp: z.string().optional(),
-  validation: validatePostOutputSchema
-    .optional()
-    .describe(
-      "Platform validation for the content that was saved. A draft is saved even when this reports errors, so check isValid before telling the user the post is ready to go out. Absent only when idempotencyKey replayed an earlier post.",
-    ),
-  kind: z.literal("post"),
-  message: z.string(),
-  postingMode: z.enum(["now", "schedule", "draft"]),
-  mediaCount: z.number(),
-  post: mcpPostSchema,
-  postingResults: z.array(postingResultSchema),
-  warnings: z.array(scheduleWarningSchema).optional(),
-  summary: z.object({
-    accountCount: z.number(),
-    mediaCount: z.number(),
-    threadSegmentCount: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
-    scheduledCount: z.number(),
-    draftCount: z.number(),
-    overallSuccess: z.boolean(),
-    replayed: z
-      .boolean()
+export const previewPostOutputSchema = createPreviewPostOutputSchema(false);
+type PreviewPostOutput = z.infer<ReturnType<typeof createPreviewPostOutputSchema>>;
+
+export function createCreatePostOutputSchema(includeDocuments = false) {
+  return z.object({
+    imageFitHelp: z.string().optional(),
+    validation: createValidatePostOutputSchema(includeDocuments)
       .optional()
-      .describe("True when this response returns a previously created post matched by idempotencyKey."),
-  }),
-});
+      .describe(
+        "Platform validation for the content that was saved. A draft is saved even when this reports errors, so check isValid before telling the user the post is ready to go out. Absent only when idempotencyKey replayed an earlier post.",
+      ),
+    kind: z.literal("post"),
+    message: z.string(),
+    postingMode: z.enum(["now", "schedule", "draft"]),
+    mediaCount: z.number(),
+    post: includeDocuments ? mcpPostSchema.extend({ utm: LinkUtmSchema.optional() }) : mcpPostSchema,
+    postingResults: z.array(postingResultSchema),
+    warnings: z.array(scheduleWarningSchema).optional(),
+    summary: z.object({
+      accountCount: z.number(),
+      mediaCount: z.number(),
+      threadSegmentCount: z.number(),
+      successCount: z.number(),
+      failureCount: z.number(),
+      scheduledCount: z.number(),
+      draftCount: z.number(),
+      overallSuccess: z.boolean(),
+      replayed: z
+        .boolean()
+        .optional()
+        .describe("True when this response returns a previously created post matched by idempotencyKey."),
+    }),
+  });
+}
+
+export const createPostOutputSchema = createCreatePostOutputSchema(false);
 
 export const inspectPostsSchema = z.object({
   status: z
@@ -238,63 +304,98 @@ export const inspectPostsSchema = z.object({
     .max(50)
     .default(10)
     .describe("Maximum posts to return. For status='all', this is the maximum returned per status."),
-});
-
-export const updateScheduledPostSchema = z.object({
-  expectedUpdatedAt: z.iso
-    .datetime()
-    .optional()
-    .describe("Version returned by inspect_posts; reject stale edits when provided."),
-  imageFit: ImageFitSchema.optional(),
-  postId: z
-    .string()
-    .describe(
-      "ID of a draft, upcoming scheduled post, or recoverable TikTok failure. Use inspect_posts. For a failed TikTok post, change only scheduledFor and postingMode='schedule'; keep content and destinations intact.",
-    ),
-  postingMode: z
-    .enum(["draft", "schedule"])
-    .optional()
-    .describe("Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state."),
-  message: z.string().optional().describe("Replacement root post text. Omit to keep the current text."),
-  accountIds: AccountIdsSchema.optional().describe(
-    "Replacement connected account IDs. Use list_accounts to get valid IDs. Omit to keep current targets.",
-  ),
-  accountOptions: AccountOptionsMapSchema.optional().describe(
-    "Replacement platform settings keyed by account ID. Instagram and Facebook video placement accepts post, story, or both. Also includes TikTok privacyLevel, publishMode (public or draft for TikTok inbox upload), autoAddMusic (photo Direct Post only), title, description, and photoCoverIndex. Use get_tiktok_creator_info for allowed privacy choices. Omit to keep current settings; when supplied, this replaces the entire map.",
-  ),
-  media: mcpMediaArraySchema
-    .nullable()
-    .optional()
-    .describe(
-      'Replacement root media array. Each item is {"type":"image"|"video","url":"https://...","thumbnailUrl"?}. Omit to keep current root media; pass null or [] to clear root media.',
-    ),
-  thread: mcpThreadArraySchema
-    .nullable()
-    .optional()
-    .describe(
-      'Replacement follow-up text-only thread segments. Each segment is {"message":"..."}. Any media already attached to a segment is kept at the same position, so editing text never drops images. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
-    ),
-  accountOverrides: mcpAccountOverridesSchema
-    .nullable()
-    .optional()
-    .describe(
-      `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
-    ),
-  scheduledFor: z
-    .string()
-    .datetime({ offset: true })
-    .optional()
-    .describe(
-      "Replacement future scheduled time as a full ISO 8601 datetime with timezone. Omit to keep the current scheduled time. Providing this for a draft moves it to scheduled.",
-    ),
-  quotePostId: z
+  categoryId: z
     .string()
     .min(1)
-    .nullable()
+    .max(100)
     .optional()
     .describe(
-      "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
+      'Only posts in this category (ID from list_post_categories), or "none" for posts without a category. Ignored with postId.',
     ),
+});
+
+export function createUpdateScheduledPostSchema(includeDocuments = false) {
+  return z.object({
+    expectedUpdatedAt: z.iso
+      .datetime()
+      .optional()
+      .describe("Version returned by inspect_posts; reject stale edits when provided."),
+    imageFit: ImageFitSchema.optional(),
+    postId: z
+      .string()
+      .describe(
+        "ID of a draft, upcoming scheduled post, or recoverable TikTok failure. Use inspect_posts. For a failed TikTok post, change only scheduledFor and postingMode='schedule'; keep content and destinations intact.",
+      ),
+    postingMode: z
+      .enum(["draft", "schedule"])
+      .optional()
+      .describe(
+        "Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state.",
+      ),
+    message: z.string().optional().describe("Replacement root post text. Omit to keep the current text."),
+    accountIds: AccountIdsSchema.optional().describe(
+      "Replacement connected account IDs. Use list_accounts to get valid IDs. Omit to keep current targets.",
+    ),
+    accountOptions: AccountOptionsMapSchema.optional().describe(
+      "Replacement platform settings keyed by account ID. Instagram and Facebook video placement accepts post, story, or both. Also includes TikTok privacyLevel, publishMode (public or draft for TikTok inbox upload), autoAddMusic (photo Direct Post only), title, description, and photoCoverIndex. Use get_tiktok_creator_info for allowed privacy choices. Omit to keep current settings; when supplied, this replaces the entire map.",
+    ),
+    media: getMcpMediaArraySchema(includeDocuments)
+      .nullable()
+      .optional()
+      .describe(
+        includeDocuments
+          ? 'Replacement root media array. Each item is {"type":"image"|"video"|"document","url":"https://...","thumbnailUrl"?,"title"?}. Omit to keep current root media; pass null or [] to clear root media.'
+          : 'Replacement root media array. Each item is {"type":"image"|"video","url":"https://...","thumbnailUrl"?}. Omit to keep current root media; pass null or [] to clear root media.',
+      ),
+    thread: mcpThreadArraySchema
+      .nullable()
+      .optional()
+      .describe(
+        'Replacement follow-ups. Each requires "message". Omit "media" to keep attachments at that position, supply an array to replace them or [] to clear them. Omit to keep current thread; pass null or [] to clear all follow-up segments.',
+      ),
+    accountOverrides: getMcpAccountOverridesSchema(includeDocuments)
+      .nullable()
+      .optional()
+      .describe(
+        `Replacement per-account content map. ${MCP_ACCOUNT_OVERRIDES_DESCRIPTION} When supplied, this replaces the entire map; media already attached to an account's thread segment is kept at the same position. Omit to keep current overrides; pass null or {} to make every account use the shared content.`,
+      ),
+    scheduledFor: z
+      .string()
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Replacement future scheduled time as a full ISO 8601 datetime with timezone. Omit to keep the current scheduled time. Providing this for a draft moves it to scheduled.",
+      ),
+    quotePostId: z
+      .string()
+      .min(1)
+      .nullable()
+      .optional()
+      .describe(
+        "Replacement SimplePost source to quote. Use inspect_posts to find a published or scheduled post ID; pass null to remove the quote relationship, or omit to keep it.",
+      ),
+    utm: LinkUtmSchema.nullable().optional().describe(LINK_UTM_DESCRIPTION),
+    firstComment: FirstCommentSettingsSchema.nullable()
+      .optional()
+      .describe(
+        "Replacement first comment configuration. Pass { enabled: true, text: '...', delayMinutes: 0 } (or delayMinutes > 0 for delayed posting), pass null or { enabled: false } to disable/remove it, or omit to keep the current first comment.",
+      ),
+  });
+}
+
+/** Without the BIGBANG fields: what update_scheduled_post advertises to every account. */
+export const updateScheduledPostSchema = createUpdateScheduledPostSchema(false);
+
+/** Adds categories, per-account times and "next_slot". Only advertised with BIGBANG. */
+export const bigBangUpdateScheduledPostSchema = createUpdateScheduledPostSchema(true).extend({
+  postingMode: z
+    .enum(["draft", "schedule", "next_slot"])
+    .optional()
+    .describe(
+      "Set to 'draft' to save as a draft or 'schedule' to schedule for later. Omit to keep the current state." +
+        BIGBANG_POSTING_MODE_DESCRIPTION,
+    ),
+  ...bigBangPostFields,
 });
 
 export const discardScheduledPostSchema = z.object({
@@ -304,78 +405,92 @@ export const discardScheduledPostSchema = z.object({
     .describe("ID of the draft or future scheduled SimplePost post to discard. Use inspect_posts to find it."),
 });
 
-const storedMediaSchema = mcpMediaItemSchema.extend({
-  id: z.string().optional(),
-  filename: z.string().optional(),
-  size: z.number().optional(),
-});
+function createStoredMediaSchema(includeDocuments = false) {
+  return getMcpMediaItemSchema(includeDocuments).extend({
+    id: z.string().optional(),
+    filename: z.string().optional(),
+    size: z.number().optional(),
+  });
+}
 
-const storedThreadSegmentSchema = mcpThreadSegmentSchema.extend({
-  media: z.array(storedMediaSchema).optional(),
-});
+type StoredMedia = z.infer<ReturnType<typeof createStoredMediaSchema>>;
 
-const storedAccountOverrideSchema = z.object({
-  message: z.string().optional(),
-  media: z.array(storedMediaSchema).optional(),
-  thread: z.array(storedThreadSegmentSchema).optional(),
-});
+function createStoredThreadSegmentSchema(includeDocuments = false) {
+  return mcpThreadSegmentSchema.extend({
+    media: z.array(createStoredMediaSchema(includeDocuments)).optional(),
+  });
+}
+
+type StoredThreadSegment = z.infer<ReturnType<typeof createStoredThreadSegmentSchema>>;
+
+function createStoredAccountOverrideSchema(includeDocuments = false) {
+  return z.object({
+    message: z.string().optional(),
+    media: z.array(createStoredMediaSchema(includeDocuments)).optional(),
+    thread: z.array(createStoredThreadSegmentSchema(includeDocuments)).optional(),
+  });
+}
+
+type StoredAccountOverride = z.infer<ReturnType<typeof createStoredAccountOverrideSchema>>;
 
 const managedPostStatusSchema = z.enum(["draft", "scheduled", "pending", "posted", "failed"]);
 
-const managedPostSchema = z.object({
-  id: z.string(),
-  message: z.string(),
-  accountIds: z.array(z.string()),
-  accountOptions: AccountOptionsMapSchema,
-  accounts: z.array(mcpAccountSchema),
-  media: z.array(storedMediaSchema),
-  thread: z.array(storedThreadSegmentSchema),
-  accountOverrides: z
-    .record(z.string(), storedAccountOverrideSchema)
-    .describe("Per-account content that replaces the shared message, media, or thread for that account."),
-  scheduledFor: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  publishedAt: z.string().nullable(),
-  status: managedPostStatusSchema,
-  disconnectedPublications: z
-    .array(
-      z.object({
-        platform: z.string(),
-        postId: z.string().optional(),
-        postUrl: z.string().optional(),
-      }),
-    )
-    .optional()
-    .describe("Historical publications on disconnected accounts. Do not republish or use as destinations."),
-  errorMessage: z.string().nullable(),
-  placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
-  recovery: recoverySchema.optional(),
-  repostEnabled: z.boolean(),
-  repostDelayHours: z.number(),
-  repostDueAt: z.string().nullable(),
-  repostStatus: z.string().nullable(),
-  repostedAt: z.string().nullable(),
-  repostErrorMessage: z.string().nullable(),
-  quotePostId: z.string().nullable(),
-  mediaCount: z.number(),
-  threadSegmentCount: z.number(),
-  analytics: z
-    .object({
-      views: z.number().nullable(),
-      likes: z.number().nullable(),
-      comments: z.number().nullable(),
-      shares: z.number().nullable(),
-      engagements: z.number().nullable(),
-      updatedAt: z.string().nullable(),
-      hasData: z.boolean(),
-    })
-    .nullable()
-    .optional()
-    .describe(
-      "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
-    ),
-});
+function createManagedPostSchema(includeDocuments = false) {
+  return z.object({
+    id: z.string(),
+    message: z.string(),
+    accountIds: z.array(z.string()),
+    accountOptions: AccountOptionsMapSchema,
+    accounts: z.array(mcpAccountSchema),
+    media: z.array(createStoredMediaSchema(includeDocuments)),
+    thread: z.array(createStoredThreadSegmentSchema(includeDocuments)),
+    accountOverrides: z
+      .record(z.string(), createStoredAccountOverrideSchema(includeDocuments))
+      .describe("Per-account content that replaces the shared message, media, or thread for that account."),
+    scheduledFor: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    publishedAt: z.string().nullable(),
+    status: managedPostStatusSchema,
+    errorMessage: z.string().nullable(),
+    placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
+    recovery: recoverySchema.optional(),
+    repostEnabled: z.boolean(),
+    repostDelayHours: z.number(),
+    repostDueAt: z.string().nullable(),
+    repostStatus: z.string().nullable(),
+    repostedAt: z.string().nullable(),
+    repostErrorMessage: z.string().nullable(),
+    firstCommentEnabled: z.boolean(),
+    firstCommentText: z.string().nullable(),
+    firstCommentDelayMinutes: z.number(),
+    firstCommentDueAt: z.string().nullable(),
+    firstCommentStatus: z.string().nullable(),
+    firstCommentedAt: z.string().nullable(),
+    firstCommentErrorMessage: z.string().nullable(),
+    ...(includeDocuments ? { utm: LinkUtmSchema.optional() } : {}),
+    quotePostId: z.string().nullable(),
+    mediaCount: z.number(),
+    threadSegmentCount: z.number(),
+    analytics: z
+      .object({
+        views: z.number().nullable(),
+        likes: z.number().nullable(),
+        comments: z.number().nullable(),
+        shares: z.number().nullable(),
+        engagements: z.number().nullable(),
+        updatedAt: z.string().nullable(),
+        hasData: z.boolean(),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Cached totals for supported platforms on posted posts. YouTube metrics are available only in the signed-in SimplePost app.",
+      ),
+  });
+}
+
+type ManagedPost = z.infer<typeof bigBangManagedPostSchema>;
 
 const paginationSchema = z
   .object({
@@ -388,56 +503,106 @@ const paginationSchema = z
   })
   .nullable();
 
-export const inspectPostsOutputSchema = z.object({
-  kind: z.literal("posts"),
-  youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
-  status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
-  posts: z.array(managedPostSchema),
-  pagination: paginationSchema,
-  summary: z.object({
-    totalReturned: z.number(),
-    draftCount: z.number(),
-    scheduledCount: z.number(),
-    postedCount: z.number(),
-    failedCount: z.number(),
-  }),
-  connectAccountsUrl: z
-    .string()
+export function createInspectPostsOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("posts"),
+    youtubeAnalytics: youtubeAnalyticsNoticeSchema.optional(),
+    status: z.enum(["drafts", "scheduled", "posted", "failed", "all", "single"]),
+    posts: z.array(createManagedPostSchema(includeDocuments)),
+    pagination: paginationSchema,
+    summary: z.object({
+      totalReturned: z.number(),
+      draftCount: z.number(),
+      scheduledCount: z.number(),
+      postedCount: z.number(),
+      failedCount: z.number(),
+    }),
+    connectAccountsUrl: z
+      .string()
+      .optional()
+      .describe(
+        "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.",
+      ),
+  });
+}
+
+export const inspectPostsOutputSchema = createInspectPostsOutputSchema(false);
+
+export function createUpdateScheduledPostOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("scheduled_post_update"),
+    post: createManagedPostSchema(includeDocuments),
+    validation: createValidatePostOutputSchema(includeDocuments).optional(),
+    retryKind: z.literal("story").optional(),
+    warnings: z.array(scheduleWarningSchema).optional(),
+    summary: z.object({
+      updated: z.boolean(),
+      messageChanged: z.boolean(),
+      accountsChanged: z.boolean(),
+      mediaChanged: z.boolean(),
+      threadChanged: z.boolean(),
+      accountOverridesChanged: z.boolean(),
+      statusChanged: z.boolean(),
+      scheduledForChanged: z.boolean(),
+      quoteChanged: z.boolean(),
+      firstCommentChanged: z.boolean(),
+    }),
+  });
+}
+
+export const updateScheduledPostOutputSchema = createUpdateScheduledPostOutputSchema(false);
+
+export function createDiscardScheduledPostOutputSchema(includeDocuments = false) {
+  return z.object({
+    kind: z.literal("scheduled_post_discard"),
+    post: createManagedPostSchema(includeDocuments),
+    summary: z.object({
+      discarded: z.boolean(),
+      deletedMediaCount: z.number(),
+    }),
+  });
+}
+
+export const discardScheduledPostOutputSchema = createDiscardScheduledPostOutputSchema(false);
+
+// Output shapes for accounts with advanced scheduling: the same
+// results plus the post's category and per-account times. Other accounts keep
+// the schemas above untouched.
+const bigBangManagedPostSchema = createManagedPostSchema(true).extend({
+  ...bigBangPostOutputFields,
+  utm: LinkUtmSchema.optional(),
+});
+
+export const bigBangCreatePostOutputSchema = createCreatePostOutputSchema(true).extend({
+  post: mcpPostSchema.extend({ ...bigBangPostOutputFields, utm: LinkUtmSchema.optional() }),
+  nextSlot: nextSlotOutputSchema
     .optional()
-    .describe(
-      "Present only when no account is connected, even if earlier posts remain: the SimplePost page where the user connects one.",
-    ),
+    .describe('Present for postingMode "next_slot": the slot each account was scheduled into.'),
 });
-
-export const updateScheduledPostOutputSchema = z.object({
-  kind: z.literal("scheduled_post_update"),
-  post: managedPostSchema,
-  validation: validatePostOutputSchema.optional(),
-  retryKind: z.literal("story").optional(),
-  warnings: z.array(scheduleWarningSchema).optional(),
-  summary: z.object({
-    updated: z.boolean(),
-    messageChanged: z.boolean(),
-    accountsChanged: z.boolean(),
-    mediaChanged: z.boolean(),
-    threadChanged: z.boolean(),
-    accountOverridesChanged: z.boolean(),
-    statusChanged: z.boolean(),
-    scheduledForChanged: z.boolean(),
-    quoteChanged: z.boolean(),
+export const bigBangInspectPostsOutputSchema = inspectPostsOutputSchema.extend({
+  posts: z.array(bigBangManagedPostSchema),
+});
+export const bigBangUpdateScheduledPostOutputSchema = createUpdateScheduledPostOutputSchema(true).extend({
+  post: bigBangManagedPostSchema,
+  nextSlot: bigBangCreatePostOutputSchema.shape.nextSlot,
+  summary: updateScheduledPostOutputSchema.shape.summary.extend({
+    categoryChanged: z.boolean().optional(),
+    accountSchedulesChanged: z.boolean().optional(),
   }),
 });
-
-export const discardScheduledPostOutputSchema = z.object({
-  kind: z.literal("scheduled_post_discard"),
-  post: managedPostSchema,
-  summary: z.object({
-    discarded: z.boolean(),
-    deletedMediaCount: z.number(),
-  }),
+export const bigBangDiscardScheduledPostOutputSchema = discardScheduledPostOutputSchema.extend({
+  post: bigBangManagedPostSchema,
 });
 
-function resolveScheduledFor(input: z.infer<typeof createPostSchema>): Date | null {
+/** Result options: whether to include the BIGBANG fields, and the platform of each account. */
+export interface BigBangResultOptions {
+  bigBangEnabled?: boolean;
+}
+
+function resolveScheduledFor(input: {
+  postingMode?: "now" | "schedule" | "draft";
+  scheduledFor?: string;
+}): Date | null {
   const postingMode = input.postingMode ?? "now";
   if (postingMode === "draft") {
     return null;
@@ -477,21 +642,35 @@ function missingAccountsError(requestedIds: string[], foundIds: string[]): Error
 const POST_NOT_FOUND_MESSAGE =
   "Couldn't find that post — it may have been deleted. Use inspect_posts to list your current posts.";
 
-function mapPost(post: {
-  id: string;
-  message: string;
-  accountIds: string[];
-  accountOptions?: SocialPost["accountOptions"];
-  scheduledFor: Date | null;
-  status: string;
-  errorDetails?: SocialPost["errorDetails"];
-  publishedAt?: Date | null;
-  repostEnabled?: boolean;
-  repostDelayHours?: number;
-  repostDueAt?: Date | null;
-  repostStatus?: string;
-  quotePostId?: string | null;
-}) {
+function mapPost(
+  post: {
+    id: string;
+    message: string;
+    accountIds: string[];
+    accountOptions?: SocialPost["accountOptions"];
+    scheduledFor: Date | null;
+    status: string;
+    errorDetails?: SocialPost["errorDetails"];
+    publishedAt?: Date | null;
+    repostEnabled?: boolean;
+    repostDelayHours?: number;
+    repostDueAt?: Date | null;
+    repostStatus?: string;
+    firstCommentEnabled?: boolean;
+    firstCommentText?: string | null;
+    firstCommentDelayMinutes?: number;
+    firstCommentDueAt?: Date | null;
+    firstCommentStatus?: string;
+    firstCommentedAt?: Date | null;
+    firstCommentErrorMessage?: string | null;
+    quotePostId?: string | null;
+    categoryId?: string | null;
+    category?: SocialPost["category"];
+    accountSchedules?: SocialPost["accountSchedules"];
+    utm?: LinkUtm | null;
+  },
+  bigBang?: { platformByAccount: ReadonlyMap<string, string> },
+) {
   return {
     id: post.id,
     message: post.message,
@@ -505,40 +684,47 @@ function mapPost(post: {
     repostDelayHours: post.repostDelayHours ?? 12,
     repostDueAt: post.repostDueAt?.toISOString() ?? null,
     repostStatus: post.repostStatus ?? "not_applicable",
+    firstCommentEnabled: post.firstCommentEnabled ?? false,
+    firstCommentText: post.firstCommentText ?? null,
+    firstCommentDelayMinutes: post.firstCommentDelayMinutes ?? 0,
+    firstCommentDueAt: post.firstCommentDueAt?.toISOString() ?? null,
+    firstCommentStatus: post.firstCommentStatus ?? "not_applicable",
+    firstCommentedAt: post.firstCommentedAt?.toISOString() ?? null,
+    firstCommentErrorMessage: post.firstCommentErrorMessage ?? null,
     quotePostId: post.quotePostId ?? null,
+    ...(bigBang && bigBangPostOutput(post, bigBang.platformByAccount)),
+    ...(post.utm ? { utm: post.utm } : {}),
   };
 }
 
 type ManagedPostStatus = z.infer<typeof managedPostStatusSchema>;
-type ManagedPost = z.infer<typeof managedPostSchema>;
 
 function mapManagedStatus(status: SocialPost["status"]): ManagedPostStatus {
   if (status === "published") return "posted";
   return status;
 }
 
-function mapStoredMedia(media: MediaFile): z.infer<typeof storedMediaSchema> {
+function mapStoredMedia(media: MediaFile): StoredMedia {
   return {
     id: media.id,
     type: media.type,
     url: media.url,
     thumbnailUrl: media.thumbnailUrl,
     altText: media.altText,
+    title: media.title,
     filename: media.filename,
     size: media.size,
   };
 }
 
-function mapStoredThread(thread: ThreadSegment[] | undefined): z.infer<typeof storedThreadSegmentSchema>[] {
+function mapStoredThread(thread: ThreadSegment[] | undefined): StoredThreadSegment[] {
   return (thread ?? []).map((segment) => ({
     message: segment.message,
     media: segment.media?.map(mapStoredMedia),
   }));
 }
 
-function mapStoredAccountOverrides(
-  overrides: AccountOverridesMap | undefined,
-): Record<string, z.infer<typeof storedAccountOverrideSchema>> {
+function mapStoredAccountOverrides(overrides: AccountOverridesMap | undefined): Record<string, StoredAccountOverride> {
   return Object.fromEntries(
     Object.entries(overrides ?? {}).map(([accountId, override]) => [
       accountId,
@@ -551,6 +737,16 @@ function mapStoredAccountOverrides(
   );
 }
 
+async function platformsByAccount(userId: string, accountIds: string[]): Promise<Map<string, string>> {
+  const accounts = await getAccountMap(userId);
+  return new Map(
+    accountIds.flatMap((accountId) => {
+      const account = accounts.get(accountId);
+      return account ? [[accountId, account.platform] as const] : [];
+    }),
+  );
+}
+
 async function getAccountMap(userId: string) {
   const result = await listAccounts(userId);
   return new Map(result.accounts.map((account) => [account.accountId, account]));
@@ -559,6 +755,7 @@ async function getAccountMap(userId: string) {
 function mapManagedPost(
   post: SocialPost & { updatedAt: Date },
   accountMap: Awaited<ReturnType<typeof getAccountMap>>,
+  bigBang?: boolean,
 ): ManagedPost {
   const thread = mapStoredThread(post.thread);
   const disconnected = disconnectedPublications(post);
@@ -591,10 +788,20 @@ function mapManagedPost(
     repostStatus: post.repostStatus ?? "not_applicable",
     repostedAt: post.repostedAt?.toISOString() ?? null,
     repostErrorMessage: post.repostErrorMessage ?? null,
+    firstCommentEnabled: post.firstCommentEnabled ?? false,
+    firstCommentText: post.firstCommentText ?? null,
+    firstCommentDelayMinutes: post.firstCommentDelayMinutes ?? 0,
+    firstCommentDueAt: post.firstCommentDueAt?.toISOString() ?? null,
+    firstCommentStatus: post.firstCommentStatus ?? "not_applicable",
+    firstCommentedAt: post.firstCommentedAt?.toISOString() ?? null,
+    firstCommentErrorMessage: post.firstCommentErrorMessage ?? null,
     quotePostId: post.quotePostId ?? null,
+    ...(post.utm ? { utm: post.utm } : {}),
     mediaCount: post.media.length,
     threadSegmentCount: thread.length,
     ...(post.analytics === undefined ? {} : { analytics: post.analytics }),
+    ...(bigBang &&
+      bigBangPostOutput(post, new Map([...accountMap].map(([accountId, account]) => [accountId, account.platform])))),
   };
 }
 
@@ -611,7 +818,7 @@ function countStatuses(posts: ManagedPost[]) {
 async function getPostsForStatus(
   repository: PostsModel,
   status: "drafts" | "scheduled" | "posted" | "failed",
-  options: { page: number; limit: number },
+  options: { page: number; limit: number; category?: string },
 ) {
   if (status === "drafts") return await repository.getDraftPosts(options);
   if (status === "scheduled") return await repository.getScheduledPosts(options);
@@ -679,13 +886,10 @@ function validationFailureError(
   });
 }
 
-/**
- * MCP thread segments are text-only, so a replacement would otherwise delete
- * images a thread already carries. Media stays with its position: a segment the
- * caller still sends keeps whatever was attached at that index.
- */
+// A text edit keeps attachments at the same position. An explicit [] clears them.
 function mergeThreadMedia(replacement: ThreadSegment[], current: ThreadSegment[] | undefined): ThreadSegment[] {
   return replacement.map((segment, index) => {
+    if (segment.media !== undefined) return segment;
     const media = current?.[index]?.media;
     return media && media.length > 0 ? { ...segment, media } : segment;
   });
@@ -711,16 +915,25 @@ async function assertCredentialsReadyForPublish(params: {
   postingMode: "now" | "schedule" | "draft";
   scheduledFor: Date | null;
   userId: string;
+  /** Per-account times of a staggered post; each account is checked at its own time. */
+  accountSchedules?: Array<{ accountId: string; scheduledFor: Date }>;
 }): Promise<void> {
   if (params.postingMode === "draft" || !params.scheduledFor) {
     return;
   }
 
-  const issues = await getCredentialIssuesForPublishTime({
-    accountIds: params.accountIds,
-    publishAt: params.scheduledFor,
-    userId: params.userId,
-  });
+  const issues = params.accountSchedules?.length
+    ? await getCredentialIssuesForSchedule({
+        userId: params.userId,
+        accountIds: params.accountIds,
+        rows: params.accountSchedules,
+        scheduledFor: params.scheduledFor,
+      })
+    : await getCredentialIssuesForPublishTime({
+        accountIds: params.accountIds,
+        publishAt: params.scheduledFor,
+        userId: params.userId,
+      });
   if (issues.length > 0) {
     const message = joinedValidationMessages(issues, " ");
     throw authoredError(new Error(canonicalMessage(message)), message);
@@ -765,10 +978,17 @@ function mergeOverrideThreadMedia(
   );
 }
 
+async function assertFirstCommentAccess(userId: string, enabled?: boolean): Promise<void> {
+  if (enabled && !(await hasFeature(userId, Feature.BIGBANG))) {
+    throw new ForbiddenError(serverMessage("First comment is not enabled for this account."));
+  }
+}
+
 export async function previewPost(
   userId: string,
   input: z.infer<typeof previewPostSchema>,
-): Promise<z.infer<typeof previewPostOutputSchema>> {
+): Promise<PreviewPostOutput> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
   const postingMode = input.postingMode ?? "now";
   const scheduledFor = postingMode === "schedule" ? resolveScheduledFor(input) : null;
@@ -781,6 +1001,7 @@ export async function previewPost(
     postingMode,
     scheduledFor,
   });
+  const utm = await resolveCampaignUtm(userId, input.utm);
   const validation = await validatePost(userId, {
     imageFit: input.imageFit,
     message: input.message,
@@ -789,6 +1010,8 @@ export async function previewPost(
     media: input.media,
     thread: input.thread,
     accountOverrides: input.accountOverrides,
+    utm: utm ?? undefined,
+    firstComment: input.firstComment,
   });
 
   if (validation.accounts.length !== input.accountIds.length) {
@@ -804,6 +1027,7 @@ export async function previewPost(
     postingMode,
     scheduledFor: scheduledFor?.toISOString() ?? null,
     quotePostId: input.quotePostId ?? null,
+    firstComment: input.firstComment?.enabled ? normalizeFirstCommentSettings(input.firstComment) : null,
     mediaCount,
     accounts: validation.accounts.map((account) => ({
       accountId: account.accountId,
@@ -813,6 +1037,7 @@ export async function previewPost(
       profilePicture: account.profilePicture,
       placement: StoryPlacementSchema.safeParse(input.accountOptions?.[account.accountId]?.placement).data,
     })),
+    ...(utm ? { utm } : {}),
     validation,
     summary: {
       accountCount: validation.summary.accountCount,
@@ -824,7 +1049,14 @@ export async function previewPost(
   };
 }
 
-export async function inspectPosts(userId: string, input: z.infer<typeof inspectPostsSchema>) {
+export async function inspectPosts(
+  userId: string,
+  input: z.infer<typeof inspectPostsSchema>,
+  access: BigBangResultOptions = {},
+) {
+  if (input.categoryId) await requireBigBangScheduling(userId);
+  const bigBang = Boolean(access.bigBangEnabled || input.categoryId);
+  const category = input.postId ? undefined : input.categoryId;
   const repository = new PostsModel(userId);
   const accountMap = await getAccountMap(userId);
   const page = input.page ?? 1;
@@ -838,7 +1070,7 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
       throw new Error(POST_NOT_FOUND_MESSAGE);
     }
 
-    const posts = [mapManagedPost(post, accountMap)];
+    const posts = [mapManagedPost(post, accountMap, bigBang)];
     return {
       kind: "posts" as const,
       status: "single" as const,
@@ -851,8 +1083,8 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
 
   const status = input.status ?? "all";
   if (status !== "all") {
-    const result = await getPostsForStatus(repository, status, { page, limit });
-    const posts = result.data.map((post) => mapManagedPost(post, accountMap));
+    const result = await getPostsForStatus(repository, status, { page, limit, category });
+    const posts = result.data.map((post) => mapManagedPost(post, accountMap, bigBang));
 
     return {
       kind: "posts" as const,
@@ -865,13 +1097,13 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
   }
 
   const [drafts, scheduled, posted, failed] = await Promise.all([
-    getPostsForStatus(repository, "drafts", { page: 1, limit }),
-    getPostsForStatus(repository, "scheduled", { page: 1, limit }),
-    getPostsForStatus(repository, "posted", { page: 1, limit }),
-    getPostsForStatus(repository, "failed", { page: 1, limit }),
+    getPostsForStatus(repository, "drafts", { page: 1, limit, category }),
+    getPostsForStatus(repository, "scheduled", { page: 1, limit, category }),
+    getPostsForStatus(repository, "posted", { page: 1, limit, category }),
+    getPostsForStatus(repository, "failed", { page: 1, limit, category }),
   ]);
   const posts = [...drafts.data, ...scheduled.data, ...posted.data, ...failed.data].map((post) =>
-    mapManagedPost(post, accountMap),
+    mapManagedPost(post, accountMap, bigBang),
   );
 
   return {
@@ -884,7 +1116,15 @@ export async function inspectPosts(userId: string, input: z.infer<typeof inspect
   };
 }
 
-export async function updateScheduledPost(userId: string, input: z.infer<typeof updateScheduledPostSchema>) {
+export async function updateScheduledPost(
+  userId: string,
+  input: z.infer<typeof bigBangUpdateScheduledPostSchema>,
+  access: BigBangResultOptions = {},
+): Promise<z.infer<typeof bigBangUpdateScheduledPostOutputSchema>> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
+  // Categories, per-account times and next-slot scheduling are BIGBANG-only.
+  if (usesAdvancedScheduling(input)) await requireBigBangScheduling(userId);
+  const bigBang = Boolean(access.bigBangEnabled || usesAdvancedScheduling(input));
   const hasChanges =
     input.message !== undefined ||
     input.accountIds !== undefined ||
@@ -895,7 +1135,11 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     input.imageFit !== undefined ||
     input.postingMode !== undefined ||
     input.scheduledFor !== undefined ||
-    input.quotePostId !== undefined;
+    input.categoryId !== undefined ||
+    input.accountSchedules !== undefined ||
+    input.quotePostId !== undefined ||
+    input.utm !== undefined ||
+    input.firstComment !== undefined;
 
   if (!hasChanges) {
     throw new Error(
@@ -918,6 +1162,10 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       "accountOptions",
       "imageFit",
       "quotePostId",
+      "categoryId",
+      "accountSchedules",
+      "firstComment",
+      "utm",
     ] as const;
     if (
       input.scheduledFor &&
@@ -927,7 +1175,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       const updated = await scheduleTikTokRetry(userId, input.postId, input.scheduledFor, input.expectedUpdatedAt);
       return {
         kind: "scheduled_post_update" as const,
-        post: mapManagedPost(updated, await getAccountMap(userId)),
+        post: mapManagedPost(updated, await getAccountMap(userId), bigBang),
         summary: {
           updated: true,
           messageChanged: false,
@@ -938,6 +1186,8 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
           statusChanged: currentPost.status !== "scheduled",
           scheduledForChanged: true,
           quoteChanged: false,
+          ...(bigBang && { categoryChanged: false, accountSchedulesChanged: false }),
+          firstCommentChanged: false,
         },
       };
     }
@@ -988,7 +1238,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     return {
       kind: "scheduled_post_update" as const,
       retryKind: "story" as const,
-      post: mapManagedPost(updated.post, await getAccountMap(userId)),
+      post: mapManagedPost(updated.post, await getAccountMap(userId), bigBang),
       warnings: updated.warnings,
       summary: {
         updated: true,
@@ -1000,6 +1250,8 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
         statusChanged: true,
         scheduledForChanged: true,
         quoteChanged: false,
+        ...(bigBang && { categoryChanged: false, accountSchedulesChanged: false }),
+        firstCommentChanged: false,
       },
     };
   }
@@ -1060,11 +1312,46 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   accountOverrides = ingested.accountOverrides;
   const threadForValidation = thread && thread.length > 0 ? thread : undefined;
   const currentPostingMode = currentPost.status === "draft" ? "draft" : "schedule";
-  const targetPostingMode = input.postingMode ?? (input.scheduledFor === undefined ? currentPostingMode : "schedule");
-  const scheduledFor =
+  const targetPostingMode: "draft" | "schedule" =
+    input.postingMode === "next_slot"
+      ? "schedule"
+      : (input.postingMode ?? (input.scheduledFor === undefined ? currentPostingMode : "schedule"));
+  const plainScheduledFor = () =>
     targetPostingMode === "schedule" ? resolveUpdatedScheduledFor(input.scheduledFor, currentPost.scheduledFor) : null;
-  const scheduleWarnings = targetPostingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
+  // Staggered posts, per-account times and next-slot scheduling go through the
+  // shared per-account planner; everything else keeps the single-time path.
+  const advancedSchedule =
+    usesAdvancedScheduling(input) ||
+    input.accountSchedules !== undefined ||
+    Boolean(currentPost.accountSchedules?.length)
+      ? await planUpdatedPostSchedule({
+          userId,
+          postId: currentPost.id,
+          accountIds,
+          targetPostingMode,
+          currentRows: currentPost.accountSchedules ?? [],
+          attemptedAccountIds: Object.keys(currentPost.accountResults ?? {}),
+          currentCategoryId: currentPost.categoryId ?? null,
+          input,
+          plainScheduledFor,
+        })
+      : undefined;
+  const scheduledFor = advancedSchedule ? advancedSchedule.scheduledFor : plainScheduledFor();
+  const scheduleWarnings =
+    targetPostingMode === "schedule"
+      ? await getScheduleWarnings(userId, latestPublishTime(advancedSchedule?.accountSchedules ?? [], scheduledFor))
+      : [];
   const quotePostId = input.quotePostId === undefined ? currentPost.quotePostId : input.quotePostId;
+  const firstCommentSettings =
+    input.firstComment === undefined
+      ? normalizeFirstCommentSettings({
+          enabled: currentPost.firstCommentEnabled,
+          text: currentPost.firstCommentText ?? "",
+          delayMinutes: currentPost.firstCommentDelayMinutes,
+        })
+      : input.firstComment === null
+        ? normalizeFirstCommentSettings({ enabled: false, text: "", delayMinutes: 0 })
+        : normalizeFirstCommentSettings(input.firstComment);
   await validateQuoteSource({
     userId,
     quotePostId: quotePostId ?? undefined,
@@ -1075,16 +1362,19 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
 
   // Validate the resolved SDK values rather than the MCP wire shapes: fitting
   // rewrites `media`, `thread` and `accountOptions` in place, and the wire
-  // schemas cannot carry thread segment media or `contentType`.
+  // schemas cannot carry media IDs or `contentType`.
+  const utm = await resolveCampaignUtm(userId, input.utm, currentPost.utm);
+  const tagged = tagPostContent({ message, thread: threadForValidation, accountOverrides }, utm);
   const validation = await validateResolvedPost(userId, {
     checkAccountReadiness: targetPostingMode !== "draft",
     imageFit: input.imageFit,
-    message,
+    message: tagged.message,
     accountIds,
     accountOptions,
-    accountOverrides,
+    accountOverrides: tagged.accountOverrides,
     media,
-    thread: threadForValidation,
+    thread: tagged.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== accountIds.length) {
@@ -1122,6 +1412,7 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
     postingMode: targetPostingMode,
     scheduledFor,
     userId,
+    accountSchedules: advancedSchedule?.accountSchedules,
   });
 
   const updates: Partial<SocialPost> & { tiktokRetryApproved?: boolean } = {
@@ -1141,8 +1432,28 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   updates.thread = thread ?? [];
   if (targetPostingMode !== currentPostingMode)
     updates.status = targetPostingMode === "schedule" ? "scheduled" : "draft";
-  if (input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode) updates.scheduledFor = scheduledFor;
+  if (
+    input.scheduledFor !== undefined ||
+    targetPostingMode !== currentPostingMode ||
+    advancedSchedule?.touched ||
+    advancedSchedule?.writeScheduledFor
+  )
+    updates.scheduledFor = scheduledFor;
   if (input.quotePostId !== undefined) updates.quotePostId = quotePostId;
+  if (input.categoryId !== undefined) updates.categoryId = input.categoryId;
+  if (advancedSchedule?.accountSchedules !== undefined) updates.accountSchedules = advancedSchedule.accountSchedules;
+  if (input.utm !== undefined) updates.utm = utm;
+  if (input.firstComment !== undefined) {
+    updates.firstCommentEnabled = firstCommentSettings.enabled;
+    updates.firstCommentText = firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null;
+    updates.firstCommentDelayMinutes = firstCommentSettings.delayMinutes;
+    updates.firstCommentDueAt = null;
+    updates.firstCommentStatus = "not_applicable";
+    updates.firstCommentedAt = null;
+    updates.firstCommentResults = null;
+    updates.firstCommentErrorMessage = null;
+    updates.firstCommentErrorDetails = null;
+  }
 
   const updatedPost = await prisma.$transaction(async (tx) => {
     await lockUserForQuota(tx, userId);
@@ -1186,9 +1497,12 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
   const accountMap = await getAccountMap(userId);
   return {
     kind: "scheduled_post_update" as const,
-    post: mapManagedPost(updatedPost, accountMap),
+    post: mapManagedPost(updatedPost, accountMap, bigBang),
     validation,
     warnings: scheduleWarnings,
+    ...(advancedSchedule?.nextSlot && {
+      nextSlot: nextSlotOutput(advancedSchedule.nextSlot.timeZone, advancedSchedule.nextSlot.results),
+    }),
     summary: {
       updated: true,
       messageChanged: input.message !== undefined,
@@ -1197,13 +1511,25 @@ export async function updateScheduledPost(userId: string, input: z.infer<typeof 
       threadChanged: input.thread !== undefined || (input.imageFit !== undefined && (thread?.length ?? 0) > 0),
       accountOverridesChanged: input.accountOverrides !== undefined,
       statusChanged: targetPostingMode !== currentPostingMode,
-      scheduledForChanged: input.scheduledFor !== undefined || targetPostingMode !== currentPostingMode,
+      scheduledForChanged:
+        input.scheduledFor !== undefined ||
+        targetPostingMode !== currentPostingMode ||
+        Boolean(advancedSchedule?.touched),
       quoteChanged: input.quotePostId !== undefined,
+      ...(bigBang && {
+        categoryChanged: input.categoryId !== undefined,
+        accountSchedulesChanged: advancedSchedule?.accountSchedules !== undefined,
+      }),
+      firstCommentChanged: input.firstComment !== undefined,
     },
   };
 }
 
-export async function discardScheduledPost(userId: string, input: z.infer<typeof discardScheduledPostSchema>) {
+export async function discardScheduledPost(
+  userId: string,
+  input: z.infer<typeof discardScheduledPostSchema>,
+  access: BigBangResultOptions = {},
+) {
   const repository = new PostsModel(userId);
   const post = await repository.getPostById(input.postId);
   if (!post) {
@@ -1213,7 +1539,7 @@ export async function discardScheduledPost(userId: string, input: z.infer<typeof
   await assertNoUnresolvedQuotes(userId, input.postId);
 
   const accountMap = await getAccountMap(userId);
-  const mappedPost = mapManagedPost(post, accountMap);
+  const mappedPost = mapManagedPost(post, accountMap, access.bigBangEnabled);
   const media = collectMediaForCleanup(post);
 
   if (input.expectedUpdatedAt && input.expectedUpdatedAt !== post.updatedAt.toISOString()) {
@@ -1282,8 +1608,9 @@ async function getScheduleWarnings(userId: string, scheduledFor: Date | string |
 
 function buildReplayResponse(
   post: SocialPost,
-  input: z.infer<typeof createPostSchema>,
+  input: CreatePostInput,
   warnings: z.infer<typeof scheduleWarningSchema>[],
+  bigBang?: { platformByAccount: ReadonlyMap<string, string> },
 ) {
   const accountResults = Object.values(post.accountResults ?? {});
   const successCount = accountResults.filter((result) => result.success).length;
@@ -1292,9 +1619,9 @@ function buildReplayResponse(
   return {
     kind: "post" as const,
     message: post.message,
-    postingMode: input.postingMode ?? "now",
+    postingMode: input.postingMode === "next_slot" ? ("schedule" as const) : (input.postingMode ?? "now"),
     mediaCount: post.media.length,
-    post: mapPost(post),
+    post: mapPost(post, bigBang),
     postingResults: accountResults.map((result) => ({
       accountId: result.accountId,
       platform: result.platform,
@@ -1322,10 +1649,16 @@ function buildReplayResponse(
 
 export async function createPost(
   userId: string,
-  input: z.infer<typeof createPostSchema>,
+  input: CreatePostInput,
   repost?: RepostSettings,
-): Promise<z.infer<typeof createPostOutputSchema>> {
+  access: BigBangResultOptions = {},
+): Promise<z.infer<typeof bigBangCreatePostOutputSchema>> {
+  await assertFirstCommentAccess(userId, input.firstComment?.enabled);
   input = { ...input, accountIds: [...new Set(input.accountIds)] };
+  // Categories, per-account times and next-slot scheduling are BIGBANG-only.
+  const advanced = usesAdvancedScheduling(input);
+  if (advanced) await requireBigBangScheduling(userId);
+  const bigBangOutput = access.bigBangEnabled || advanced;
   const repository = new PostsModel(userId);
 
   // Idempotent creation: a retried call with the same key returns the
@@ -1338,7 +1671,12 @@ export async function createPost(
     if (existing) {
       const existingPost = await repository.getPostById(existing.id);
       if (existingPost) {
-        return buildReplayResponse(existingPost, input, await getScheduleWarnings(userId, existingPost.scheduledFor));
+        return buildReplayResponse(
+          existingPost,
+          input,
+          await getScheduleWarnings(userId, existingPost.scheduledFor),
+          bigBangOutput ? { platformByAccount: await platformsByAccount(userId, existingPost.accountIds) } : undefined,
+        );
       }
     }
   }
@@ -1348,16 +1686,32 @@ export async function createPost(
     accountOptions: await resolveMcpAccountOptions(userId, input.accountIds, input.accountOptions, input.media),
   };
 
-  const scheduledFor = resolveScheduledFor(input);
-  const postingMode = input.postingMode ?? "now";
-  const scheduleWarnings = postingMode === "schedule" ? await getScheduleWarnings(userId, scheduledFor) : [];
+  const advancedSchedule: PlannedPostSchedule | undefined = advanced
+    ? await planNewPostSchedule(userId, input)
+    : undefined;
+  const postingMode =
+    advancedSchedule?.postingMode ?? (input.postingMode as "now" | "schedule" | "draft" | undefined) ?? "now";
+  const accountSchedules = advancedSchedule?.accountSchedules ?? [];
+  const categoryId = advancedSchedule?.categoryId ?? null;
+  const scheduledFor =
+    advancedSchedule && (input.postingMode === "next_slot" || input.accountSchedules?.length)
+      ? advancedSchedule.scheduledFor
+      : resolveScheduledFor({ postingMode, scheduledFor: input.scheduledFor });
+  const scheduleWarnings =
+    postingMode === "schedule"
+      ? await getScheduleWarnings(userId, latestPublishTime(accountSchedules, scheduledFor))
+      : [];
   let mediaFiles = toMediaFiles(input.media);
   const threadSegments = toThreadSegments(input.thread);
   let threadForPersistence = threadSegments.length > 0 ? threadSegments : undefined;
   const threadSegmentCount = threadSegments.length;
   let accountOverrides = toAccountOverrides(input.accountOverrides);
+  if (hasDocumentMedia({ media: mediaFiles, thread: threadForPersistence, accountOverrides })) {
+    await requireBigBang(userId);
+  }
   assertOverridesTargetAccounts(accountOverrides, input.accountIds);
   const repostSettings = await resolvePostRepostSettings(userId, repost);
+  const firstCommentSettings = normalizeFirstCommentSettings(input.firstComment);
   const quoteSource = await validateQuoteSource({
     userId,
     quotePostId: input.quotePostId,
@@ -1384,17 +1738,20 @@ export async function createPost(
   accountOverrides = ingested.accountOverrides;
   input = { ...input, accountOptions: ingested.accountOptions };
 
+  const utm = await resolveCampaignUtm(userId, input.utm);
+  const tagged = tagPostContent({ message: input.message, thread: threadForPersistence, accountOverrides }, utm);
   // Validate content
   const validation = await validatePostForAccounts({
     checkAccountReadiness: postingMode !== "draft",
     imageFit: input.imageFit,
     userId,
-    message: input.message,
+    message: tagged.message,
     media: mediaFiles,
     accountIds: input.accountIds,
     accountOptions: input.accountOptions,
-    accountOverrides,
-    thread: threadForPersistence,
+    accountOverrides: tagged.accountOverrides,
+    thread: tagged.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== input.accountIds.length) {
@@ -1428,6 +1785,12 @@ export async function createPost(
     );
   }
 
+  const bigBang = bigBangOutput
+    ? { platformByAccount: new Map(validation.accounts.map((account) => [account.id, account.platform])) }
+    : undefined;
+  const nextSlotResult = advancedSchedule?.nextSlot
+    ? { nextSlot: nextSlotOutput(advancedSchedule.nextSlot.timeZone, advancedSchedule.nextSlot.results) }
+    : {};
   const mcpValidation = await toMcpValidationResult(
     userId,
     {
@@ -1444,6 +1807,7 @@ export async function createPost(
     postingMode,
     scheduledFor,
     userId,
+    accountSchedules,
   });
 
   // Serialize the quota check and insert for this user. Recheck the
@@ -1481,9 +1845,17 @@ export async function createPost(
           repostDelayHours: repostSettings.delayHours,
           repostStatus: "not_applicable",
           repostDueAt: null,
+          firstCommentEnabled: firstCommentSettings.enabled,
+          firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+          firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+          firstCommentStatus: "not_applicable",
+          firstCommentDueAt: null,
           thread: threadForPersistence,
           quotePostId: input.quotePostId,
           idempotencyKey: input.idempotencyKey,
+          ...(categoryId ? { categoryId } : {}),
+          ...(accountSchedules.length > 0 ? { accountSchedules } : {}),
+          utm,
         },
         userId,
         tx,
@@ -1493,7 +1865,7 @@ export async function createPost(
 
     if ("replayedPostId" in creation) {
       const existingPost = await repository.getPostById(creation.replayedPostId!);
-      if (existingPost) return buildReplayResponse(existingPost, input, scheduleWarnings);
+      if (existingPost) return buildReplayResponse(existingPost, input, scheduleWarnings, bigBang);
       throw new Error("The idempotent post could not be loaded after creation");
     }
 
@@ -1513,7 +1885,7 @@ export async function createPost(
       });
       const existingPost = existing ? await repository.getPostById(existing.id) : null;
       if (existingPost) {
-        return buildReplayResponse(existingPost, input, scheduleWarnings);
+        return buildReplayResponse(existingPost, input, scheduleWarnings, bigBang);
       }
     }
     throw createError;
@@ -1525,12 +1897,12 @@ export async function createPost(
       const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
       const results = await postToAccounts(
         userId,
-        input.message,
+        tagged.message,
         mediaFiles,
         input.accountIds,
         input.accountOptions,
-        accountOverrides,
-        threadForPersistence,
+        tagged.accountOverrides,
+        tagged.thread,
         quoteTargets,
         undefined,
         { postId: post.id, source: "mcp" },
@@ -1555,6 +1927,15 @@ export async function createPost(
           accountResults,
           publishedAt,
         });
+        const firstCommentState = buildPublishedFirstCommentState({
+          enabled: firstCommentSettings.enabled,
+          text: firstCommentSettings.text,
+          delayMinutes: firstCommentSettings.delayMinutes,
+          accountResults,
+          accounts: validation.accounts,
+          accountOptions: input.accountOptions,
+          publishedAt,
+        });
         await repository.updatePost(post.id, {
           status: "published",
           publishedAt,
@@ -1565,7 +1946,23 @@ export async function createPost(
           repostResults: null,
           repostErrorMessage: null,
           repostErrorDetails: null,
+          firstCommentDueAt: firstCommentState.firstCommentDueAt,
+          firstCommentStatus: firstCommentState.firstCommentStatus,
+          firstCommentResults: null,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: null,
         });
+        if (firstCommentState.shouldDispatchImmediately) {
+          await executeImmediateFirstComment({
+            postId: post.id,
+            userId,
+            text: firstCommentSettings.text,
+            accounts: validation.accounts,
+            accountResults,
+            accountOptions: input.accountOptions,
+            observability: { source: "mcp" },
+          });
+        }
         await dispatchPostWebhooks(userId, "post.published", {
           id: post.id,
           status: "published",
@@ -1598,6 +1995,8 @@ export async function createPost(
           accountResults,
           repostDueAt: null,
           repostStatus: "not_applicable",
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
         });
         await dispatchPostWebhooks(userId, "post.failed", {
           id: post.id,
@@ -1616,7 +2015,8 @@ export async function createPost(
         message: input.message,
         postingMode,
         mediaCount: mediaFiles.length,
-        post: mapPost(updatedPost ?? post),
+        post: mapPost(updatedPost ?? post, bigBang),
+        ...nextSlotResult,
         validation: mcpValidation,
         postingResults: sanitizedResults,
         warnings: [],
@@ -1638,6 +2038,8 @@ export async function createPost(
         errorMessage,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       });
       throw new Error(`Something went wrong while publishing the post: ${errorMessage}`);
     }
@@ -1648,7 +2050,8 @@ export async function createPost(
     message: input.message,
     postingMode,
     mediaCount: mediaFiles.length,
-    post: mapPost(post),
+    post: mapPost(post, bigBang),
+    ...nextSlotResult,
     validation: mcpValidation,
     imageFitHelp: canOfferImageFitting
       ? fittableImageIssues.map((issue) => `${issue.platform}: ${validationMessage(issue)}`).join(" ") +

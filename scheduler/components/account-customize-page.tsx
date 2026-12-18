@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
+import { Feature } from "@prisma/client";
 import { isThreadCapablePlatform, mapPlatformName } from "@simple-post/sdk/platform-names";
 import { Info } from "lucide-react";
 
@@ -21,6 +22,7 @@ import { useComposerUploads } from "@/components/workspaces/uploads";
 import { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
+import { useFeatures } from "@/hooks/use-features";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
@@ -85,6 +87,8 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
   } = usePostDraft();
   // A team post customizes the workspace's accounts and keeps its files in the workspace library.
   const { data: accounts = [], isLoading } = useAccounts(workspaceId);
+  const { hasFeature } = useFeatures();
+  const bigBangEnabled = hasFeature(Feature.BIGBANG);
   const uploads = useComposerUploads(workspaceId);
 
   const account = accounts.find((acc) => acc.id === accountId);
@@ -243,7 +247,11 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
                   onMediaChange={(items) => setAccountOverrideMedia(accountId, items)}
                   maxTextLength={maxTextLength}
                   charCounter={charCounter}
-                  uploadProps={uploads && { storeFile: uploads.storeFile, maxFileSize: uploads.maxFileSize }}
+                  uploadProps={{
+                    pdfEnabled: bigBangEnabled,
+                    allowPdf: bigBangEnabled && account.platform.toLowerCase() === "linkedin",
+                    ...(uploads ? { storeFile: uploads.storeFile, maxFileSize: uploads.maxFileSize } : {}),
+                  }}
                   thread={
                     supportsThreads
                       ? {
@@ -288,6 +296,7 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
               previewDate={getDraftScheduledFor(postingMode, scheduledDate, scheduledTime)}
               selectedAccounts={[account]}
               accountOptions={accountOptions}
+              pdfPreviewEnabled={bigBangEnabled}
             />
           </div>
         </div>

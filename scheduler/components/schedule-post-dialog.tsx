@@ -1,15 +1,22 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { TrialExpiryScheduleWarningNotice } from "@/components/billing/trial-post-allowance";
+import { useAccounts } from "@/hooks/use-accounts";
+import { useRepeatSchedule } from "@/components/repeat-picker";
+import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
 import type { SocialPost } from "@/types";
 
 import { SchedulePicker } from "./schedule-picker";
 import { SchedulePostDialogView } from "./schedule-post-dialog-view";
+import { useSchedulingState } from "./scheduling/use-scheduling-state";
 
 interface SchedulePostDialogProps {
   post: SocialPost;
@@ -20,17 +27,60 @@ interface SchedulePostDialogProps {
 
 export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: SchedulePostDialogProps) {
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const submitPostMutation = useSubmitPost();
+  const queryClient = useQueryClient();
+  const repeat = useRepeatSchedule();
   const isRescheduling = post.status === "scheduled";
+  // Advanced scheduling (BIGBANG): a staggered post is rescheduled per platform; its category stays as is.
+  const scheduling = useSchedulingState({ post, active: open });
+  const { data: accounts = [] } = useAccounts(null, scheduling.enabled);
+  const postAccounts = accounts.filter((account) => post.accountIds.includes(account.id));
   return (
     <SchedulePostDialogView
-      {...{ open, onOpenChange, isRescheduling }}
+      {...{ open, isRescheduling }}
+      onOpenChange={(next) => {
+        if (!next) repeat.reset();
+        onOpenChange(next);
+      }}
       scheduledFor={post.scheduledFor}
       busy={submitPostMutation.isPending}
-      renderPicker={(props) => <SchedulePicker {...props} excludePostId={post.id} />}
+      renderPicker={(props) => (
+        <>
+          <SchedulePicker {...props} excludePostId={post.id} advanced={{ accounts: postAccounts, scheduling }} />
+          {repeat.picker(props.scheduledDate, props.scheduledTime)}
+        </>
+      )}
       warning={(date) => <TrialExpiryScheduleWarningNotice scheduledFor={date} />}
       onSchedule={async (scheduledFor) => {
         try {
+          const schedule = scheduling.enabled
+            ? resolveScheduleTimes({
+                accounts: postAccounts,
+                perPlatform: scheduling.perPlatform,
+                platformTimes: scheduling.platformTimes,
+                scheduledDate: format(scheduledFor, "yyyy-MM-dd"),
+                scheduledTime: format(scheduledFor, "HH:mm"),
+                lockedAccountIds: scheduling.lockedAccountIds,
+                original: scheduling.original,
+              })
+            : null;
+          if (
+            scheduling.enabled &&
+            Object.keys(
+              staggeredScheduleErrors({
+                accounts: postAccounts,
+                perPlatform: scheduling.perPlatform,
+                platformTimes: scheduling.platformTimes,
+                scheduledDate: format(scheduledFor, "yyyy-MM-dd"),
+                scheduledTime: format(scheduledFor, "HH:mm"),
+                lockedAccountIds: scheduling.lockedAccountIds,
+              }),
+            ).length > 0
+          ) {
+            toast.error(copy("Scheduled time must be in the future. Please choose a later date and time."));
+            return false;
+          }
           const result = await submitPostMutation.mutateAsync({
             mode: "edit",
             postId: post.id,
@@ -38,18 +88,33 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
               message: post.message,
               accountIds: post.accountIds,
               postingMode: "schedule",
-              scheduledFor: scheduledFor.toISOString(),
+              ...(schedule?.kind === "staggered"
+                ? { accountSchedules: schedule.accountSchedules }
+                : { scheduledFor: (schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor).toISOString() }),
+              ...(schedule?.kind === "staggered"
+                ? { repeatDates: repeat.dates(schedule.earliest) }
+                : { repeatDates: repeat.dates(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor) }),
               accountOptions: post.accountOptions,
               accountOverrides: post.accountOverrides,
               repost: {
                 enabled: post.repostEnabled === true,
                 delayHours: post.repostDelayHours ?? 12,
               },
+              ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+                ? {
+                    firstComment: {
+                      enabled: true,
+                      text: post.firstCommentText ?? "",
+                      delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                    },
+                  }
+                : {}),
               media: post.media,
               thread: post.thread,
               quotePostId: post.quotePostId ?? null,
             },
           });
+          if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
 
           if (result.warnings?.length) {
             for (const warning of result.warnings) toast.warning(warning.message);

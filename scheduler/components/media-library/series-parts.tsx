@@ -64,7 +64,7 @@ export function Time({ at, zone, change }: { at: string; zone: string; change: (
 export function Photo({ item, className }: { item?: Item; className?: string }) {
   return (
     <img
-      alt={item?.description || item?.name || ""}
+      alt={item?.description || ""}
       src={item?.thumbnailUrl || item?.url || undefined}
       loading="lazy"
       draggable={false}
@@ -81,7 +81,7 @@ export function Strip({ row, items }: { row: Batch; items: Item[] }) {
           <img
             key={id}
             className="size-16 shrink-0 rounded-md object-cover"
-            alt={file?.name ?? ""}
+            alt={file?.description ?? ""}
             src={file?.thumbnailUrl || file?.url || undefined}
           />
         );
@@ -93,15 +93,15 @@ export function Activity({
   series,
   update,
   busy,
+  open,
 }: {
   series: PlanSummary[];
   update: (action: string, id: string) => void;
   busy: boolean;
+  open?: (s: PlanSummary) => void;
 }) {
-  const [stopping, stop] = useState("");
   return (
     <div className="min-w-0 space-y-3">
-      <p className={soft}>Pausing or stopping leaves existing posts in the calendar or team workspace.</p>
       {series.length === 0 && <p>No series yet.</p>}
       {series.map((s) => (
         <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
@@ -109,7 +109,13 @@ export function Activity({
             <p className="font-semibold">
               {s.name}{" "}
               <span className="ml-1 rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">
-                {s.inFlight ? (s.action === "review" ? "In review or scheduled" : "Scheduled") : s.status}
+                {s.hasDrafts
+                  ? "Drafts"
+                  : s.inFlight
+                    ? s.action === "review"
+                      ? "In review or scheduled"
+                      : "Scheduled"
+                    : s.status}
               </span>
             </p>
             {s.brief && <p className="my-1 max-w-prose break-words text-sm text-muted-foreground">{s.brief}</p>}
@@ -141,43 +147,30 @@ export function Activity({
                   {shortDate(item.slot)} · {item.error || (s.status === "paused" ? "Paused" : "Preparing")}
                 </p>
               ))}
+            {s.error && s.albumId?.startsWith("days:") && !!s.outputs?.length && (
+              <p className={soft}>If an update fails, its previous post stays on the calendar.</p>
+            )}
             {s.error && !s.pending?.some((item) => item.error === s.error) && (
               <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{s.error}</p>
             )}
           </div>
-          {!["done", "cancelled"].includes(s.status) && (
-            <div className="flex gap-1">
-              {stopping === s.id ? (
-                <>
-                  <Button variant="ghost" size="sm" onClick={() => stop("")}>
-                    Keep
-                  </Button>
-                  <Button variant="destructive" disabled={busy} size="sm" onClick={() => update("cancel", s.id)}>
-                    Confirm stop
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    size="sm"
-                    onClick={() => update(s.status === "active" ? "pause" : "resume", s.id)}>
-                    {s.status === "active"
-                      ? "Pause"
-                      : s.status === "waiting"
-                        ? "Check now"
-                        : s.status === "failed"
-                          ? "Retry"
-                          : "Resume"}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => stop(s.id)}>
-                    Stop
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
+          <div className="flex gap-2">
+            {open && s.albumId && (
+              <Button variant="outline" size="sm" onClick={() => open(s)}>
+                Open
+              </Button>
+            )}
+            {["failed", "paused", "waiting"].includes(s.status) && (
+              <Button size="sm" disabled={busy} onClick={() => update("resume", s.id)}>
+                {s.status === "failed" ? "Retry" : "Resume"}
+              </Button>
+            )}
+            {s.repeat && s.status === "active" && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => update("pause", s.id)}>
+                Pause repeats
+              </Button>
+            )}
+          </div>
         </div>
       ))}
     </div>

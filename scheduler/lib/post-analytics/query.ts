@@ -445,7 +445,7 @@ export interface PostSummaryItem extends MetricTotals {
     status: string;
   }>;
   thumbnailUrl: string | null;
-  mediaType: "image" | "video" | null;
+  mediaType: "image" | "video" | "document" | null;
 }
 
 export interface AnalyticsSummary {
@@ -1041,7 +1041,12 @@ async function summarizePosts(
         status: row.status,
       })),
       thumbnailUrl: media ? (media.thumbnailUrl ?? (media.type === "image" ? media.url : null)) : null,
-      mediaType: media ? (media.type === "video" ? "video" : "image") : null,
+      mediaType: (() => {
+        if (!media) return null;
+        if (media.type === "video") return "video" as const;
+        if (media.type === "document") return "document" as const;
+        return "image" as const;
+      })(),
       ...totals,
     };
   });

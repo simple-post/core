@@ -23,6 +23,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           key={workspace ?? "personal"}
           workspaceId={scope.workspaceId ?? undefined}
           canManage={scope.canManage}
+          canEdit={scope.canEdit}
         />
       </Suspense>
     </div>

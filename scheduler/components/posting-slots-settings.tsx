@@ -37,7 +37,16 @@ function suggestNewSlotTime(slots: PostingSlotRow[]): string {
   return SUGGESTED_TIMES.find((time) => !used.has(time)) ?? "17:00";
 }
 
-export function PostingSlotsSection({
+/** Slot rows as the API stores them: rows the user never gave a time are dropped. */
+export function slotRowsToConfig(rows: PostingSlotRow[]): PostingSlotConfig[] {
+  return rows.filter((slot) => slot.time.length > 0).map(({ time, weekdays }) => ({ time, weekdays }));
+}
+
+/**
+ * The weekly slot table: one row per time with a checkbox per weekday. Shared
+ * by the general slots, platform overrides and category slots.
+ */
+export function SlotEditor({
   slots,
   onChange,
   disabled,
@@ -63,8 +72,6 @@ export function PostingSlotsSection({
     const date = new Date(`2026-01-04T${time}:00Z`);
     return Number.isNaN(date.getTime()) ? time : timeFormatter.format(date);
   };
-  const activeSlotCount = slots.reduce((count, slot) => count + slot.weekdays.length, 0);
-
   const updateSlot = (clientId: string, updates: Partial<PostingSlotConfig>) => {
     onChange(slots.map((slot) => (slot.clientId === clientId ? { ...slot, ...updates } : slot)));
   };
@@ -89,21 +96,9 @@ export function PostingSlotsSection({
   };
 
   return (
-    <section className="rounded-xl border border-border bg-card p-4 animate-reveal animate-reveal-delay-2">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <CalendarClock className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">{t("postingSlots")}</h2>
-        </div>
-        {activeSlotCount > 0 ? (
-          <span className="text-xs text-muted-foreground">{t("slotsPerWeek", { count: activeSlotCount })}</span>
-        ) : null}
-      </div>
-
-      <p className="mt-1.5 text-xs text-muted-foreground">{t("postingSlotsDescription")}</p>
-
+    <>
       {slots.length > 0 ? (
-        <div className="mt-4 overflow-x-auto">
+        <div className="overflow-x-auto">
           <table className="w-full min-w-[28rem] border-separate border-spacing-y-1">
             <thead>
               <tr>
@@ -160,7 +155,7 @@ export function PostingSlotsSection({
           </table>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-muted-foreground">{t("noPostingSlots")}</p>
+        <p className="text-sm text-muted-foreground">{t("noPostingSlots")}</p>
       )}
 
       <Button
@@ -173,6 +168,38 @@ export function PostingSlotsSection({
         <Plus className="h-3.5 w-3.5" />
         {t("addTimeSlot")}
       </Button>
+    </>
+  );
+}
+
+export function PostingSlotsSection({
+  slots,
+  onChange,
+  disabled,
+}: {
+  slots: PostingSlotRow[];
+  onChange: (slots: PostingSlotRow[]) => void;
+  disabled: boolean;
+}) {
+  const { t } = useUiTranslation();
+  const activeSlotCount = slots.reduce((count, slot) => count + slot.weekdays.length, 0);
+  return (
+    <section className="rounded-xl border border-border bg-card p-4 animate-reveal animate-reveal-delay-2">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <CalendarClock className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold text-foreground">{t("postingSlots")}</h2>
+        </div>
+        {activeSlotCount > 0 ? (
+          <span className="text-xs text-muted-foreground">{t("slotsPerWeek", { count: activeSlotCount })}</span>
+        ) : null}
+      </div>
+
+      <p className="mt-1.5 text-xs text-muted-foreground">{t("postingSlotsDescription")}</p>
+
+      <div className="mt-4">
+        <SlotEditor slots={slots} onChange={onChange} disabled={disabled} />
+      </div>
     </section>
   );
 }

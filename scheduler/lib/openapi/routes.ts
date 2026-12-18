@@ -28,8 +28,11 @@ import analyticsSummaryRoutes from "@/app/api/v1/analytics/summary/openapi";
 import apiKeyRoute from "@/app/api/v1/api-keys/[id]/openapi";
 import apiKeyRotateRoutes from "@/app/api/v1/api-keys/[id]/rotate/openapi";
 import apiKeyRoutes from "@/app/api/v1/api-keys/openapi";
+import categoryRoutes from "@/app/api/v1/categories/[id]/openapi";
+import categoriesRoutes from "@/app/api/v1/categories/openapi";
 import featureRoutes from "@/app/api/v1/features/openapi";
 import pabblyPostRoutes from "@/app/api/v1/integrations/pabbly/posts/openapi";
+import nextPostingSlotsRoutes from "@/app/api/v1/posting-slots/next/openapi";
 import postingSlotsRoutes from "@/app/api/v1/posting-slots/openapi";
 import postAnalyticsRoutes from "@/app/api/v1/posts/[id]/analytics/openapi";
 import postRoutes from "@/app/api/v1/posts/[id]/openapi";
@@ -94,6 +97,9 @@ export const schedulerOpenApiRoutes: OpenApiRoute[] = [
   analyticsRefreshRoutes,
   repostSettingsRoutes,
   postingSlotsRoutes,
+  nextPostingSlotsRoutes,
+  categoriesRoutes,
+  categoryRoutes,
   socialQueryRoutes,
   socialRefreshRoutes,
   socialReplyRoutes,

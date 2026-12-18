@@ -25,9 +25,13 @@ const IMAGE_FORMATS: Record<Platform, readonly string[]> = {
 export function mediaFormatFailure(
   inspection: MediaInspection,
   platform: Platform,
-  expectedType: "image" | "video",
+  expectedType: "image" | "video" | "document",
 ): { code: string; message: string } | undefined {
-  if (!inspection.contentType.startsWith(`${expectedType}/`)) {
+  const matchesType =
+    expectedType === "document"
+      ? inspection.contentType === "application/pdf"
+      : inspection.contentType.startsWith(`${expectedType}/`);
+  if (!matchesType) {
     return describeDisplayMessage(
       {
         code: "media_type_mismatch",
@@ -35,6 +39,14 @@ export function mediaFormatFailure(
       },
       "This attachment was declared as {{expectedType}}, but contains {{value2}}. Upload the correct file.",
       { expectedType: String(expectedType), value2: String(inspection.contentType) },
+    );
+  }
+  if (expectedType === "document" && platform !== "linkedin") {
+    return withDisplayMessage(
+      { code: "document_not_supported" },
+      displayMessage("{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.", {
+        platform: String(platform),
+      }),
     );
   }
   if (expectedType === "image" && !IMAGE_FORMATS[platform].includes(inspection.contentType)) {

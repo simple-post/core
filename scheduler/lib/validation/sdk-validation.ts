@@ -1,9 +1,9 @@
-import { appSettings } from "@/lib/config/runtime";
 import {
   fitRemoteImagesForAccounts,
   hydrateRemoteMediaSizesForAccounts,
   ImageFitError,
   ImageFitSourceUnavailableError,
+  type FirstCommentSettings,
   type ImageFit,
   type ThreadSegment,
   type ValidationIssue,
@@ -12,10 +12,12 @@ import { getDisplayMessage } from "@simple-post/sdk/validation";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
-import { requireImageFitting } from "@/lib/features";
+import { appSettings } from "@/lib/config/runtime";
+import { requireBigBang, requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
 import { recordFittedSource } from "@/lib/media-library/usage";
+import { assertInstagramPublishingAccess } from "@/lib/posting/instagram-publishing-access";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { BadRequestError } from "@/lib/utils/errors";
@@ -58,8 +60,10 @@ export async function validatePostForAccounts(params: {
   accountOptions?: AccountOptionsMap;
   accountOverrides?: AccountOverridesMap;
   thread?: ThreadSegment[];
+  firstComment?: FirstCommentSettings;
 }): Promise<ValidationResultByPlatform> {
   if (params.imageFit) await requireImageFitting(params.userId);
+  if (params.firstComment?.enabled) await requireBigBang(params.userId);
   const accounts = await prisma.connectedAccount.findMany({
     where: {
       userId: params.userId,
@@ -67,6 +71,13 @@ export async function validatePostForAccounts(params: {
       id: { in: params.accountIds },
     },
   });
+  await assertInstagramPublishingAccess(
+    params.userId,
+    accounts,
+    params.accountOptions,
+    params.media,
+    params.accountOverrides,
+  );
 
   const resolvedAccounts: ConnectedAccount[] = accounts.map((account) => {
     const tokenMetadata = decryptTokenMetadata(account.tokenMetadata);
@@ -128,6 +139,7 @@ export async function validatePostForAccounts(params: {
     accountOptions: params.accountOptions,
     accountOverrides: params.accountOverrides,
     thread: params.thread,
+    firstComment: params.firstComment,
   });
 
   addMediaInspectionFailures(validation, inspectionFailures);

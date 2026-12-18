@@ -161,10 +161,33 @@ it("blocks direct YouTube actions before writing or dispatching and delivers a T
     .mocked(replyToSocialComment)
     .mockResolvedValue({ ok: true, data: { nativeId: "102", createdAt: new Date().toISOString() } });
   const args = { ...reply, itemId: "fixture-thread-reply" };
+  jest
+    .mocked(listSocialPostComments)
+    .mockReset()
+    .mockResolvedValueOnce({ ok: true, data: { data: [] } })
+    .mockResolvedValueOnce({
+      ok: true,
+      data: {
+        data: [
+          {
+            nativeId: "101",
+            nativePostId: "100",
+            parentNativeId: "100",
+            body: args.itemId,
+            canReply: true,
+            isOwnedByMe: false,
+          },
+        ],
+      },
+    });
+  const missing = await callTool("reply_to_inbox_item", args, token);
+  expect(missing.isError).toBe(true);
+  expect(replyToSocialComment).not.toHaveBeenCalled();
   const sent = await callTool("reply_to_inbox_item", args, token);
   expect(sent.structuredContent).toMatchObject({ status: "sent" });
   const retried = await callTool("reply_to_inbox_item", args, token);
   expect(retried.structuredContent).toEqual(sent.structuredContent);
+  expect(listSocialPostComments).toHaveBeenCalledTimes(2);
   expect(replyToSocialComment).toHaveBeenCalledTimes(1);
   expect(replyToSocialComment).toHaveBeenCalledWith(
     expect.objectContaining({ account: expect.objectContaining({ platform: "threads" }), text: reply.body }),

@@ -198,8 +198,10 @@ export function getForemArticle(
       .split("\n")[0]
       .replace(/^#+\s*/, "") ||
       "Article");
-  const markdownMedia = (content.media ?? []).map((item) =>
-    item.type === "image" ? `![${item.caption || "image"}](${item.url})` : `[Video](${item.url})`,
-  );
+  const markdownMedia = (content.media ?? []).map((item) => {
+    if (item.type === "image") return `![${item.caption || "image"}](${item.url})`;
+    if (item.type === "document") return `[${item.title || item.filename || "Document"}](${item.url})`;
+    return `[Video](${item.url})`;
+  });
   return { title, bodyMarkdown: [content.text?.trim(), ...markdownMedia].filter(Boolean).join("\n\n") };
 }

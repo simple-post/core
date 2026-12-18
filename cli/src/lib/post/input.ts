@@ -40,6 +40,7 @@ export type PostFlagValues = {
   text?: string;
   image?: string[];
   video?: string[];
+  document?: string[];
   "media-json"?: string;
   "post-json"?: string;
   "options-json"?: string;
@@ -55,6 +56,21 @@ export type PostFlagValues = {
   "youtube-publish-at"?: string;
   "youtube-privacy-status"?: string;
   "facebook-publish-at"?: string;
+  "instagram-placement"?: string;
+  "instagram-paid-partnership"?: boolean;
+  "instagram-collaborators"?: string;
+  "instagram-location-id"?: string;
+  "instagram-user-tags"?: string;
+  "instagram-share-to-feed"?: boolean;
+  "instagram-cover-url"?: string;
+  "instagram-thumb-offset"?: number;
+  "instagram-audio-name"?: string;
+  "instagram-trial"?: string;
+  "instagram-ai-generated"?: boolean;
+  "instagram-product-tags"?: string;
+  "instagram-sponsor-ids"?: string;
+  "instagram-poll"?: string;
+  "instagram-comment-prompt"?: boolean;
   "tiktok-publish-mode"?: string;
   "tiktok-auto-add-music"?: boolean;
   "tiktok-title"?: string;
@@ -93,6 +109,62 @@ async function parseJsonInput(raw: string): Promise<unknown> {
 
 function inferPlatformsFromAccountSelections(selections: AccountSelections): Platform[] {
   return PlatformSchema.options.filter((platform) => (selections[platform]?.length ?? 0) > 0);
+}
+
+function jsonFlag(value: string, flag: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    throw new TypeError(`${flag} must be JSON.`);
+  }
+}
+
+function listFlag(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function instagramOptionsFromFlags(flags: PostFlagValues): PostOptions["instagram"] | undefined {
+  const instagram: NonNullable<PostOptions["instagram"]> = {
+    ...(flags["instagram-placement"] && flags["instagram-placement"] !== "post"
+      ? { placement: flags["instagram-placement"] as NonNullable<PostOptions["instagram"]>["placement"] }
+      : {}),
+    ...(flags["instagram-paid-partnership"] === undefined
+      ? {}
+      : { paidPartnership: flags["instagram-paid-partnership"] }),
+    ...(flags["instagram-collaborators"] ? { collaborators: listFlag(flags["instagram-collaborators"]) } : {}),
+    ...(flags["instagram-location-id"] ? { locationId: flags["instagram-location-id"] } : {}),
+    ...(flags["instagram-user-tags"]
+      ? {
+          userTags: jsonFlag(flags["instagram-user-tags"], "--instagram-user-tags") as NonNullable<
+            PostOptions["instagram"]
+          >["userTags"],
+        }
+      : {}),
+    ...(flags["instagram-share-to-feed"] === undefined ? {} : { shareToFeed: flags["instagram-share-to-feed"] }),
+    ...(flags["instagram-cover-url"] ? { coverUrl: flags["instagram-cover-url"] } : {}),
+    ...(flags["instagram-thumb-offset"] === undefined ? {} : { thumbOffsetMs: flags["instagram-thumb-offset"] }),
+    ...(flags["instagram-audio-name"] ? { audioName: flags["instagram-audio-name"] } : {}),
+    ...(flags["instagram-trial"]
+      ? { trialGraduation: flags["instagram-trial"] as NonNullable<PostOptions["instagram"]>["trialGraduation"] }
+      : {}),
+    ...(flags["instagram-ai-generated"] ? { aiGenerated: true } : {}),
+    ...(flags["instagram-product-tags"]
+      ? {
+          productTags: jsonFlag(flags["instagram-product-tags"], "--instagram-product-tags") as NonNullable<
+            PostOptions["instagram"]
+          >["productTags"],
+        }
+      : {}),
+    ...(flags["instagram-sponsor-ids"] ? { brandedContentSponsorIds: listFlag(flags["instagram-sponsor-ids"]) } : {}),
+    ...(flags["instagram-poll"]
+      ? { poll: jsonFlag(flags["instagram-poll"], "--instagram-poll") as NonNullable<PostOptions["instagram"]>["poll"] }
+      : {}),
+    ...(flags["instagram-comment-prompt"] ? { commentPrompt: true } : {}),
+  };
+  return Object.keys(instagram).length > 0 ? instagram : undefined;
 }
 
 function buildOptions(flags: PostFlagValues): PostOptions | undefined {
@@ -141,6 +213,9 @@ function buildOptions(flags: PostFlagValues): PostOptions | undefined {
   if (flags["facebook-publish-at"]) {
     options.facebook = { publishAt: flags["facebook-publish-at"] };
   }
+
+  const instagram = instagramOptionsFromFlags(flags);
+  if (instagram) options.instagram = instagram;
 
   if (
     flags["tiktok-publish-mode"] ||
@@ -344,7 +419,8 @@ function describeMedia(media: NonNullable<Post["content"]["media"]>): string {
   }
 
   const imageCount = media.filter((entry) => entry.type === "image").length;
-  const videoCount = media.length - imageCount;
+  const videoCount = media.filter((entry) => entry.type === "video").length;
+  const documentCount = media.filter((entry) => entry.type === "document").length;
   const parts: string[] = [];
 
   if (imageCount > 0) {
@@ -353,6 +429,10 @@ function describeMedia(media: NonNullable<Post["content"]["media"]>): string {
 
   if (videoCount > 0) {
     parts.push(`${videoCount} video${videoCount === 1 ? "" : "s"}`);
+  }
+
+  if (documentCount > 0) {
+    parts.push(`${documentCount} document${documentCount === 1 ? "" : "s"}`);
   }
 
   return parts.join(", ");
@@ -375,6 +455,10 @@ function describePlatformSettings(options: PostOptions | undefined, platforms: P
 
   if (platforms.includes("facebook") && options.facebook?.publishAt) {
     parts.push("Facebook schedule");
+  }
+
+  if (platforms.includes("instagram") && options.instagram && Object.keys(options.instagram).length > 0) {
+    parts.push("Instagram settings");
   }
 
   if (platforms.includes("tiktok") && options.tiktok) {
@@ -410,6 +494,7 @@ async function collectInteractiveMedia(
     const typeInput = await prompt.select("Media type", [
       { label: "Image", value: "image" },
       { label: "Video", value: "video" },
+      { label: "PDF Document (LinkedIn carousel)", value: "document" },
     ]);
     const source = (await prompt.text("Path or URL", { required: true })).trim();
 
@@ -419,6 +504,16 @@ async function collectInteractiveMedia(
         isUrl(source)
           ? { type: "image", url: source, ...(caption ? { caption } : {}) }
           : { type: "image", path: source, ...(caption ? { caption } : {}) },
+      );
+      continue;
+    }
+
+    if (typeInput === "document") {
+      const title = (await prompt.text("Document title (optional)")).trim();
+      media.push(
+        isUrl(source)
+          ? { type: "document", url: source, ...(title ? { title } : {}) }
+          : { type: "document", path: source, ...(title ? { title } : {}) },
       );
       continue;
     }
@@ -530,6 +625,63 @@ async function collectInteractivePlatformOptions(
         ...(chatId ? { chatId } : {}),
       } as NonNullable<PostOptions["telegram"]>;
     }
+  }
+
+  if (platforms.includes("instagram") && (await prompt.confirm("Add Instagram settings?", false))) {
+    logInteractiveSection(prompt, "Instagram", "One photo or one video can also be published as a Story.");
+    const placement = await prompt.select<"post" | "story" | "both">(
+      "Placement",
+      [
+        { label: "Feed photo or Reel", value: "post" },
+        { label: "Story only", value: "story" },
+        { label: "Feed or Reel and Story", value: "both" },
+      ],
+      currentOptions?.instagram?.placement ?? "post",
+    );
+    const collaborators = (
+      await prompt.text("Collaborators, comma-separated (optional, max 3)", {
+        defaultValue: currentOptions?.instagram?.collaborators?.join(", "),
+      })
+    ).trim();
+    const locationId = (
+      await prompt.text("Location Page ID (optional)", { defaultValue: currentOptions?.instagram?.locationId })
+    ).trim();
+    const tagLine = (
+      await prompt.text("Photo tag as username x y (optional)", {
+        defaultValue: currentOptions?.instagram?.userTags?.[0]
+          ? [
+              currentOptions.instagram.userTags[0].username,
+              currentOptions.instagram.userTags[0].x,
+              currentOptions.instagram.userTags[0].y,
+            ]
+              .filter((part) => part !== undefined)
+              .join(" ")
+          : undefined,
+      })
+    ).trim();
+    const [taggedName, tagX, tagY] = tagLine.split(/\s+/);
+    options.instagram = {
+      ...(placement === "post" ? {} : { placement }),
+      ...(collaborators
+        ? {
+            collaborators: collaborators
+              .split(",")
+              .map((name) => name.trim())
+              .filter(Boolean),
+          }
+        : {}),
+      ...(locationId ? { locationId } : {}),
+      ...(taggedName
+        ? {
+            userTags: [
+              {
+                username: taggedName,
+                ...(tagX !== undefined && tagY !== undefined ? { x: Number(tagX), y: Number(tagY) } : {}),
+              },
+            ],
+          }
+        : {}),
+    };
   }
 
   if (platforms.includes("facebook") && (await prompt.confirm("Schedule the Facebook post?", false))) {
@@ -753,6 +905,10 @@ async function buildPostFromFlags(
 
   for (const video of flags.video ?? []) {
     media.push(isUrl(video) ? { type: "video", url: video } : { type: "video", path: video });
+  }
+
+  for (const document of flags.document ?? []) {
+    media.push(isUrl(document) ? { type: "document", url: document } : { type: "document", path: document });
   }
 
   if (flags["media-json"]) {

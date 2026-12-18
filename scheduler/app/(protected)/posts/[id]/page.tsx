@@ -5,7 +5,8 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
+import { Feature } from "@prisma/client";
+import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, MessageSquarePlus, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { PostAnalyticsPanel } from "@/components/analytics/post-analytics-panel";
@@ -14,7 +15,10 @@ import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
+import { CategoryBadge } from "@/components/scheduling/category-dot";
+import { SharePost } from "@/components/share-post";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
 import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
@@ -95,6 +99,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             enabled: post.repostEnabled === true,
             delayHours: post.repostDelayHours ?? 12,
           },
+          ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+            ? {
+                firstComment: {
+                  enabled: true,
+                  text: post.firstCommentText ?? "",
+                  delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                },
+              }
+            : {}),
           media: post.media,
           thread: post.thread,
           quotePostId: post.quotePostId ?? null,
@@ -148,6 +161,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   }
 
   const postAccounts = accounts.filter((acc: ConnectedAccount) => post.accountIds.includes(acc.id));
+  // Advanced scheduling (BIGBANG): category, and the publish time of each account of a staggered post.
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const accountScheduleTimes = new Map(
+    bigBang ? (post.accountSchedules ?? []).map((row) => [row.accountId, new Date(row.scheduledFor)] as const) : [],
+  );
   const isDraft = post.status === "draft";
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
@@ -209,6 +227,12 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                         )}
                 </span>
               </div>
+              {bigBang && post.category ? (
+                <>
+                  <span className="h-3 w-px bg-border" />
+                  <CategoryBadge category={post.category} />
+                </>
+              ) : null}
             </div>
 
             {post.workspaceReviewId && hasFeature("TEAM_WORKSPACES") && (
@@ -217,7 +241,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             )}
             {!readOnly && (
-              <div className="flex items-center gap-2" aria-label={copy("Post actions")}>
+              <div className="flex flex-wrap items-center gap-2" aria-label={copy("Post actions")}>
+                {!post.workspaceReviewId && <SharePost key={post.id} postId={post.id} />}
                 {isDraft && (
                   <Button size="sm" onClick={handlePostNow} disabled={submitPostMutation.isPending}>
                     <Send className="h-4 w-4" />
@@ -242,7 +267,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 {isPublished && (
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/posts/${id}/duplicate`}>
-                      <UiCopy source="<part1></part1>Duplicate" components={{ part1: <Copy className="h-4 w-4" /> }} />
+                      <Copy className="h-4 w-4" />
+                      {hasFeature("BIGBANG") ? copy("Recycle") : copy("Duplicate")}
                     </Link>
                   </Button>
                 )}
@@ -363,9 +389,68 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null
               }
+              pdfPreviewEnabled={hasFeature("BIGBANG")}
             />
 
             <PublishedPostLinks post={post} accounts={postAccounts} />
+
+            {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="section-kicker !mb-0">
+                    <span className="section-kicker-dot" />
+                    <span className="section-kicker-label">{copy("First comment")}</span>
+                  </div>
+                  <Badge
+                    variant={
+                      post.firstCommentStatus === "failed"
+                        ? "destructive"
+                        : post.firstCommentStatus === "completed"
+                          ? "default"
+                          : "secondary"
+                    }>
+                    {post.firstCommentStatus === "completed"
+                      ? copy("Posted")
+                      : post.firstCommentStatus === "scheduled"
+                        ? copy("Scheduled")
+                        : post.firstCommentStatus === "pending"
+                          ? copy("Posting...")
+                          : post.firstCommentStatus === "failed"
+                            ? copy("Failed")
+                            : (post.firstCommentDelayMinutes ?? 0) > 0
+                              ? copy("Delayed by {{minutes}} min", { minutes: post.firstCommentDelayMinutes ?? 0 })
+                              : copy("Immediately with post")}
+                  </Badge>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <MessageSquarePlus className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                  <p className="text-sm whitespace-pre-wrap text-foreground" dir="auto">
+                    {post.firstCommentText}
+                  </p>
+                </div>
+                {post.firstCommentStatus === "scheduled" && post.firstCommentDueAt ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Scheduled for {{date}}", {
+                      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                        new Date(post.firstCommentDueAt),
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {post.firstCommentStatus === "completed" && post.firstCommentedAt ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Posted {{date}}", {
+                      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                        new Date(post.firstCommentedAt),
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {post.firstCommentStatus === "failed" && post.firstCommentErrorMessage ? (
+                  <p className="text-xs text-destructive">{post.firstCommentErrorMessage}</p>
+                ) : null}
+              </div>
+            ) : null}
 
             {hasFeature("POST_ANALYTICS") &&
               (isPublished ||
@@ -389,7 +474,18 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   const platformConfig = getPlatformById(account.platform);
                   const placement = post.accountOptions?.[account.id]?.placement;
                   const outcomes = post.accountResults?.[account.id]?.placementResults;
-                  const regularLabel = account.platform === "instagram" ? copy("Reel") : copy("Page video");
+                  const accountMedia = post.accountOverrides?.[account.id]?.media ?? post.media ?? [];
+                  const instagramPhoto =
+                    account.platform === "instagram" &&
+                    accountMedia.length > 0 &&
+                    accountMedia.every((item) => item.type === "image");
+                  const regularLabel =
+                    account.platform === "instagram" ? copy(instagramPhoto ? "Feed" : "Reel") : copy("Page video");
+                  const bothLabel = instagramPhoto
+                    ? copy("Feed and Story")
+                    : account.platform === "instagram"
+                      ? copy("Reel and Story")
+                      : copy("Page video and Story");
                   return (
                     <div key={account.id} className="flex items-center gap-3">
                       <PlatformIconBadge platform={account.platform} className="size-7" iconClassName="text-xs" />
@@ -400,9 +496,23 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                           {placement === "story"
                             ? ` · ${copy("Story only")}`
                             : placement === "both"
-                              ? ` · ${account.platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story")}`
+                              ? ` · ${bothLabel}`
                               : ""}
                         </div>
+                        {accountScheduleTimes.has(account.id) ? (
+                          <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                            {copy("Scheduled for {{date}}", {
+                              date: new Intl.DateTimeFormat(locale, {
+                                weekday: "short",
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit",
+                              }).format(accountScheduleTimes.get(account.id)),
+                            })}
+                          </p>
+                        ) : null}
                         {outcomes?.length ? (
                           <ul className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                             {outcomes.map((result) => (

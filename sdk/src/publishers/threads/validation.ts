@@ -1,5 +1,5 @@
 import { describeDisplayMessage } from "../../validation/display-message";
-import { hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -28,6 +28,7 @@ export function validateThreadsContent(content: Content): ValidationResult {
   const text = content.text ?? "";
   const media = content.media ?? [];
   const mediaCount = media.length;
+  errors.push(...validateUnsupportedDocuments("threads", "Threads", media));
 
   let videos = 0;
   for (const item of media) {

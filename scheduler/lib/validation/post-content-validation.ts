@@ -1,4 +1,9 @@
-import { mapPlatformName } from "@simple-post/sdk/platform-names";
+import {
+  getFirstCommentMaxLength,
+  hasFirstCommentPermission,
+  isFirstCommentCapablePlatform,
+  mapPlatformName,
+} from "@simple-post/sdk/platform-names";
 import {
   copyDisplayMessage,
   describeDisplayMessage,
@@ -13,6 +18,7 @@ import type { AccountOptionsMap, AccountOverridesMap, ConnectedAccount, MediaFil
 
 import type {
   Content,
+  FirstCommentSettings,
   Media,
   Platform,
   ThreadSegment,
@@ -31,24 +37,35 @@ const TIKTOK_PRIVACY_LEVELS = new Set([
 ]);
 
 const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
-  const media: Media[] = mediaFiles.map((file) =>
-    file.type === "image"
-      ? {
-          type: "image",
-          altText: file.altText,
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-        }
-      : {
-          type: "video",
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-          thumbnailUrl: file.thumbnailUrl,
-          durationSec: file.durationSec,
-        },
-  );
+  const media: Media[] = mediaFiles.map((file): Media => {
+    if (file.type === "image") {
+      return {
+        type: "image",
+        altText: file.altText,
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+      };
+    }
+    if (file.type === "document") {
+      return {
+        type: "document",
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+        title: file.title,
+        filename: file.filename,
+      };
+    }
+    return {
+      type: "video",
+      url: file.url,
+      size: file.size,
+      contentType: file.contentType,
+      thumbnailUrl: file.thumbnailUrl,
+      durationSec: file.durationSec,
+    };
+  });
 
   return {
     text: message ?? "",
@@ -85,25 +102,36 @@ function getTikTokPrivacyLevel(options: Record<string, unknown>): string | undef
 export type ValidationAccount = Pick<
   ConnectedAccount,
   "id" | "platform" | "tokenMetadata" | "previewOnly" | "instagramViaFacebook"
->;
+> & {
+  scope?: string | null;
+};
 
 function validateAccountOptions(account: ValidationAccount, accountOptions?: AccountOptionsMap): ValidationIssue[] {
   const platform = mapPlatformName(account.platform);
-  if (
-    accountOptions?.[account.id]?.paidPartnership === true &&
-    (platform !== "instagram" || !(account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata)))
-  ) {
+  const selected = accountOptions?.[account.id];
+  const viaFacebook = account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata);
+  const facebookLoginOptions =
+    selected?.poll != null ||
+    selected?.commentPrompt === true ||
+    (Array.isArray(selected?.productTags) && selected.productTags.length > 0) ||
+    (Array.isArray(selected?.brandedContentSponsorIds) && selected.brandedContentSponsorIds.length > 0);
+  if ((selected?.paidPartnership === true || facebookLoginOptions) && (platform !== "instagram" || !viaFacebook)) {
+    const paidOnly = selected?.paidPartnership === true && !facebookLoginOptions;
     return [
       describeDisplayMessage(
         {
           platform,
           severity: "error",
-          code: "instagram_paid_partnership_connection_required",
-          field: "accountOptions.paidPartnership",
-          message: "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+          code: paidOnly ? "instagram_paid_partnership_connection_required" : "instagram_facebook_login_required",
+          field: paidOnly ? "accountOptions.paidPartnership" : "accountOptions",
+          message: paidOnly
+            ? "Paid Partnership publishing requires Instagram connected through a Facebook Page."
+            : "Polls, comment prompts, product tags, and brand partner IDs require Instagram connected through a Facebook Page.",
           meta: { accountId: account.id },
         },
-        "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+        paidOnly
+          ? "Paid Partnership publishing requires Instagram connected through a Facebook Page."
+          : "Polls, comment prompts, product tags, and brand partner IDs require Instagram connected through a Facebook Page.",
       ),
     ];
   }
@@ -243,6 +271,7 @@ export type ResolvedPostInput<Account extends ValidationAccount> = {
   accountOptions?: AccountOptionsMap;
   accountOverrides?: AccountOverridesMap;
   thread?: ThreadSegment[];
+  firstComment?: FirstCommentSettings;
   /** Disable filename hints after the server has inspected actual media bytes. */
   mediaFormatHints?: boolean;
   isPlatformEnabled?: (platform: string) => boolean;
@@ -368,6 +397,78 @@ export function validatePostContent<Account extends ValidationAccount>(
       );
     }
 
+    if (params.firstComment?.enabled) {
+      const commentText = params.firstComment.text.trim();
+      const platformName = getPlatformById(platform)?.name ?? platform;
+      const placement = params.accountOptions?.[account.id]?.placement;
+      if (!isFirstCommentCapablePlatform(platform)) {
+        warnings.push(
+          describeDisplayMessage(
+            {
+              platform,
+              severity: "warning",
+              code: "first_comment_not_supported",
+              message: `${platformName} doesn't support first comments through SimplePost, so the first comment will be skipped there.`,
+              field: "firstComment",
+              meta: { accountId: account.id },
+            },
+            "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.",
+            { value1: String(platformName) },
+          ),
+        );
+      } else if (!hasFirstCommentPermission(platform, account.scope)) {
+        warnings.push(
+          describeDisplayMessage(
+            {
+              platform,
+              severity: "warning",
+              code: "first_comment_permission_required",
+              message: `${platformName} requires comment permissions for first comments, so the first comment will be skipped for this account.`,
+              field: "firstComment",
+              meta: { accountId: account.id },
+            },
+            "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.",
+            { value1: String(platformName) },
+          ),
+        );
+      } else if ((platform === "facebook" || platform === "instagram") && placement === "story") {
+        warnings.push(
+          describeDisplayMessage(
+            {
+              platform,
+              severity: "warning",
+              code: "first_comment_story_unsupported",
+              message: `Stories don't support comments, so the first comment will be skipped on ${platformName}.`,
+              field: "firstComment",
+              meta: { accountId: account.id },
+            },
+            "Stories don't support comments, so the first comment will be skipped on {{value1}}.",
+            { value1: String(platformName) },
+          ),
+        );
+      } else if (commentText.length > 0) {
+        const maxLength = getFirstCommentMaxLength(platform);
+        if (maxLength !== undefined && commentText.length > maxLength) {
+          errors.push(
+            describeDisplayMessage(
+              {
+                platform,
+                severity: "error",
+                code: "first_comment_too_long",
+                message: `First comment exceeds ${platformName}'s ${maxLength.toLocaleString("en-US")}-character limit (${commentText.length.toLocaleString("en-US")} characters).`,
+                field: "firstComment.text",
+                limit: maxLength,
+                actual: commentText.length,
+                meta: { accountId: account.id },
+              },
+              "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).",
+              { value1: String(platformName), limit: maxLength, actual: commentText.length },
+            ),
+          );
+        }
+      }
+    }
+
     return {
       accountId: account.id,
       platform,
@@ -394,6 +495,21 @@ export function validatePostContent<Account extends ValidationAccount>(
           field: "thread",
         },
         "None of the selected accounts support threads. Remove the extra posts or add an account that supports them (X, Bluesky, Threads, or Telegram).",
+      ),
+    );
+  }
+
+  if (params.firstComment?.enabled && params.firstComment.text.trim().length === 0) {
+    crossAccountErrors.push(
+      describeDisplayMessage(
+        {
+          platform: "common",
+          severity: "error",
+          code: "first_comment_empty",
+          message: "Enter text for the first comment or turn off first comment.",
+          field: "firstComment.text",
+        },
+        "Enter text for the first comment or turn off first comment.",
       ),
     );
   }

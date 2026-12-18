@@ -1303,11 +1303,28 @@ export function getPostingSummary(results: PostingResult[]): {
 }
 
 /**
- * Settings for one leg of a Meta "both" placement. Instagram's Paid
- * Partnership label belongs to the Reel, so the Story leg is sent without it.
+ * Settings for one leg of a Meta "both" placement. Feed-only Instagram fields
+ * stay on the feed post or Reel. The Story leg is sent without them.
  */
+// Keep this list aligned with INSTAGRAM_STORY_OMITTED_OPTION_KEYS in the SDK.
+const INSTAGRAM_STORY_OMITTED_OPTIONS = [
+  "paidPartnership",
+  "collaborators",
+  "locationId",
+  "shareToFeed",
+  "coverUrl",
+  "thumbOffsetMs",
+  "audioName",
+  "trialGraduation",
+  "productTags",
+  "brandedContentSponsorIds",
+  "poll",
+  "commentPrompt",
+] as const;
+
 function placementSettings(settings: AccountOptionsMap[string] | undefined, placement: PlacementResult["placement"]) {
-  if (placement !== "story" || settings?.placement !== "both") return settings;
-  const { paidPartnership: _paidPartnership, ...storySettings } = settings;
+  if (placement !== "story" || settings?.placement !== "both" || !settings) return settings;
+  const storySettings = { ...settings };
+  for (const key of INSTAGRAM_STORY_OMITTED_OPTIONS) delete storySettings[key];
   return storySettings;
 }

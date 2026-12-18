@@ -96,6 +96,7 @@ export function useSharedComposer({
 
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = serverChecks && hasFeature(Feature.IMAGE_FITTING);
+  const instagramPublishing = hasFeature(Feature.BIGBANG);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = serverChecks && hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts(workspaceId);
@@ -439,6 +440,7 @@ export function useSharedComposer({
       overrides={enabledOverrides}
       options={accountOptions}
       onChange={setAccountOptions}
+      instagramPublishing={instagramPublishing}
     />
   );
 

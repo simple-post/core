@@ -141,6 +141,22 @@ it("requires an individual social inbox grant even when the global variable name
   }
 });
 
+it("keeps BIGBANG behind an individual grant even when GLOBAL_FEATURES names it", async () => {
+  const original = process.env.GLOBAL_FEATURES;
+  process.env.GLOBAL_FEATURES = "BIGBANG";
+  try {
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: "pilot" } as never);
+    expect(await hasFeature("ordinary", Feature.BIGBANG)).toBe(false);
+    expect(await hasFeature("pilot", Feature.BIGBANG)).toBe(true);
+  } finally {
+    if (original === undefined) delete process.env.GLOBAL_FEATURES;
+    else process.env.GLOBAL_FEATURES = original;
+  }
+});
+
 it("keeps video editor access limited to the granted account despite GLOBAL_FEATURES", async () => {
   const original = process.env.GLOBAL_FEATURES;
   process.env.GLOBAL_FEATURES = "VIDEO_EDITOR";

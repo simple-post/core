@@ -97,21 +97,30 @@ export type ValidationAccount = Pick<
 
 function validateAccountOptions(account: ValidationAccount, accountOptions?: AccountOptionsMap): ValidationIssue[] {
   const platform = mapPlatformName(account.platform);
-  if (
-    accountOptions?.[account.id]?.paidPartnership === true &&
-    (platform !== "instagram" || !(account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata)))
-  ) {
+  const selected = accountOptions?.[account.id];
+  const viaFacebook = account.instagramViaFacebook || usesInstagramFacebookLogin(account.tokenMetadata);
+  const facebookLoginOptions =
+    selected?.poll != null ||
+    selected?.commentPrompt === true ||
+    (Array.isArray(selected?.productTags) && selected.productTags.length > 0) ||
+    (Array.isArray(selected?.brandedContentSponsorIds) && selected.brandedContentSponsorIds.length > 0);
+  if ((selected?.paidPartnership === true || facebookLoginOptions) && (platform !== "instagram" || !viaFacebook)) {
+    const paidOnly = selected?.paidPartnership === true && !facebookLoginOptions;
     return [
       describeDisplayMessage(
         {
           platform,
           severity: "error",
-          code: "instagram_paid_partnership_connection_required",
-          field: "accountOptions.paidPartnership",
-          message: "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+          code: paidOnly ? "instagram_paid_partnership_connection_required" : "instagram_facebook_login_required",
+          field: paidOnly ? "accountOptions.paidPartnership" : "accountOptions",
+          message: paidOnly
+            ? "Paid Partnership publishing requires Instagram connected through a Facebook Page."
+            : "Polls, comment prompts, product tags, and brand partner IDs require Instagram connected through a Facebook Page.",
           meta: { accountId: account.id },
         },
-        "Paid Partnership publishing requires Instagram connected through a Facebook Page.",
+        paidOnly
+          ? "Paid Partnership publishing requires Instagram connected through a Facebook Page."
+          : "Polls, comment prompts, product tags, and brand partner IDs require Instagram connected through a Facebook Page.",
       ),
     ];
   }

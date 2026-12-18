@@ -473,7 +473,18 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   const platformConfig = getPlatformById(account.platform);
                   const placement = post.accountOptions?.[account.id]?.placement;
                   const outcomes = post.accountResults?.[account.id]?.placementResults;
-                  const regularLabel = account.platform === "instagram" ? copy("Reel") : copy("Page video");
+                  const accountMedia = post.accountOverrides?.[account.id]?.media ?? post.media ?? [];
+                  const instagramPhoto =
+                    account.platform === "instagram" &&
+                    accountMedia.length > 0 &&
+                    accountMedia.every((item) => item.type === "image");
+                  const regularLabel =
+                    account.platform === "instagram" ? copy(instagramPhoto ? "Feed" : "Reel") : copy("Page video");
+                  const bothLabel = instagramPhoto
+                    ? copy("Feed and Story")
+                    : account.platform === "instagram"
+                      ? copy("Reel and Story")
+                      : copy("Page video and Story");
                   return (
                     <div key={account.id} className="flex items-center gap-3">
                       <PlatformIconBadge platform={account.platform} className="size-7" iconClassName="text-xs" />
@@ -484,7 +495,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                           {placement === "story"
                             ? ` · ${copy("Story only")}`
                             : placement === "both"
-                              ? ` · ${account.platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story")}`
+                              ? ` · ${bothLabel}`
                               : ""}
                         </div>
                         {accountScheduleTimes.has(account.id) ? (

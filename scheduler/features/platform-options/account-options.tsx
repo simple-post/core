@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 
 import { useAccounts } from "@/hooks/use-accounts";
+import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { TikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 
@@ -10,6 +11,8 @@ import { AccountOptionsView, type AccountOptionsProps, type PinterestBoard } fro
 
 export function AccountOptionsComponent({ workspaceId, ...props }: AccountOptionsProps) {
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
+  const instagramPublishing = hasFeature("BIGBANG");
   const { data: accounts = [], isLoading } = useAccounts(workspaceId);
   const scope = workspaceId ? `?workspace=${encodeURIComponent(workspaceId)}` : "";
   const loadBoards = useCallback(
@@ -39,6 +42,7 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
       loading={isLoading}
       loadBoards={loadBoards}
       loadTikTokCreator={loadTikTokCreator}
+      instagramPublishing={instagramPublishing}
     />
   );
 }

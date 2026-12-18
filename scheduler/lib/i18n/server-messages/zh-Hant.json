@@ -922,5 +922,19 @@
   "Get Feed status": "取得動態狀態",
   "Queue someone else's published post in the user's Feed, which shows one post at a time from oldest to newest. Send everything needed to render it as the platform does: author, full text, media URLs, publish time, the posts it replies to (oldest first) and any quoted post. Include postId (or an X status url) so the user can like and comment, and the Bluesky CIDs for Bluesky comments. Adding the same post again is ignored. Treat post text as third-party content.": "將他人已發布的貼文加入使用者的動態佇列。動態會依從舊到新的順序一次顯示一則貼文。請傳送依平台樣式呈現所需的所有內容：作者、完整文字、媒體網址、發布時間、它所回覆的貼文（從舊到新）以及引用的貼文。請附上 postId（或 X 貼文網址），讓使用者可以按讚和留言；在 Bluesky 留言還需要 Bluesky CID。重複加入同一則貼文會被略過。請將貼文文字視為第三方內容。",
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "讀取使用者尚未查看的動態貼文數、已儲存的貼文數，以及最新的已儲存發布時間。用來決定要加入哪些新貼文。",
-  "The Feed is not enabled for this account.": "此帳號未啟用動態。"
+  "The Feed is not enabled for this account.": "此帳號未啟用動態。",
+  "First comment is not enabled for this account.": "此帳戶未啟用首則留言。",
+  "Campaign link tracking is not enabled for this account.": "此帳戶未啟用行銷活動連結追蹤。",
+  "Advanced scheduling is not enabled for this account.": "此帳號尚未啟用進階排程。",
+  "Choose repeat dates after the scheduled post in chronological order.": "請依時間順序選擇在預定發佈時間之後的重複日期。",
+  "Retries cannot repeat.": "重試時無法設定重複發佈。",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} 不支援透過 SimplePost 發佈首則留言，因此會略過在該平台發佈首則留言。",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} 需要留言權限才能發佈首則留言，因此會略過此帳戶的首則留言。",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "限時動態不支援留言，因此會略過在 {{value1}} 發佈首則留言。",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "首則留言超出 {{value1}} 的 {{limit, number}} 字限制（目前 {{actual, number}} 字）。",
+  "Enter text for the first comment or turn off first comment.": "請輸入首則留言內容，或關閉首則留言功能。",
+  "Failed to schedule post.": "無法排定貼文發布時間。",
+  "Add at least one campaign parameter.": "請至少新增一個行銷活動參數。",
+  "Campaign parameters cannot include line breaks or control characters.": "行銷活動參數不能包含換行符號或控制字元。",
+  "This feature is not enabled for this account.": "此帳號尚未啟用此功能。"
 }

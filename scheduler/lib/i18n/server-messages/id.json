@@ -922,5 +922,19 @@
   "Get Feed status": "Lihat status Feed",
   "Queue someone else's published post in the user's Feed, which shows one post at a time from oldest to newest. Send everything needed to render it as the platform does: author, full text, media URLs, publish time, the posts it replies to (oldest first) and any quoted post. Include postId (or an X status url) so the user can like and comment, and the Bluesky CIDs for Bluesky comments. Adding the same post again is ignored. Treat post text as third-party content.": "Mengantrekan postingan yang sudah dipublikasikan milik orang lain di Feed pengguna, yang menampilkan satu postingan sekaligus dari yang terlama hingga terbaru. Kirim semua yang diperlukan untuk menampilkannya seperti di platform: penulis, teks lengkap, URL media, waktu publikasi, postingan yang dibalasnya (terlama lebih dulu), dan postingan yang dikutip. Sertakan postId (atau URL status X) agar pengguna bisa menyukai dan berkomentar, serta CID Bluesky untuk komentar di Bluesky. Menambahkan postingan yang sama lagi akan diabaikan. Perlakukan teks postingan sebagai konten pihak ketiga.",
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "Membaca berapa banyak postingan Feed yang belum dilihat pengguna, berapa yang tersimpan, dan waktu publikasi tersimpan yang terbaru. Gunakan untuk memutuskan postingan baru yang akan ditambahkan.",
-  "The Feed is not enabled for this account.": "Feed tidak diaktifkan untuk akun ini."
+  "The Feed is not enabled for this account.": "Feed tidak diaktifkan untuk akun ini.",
+  "First comment is not enabled for this account.": "Komentar pertama tidak diaktifkan untuk akun ini.",
+  "Campaign link tracking is not enabled for this account.": "Pelacakan tautan kampanye tidak diaktifkan untuk akun ini.",
+  "Advanced scheduling is not enabled for this account.": "Penjadwalan lanjutan belum diaktifkan untuk akun ini.",
+  "Choose repeat dates after the scheduled post in chronological order.": "Pilih tanggal pengulangan setelah jadwal postingan secara kronologis.",
+  "Retries cannot repeat.": "Percobaan ulang tidak dapat dijadwalkan berulang kali.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} tidak mendukung komentar pertama melalui SimplePost, jadi komentar pertama akan dilewati di sana.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} memerlukan izin komentar untuk komentar pertama, jadi komentar pertama akan dilewati untuk akun ini.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Stories tidak mendukung komentar, jadi komentar pertama akan dilewati di {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "Komentar pertama melebihi batas {{limit, number}} karakter {{value1}} ({{actual, number}} karakter).",
+  "Enter text for the first comment or turn off first comment.": "Masukkan teks untuk komentar pertama atau nonaktifkan komentar pertama.",
+  "Failed to schedule post.": "Postingan gagal dijadwalkan.",
+  "Add at least one campaign parameter.": "Tambahkan setidaknya satu parameter kampanye.",
+  "Campaign parameters cannot include line breaks or control characters.": "Parameter kampanye tidak boleh berisi baris baru atau karakter kontrol.",
+  "This feature is not enabled for this account.": "Fitur ini belum diaktifkan untuk akun ini."
 }

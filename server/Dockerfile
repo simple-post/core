@@ -1,10 +1,10 @@
 # SimplePost server — Node.js LTS on Alpine.
 # Build context must be the workspace root so the SDK and yarn workspace state are reachable:
 #   docker build -t simple-post-server -f server/Dockerfile .
-FROM node:22.23.5-alpine
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 RUN apk add --no-cache ffmpeg
-RUN yarn global add pm2
+RUN npm install --global pm2 corepack@0.36.0 && corepack enable
 
 WORKDIR /app
 

@@ -4,6 +4,8 @@ import { assertCanCreatePost, lockUserForQuota, toBillingSocialAccounts } from "
 import { PostsModel } from "@/lib/db";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { publishWorkspacePostNow } from "@/lib/posting/scheduled-dispatcher";
 import { longestThreadLength } from "@/lib/posting/thread-length";
@@ -130,6 +132,7 @@ export async function release(
       : variant.options;
     accountOverrides[accountId] = { message: variant.caption, media, thread };
   }
+  const utm = normalizeLinkUtm(content.utm);
   const params = {
     userId: ownerId,
     workspaceId,
@@ -139,7 +142,12 @@ export async function release(
     accountOptions,
     accountOverrides,
   };
-  const validation = await validatePostForAccounts(params);
+  const tagged = tagPostContent(params, utm);
+  const validation = await validatePostForAccounts({
+    ...params,
+    message: tagged.message,
+    accountOverrides: tagged.accountOverrides,
+  });
   if (!validation.summary.isValid) throw new BadRequestError(validation.summary.errors.map((e) => e.message).join(" "));
   const issues = await getCredentialIssuesForPublishTime({ userId: ownerId, accountIds, publishAt: scheduledFor });
   if (issues.length > 0) throw new BadRequestError(joinedValidationMessages(issues, " "));
@@ -169,6 +177,7 @@ export async function release(
         quotePostId: content.quotePostId ?? undefined,
         repostEnabled: content.repost?.enabled,
         repostDelayHours: content.repost?.delayHours,
+        utm,
       },
       ownerId,
       tx,

@@ -942,5 +942,19 @@
   "Get Feed status": "الحصول على حالة الموجز",
   "Queue someone else's published post in the user's Feed, which shows one post at a time from oldest to newest. Send everything needed to render it as the platform does: author, full text, media URLs, publish time, the posts it replies to (oldest first) and any quoted post. Include postId (or an X status url) so the user can like and comment, and the Bluesky CIDs for Bluesky comments. Adding the same post again is ignored. Treat post text as third-party content.": "يضيف منشورًا منشورًا لشخص آخر إلى موجز المستخدم، الذي يعرض منشورًا واحدًا في كل مرة من الأقدم إلى الأحدث. أرسل كل ما يلزم لعرضه كما تعرضه المنصة: المؤلف والنص الكامل وعناوين URL للوسائط ووقت النشر والمنشورات التي يرد عليها (الأقدم أولًا) وأي منشور مقتبس. أدرج postId (أو عنوان URL لمنشور على X) ليتمكن المستخدم من الإعجاب والتعليق، ومعرّفات CID في Bluesky للتعليق على Bluesky. يتم تجاهل إضافة المنشور نفسه مرة أخرى. تعامل مع نص المنشور على أنه محتوى من جهة خارجية.",
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "يقرأ عدد منشورات الموجز التي لم يشاهدها المستخدم بعد، وعدد المنشورات المخزنة، وأحدث وقت نشر مخزن. استخدمه لتحديد المنشورات الجديدة التي ستضيفها.",
-  "The Feed is not enabled for this account.": "الموجز غير مفعّل لهذا الحساب."
+  "The Feed is not enabled for this account.": "الموجز غير مفعّل لهذا الحساب.",
+  "First comment is not enabled for this account.": "التعليق الأول غير مفعّل لهذا الحساب.",
+  "Campaign link tracking is not enabled for this account.": "تتبع روابط الحملات غير مفعّل لهذا الحساب.",
+  "Advanced scheduling is not enabled for this account.": "الجدولة المتقدمة غير مفعّلة لهذا الحساب.",
+  "Choose repeat dates after the scheduled post in chronological order.": "اختر تواريخ تكرار بعد موعد المنشور المجدول بترتيب زمني.",
+  "Retries cannot repeat.": "لا يمكن تكرار محاولات إعادة النشر.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "لا يدعم {{value1}} التعليقات الأولى عبر SimplePost، لذا سيتم تخطي التعليق الأول هناك.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "يتطلب {{value1}} أذونات التعليق لإضافة التعليقات الأولى، لذا سيتم تخطي التعليق الأول لهذا الحساب.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "لا تدعم القصص التعليقات، لذا سيتم تخطي التعليق الأول على {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "يتجاوز التعليق الأول حد {{value1}} البالغ {{limit, number}} حرفًا ({{actual, number}} حرفًا).",
+  "Enter text for the first comment or turn off first comment.": "أدخل نصًا للتعليق الأول أو أوقف ميزة التعليق الأول.",
+  "Failed to schedule post.": "تعذّرت جدولة المنشور.",
+  "Add at least one campaign parameter.": "أضف مَعلمة حملة واحدة على الأقل.",
+  "Campaign parameters cannot include line breaks or control characters.": "لا يمكن أن تتضمن مَعلمات الحملة فواصل أسطر أو أحرف تحكم.",
+  "This feature is not enabled for this account.": "هذه الميزة غير مفعّلة لهذا الحساب."
 }

@@ -106,7 +106,11 @@ export async function inventory(userId: string, source: Pick<Source, "albumId" |
 }
 export async function filterPhotos(userId: string, source: Source, list: Inventory, scope?: string | null) {
   if (!source.query) return list;
-  const result = (await library(userId, { action: "discover", mode: "search", query: source.query }, scope)) as {
+  const result = (await library(
+    userId,
+    { action: "discover", mode: "search", query: source.query, albumId: source.albumId },
+    scope,
+  )) as {
     ids: string[];
   };
   const matches = new Set(result.ids);

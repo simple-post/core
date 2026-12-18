@@ -926,5 +926,19 @@
   "Get Feed status": "Състояние на потока",
   "Queue someone else's published post in the user's Feed, which shows one post at a time from oldest to newest. Send everything needed to render it as the platform does: author, full text, media URLs, publish time, the posts it replies to (oldest first) and any quoted post. Include postId (or an X status url) so the user can like and comment, and the Bluesky CIDs for Bluesky comments. Adding the same post again is ignored. Treat post text as third-party content.": "Добавя публикувана публикация на друг човек в потока на потребителя, който показва по една публикация от най-старата към най-новата. Изпратете всичко нужно, за да се покаже както в платформата: автор, пълен текст, URL адреси на медията, час на публикуване, публикациите, на които отговаря (първо най-старата), и цитираната публикация. Включете postId (или URL адрес на публикация в X), за да може потребителят да харесва и коментира, както и CID от Bluesky за коментари в Bluesky. Повторното добавяне на същата публикация се пренебрегва. Третирайте текста на публикациите като съдържание от трети страни.",
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "Показва колко публикации в потока потребителят още не е видял, колко са запазени и най-новия запазен час на публикуване. Използвайте го, за да решите кои нови публикации да добавите.",
-  "The Feed is not enabled for this account.": "Потокът не е активиран за този профил."
+  "The Feed is not enabled for this account.": "Потокът не е активиран за този профил.",
+  "First comment is not enabled for this account.": "Първият коментар не е активиран за този акаунт.",
+  "Campaign link tracking is not enabled for this account.": "Проследяването на кампанийни връзки не е активирано за този акаунт.",
+  "Advanced scheduling is not enabled for this account.": "Разширеното планиране не е активирано за този профил.",
+  "Choose repeat dates after the scheduled post in chronological order.": "Изберете дати за повторение след планираната публикация в хронологичен ред.",
+  "Retries cannot repeat.": "Повторните опити не могат да се повтарят по график.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} не поддържа първи коментари чрез SimplePost, затова първият коментар ще бъде пропуснат там.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "За първи коментари {{value1}} изисква разрешения за коментари, затова първият коментар ще бъде пропуснат за този акаунт.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Историите не поддържат коментари, затова първият коментар ще бъде пропуснат в {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "Първият коментар надвишава ограничението от {{limit, number}} знака за {{value1}} ({{actual, number}} знака).",
+  "Enter text for the first comment or turn off first comment.": "Въведете текст за първия коментар или изключете функцията за първи коментар.",
+  "Failed to schedule post.": "Публикацията не можа да бъде планирана.",
+  "Add at least one campaign parameter.": "Добавете поне един параметър на кампанията.",
+  "Campaign parameters cannot include line breaks or control characters.": "Параметрите на кампанията не могат да съдържат нови редове или контролни знаци.",
+  "This feature is not enabled for this account.": "Тази функция не е активирана за този профил."
 }

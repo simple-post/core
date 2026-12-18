@@ -8,6 +8,8 @@ import { hasFeature, requireBigBang } from "@/lib/features";
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import { createServerCopy } from "@/lib/i18n/server";
 import { validationDisplay } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { requireAuth } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
@@ -46,16 +48,26 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const utm = await resolveCampaignUtm(session.user.id, validated.utm);
+    const tagged = tagPostContent(
+      {
+        message: validated.message,
+        thread: validated.thread,
+        accountOverrides: validated.accountOverrides,
+      },
+      utm,
+    );
     const validation = await validatePostForAccounts({
       checkAccountReadiness: !mediaPreflight,
       imageFit: validated.imageFit,
       userId: session.user.id,
-      message: validated.message,
+      message: tagged.message,
       media: validated.media,
       accountIds: validated.accountIds,
       accountOptions: validated.accountOptions,
-      accountOverrides: validated.accountOverrides || {},
-      thread: validated.thread,
+      accountOverrides: tagged.accountOverrides || {},
+      thread: tagged.thread,
+      firstComment: validated.firstComment,
     });
     const fittingIssues = [...validation.summary.errors, ...validation.summary.warnings].filter((issue) =>
       canFitImageIssue(issue),

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useContext, useState, type ReactNode } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Film, Sparkles, Settings2 } from "lucide-react";
+import { CalendarDays, Film, Images, Sparkles, Settings2 } from "lucide-react";
 
 import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
@@ -19,6 +19,7 @@ import {
 } from "@/lib/media-series/plan";
 import { fitCut, videoLabel } from "@/lib/media-series/video";
 
+import { PhotoPicker, sameLibrary } from "./photo-picker";
 import { Amount, Cadence, defaults } from "./series";
 import { api, field, soft, Time, Strip, shortDate } from "./series-parts";
 
@@ -33,6 +34,8 @@ type Lineup = {
 };
 type Props = {
   album?: Album;
+  /** Albums to choose replacement photos from when the series has no source album. */
+  albums?: Album[];
   ai: boolean;
   refresh: () => Promise<void>;
   history: (id: string) => void;
@@ -42,7 +45,7 @@ export function Studio({ album, ...props }: Props) {
   if (!album?.series) return props.children();
   return <Editor key={album.id} album={album} {...props} />;
 }
-function Editor({ album, children, ai, refresh, history }: Props & { album: Album }) {
+function Editor({ album, albums, children, ai, refresh, history }: Props & { album: Album }) {
   const context = useContext(MediaContext);
   const workspaceId = context?.workspaceId ?? null;
   const key = ["media-library", context?.userId, "studio", album.id];
@@ -68,6 +71,8 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
   const [busy, work] = useState(false);
   const [error, fail] = useState("");
   const [video, open] = useState<number>();
+  const [target, pick] = useState<{ index: number; version: number }>();
+  const swap = target?.index;
   const [review, show] = useState<{ key: string; version: number }>();
   const [regroup, rebuild] = useState(false);
   const [size, resize] = useState(3);
@@ -79,6 +84,12 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
   const destinations = accountIds.map((id) => accounts.find((a) => a.id === id));
   const youtube = destinations.some((a) => a?.platform.toLowerCase() === "youtube");
   const sections = data?.sections ?? [];
+  // Replacements come from the source album. A series built from selected
+  // photos has none, so the user chooses among albums of the same library.
+  const choices = (albums ?? []).filter(
+    (a) => !a.series && sameLibrary(a.id, album.id) && a.sections.some((s) => s._count.sectionAssets),
+  );
+  const origin = source && (!albums || choices.some((a) => a.id === source.albumId)) ? source.albumId : undefined;
   let clockIssue = "";
   function slot(i: number) {
     try {
@@ -121,6 +132,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
                 : ""
         : "Only ready JPEG, PNG and WebP photos can be used."
       : "Loading sections…");
+  const captioned = rows.length > 0 && rows.every((r) => r.caption.trim());
   function snapshot(next = rows): Settings {
     return {
       ...settings,
@@ -164,9 +176,10 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
   }
   async function captions() {
     const { captions } = await api<{ captions: string[] }>("captions", { workspaceId, brief: settings.brief, rows });
+    // Fill the gaps first. Only an explicit redraft replaces captions that exist.
     change(
       { generate: true },
-      rows.map((r, i) => ({ ...r, caption: captions[i] })),
+      rows.map((r, i) => ({ ...r, caption: captioned || !r.caption.trim() ? captions[i] : r.caption })),
     );
   }
   function plan(): Config {
@@ -223,6 +236,16 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           value={row.caption}
           onChange={(e) => update(i, { caption: e.target.value })}
         />
+        {(origin || choices.length > 0) && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!data?.items.length}
+            onClick={() => pick({ index: i, version: album.version })}>
+            <Images />
+            Change photos
+          </Button>
+        )}
         {row.format === "photos" && setup.data?.fitting && (
           <select
             aria-label="Photo crop"
@@ -325,8 +348,9 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
           <input
             maxLength={400}
             className={field + " min-w-40 flex-1"}
-            aria-label="Caption instructions"
-            placeholder="Caption instructions (optional)"
+            aria-label="Series brief"
+            title="Guides photo suggestions and captions"
+            placeholder="Describe the photos and story for this series"
             value={settings.brief}
             onChange={(e) => change({ brief: e.target.value })}
           />
@@ -341,7 +365,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
                 })
               }>
               <Sparkles />
-              Draft captions
+              {captioned ? "Redraft captions" : "Draft captions"}
             </Button>
           )}
         </div>
@@ -373,6 +397,32 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
             }}
           />
         </Suspense>
+      )}
+      {swap !== undefined && data && rows[swap] && (
+        <PhotoPicker
+          title={"Photos for post " + (swap + 1)}
+          note="Tap a photo to swap it. Your caption, date and video settings stay in place."
+          current={rows[swap].assetIds.flatMap((id) => data.items.find((a) => a.id === id) ?? [])}
+          taken={
+            new Map(sections.flatMap((s, i) => (i === swap ? [] : s.ids.map((id) => [id, "post " + (i + 1)] as const))))
+          }
+          albumId={origin}
+          albums={choices}
+          brief={settings.brief.trim() || source?.query}
+          min={rows[swap].format === "video" ? 2 : 1}
+          confirm="Replace photos"
+          close={() => pick(undefined)}
+          save={async (picked) => {
+            if (target?.version !== album.version)
+              throw new Error("The album changed. Reopen this post before editing.");
+            const assetIds = picked.map((item) => item.id);
+            await api("replace", { ...scope, sectionId: sections[swap].id, assetIds });
+            if (rows[swap].format === "video") update(swap, { assetIds });
+            // Close before the album reloads so the picker cannot reopen on the new lineup.
+            pick(undefined);
+            await refresh();
+          }}
+        />
       )}
       <Dialog open={regroup} onOpenChange={(v) => !busy && rebuild(v)}>
         <DialogContent>
@@ -439,7 +489,7 @@ function Editor({ album, children, ai, refresh, history }: Props & { album: Albu
               {row.format === "video" && <PreviewVideo row={row} workspaceId={workspaceId} busy={busy} />}
             </div>
           ))}
-          <div className="sticky -bottom-6 flex flex-wrap items-center gap-2 border-t bg-background py-4">
+          <div className="sticky -bottom-6 flex flex-wrap items-center gap-2 border-t bg-card py-4">
             <select
               aria-label="Posting mode"
               className={field + " w-auto!"}

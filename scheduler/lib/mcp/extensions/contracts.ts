@@ -13,7 +13,7 @@ import { timeZoneSchema } from "@/lib/preferences/publishing";
 const standardMediaFileSchema = MediaFileSchema.omit({ title: true }).extend({
   type: z.enum(["image", "video"]),
 });
-const standardThreadSchema = z
+export const standardThreadSchema = z
   .array(z.object({ message: z.string().default(""), media: z.array(standardMediaFileSchema).optional() }))
   .max(MAX_THREAD_SEGMENTS);
 const standardAccountOverridesSchema = z.record(

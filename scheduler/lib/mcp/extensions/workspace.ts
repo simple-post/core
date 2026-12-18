@@ -26,6 +26,7 @@ import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 
 import {
   editorContentSchema,
+  standardThreadSchema,
   type proposalSchema,
   type sessionCommitSchema,
   type sessionUpdateSchema,
@@ -329,6 +330,13 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
         userId,
         {
           ...content,
+          thread: standardThreadSchema.parse(content.thread),
+          accountOverrides: Object.fromEntries(
+            Object.entries(content.accountOverrides).map(([id, override]) => [
+              id,
+              { ...override, thread: standardThreadSchema.optional().parse(override.thread) },
+            ]),
+          ),
           quotePostId: content.quotePostId ?? undefined,
           postingMode: "draft",
           imageFit: input.imageFit,

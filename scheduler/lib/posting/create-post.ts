@@ -14,8 +14,12 @@ import {
 } from "@/lib/billing/subscriptions";
 import { PostsModel } from "@/lib/db";
 import { requireBigBang } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { canonicalMessage, serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { createLogger, serializeError } from "@/lib/logger";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { requireAuth } from "@/lib/middleware/auth";
@@ -25,6 +29,7 @@ import type { PostingResultCallback } from "@/lib/posting";
 import { toAccountResultsMap } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { linkPreviewPost } from "@/lib/preview/receipts";
 import { prisma } from "@/lib/prisma";
@@ -104,6 +109,9 @@ export async function createPost(
     const repository = new PostsModel(userId);
 
     const parsed = createPostSchema.parse(await readBody(req));
+    if (parsed.firstComment?.enabled) {
+      await requireBigBang(userId);
+    }
     const external = isExternalRestSession(session);
     if (external) {
       await assertSupportedAccounts(userId, parsed.accountIds);
@@ -145,7 +153,8 @@ export async function createPost(
 
     const postingMode = validated.postingMode;
     const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor);
-    const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? scheduledFor : null);
+    const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
+    const scheduleWarnings = await getScheduleWarnings(userId, plan.last);
     if (postingMode === "now") {
       log.debug("Posting immediately (now)");
     } else if (postingMode === "schedule") {
@@ -163,16 +172,26 @@ export async function createPost(
       scheduledFor,
     });
 
+    const utm = await resolveCampaignUtm(userId, validated.utm);
+    const tagged = tagPostContent(
+      {
+        message: validated.message,
+        thread: validated.thread,
+        accountOverrides: validated.accountOverrides,
+      },
+      utm,
+    );
     const validation = await validatePostForAccounts({
       checkAccountReadiness: postingMode !== "draft",
       imageFit: validated.imageFit,
       userId,
-      message: validated.message,
+      message: tagged.message,
       media: mediaFiles,
       accountIds: validated.accountIds,
       accountOptions: validated.accountOptions,
-      accountOverrides: validated.accountOverrides,
-      thread: validated.thread,
+      accountOverrides: tagged.accountOverrides,
+      thread: tagged.thread,
+      firstComment: validated.firstComment,
     });
 
     if (validation.accounts.length !== validated.accountIds.length) {
@@ -198,7 +217,7 @@ export async function createPost(
     if (postingMode !== "draft" && scheduledFor) {
       const credentialIssues = await getCredentialIssuesForPublishTime({
         accountIds: validated.accountIds,
-        publishAt: scheduledFor,
+        publishAt: plan.last ?? scheduledFor,
         userId,
       });
       if (credentialIssues.length > 0) {
@@ -207,6 +226,7 @@ export async function createPost(
     }
 
     const repostSettings = await resolvePostRepostSettings(userId, validated.repost);
+    const firstCommentSettings = normalizeFirstCommentSettings(validated.firstComment);
 
     // Serialize the quota check and insert for this user. The in-transaction
     // idempotency check ensures a concurrent replay returns the winner even
@@ -214,47 +234,66 @@ export async function createPost(
     log.debug("Creating post record in database");
     let post;
     try {
-      const creation = await prisma.$transaction(async (tx) => {
-        await lockUserForQuota(tx, userId);
+      const creation = await prisma.$transaction(
+        async (tx) => {
+          await lockUserForQuota(tx, userId);
 
-        if (validated.idempotencyKey) {
-          const existing = await tx.post.findUnique({
-            where: { userId_idempotencyKey: { userId, idempotencyKey: validated.idempotencyKey } },
-            select: { id: true },
-          });
-          if (existing) {
-            return { replayedPostId: existing.id } as const;
+          if (validated.idempotencyKey) {
+            const existing = await tx.post.findUnique({
+              where: { userId_idempotencyKey: { userId, idempotencyKey: validated.idempotencyKey } },
+              select: { id: true },
+            });
+            if (existing) {
+              return { replayedPostId: existing.id } as const;
+            }
           }
-        }
 
-        await assertCanCreatePost(userId, tx, {
-          action: `create_${postingMode}_post`,
-          socialAccounts: toBillingSocialAccounts(validation.accounts),
-          threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
-          isDraft: postingMode === "draft",
-        });
-        const createdPost = await repository.createPost(
-          {
-            message: validated.message,
-            accountIds: validated.accountIds,
-            media: mediaFiles,
-            scheduledFor,
-            status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
-            accountOptions: validated.accountOptions,
-            accountOverrides: validated.accountOverrides,
-            repostEnabled: repostSettings.enabled,
-            repostDelayHours: repostSettings.delayHours,
-            repostStatus: "not_applicable",
-            repostDueAt: null,
-            thread: validated.thread,
-            quotePostId: validated.quotePostId,
-            idempotencyKey: validated.idempotencyKey,
-          },
-          userId,
-          tx,
-        );
-        return { post: createdPost } as const;
-      });
+          await assertCanCreatePost(userId, tx, {
+            action: `create_${postingMode}_post`,
+            socialAccounts: toBillingSocialAccounts(validation.accounts),
+            threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
+            isDraft: postingMode === "draft",
+          });
+          const createdPost = await repository.createPost(
+            {
+              message: validated.message,
+              recycledFromId: plan.root,
+              accountIds: validated.accountIds,
+              media: mediaFiles,
+              scheduledFor,
+              status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
+              accountOptions: validated.accountOptions,
+              accountOverrides: validated.accountOverrides,
+              repostEnabled: repostSettings.enabled,
+              repostDelayHours: repostSettings.delayHours,
+              repostStatus: "not_applicable",
+              repostDueAt: null,
+              firstCommentEnabled: firstCommentSettings.enabled,
+              firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+              firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+              firstCommentStatus: "not_applicable",
+              firstCommentDueAt: null,
+              thread: validated.thread,
+              quotePostId: validated.quotePostId,
+              idempotencyKey: validated.idempotencyKey,
+              utm,
+            },
+            userId,
+            tx,
+          );
+          if (plan.dates.length > 0)
+            await scheduleRepeats(
+              tx,
+              repository,
+              userId,
+              createdPost,
+              plan.dates,
+              toBillingSocialAccounts(validation.accounts),
+            );
+          return { post: createdPost } as const;
+        },
+        plan.dates.length > 0 ? { timeout: 30_000 } : undefined,
+      );
 
       if ("replayedPostId" in creation) {
         const replayedPostId = creation.replayedPostId!;
@@ -312,12 +351,12 @@ export async function createPost(
         const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
         const results = await postToAccounts(
           userId,
-          validated.message,
+          tagged.message,
           mediaFiles,
           validated.accountIds,
           validated.accountOptions,
-          validated.accountOverrides,
-          validated.thread,
+          tagged.accountOverrides,
+          tagged.thread,
           quoteTargets,
           onPostingResult,
           { postId: post.id, source: "api" },
@@ -354,6 +393,15 @@ export async function createPost(
             accountResults,
             publishedAt,
           });
+          const firstCommentState = buildPublishedFirstCommentState({
+            enabled: firstCommentSettings.enabled,
+            text: firstCommentSettings.text,
+            delayMinutes: firstCommentSettings.delayMinutes,
+            accountResults,
+            accounts: validation.accounts,
+            accountOptions: validated.accountOptions,
+            publishedAt,
+          });
           log.debug({ postId: post.id }, "Updating post status to published");
           await repository.updatePost(post.id, {
             status: "published",
@@ -365,8 +413,24 @@ export async function createPost(
             repostResults: null,
             repostErrorMessage: null,
             repostErrorDetails: null,
+            firstCommentDueAt: firstCommentState.firstCommentDueAt,
+            firstCommentStatus: firstCommentState.firstCommentStatus,
+            firstCommentResults: null,
+            firstCommentErrorMessage: null,
+            firstCommentErrorDetails: null,
           });
           postStateSaved = true;
+          if (firstCommentState.shouldDispatchImmediately) {
+            await executeImmediateFirstComment({
+              postId: post.id,
+              userId,
+              text: firstCommentSettings.text,
+              accounts: validation.accounts,
+              accountResults,
+              accountOptions: validated.accountOptions,
+              observability: { source: "api" },
+            });
+          }
           after(() =>
             dispatchPostWebhooks(userId, "post.published", {
               id: post.id,
@@ -403,6 +467,8 @@ export async function createPost(
             accountResults,
             repostDueAt: null,
             repostStatus: "not_applicable",
+            firstCommentDueAt: null,
+            firstCommentStatus: "not_applicable",
           });
           postStateSaved = true;
           // An unresolved platform outcome is not a confirmed failure.
@@ -445,6 +511,8 @@ export async function createPost(
           errorDetails: null,
           repostDueAt: null,
           repostStatus: "not_applicable",
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
         });
         throw new ApiError(message, 500);
       }

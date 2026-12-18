@@ -1,6 +1,6 @@
-import { appSettings } from "@/lib/config/runtime";
 import { Feature } from "@prisma/client";
 
+import { appSettings } from "@/lib/config/runtime";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
@@ -79,6 +79,6 @@ export async function requireFeed(userId: string): Promise<void> {
 
 export async function requireBigBang(userId: string): Promise<void> {
   if (!(await hasFeature(userId, Feature.BIGBANG))) {
-    throw new ForbiddenError(serverMessage("LinkedIn PDF carousels are not enabled for this account."));
+    throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
   }
 }

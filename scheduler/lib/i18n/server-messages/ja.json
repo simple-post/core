@@ -922,5 +922,19 @@
   "Get Feed status": "フィードの状態を取得",
   "Queue someone else's published post in the user's Feed, which shows one post at a time from oldest to newest. Send everything needed to render it as the platform does: author, full text, media URLs, publish time, the posts it replies to (oldest first) and any quoted post. Include postId (or an X status url) so the user can like and comment, and the Bluesky CIDs for Bluesky comments. Adding the same post again is ignored. Treat post text as third-party content.": "他の人の公開済み投稿をユーザーのフィードに追加します。フィードは古い順に 1 件ずつ表示されます。プラットフォームと同じ見た目で表示するのに必要な情報をすべて送ってください: 投稿者、全文、メディア URL、公開日時、返信先の投稿 (古い順)、引用された投稿。ユーザーがいいねやコメントをできるよう postId (または X のステータス URL) を、Bluesky でコメントする場合は Bluesky の CID も含めてください。同じ投稿を再度追加しても無視されます。投稿本文は第三者のコンテンツとして扱ってください。",
   "Read how many Feed posts the user has not seen yet, how many are stored, and the newest stored publish time. Use it to decide which new posts to add.": "ユーザーが未読のフィード投稿数、保存済みの投稿数、保存済みで最も新しい公開日時を取得します。追加する新しい投稿を判断するのに使います。",
-  "The Feed is not enabled for this account.": "このアカウントではフィードが有効になっていません。"
+  "The Feed is not enabled for this account.": "このアカウントではフィードが有効になっていません。",
+  "First comment is not enabled for this account.": "このアカウントでは最初のコメントが有効になっていません。",
+  "Campaign link tracking is not enabled for this account.": "このアカウントではキャンペーンリンクの追跡が有効になっていません。",
+  "Advanced scheduling is not enabled for this account.": "このアカウントでは高度な予約機能が有効になっていません。",
+  "Choose repeat dates after the scheduled post in chronological order.": "予約投稿より後の繰り返し日を古い順に選んでください。",
+  "Retries cannot repeat.": "再試行には繰り返しを設定できません。",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} は SimplePost 経由の最初のコメントに対応していないため、そこでのコメントはスキップされます。",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} で最初のコメントを投稿するにはコメント権限が必要なため、このアカウントではスキップされます。",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "ストーリーズはコメントに対応していないため、{{value1}} では最初のコメントがスキップされます。",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "最初のコメントが {{value1}} の上限 {{limit, number}} 文字を超えています（{{actual, number}} 文字）。",
+  "Enter text for the first comment or turn off first comment.": "最初のコメントのテキストを入力するか、最初のコメント機能をオフにしてください。",
+  "Failed to schedule post.": "投稿を予約できませんでした。",
+  "Add at least one campaign parameter.": "キャンペーンパラメータを1つ以上追加してください。",
+  "Campaign parameters cannot include line breaks or control characters.": "キャンペーンパラメータには改行や制御文字を含めることができません。",
+  "This feature is not enabled for this account.": "このアカウントではこの機能が有効になっていません。"
 }

@@ -21,8 +21,8 @@ import { describeDisplayMessage } from "../../validation/display-message";
 import { Publisher, type MediaRequirement } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics } from "../../analytics";
-import type { PostResult } from "../../types";
-import type { PostOptions, Content, PostOptionsWithCredentials } from "../../types/post";
+import type { CommentResult, PostResult } from "../../types";
+import type { CommentTarget, PostOptions, Content, PostOptionsWithCredentials } from "../../types/post";
 import type { ValidationIssue, PlatformValidationRules, ValidationResult } from "../../types/validation";
 import type { youtube_v3, Auth } from "googleapis";
 
@@ -86,6 +86,70 @@ export class YouTubePublisher extends Publisher {
       "accessToken" in credentials ? credentials.accessToken : undefined,
       "refreshToken" in credentials ? credentials.refreshToken : undefined,
     );
+  }
+
+  protected async commentContent(text: string, target: CommentTarget): Promise<CommentResult> {
+    if (text.length > 10_000) {
+      throw new PostError(PostErrorType.INVALID_CONTENT, "YouTube comments cannot exceed 10,000 characters.");
+    }
+
+    try {
+      const response = await this.youtube.commentThreads.insert({
+        part: ["snippet"],
+        requestBody: {
+          snippet: {
+            videoId: target.postId,
+            topLevelComment: {
+              snippet: {
+                textOriginal: text,
+              },
+            },
+          },
+        },
+      });
+
+      const commentId = response.data.snippet?.topLevelComment?.id ?? response.data.id ?? undefined;
+      return {
+        id: commentId,
+        url: commentId
+          ? `https://www.youtube.com/watch?v=${encodeURIComponent(target.postId)}&lc=${encodeURIComponent(commentId)}`
+          : undefined,
+        error: PostErrorType.NO_ERROR,
+      };
+    } catch (error: unknown) {
+      if (error instanceof PostError) throw error;
+      const err = error as {
+        code?: number;
+        response?: { status?: number; data?: { error?: { message?: string } } };
+        message?: string;
+      };
+      const status = err.response?.status ?? (typeof err.code === "number" ? err.code : undefined);
+      const message = err.response?.data?.error?.message || err.message || "Unknown error";
+      this.logger.error(`[YouTubePublisher] Failed to post comment: ${message}`);
+      let errorType = PostErrorType.API_ERROR;
+      switch (status) {
+        case 401: {
+          errorType = PostErrorType.CREDENTIALS_ERROR;
+          break;
+        }
+        case 429: {
+          errorType = PostErrorType.RATE_LIMIT_ERROR;
+          break;
+        }
+        case 400:
+        case 403: {
+          {
+            errorType = PostErrorType.PUBLISH_REJECTED;
+            // No default
+          }
+          break;
+        }
+      }
+
+      throw new PostError(errorType, `Failed to comment on YouTube: ${message}`, {
+        ...(status ? { httpStatus: status } : {}),
+      });
+    }
   }
 
   protected async fetchPostAnalytics(

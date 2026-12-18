@@ -5,6 +5,7 @@ import {
   registerTools,
   SERVER_INSTRUCTIONS,
   BIGBANG_PDF_INSTRUCTIONS,
+  FIRST_COMMENT_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
 } from "@/lib/mcp/server";
 import { createPostTools } from "@/lib/webmcp/create-post-tools";
@@ -32,6 +33,23 @@ it.each([undefined, false, true])("advertises image fitting only with a grant (%
   }
   expect(SERVER_INSTRUCTIONS).not.toContain("imageFit");
   expect(IMAGE_FITTING_INSTRUCTIONS).toContain("imageFit");
+});
+
+it.each([undefined, false, true])("advertises first comment only with a BIGBANG grant (%s)", (enabled) => {
+  jest.mocked(registerAppTool).mockClear();
+  const server = new McpServer({ name: "test", version: "1" });
+  registerTools(server, { userId: "user", bigBangEnabled: enabled });
+  const calls = jest.mocked(registerAppTool).mock.calls;
+  for (const name of ["validate_post", "preview_post", "create_post", "update_scheduled_post"]) {
+    const config = calls.find((call) => call[1] === name)![2];
+    const schema = (config.inputSchema as StandardSchemaWithJSON)["~standard"].jsonSchema.input({
+      target: "draft-2020-12",
+    });
+    expect(Object.hasOwn(schema.properties as object, "firstComment")).toBe(!!enabled);
+    if (!enabled) expect(config.description).not.toContain("first comment");
+  }
+  expect(SERVER_INSTRUCTIONS).not.toContain("firstComment");
+  expect(FIRST_COMMENT_INSTRUCTIONS).toContain("firstComment");
 });
 
 it.each([
@@ -77,6 +95,23 @@ it("keeps the personal Feed out of team-only connections", () => {
   jest.mocked(registerAppTool).mockClear();
   registerTools(new McpServer({ name: "test", version: "1" }), { userId: "user", feedEnabled: true, teamOnly: true });
   expect(jest.mocked(registerAppTool).mock.calls.map((call) => call[1])).not.toContain("add_feed_post");
+});
+
+it.each([undefined, false, true])("advertises campaign links only with BIGBANG (%s)", (enabled) => {
+  jest.mocked(registerAppTool).mockClear();
+  const server = new McpServer({ name: "test", version: "1" });
+  registerTools(server, { userId: "user", linkUtmEnabled: enabled });
+  const calls = jest.mocked(registerAppTool).mock.calls;
+  for (const name of ["validate_post", "preview_post", "create_post", "update_scheduled_post"]) {
+    const config = calls.find((call) => call[1] === name)![2];
+    const schema = (config.inputSchema as StandardSchemaWithJSON)["~standard"].jsonSchema.input({
+      target: "draft-2020-12",
+    });
+    expect(Object.hasOwn(schema.properties as object, "utm")).toBe(!!enabled);
+  }
+  if (enabled) {
+    expect(calls.find((call) => call[1] === "create_post")![2].description).toContain("utm");
+  }
 });
 
 it("asks about unchecked TikTok interactions on every publishing tool", () => {

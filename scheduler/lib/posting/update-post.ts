@@ -10,8 +10,12 @@ import {
 import { getChargedTrialAccounts } from "@/lib/billing/trial";
 import { PostsModel } from "@/lib/db";
 import { requireBigBang } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
@@ -19,6 +23,7 @@ import type { PostingResultCallback } from "@/lib/posting";
 import { mergeAccountResults, videoPlacementsChanged } from "@/lib/posting/account-results";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
 import { isConfirmedUnattemptedScheduledPost } from "@/lib/posting/scheduled-preflight-failure";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
@@ -109,7 +114,7 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
-  if (hasDocumentMedia(validated)) {
+  if (hasDocumentMedia(validated) || validated.firstComment?.enabled) {
     await requireBigBang(userId);
   }
   if (external) {
@@ -160,7 +165,9 @@ export async function executePostUpdate(
     (isRetry || validated.scheduledFor !== undefined || postingMode === "now") &&
     Boolean(getTikTokPostRecovery(currentPost));
   const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor, currentPost.scheduledFor);
-  const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? scheduledFor : null);
+  if (isRetry && validated.repeatDates) throw new BadRequestError(serverMessage("Retries cannot repeat."));
+  const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
+  const scheduleWarnings = await getScheduleWarnings(userId, plan.last);
   const quotePostId = validated.quotePostId === undefined ? currentPost.quotePostId : validated.quotePostId;
   const quoteSource = await validateQuoteSource({
     userId: userId,
@@ -173,16 +180,34 @@ export async function executePostUpdate(
   // Media is already uploaded to R2, just use the provided array
   const finalMedia: MediaFile[] = validated.media || [];
 
+  const utm = await resolveCampaignUtm(userId, validated.utm, currentPost.utm);
+  const tagged = tagPostContent(
+    {
+      message: validated.message,
+      thread: validated.thread,
+      accountOverrides: validated.accountOverrides,
+    },
+    utm,
+  );
+  const firstCommentSettings = validated.firstComment
+    ? normalizeFirstCommentSettings(validated.firstComment)
+    : normalizeFirstCommentSettings({
+        enabled: currentPost.firstCommentEnabled,
+        text: currentPost.firstCommentText ?? "",
+        delayMinutes: currentPost.firstCommentDelayMinutes,
+      });
+
   const validation = await validatePostForAccounts({
     checkAccountReadiness: postingMode !== "draft",
     imageFit: validated.imageFit,
     userId: userId,
-    message: validated.message,
+    message: tagged.message,
     media: finalMedia,
     accountIds: validated.accountIds,
     accountOptions: validated.accountOptions,
-    accountOverrides: validated.accountOverrides,
-    thread: validated.thread,
+    accountOverrides: tagged.accountOverrides,
+    thread: tagged.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== validated.accountIds.length) {
@@ -208,7 +233,7 @@ export async function executePostUpdate(
   if (postingMode !== "draft" && scheduledFor) {
     const credentialIssues = await getCredentialIssuesForPublishTime({
       accountIds: validated.accountIds,
-      publishAt: scheduledFor,
+      publishAt: plan.last ?? scheduledFor,
       userId: userId,
     });
     if (credentialIssues.length > 0) {
@@ -259,48 +284,71 @@ export async function executePostUpdate(
   ).filter((url) => !newMediaUrls.has(url) && !newMediaThumbnailUrls.has(url));
 
   // Update the post
-  const post = await prisma.$transaction(async (tx) => {
-    await lockUserForQuota(tx, userId);
-    await assertCanCreatePost(userId, tx, {
-      action: `update_${postingMode}_post`,
-      postId: id,
-      socialAccounts: toBillingSocialAccounts(validation.accounts),
-      replacingSocialAccounts,
-      threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
-      isDraft: postingMode === "draft",
-      isExistingPostUpdate: currentPost.status !== "draft",
-    });
-    return repository.updatePost(
-      id,
-      {
-        message: validated.message,
-        accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
-        scheduledFor,
-        status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
-        tiktokRetryApproved: postingMode === "schedule" && tiktokRetryApproved,
-        errorMessage: null,
-        errorDetails: null,
-        publishedAt: null,
-        threadResults: keepPublishingResults ? currentPost.threadResults : null,
-        accountResults: keepPublishingResults ? currentPost.accountResults : null,
-        accountOptions: validated.accountOptions,
-        accountOverrides: validated.accountOverrides,
-        repostEnabled: repostSettings.enabled,
-        repostDelayHours: repostSettings.delayHours,
-        repostDueAt: null,
-        repostStatus: "not_applicable",
-        repostedAt: null,
-        repostResults: null,
-        repostErrorMessage: null,
-        repostErrorDetails: null,
-        media: finalMedia,
-        thread: validated.thread,
-        quotePostId,
-      },
-      { status: currentPost.status, updatedAt: currentPost.updatedAt },
-      tx,
-    );
-  });
+  const post = await prisma.$transaction(
+    async (tx) => {
+      await lockUserForQuota(tx, userId);
+      await assertCanCreatePost(userId, tx, {
+        action: `update_${postingMode}_post`,
+        postId: id,
+        socialAccounts: toBillingSocialAccounts(validation.accounts),
+        replacingSocialAccounts,
+        threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
+        isDraft: postingMode === "draft",
+        isExistingPostUpdate: currentPost.status !== "draft",
+      });
+      const updated = await repository.updatePost(
+        id,
+        {
+          message: validated.message,
+          accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
+          scheduledFor,
+          status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
+          tiktokRetryApproved: postingMode === "schedule" && tiktokRetryApproved,
+          errorMessage: null,
+          errorDetails: null,
+          publishedAt: null,
+          threadResults: keepPublishingResults ? currentPost.threadResults : null,
+          accountResults: keepPublishingResults ? currentPost.accountResults : null,
+          accountOptions: validated.accountOptions,
+          accountOverrides: validated.accountOverrides,
+          repostEnabled: repostSettings.enabled,
+          repostDelayHours: repostSettings.delayHours,
+          repostDueAt: null,
+          repostStatus: "not_applicable",
+          repostedAt: null,
+          repostResults: null,
+          repostErrorMessage: null,
+          repostErrorDetails: null,
+          firstCommentEnabled: firstCommentSettings.enabled,
+          firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+          firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
+          firstCommentedAt: null,
+          firstCommentResults: null,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: null,
+          media: finalMedia,
+          thread: validated.thread,
+          quotePostId,
+          ...(validated.utm === undefined ? {} : { utm }),
+        },
+        { status: currentPost.status, updatedAt: currentPost.updatedAt },
+        tx,
+      );
+      if (plan.dates.length > 0)
+        await scheduleRepeats(
+          tx,
+          repository,
+          userId,
+          updated,
+          plan.dates,
+          toBillingSocialAccounts(validation.accounts),
+        );
+      return updated;
+    },
+    plan.dates.length > 0 ? { timeout: 30_000 } : undefined,
+  );
 
   // Clean up removed media from R2 (best-effort, don't fail the request)
   if (removedMedia.length > 0) {
@@ -321,12 +369,12 @@ export async function executePostUpdate(
     const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
     const results = await postToAccounts(
       userId,
-      validated.message,
+      tagged.message,
       finalMedia,
       validated.accountIds,
       validated.accountOptions,
-      validated.accountOverrides,
-      validated.thread,
+      tagged.accountOverrides,
+      tagged.thread,
       quoteTargets,
       onPostingResult,
       { postId: post.id, source: "api" },
@@ -366,6 +414,15 @@ export async function executePostUpdate(
         accountResults,
         publishedAt,
       });
+      const firstCommentState = buildPublishedFirstCommentState({
+        enabled: firstCommentSettings.enabled,
+        text: firstCommentSettings.text,
+        delayMinutes: firstCommentSettings.delayMinutes,
+        accountResults,
+        accounts: validation.accounts,
+        accountOptions: validated.accountOptions,
+        publishedAt,
+      });
       await repository.updatePost(post.id, {
         status: "published",
         publishedAt,
@@ -376,7 +433,23 @@ export async function executePostUpdate(
         repostResults: null,
         repostErrorMessage: null,
         repostErrorDetails: null,
+        firstCommentDueAt: firstCommentState.firstCommentDueAt,
+        firstCommentStatus: firstCommentState.firstCommentStatus,
+        firstCommentResults: null,
+        firstCommentErrorMessage: null,
+        firstCommentErrorDetails: null,
       });
+      if (firstCommentState.shouldDispatchImmediately) {
+        await executeImmediateFirstComment({
+          postId: post.id,
+          userId,
+          text: firstCommentSettings.text,
+          accounts: validation.accounts,
+          accountResults,
+          accountOptions: validated.accountOptions,
+          observability: { source: "api" },
+        });
+      }
       await dispatchPostWebhooks(userId, "post.published", {
         id: post.id,
         status: "published",
@@ -411,6 +484,8 @@ export async function executePostUpdate(
         accountResults,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       });
       await dispatchPostWebhooks(userId, "post.failed", {
         id: post.id,
@@ -442,6 +517,8 @@ export async function executePostUpdate(
       errorDetails,
       repostDueAt: null,
       repostStatus: "not_applicable",
+      firstCommentDueAt: null,
+      firstCommentStatus: "not_applicable",
     });
 
     throw new ApiError(serverMessage("Publishing could not be confirmed. Check Posts before retrying."), 500);

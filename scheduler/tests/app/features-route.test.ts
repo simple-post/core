@@ -53,7 +53,7 @@ it("requires authentication before querying grants", async () => {
 it.each([true, false])("limits an unpaid browser session to its private pilot grant (granted=%s)", async (granted) => {
   jest.mocked(requireReadAuth).mockRejectedValue(new PaymentRequiredError());
   jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "signed-in" } } as never);
-  jest.mocked(hasFeature).mockResolvedValue(granted);
+  jest.mocked(hasFeature).mockResolvedValueOnce(granted).mockResolvedValue(false);
   const response = await GET(new NextRequest("https://app.test/api/v1/features"));
   expect(response.status).toBe(granted ? 200 : 402);
   expect(hasFeature).toHaveBeenCalledWith("signed-in", "TEAM_WORKSPACES");
@@ -70,4 +70,12 @@ it("preserves billing requirements for bearer credentials", async () => {
   );
   expect(response.status).toBe(402);
   expect(requireBrowserSession).not.toHaveBeenCalled();
+});
+
+it("includes BIGBANG for workspace-only sessions with both grants", async () => {
+  jest.mocked(requireReadAuth).mockRejectedValue(new PaymentRequiredError());
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "signed-in" } } as never);
+  jest.mocked(hasFeature).mockResolvedValue(true);
+  const response = await GET(new NextRequest("https://app.test/api/v1/features"));
+  expect(await response.json()).toEqual({ features: ["TEAM_WORKSPACES", "BIGBANG"] });
 });

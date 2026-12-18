@@ -89,7 +89,7 @@ export function Library({ picker }: { picker?: Picker }) {
     gcTime: 5 * 60_000,
     initialPageParam: 0,
     queryFn: ({ pageParam }: { pageParam: number }) =>
-      mediaRequest<Shelf>({ action: "list", albumId: id || undefined, offset: pageParam }),
+      mediaRequest<Shelf>({ action: "list", albumId: id || undefined, offset: pageParam, galleryOrder: !!id }),
     retry: false,
   });
   const query = useInfiniteQuery({
@@ -126,6 +126,14 @@ export function Library({ picker }: { picker?: Picker }) {
   const [view, setView] = useState<View>(initial);
   const discovery = useDiscovery(userId, view, data?.consent, live ? albumId : undefined);
   const pagination = discovery.active ? discovery.pages : query;
+  // An album is a single ordered canvas. Only the active query fetches the
+  // next batch, and errors require an explicit retry. The flat All media feed
+  // keeps its user-controlled pagination.
+  const { fetchNextPage, hasNextPage, isFetching, isError } = pagination;
+  const moreInAlbum = (!!albumId || !!view.assistant) && !!hasNextPage;
+  useEffect(() => {
+    if (moreInAlbum && !isFetching && !isError && !switching) void fetchNextPage({ cancelRefetch: false });
+  }, [moreInAlbum, isFetching, isError, switching, fetchNextPage, pagination.data?.pages.length, albumId]);
   const allItems = [
     ...new Map(query.data?.pages.flatMap((page) => page.items.map((i) => [i.id, i] as const))).values(),
   ];
@@ -147,13 +155,43 @@ export function Library({ picker }: { picker?: Picker }) {
             files: ids.flatMap((id) => byId.get(id) ?? []),
           }))
           .filter((s) => s.files.length)
-      : gallerySections(items, view.assistant ? undefined : album);
+      : gallerySections(items, discovery.active ? undefined : album);
+  const waitingSections = new Set(
+    !discovery.active && moreInAlbum ? album?.sections.filter((s) => s._count.sectionAssets > 0).map((s) => s.id) : [],
+  );
   const ordered = sections.flatMap((s) => s.files);
   const selectable = ordered
     .filter((i) => i.status !== "processing" && (!picker || i.status === "ready"))
     .map((i) => i.id);
   const available = new Set(selectable);
   const chosen = selected.filter((id) => available.has(id));
+  function createSeries() {
+    // Respect explicit selections and the assistant’s visible matches.
+    if (chosen.length === 0 && discovery.active && (discovery.loading || hasNextPage || discovery.error)) {
+      setError("Select the photos you want or finish loading the matches first.");
+      return;
+    }
+    const candidates =
+      chosen.length > 0
+        ? chosen.map((id) => byId.get(id)!)
+        : discovery.active
+          ? ordered.filter(
+              (i) => i.status === "ready" && ["image/jpeg", "image/png", "image/webp"].includes(i.mimeType),
+            )
+          : [];
+    if (candidates.length === 0 && discovery.active) {
+      setError("Choose ready photos or clear the current filter first.");
+      return;
+    }
+    if (
+      candidates.some((i) => i.status !== "ready" || !["image/jpeg", "image/png", "image/webp"].includes(i.mimeType))
+    ) {
+      setError("For a post series, select ready JPEG, PNG or WebP photos.");
+      return;
+    }
+    setError("");
+    setSeries([...new Map(candidates.map((item) => [item.id, item])).values()]);
+  }
   function clear() {
     setSelected([]);
     anchor.current = "";
@@ -407,7 +445,7 @@ export function Library({ picker }: { picker?: Picker }) {
               <span className="sm:hidden">Upload</span>
             </Button>
             {!album?.series && (
-              <Button className="hidden px-5 lg:inline-flex" onClick={() => setSeries([])}>
+              <Button className="hidden px-5 lg:inline-flex" onClick={createSeries}>
                 <Layers3 />
                 Create Post Series
               </Button>
@@ -441,7 +479,7 @@ export function Library({ picker }: { picker?: Picker }) {
       </div>
       {!picker && !album?.series && (
         <div className="mb-3 flex justify-end lg:hidden">
-          <Button onClick={() => setSeries([])}>
+          <Button onClick={createSeries}>
             <Layers3 />
             Create Post Series
           </Button>
@@ -497,6 +535,18 @@ export function Library({ picker }: { picker?: Picker }) {
             </div>
           )}
           <div inert={switching}>
+            {moreInAlbum && (
+              <div role="status" className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                {isError ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => void fetchNextPage()}>
+                    Retry loading photos
+                  </Button>
+                ) : (
+                  <LoaderCircle className="size-3 motion-safe:animate-spin" />
+                )}
+                {items.length} of {discovery.active ? discovery.total : data.total} loaded
+              </div>
+            )}
             {(!album?.series || discovery.active || picker) && (
               <DiscoverBar
                 key={albumId + String(view.suggest) + String(view.query)}
@@ -555,12 +605,15 @@ export function Library({ picker }: { picker?: Picker }) {
               </div>
             ) : (
               <Studio
+                albums={directories}
                 album={!picker && !discovery.active ? album : undefined}
                 ai={!!(data.consent && data.ai.configured)}
                 history={showSeries}
                 refresh={refresh}>
                 {(controls) => (
                   <GalleryView
+                    waitingSections={waitingSections}
+                    loadFailed={isError}
                     controls={controls}
                     picker={!!picker}
                     positioned={!!data.positionedMoves}
@@ -601,14 +654,14 @@ export function Library({ picker }: { picker?: Picker }) {
                 )}
               </Studio>
             )}
-            {pagination.hasNextPage && (
+            {pagination.hasNextPage && !moreInAlbum && (
               <div className="mt-4 text-center">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={pagination.isFetching}
                   onClick={() => pagination.fetchNextPage()}>
-                  Show more
+                  {isError ? "Retry loading photos" : "Show more"}
                 </Button>
               </div>
             )}
@@ -634,6 +687,11 @@ export function Library({ picker }: { picker?: Picker }) {
             userId={userId}
             refresh={refresh}
             activeFilter={view.assistant}
+            onSeries={
+              !picker && !album?.series && !moreInAlbum && !discovery.loading && !discovery.error && ordered.length > 0
+                ? createSeries
+                : undefined
+            }
             onFilter={(match) => {
               if (switching) return;
               if (match) void navigate(albumId, { ...view, assistant: match });
@@ -645,7 +703,7 @@ export function Library({ picker }: { picker?: Picker }) {
       </div>
       {chosen.length > 0 && (
         <Selection
-          series={() => setSeries(chosen.map((id) => items.find((f) => f.id === id)!).filter(Boolean))}
+          series={createSeries}
           album={album}
           albums={data.albums}
           picker={!!picker}
@@ -678,7 +736,7 @@ export function Library({ picker }: { picker?: Picker }) {
       {series && !picker && (
         <Series
           albums={directories}
-          albumId={albumId}
+          albumId={view.assistant?.albumId ?? albumId}
           selected={series}
           activity={activity}
           open={(id) => {

@@ -31,7 +31,7 @@ interface PublishIdentity {
   postId: string;
   accountId: string;
   platform: string;
-  operation: "post" | "repost";
+  operation: "post" | "repost" | "first_comment";
   segment: number;
   fingerprint: string;
 }

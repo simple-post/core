@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
@@ -327,7 +328,11 @@ export class PostsModel {
   }
 
   async createPost(
-    postData: Omit<SocialPost, "id" | "createdAt"> & { workspaceId?: string; workspaceReviewId?: string },
+    postData: Omit<SocialPost, "id" | "createdAt"> & {
+      workspaceId?: string;
+      workspaceReviewId?: string;
+      recycledFromId?: string;
+    },
     userId: string,
     client: PostWriteClient = prisma,
   ): Promise<PostSnapshot> {
@@ -338,6 +343,7 @@ export class PostsModel {
       data: {
         userId,
         workspaceReviewId: postData.workspaceReviewId,
+        recycledFromId: postData.recycledFromId,
         message: postData.message,
         scheduledFor: postData.scheduledFor,
         status: postData.status,
@@ -349,8 +355,14 @@ export class PostsModel {
         repostDelayHours: postData.repostDelayHours ?? 12,
         repostDueAt: postData.repostDueAt,
         repostStatus: postData.repostStatus ?? "not_applicable",
+        firstCommentEnabled: postData.firstCommentEnabled ?? false,
+        firstCommentText: postData.firstCommentText ?? null,
+        firstCommentDelayMinutes: postData.firstCommentDelayMinutes ?? 0,
+        firstCommentDueAt: postData.firstCommentDueAt ?? null,
+        firstCommentStatus: postData.firstCommentStatus ?? "not_applicable",
         thread: postData.thread ? (postData.thread as unknown as object) : undefined,
         quotePostId: postData.quotePostId ?? undefined,
+        linkUtm: postData.utm ?? undefined,
         accounts: {
           connect: postData.accountIds.map((id) => ({ id, userId, workspaceId: postData.workspaceId ?? null })),
         },
@@ -412,10 +424,20 @@ export class PostsModel {
       repostResults?: unknown | null;
       repostErrorMessage?: string | null;
       repostErrorDetails?: unknown | null;
+      firstCommentEnabled?: boolean;
+      firstCommentText?: string | null;
+      firstCommentDelayMinutes?: number;
+      firstCommentDueAt?: Date | null;
+      firstCommentStatus?: string;
+      firstCommentedAt?: Date | null;
+      firstCommentResults?: unknown | null;
+      firstCommentErrorMessage?: string | null;
+      firstCommentErrorDetails?: unknown | null;
       thread?: unknown | null;
       threadResults?: unknown | null;
       accountResults?: unknown | null;
       quotePostId?: string | null;
+      linkUtm?: Prisma.InputJsonValue | typeof Prisma.DbNull;
       accounts?: { set: Array<{ id: string }> };
       media?: { deleteMany: Record<string, never>; create: Array<Record<string, unknown>> };
       tiktokPaused: boolean;
@@ -445,10 +467,23 @@ export class PostsModel {
     if (updates.repostResults !== undefined) updateData.repostResults = updates.repostResults ?? null;
     if (updates.repostErrorMessage !== undefined) updateData.repostErrorMessage = updates.repostErrorMessage || null;
     if (updates.repostErrorDetails !== undefined) updateData.repostErrorDetails = updates.repostErrorDetails || null;
+    if (updates.firstCommentEnabled !== undefined) updateData.firstCommentEnabled = updates.firstCommentEnabled;
+    if (updates.firstCommentText !== undefined) updateData.firstCommentText = updates.firstCommentText ?? null;
+    if (updates.firstCommentDelayMinutes !== undefined)
+      updateData.firstCommentDelayMinutes = updates.firstCommentDelayMinutes;
+    if (updates.firstCommentDueAt !== undefined) updateData.firstCommentDueAt = updates.firstCommentDueAt;
+    if (updates.firstCommentStatus !== undefined) updateData.firstCommentStatus = updates.firstCommentStatus;
+    if (updates.firstCommentedAt !== undefined) updateData.firstCommentedAt = updates.firstCommentedAt;
+    if (updates.firstCommentResults !== undefined) updateData.firstCommentResults = updates.firstCommentResults ?? null;
+    if (updates.firstCommentErrorMessage !== undefined)
+      updateData.firstCommentErrorMessage = updates.firstCommentErrorMessage || null;
+    if (updates.firstCommentErrorDetails !== undefined)
+      updateData.firstCommentErrorDetails = updates.firstCommentErrorDetails || null;
     if (updates.thread !== undefined) updateData.thread = updates.thread ?? null;
     if (updates.threadResults !== undefined) updateData.threadResults = updates.threadResults ?? null;
     if (updates.accountResults !== undefined) updateData.accountResults = updates.accountResults ?? null;
     if (updates.quotePostId !== undefined) updateData.quotePostId = updates.quotePostId;
+    if (updates.utm !== undefined) updateData.linkUtm = updates.utm || Prisma.DbNull;
 
     // Handle account updates
     if (updates.accountIds !== undefined) {
@@ -490,6 +525,9 @@ export class PostsModel {
         updates.quotePostId,
         updates.repostEnabled,
         updates.repostDelayHours,
+        updates.firstCommentEnabled,
+        updates.firstCommentText,
+        updates.firstCommentDelayMinutes,
       ].some((value) => value !== undefined);
     const post = await client.post
       .update({
@@ -571,6 +609,7 @@ export class PostsModel {
           updatedAt: expectedUpdatedAt,
           status: { not: "pending" },
           repostStatus: { not: "pending" },
+          firstCommentStatus: { not: "pending" },
         },
       })
       .catch((error: unknown) => {
@@ -602,10 +641,20 @@ export class PostsModel {
     repostResults?: unknown;
     repostErrorMessage: string | null;
     repostErrorDetails: unknown;
+    firstCommentEnabled?: boolean;
+    firstCommentText?: string | null;
+    firstCommentDelayMinutes?: number;
+    firstCommentDueAt?: Date | null;
+    firstCommentStatus?: string;
+    firstCommentedAt?: Date | null;
+    firstCommentResults?: unknown;
+    firstCommentErrorMessage?: string | null;
+    firstCommentErrorDetails?: unknown;
     thread?: unknown;
     threadResults?: unknown;
     accountResults?: unknown;
     quotePostId: string | null;
+    linkUtm?: unknown;
     accounts: Array<{ id: string }>;
     media: Array<{
       id: string;
@@ -624,6 +673,7 @@ export class PostsModel {
       errorDetails = { ...errorDetails };
       delete errorDetails.stack;
     }
+    const utm = normalizeLinkUtm(post.linkUtm);
     return {
       id: post.id,
       ...(post.workspaceReviewId ? { workspaceReviewId: post.workspaceReviewId } : {}),
@@ -657,10 +707,20 @@ export class PostsModel {
       repostResults: (post.repostResults as AccountResultsMap | null) ?? undefined,
       repostErrorMessage: post.repostErrorMessage ?? undefined,
       repostErrorDetails: (post.repostErrorDetails as Record<string, unknown> | null) ?? undefined,
+      firstCommentEnabled: post.firstCommentEnabled ?? false,
+      firstCommentText: post.firstCommentText ?? null,
+      firstCommentDelayMinutes: post.firstCommentDelayMinutes ?? 0,
+      firstCommentDueAt: post.firstCommentDueAt ? new Date(post.firstCommentDueAt) : null,
+      firstCommentStatus: (post.firstCommentStatus as SocialPost["firstCommentStatus"]) ?? "not_applicable",
+      firstCommentedAt: post.firstCommentedAt ? new Date(post.firstCommentedAt) : null,
+      firstCommentResults: (post.firstCommentResults as AccountResultsMap | null) ?? undefined,
+      firstCommentErrorMessage: post.firstCommentErrorMessage ?? undefined,
+      firstCommentErrorDetails: (post.firstCommentErrorDetails as Record<string, unknown> | null) ?? undefined,
       thread: (post.thread as ThreadSegment[] | null) ?? undefined,
       threadResults: (post.threadResults as Record<string, ThreadSegmentResult[]> | null) ?? undefined,
       accountResults: (post.accountResults as AccountResultsMap | null) ?? undefined,
       quotePostId: post.quotePostId,
+      ...(utm ? { utm } : {}),
     };
   }
 }

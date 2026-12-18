@@ -948,5 +948,19 @@
   "Your current plan includes {{count, number}} posts per month_one": "Your current plan includes {{count, number}} post per month",
   "Your current plan includes {{count, number}} posts per month_other": "Your current plan includes {{count, number}} posts per month",
   "Your {{plan}} plan includes {{count, number}} social accounts_one": "Your {{plan}} plan includes {{count, number}} social account",
-  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts"
+  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts",
+  "First comment is not enabled for this account.": "First comment is not enabled for this account.",
+  "Campaign link tracking is not enabled for this account.": "Campaign link tracking is not enabled for this account.",
+  "Advanced scheduling is not enabled for this account.": "Advanced scheduling is not enabled for this account.",
+  "Choose repeat dates after the scheduled post in chronological order.": "Choose repeat dates after the scheduled post in chronological order.",
+  "Retries cannot repeat.": "Retries cannot repeat.",
+  "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.": "{{value1}} doesn't support first comments through SimplePost, so the first comment will be skipped there.",
+  "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.": "{{value1}} requires comment permissions for first comments, so the first comment will be skipped for this account.",
+  "Stories don't support comments, so the first comment will be skipped on {{value1}}.": "Stories don't support comments, so the first comment will be skipped on {{value1}}.",
+  "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).": "First comment exceeds {{value1}}'s {{limit, number}}-character limit ({{actual, number}} characters).",
+  "Enter text for the first comment or turn off first comment.": "Enter text for the first comment or turn off first comment.",
+  "Failed to schedule post.": "Failed to schedule post.",
+  "Add at least one campaign parameter.": "Add at least one campaign parameter.",
+  "Campaign parameters cannot include line breaks or control characters.": "Campaign parameters cannot include line breaks or control characters.",
+  "This feature is not enabled for this account.": "This feature is not enabled for this account."
 }

@@ -20,6 +20,16 @@ export const albumRequests = [
   }),
   z.object({ action: z.literal("lineup"), ...album }),
   z.object({ action: z.literal("save"), ...album, revision: z.int().nonnegative(), settings: settingsSchema }),
+  z.object({
+    action: z.literal("replace"),
+    ...album,
+    sectionId: id,
+    assetIds: z
+      .array(id)
+      .min(1)
+      .max(10)
+      .refine((ids) => new Set(ids).size === ids.length),
+  }),
   z.object({ action: z.literal("regroup"), ...album, groups }),
 ] as const;
 type AlbumCommand = z.infer<(typeof albumRequests)[number]>;
@@ -72,6 +82,11 @@ export async function albumCommand(userId: string, workspaceId: string | null, i
   const { albumId, version } = input;
   const list = await inventory(userId, { albumId }, workspaceId);
   checkAlbum(list, version);
+  if (input.action === "replace") {
+    if (!list.sections.some((section) => section.id === input.sectionId))
+      throw new LinkError("The post changed. Open the series again.", 409);
+    return seriesRpc(userId, { ...input, action: "replaceSeriesPhotos" }, workspaceId);
+  }
   if (input.action === "regroup") return seriesRpc(userId, { ...input, action: "regroupSeries" }, workspaceId);
   if (input.action === "save") {
     const where = { ...owner, albumId, revision: input.revision };

@@ -64,6 +64,8 @@ export interface SocialComment {
   likeCount?: number;
   replyCount?: number;
   parentNativeId?: string;
+  /** Provider-confirmed ownership, independent of display names. */
+  isOwnedByMe?: boolean;
   kind?: "comment" | "reply" | "quote";
   canReply: boolean;
   canLike?: boolean;

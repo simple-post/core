@@ -16,13 +16,13 @@ function detachTrailingPunctuation(raw: string): { url: string; suffix: string }
   let suffix = "";
   while (url.length > 0) {
     const last = url.at(-1);
-    if (",.;:!?".includes(last)) {
+    if (last && ",.;:!?".includes(last)) {
       suffix = last + suffix;
       url = url.slice(0, -1);
       continue;
     }
-    const opener = CLOSERS[last];
-    if (opener && count(url, last) > count(url, opener)) {
+    const opener = last ? CLOSERS[last] : undefined;
+    if (last && opener && count(url, last) > count(url, opener)) {
       suffix = last + suffix;
       url = url.slice(0, -1);
       continue;

@@ -139,11 +139,11 @@ function normalizeMedia(value: unknown): MediaFile[] {
         return null;
       }
 
-      const { id, url, thumbnailUrl, type, filename, size, durationSec } = item;
+      const { id, url, thumbnailUrl, altText, title, type, contentType, filename, size, durationSec } = item;
       if (
         typeof id !== "string" ||
         typeof url !== "string" ||
-        (type !== "image" && type !== "video") ||
+        (type !== "image" && type !== "video" && type !== "document") ||
         typeof filename !== "string" ||
         typeof size !== "number"
       ) {
@@ -154,7 +154,10 @@ function normalizeMedia(value: unknown): MediaFile[] {
         id,
         url,
         thumbnailUrl: typeof thumbnailUrl === "string" ? thumbnailUrl : undefined,
+        altText: typeof altText === "string" ? altText : undefined,
+        title: typeof title === "string" ? title : undefined,
         type,
+        contentType: typeof contentType === "string" ? contentType : undefined,
         filename,
         size,
         durationSec: typeof durationSec === "number" ? durationSec : undefined,

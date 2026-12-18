@@ -179,6 +179,11 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const allowPdf = useMemo(
+    () =>
+      selectedAccounts.length > 0 && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [selectedAccounts],
+  );
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
 
   useEffect(() => {
@@ -560,6 +565,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
+            uploadProps={{ allowPdf }}
             thread={{
               segments: thread,
               onAdd: addThreadSegment,

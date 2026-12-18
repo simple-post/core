@@ -28,6 +28,7 @@ const MIME_EXTENSION: Record<string, string> = {
   "video/mp4": "mp4",
   "video/quicktime": "mov",
   "video/webm": "webm",
+  "application/pdf": "pdf",
 };
 
 const log = mediaLogger.child({ tool: "mcp.upload_media" });
@@ -76,7 +77,7 @@ export type UploadMediaInput = z.infer<typeof uploadMediaSchema>;
 
 export const uploadMediaOutputSchema = z.object({
   kind: z.literal("media_upload"),
-  type: z.enum(["image", "video"]),
+  type: z.enum(["image", "video", "document"]),
   url: z.string().url(),
   filename: z.string(),
   size: z.number(),
@@ -104,6 +105,7 @@ const MIME_LABEL: Record<string, string> = {
   "video/mp4": "MP4 video",
   "video/quicktime": "QuickTime video",
   "video/webm": "WebM video",
+  "application/pdf": "PDF document",
 };
 
 function mimeLabel(mimeType: string): string {
@@ -476,9 +478,16 @@ export async function uploadMedia(userId: string, input: UploadMediaInput) {
       "Completed MCP media upload",
     );
 
+    let mediaType: "image" | "video" | "document" = "image";
+    if (source.mimeType.startsWith("video/")) {
+      mediaType = "video";
+    } else if (source.mimeType === "application/pdf") {
+      mediaType = "document";
+    }
+
     return {
       kind: "media_upload" as const,
-      type: source.mimeType.startsWith("video/") ? ("video" as const) : ("image" as const),
+      type: mediaType,
       url,
       filename: source.filename,
       size: source.size,

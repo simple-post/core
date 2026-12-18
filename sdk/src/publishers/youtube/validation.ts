@@ -1,5 +1,5 @@
 import { describeDisplayMessage } from "../../validation/display-message";
-import { countMedia, hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { countMedia, hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content, Video, YouTubeOptions } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -37,6 +37,7 @@ export function validateYouTubeContent(content: Content, options?: YouTubeOption
   const warnings: ValidationIssue[] = [];
   const media = content.media ?? [];
   const { images, videos } = countMedia(media);
+  errors.push(...validateUnsupportedDocuments("youtube", "YouTube", media));
 
   if (media.length === 0 || videos === 0) {
     errors.push(

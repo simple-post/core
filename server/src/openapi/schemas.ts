@@ -187,6 +187,7 @@ export const PlatformValidationRulesSchema = z
         maxCount: z.number().int().nonnegative().optional(),
         maxImages: z.number().int().nonnegative().optional(),
         maxVideos: z.number().int().nonnegative().optional(),
+        maxDocuments: z.number().int().nonnegative().optional(),
         allowsMixed: z.boolean().optional(),
       })
       .optional(),
@@ -202,6 +203,13 @@ export const PlatformValidationRulesSchema = z
     image: z
       .object({
         maxSizeBytes: z.number().int().positive().optional(),
+      })
+      .optional(),
+    document: z
+      .object({
+        maxSizeBytes: z.number().int().positive().optional(),
+        maxPages: z.number().int().positive().optional(),
+        supportedFormats: z.array(z.string()).optional(),
       })
       .optional(),
     notes: z.array(z.string()).optional(),

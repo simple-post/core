@@ -604,7 +604,8 @@ model MediaFile {
   url          String // R2 URL
   thumbnailUrl String? // R2 thumbnail URL
   altText      String? // Snapshot of the image description when attached
-  type         String // "image" or "video"
+  title        String? // Optional document carousel title (LinkedIn PDF)
+  type         String // "image", "video", or "document"
   filename     String
   size         Int
   durationSec  Float?

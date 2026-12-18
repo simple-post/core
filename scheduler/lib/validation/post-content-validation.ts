@@ -31,24 +31,35 @@ const TIKTOK_PRIVACY_LEVELS = new Set([
 ]);
 
 const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
-  const media: Media[] = mediaFiles.map((file) =>
-    file.type === "image"
-      ? {
-          type: "image",
-          altText: file.altText,
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-        }
-      : {
-          type: "video",
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-          thumbnailUrl: file.thumbnailUrl,
-          durationSec: file.durationSec,
-        },
-  );
+  const media: Media[] = mediaFiles.map((file): Media => {
+    if (file.type === "image") {
+      return {
+        type: "image",
+        altText: file.altText,
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+      };
+    }
+    if (file.type === "document") {
+      return {
+        type: "document",
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+        title: file.title,
+        filename: file.filename,
+      };
+    }
+    return {
+      type: "video",
+      url: file.url,
+      size: file.size,
+      contentType: file.contentType,
+      thumbnailUrl: file.thumbnailUrl,
+      durationSec: file.durationSec,
+    };
+  });
 
   return {
     text: message ?? "",

@@ -15,9 +15,10 @@ const mediaSchema = z.object({
     .describe(
       sourceCopy("Public HTTP(S) media URL supplied by the user or an upload result; not a local file or blob URL."),
     ),
-  type: z.enum(["image", "video"]),
+  type: z.enum(["image", "video", "document"]),
   id: z.string().optional(),
   filename: z.string().optional(),
+  title: z.string().trim().max(400).optional(),
   size: z.number().int().nonnegative().optional(),
   durationSec: z.number().nonnegative().optional(),
   altText: z.string().trim().max(500).optional(),

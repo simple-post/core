@@ -230,11 +230,21 @@ async function postSingleSegment(
     const sanitizedPostData = {
       content: {
         text: postData.content.text,
-        media: postData.content.media?.map((m) =>
-          m.type === "video"
-            ? { type: m.type, url: m.url, title: m.title, description: m.description, thumbnailUrl: m.thumbnailUrl }
-            : { type: m.type, url: m.url, caption: m.caption },
-        ),
+        media: postData.content.media?.map((m) => {
+          if (m.type === "video") {
+            return {
+              type: m.type,
+              url: m.url,
+              title: m.title,
+              description: m.description,
+              thumbnailUrl: m.thumbnailUrl,
+            };
+          }
+          if (m.type === "document") {
+            return { type: m.type, url: m.url, title: m.title, filename: m.filename };
+          }
+          return { type: m.type, url: m.url, caption: m.caption };
+        }),
       },
       platforms: postData.platforms,
       options: options ? redact(options as Record<string, unknown>) : undefined,
@@ -605,23 +615,34 @@ async function postSegmentsToAccount(
 }
 
 function mapMediaFilesToSdk(mediaFiles: MediaFile[]): Media[] {
-  return mediaFiles.map((file) => {
-    return file.type === "image"
-      ? {
-          type: "image",
-          altText: file.altText,
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-        }
-      : {
-          type: "video",
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-          thumbnailUrl: file.thumbnailUrl,
-          durationSec: file.durationSec,
-        };
+  return mediaFiles.map((file): Media => {
+    if (file.type === "image") {
+      return {
+        type: "image",
+        altText: file.altText,
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+      };
+    }
+    if (file.type === "document") {
+      return {
+        type: "document",
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+        title: file.title,
+        filename: file.filename,
+      };
+    }
+    return {
+      type: "video",
+      url: file.url,
+      size: file.size,
+      contentType: file.contentType,
+      thumbnailUrl: file.thumbnailUrl,
+      durationSec: file.durationSec,
+    };
   });
 }
 

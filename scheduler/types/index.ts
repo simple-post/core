@@ -71,6 +71,7 @@ export interface AccountPlatformOptions {
   threads?: Record<string, never>;
   linkedin?: {
     visibility?: "PUBLIC" | "CONNECTIONS";
+    title?: string;
   };
   pinterest?: {
     boardId?: string;
@@ -178,6 +179,7 @@ export interface PlatformOptions {
   threads?: Record<string, never>;
   linkedin?: {
     visibility?: "PUBLIC" | "CONNECTIONS";
+    title?: string;
   };
   pinterest?: {
     boardId?: string;

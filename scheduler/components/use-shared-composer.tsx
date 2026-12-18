@@ -144,6 +144,11 @@ export function useSharedComposer({
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const allowPdf = useMemo(
+    () =>
+      selectedAccounts.length > 0 && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [selectedAccounts],
+  );
   const tiktokConsentRequired = hasSelectedTikTok && requireTikTokConsent;
 
   useEffect(() => {
@@ -374,13 +379,16 @@ export function useSharedComposer({
       maxTextLength={maxTextLength}
       charCounter={charCounter}
       onPasteMedia={() => setContentTouched(true)}
-      uploadProps={
-        uploads && {
-          storeFile: uploads.storeFile,
-          maxFileSize: uploads.maxFileSize,
-          onUploadingChange: (busy) => setUploading("message", busy),
-        }
-      }
+      uploadProps={{
+        allowPdf,
+        ...(uploads
+          ? {
+              storeFile: uploads.storeFile,
+              maxFileSize: uploads.maxFileSize,
+              onUploadingChange: (busy) => setUploading("message", busy),
+            }
+          : {}),
+      }}
       thread={{
         segments: thread,
         onAdd: handleAddThreadSegment,

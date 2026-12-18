@@ -45,10 +45,11 @@ export const showPostPreviewSchema = z.object({
 
 const previewMediaSchema = z.object({
   id: z.string(),
-  type: z.enum(["image", "video"]),
+  type: z.enum(["image", "video", "document"]),
   url: z.string(),
   thumbnailUrl: z.string().nullable(),
   filename: z.string().nullable(),
+  title: z.string().nullable().optional(),
 });
 
 const previewThreadSchema = z.object({
@@ -144,6 +145,7 @@ function toPreviewMedia(media: MediaFile[]) {
     url: file.url,
     thumbnailUrl: file.thumbnailUrl ?? null,
     filename: file.filename || null,
+    title: file.title ?? null,
   }));
 }
 

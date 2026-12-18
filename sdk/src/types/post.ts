@@ -51,7 +51,21 @@ export const VideoSchema = BaseVideoSchema.refine((data) => data.path || data.ur
   message: "Either path or url must be provided",
 });
 
-export const MediaSchema = z.discriminatedUnion("type", [ImageSchema, VideoSchema]);
+const BaseDocumentSchema = z.object({
+  type: z.literal("document"),
+  contentType: z.string().optional(),
+  path: z.string().optional(),
+  url: z.url().optional(),
+  size: z.number().int().nonnegative().optional(),
+  title: z.string().trim().max(400).optional(),
+  filename: z.string().optional(),
+});
+
+export const DocumentSchema = BaseDocumentSchema.refine((data) => data.path || data.url, {
+  message: "Either path or url must be provided",
+});
+
+export const MediaSchema = z.discriminatedUnion("type", [ImageSchema, VideoSchema, DocumentSchema]);
 
 export const CommonOptionsSchema = z.object({
   logLevel: z.enum(["none", "error", "warn", "info"]).optional(),
@@ -231,6 +245,7 @@ export const ThreadsOptionsSchema = z.object({
 
 export const LinkedInOptionsSchema = z.object({
   visibility: z.enum(["PUBLIC", "CONNECTIONS"]).optional(),
+  title: z.string().trim().max(400).optional(),
   credentials: z
     .object({
       accessToken: z.string(),
@@ -322,6 +337,7 @@ export const QuoteSchema = z
 export type Platform = z.infer<typeof PlatformSchema>;
 export type Image = z.infer<typeof ImageSchema>;
 export type Video = z.infer<typeof VideoSchema>;
+export type DocumentMedia = z.infer<typeof DocumentSchema>;
 export type Media = z.infer<typeof MediaSchema>;
 export type CommonOptions = z.infer<typeof CommonOptionsSchema>;
 export type XCredentials = z.infer<typeof XCredentialsSchema>;

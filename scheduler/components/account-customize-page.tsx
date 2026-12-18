@@ -243,7 +243,10 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
                   onMediaChange={(items) => setAccountOverrideMedia(accountId, items)}
                   maxTextLength={maxTextLength}
                   charCounter={charCounter}
-                  uploadProps={uploads && { storeFile: uploads.storeFile, maxFileSize: uploads.maxFileSize }}
+                  uploadProps={{
+                    allowPdf: account.platform.toLowerCase() === "linkedin",
+                    ...(uploads ? { storeFile: uploads.storeFile, maxFileSize: uploads.maxFileSize } : {}),
+                  }}
                   thread={
                     supportsThreads
                       ? {

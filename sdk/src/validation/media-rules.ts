@@ -103,6 +103,17 @@ export function validateInspectedMedia(
     }
     return issues;
   }
+  if (media.contentType === "application/pdf") {
+    if (platform !== "linkedin") {
+      add(
+        "document_not_supported",
+        displayMessage("{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.", {
+          platform: String(platform),
+        }),
+      );
+    }
+    return issues;
+  }
   const video = media.video;
   if (!video) {
     add(

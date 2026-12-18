@@ -56,10 +56,18 @@ export function isQuoteCapablePlatform(platform: string): platform is QuoteCapab
   return (QUOTE_CAPABLE_PLATFORMS as readonly string[]).includes(platform);
 }
 
+/** Platforms where SimplePost can attach a native PDF document carousel. */
+export const DOCUMENT_CAPABLE_PLATFORMS = ["linkedin"] as const;
+export type DocumentCapablePlatform = (typeof DOCUMENT_CAPABLE_PLATFORMS)[number];
+
+export function isDocumentCapablePlatform(platform: string): platform is DocumentCapablePlatform {
+  return (DOCUMENT_CAPABLE_PLATFORMS as readonly string[]).includes(platform);
+}
+
 export interface PostUrlContext {
   username?: string;
   platformAccountId?: string;
-  mediaType?: "image" | "video";
+  mediaType?: "image" | "video" | "document";
   publishMode?: "public" | "draft";
 }
 

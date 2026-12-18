@@ -6,6 +6,7 @@
  */
 
 import { logClientError } from "@/lib/logger/client";
+import { renderPdfCoverThumbnail } from "@/lib/pdf/pdf-renderer";
 
 const THUMBNAIL_SIZE = 400;
 const THUMBNAIL_QUALITY = 0.8;
@@ -162,6 +163,8 @@ export async function generateThumbnail(file: File): Promise<Blob | null> {
       return await generateImageThumbnail(file);
     } else if (file.type.startsWith("video/")) {
       return await generateVideoThumbnail(file);
+    } else if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      return await renderPdfCoverThumbnail(file, THUMBNAIL_SIZE);
     }
     return null;
   } catch (error) {

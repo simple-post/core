@@ -1351,7 +1351,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpGetSchedule"),
       description: `Use this when the user wants a text or structured-data view of a day, week, or month of SimplePost posting slots and activity. It includes scheduled, pending, published, failed, and past posts without rendering UI. Omit workspaceId for Personal and its recurring slots. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. Pass an exact workspaceId for a team calendar with planned posts and workflow states. Use for questions like "What social posts are scheduled next week?", not meeting calendars, reminders, or engagement analytics.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
-      inputSchema: postToolSchema(showScheduleSchema, context),
+      inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.get_schedule,
       _meta: { ...toolMeta("mcpReadingSchedule", "mcpScheduleReady"), ui: { visibility: ["model", "app"] } },
@@ -1507,7 +1507,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpShowSchedule"),
       description: `Use this when the user asks to show or open a day, week, or month SimplePost schedule. It renders an interactive calendar with a workspace picker when available. Pass workspaceId to open a team calendar directly. To schedule a Personal post, use create_post with postingMode "schedule". Workspace permissions apply only to team workflows. It also returns a text fallback. Use get_schedule for the same period as data without UI.${context.bigBangEnabled ? BIGBANG_SCHEDULE_GUIDANCE : ""}`,
-      inputSchema: postToolSchema(showScheduleSchema, context),
+      inputSchema: postToolSchema(showScheduleSchema, context, showScheduleSchema.omit({ categoryId: true })),
       outputSchema: showScheduleOutputSchema,
       annotations: MCP_TOOL_ANNOTATIONS.show_schedule,
       _meta: widgetToolMeta("mcpOpeningSchedule", "mcpScheduleReady", SCHEDULE_WIDGET_URI),

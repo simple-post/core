@@ -174,6 +174,14 @@ describe("schema gating", () => {
     expect(advanced.config.description).toContain("next_slot");
     expect(tool(register(), "get_schedule").config.description).not.toContain("categoryId");
     expect(tool(register({ bigBangEnabled: true }), "get_schedule").config.description).toContain("categoryId");
+    for (const name of ["get_schedule", "show_schedule"]) {
+      const standard = inputSchema(tool(register(), name).config).properties;
+      const pilot = inputSchema(tool(register({ bigBangEnabled: true }), name).config).properties;
+      expect(standard).toHaveProperty("timeZone");
+      expect(standard).not.toHaveProperty("categoryId");
+      expect(pilot).toHaveProperty("timeZone");
+      expect(pilot).toHaveProperty("categoryId");
+    }
     expect(tool(register(), "inspect_posts").config.description).not.toContain("categoryId");
     expect(tool(register({ bigBangEnabled: true }), "inspect_posts").config.description).toContain("categoryId");
   });

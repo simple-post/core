@@ -35,7 +35,12 @@ function Placeholder({ hash }: { hash: string }) {
   return <canvas aria-hidden ref={ref} width={24} height={18} className="absolute inset-0 size-full" />;
 }
 export function Thumbnail({ item }: { item: Item }) {
-  const [state, set] = useState<"ready" | "error">();
+  // The backend rotates URL signatures even when only AI status changed.
+  const current = item.thumbnailUrl ?? undefined;
+  const [loaded, remember] = useState<string>();
+  const [failed, reject] = useState<string>();
+  const src = loaded && loaded.split("?")[0] === current?.split("?")[0] ? loaded : current;
+  const state = src && failed === src ? "error" : loaded && loaded === src ? "ready" : undefined;
   return (
     <>
       {!state && item.blurHash && <Placeholder hash={item.blurHash} />}
@@ -46,11 +51,14 @@ export function Thumbnail({ item }: { item: Item }) {
         <img
           alt=""
           draggable={false}
-          src={item.thumbnailUrl ?? undefined}
+          src={src}
           loading="lazy"
           decoding="async"
-          onLoad={() => set("ready")}
-          onError={() => set("error")}
+          onLoad={() => remember(src)}
+          onError={() => {
+            remember(undefined);
+            reject(src);
+          }}
           className={
             "pointer-events-none relative size-full object-contain transition-opacity " +
             (state ? "opacity-100" : "opacity-0")

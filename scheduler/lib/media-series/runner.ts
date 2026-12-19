@@ -261,7 +261,7 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
     scope,
   );
   if (!media) {
-    current.retryAt = Date.now() + minute;
+    current.retryAt = Date.now() + 15_000;
     await prisma.mediaSeries.updateMany({ where, data: pending(queue) });
     return;
   }

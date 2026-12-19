@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { mediaScope } from "@/lib/media-library/service";
 import { albumRequests, albumCommand } from "@/lib/media-series/albums";
-import { video } from "@/lib/media-series/assets";
+import { video, videoStages } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
 import { dayRequests, dayAgent, listDays, saveDays } from "@/lib/media-series/day-store";
 import { batchSchema, rowsSchema, sourceSchema, startSchema } from "@/lib/media-series/plan";
@@ -50,7 +50,7 @@ const requests = z.discriminatedUnion("action", [
 async function execute(userId: string, input: z.infer<typeof requests>, workspaceId: string | null) {
   switch (input.action) {
     case "dayList": {
-      return listDays(userId, workspaceId);
+      return videoStages(userId, await listDays(userId, workspaceId));
     }
     case "daySave": {
       return saveDays(userId, workspaceId, input);

@@ -144,7 +144,10 @@ export function Activity({
             {s.status !== "cancelled" &&
               s.pending?.map((item, i) => (
                 <p key={i} className={item.error ? "mt-2 text-xs text-amber-700 dark:text-amber-300" : soft}>
-                  {shortDate(item.slot)} · {item.error || (s.status === "paused" ? "Paused" : "Preparing")}
+                  {item.day ? "Day " + item.day + " · " : ""}
+                  {shortDate(item.slot)} ·{" "}
+                  {item.error ||
+                    (s.status === "paused" ? "Paused" : item.video ? "Preparing video" : "Preparing photos")}
                 </p>
               ))}
             {s.error && s.albumId?.startsWith("days:") && !!s.outputs?.length && (

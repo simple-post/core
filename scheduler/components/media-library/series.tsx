@@ -6,8 +6,8 @@ import { History, ArrowRight } from "lucide-react";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { resize, type SavedDays } from "@/lib/media-series/days";
-import { batchPhotos, type Settings, type PlanSummary } from "@/lib/media-series/plan";
+import { newPlan, distribute, type SavedDays } from "@/lib/media-series/days";
+import { maxDayPhotos, type Settings, type PlanSummary } from "@/lib/media-series/plan";
 
 import { Activity, api, field, Field, Photo, soft, Time } from "./series-parts";
 
@@ -106,10 +106,10 @@ export function Series({
   const choices = albums.filter(
     (a) => !a.series && selected.every((i) => i.memberships.some((m) => m.albumId === a.id)),
   );
-  const [sourceId, choose] = useState(albumId || choices[0]?.id || "");
+  const [chosen, choose] = useState<string>();
+  const sourceId = chosen ?? (choices.some((a) => a.id === albumId) ? albumId : (choices[0]?.id ?? ""));
   const source = choices.find((a) => a.id === sourceId);
-  const [size, perDay] = useState(Math.min(10, Math.max(3, Math.ceil(selected.length / 12))));
-  const [count, days] = useState(Math.min(12, Math.max(3, Math.ceil(selected.length / size))));
+  const tooMany = selected.length > 3 * maxDayPhotos;
   const [start, set] = useState(defaults);
   const [title, name] = useState("");
   const [key] = useState(() => "days:" + crypto.randomUUID());
@@ -127,37 +127,18 @@ export function Series({
   }
   function create() {
     if (!source) return;
-    const groups = batchPhotos(
-      selected.map((i) => i.id),
-      size,
-    );
     return run(async () => {
-      const plan = resize(
-        {
-          name: title.trim() || source.name.slice(0, 80),
-          albumId: source.id,
-          size,
-          zone: start.zone,
-          action: workspaceId ? "draft" : "schedule",
-          accountIds: [],
-          rows: [
-            {
-              at: start.first,
-              format: "photos",
-              caption: "",
-              assetIds: [],
-              motion: "zoom_in",
-              crop: "original",
-              privacy: "private",
-            },
-          ],
-        },
-        count,
+      const plan = newPlan(
+        title.trim() || source.name,
+        source.id,
+        start.zone,
+        start.first,
+        distribute(selected.map((i) => i.id)),
+        !!workspaceId,
       );
-      plan.rows.forEach((row, i) => {
-        row.assetIds = groups[i] ?? [];
-      });
-      await begin(await api<SavedDays>("daySave", { workspaceId, id: key, revision: 0, plan }));
+      await begin(
+        await api<SavedDays>("daySave", { workspaceId, id: key, revision: 0, plan, seed: selected.length === 0 }),
+      );
     });
   }
   return (
@@ -173,7 +154,7 @@ export function Series({
             ? past
               ? "Completed and cancelled series."
               : "Open a series to review its days."
-            : "Choose a day, then click photos in the album. You can also ask the assistant to choose for you."}
+            : "Start with three days. Change the picks, add days or ask the assistant to help."}
         </DialogDescription>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -219,18 +200,16 @@ export function Series({
           </>
         ) : (
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
-            {!albumId && (
-              <Field label="Album">
-                <select className={field} value={sourceId} onChange={(e) => choose(e.target.value)}>
-                  {choices.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                      {a.connected ? " · Simple Photo" : ""}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
+            <Field label="Album">
+              <select className={field} value={sourceId} onChange={(e) => choose(e.target.value)}>
+                {choices.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.connected ? " · Simple Photo" : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
             {!source && <p className={soft}>Choose photos from a single album to start a series.</p>}
             <Field label="Series name">
               <input
@@ -241,10 +220,6 @@ export function Series({
                 onChange={(e) => name(e.target.value)}
               />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Amount label="Days" max={12} value={count} change={days} />
-              <Amount label="Photos per day" max={10} value={size} change={perDay} />
-            </div>
             <Field label={"First day · " + start.zone}>
               <Time at={start.first} zone={start.zone} change={(first) => set({ ...start, first })} />
             </Field>
@@ -255,11 +230,11 @@ export function Series({
                 ))}
                 <span className={soft}>
                   {selected.length} selected ·{" "}
-                  {selected.length > count * size ? "Increase days or photos per day" : "Assigned in order"}
+                  {tooMany ? "Select up to " + maxDayPhotos * 3 + " to start" : "Assigned in order"}
                 </span>
               </div>
             )}
-            <Button disabled={!source || selected.length > count * size} onClick={create}>
+            <Button disabled={!source || tooMany} onClick={create}>
               {busy ? "Saving…" : "Choose photos"}
               <ArrowRight />
             </Button>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -34,7 +34,12 @@ type Proposal = {
   sections?: { title: string; items: { id: string; name: string; thumbnailUrl: string | null }[] }[];
 };
 type Conversation = {
-  messages: { id: string; role: string; content: string; matches?: { jobId: string | null; filterView: boolean } }[];
+  messages: {
+    id: string;
+    role: string;
+    content: string;
+    matches?: { jobId: string | null; groups?: string[][]; filterView: boolean };
+  }[];
   jobId: string | null;
 };
 
@@ -76,6 +81,7 @@ function statusText(proposal?: Proposal) {
 type Props = {
   planner?: React.ReactNode;
   activeFilter?: AssistantFilter;
+  onDraft?: (album: Album, groups: string[][], job: string) => Promise<void>;
   onSeries?: () => void;
   onFilter: (match?: AssistantFilter) => void;
   data: Shelf;
@@ -142,6 +148,14 @@ export function Assistant(props: Props) {
           <Chat
             key={current.id}
             {...props}
+            onDraft={
+              props.onDraft && !current.series
+                ? async (a, g, j) => {
+                    await props.onDraft?.(a, g, j);
+                    if (!wide) close();
+                  }
+                : undefined
+            }
             onSeries={
               props.onSeries && !current.series
                 ? () => {
@@ -180,7 +194,7 @@ export function Assistant(props: Props) {
   );
 }
 
-function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries }: Props & { album: Album }) {
+function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, onDraft }: Props & { album: Album }) {
   const mediaRequest = useMediaRequest();
   const client = useQueryClient();
   function planFromBrief() {
@@ -204,6 +218,20 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries }
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [dismissed, setDismissed] = useState("");
+  const openDraft = useCallback(
+    async (groups: string[][], job: string) => {
+      setError("");
+      setSending("series");
+      try {
+        await onDraft?.(album, groups, job);
+      } catch (error_) {
+        setError((error_ as Error).message);
+      } finally {
+        setSending("");
+      }
+    },
+    [album, onDraft],
+  );
   const submitted = useRef<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const thread = useQuery({
@@ -236,8 +264,10 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries }
     const answer = thread.data?.messages.find((m) => m.matches?.jobId === submitted.current);
     if (!answer) return;
     submitted.current = null;
-    if (answer.matches?.filterView) onFilter({ albumId: album.id, messageId: answer.id });
-  }, [thread.data, album.id, onFilter, data.consent]);
+    if (answer.matches?.groups && answer.matches.jobId && onDraft)
+      void openDraft(answer.matches.groups, answer.matches.jobId);
+    else if (answer.matches?.filterView) onFilter({ albumId: album.id, messageId: answer.id });
+  }, [thread.data, album.id, onFilter, data.consent, onDraft, openDraft]);
   const empty = album.sections.every((s) => !s._count.sectionAssets);
   const busy = !!sending || pending;
   useEffect(() => {
@@ -267,7 +297,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries }
       if (action === "undo") setNotice(result.summary ?? "Previous layout restored.");
       if (action === "apply" && result.status !== "applied") setNotice(result.summary ?? "Ask for a new arrangement.");
       if (action !== "consent") await thread.refetch();
-      refresh();
+      if (action !== "sort") refresh();
     } catch (error_) {
       setError((error_ as Error).message);
     } finally {
@@ -368,7 +398,18 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries }
                   Use in post series
                 </Button>
               )}
-              {m.matches && (
+              {m.matches?.groups && m.matches.jobId && onDraft && (
+                <Button
+                  disabled={busy}
+                  type="button"
+                  className="mt-2 flex"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openDraft(m.matches!.groups!, m.matches!.jobId!)}>
+                  Open series
+                </Button>
+              )}
+              {m.matches && !m.matches.groups && (
                 <button
                   type="button"
                   className="mt-1 flex cursor-pointer items-center gap-1 text-xs font-medium underline underline-offset-4"

@@ -372,7 +372,7 @@ export function GalleryView(props: Props) {
                       onClick={(e) => props.select(item.id, e.shiftKey)}
                       className="absolute inset-0 size-full cursor-pointer overflow-hidden outline-offset-2 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary">
                       {item.thumbnailUrl ? (
-                        <Thumbnail key={item.thumbnailUrl} item={item} />
+                        <Thumbnail key={item.id} item={item} />
                       ) : (
                         <span className="text-xs">{item.status}</span>
                       )}
@@ -418,7 +418,8 @@ export function GalleryView(props: Props) {
               })}
               {(local.length > 0 || files.length > 0) && <div aria-hidden className="grow-[1000000] basis-0" />}
             </div>
-            {files.length === 0 &&
+            {!props.controls &&
+              files.length === 0 &&
               local.length === 0 &&
               (props.waitingSections?.has(s.id) ? (
                 <div className="flex min-h-24 items-center justify-center rounded-lg bg-muted/40 text-muted-foreground">

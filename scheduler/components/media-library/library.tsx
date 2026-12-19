@@ -11,7 +11,7 @@ import { MediaContext } from "@/components/partner-context";
 import { type PartnerLibrary, usePartnerStatus } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import type { SavedDays } from "@/lib/media-series/days";
+import { newPlan, type SavedDays } from "@/lib/media-series/days";
 import type { PlanSummary } from "@/lib/media-series/plan";
 import { cn } from "@/lib/utils";
 import type { MediaFile } from "@/types";
@@ -20,11 +20,11 @@ import { AnalysisNotice } from "./analysis";
 import { Assistant } from "./assistant";
 import { attachMedia, useMediaRequest, type Item, type Shelf } from "./client";
 import { AlbumRail, Albums, Confirm, Options, Selection, Settings, type Prompt } from "./controls";
-import { usePlanner } from "./day-planner";
+import { usePlanner, seriesStatus } from "./day-planner";
 import { DiscoverBar, useDiscovery, initial, type View } from "./discovery";
 import { gallerySections, selectRange } from "./gallery";
 import { GalleryView, Lightbox } from "./gallery-view";
-import { Series, currentSeries } from "./series";
+import { Series, currentSeries, defaults } from "./series";
 import { api as seriesRequest } from "./series-parts";
 import { Studio } from "./studio";
 import { useUploads } from "./uploads";
@@ -37,6 +37,7 @@ export function Library({ picker }: { picker?: Picker }) {
   const client = useQueryClient();
   const userId = useContext(MediaContext)?.userId;
   const workspaceId = useContext(MediaContext)?.workspaceId;
+  const lastAlbum = useRef("");
   const [albumId, setAlbumId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const anchor = useRef("");
@@ -90,14 +91,15 @@ export function Library({ picker }: { picker?: Picker }) {
     staleTime: id.startsWith("photo:") ? 1500 : 15_000,
     gcTime: 5 * 60_000,
     initialPageParam: 0,
+    getNextPageParam: (last: Shelf, _pages: Shelf[], offset: number) =>
+      last.items.length > 0 && offset + last.items.length < last.total ? offset + last.items.length : undefined,
+    refetchOnWindowFocus: false,
     queryFn: ({ pageParam }: { pageParam: number }) =>
       mediaRequest<Shelf>({ action: "list", albumId: id || undefined, offset: pageParam, galleryOrder: !!id }),
     retry: false,
   });
   const query = useInfiniteQuery({
     ...shelfOptions(albumId),
-    getNextPageParam: (last, _pages, offset) =>
-      last.items.length > 0 && offset + last.items.length < last.total ? offset + last.items.length : undefined,
     refetchInterval: (q) =>
       q.state.data?.pages.some(
         (data) =>
@@ -117,7 +119,6 @@ export function Library({ picker }: { picker?: Picker }) {
   const privateShelf = useInfiniteQuery({
     ...shelfOptions(""),
     enabled: live,
-    getNextPageParam: () => undefined,
   });
   const data = query.data?.pages[0];
   const localData = live ? privateShelf.data?.pages[0] : data;
@@ -150,7 +151,13 @@ export function Library({ picker }: { picker?: Picker }) {
   const refresh = () => client.invalidateQueries({ queryKey: ["media-library", userId] });
   const uploads = useUploads(allItems);
   const byId = new Map(items.map((item) => [item.id, item]));
-  const planner = usePlanner(allItems, !picker, showSeries, !!(data?.consent && data.ai.configured));
+  const planner = usePlanner(
+    allItems,
+    !picker,
+    showSeries,
+    !!(data?.consent && data.ai.configured),
+    history.data ?? [],
+  );
   const sections =
     planner.sections ??
     (discovery.active && discovery.groups
@@ -202,6 +209,29 @@ export function Library({ picker }: { picker?: Picker }) {
     setSelected([]);
     anchor.current = "";
   }
+  async function fromAssistant(source: NonNullable<typeof album>, groups: string[][], job: string) {
+    // An answer in conversation history reopens the same saved draft, even after edits.
+    const bytes = new Uint8Array(
+      await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(JSON.stringify([userId, workspaceId, source.id, job])),
+      ),
+    );
+    const hex = Array.from(bytes.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+    const id =
+      "days:" + [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+    const start = defaults();
+    const existing = planner.drafts.find((d) => d.id === id);
+    const draft =
+      existing ??
+      (await seriesRequest<SavedDays>("daySave", {
+        workspaceId: workspaceId ?? null,
+        id,
+        revision: 0,
+        plan: newPlan(source.name, source.id, start.zone, start.first, groups, !!workspaceId),
+      }));
+    await begin(draft);
+  }
   async function begin(draft: SavedDays) {
     if (planner.active && planner.draft.id === draft.id) {
       setSeries(undefined);
@@ -238,6 +268,7 @@ export function Library({ picker }: { picker?: Picker }) {
       if (request !== navigationId.current) return;
     }
     setView(next);
+    if (id || next === initial) lastAlbum.current = id;
     setAlbumId(id);
     clear();
     show("");
@@ -544,8 +575,11 @@ export function Library({ picker }: { picker?: Picker }) {
                   onClick={() => begin(d)}>
                   <Layers3 className="size-4 shrink-0 text-primary" />
                   <span className="truncate">{d.plan.name}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">
-                    {d.runId ? d.plan.rows.length + "d" : "Draft"}
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    {seriesStatus(
+                      d,
+                      plans.find((p) => p.id === d.runId),
+                    )}
                   </span>
                 </button>
               ))}
@@ -734,6 +768,7 @@ export function Library({ picker }: { picker?: Picker }) {
             userId={userId}
             refresh={refresh}
             activeFilter={view.assistant}
+            onDraft={!picker && !planner.active ? fromAssistant : undefined}
             onSeries={
               !picker && !album?.series && !moreInAlbum && !discovery.loading && !discovery.error && ordered.length > 0
                 ? createSeries
@@ -785,18 +820,17 @@ export function Library({ picker }: { picker?: Picker }) {
           drafts={planner.drafts}
           begin={begin}
           albums={directories}
-          albumId={view.assistant?.albumId ?? albumId}
+          albumId={view.assistant?.albumId ?? (albumId || lastAlbum.current)}
           selected={series}
           activity={activity}
           open={(id) => {
             setSeries(undefined);
             openActivity(undefined);
-            void refresh().then(() => navigate(id));
+            void navigate(id);
           }}
           close={() => {
             setSeries(undefined);
             openActivity(undefined);
-            void refresh();
           }}
         />
       )}

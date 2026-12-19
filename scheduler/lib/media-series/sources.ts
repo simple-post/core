@@ -58,7 +58,7 @@ export async function summaries(userId: string, workspaceId: string | null = nul
       config: true,
       queue: true,
       _count: { select: { outputs: true } },
-      outputs: { select: { postId: true, slot: true }, orderBy: { slot: "desc" }, take: 12 },
+      outputs: { select: { postId: true, slot: true }, orderBy: { slot: "desc" }, take: 31 },
     },
   });
   // Completing generation does not mean the posts have been published. Use
@@ -101,7 +101,11 @@ export async function summaries(userId: string, workspaceId: string | null = nul
       ...rest,
       hasDrafts: rest.outputs.some((o) => editable.has(o.postId)),
       inFlight: rest.status === "done" && rest.outputs.some((o) => inFlight.has(o.postId)),
-      pending: queueSchema.parse(queue).map((item) => ({ slot: item.row.at, error: item.error })),
+      pending: queueSchema.parse(queue).map((item) => ({
+        slot: item.row.at,
+        error: item.error,
+        ...(item.day === undefined ? {} : { day: item.day + 1, video: item.row.format === "video" }),
+      })),
       brief: parsed.brief,
       albumId: parsed.albumId,
       count: _count.outputs,
@@ -208,7 +212,16 @@ export async function captions(
     return { assetIds, platform: account.platform };
   });
   await consumeAssistantQuota(userId, groups.length);
-  return (await seriesRpc(userId, { action: "draftCaptions", groups, brief }, scope)) as { captions: string[] };
+  const captions: string[] = [];
+  for (let i = 0; i < groups.length; i += 12) {
+    const result = (await seriesRpc(
+      userId,
+      { action: "draftCaptions", groups: groups.slice(i, i + 12), brief },
+      scope,
+    )) as { captions: string[] };
+    captions.push(...result.captions);
+  }
+  return { captions };
 }
 
 export async function consumeAssistantQuota(userId: string, count: number) {

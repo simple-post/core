@@ -1,12 +1,15 @@
 import { z } from "zod";
 
+import { photoLimit } from "@/lib/photo-video/project";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 
 import { seriesCut } from "./video";
 
 const id = z.string().min(1).max(128);
 const distinct = (list: string[]) => new Set(list).size === list.length;
-const ids = z.array(id).min(1).max(10).refine(distinct);
+export const maxDayPhotos = 35;
+export const maxDays = 31;
+const ids = z.array(id).min(1).max(maxDayPhotos).refine(distinct);
 export const format = z.enum(["photos", "video"]);
 export const layout = {
   cut: seriesCut.optional(),
@@ -24,11 +27,18 @@ export const batchSchema = z
     at: z.iso.datetime(),
   })
   .refine((row) => row.format !== "video" || !row.cut || row.cut.shots.length === row.assetIds.length)
-  .refine((row) => row.format !== "video" || row.assetIds.length >= 2, "A video needs at least two photos.");
+  .refine(
+    (row) => row.format !== "video" || (row.assetIds.length >= 2 && row.assetIds.length <= photoLimit),
+    "A video needs at least two photos.",
+  );
 export const queueSchema = z.array(
   z.object({
     row: batchSchema,
-    day: z.int().min(0).max(11).optional(),
+    day: z
+      .int()
+      .min(0)
+      .max(maxDays - 1)
+      .optional(),
     generate: z.boolean(),
     error: z.string().optional(),
     retryAt: z.number().optional(),
@@ -94,7 +104,7 @@ export const configSchema = z
     "Only team workspaces can use approvals. Team scheduling requires an approved post.",
   );
 export type Config = z.infer<typeof configSchema>;
-export const rowsSchema = z.array(batchSchema).min(1).max(12);
+export const rowsSchema = z.array(batchSchema).min(1).max(maxDays);
 export const startSchema = z.object({
   requestKey: z.uuid(),
   name: z.string().trim().min(1).max(80),
@@ -120,7 +130,7 @@ export type PlanSummary = {
   action: Config["action"];
   workspaceId: string | null;
   lastSlot: string | null;
-  pending?: { slot: string; error?: string }[];
+  pending?: { day?: number; video?: boolean; slot: string; error?: string }[];
   outputs?: { postId: string; slot: string }[];
 };
 export type Setup = { spaces: Space[]; series: PlanSummary[]; video: boolean; fitting: boolean };

@@ -5,19 +5,20 @@ import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 
 import { albumOwner } from "./albums";
-import { dayPlan, groupsSchema, setGroups, type DayPlan, type SavedDays } from "./days";
+import { resize, distribute, dayPlan, groupsSchema, setGroups, type DayPlan, type SavedDays } from "./days";
+import { maxDays } from "./plan";
 import { consumeAssistantQuota, inventory } from "./sources";
 
 const key = z.string().regex(/^days:[0-9a-f-]{36}$/);
 const ref = { id: key, revision: z.int().nonnegative() };
 export const dayRequests = [
   z.object({ action: z.literal("dayList") }),
-  z.object({ action: z.literal("daySave"), ...ref, plan: dayPlan }),
+  z.object({ action: z.literal("daySave"), ...ref, seed: z.boolean().optional(), plan: dayPlan }),
   z.object({ action: z.literal("daySchedule"), ...ref }),
   z.object({
     action: z.literal("dayAgent"),
     plan: dayPlan,
-    focus: z.int().positive().max(12),
+    focus: z.int().positive().max(maxDays),
     prompt: z.string().trim().min(1).max(2000),
     previous: z.array(z.string().max(2000)).max(6),
   }),
@@ -47,12 +48,30 @@ export async function checkDays(userId: string, workspaceId: string | null, plan
   } catch {
     throw new LinkError("Choose a valid time zone.");
   }
+  return list;
 }
-export async function saveDays(userId: string, workspaceId: string | null, { id, revision, plan }: SavedDays) {
+export async function saveDays(
+  userId: string,
+  workspaceId: string | null,
+  { id, revision, plan, seed }: SavedDays & { seed?: boolean },
+) {
   key.parse(id);
   const [prior] = await listDays(userId, workspaceId, id);
   if ((prior?.revision ?? 0) !== revision || (prior && prior.plan.albumId !== plan.albumId)) conflict();
-  await checkDays(userId, workspaceId, plan);
+  const source = await checkDays(userId, workspaceId, plan);
+  if (prior?.runId && plan.rows.length < prior.plan.rows.length)
+    throw new LinkError("Remove scheduled posts in the calendar.");
+  if (seed && !prior && plan.rows.length === 3 && plan.rows.every((r) => r.assetIds.length === 0)) {
+    const keys = new Set<string>();
+    const picks: string[] = [];
+    for (const p of source.sections.flatMap((s) => s.photos)) {
+      if (keys.has(p.key)) continue;
+      keys.add(p.key);
+      picks.push(p.id);
+      if (picks.length === 9) break;
+    }
+    plan = setGroups(plan, distribute(picks));
+  }
   const settings = { creator: userId, plan, ...(prior?.runId && { runId: prior.runId }) };
   const saved = prior
     ? await prisma.seriesAlbum.updateMany({
@@ -84,7 +103,7 @@ export async function dayAgent(userId: string, workspaceId: string | null, input
       workspaceId,
     ),
   );
-  const next = setGroups(plan, result.groups);
+  const next = setGroups(resize(plan, result.groups.length), result.groups);
   await checkDays(userId, workspaceId, next);
   return { answer: result.answer, plan: next };
 }

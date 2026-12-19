@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { z } from "zod";
 
 import type { Shelf } from "@/components/media-library/client";
@@ -5,7 +7,8 @@ import { library, mediaScope } from "@/lib/media-library/service";
 import { LinkError } from "@/lib/partner/protocol";
 
 import { listDays, saveDays, conflict } from "./day-store";
-import { setGroups, type SavedDays } from "./days";
+import { groupsSchema, newPlan, setGroups, type SavedDays } from "./days";
+import { maxDays, maxDayPhotos } from "./plan";
 import { inventory } from "./sources";
 
 const id = z.string().min(1).max(128);
@@ -31,9 +34,22 @@ export const dayTools = [
       id,
       revision: z.int().positive(),
       changes: z
-        .array(z.object({ day: z.int().positive().max(12), assetIds: z.array(id).max(10) }))
+        .array(z.object({ day: z.int().positive().max(maxDays), assetIds: z.array(id).max(maxDayPhotos) }))
         .min(1)
-        .max(12),
+        .max(maxDays),
+    },
+    true,
+  ],
+  [
+    "create_post_series",
+    "Save a new editable draft from an album. Defaults to three days with three picks each. Optionally supply ordered photo IDs grouped by day. Use an ISO first post time and IANA zone. Never schedules.",
+    {
+      workspaceId,
+      albumId: id,
+      name: z.string().trim().min(1).max(80),
+      first: z.iso.datetime(),
+      zone: z.string().min(1).max(80),
+      groups: groupsSchema.optional(),
     },
     true,
   ],
@@ -43,7 +59,7 @@ function summary({ id, revision, plan }: SavedDays) {
     id,
     revision,
     name: plan.name,
-    photosPerDay: plan.size,
+    albumId: plan.albumId,
     days: plan.rows.map(({ at, assetIds }, i) => ({ day: i + 1, at, assetIds })),
   };
 }
@@ -52,6 +68,13 @@ export async function selectionTool(userId: string, name: string, input: Record<
   if (name === "list_post_series") {
     const drafts = await listDays(userId, workspaceId);
     return drafts.map((d) => summary(d));
+  }
+  if (name === "create_post_series") {
+    const { name: title, albumId, zone, first, groups } = z.object(dayTools[3][2]).parse(input);
+    const plan = newPlan(title, albumId, zone, first, groups ?? [[], [], []], !!workspaceId);
+    return summary(
+      await saveDays(userId, workspaceId, { id: "days:" + randomUUID(), revision: 0, plan, seed: !groups }),
+    );
   }
   const [saved] = await listDays(userId, workspaceId, id.parse(input.id));
   if (!saved) conflict();

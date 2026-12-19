@@ -514,7 +514,17 @@ function Editor({ album, albums, children, ai, refresh, history }: Props & { alb
   );
 }
 
-export function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspaceId: string | null; busy: boolean }) {
+export function PreviewVideo({
+  row,
+  workspaceId,
+  busy,
+  stage,
+}: {
+  stage?: string | null;
+  row: Batch;
+  workspaceId: string | null;
+  busy: boolean;
+}) {
   const [requested, request] = useState(false);
   const userId = useContext(MediaContext)?.userId;
   const render = useQuery({
@@ -525,6 +535,17 @@ export function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspace
     staleTime: 60_000,
     refetchInterval: (query) => (query.state.error || query.state.data?.url ? false : 6000),
   });
+  if (!requested && !render.data?.url && stage && ["importing", "queued", "rendering"].includes(stage))
+    return (
+      <div role="status" className={soft}>
+        {stage === "rendering"
+          ? "Rendering video…"
+          : stage === "queued"
+            ? "Waiting for renderer…"
+            : "Preparing photos…"}
+        <progress className="block h-1 w-full accent-primary" />
+      </div>
+    );
   if (render.data?.url) return <video controls className="max-h-64 max-w-full" src={render.data.url} />;
   return (
     <>
@@ -554,7 +575,13 @@ export function PreviewVideo({ row, workspaceId, busy }: { row: Batch; workspace
           variant="outline"
           onClick={() => (requested ? void render.refetch() : request(true))}>
           <Film />
-          {render.isError ? "Retry preview" : "Preview video"}
+          {stage === "ready"
+            ? "Play video"
+            : stage?.includes("failed")
+              ? "Video failed · Edit to retry"
+              : render.isError
+                ? "Retry preview"
+                : "Preview video"}
         </Button>
       )}
     </>

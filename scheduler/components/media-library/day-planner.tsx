@@ -7,10 +7,12 @@ import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { dayRows, resize, setGroups, togglePhoto, type DayPlan, type SavedDays } from "@/lib/media-series/days";
-import type { Setup } from "@/lib/media-series/plan";
+import { maxDays, type PlanSummary, type Setup } from "@/lib/media-series/plan";
+import { videoLabel } from "@/lib/media-series/video";
+import { photoLimit } from "@/lib/photo-video/project";
 import { cn } from "@/lib/utils";
 
-import { api, field, shortDate, soft, Time } from "./series-parts";
+import { api, Photo, field, shortDate, soft, Time } from "./series-parts";
 import { PreviewVideo } from "./studio";
 
 import type { Item } from "./client";
@@ -31,7 +33,25 @@ const colors = [
   "#b0bcca",
 ];
 export type Mark = { day: number; position: number; color: string };
-export function usePlanner(items: Item[], enabled: boolean, history: (id: string) => void, ai: boolean) {
+export function seriesStatus(d: SavedDays, status?: PlanSummary) {
+  if (status?.status === "failed" || status?.pending?.some((p) => p.error)) return "Needs attention";
+  if (status?.status === "active" && status.pending?.length) return "Preparing · " + status.pending.length + " left";
+  if (status?.inFlight) return status.action === "review" ? "In review" : "Scheduled";
+  if (status?.hasDrafts) return "Drafts ready";
+  const stages = d.stages ?? [];
+  if (stages.some((s) => s?.includes("failed"))) return "Video failed";
+  if (stages.includes("rendering")) return "Rendering";
+  if (stages.some((s) => s === "queued" || s === "importing")) return "Preparing video";
+  if (stages.includes("ready")) return "Video ready";
+  return d.runId ? "View posts" : "Draft";
+}
+export function usePlanner(
+  items: Item[],
+  enabled: boolean,
+  history: (id: string) => void,
+  ai: boolean,
+  plans: PlanSummary[],
+) {
   const ctx = useContext(MediaContext);
   const workspaceId = ctx?.workspaceId ?? null;
   const client = useQueryClient();
@@ -60,7 +80,12 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
     queryKey: [...root, "day-list"],
     queryFn: () => api<SavedDays[]>("dayList", { workspaceId }),
     enabled: enabled && !!ctx?.userId,
-    refetchInterval: draft ? 10_000 : false,
+    refetchInterval: (q) =>
+      q.state.data?.some((d) => d.stages?.some((s) => s && ["importing", "queued", "rendering"].includes(s)))
+        ? 4000
+        : draft
+          ? 10_000
+          : false,
   });
   const drafts = Array.isArray(list.data) ? list.data : [];
   const latest = drafts.find((d) => d.id === draft?.id);
@@ -108,9 +133,14 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
     edit(next);
     fail("");
   }
-  async function save() {
-    if (!draft || !plan || !dirty) return draft;
-    const saved = await api<SavedDays>("daySave", { workspaceId, id: draft.id, revision: draft.revision, plan });
+  async function save(action = plan?.action) {
+    if (!draft || !plan || !action || (!dirty && action === plan.action)) return draft;
+    const saved = await api<SavedDays>("daySave", {
+      workspaceId,
+      id: draft.id,
+      revision: draft.revision,
+      plan: { ...plan, action },
+    });
     setDraft(saved);
     edit(saved.plan);
     void list.refetch();
@@ -143,20 +173,22 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
   }
   const markers = new Map<string, Mark>();
   plan?.rows.forEach((row, i) =>
-    row.assetIds.forEach((id, j) => markers.set(id, { day: i, position: j + 1, color: colors[i] })),
+    row.assetIds.forEach((id, j) => markers.set(id, { day: i, position: j + 1, color: colors[i % colors.length] })),
   );
   const byId = new Map(items.map((item) => [item.id, item]));
   const sections = preview
     ? plan?.rows.map((row, i) => ({
         id: String(i),
-        title: "Day " + (i + 1),
-        files: row.assetIds.flatMap((id) => byId.get(id) ?? []),
+        title: "Day " + (i + 1) + (row.format === "video" ? " · Video" : ""),
+        files: row.format === "video" ? [] : row.assetIds.flatMap((id) => byId.get(id) ?? []),
       }))
     : undefined;
   if (!draft || !plan) return { drafts, open, leave, active: false as const, listError: list.error?.message };
   const current = plan;
   const active = draft;
   const rows = dayRows(plan);
+  const status = plans.find((p) => p.id === draft.runId);
+  const processing = status?.status === "active" && !!status.pending?.length;
   const count = plan.rows.length;
   const assigned = plan.rows.reduce((n, r) => n + r.assetIds.length, 0);
   const waiting = plan.rows.some((r) => r.assetIds.some((id) => !byId.has(id)));
@@ -193,8 +225,12 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
       setPrompt("");
       if (
         JSON.stringify(result.plan.rows.map((r) => r.assetIds)) !== JSON.stringify(current.rows.map((r) => r.assetIds))
-      )
+      ) {
+        if (active.runId && result.plan.rows.length < current.rows.length)
+          throw new Error("Scheduled days cannot be removed here.");
         change(result.plan);
+        focus((i) => Math.min(i, result.plan.rows.length - 1));
+      }
     });
   }
   const chat = ai ? (
@@ -265,9 +301,9 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
       Enable AI analysis for this album to ask the assistant to choose photos.
     </p>
   );
-  async function schedule() {
+  async function schedule(action: DayPlan["action"]) {
     await run("Saving", async () => {
-      const saved = await save();
+      const saved = await save(action);
       if (!saved) return;
       const queued = await api<SavedDays>("daySchedule", { workspaceId, id: saved.id, revision: saved.revision });
       open();
@@ -276,22 +312,18 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
       history(queued.runId!);
     });
   }
-  const label =
-    plan.action === "review"
-      ? "Send for approval"
-      : plan.action === "draft"
-        ? draft.runId
-          ? "Update drafts"
-          : "Create drafts"
-        : draft.runId
-          ? "Reschedule"
-          : "Schedule";
+  const blocked = plan.accountIds.length === 0 || empty !== -1 || waiting || stale || processing;
   const bar = (
     <>
       <div ref={top} className="scroll-mt-24" />
       <div className="sticky top-16 z-10 -mx-1 mb-3 border-b bg-card px-1 pb-2">
         <div className="flex items-center gap-1 py-1">
           <strong className="mr-auto min-w-0 truncate">{plan.name}</strong>
+          {status && (
+            <button type="button" className="cursor-pointer text-xs underline" onClick={() => history(status.id)}>
+              {seriesStatus(draft, status)}
+            </button>
+          )}
           {busy && (
             <span role="status" className={soft}>
               {busy}…
@@ -360,14 +392,14 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
                 }}
                 className="min-w-28 cursor-pointer rounded-xl border px-2 py-2 text-left sm:min-w-32 sm:px-3"
                 style={{
-                  borderColor: i === day ? colors[i] : undefined,
-                  backgroundColor: i === day ? colors[i] + "16" : undefined,
+                  borderColor: i === day ? colors[i % colors.length] : undefined,
+                  backgroundColor: i === day ? colors[i % colors.length] + "16" : undefined,
                 }}>
                 <span className="flex items-center gap-2 text-xs font-semibold">
-                  <span className="size-2.5 rounded-full" style={{ background: colors[i] }} />
+                  <span className="size-2.5 rounded-full" style={{ background: colors[i % colors.length] }} />
                   Day {i + 1}
                   <span className="ml-auto font-mono">
-                    {row.assetIds.length}/{plan.size}
+                    {row.format === "video" ? <Film className="size-4" aria-label="Video" /> : row.assetIds.length}
                   </span>
                 </span>
                 <span className="mt-1 block whitespace-nowrap text-xs text-muted-foreground">
@@ -375,7 +407,7 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
                 </span>
               </button>
             ))}
-            {count < 12 && (
+            {count < maxDays && (
               <Button
                 variant="outline"
                 aria-label="Add day"
@@ -398,21 +430,6 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
         {!preview && (
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="mr-auto">Click to add or move photos to Day {day + 1}. Click again to remove.</span>
-            <label>
-              Per day{" "}
-              <select
-                aria-label="Photos per day"
-                className="rounded border bg-card p-1"
-                disabled={!!busy}
-                value={plan.size}
-                onChange={(e) => change({ ...plan, size: Number(e.target.value) })}>
-                {Array.from({ length: 10 }, (_, i) => (
-                  <option key={i} disabled={rows.some((r) => r.assetIds.length > i + 1)}>
-                    {i + 1}
-                  </option>
-                ))}
-              </select>
-            </label>
             {rows[day]?.assetIds.length > 0 && (
               <button
                 type="button"
@@ -429,13 +446,13 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
                 Clear day
               </button>
             )}
-            {!draft.runId && count > 1 && day === count - 1 && !rows[day]?.assetIds.length && (
+            {!draft.runId && count > 1 && !busy && (
               <button
                 type="button"
                 className="cursor-pointer underline"
                 onClick={() => {
-                  change(resize(plan, count - 1));
-                  focus(day - 1);
+                  change({ ...plan, rows: plan.rows.filter((_, i) => i !== day) });
+                  focus(Math.min(day, count - 2));
                 }}>
                 Remove day
               </button>
@@ -457,16 +474,18 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
         <fieldset disabled={!!busy} className="mb-5 grid min-w-0 gap-3 border-b pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="mr-auto">Post to</strong>
-            <select
-              aria-label="Delivery"
-              value={plan.action}
-              className={cn(field, "w-auto")}
-              onChange={(e) => change({ ...plan, action: e.target.value as DayPlan["action"] })}>
-              {workspaceId ? <option value="review">Team approval</option> : <option value="schedule">Calendar</option>}
-              <option value="draft">Drafts</option>
-            </select>
-            <Button onClick={schedule} disabled={plan.accountIds.length === 0 || empty !== -1 || waiting || stale}>
-              {label}
+            <Button
+              variant="outline"
+              onClick={() => schedule("draft")}
+              disabled={blocked || !!(draft.runId && status?.action === "schedule")}>
+              Save drafts
+            </Button>
+            <Button onClick={() => schedule(workspaceId ? "review" : "schedule")} disabled={blocked}>
+              {workspaceId
+                ? "Send for approval"
+                : draft.runId && status?.action === "schedule"
+                  ? "Reschedule"
+                  : "Schedule"}
               <Check />
             </Button>
           </div>
@@ -533,7 +552,12 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
       row = rows[index];
     if (!row) return null;
     const ready =
-      row.assetIds.length >= 2 && row.assetIds.every((id) => byId.get(id)?.url || byId.get(id)?.thumbnailUrl);
+      row.assetIds.length >= 2 &&
+      row.assetIds.length <= photoLimit &&
+      row.assetIds.every((id) => byId.get(id)?.url || byId.get(id)?.thumbnailUrl);
+    const cover = byId.get(row.assetIds[0]);
+    const stage =
+      JSON.stringify(latest?.plan.rows[index]) === JSON.stringify(current.rows[index]) ? latest?.stages?.[index] : null;
     return (
       <fieldset disabled={!!busy} className="mb-3 grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -545,7 +569,7 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
             <Button
               size="sm"
               variant="outline"
-              title={ready ? undefined : "Choose at least two photos"}
+              title={ready ? undefined : "Choose 2 to " + photoLimit + " photos"}
               disabled={!ready}
               onClick={() => editor(index)}>
               <Film />
@@ -570,10 +594,28 @@ export function usePlanner(items: Item[], enabled: boolean, history: (id: string
                   <option value="public">Public</option>
                 </select>
               )}
-              <PreviewVideo key={row.assetIds.join(",")} row={row} workspaceId={workspaceId} busy={!!busy} />
             </>
           )}
         </div>
+        {row.format === "video" && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-3">
+            {cover && <Photo item={cover} className="h-24 w-16 rounded-lg object-cover" />}
+            <div className="mr-auto text-sm">
+              <strong className="flex items-center gap-2">
+                <Film className="size-4" />
+                {videoLabel(row)}
+              </strong>
+              <p className={soft}>Posts as one video from {row.assetIds.length} photos.</p>
+            </div>
+            <PreviewVideo
+              key={JSON.stringify([row.assetIds, row.cut, row.motion])}
+              row={row}
+              workspaceId={workspaceId}
+              busy={!!busy}
+              stage={stage}
+            />
+          </div>
+        )}
         <textarea
           className={field + " h-auto py-2"}
           rows={2}

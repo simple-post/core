@@ -150,7 +150,15 @@ export async function readWorkspace(
       });
       const accounts = await tx.connectedAccount.findMany({
         where: { userId: workspace.creatorId, workspaceId: id },
-        select: { id: true, platform: true, username: true, displayName: true, platformAccountId: true },
+        select: {
+          id: true,
+          platform: true,
+          username: true,
+          displayName: true,
+          platformAccountId: true,
+          profilePicture: true,
+          updatedAt: true,
+        },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
       const pagination = options && {

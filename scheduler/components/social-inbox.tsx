@@ -518,15 +518,15 @@ export function SocialInbox({
                   <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
                   <PlatformIconBadge platform={account.platform} className="size-5" />
                   <span className="min-w-48 flex-1">
-                    {account.name} ·{" "}
+                    {(account.error || account.permissionUrl || account.needsLikePermission) && <>{account.name} · </>}
                     {account.error ??
                       (account.permissionUrl
                         ? copy("Reconnect to enable inbox activity.")
                         : account.needsLikePermission
                           ? copy("Reconnect to sync likes from X.")
-                          : copy(
-                              "No posts with a saved platform ID. Activity starts with posts published through SimplePost.",
-                            ))}
+                          : account.platform === "x"
+                            ? copy("Activity is available for tweets published through SimplePost.")
+                            : copy("Activity is available for posts published through SimplePost."))}
                   </span>
                   {(account.permissionUrl || account.needsLikePermission) && canManage && (
                     <Button asChild variant="outline" size="sm">

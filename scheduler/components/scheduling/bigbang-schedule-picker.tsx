@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { UiCopy } from "@/components/ui-copy";
 import { getPlatformName } from "@/components/visual/platforms";
 import { SectionLink as Link } from "@/components/visual/section-link";
+import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useNextSlots } from "@/hooks/use-scheduling";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -236,7 +237,12 @@ export function BigBangSchedulePicker({
         <UiCopy
           source="Slots come from your <part1>Settings</part1>, including platform and category overrides."
           components={{
-            part1: <Link href="/settings" className="underline underline-offset-2 hover:text-foreground" />,
+            part1: (
+              <Link
+                href={workspaceHref("/workspaces/settings", workspaceId) + "#posting-slots"}
+                className="underline underline-offset-2 hover:text-foreground"
+              />
+            ),
           }}
         />
       </p>

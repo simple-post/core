@@ -26,7 +26,7 @@ export function SchedulePickerView({
   filledSlotKeys = new Set<string>(),
   slotsLoading = false,
   hasConfiguredSlots = false,
-  settingsHref = "/settings",
+  settingsHref = "/workspaces/settings#posting-slots",
 }: {
   scheduledDate: string;
   scheduledTime: string;

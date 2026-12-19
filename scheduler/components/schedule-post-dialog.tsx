@@ -5,8 +5,8 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { TrialExpiryScheduleWarningNotice } from "@/components/billing/trial-post-allowance";
-import { useAccounts } from "@/hooks/use-accounts";
 import { useRepeatSchedule } from "@/components/repeat-picker";
+import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -30,7 +30,7 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
   const { hasFeature } = useFeatures();
   const submitPostMutation = useSubmitPost();
   const queryClient = useQueryClient();
-  const repeat = useRepeatSchedule();
+  const repeat = useRepeatSchedule(post.repeatRule);
   const isRescheduling = post.status === "scheduled";
   // Advanced scheduling (BIGBANG): a staggered post is rescheduled per platform; its category stays as is.
   const scheduling = useSchedulingState({ post, active: open });
@@ -92,8 +92,8 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
                 ? { accountSchedules: schedule.accountSchedules }
                 : { scheduledFor: (schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor).toISOString() }),
               ...(schedule?.kind === "staggered"
-                ? { repeatDates: repeat.dates(schedule.earliest) }
-                : { repeatDates: repeat.dates(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor) }),
+                ? repeat.plan(schedule.earliest)
+                : repeat.plan(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor)),
               accountOptions: post.accountOptions,
               accountOverrides: post.accountOverrides,
               repost: {

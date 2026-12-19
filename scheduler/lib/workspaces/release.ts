@@ -172,6 +172,7 @@ export async function release(
       {
         ...params,
         workspaceReviewId: reviewId,
+        repeatRule: content.repeatRule,
         scheduledFor,
         status: "scheduled",
         quotePostId: content.quotePostId ?? undefined,

@@ -7,7 +7,9 @@ import type { PartnerLibrary } from "./partner-library";
 export const MediaContext = createContext<{
   userId: string;
   workspaceId?: string | null;
-  Picker: ComponentType<ComponentProps<typeof PartnerLibrary> & { postText?: string }>;
+  Picker: ComponentType<
+    ComponentProps<typeof PartnerLibrary> & { postText?: string; attachPdf?: (file: File) => void }
+  >;
   save: (file: File, sourceUrl: string) => Promise<unknown>;
 } | null>(null);
 // The account ID also isolates the picker cache when a browser switches accounts.

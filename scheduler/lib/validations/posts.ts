@@ -12,9 +12,10 @@ import {
 } from "@simple-post/sdk";
 import { z } from "zod";
 
-import { accountSchedulesSchema } from "@/lib/posting/account-schedules";
-import { timeZoneSchema } from "@/lib/preferences/publishing";
 import { LinkUtmSchema } from "@/lib/link-utm/schema";
+import { accountSchedulesSchema } from "@/lib/posting/account-schedules";
+import { repeatRuleSchema } from "@/lib/posting/repeat-dates";
+import { timeZoneSchema } from "@/lib/preferences/publishing";
 
 // Schemas shared with the @simple-post/server HTTP API live in @simple-post/sdk.
 // Scheduler-specific schemas (e.g. updatePostSchema) stay here.
@@ -59,6 +60,7 @@ export const createPostSchema = sdkCreatePostSchema.extend({
   postingMode: requestPostingModeSchema.default("schedule").describe(POSTING_MODE_DESCRIPTION),
   scheduledFor: z.iso.datetime().optional(),
   repeatDates,
+  repeatRule: repeatRuleSchema.nullish(),
   quotePostId: z.string().min(1).optional(),
   ...advancedSchedulingFields,
   recycledFromId: z.string().min(1).max(100).optional(),
@@ -75,6 +77,7 @@ export const updatePostSchema = z.object({
   postingMode: requestPostingModeSchema.optional().describe(POSTING_MODE_DESCRIPTION),
   scheduledFor: z.iso.datetime().optional(),
   repeatDates,
+  repeatRule: repeatRuleSchema.nullish(),
   accountOptions: AccountOptionsMapSchema.optional(),
   accountOverrides: AccountOverridesMapSchema.optional(),
   repost: RepostSettingsSchema.optional(),

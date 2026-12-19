@@ -3,6 +3,8 @@ import { type NextRequest, NextResponse } from "next/server";
 import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
 import {
   getUserPostingSlots,
+  saveSlotChanges,
+  slotChangesSchema,
   listPostingSlotScopes,
   replaceScopedPostingSlots,
   scopedPostingSlotsRequestSchema,
@@ -60,6 +62,18 @@ export async function PUT(req: NextRequest) {
 
     const saved = await replaceScopedPostingSlots(userId, { workspaceId, accountId, categoryId, slots: body.slots });
     return NextResponse.json({ slots: saved, accountId, categoryId });
+  } catch (error) {
+    return handleApiError(error, req);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const { user } = await requireAuth(req);
+    await requireBigBangScheduling(user.id);
+    const { changes } = slotChangesSchema.parse(await req.json());
+    await saveSlotChanges(user.id, workspaceParam(req), changes);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error, req);
   }

@@ -1,0 +1,153 @@
+"use client";
+import { useState } from "react";
+
+import { Search } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { InstagramSearchKind } from "@/lib/accounts/instagram-search";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
+export function PositionInput({
+  label,
+  value,
+  change,
+}: {
+  label: string;
+  value?: number;
+  change: (n?: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      aria-label={label}
+      inputMode="decimal"
+      placeholder="0.5"
+      className="border-border"
+      value={draft ?? value ?? ""}
+      onBlur={() => setDraft(null)}
+      onChange={(event) => {
+        const raw = event.target.value.replace(",", ".");
+        if (!/^(?:0?(?:\.\d*)?|1(?:\.0*)?)$/.test(raw)) return;
+        setDraft(raw);
+        change(raw === "" || raw === "." ? undefined : Number(raw));
+      }}
+    />
+  );
+}
+
+type Match = { id: string; label: string };
+export function TagSearch({
+  kind,
+  accountId,
+  choose,
+}: {
+  kind: InstagramSearchKind;
+  accountId: string;
+  choose: (id: string) => void;
+}) {
+  const { copy } = useUiCopy();
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<Match[]>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [connect, setConnect] = useState("");
+  const placeholder =
+    kind === "location"
+      ? copy("Search places")
+      : kind === "partner"
+        ? copy("Instagram username")
+        : copy("Search products");
+  async function search() {
+    if (pending || query.trim().length < 2) return;
+    setPending(true);
+    setFailed(false);
+    setMatches(undefined);
+    setConnect("");
+    try {
+      const params = new URLSearchParams({ kind, q: query.trim() });
+      const response = await fetch("/api/v1/accounts/" + encodeURIComponent(accountId) + "/instagram-search?" + params);
+      const payload = await response.json();
+      if (response.ok) {
+        setMatches(payload.results);
+      } else {
+        if (kind === "product" && payload.canConnect)
+          setConnect(
+            "/api/connect/instagram?" +
+              new URLSearchParams({
+                method: "facebook",
+                shopping: "1",
+                reconnectAccountId: accountId,
+                ...(payload.workspaceId ? { workspace: payload.workspaceId } : {}),
+              }),
+          );
+        setFailed(true);
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="mt-1 space-y-1">
+      <div className="flex items-center gap-1">
+        <Input
+          aria-label={placeholder}
+          placeholder={placeholder}
+          maxLength={100}
+          disabled={pending}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setMatches(undefined);
+            setFailed(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void search();
+            }
+          }}
+        />
+        <Button
+          type="button"
+          aria-label={copy("Search")}
+          variant="outline"
+          size="icon"
+          disabled={pending || query.trim().length < 2}
+          onClick={() => void search()}>
+          <Search className="size-4" />
+        </Button>
+      </div>
+      {failed && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {copy("Search unavailable. Enter the numeric ID.")}{" "}
+          {connect && (
+            <a href={connect} target="_blank" rel="noopener noreferrer" className="underline">
+              {copy("Connect catalog")}
+            </a>
+          )}
+        </p>
+      )}
+      {matches?.length === 0 && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {copy("No results")}
+        </p>
+      )}
+      {matches?.map((match) => (
+        <button
+          type="button"
+          key={match.id}
+          className="block w-full rounded p-1 text-start text-sm hover:bg-secondary"
+          onClick={() => {
+            choose(match.id);
+            setQuery(match.label);
+            setMatches(undefined);
+          }}>
+          {match.label} · {match.id}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -7,7 +7,7 @@ import { SectionLink as Link } from "@/components/visual/section-link";
 import { docsUrl } from "@/lib/docs";
 import { useUiTranslation } from "@/lib/i18n/client";
 
-export function UserMenuLinks({ billing }: { billing: boolean }) {
+export function UserMenuLinks({ billing, teams = true }: { billing: boolean; teams?: boolean }) {
   const { t } = useUiTranslation();
   return (
     <>
@@ -17,6 +17,14 @@ export function UserMenuLinks({ billing }: { billing: boolean }) {
           {t("settings")}
         </Link>
       </DropdownMenuItem>
+      {!teams && (
+        <DropdownMenuItem asChild>
+          <Link href="/workspaces/settings#posting-slots" className="flex items-center gap-2">
+            <Settings2 className="h-4 w-4" />
+            {t("postingSlots")}
+          </Link>
+        </DropdownMenuItem>
+      )}
       {billing && (
         <DropdownMenuItem asChild>
           <Link href="/billing" className="flex items-center gap-2">

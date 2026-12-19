@@ -1,7 +1,16 @@
 "use client";
 
 import type React from "react";
-import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useContext,
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { normalizeContentType } from "@simple-post/sdk/media-types";
 import { Upload, X, Video, ImageIcon, FileText, AlertCircle, Info, Loader2 } from "lucide-react";
@@ -22,6 +31,7 @@ import { cacheLocalPdfFile, inspectLocalPdfPageCount } from "@/lib/pdf/pdf-rende
 import { generateThumbnail } from "@/lib/utils/client-thumbnail";
 import type { MediaFile } from "@/types";
 
+const DEFAULT_ACCEPTED_TYPES = ["image/*", "video/*"];
 const LINKEDIN_MAX_PDF_PAGES = 300;
 
 interface UploadingFile {
@@ -246,7 +256,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     onMediaChange,
     maxFiles = WEB_UPLOAD_MAX_FILES,
     maxFileSize = WEB_UPLOAD_MAX_BYTES,
-    acceptedTypes = ["image/*", "video/*"],
+    acceptedTypes = DEFAULT_ACCEPTED_TYPES,
     pdfEnabled = false,
     allowPdf = false,
     compact = false,
@@ -262,7 +272,10 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   const [uploading, setUploading] = useState<UploadingFile[]>([]);
 
   const canUploadPdf = pdfEnabled && allowPdf;
-  const effectiveAcceptedTypes = canUploadPdf ? [...new Set([...acceptedTypes, "application/pdf"])] : acceptedTypes;
+  const effectiveAcceptedTypes = useMemo(
+    () => (canUploadPdf ? [...new Set([...acceptedTypes, "application/pdf"])] : acceptedTypes),
+    [acceptedTypes, canUploadPdf],
+  );
   const inputAccept = canUploadPdf ? [...effectiveAcceptedTypes, ".pdf"].join(",") : effectiveAcceptedTypes.join(",");
   const pdfMaxFileSize = storeFile ? maxFileSize : Math.max(maxFileSize, WEB_PDF_UPLOAD_MAX_BYTES);
 
@@ -483,7 +496,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         const uploadPromises = filesToUpload.map(async (file) => {
           try {
             const result = await uploadFile(file);
-            if (result && mediaEnabled && saveUploads) {
+            if (result && result.type !== "document" && mediaEnabled && saveUploads) {
               try {
                 await mediaService.save(file, result.url);
               } catch {
@@ -737,7 +750,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         disabled={isUploading}
         ref={fileInputRef}
       />
-      {mediaEnabled && !isUploading ? (
+      {mediaEnabled && !isUploading && !canUploadPdf ? (
         <span className="text-xs">Upload from device</span>
       ) : (
         <MediaAddStripLabel uploading={isUploading} allowPdf={canUploadPdf} />
@@ -763,7 +776,19 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     <div className="space-y-4">
       {libraryOpen && userId && (
         <Picker
-          {...(mediaEnabled ? { postText } : {})}
+          {...(mediaEnabled
+            ? {
+                postText,
+                ...(canUploadPdf
+                  ? {
+                      attachPdf: (file: File) => {
+                        setLibraryOpen(false);
+                        void processFiles([file]);
+                      },
+                    }
+                  : {}),
+              }
+            : {})}
           userId={userId}
           remaining={maxFiles - totalFiles}
           close={() => setLibraryOpen(false)}

@@ -2,24 +2,28 @@
 
 import { useState } from "react";
 
+import { format } from "date-fns";
+
 import { useFeatures } from "@/hooks/use-features";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { repeatDates, type RepeatRule } from "@/lib/posting/repeat-dates";
+import { repeatPlan, type RepeatRule, type StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
 
-export function useRepeatSchedule() {
+export function useRepeatSchedule(previous?: StoredRepeatRule | null) {
   const enabled = useFeatures().hasFeature("BIGBANG");
-  const [rule, setRule] = useState<RepeatRule | null>(null);
+  const [rule, setRule] = useState<RepeatRule | null>(previous ?? null);
   const { copy } = useUiCopy();
   return {
     picker: (date: string, time: string) =>
       enabled ? <RepeatPicker first={parseLocalScheduledDateTime(date, time)} rule={rule} change={setRule} /> : null,
-    dates: (first: Date) => {
-      const dates = repeatDates(first, enabled ? rule : null);
-      if (dates && dates.length === 0) throw new Error(copy("Choose 2–52 posts and a valid time for every date."));
-      return dates;
+    plan: (first: Date) => {
+      try {
+        return repeatPlan(first, enabled ? rule : null, previous);
+      } catch {
+        throw new Error(copy("Invalid dates."));
+      }
     },
-    reset: () => setRule(null),
+    reset: () => setRule(previous ?? null),
   };
 }
 
@@ -32,8 +36,8 @@ function RepeatPicker({
   rule: RepeatRule | null;
   change: (rule: RepeatRule | null) => void;
 }) {
-  const { copy, locale } = useUiCopy();
-  const dates = first && repeatDates(first, rule);
+  const { copy } = useUiCopy();
+
   const style = "rounded-md border bg-background px-2 py-1.5 text-sm";
   const preset = rule
     ? rule.unit === "weeks" && rule.interval === 1
@@ -57,7 +61,7 @@ function RepeatPicker({
               value === "none"
                 ? null
                 : {
-                    count: rule?.count ?? 4,
+                    count: rule ? rule.count : 4,
                     until: rule?.until,
                     unit: value === "weekly" || value === "custom" ? "weeks" : "months",
                     interval: value === "quarterly" ? 3 : value === "custom" ? 2 : 1,
@@ -80,7 +84,7 @@ function RepeatPicker({
                 className={style + " w-16"}
                 type="number"
                 min={1}
-                max={52}
+                max={365}
                 value={rule.interval || ""}
                 onChange={(e) => change({ ...rule, interval: Number(e.target.value) })}
               />
@@ -97,17 +101,23 @@ function RepeatPicker({
             <select
               aria-label={copy("Ends")}
               className={style}
-              value={rule.until === undefined ? "count" : "date"}
-              onChange={(e) => change({ ...rule, until: e.target.value === "count" ? undefined : "" })}>
+              value={rule.until === undefined ? (rule.count === null ? "never" : "count") : "date"}
+              onChange={(e) =>
+                change({
+                  ...rule,
+                  until: e.target.value === "date" ? "" : undefined,
+                  count: e.target.value === "never" ? null : (rule.count ?? 4),
+                })
+              }>
+              <option value="never">{copy("Never")}</option>
               <option value="count">{copy("Ends after")}</option>
               <option value="date">{copy("Ends on")}</option>
             </select>
-            {rule.until === undefined ? (
+            {rule.until === undefined && rule.count === null ? null : rule.until === undefined ? (
               <label>
                 <input
                   type="number"
-                  min={2}
-                  max={52}
+                  min={1}
                   className={style + " w-16"}
                   value={rule.count || ""}
                   onChange={(e) => change({ ...rule, count: Number(e.target.value) })}
@@ -119,28 +129,12 @@ function RepeatPicker({
                 className={style}
                 aria-label={copy("End date")}
                 type="date"
+                min={first ? format(first, "yyyy-MM-dd") : undefined}
                 value={rule.until}
                 onChange={(e) => change({ ...rule, until: e.target.value })}
               />
             )}
           </div>
-          {dates &&
-            (dates.length > 0 ? (
-              <details className="text-muted-foreground">
-                <summary className="cursor-pointer">
-                  {copy("{{count}} posts including the first. Edit or cancel each separately.", {
-                    count: dates.length + 1,
-                  })}
-                </summary>
-                <p className="max-h-24 overflow-auto">
-                  {dates.map((d) => new Date(d).toLocaleDateString(locale, { dateStyle: "medium" })).join(" · ")}
-                </p>
-              </details>
-            ) : (
-              <p role="alert" className="text-destructive">
-                {copy("Choose 2–52 posts and a valid time for every date.")}
-              </p>
-            ))}
         </>
       )}
     </div>

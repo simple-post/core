@@ -1,98 +1,136 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { toast } from "sonner";
 
-import { createSlotRows, slotRowsToConfig, SlotEditor, type PostingSlotRow } from "@/components/posting-slots-settings";
+import { PlatformIconBadge } from "@/components/platform-icons";
+import { createSlotRows, SlotEditor, type PostingSlotRow } from "@/components/posting-slots-settings";
 import { Button } from "@/components/ui/button";
-import { useUpdateScopedPostingSlots } from "@/hooks/use-scheduling";
+import { getPlatformName } from "@/components/visual/platforms";
+import { useAccounts } from "@/hooks/use-accounts";
+import { useCategories, useUpdateScopedPostingSlots, type PostingSlotScopeConfig } from "@/hooks/use-scheduling";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import type { PostingSlotConfig } from "@/lib/posting-slots/occurrences";
 
-export function slotsEqual(a: PostingSlotConfig[], b: PostingSlotConfig[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+import { CategoryDot } from "./category-dot";
+
+// Include the old scopes so moving or removing their last row clears them.
+export function changedScopes(saved: PostingSlotScopeConfig[], rows: PostingSlotRow[]) {
+  const groups: PostingSlotScopeConfig[] = saved.map(({ accountId, categoryId }) => ({
+    accountId,
+    categoryId,
+    slots: [],
+  }));
+  for (const { accountId = null, categoryId = null, time, weekdays } of rows) {
+    let group = groups.find((g) => g.accountId === accountId && g.categoryId === categoryId);
+    if (!group) {
+      group = { accountId, categoryId, slots: [] };
+      groups.push(group);
+    }
+    group.slots.push({ time, weekdays });
+  }
+  return groups.filter((group, i) => JSON.stringify(group.slots) !== JSON.stringify(saved[i]?.slots));
 }
 
-/**
- * Edits the slots of one scope (workspace, optional category, optional
- * account) and saves them with their own Save button. Saving an empty list
- * clears the scope, which makes it inherit from the next broader one.
- */
 export function ScopedSlotsEditor({
   workspaceId,
-  categoryId = null,
-  accountId = null,
-  saved,
   canEdit,
-  removeLabel,
-  onRemoved,
-  onSaved,
+  advanced,
+  scopes,
 }: {
   workspaceId: string | null;
-  categoryId?: string | null;
-  accountId?: string | null;
-  saved: PostingSlotConfig[];
   canEdit: boolean;
-  /** When set, shows a button that clears the scope's slots (an override goes back to inheriting). */
-  removeLabel?: string;
-  onRemoved?: () => void;
-  onSaved?: (slots: PostingSlotConfig[]) => void;
+  advanced: boolean;
+  scopes: PostingSlotScopeConfig[];
 }) {
   const { copy } = useUiCopy();
+  const { data: accounts = [] } = useAccounts(workspaceId, advanced);
+  const { data: categories = [] } = useCategories(workspaceId, advanced);
   const update = useUpdateScopedPostingSlots();
-  const [rows, setRows] = useState<PostingSlotRow[]>(() => createSlotRows(saved));
-  const savedKey = JSON.stringify(saved);
-  const syncedKey = useRef(savedKey);
-
-  // Follow the server when the saved slots change (after a save, or from another tab).
-  useEffect(() => {
-    if (syncedKey.current === savedKey) return;
-    syncedKey.current = savedKey;
-    setRows(createSlotRows(saved));
-  }, [saved, savedKey]);
-
-  const current = slotRowsToConfig(rows);
-  const dirty = !slotsEqual(current, saved);
-
-  const save = async (slots: PostingSlotConfig[], message: string, afterSave?: () => void) => {
+  const [rows, setRows] = useState<PostingSlotRow[]>(() =>
+    scopes.flatMap(({ accountId, categoryId, slots }) =>
+      createSlotRows(slots).map((row) => ({ ...row, accountId, categoryId })),
+    ),
+  );
+  const changes = changedScopes(scopes, rows);
+  const disabled = !canEdit || update.isPending;
+  const save = async () => {
     try {
-      const result = await update.mutateAsync({ workspaceId, accountId, categoryId, slots });
-      syncedKey.current = JSON.stringify(result.slots);
-      setRows(createSlotRows(result.slots));
-      onSaved?.(result.slots);
-      afterSave?.();
-      toast.success(message);
+      await update.mutateAsync({ workspaceId, changes, advanced });
+      toast.success(copy("Posting slots saved"));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : copy("Failed to update posting slots"));
     }
   };
-
+  const selectStyle = "min-w-0 flex-1 truncate bg-transparent text-xs disabled:opacity-70";
   return (
-    <div className="space-y-3">
-      <SlotEditor slots={rows} onChange={setRows} disabled={!canEdit || update.isPending} />
-      {canEdit ? (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button
-            type="button"
-            size="sm"
-            disabled={!dirty || update.isPending}
-            onClick={() => void save(current, copy("Posting slots saved"))}>
-            {update.isPending ? copy("Saving...") : copy("Save slots")}
-          </Button>
-          {removeLabel ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={update.isPending}
-              className="text-muted-foreground hover:text-destructive"
-              onClick={() => void save([], copy("Slots removed"), onRemoved)}>
-              {removeLabel}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+    <div>
+      <SlotEditor
+        slots={rows}
+        onChange={setRows}
+        disabled={disabled}
+        scope={
+          advanced
+            ? (row, patch) => {
+                const account = accounts.find((a) => a.id === row.accountId);
+                const category = categories.find((c) => c.id === row.categoryId);
+                return (
+                  <div className="w-36">
+                    <label className="flex items-center gap-1">
+                      {account && (
+                        <PlatformIconBadge platform={account.platform} className="size-4" iconClassName="text-[10px]" />
+                      )}
+                      <select
+                        aria-label={copy("Account")}
+                        className={selectStyle}
+                        disabled={disabled}
+                        value={row.accountId ?? ""}
+                        onChange={(e) => patch({ accountId: e.target.value || null })}>
+                        <option value="">{copy("All accounts")}</option>
+                        {row.accountId && !account && (
+                          <option value={row.accountId}>{copy("Disconnected account")}</option>
+                        )}
+                        {accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.displayName || a.username || getPlatformName(a.platform)} · {getPlatformName(a.platform)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {(categories.length > 0 || row.categoryId) && (
+                      <label className="flex items-center gap-1 text-muted-foreground">
+                        {category && <CategoryDot color={category.color} />}
+                        <select
+                          aria-label={copy("Category")}
+                          className={selectStyle}
+                          disabled={disabled}
+                          value={row.categoryId ?? ""}
+                          onChange={(e) => patch({ categoryId: e.target.value || null })}>
+                          <option value="">{copy("All categories")}</option>
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              }
+            : undefined
+        }
+      />
+      {canEdit && (
+        <Button
+          className="ms-2 mt-3"
+          type="button"
+          size="sm"
+          disabled={disabled || changes.length === 0}
+          onClick={() => void save()}>
+          {update.isPending ? copy("Saving...") : copy("Save slots")}
+        </Button>
+      )}
     </div>
   );
 }

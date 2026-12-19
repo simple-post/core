@@ -8,7 +8,7 @@ import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
-import { getUserFeatures } from "@/lib/features";
+import { getUserFeatures, requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
@@ -99,12 +99,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         reconnectAccountId: instagramReconnect?.id,
         instagramViaFacebook: true,
       });
+      const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
+      if (shopping) await requireBigBang(session.user.id);
       const authorization = new URL(facebook.authUrl);
       authorization.search = new URLSearchParams({
         client_id: facebook.clientId,
         redirect_uri: `${baseURL}/api/connect/callback/facebook`,
         response_type: "code",
-        scope: INSTAGRAM_FACEBOOK_SCOPES.join(","),
+        scope: [
+          ...INSTAGRAM_FACEBOOK_SCOPES,
+          ...(shopping ? ["catalog_management", "instagram_shopping_tag_products"] : []),
+        ].join(","),
         auth_type: "rerequest",
         state,
       }).toString();

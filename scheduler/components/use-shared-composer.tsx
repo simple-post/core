@@ -6,8 +6,8 @@ import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 
-import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
+import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { useComposerUploads } from "@/components/workspaces/uploads";
@@ -166,10 +166,7 @@ export function useSharedComposer({
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const allowPdf = useMemo(
-    () =>
-      bigBangEnabled &&
-      selectedAccounts.length > 0 &&
-      selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    () => bigBangEnabled && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
     [bigBangEnabled, selectedAccounts],
   );
   const tiktokConsentRequired = hasSelectedTikTok && requireTikTokConsent;

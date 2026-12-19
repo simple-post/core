@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { AccountOptionsMap, MediaFile } from "@/types";
 
+import { PositionInput, TagSearch } from "./instagram-tag-fields";
+
 type UserTag = { username?: string; x?: number; y?: number; mediaIndex?: number };
 type ProductTag = { productId?: string; x?: number; y?: number; mediaIndex?: number };
 type Poll = { optionA?: string; optionB?: string; optionC?: string; optionD?: string; extended?: boolean };
@@ -46,7 +48,9 @@ export function InstagramOptions({
   const products = asProducts(settings.productTags);
   const poll = (settings.poll ?? {}) as Poll;
   const collaborators = asStringList(settings.collaborators).join(", ");
-  const sponsors = asStringList(settings.brandedContentSponsorIds).join(", ");
+  const sponsors = asStringList(settings.brandedContentSponsorIds);
+  const updateProduct = (index: number, patch: ProductTag) =>
+    onChange({ productTags: products.map((p, i) => (index === i ? { ...p, ...patch } : p)) });
 
   const updateTag = (index: number, patch: UserTag) => {
     const next = tags.map((tag, tagIndex) => (tagIndex === index ? { ...tag, ...patch } : tag));
@@ -83,6 +87,9 @@ export function InstagramOptions({
         <Label htmlFor={`${accountId}-location`} className="text-sm text-muted-foreground">
           {copy("Location")}
         </Label>
+        {viaFacebook && !storyOnly && (
+          <TagSearch accountId={accountId} kind="location" choose={(locationId) => onChange({ locationId })} />
+        )}
         <Input
           id={`${accountId}-location`}
           inputMode="numeric"
@@ -132,22 +139,20 @@ export function InstagramOptions({
               onChange={(event) => updateTag(index, { username: event.target.value })}
               className="border-border"
             />
-            <Input
-              aria-label={copy("Horizontal position")}
-              inputMode="decimal"
-              value={tag.x ?? ""}
-              placeholder="0.5"
-              onChange={(event) => updateTag(index, { x: numberOrUndefined(event.target.value) })}
-              className="border-border"
-            />
-            <Input
-              aria-label={copy("Vertical position")}
-              inputMode="decimal"
-              value={tag.y ?? ""}
-              placeholder="0.5"
-              onChange={(event) => updateTag(index, { y: numberOrUndefined(event.target.value) })}
-              className="border-border"
-            />
+            {!video && (
+              <>
+                <PositionInput
+                  label={copy("Horizontal position")}
+                  value={tag.x}
+                  change={(x) => updateTag(index, { x })}
+                />
+                <PositionInput
+                  label={copy("Vertical position")}
+                  value={tag.y}
+                  change={(y) => updateTag(index, { y })}
+                />
+              </>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -271,34 +276,54 @@ export function InstagramOptions({
               )}
         </p>
         {products.map((product, index) => (
-          <div key={index} className="flex gap-2">
-            <Input
-              aria-label={copy("Product ID")}
-              value={product.productId ?? ""}
-              onChange={(event) => {
-                const next = products.map((item, itemIndex) =>
-                  itemIndex === index ? { ...item, productId: event.target.value } : item,
-                );
-                onChange({ productTags: next });
-              }}
-              className="border-border"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const next = products.filter((_, itemIndex) => itemIndex !== index);
-                onChange({ productTags: next.length > 0 ? next : undefined });
-              }}>
-              {copy("Remove")}
-            </Button>
+          <div key={index}>
+            {viaFacebook && !storyOnly && (
+              <TagSearch
+                accountId={accountId}
+                kind="product"
+                choose={(productId) => updateProduct(index, { productId })}
+              />
+            )}
+            <div className="flex gap-2">
+              <Input
+                aria-label={copy("Product ID")}
+                placeholder={copy("Product ID")}
+                inputMode="numeric"
+                value={product.productId ?? ""}
+                onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
+              />
+              {photos.length > 0 && (
+                <>
+                  <PositionInput
+                    label={copy("Horizontal position")}
+                    value={product.x}
+                    change={(x) => updateProduct(index, { x })}
+                  />
+                  <PositionInput
+                    label={copy("Vertical position")}
+                    value={product.y}
+                    change={(y) => updateProduct(index, { y })}
+                  />
+                </>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const next = products.filter((_, itemIndex) => itemIndex !== index);
+                  onChange({ productTags: next.length > 0 ? next : undefined });
+                }}>
+                {copy("Remove")}
+              </Button>
+            </div>
           </div>
         ))}
         <Button
           type="button"
           variant="outline"
           size="sm"
+          disabled={products.length >= 5}
           onClick={() => onChange({ productTags: [...products, { productId: "" }] })}>
           {copy("Add product tag")}
         </Button>
@@ -306,19 +331,29 @@ export function InstagramOptions({
           <Label htmlFor={`${accountId}-sponsors`} className="text-sm text-muted-foreground">
             {copy("Brand partner IDs")}
           </Label>
-          <Input
-            id={`${accountId}-sponsors`}
-            value={sponsors}
-            placeholder="17841400000000000"
-            onChange={(event) => {
-              const ids = event.target.value
-                .split(",")
-                .map((id) => id.trim())
-                .filter(Boolean);
-              onChange({ brandedContentSponsorIds: ids.length > 0 ? ids : undefined });
-            }}
-            className="mt-1 border-border"
-          />
+          {viaFacebook && !storyOnly && sponsors.length < 2 && (
+            <TagSearch
+              accountId={accountId}
+              kind="partner"
+              choose={(id) => onChange({ brandedContentSponsorIds: [...new Set([...sponsors, id])] })}
+            />
+          )}
+          {(sponsors.length > 0 ? [0, 1] : [0]).map((i) => (
+            <Input
+              key={i}
+              id={i === 0 ? `${accountId}-sponsors` : undefined}
+              aria-label={copy("Brand partner IDs") + " " + (i + 1)}
+              inputMode="numeric"
+              value={sponsors[i] ?? ""}
+              placeholder={copy("Brand partner IDs")}
+              onChange={(event) => {
+                const ids = [...sponsors];
+                ids[i] = event.target.value.replaceAll(/\D/g, "");
+                onChange({ brandedContentSponsorIds: ids.some(Boolean) ? ids.filter(Boolean) : undefined });
+              }}
+              className="mt-1 border-border"
+            />
+          ))}
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {(["optionA", "optionB", "optionC", "optionD"] as const).map((key, index) => (

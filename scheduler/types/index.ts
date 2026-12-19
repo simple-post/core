@@ -1,4 +1,5 @@
 import type { LinkUtm } from "@/lib/link-utm/schema";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 
 import type { Prisma } from "@prisma/client";
 import type {
@@ -129,6 +130,7 @@ export interface SocialPost {
   thread?: ThreadSegment[];
   threadResults?: Record<string, ThreadSegmentResult[]> | null;
   accountResults?: AccountResultsMap | null;
+  repeatRule?: StoredRepeatRule | null;
   quotePostId?: string | null;
   idempotencyKey?: string | null;
   /** Optional post category (BIGBANG). Omitted when the post has none. */

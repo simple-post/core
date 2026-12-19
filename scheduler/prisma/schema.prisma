@@ -500,6 +500,7 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  repeatRule Json?
   // Root of a recycled post family. Survives deletion of the original.
   recycledFromId String?
   shares PostShare[]
@@ -1301,6 +1302,7 @@ model TeamState {
 }
 
 model TeamPost {
+  repeatRule Json?
   shares PostShare[]
   id String @id @default(cuid())
   workspaceId String

@@ -30,7 +30,7 @@ import { Studio } from "./studio";
 import { useUploads } from "./uploads";
 import { visibleAlbums } from "./visible-albums";
 
-type Picker = ComponentProps<typeof PartnerLibrary> & { postText?: string };
+type Picker = ComponentProps<typeof PartnerLibrary> & { postText?: string; attachPdf?: (file: File) => void };
 export function Library({ picker }: { picker?: Picker }) {
   const mediaRequest = useMediaRequest();
   const router = useRouter();
@@ -416,6 +416,23 @@ export function Library({ picker }: { picker?: Picker }) {
             {discovery.active ? discovery.total : data.total}
           </span>
         </h1>
+        {picker?.attachPdf && (
+          <Button asChild size="sm" variant="outline">
+            <label className="relative cursor-pointer">
+              <Upload /> LinkedIn PDF
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                aria-label="LinkedIn PDF"
+                className="absolute inset-0 w-full cursor-pointer opacity-0"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) picker.attachPdf?.(file);
+                }}
+              />
+            </label>
+          </Button>
+        )}
         {picker && (
           <Button
             aria-label="Close picker"

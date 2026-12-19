@@ -155,7 +155,7 @@ function CalendarLink({
             bigbang,
           })
         : target.kind === "settings"
-          ? "/settings"
+          ? "/workspaces/settings#posting-slots"
           : "/schedule";
   return <Link href={href} {...props} />;
 }

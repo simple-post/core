@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UserMenuLinks } from "@/components/visual/user-menu-links";
+import { useFeatures } from "@/hooks/use-features";
 import { useSession, authClient } from "@/lib/auth/auth-client";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { logClientError } from "@/lib/logger/client";
@@ -20,6 +21,7 @@ import { logClientError } from "@/lib/logger/client";
 export function UserMenu() {
   const { t } = useUiTranslation();
   const { data: session } = useSession();
+  const teams = useFeatures().hasFeature("TEAM_WORKSPACES");
   const selfHosted = useSelfHosted();
   const [isLoading, setIsLoading] = useState(false);
 
@@ -70,7 +72,7 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <UserMenuLinks billing={!selfHosted} />
+        <UserMenuLinks teams={teams} billing={!selfHosted} />
         <DropdownMenuItem onClick={handleSignOut} disabled={isLoading}>
           {isLoading ? t("signingOut") : t("signOut")}
         </DropdownMenuItem>

@@ -81,22 +81,23 @@ export function useScopedPostingSlots(workspaceId: string | null, enabled = true
   });
 }
 
-export interface UpdateScopedSlotsInput {
-  workspaceId: string | null;
-  accountId?: string | null;
-  categoryId?: string | null;
-  slots: PostingSlotConfig[];
-}
-
 export function useUpdateScopedPostingSlots() {
   const { copy } = useUiCopy();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ workspaceId, accountId, categoryId, slots }: UpdateScopedSlotsInput) =>
-      sendJson<{ slots: PostingSlotConfig[] }>(
+    mutationFn: ({
+      workspaceId,
+      changes,
+      advanced,
+    }: {
+      workspaceId: string | null;
+      changes: PostingSlotScopeConfig[];
+      advanced: boolean;
+    }) =>
+      sendJson(
         withWorkspace("/api/v1/posting-slots", workspaceId),
-        "PUT",
-        { slots, ...(accountId ? { accountId } : {}), ...(categoryId ? { categoryId } : {}) },
+        advanced ? "PATCH" : "PUT",
+        advanced ? { changes } : { slots: changes[0].slots },
         copy("Failed to update posting slots"),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["posting-slots"] }),

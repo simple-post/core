@@ -2,6 +2,7 @@ import { AccountOptionsValueSchema, MAX_THREAD_SEGMENTS, PlatformSchema, RepostS
 import { z } from "zod";
 
 import { LinkUtmSchema } from "@/lib/link-utm/schema";
+import { repeatRuleSchema } from "@/lib/posting/repeat-dates";
 
 import { customWorkspaceColorPattern, workspaceColors, type WorkspaceColor } from "./colors";
 import { roles } from "./roles";
@@ -45,6 +46,7 @@ export const variantSchema = z.object({
 });
 export const snapshotSchema = z.object({
   title: name,
+  repeatRule: repeatRuleSchema.nullish(),
   plannedAt: timestamp.nullable(),
   quotePostId: id.nullish(),
   repost: RepostSettingsSchema.nullish(),

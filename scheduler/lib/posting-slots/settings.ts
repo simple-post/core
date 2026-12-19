@@ -263,3 +263,63 @@ export async function replaceScopedPostingSlots(
 
   return normalized;
 }
+
+// A row can move between two scopes. Apply both halves atomically and leave
+// unrelated rows alone, including scopes created since the editor loaded.
+export const slotChangesSchema = z.object({
+  changes: z
+    .array(scopedPostingSlotsRequestSchema)
+    .min(1)
+    .max(2 * MAX_WORKSPACE_SLOT_ROWS)
+    .refine(
+      (changes) =>
+        new Set(changes.map((c) => JSON.stringify([c.accountId ?? null, c.categoryId ?? null]))).size ===
+        changes.length,
+    ),
+});
+
+export async function saveSlotChanges(
+  actorId: string,
+  workspaceId: string | null,
+  changes: z.infer<typeof slotChangesSchema>["changes"],
+) {
+  const workspace = await resolveSchedulingWorkspace(actorId, workspaceId, "write");
+  const where = schedulingWorkspaceWhere(workspace);
+  const scopes = changes.map(({ accountId, categoryId }) => ({
+    accountId: accountId ?? null,
+    categoryId: categoryId ?? null,
+  }));
+  const rows = changes.flatMap(({ slots }, index) =>
+    normalizePostingSlots(slots).map((slot) => ({
+      ...slot,
+      ...scopes[index],
+      userId: workspace.ownerId,
+      workspaceId: workspace.workspaceId,
+    })),
+  );
+  const accountIds = [...new Set(rows.flatMap((r) => (r.accountId ? [r.accountId] : [])))];
+  const categoryIds = [...new Set(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : [])))];
+  await prisma.$transaction(
+    async (tx) => {
+      if (
+        accountIds.length > 0 &&
+        (await tx.connectedAccount.count({ where: { ...where, id: { in: accountIds } } })) !== accountIds.length
+      )
+        throw new NotFoundError(serverMessage("Account not found"));
+      if (
+        categoryIds.length > 0 &&
+        (await tx.postCategory.count({ where: { ...where, id: { in: categoryIds } } })) !== categoryIds.length
+      )
+        throw new NotFoundError(serverMessage("Category not found"));
+      await tx.postingSlot.deleteMany({ where: { ...where, OR: scopes } });
+      if ((await tx.postingSlot.count({ where })) + rows.length > MAX_WORKSPACE_SLOT_ROWS)
+        throw new BadRequestError(
+          serverMessage("A workspace can have at most {{max}} posting slots in total.", {
+            max: String(MAX_WORKSPACE_SLOT_ROWS),
+          }),
+        );
+      if (rows.length > 0) await tx.postingSlot.createMany({ data: rows });
+    },
+    { isolationLevel: "Serializable" },
+  );
+}

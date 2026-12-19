@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ScheduleWarning } from "@/lib/billing/schedule-warning";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { queryKeys } from "@/lib/query-client";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
 import type { MediaFile, PostingMode, SocialPost, ThreadSegment } from "@/types";
@@ -139,6 +140,7 @@ interface PostMutationParams {
     postingMode: PostingMode;
     scheduledFor?: string;
     repeatDates?: string[];
+    repeatRule?: StoredRepeatRule | null;
     recycledFromId?: string;
     accountOptions?: Record<string, unknown>;
     accountOverrides?: Record<string, unknown>;

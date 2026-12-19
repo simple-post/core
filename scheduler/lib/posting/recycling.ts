@@ -17,12 +17,15 @@ export async function requireRecycling(userId: string) {
 export async function recyclingPlan(
   userId: string,
   first: Date | null,
-  input: { repeatDates?: string[]; recycledFromId?: string },
+  input: { repeatRule?: unknown; repeatDates?: string[]; recycledFromId?: string },
 ) {
   const dates = (input.repeatDates ?? []).map((value) => new Date(value));
   let root: string | undefined;
-  if (dates.length > 0 || input.recycledFromId) await requireRecycling(userId);
-  if (dates.length > 0 && (!first || dates.some((date, i) => !(date > (dates[i - 1] ?? first))))) {
+  if (input.repeatRule || dates.length > 0 || input.recycledFromId) await requireRecycling(userId);
+  if (
+    (input.repeatRule && (!first || dates.length > 0)) ||
+    (dates.length > 0 && (!first || dates.some((date, i) => !(date > (dates[i - 1] ?? first)))))
+  ) {
     throw new BadRequestError(serverMessage("Choose repeat dates after the scheduled post in chronological order."));
   }
   if (input.recycledFromId) {
@@ -45,6 +48,7 @@ export async function scheduleRepeats(
   post: SocialPost,
   dates: Date[],
   socialAccounts: BillingGateContext["socialAccounts"],
+  repeatRule?: SocialPost["repeatRule"],
 ) {
   const {
     message,
@@ -87,6 +91,7 @@ export async function scheduleRepeats(
         quotePostId,
         scheduledFor,
         status: "scheduled",
+        repeatRule,
         recycledFromId: source.recycledFromId ?? post.id,
       },
       userId,

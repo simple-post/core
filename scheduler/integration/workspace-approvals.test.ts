@@ -26,6 +26,7 @@ import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
 import { readPreview, sharedFile } from "@/lib/post-shares/preview";
 import { manageShares, respond } from "@/lib/post-shares/service";
 import { postToAccounts } from "@/lib/posting";
+import { continueRepeats } from "@/lib/posting/continue-repeats";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { prisma } from "@/lib/prisma";
 import { sendNotificationEmail } from "@/lib/resend/notification-email";
@@ -269,6 +270,8 @@ it("queues only an approved connected snapshot once, leaving personal editing an
       platformAccountId: "launch-brand",
       displayName: "Launch brand",
       username: null,
+      profilePicture: null,
+      updatedAt: account.updatedAt,
     },
   ]);
   await send(editor, {
@@ -1434,4 +1437,68 @@ it("serves a named link without a session and blocks forged actions and a remove
   expect((await request({ kind: "comment", body: "  " })).status).toBe(400);
   await send(admin, { action: "remove", userId: editor.id });
   expect((await request()).status).toBe(404);
+});
+
+it("keeps an evergreen team schedule in the workspace and creates a fresh approved delivery", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const repeatRule = { unit: "weeks", interval: 1, anchorDay: 1, count: null, timeZone: "UTC" };
+  const cmd = commandSchema.parse({
+    action: "createPost",
+    ...fields,
+    variants: source.variants,
+    intent: "schedule",
+    repeatRule,
+  });
+  await applyWorkspaceCommand(admin, wid, cmd);
+  const first = await prisma.post.findFirstOrThrow({ where: { userId: admin.id } });
+  expect(first.repeatRule).toEqual(repeatRule);
+  await prisma.post.update({ where: { id: first.id }, data: { status: "published", publishedAt: new Date() } });
+  await continueRepeats();
+  const next = await prisma.post.findFirstOrThrow({
+    where: { userId: admin.id, status: "scheduled" },
+    include: { workspaceReview: { include: { post: true } } },
+  });
+  expect(next.workspaceReview?.post.workspaceId).toBe(wid);
+  expect(next.workspaceReviewId).not.toBe(first.workspaceReviewId);
+  expect(next.scheduledFor).toEqual(new Date("2035-01-08T12:00:00Z"));
+  expect(next.repeatRule).toEqual(repeatRule);
+});
+
+it("requires a fresh approval on the next occurrence of an editor's evergreen series", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: editor.id, feature: "BIGBANG" } });
+  await applyWorkspaceCommand(
+    editor,
+    wid,
+    commandSchema.parse({
+      action: "createPost",
+      ...fields,
+      variants: source.variants,
+      intent: "review",
+      repeatRule: { unit: "weeks", interval: 1, anchorDay: 1, count: null, timeZone: "UTC" },
+    }),
+  );
+  const review = await prisma.teamReview.findFirstOrThrow({
+    where: { post: { workspaceId: wid }, requestedBy: editor.id },
+  });
+  await applyWorkspaceCommand(admin, wid, {
+    action: "decide",
+    postId: review.postId,
+    reviewId: review.id,
+    outcome: "approved",
+    body: "",
+  });
+  const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: review.id } });
+  await prisma.post.update({
+    where: { id: delivery.id },
+    data: { status: "published", publishedAt: new Date() },
+  });
+  await continueRepeats();
+  const next = await prisma.teamReview.findFirstOrThrow({
+    where: { post: { workspaceId: wid }, id: { not: review.id } },
+  });
+  expect(next.requestedBy).toBe(editor.id);
+  expect(next.outcome).toBeNull();
+  expect(await prisma.post.count({ where: { workspaceReviewId: next.id } })).toBe(0);
 });

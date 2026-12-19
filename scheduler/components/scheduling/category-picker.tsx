@@ -4,6 +4,7 @@ import { CategoryDot } from "@/components/scheduling/category-dot";
 import { Label } from "@/components/ui/label";
 import { UiCopy } from "@/components/ui-copy";
 import { SectionLink as Link } from "@/components/visual/section-link";
+import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useCategories } from "@/hooks/use-scheduling";
 import { sortCategories } from "@/lib/categories/reorder";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -38,7 +39,12 @@ export function CategoryPicker({
         <UiCopy
           source="<part1>Add categories in Settings</part1> to group posts and give them their own posting slots."
           components={{
-            part1: <Link href="/settings#categories" className="underline underline-offset-2 hover:text-foreground" />,
+            part1: (
+              <Link
+                href={workspaceHref("/workspaces/settings", workspaceId) + "#categories"}
+                className="underline underline-offset-2 hover:text-foreground"
+              />
+            ),
           }}
         />
       </p>

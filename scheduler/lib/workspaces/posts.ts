@@ -4,6 +4,7 @@ import { Prisma, type TeamPost, type TeamReview } from "@prisma/client";
 
 import { normalizePlatformId } from "@/components/visual/platforms";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireLinkUtm } from "@/lib/link-utm/access";
 import { prisma } from "@/lib/prisma";
@@ -122,6 +123,7 @@ export async function runCommand(
     }
     if (cmd.action !== "edit" && cmd.action !== "createPost")
       throw new BadRequestError(serverMessage("Unknown post action"));
+    if (cmd.repeatRule) await requireBigBang(actor.id);
     if (cmd.utm) await requireLinkUtm(actor.id);
     if (cmd.ownerId) await membership(tx, workspaceId, cmd.ownerId);
     const snapshot: Snapshot = snapshotSchema.parse({
@@ -135,6 +137,7 @@ export async function runCommand(
               ?.caption.trim()
               .slice(0, 80) || "Untitled post",
       quotePostId: cmd.quotePostId === undefined ? (current?.quotePostId ?? null) : cmd.quotePostId,
+      repeatRule: cmd.repeatRule === undefined ? (current?.repeatRule ?? null) : cmd.repeatRule,
       repost: cmd.repost === undefined ? (current?.repost ?? null) : cmd.repost,
       utm: cmd.utm === undefined ? current?.utm : cmd.utm,
     });
@@ -174,6 +177,7 @@ export async function runCommand(
     }
     const data = {
       ...snapshot,
+      repeatRule: snapshot.repeatRule ?? Prisma.DbNull,
       repost: snapshot.repost ?? Prisma.DbNull,
       plannedAt: snapshot.plannedAt ? new Date(snapshot.plannedAt) : null,
       ownerId: cmd.ownerId,

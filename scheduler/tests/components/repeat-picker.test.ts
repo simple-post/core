@@ -20,16 +20,18 @@ it("leaves scheduling unchanged outside the pilot", () => {
   render(createElement(Picker));
   expect(screen.queryByRole("combobox")).toBeNull();
 });
-it("previews quarterly dates, customizes the end date and switches repeats off", () => {
+it("customizes the end date or repeats indefinitely without listing dates", () => {
   mockEnabled = true;
   render(createElement(Picker));
   const preset = screen.getByRole("combobox", { name: "Repeat" });
   fireEvent.change(preset, { target: { value: "quarterly" } });
-  expect(screen.getByText(/4 posts including the first/)).toBeTruthy();
-  expect(screen.getByText(/Apr 30, 2030/)).toBeTruthy();
+  expect(screen.queryByText(/posts including the first/)).toBeNull();
+  expect(screen.queryByText(/Apr 30, 2030/)).toBeNull();
   fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "date" } });
   fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2030-07-31" } });
-  expect(screen.getByText(/3 posts including the first/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "never" } });
+  expect(screen.queryByLabelText("End date")).toBeNull();
+  expect(screen.queryByLabelText("Posts")).toBeNull();
   fireEvent.change(preset, { target: { value: "none" } });
   expect(screen.queryByLabelText("End date")).toBeNull();
 });

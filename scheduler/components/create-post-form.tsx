@@ -20,9 +20,9 @@ import {
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { HelpLink } from "@/components/help-link";
 import { PreviewImport } from "@/components/preview-import";
+import { useRepeatSchedule } from "@/components/repeat-picker";
 import { CategoryPicker } from "@/components/scheduling/category-picker";
 import { useSchedulingState } from "@/components/scheduling/use-scheduling-state";
-import { useRepeatSchedule } from "@/components/repeat-picker";
 import {
   ComposerClearButton,
   ComposerDestinationNotice,
@@ -48,6 +48,7 @@ import {
   mergePostingProgressResults,
 } from "@/lib/posting/progress-client";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
@@ -390,6 +391,7 @@ export function CreatePostForm() {
         postingMode: PostingMode;
         scheduledFor?: string;
         repeatDates?: string[];
+        repeatRule?: StoredRepeatRule | null;
         accountOptions?: AccountOptionsMap;
         accountOverrides?: AccountOverridesMap;
         repost?: {
@@ -440,7 +442,7 @@ export function CreatePostForm() {
           : null;
         if (resolution?.kind === "staggered") {
           body.accountSchedules = resolution.accountSchedules;
-          body.repeatDates = repeat.dates(resolution.earliest);
+          Object.assign(body, repeat.plan(resolution.earliest));
         } else {
           const scheduledFor =
             resolution?.kind === "single"
@@ -451,7 +453,7 @@ export function CreatePostForm() {
             return;
           }
           body.scheduledFor = scheduledFor.toISOString();
-          body.repeatDates = repeat.dates(scheduledFor);
+          Object.assign(body, repeat.plan(scheduledFor));
         }
       }
 

@@ -376,6 +376,7 @@ export class PostsModel {
         userId,
         workspaceReviewId: postData.workspaceReviewId,
         recycledFromId: postData.recycledFromId,
+        repeatRule: postData.repeatRule ?? undefined,
         message: postData.message,
         scheduledFor: postData.scheduledFor,
         status: postData.status,
@@ -486,6 +487,7 @@ export class PostsModel {
         deleteMany: Record<string, never>;
         create?: Array<{ accountId: string; scheduledFor: Date }>;
       };
+      repeatRule?: Prisma.InputJsonValue | typeof Prisma.DbNull;
       linkUtm?: Prisma.InputJsonValue | typeof Prisma.DbNull;
       accounts?: { set: Array<{ id: string }> };
       media?: { deleteMany: Record<string, never>; create: Array<Record<string, unknown>> };
@@ -530,6 +532,7 @@ export class PostsModel {
       updateData.firstCommentErrorDetails = updates.firstCommentErrorDetails || null;
     if (updates.thread !== undefined) updateData.thread = updates.thread ?? null;
     if (updates.threadResults !== undefined) updateData.threadResults = updates.threadResults ?? null;
+    if (updates.repeatRule !== undefined) updateData.repeatRule = updates.repeatRule ?? Prisma.DbNull;
     if (updates.accountResults !== undefined) updateData.accountResults = updates.accountResults ?? null;
     if (updates.quotePostId !== undefined) updateData.quotePostId = updates.quotePostId;
     if (updates.categoryId !== undefined) {
@@ -619,8 +622,12 @@ export class PostsModel {
     return this.mapPostToSocialPost(post);
   }
 
-  async getPostById(id: string, excludeYouTube = false): Promise<PostSnapshot | null> {
-    const post = await prisma.post.findFirst({
+  async getPostById(
+    id: string,
+    excludeYouTube = false,
+    client: Prisma.TransactionClient = prisma,
+  ): Promise<PostSnapshot | null> {
+    const post = await client.post.findFirst({
       where: {
         id,
         userId: this.userId,
@@ -629,6 +636,10 @@ export class PostsModel {
       include: {
         media: true,
         accounts: true,
+        analytics: {
+          where: { userId: this.userId, account: { workspaceId: null } },
+          select: { accountId: true },
+        },
         ...POST_SCHEDULING_INCLUDE,
       },
     });
@@ -638,6 +649,9 @@ export class PostsModel {
     }
 
     const snapshot = this.mapPostToSocialPost(post);
+    if (post.status === "published" && !excludeYouTube && post.analytics?.length) {
+      snapshot.accountIds = [...new Set([...snapshot.accountIds, ...post.analytics.map((a) => a.accountId)])];
+    }
     if (
       excludeYouTube &&
       (post.accounts.some((account) => account.platform === "youtube") ||
@@ -723,6 +737,7 @@ export class PostsModel {
     thread?: unknown;
     threadResults?: unknown;
     accountResults?: unknown;
+    repeatRule?: unknown;
     quotePostId: string | null;
     categoryId?: string | null;
     category?: { id: string; name: string; color: string } | null;
@@ -751,6 +766,7 @@ export class PostsModel {
       id: post.id,
       ...(post.workspaceReviewId ? { workspaceReviewId: post.workspaceReviewId } : {}),
       message: post.message,
+      ...(post.repeatRule ? { repeatRule: post.repeatRule as SocialPost["repeatRule"] } : {}),
       accountIds: post.accounts.map((a) => a.id),
       media: post.media.map((m) => ({
         id: m.id,

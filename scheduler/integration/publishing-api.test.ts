@@ -11,8 +11,10 @@ import { PostsModel } from "@/lib/db";
 import { requireBrowserSession, requireAuth } from "@/lib/middleware/auth";
 import { postToAccounts } from "@/lib/posting";
 import * as posting from "@/lib/posting";
+import { continueRepeats } from "@/lib/posting/continue-repeats";
 import { runDurablePublish } from "@/lib/posting/durable-publish";
 import { SCHEDULED_PREFLIGHT_VALIDATION_FAILED } from "@/lib/posting/scheduled-preflight-failure";
+import { saveSlotChanges, listPostingSlotScopes } from "@/lib/posting-slots/settings";
 import { prisma } from "@/lib/prisma";
 import { sanitizeForJson } from "@/lib/utils/errors";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
@@ -530,4 +532,49 @@ it("validates repeat dates and rolls back the full series on trial exhaustion", 
   const response = await create(request("", "POST", schedule));
   expect([402, 403]).toContain(response.status);
   expect(await prisma.post.count({ where: { userId } })).toBe(0);
+});
+
+it("moves slots between scopes atomically and rejects an inaccessible account", async () => {
+  const { id: categoryId } = await prisma.postCategory.create({ data: { userId, name: "Updates", color: "blue" } });
+  const slots = [{ time: "10:00", weekdays: [1, 3] }];
+  await saveSlotChanges(userId, null, [{ slots }, { categoryId, slots }]);
+  await expect(saveSlotChanges(userId, null, [{ slots: [] }, { accountId: "unavailable", slots }])).rejects.toThrow();
+  expect(await listPostingSlotScopes(userId, null)).toHaveLength(2);
+  await saveSlotChanges(userId, null, [{ slots: [] }, { categoryId, accountId: "account", slots }]);
+  expect(await listPostingSlotScopes(userId, null)).toEqual([
+    { categoryId, accountId: null, slots },
+    { categoryId, accountId: "account", slots },
+  ]);
+});
+it("advances an open-ended schedule exactly once under concurrent scheduler runs and permits cancellation", async () => {
+  const repeatRule = { unit: "months", interval: 1, anchorDay: 31, count: null, timeZone: "UTC" };
+  const body = {
+    accountIds: ["account"],
+    message: "Monthly",
+    scheduledFor: "2030-01-31T12:00:00.000Z",
+    postingMode: "schedule",
+    repeatRule,
+  };
+  const denied = await create(request("", "POST", body));
+  expect(denied.status).toBe(403);
+  await prisma.userFeature.create({ data: { userId, feature: "BIGBANG" } });
+  await prisma.complimentaryAccess.create({ data: { userId, planKey: "pro", expiresAt: new Date("2040-01-01") } });
+  const response = await create(request("", "POST", body));
+  expect(response.status).toBe(201);
+  const { post } = await response.json();
+  await prisma.post.update({ where: { id: post.id }, data: { status: "published", publishedAt: new Date() } });
+  await Promise.all([continueRepeats(), continueRepeats()]);
+  const next = await prisma.post.findMany({ where: { userId, status: "scheduled" } });
+  expect(next).toHaveLength(1);
+  expect(next[0]).toMatchObject({
+    repeatRule,
+    scheduledFor: new Date("2030-02-28T12:00:00Z"),
+    recycledFromId: post.id,
+  });
+  const canceled = await retry(
+    request(next[0].id, "PATCH", { ...body, scheduledFor: next[0].scheduledFor, repeatRule: null }),
+    context(next[0].id),
+  );
+  expect(canceled.status).toBe(200);
+  expect(await prisma.post.findFirst({ where: { id: next[0].id } })).toMatchObject({ repeatRule: null });
 });

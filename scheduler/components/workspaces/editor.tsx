@@ -513,6 +513,7 @@ export function PostEditor({
             <PostingModeChoice postingMode={mode} onPostingModeChange={setMode} disablePostNow={!w.member.approver} />
             {timed && (
               <SchedulePickerView
+                settingsHref={workspaceHref("/workspaces/settings", w.id) + "#posting-slots"}
                 scheduledDate={date}
                 scheduledTime={time}
                 onScheduledDateChange={setDate}

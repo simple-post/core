@@ -7,8 +7,6 @@ import { toast } from "sonner";
 
 import { CategoryColorPicker } from "@/components/scheduling/category-color-picker";
 import { CategoryDot } from "@/components/scheduling/category-dot";
-import { AccountSlotOverrides } from "@/components/scheduling/platform-slot-overrides";
-import { ScopedSlotsEditor } from "@/components/scheduling/scoped-slots-editor";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,7 +35,6 @@ function CategoryRow({
   category,
   index,
   count,
-  workspaceId,
   scopes,
   canEdit,
   busy,
@@ -48,7 +45,6 @@ function CategoryRow({
   category: PostCategorySummary;
   index: number;
   count: number;
-  workspaceId: string | null;
   scopes: PostingSlotScopeConfig[];
   canEdit: boolean;
   busy: boolean;
@@ -62,7 +58,6 @@ function CategoryRow({
   const [name, setName] = useState(category.name);
   const [color, setColor] = useState<CategoryColor>(category.color);
   const hasOwnSlots = scopes.some((scope) => scope.categoryId === category.id);
-  const ownSlots = scopes.find((scope) => scope.categoryId === category.id && scope.accountId === null)?.slots ?? [];
   const panelId = `category-panel-${category.id}`;
 
   return (
@@ -178,15 +173,6 @@ function CategoryRow({
 
       {expanded ? (
         <div id={panelId} className="space-y-4 border-t border-border p-3">
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium">{copy("Posting slots for {{name}}", { name: category.name })}</h4>
-            <p className="text-xs text-muted-foreground">
-              {copy(
-                "Used for every account unless an account override below sets its own times. Leave empty to use the general slots.",
-              )}
-            </p>
-            <ScopedSlotsEditor workspaceId={workspaceId} categoryId={category.id} saved={ownSlots} canEdit={canEdit} />
-          </div>
           {canEdit ? (
             <div className="flex flex-wrap gap-2">
               <Button
@@ -212,25 +198,12 @@ function CategoryRow({
               "Pause holds scheduled posts in this category until you resume it. Shuffle picks a random upcoming slot instead of the soonest one.",
             )}
           </p>
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium">{copy("Account overrides")}</h4>
-            <AccountSlotOverrides
-              workspaceId={workspaceId}
-              categoryId={category.id}
-              scopes={scopes}
-              canEdit={canEdit}
-            />
-          </div>
         </div>
       ) : null}
     </li>
   );
 }
 
-/**
- * Categories of one workspace: create, rename, recolor, reorder, delete, and
- * the slots each category posts at (all platforms, with platform overrides).
- */
 export function CategoriesSettings({
   workspaceId,
   scopes,
@@ -244,6 +217,7 @@ export function CategoriesSettings({
   const { data, isLoading, error } = useCategories(workspaceId);
   const { create, update, remove } = useCategoryMutations(workspaceId);
   const categories = useMemo(() => sortCategories(data ?? []), [data]);
+  const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<CategoryColor>("blue");
   const [deleting, setDeleting] = useState<PostCategorySummary | null>(null);
@@ -259,6 +233,7 @@ export function CategoriesSettings({
     try {
       await create.mutateAsync({ name, color: newColor });
       setNewName("");
+      setAdding(false);
       // Offer the next unused color so consecutive categories look different.
       const used = new Set([...categories.map((category) => category.color), newColor]);
       setNewColor(CATEGORY_COLORS.find((color) => !used.has(color)) ?? "slate");
@@ -301,7 +276,6 @@ export function CategoriesSettings({
               category={category}
               index={index}
               count={categories.length}
-              workspaceId={workspaceId}
               scopes={scopes}
               canEdit={canEdit}
               busy={busy}
@@ -322,7 +296,13 @@ export function CategoriesSettings({
         </ul>
       ) : null}
 
-      {canEdit ? (
+      {canEdit && !adding && (
+        <Button type="button" size="sm" variant="outline" disabled={busy || atLimit} onClick={() => setAdding(true)}>
+          <Plus className="size-4" />
+          {copy("Add category")}
+        </Button>
+      )}
+      {canEdit && adding ? (
         <form
           className="space-y-3 rounded-lg border border-dashed border-border p-3"
           onSubmit={(event) => {
@@ -345,6 +325,17 @@ export function CategoriesSettings({
             </Button>
           </div>
           <CategoryColorPicker value={newColor} onChange={setNewColor} disabled={busy || atLimit} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setAdding(false);
+              setNewName("");
+            }}>
+            {copy("Cancel")}
+          </Button>
           {atLimit ? (
             <p className="text-xs text-muted-foreground">
               {copy("You can have up to {{count}} categories.", { count: MAX_CATEGORIES_PER_SCOPE })}

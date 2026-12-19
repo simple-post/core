@@ -3,12 +3,12 @@ Object.defineProperty(process.env, "NODE_ENV", { value: "test", writable: true }
 
 import { createElement, createRef } from "react";
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 
 import { MediaUpload, type MediaUploadHandle } from "@/components/media-upload";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LinkedInPdfCarouselPreview } from "@/features/platform-preview/linkedin-pdf-carousel-preview";
-import { PlatformPostPreview } from "@/features/platform-preview/platform-post-preview";
+import { PlatformPostPreview, usePreviewPhoto } from "@/features/platform-preview/platform-post-preview";
 import { UiLocaleProvider } from "@/lib/i18n/client";
 import * as pdfRenderer from "@/lib/pdf/pdf-renderer";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
@@ -303,4 +303,32 @@ describe("LinkedInPdfCarouselPreview and PlatformPostPreview", () => {
     expect(xResult?.errors.some((e) => e.code === "document_not_supported")).toBe(true);
     expect(validation.summary.isValid).toBe(false);
   });
+});
+
+it("shows a monogram until a preview photo loads and never reuses a previous account's photo", () => {
+  const img = document.createElement("img");
+  const spy = jest.spyOn(window, "Image").mockImplementation(() => img);
+  try {
+    const account = {
+      id: "alice",
+      platform: "linkedin",
+      platformAccountId: "123",
+      username: null,
+      displayName: "Alice",
+      email: null,
+      profilePicture: null,
+      updatedAt: new Date(),
+    };
+    const { result, rerender } = renderHook((a: typeof account) => usePreviewPhoto(a, a.platform), {
+      initialProps: account,
+    });
+    expect(decodeURIComponent(result.current)).toContain(">A</text>");
+    fireEvent.load(img);
+    expect(result.current).toContain("/accounts/alice/avatar");
+    rerender({ ...account, id: "bob", displayName: "Bob" });
+    fireEvent.error(img);
+    expect(decodeURIComponent(result.current)).toContain(">B</text>");
+  } finally {
+    spy.mockRestore();
+  }
 });

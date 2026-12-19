@@ -11,9 +11,9 @@ import { Navbar } from "@/components/navbar";
 import { PostInspiration } from "@/components/post-inspiration";
 import { PostsDashboard } from "@/components/posts-dashboard";
 import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
+import { SharePost } from "@/components/share-post";
 import { Button } from "@/components/ui/button";
 import { deliveryStatus } from "@/components/workspaces/types";
-import { SharePost } from "@/components/share-post";
 import { useFeatures } from "@/hooks/use-features";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -151,7 +151,6 @@ export function TeamScreen({
       ...(bigBang && w
         ? [
             { id: "posting-slots", label: copy("Posting slots") },
-            { id: "platform-slots", label: copy("Platform slots") },
             { id: "categories", label: copy("Categories") },
           ]
         : []),
@@ -167,12 +166,7 @@ export function TeamScreen({
             {/* Outside the fieldset: members can still open and read these, only admins can edit. */}
             {bigBang && (
               <div className="mt-5 space-y-5">
-                <SchedulingSettings
-                  workspaceId={w.id}
-                  canEdit={w.member.role === "Admin"}
-                  variant="workspace"
-                  includeGeneral
-                />
+                <SchedulingSettings workspaceId={w.id} canEdit={w.member.role === "Admin"} advanced />
               </div>
             )}
           </>

@@ -7,8 +7,8 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { useQueryClient } from "@tanstack/react-query";
 import { FIRST_COMMENT_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, Info } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,8 +19,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
+import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -41,6 +41,7 @@ import {
   mergePostingProgressResults,
 } from "@/lib/posting/progress-client";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
 import { isScheduledTimeError } from "@/lib/utils/api-response-error";
@@ -155,7 +156,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const submitPostMutation = useSubmitPost();
-  const repeat = useRepeatSchedule();
+  const repeat = useRepeatSchedule(isDuplicate || isRetry ? null : existingPost.repeatRule);
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const bigBangEnabled = hasFeature(Feature.BIGBANG);
@@ -206,10 +207,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
   const allowPdf = useMemo(
-    () =>
-      bigBangEnabled &&
-      selectedAccounts.length > 0 &&
-      selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    () => bigBangEnabled && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
     [bigBangEnabled, selectedAccounts],
   );
   const hasSelectedFirstCommentCapableAccount = useMemo(() => {
@@ -429,6 +427,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         postingMode: PostingMode;
         scheduledFor?: string;
         repeatDates?: string[];
+        repeatRule?: StoredRepeatRule | null;
         recycledFromId?: string;
         accountOptions?: AccountOptionsMap;
         accountOverrides?: AccountOverridesMap;
@@ -470,7 +469,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           : null;
         if (resolution?.kind === "staggered") {
           body.accountSchedules = resolution.accountSchedules;
-          if (!isRetry) body.repeatDates = repeat.dates(resolution.earliest);
+          if (!isRetry) Object.assign(body, repeat.plan(resolution.earliest));
         } else {
           const scheduledFor =
             resolution?.kind === "single"
@@ -481,7 +480,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             return;
           }
           body.scheduledFor = scheduledFor.toISOString();
-          if (!isRetry) body.repeatDates = repeat.dates(scheduledFor);
+          if (!isRetry) Object.assign(body, repeat.plan(scheduledFor));
         }
       }
 

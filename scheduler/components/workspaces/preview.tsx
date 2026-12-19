@@ -31,7 +31,8 @@ export function WorkspacePreview({
       username: account?.username ?? null,
       displayName: v.destination?.label ?? account?.displayName ?? workspace.name,
       email: null,
-      profilePicture: null,
+      profilePicture: account?.profilePicture ?? null,
+      updatedAt: account?.updatedAt ? new Date(account.updatedAt) : undefined,
       platformAccountId: v.destination?.platformAccountId ?? v.platform,
     };
   });

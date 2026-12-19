@@ -368,7 +368,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     const scope = url.searchParams.get("workspace") ?? undefined;
     const isSectionLink = url.origin === appOrigin && [...url.searchParams.keys()].every((key) => key === "workspace");
     if (isSectionLink && url.pathname === "/accounts" && scope === workspaceId) navigateSection("accounts");
-    else if (isSectionLink && url.pathname === "/workspaces/settings" && launch?.teamWorkspacesEnabled) {
+    else if (isSectionLink && !url.hash && url.pathname === "/workspaces/settings" && launch?.teamWorkspacesEnabled) {
       if (scope === workspaceId) navigateSection("workspace-settings");
       else
         void switchWorkspace(scope).then((changed) => {
@@ -412,6 +412,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
     });
   }
   const appOrigin = new URL(launch.accountsUrl).origin;
+  const slotsUrl = `${appOrigin}/workspaces/settings${workspaceId ? "?workspace=" + encodeURIComponent(workspaceId) : ""}#posting-slots`;
   const status = launch.posts.status;
   const activeDashboardTab =
     status === "posted" ? "past" : status === "scheduled" || status === "failed" ? status : "drafts";
@@ -779,7 +780,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
             canWrite={launch.canWrite}
             imageFittingEnabled={launch.imageFittingEnabled}
             instagramPublishing={launch.instagramPublishingEnabled === true}
-            settingsUrl={`${appOrigin}/settings`}
+            settingsUrl={slotsUrl}
             onConnectAccount={
               canCompose && noAccounts
                 ? () =>
@@ -903,7 +904,7 @@ export function Workspace({ editorOnly = false }: { editorOnly?: boolean }) {
                         selectedId={selected?.id}
                         onSelect={select}
                         onNavigate={(input) => void act(() => refresh(input))}
-                        onSettings={canCompose ? () => openLink?.(`${appOrigin}/settings`) : undefined}
+                        onSettings={canCompose ? () => openLink?.(slotsUrl) : undefined}
                       />
                     }>
                     <Tabs

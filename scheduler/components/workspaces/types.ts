@@ -85,6 +85,8 @@ export type Workspace = {
     id: string;
     platform: string;
     platformAccountId: string;
+    profilePicture?: string | null;
+    updatedAt?: string;
     displayName: string | null;
     username: string | null;
   }[];

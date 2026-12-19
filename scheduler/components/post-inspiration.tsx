@@ -49,7 +49,7 @@ export function PostInspiration({ workspace }: { workspace?: string }) {
           <article key={post.id} className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border bg-card p-4">
             <Link
               href={workspaceHref(`/posts/${post.id}`, workspace)}
-              className="flex items-start gap-3 text-sm hover:underline">
+              className="flex items-start gap-3 text-sm cursor-pointer hover:no-underline">
               {post.thumbnail && (
                 <img src={post.thumbnail} className="size-12 shrink-0 rounded-md object-cover" alt="" loading="lazy" />
               )}

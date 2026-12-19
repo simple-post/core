@@ -1,6 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Check, Eye, Film, Images, LoaderCircle, Plus, Undo2, X } from "lucide-react";
 
 import { AccountSelector } from "@/components/account-selector";
@@ -87,7 +87,22 @@ export function usePlanner(
           ? 10_000
           : false,
   });
-  const drafts = Array.isArray(list.data) ? list.data : [];
+  const rendering = useIsFetching({ queryKey: ["series-render", ctx?.userId, workspaceId] });
+  const drafts: SavedDays[] = (Array.isArray(list.data) ? list.data : []).map((d) =>
+    rendering
+      ? {
+          ...d,
+          stages: d.plan.rows.map(
+            (r, i) =>
+              d.stages?.[i] ??
+              (r.format === "video" &&
+              client.isFetching({ queryKey: ["series-render", ctx?.userId, workspaceId, r.assetIds, r.cut, r.motion] })
+                ? "importing"
+                : null),
+          ),
+        }
+      : d,
+  );
   const latest = drafts.find((d) => d.id === draft?.id);
   const setup = useQuery({
     queryKey: [...root, "day-setup"],
@@ -190,6 +205,7 @@ export function usePlanner(
   const status = plans.find((p) => p.id === draft.runId);
   const processing = status?.status === "active" && !!status.pending?.length;
   const count = plan.rows.length;
+  const videoCount = rows.filter((r) => r.format === "video").length;
   const assigned = plan.rows.reduce((n, r) => n + r.assetIds.length, 0);
   const waiting = plan.rows.some((r) => r.assetIds.some((id) => !byId.has(id)));
   const empty = plan.rows.findIndex((r) => r.assetIds.length === 0);
@@ -526,7 +542,11 @@ export function usePlanner(
               : empty === -1
                 ? plan.accountIds.length === 0
                   ? "Select an account to continue."
-                  : count + " posts · " + assigned + " photos · " + plan.zone
+                  : count +
+                    " posts · " +
+                    (videoCount ? videoCount + (videoCount === 1 ? " video" : " videos") : assigned + " photos") +
+                    " · " +
+                    plan.zone
                 : "Choose photos for Day " + (empty + 1) + "."}
           </span>
         </fieldset>
@@ -575,6 +595,9 @@ export function usePlanner(
               <Film />
               {row.format === "video" ? "Edit video" : "Create video"}
             </Button>
+          )}
+          {row.assetIds.length > photoLimit && setup.data?.video && (
+            <span className={soft}>Video supports up to {photoLimit} photos.</span>
           )}
           {row.format === "video" && (
             <>

@@ -526,15 +526,28 @@ export function PreviewVideo({
   busy: boolean;
 }) {
   const [requested, request] = useState(false);
-  const userId = useContext(MediaContext)?.userId;
+  const ctx = useContext(MediaContext);
+  const userId = ctx?.userId;
+  const client = useQueryClient();
   const render = useQuery({
     queryKey: ["series-render", userId, workspaceId, row.assetIds, row.cut, row.motion],
-    queryFn: () => api<{ url: string | null; stage?: string }>("render", { row, workspaceId }),
+    queryFn: async () => {
+      const result = await api<{ url: string | null; stage?: string }>("render", { row, workspaceId });
+      // This request can finish after the editor has been closed.
+      void client.invalidateQueries({ queryKey: ["media-library", userId, ctx?.workspaceId, "day-list"] });
+      return result;
+    },
     enabled: requested,
     retry: false,
     staleTime: 60_000,
     refetchInterval: (query) => (query.state.error || query.state.data?.url ? false : 6000),
   });
+  if (!requested && stage?.includes("failed"))
+    return (
+      <span role="alert" className="text-sm text-destructive">
+        Video failed. Change motion or photo order to retry.
+      </span>
+    );
   if (!requested && !render.data?.url && stage && ["importing", "queued", "rendering"].includes(stage))
     return (
       <div role="status" className={soft}>
@@ -575,13 +588,7 @@ export function PreviewVideo({
           variant="outline"
           onClick={() => (requested ? void render.refetch() : request(true))}>
           <Film />
-          {stage === "ready"
-            ? "Play video"
-            : stage?.includes("failed")
-              ? "Video failed · Edit to retry"
-              : render.isError
-                ? "Retry preview"
-                : "Preview video"}
+          {stage === "ready" ? "Play video" : render.isError ? "Retry preview" : "Preview video"}
         </Button>
       )}
     </>

@@ -558,6 +558,29 @@ export function Library({ picker }: { picker?: Picker }) {
           </Button>
         </div>
       )}
+      {!picker &&
+        !planner.active &&
+        planner.drafts
+          .filter((d) => {
+            const p = plans.find((p) => p.id === d.runId);
+            return p?.status === "active" || p?.status === "failed" || (!d.runId && d.stages?.some(Boolean));
+          })
+          .map((d) => (
+            <button
+              type="button"
+              className="mb-2 flex w-full items-center gap-2 rounded-lg border p-2 text-sm lg:hidden"
+              key={d.id}
+              onClick={() => begin(d)}>
+              <Layers3 className="size-4 text-primary" />
+              <span className="truncate">{d.plan.name}</span>
+              <span className="ml-auto shrink-0">
+                {seriesStatus(
+                  d,
+                  plans.find((p) => p.id === d.runId),
+                )}
+              </span>
+            </button>
+          ))}
       {(error || query.error) && (
         <p role="alert" className="mb-3 text-destructive">
           {error || query.error?.message}
@@ -591,12 +614,14 @@ export function Library({ picker }: { picker?: Picker }) {
                   aria-current={planner.draft?.id === d.id ? "page" : undefined}
                   onClick={() => begin(d)}>
                   <Layers3 className="size-4 shrink-0 text-primary" />
-                  <span className="truncate">{d.plan.name}</span>
-                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                    {seriesStatus(
-                      d,
-                      plans.find((p) => p.id === d.runId),
-                    )}
+                  <span className="grid min-w-0 text-left">
+                    <span className="truncate">{d.plan.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {seriesStatus(
+                        d,
+                        plans.find((p) => p.id === d.runId),
+                      )}
+                    </span>
                   </span>
                 </button>
               ))}

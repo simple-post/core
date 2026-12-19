@@ -6,7 +6,7 @@ import { assets } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
 import { saveDays, listDays } from "@/lib/media-series/day-store";
 import { selectionTool } from "@/lib/media-series/day-tools";
-import { dayPlan } from "@/lib/media-series/days";
+import { dayPlan, newPlan, togglePhoto, resize } from "@/lib/media-series/days";
 import { startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
 import { prisma } from "@/lib/prisma";
@@ -434,3 +434,27 @@ test.each([true, false])(
     }
   },
 );
+
+test("seeds unique album photos, supports flexible days and creates a 13-section draft without scheduling", async () => {
+  const ids = Array.from({ length: 65 }, (_, i) => "image" + i);
+  const groups = Array.from({ length: 13 }, (_, i) => ids.slice(i * 5, i * 5 + 5));
+  const photos = ids.map((id) => ({ id, key: id }));
+  (seriesRpc as jest.Mock).mockResolvedValue({ sections: [{ id: "s", photos: [photos[0], ...photos] }] });
+  const first = "2030-01-01T10:00:00.000Z";
+  const plan = newPlan("Japan", "album", "UTC", first, [[], [], []], false);
+  const a = await saveDays(userId, null, { id: "days:" + randomUUID(), plan, revision: 0, seed: true });
+  expect(a.plan.rows.map((r) => r.assetIds.length)).toEqual([3, 3, 3]);
+  expect(a.plan.rows.flatMap((r) => r.assetIds)).toEqual(ids.slice(0, 9));
+  const bigger = togglePhoto({ ...a.plan, size: 3 }, 0, ids[9]);
+  expect(bigger.rows[0].assetIds.length).toBe(4);
+  expect(resize(bigger, 4).rows[3].assetIds).toEqual([]);
+  const draft = await selectionTool(userId, "create_post_series", {
+    albumId: "album",
+    name: "Japan",
+    first,
+    zone: "UTC",
+    groups,
+  });
+  expect(draft).toMatchObject({ days: groups.map((assetIds, i) => ({ day: i + 1, assetIds })) });
+  expect(await prisma.mediaSeries.count({ where: { userId } })).toBe(0);
+});

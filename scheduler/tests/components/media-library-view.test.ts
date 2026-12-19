@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { Library } from "@/components/media-library/library";
+import { Thumbnail } from "@/components/media-library/thumbnail";
 import { MediaUploads } from "@/components/media-library/uploads";
 
 jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -385,8 +386,16 @@ it("moves picks between days and groups just the selection without editing the g
   fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
   await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
   fireEvent.click(screen.getAllByRole("button", { name: "Create Post Series" })[0]);
+  expect(((await screen.findByLabelText("Album")) as HTMLSelectElement).value).toBe("trip");
+  expect(screen.queryByLabelText("Photos per day")).toBeNull();
+  expect(screen.queryByLabelText("Days")).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
   await screen.findByRole("button", { name: /Day 1/ });
+  fireEvent.click(screen.getByRole("button", { name: "Add day" }));
+  fireEvent.click(screen.getByRole("button", { name: "c.jpg" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove day" }));
+  expect(screen.queryByRole("button", { name: /^Day 4/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^Day 1/ }));
   fireEvent.click(screen.getByRole("button", { name: "a.jpg" }));
   fireEvent.click(screen.getByRole("button", { name: /^Day 2/ }));
   fireEvent.click(screen.getByRole("button", { name: "a.jpg, Day 1, photo 1" }));
@@ -397,6 +406,9 @@ it("moves picks between days and groups just the selection without editing the g
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await screen.findByText("Picked the second photo.");
   fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  expect(screen.getByRole("button", { name: "Save drafts" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Schedule" })).toBeTruthy();
+  expect(screen.queryByLabelText("Delivery")).toBeNull();
   expect(screen.getByRole("button", { name: "b.jpg, Day 1, photo 1" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "c.jpg" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "All photos" }));
@@ -407,4 +419,16 @@ it("moves picks between days and groups just the selection without editing the g
   expect(actions()).not.toContain("create");
   expect(actions()).not.toContain("file");
   expect(actions()).not.toContain("regroup");
+});
+
+it("keeps a loaded thumbnail across URL rotation and updates a changed image", () => {
+  const thumb = (url: string) =>
+    createElement(Thumbnail, { item: { ...items[0], thumbnailUrl: url } as Parameters<typeof Thumbnail>[0]["item"] });
+  const { container, rerender } = render(thumb("/a?signature=first"));
+  const img = container.querySelector("img")!;
+  fireEvent.load(img);
+  rerender(thumb("/a?signature=second"));
+  expect(img.getAttribute("src")).toBe("/a?signature=first");
+  rerender(thumb("/b?signature=third"));
+  expect(img.getAttribute("src")).toBe("/b?signature=third");
 });

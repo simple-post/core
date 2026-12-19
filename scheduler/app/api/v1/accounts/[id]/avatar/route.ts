@@ -1,15 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireReadAuth } from "@/lib/middleware/auth";
 import { fetchFreshProfilePicture } from "@/lib/oauth/profile-picture";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { BadRequestError, ForbiddenError, handleApiError, NotFoundError } from "@/lib/utils/errors";
+import { workspaceConnections } from "@/lib/workspaces/connections";
 
 export const dynamic = "force-dynamic";
 
-const SUPPORTED_PLATFORMS = new Set(["x", "linkedin", "threads"]);
+const SUPPORTED_PLATFORMS = new Set(["x", "linkedin", "threads", "instagram", "facebook", "tiktok"]);
 
 function normalizePlatform(platform: string): string {
   return platform.toLowerCase() === "twitter" ? "x" : platform.toLowerCase();
@@ -40,8 +42,17 @@ function isAllowedAvatarHost(url: URL, platform: string): boolean {
     return host === "media.licdn.com" || host.endsWith(".licdn.com");
   }
 
-  if (platformId === "threads") {
-    return host === "cdninstagram.com" || host.endsWith(".cdninstagram.com");
+  if (platformId === "tiktok")
+    return [".tiktokcdn.com", ".tiktokcdn-us.com", ".tiktokcdn-eu.com", ".tiktok.com", ".tiktokv.com"].some((suffix) =>
+      host.endsWith(suffix),
+    );
+  if (["threads", "instagram", "facebook"].includes(platformId)) {
+    return (
+      host.endsWith(".fbcdn.net") ||
+      host.endsWith(".fbsbx.com") ||
+      host === "cdninstagram.com" ||
+      host.endsWith(".cdninstagram.com")
+    );
   }
 
   return false;
@@ -52,7 +63,13 @@ function getAllowedAvatarUrl(value: string | null, platform: string): URL | null
 
   try {
     const url = normalizeAvatarUrl(value, platform);
-    return url.protocol === "https:" && isAllowedAvatarHost(url, platform) ? url : null;
+    return url.protocol === "https:" &&
+      !url.port &&
+      !url.username &&
+      !url.password &&
+      isAllowedAvatarHost(url, platform)
+      ? url
+      : null;
   } catch {
     return null;
   }
@@ -62,7 +79,7 @@ async function fetchAvatar(url: URL | null): Promise<Response | null> {
   if (!url) return null;
 
   try {
-    const response = await fetch(url, { cache: "no-store", redirect: "follow" });
+    const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000) });
     const contentType = response.headers.get("content-type") ?? "";
     return response.ok && contentType.toLowerCase().startsWith("image/") ? response : null;
   } catch {
@@ -81,6 +98,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         id: true,
         userId: true,
         platform: true,
+        workspaceId: true,
+        platformAccountId: true,
         profilePicture: true,
         accessToken: true,
         refreshToken: true,
@@ -92,7 +111,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new NotFoundError(serverMessage("Account not found"));
     }
 
-    if (account.userId !== session.user.id) {
+    const workspace = account.workspaceId ? await workspaceConnections(session.user.id, account.workspaceId) : null;
+    const ownerId = workspace?.userId ?? session.user.id;
+    if (account.userId !== ownerId) {
       throw new ForbiddenError(serverMessage("You don't have permission to access this account"));
     }
 
@@ -108,9 +129,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     let imageResponse = await fetchAvatar(storedAvatarUrl);
 
-    if (!imageResponse && (platform === "linkedin" || platform === "threads")) {
-      const { accessToken } = decryptConnectedAccountSecrets(account);
-      const freshProfilePicture = await fetchFreshProfilePicture(platform, accessToken);
+    if (!imageResponse) {
+      const { accessToken, tokenMetadata } = decryptConnectedAccountSecrets(account);
+      const freshProfilePicture =
+        platform === "instagram" && usesInstagramFacebookLogin(tokenMetadata)
+          ? await fetchFreshProfilePicture(platform, accessToken, account.platformAccountId)
+          : await fetchFreshProfilePicture(platform, accessToken);
       const freshAvatarUrl = getAllowedAvatarUrl(freshProfilePicture, platform);
 
       imageResponse = await fetchAvatar(freshAvatarUrl);

@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
-
 import { FileText } from "lucide-react";
 
 import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
@@ -54,12 +53,33 @@ interface PlatformAccount {
   account: PreviewAccount;
 }
 
-function previewProfilePicture(account: PreviewAccount, platform: string): string | null {
-  if (!account.updatedAt) return account.profilePicture;
-  if (platform === "linkedin" || platform === "threads" || (platform === "x" && account.profilePicture)) {
-    return `/api/v1/accounts/${encodeURIComponent(account.id)}/avatar?v=${encodeURIComponent(String(account.updatedAt))}`;
-  }
-  return account.profilePicture;
+// Preview renderers include a shadow DOM, so parent onError handlers cannot
+// catch their failed images. Only give them a photo the browser could load.
+export function usePreviewPhoto(account?: PreviewAccount, platform?: string) {
+  const [loaded, setLoaded] = useState<string>();
+  const proxy =
+    account?.updatedAt &&
+    platform &&
+    ["linkedin", "threads", "x", "instagram", "facebook", "tiktok"].includes(platform);
+  const src = proxy
+    ? `/api/v1/accounts/${encodeURIComponent(account.id)}/avatar?v=${encodeURIComponent(String(account.updatedAt))}`
+    : account?.profilePicture;
+  useEffect(() => {
+    if (!src) return;
+    const image = new Image();
+    image.referrerPolicy = "no-referrer";
+    const ready = () => setLoaded(src);
+    image.addEventListener("load", ready);
+    image.src = src;
+    return () => {
+      image.removeEventListener("load", ready);
+    };
+  }, [src]);
+  if (src && loaded === src) return src;
+  const initial =
+    (account?.displayName || account?.username || platform || "").match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "S";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#354868"/><text x="32" y="43" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-weight="600" font-size="32">${initial}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 
 function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
@@ -182,6 +202,7 @@ export function PlatformPostPreview({
     ) ?? platformAccounts[0];
   const platform = active?.platform;
   const activeAccount = active?.account;
+  const profilePicture = usePreviewPhoto(activeAccount, platform);
   const platformConfig = platform ? getPlatformById(platform) : undefined;
 
   const override = activeAccount ? accountOverrides[activeAccount.id] : undefined;
@@ -206,7 +227,7 @@ export function PlatformPostPreview({
         platform,
         displayName: activeAccount.displayName || getAccountDisplayName(activeAccount),
         username: activeAccount.username,
-        profilePicture: previewProfilePicture(activeAccount, platform),
+        profilePicture,
       },
       message: options.placement === "story" ? "" : effectiveMessage,
       media: toPreviewMedia(effectiveMedia),
@@ -218,7 +239,16 @@ export function PlatformPostPreview({
       threadLayout: "expand",
       previewDate,
     };
-  }, [activeAccount, effectiveMedia, effectiveMessage, effectiveThread, options, platform, previewDate]);
+  }, [
+    activeAccount,
+    effectiveMedia,
+    effectiveMessage,
+    effectiveThread,
+    options,
+    platform,
+    previewDate,
+    profilePicture,
+  ]);
 
   if (!active && showSavedContentWithoutPreview) {
     return (
@@ -278,7 +308,7 @@ export function PlatformPostPreview({
               <LinkedInPdfCarouselPreview
                 account={{
                   displayName: activeAccount.displayName || getAccountDisplayName(activeAccount),
-                  profilePicture: previewProfilePicture(activeAccount, "linkedin"),
+                  profilePicture,
                 }}
                 message={effectiveMessage}
                 document={activeLinkedInDocument}

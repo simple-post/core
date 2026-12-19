@@ -9,14 +9,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { EMPTY_LINK_UTM_DRAFT, LINK_UTM_FIELDS, type LinkUtmDraft, type LinkUtmField } from "@/lib/link-utm/schema";
 
-const PLACEHOLDERS: Record<LinkUtmField, string> = {
-  source: "newsletter",
-  medium: "social",
-  campaign: "spring",
-  content: "link",
-  term: "launch",
-};
-
 export function ComposerLinkUtm({ value, onChange }: { value: LinkUtmDraft; onChange: (value: LinkUtmDraft) => void }) {
   const { copy } = useUiCopy();
   const id = useId();
@@ -55,18 +47,32 @@ export function ComposerLinkUtm({ value, onChange }: { value: LinkUtmDraft; onCh
         />
       </div>
       {value ? (
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {LINK_UTM_FIELDS.map((field) => (
+        <div className="mt-3 space-y-2">
+          <Label className="block space-y-1 text-xs">
+            {labels.campaign}
             <Input
-              key={field}
-              aria-label={labels[field]}
-              placeholder={PLACEHOLDERS[field]}
-              value={fields[field]}
+              value={fields.campaign}
               maxLength={120}
-              onChange={(event) => onChange({ ...fields, [field]: event.target.value })}
-              className="h-8 px-2 text-xs"
+              onChange={(e) => onChange({ ...fields, campaign: e.target.value })}
+              className="h-8 text-sm"
             />
-          ))}
+          </Label>
+          <details open={LINK_UTM_FIELDS.some((f) => f !== "campaign" && fields[f]) || undefined}>
+            <summary className="cursor-pointer text-xs text-muted-foreground">{copy("More options")}</summary>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {LINK_UTM_FIELDS.filter((f) => f !== "campaign").map((field) => (
+                <Label key={field} className="block space-y-1 text-xs">
+                  {labels[field]}
+                  <Input
+                    value={fields[field]}
+                    maxLength={120}
+                    onChange={(e) => onChange({ ...fields, [field]: e.target.value })}
+                    className="h-8 text-sm"
+                  />
+                </Label>
+              ))}
+            </div>
+          </details>
         </div>
       ) : null}
     </div>

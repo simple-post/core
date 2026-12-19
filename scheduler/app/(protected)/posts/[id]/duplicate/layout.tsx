@@ -8,10 +8,12 @@ import { PostDraftProvider } from "@/components/post-draft-context";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useTeamWorkspace } from "@/components/workspaces/use-team-workspace";
+import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { usePost } from "@/hooks/use-posts";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { publishedDestinations } from "@/lib/posting/published-destinations";
 
 /**
  * Keeps the duplicated post's draft above the composer and its customize pages,
@@ -56,9 +58,10 @@ function PersonalCopy({ id, children }: { id: string; children: React.ReactNode 
   const { hasFeature, isPending } = useFeatures();
   const { data: post } = usePost(id);
 
+  const { data: accounts = [], isLoading } = useAccounts();
   if (!post) return children;
-  if (isPending) return null;
-  const draft = buildExistingPostDraft(post, "duplicate");
+  if (isPending || isLoading) return null;
+  const draft = buildExistingPostDraft(publishedDestinations(post, accounts), "duplicate");
   if (hasFeature("BIGBANG")) draft.postingMode = "draft";
 
   return (

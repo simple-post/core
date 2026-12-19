@@ -78,7 +78,7 @@ function WorkspacePostFormContent({
   const router = useRouter();
   const userId = w.member.userId;
   const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
-  const repeat = useRepeatSchedule();
+  const repeat = useRepeatSchedule(post?.repeatRule);
   const composerPath = recycle ? `/posts/${recycle.id}/duplicate` : post ? `/posts/${post.id}/edit` : "/schedule";
 
   const selectedMode = usePostDraft().planning?.mode ?? (post?.plannedAt || plannedDay ? "schedule" : "draft");
@@ -113,10 +113,10 @@ function WorkspacePostFormContent({
 
   // New posts start from the destinations last used in this workspace, like Personal.
   useEffect(() => {
-    if (post || !isHydrated || accountsLoading) return;
+    if (post || recycle || !isHydrated || accountsLoading) return;
     const defaults = preferredPostAccountIds(accounts, userId, w.id);
     if (defaults?.length) applyDefaultAccountIds(defaults);
-  }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, userId, w.id]);
+  }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, recycle, userId, w.id]);
 
   // Calendar click-through: /schedule?day=… plans the new post on that day.
   const [defaultPlan] = useState(() => defaultPlannedTime(plannedDay));
@@ -228,17 +228,17 @@ function WorkspacePostFormContent({
       ...(hasFeature(Feature.BIGBANG) ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
       variants,
     };
-    let repeatDates;
+    let repeats;
     try {
-      if (timed && fields.plannedAt) repeatDates = repeat.dates(new Date(fields.plannedAt));
+      if (!locked && timed && fields.plannedAt) repeats = repeat.plan(new Date(fields.plannedAt));
     } catch (error) {
       if (error instanceof Error) toast.error(error.message);
       return;
     }
     const saved = await run(
       post
-        ? { action: "edit", postId: post.id, revision: baseRevision ?? post.revision, repeatDates, ...fields }
-        : { action: "createPost", repeatDates, ...fields },
+        ? { action: "edit", postId: post.id, revision: baseRevision ?? post.revision, ...repeats, ...fields }
+        : { action: "createPost", ...repeats, ...fields },
     );
     if (!saved) return;
     if (post) {

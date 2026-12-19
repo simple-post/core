@@ -3,8 +3,8 @@ import { isThreadCapable } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { assertActiveSubscription, toBillingSocialAccounts } from "@/lib/billing/subscriptions";
-import { hasFeature } from "@/lib/features";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { hasFeature } from "@/lib/features";
 import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
 import { summarizeFirstCommentOutcome } from "@/lib/first-comment/results";
 import { buildPublishedFirstCommentState } from "@/lib/first-comment/settings";
@@ -2057,7 +2057,14 @@ async function dispatchDueScheduledPostsInternal(): Promise<DispatchDuePostsResu
 
 export async function dispatchDueScheduledPosts(): Promise<DispatchDuePostsResult> {
   try {
-    return await withScheduledDispatch(dispatchDueScheduledPostsInternal);
+    const result = await withScheduledDispatch(dispatchDueScheduledPostsInternal);
+    try {
+      const { continueRepeats } = await import("./continue-repeats");
+      await continueRepeats();
+    } catch (error) {
+      log.error({ error }, "Repeat scheduling failed");
+    }
+    return result;
   } finally {
     // Send after publishing/refresh checks so this run's disconnects are included.
     await Promise.all([dispatchDisconnectNotifications(), dispatchBillingNotifications()]);

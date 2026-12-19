@@ -30,8 +30,8 @@ import {
 } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
-import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
+import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { isConfirmedUnattemptedScheduledPost } from "@/lib/posting/scheduled-preflight-failure";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
@@ -265,7 +265,8 @@ export async function executePostUpdate(
     if (clearSchedules && isStaggered) accountSchedulesUpdate = [];
   }
   const publishSchedules = accountSchedulesUpdate ?? [];
-  if (isRetry && validated.repeatDates) throw new BadRequestError(serverMessage("Retries cannot repeat."));
+  if (isRetry && (validated.repeatDates || validated.repeatRule))
+    throw new BadRequestError(serverMessage("Retries cannot repeat."));
   const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
   const lastSchedule =
     plan.dates.length > 0 && scheduledFor && plan.last
@@ -409,6 +410,7 @@ export async function executePostUpdate(
         id,
         {
           message: validated.message,
+          repeatRule: postingMode === "schedule" ? validated.repeatRule : null,
           accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
           scheduledFor,
           status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",

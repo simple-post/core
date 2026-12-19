@@ -19,9 +19,12 @@ export function UiCopy({
   const placeholders: Record<string, string | number> = Object.fromEntries(
     [...source.matchAll(/\{\{\s*(\w+)(?:,\s*number)?\s*\}\}/g)].map((match) => [match[1], match[0]]),
   );
-  // Only numeric count enters i18next before rendering, for plural selection.
-  // User strings remain opaque until React text-node interpolation.
-  if (typeof values?.count === "number") placeholders.count = values.count;
+  // i18next formats numeric slots before React receives the message. Passing
+  // a literal "{{size, number}}" to Intl.NumberFormat produces NaN.
+  // Keep strings opaque so user input can never introduce component slots.
+  for (const [name, value] of Object.entries(values ?? {})) {
+    if (typeof value === "number") placeholders[name] = value;
+  }
   const opaqueSlots = new Set([...source.matchAll(/<(part\d+)><\/\1>/g)].map((match) => match[1]));
   return renderMessage(
     copy(source, placeholders),

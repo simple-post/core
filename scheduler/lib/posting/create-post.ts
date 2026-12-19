@@ -35,8 +35,8 @@ import {
 } from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
-import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
+import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { computeNextSlotTimes } from "@/lib/posting-slots/next-slot";
 import { linkPreviewPost } from "@/lib/preview/receipts";
@@ -305,6 +305,7 @@ export async function createPost(
             {
               message: validated.message,
               recycledFromId: plan.root,
+              repeatRule: validated.repeatRule,
               accountIds: validated.accountIds,
               media: mediaFiles,
               scheduledFor,

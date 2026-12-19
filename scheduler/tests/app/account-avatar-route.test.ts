@@ -28,7 +28,7 @@ const prismaMock = prisma as unknown as {
 };
 const fetchMock = jest.fn();
 
-function storedAccount(platform: "linkedin" | "threads", profilePicture: string | null) {
+function storedAccount(platform: string, profilePicture: string | null) {
   return {
     id: `account-${platform}`,
     userId: "user-1",
@@ -53,6 +53,18 @@ beforeEach(() => {
 
 describe("account avatar route", () => {
   it.each([
+    {
+      platform: "instagram",
+      staleUrl: "https://cdn.cdninstagram.com/stale.jpg",
+      freshUrl: "https://cdn.fbcdn.net/new.jpg",
+    },
+    { platform: "facebook", staleUrl: "https://cdn.fbcdn.net/stale.jpg", freshUrl: "https://cdn.fbcdn.net/new.jpg" },
+    {
+      platform: "tiktok",
+      staleUrl: "https://img.tiktokcdn.com/stale.jpg",
+      freshUrl: "https://img.tiktokcdn.com/new.jpg",
+    },
+    { platform: "x", staleUrl: "https://pbs.twimg.com/stale.jpg", freshUrl: "https://pbs.twimg.com/new.jpg" },
     {
       platform: "linkedin" as const,
       staleUrl: "https://media.licdn.com/stale.jpg",

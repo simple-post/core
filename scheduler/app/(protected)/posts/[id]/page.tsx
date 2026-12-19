@@ -34,6 +34,7 @@ import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { publishedDestinations } from "@/lib/posting/published-destinations";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import type { ConnectedAccount } from "@/types";
 
@@ -160,7 +161,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const postAccounts = accounts.filter((acc: ConnectedAccount) => post.accountIds.includes(acc.id));
+  const preview = publishedDestinations(post, accounts);
+  const postAccounts = accounts.filter((a) => preview.accountIds.includes(a.id));
   // Advanced scheduling (BIGBANG): category, and the publish time of each account of a staggered post.
   const bigBang = hasFeature(Feature.BIGBANG);
   const accountScheduleTimes = new Map(
@@ -382,9 +384,9 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               message={post.message}
               media={post.media}
               selectedAccounts={postAccounts}
-              showSavedContentWithoutPreview={readOnly}
-              accountOptions={post.accountOptions}
-              accountOverrides={post.accountOverrides}
+              showSavedContentWithoutPreview={readOnly || isPublished}
+              accountOptions={preview.accountOptions}
+              accountOverrides={preview.accountOverrides}
               thread={post.thread}
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null

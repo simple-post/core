@@ -24,6 +24,9 @@ export interface ValidationIssueGroup {
 // carry developer guidance there, so the UI shows a plain-language version.
 function validationGuidance(code: string, copy: SourceCopy): string | undefined {
   switch (code) {
+    case "pinterest_board_required": {
+      return copy("Select a board");
+    }
     case "tiktok_privacy_status_required": {
       return copy("Choose who can see this post.");
     }

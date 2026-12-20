@@ -6,6 +6,7 @@ export interface PostingProgressResult {
   accountId: string;
   platform: string;
   accountName?: string;
+  instagramPhoto?: boolean;
   success?: boolean;
   uncertain?: boolean;
   error?: string;
@@ -23,6 +24,11 @@ export interface PostingProgressResult {
     message?: string;
     details?: unknown;
   }>;
+}
+
+// Capture the submitted media before the composer clears on success.
+export function isInstagramPhoto(platform: string, media: readonly { type: string }[]) {
+  return platform === "instagram" && media.length > 0 && media.every((item) => item.type === "image");
 }
 
 export function mergePostingProgressResult(

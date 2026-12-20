@@ -10,6 +10,7 @@ import { handleApiError } from "@/lib/utils/errors";
 export const dynamic = "force-dynamic";
 
 const querySchema = z.object({
+  sharedTime: z.literal("1").optional(),
   accountIds: z.string().min(1),
   categoryId: z.string().max(100).optional(),
   timeZone: z.string().max(100).optional(),
@@ -39,6 +40,7 @@ export async function GET(req: NextRequest) {
       workspaceId: query.workspace || null,
       categoryId: query.categoryId || null,
       accountIds,
+      sharedTime: query.sharedTime === "1",
       timeZone,
       excludePostId: query.excludePostId || null,
     });

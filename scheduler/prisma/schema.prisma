@@ -294,6 +294,7 @@ model PostCategory {
   updatedAt DateTime @updatedAt
 
   posts Post[]
+  teamPosts TeamPost[]
   slots PostingSlot[]
 
   @@index([userId, workspaceId])
@@ -1302,6 +1303,9 @@ model TeamState {
 }
 
 model TeamPost {
+  categoryId String?
+  category PostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  @@index([categoryId])
   repeatRule Json?
   shares PostShare[]
   id String @id @default(cuid())

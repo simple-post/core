@@ -13,6 +13,8 @@ import { HelpLink } from "@/components/help-link";
 import { usePostDraft, useOptionalPostDraft } from "@/components/post-draft-context";
 import { useRepeatSchedule } from "@/components/repeat-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
+import { BigBangSchedulePicker } from "@/components/scheduling/bigbang-schedule-picker";
+import { CategoryPicker } from "@/components/scheduling/category-picker";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -48,6 +50,7 @@ interface WorkspacePostFormProps {
   post?: Item;
   recycle?: Item;
   plannedDay?: Date;
+  fromSlot?: boolean;
   busy: boolean;
   run: Run;
   close: () => void;
@@ -69,6 +72,7 @@ function WorkspacePostFormContent({
   post,
   recycle,
   plannedDay,
+  fromSlot,
   busy,
   run,
   close,
@@ -119,7 +123,9 @@ function WorkspacePostFormContent({
   }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, recycle, userId, w.id]);
 
   // Calendar click-through: /schedule?day=… plans the new post on that day.
-  const [defaultPlan] = useState(() => defaultPlannedTime(plannedDay));
+  const [defaultPlan] = useState(() =>
+    fromSlot && plannedDay ? localTime(plannedDay.toISOString()) : defaultPlannedTime(plannedDay),
+  );
   const plannedDayApplied = useRef(false);
   useEffect(() => {
     if (post || !plannedDay || !isHydrated || plannedDayApplied.current) return;
@@ -149,7 +155,15 @@ function WorkspacePostFormContent({
   const validDate = Number.isFinite(Date.parse(planned)) ? new Date(planned) : undefined;
   const initialPlan = post?.plannedAt ? localTime(post.plannedAt) : undefined;
 
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const pickerProps = {
+    scheduledDate: date,
+    scheduledTime: time,
+    onScheduledDateChange: setScheduledDate,
+    onScheduledTimeChange: setScheduledTime,
+  };
   const plan = {
+    categoryId: planning?.categoryId === undefined ? (post?.categoryId ?? null) : planning.categoryId,
     mode,
     ownerId: planning?.ownerId === undefined ? userId : planning.ownerId,
     dueAt: planning?.dueAt ?? "",
@@ -225,7 +239,8 @@ function WorkspacePostFormContent({
       ownerId: plan.ownerId || null,
       quotePostId: locked ? (post.quotePostId ?? null) : quotePostId || null,
       repost: locked ? (post.repost ?? null) : repost,
-      ...(hasFeature(Feature.BIGBANG) ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
+      ...(bigBang && !locked ? { categoryId: plan.categoryId } : {}),
+      ...(bigBang ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
       variants,
     };
     let repeats;
@@ -346,16 +361,36 @@ function WorkspacePostFormContent({
           )}
         </>,
       )}
-      mediaOptions={lock(composer.sections.mediaOptions)}
+      mediaOptions={lock(
+        <>
+          {composer.sections.mediaOptions}
+          {bigBang && (
+            <CategoryPicker
+              workspaceId={w.id}
+              disabled={locked}
+              value={plan.categoryId}
+              onChange={(categoryId) => updatePlanning({ categoryId })}
+            />
+          )}
+        </>,
+      )}
       schedule={
         <>
           <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
-          <SchedulePickerView
-            scheduledDate={date}
-            scheduledTime={time}
-            onScheduledDateChange={setScheduledDate}
-            onScheduledTimeChange={setScheduledTime}
-          />
+          {bigBang ? (
+            <BigBangSchedulePicker
+              {...pickerProps}
+              workspaceId={w.id}
+              accounts={selectedAccounts}
+              scheduling={{ categoryId: plan.categoryId }}
+              excludePostId={currentReview?.deliveries.find((d) => d.status === "scheduled")?.id}
+            />
+          ) : (
+            <SchedulePickerView
+              {...pickerProps}
+              settingsHref={workspaceHref("/workspaces/settings", w.id) + "#posting-slots"}
+            />
+          )}
           {w.member.role !== "Viewer" && !locked && repeat.picker(date, time)}
         </>
       }

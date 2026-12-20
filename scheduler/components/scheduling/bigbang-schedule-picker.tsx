@@ -50,32 +50,36 @@ export function BigBangSchedulePicker({
   onScheduledTimeChange: (value: string) => void;
   /** The accounts the post goes to, including ones that already published. */
   accounts: ScheduleAccount[];
-  scheduling: SchedulingState;
+  scheduling: SchedulingState | Pick<SchedulingState, "categoryId">;
   workspaceId?: string | null;
   /** Post being edited, so its own time doesn't occupy a slot. */
   excludePostId?: string;
 }) {
   const { copy, locale } = useUiCopy();
+  // A team review has a single planned time. Only personal posts can stagger.
+  const stagger = "perPlatform" in scheduling ? scheduling : undefined;
+  const lockedAccountIds = stagger?.lockedAccountIds;
   // Accounts that already published keep their time: shown read-only, never scheduled again.
   const accounts = useMemo(
-    () => unlockedAccounts(allAccounts, scheduling.lockedAccountIds),
-    [allAccounts, scheduling.lockedAccountIds],
+    () => (lockedAccountIds ? unlockedAccounts(allAccounts, lockedAccountIds) : allAccounts),
+    [allAccounts, lockedAccountIds],
   );
   const publishedPlatforms = useMemo(
     () =>
-      distinctPlatforms(allAccounts.filter((account) => scheduling.lockedAccountIds.has(account.id))).filter(
+      distinctPlatforms(allAccounts.filter((account) => lockedAccountIds?.has(account.id))).filter(
         (platform) => !distinctPlatforms(accounts).includes(platform),
       ),
-    [accounts, allAccounts, scheduling.lockedAccountIds],
+    [accounts, allAccounts, lockedAccountIds],
   );
   const platforms = useMemo(() => distinctPlatforms(accounts), [accounts]);
-  const canStagger = canStaggerPlatforms(accounts);
-  const staggering = scheduling.perPlatform && canStagger;
+  const canStagger = !!stagger && canStaggerPlatforms(accounts);
+  const staggering = stagger?.perPlatform && canStagger;
   const singleWall = joinWallTime(scheduledDate, scheduledTime);
-  const times = effectivePlatformTimes(platforms, staggering ? scheduling.platformTimes : {}, singleWall);
+  const times = effectivePlatformTimes(platforms, staggering ? stagger.platformTimes : {}, singleWall);
   const errors = staggering ? platformTimeErrors(platforms, times, singleWall) : {};
 
   const next = useNextSlots({
+    ...(!stagger && { sharedTime: true }),
     accountIds: accounts.map((account) => account.id),
     categoryId: scheduling.categoryId,
     workspaceId,
@@ -93,6 +97,7 @@ export function BigBangSchedulePicker({
     }).format(new Date(value));
   const nextSummary = (() => {
     const platformSlots = next.data?.platforms ?? [];
+    if (next.data && platformSlots.length === 0) return copy("Pick a custom time below or free up a slot.");
     if (platformSlots.length === 0) return "";
     if (new Set(platformSlots.map((slot) => slot.scheduledFor)).size === 1)
       return formatTime(platformSlots[0].scheduledFor);
@@ -108,19 +113,19 @@ export function BigBangSchedulePicker({
   const applyNext = () => {
     if (!nextSchedule) return;
     const { date, time } = splitWallTime(nextSchedule.earliest);
-    scheduling.setPlatformTimes(nextSchedule.platformTimes);
-    scheduling.setPerPlatform(nextSchedule.perPlatform && canStagger);
+    stagger?.setPlatformTimes(nextSchedule.platformTimes);
+    stagger?.setPerPlatform(nextSchedule.perPlatform && canStagger);
     onScheduledDateChange(date);
     onScheduledTimeChange(time);
   };
 
   const setStaggering = (on: boolean) => {
-    scheduling.setPerPlatform(on);
+    stagger?.setPerPlatform(on);
     if (!on) return;
     // Start from the time already chosen, or from the suggested next slots.
     const fallback = singleWall || nextSchedule?.earliest || "";
-    const base = effectivePlatformTimes(platforms, scheduling.platformTimes, fallback);
-    scheduling.setPlatformTimes(singleWall ? base : { ...base, ...nextSchedule?.platformTimes });
+    const base = effectivePlatformTimes(platforms, stagger?.platformTimes ?? {}, fallback);
+    stagger?.setPlatformTimes(singleWall ? base : { ...base, ...nextSchedule?.platformTimes });
     if (!singleWall && fallback) {
       const { date, time } = splitWallTime(fallback);
       onScheduledDateChange(date);
@@ -130,7 +135,7 @@ export function BigBangSchedulePicker({
 
   const setPlatformTime = (platform: string, value: string) => {
     const updated = { ...times, [platform]: value };
-    scheduling.setPlatformTimes(updated);
+    stagger?.setPlatformTimes(updated);
     // The single time follows the earliest platform, so validation and previews have one representative time.
     const earliest = earliestWallTime(updated);
     if (earliest) {
@@ -226,7 +231,7 @@ export function BigBangSchedulePicker({
 
       {canStagger ? (
         <div className="flex items-center gap-2">
-          <Switch id="schedule-per-platform" checked={scheduling.perPlatform} onCheckedChange={setStaggering} />
+          <Switch id="schedule-per-platform" checked={stagger.perPlatform} onCheckedChange={setStaggering} />
           <Label htmlFor="schedule-per-platform" className="cursor-pointer text-sm font-normal">
             {copy("Different time per platform")}
           </Label>

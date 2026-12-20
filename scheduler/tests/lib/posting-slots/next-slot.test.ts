@@ -105,6 +105,40 @@ describe("computeNextSlotTimes", () => {
     expect(await sourceFor("c1")).toEqual(["general", "2026-06-02T09:00:00.000Z"]);
   });
 
+  it("picks one shared free time for a team post and respects account overrides", async () => {
+    jest.mocked(workspaceConnections).mockResolvedValue({ userId: "owner" } as never);
+    setup({
+      slots: [
+        slotRow("11:00"),
+        slotRow("12:00"),
+        slotRow("13:00"),
+        slotRow("12:00", { accountId: "b1" }),
+        slotRow("13:00", { accountId: "b1" }),
+      ],
+      accounts: [
+        { id: "x1", platform: "x" },
+        { id: "b1", platform: "bluesky" },
+      ],
+      posts: [{ scheduledFor: new Date("2026-06-01T12:00:00Z"), accounts: [{ id: "x1" }], accountSchedules: [] }],
+    });
+    const result = await compute({ workspaceId: "ws1", accountIds: ["x1", "b1"], sharedTime: true });
+    expect(result.map((r) => r.scheduledFor.toISOString())).toEqual([
+      "2026-06-01T13:00:00.000Z",
+      "2026-06-01T13:00:00.000Z",
+    ]);
+  });
+
+  it("does not substitute an individual slot when team times do not overlap", async () => {
+    setup({
+      slots: [slotRow("11:00"), slotRow("12:00", { accountId: "b1" })],
+      accounts: [
+        { id: "x1", platform: "x" },
+        { id: "b1", platform: "bluesky" },
+      ],
+    });
+    expect(await compute({ accountIds: ["x1", "b1"], sharedTime: true })).toEqual([]);
+  });
+
   it("lets accounts resolve to different times", async () => {
     setup({
       slots: [slotRow("09:00"), slotRow("14:00", { accountId: "b1" })],

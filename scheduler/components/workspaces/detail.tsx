@@ -113,6 +113,7 @@ export function PostDetail({
   edit,
   queue = false,
   shareAction,
+  renderPicker,
   readOnly = false,
 }: {
   workspace: Workspace;
@@ -121,6 +122,7 @@ export function PostDetail({
   edit: () => void;
   queue?: boolean;
   shareAction?: React.ReactNode;
+  renderPicker?: React.ComponentProps<typeof SchedulePostDialogView>["renderPicker"];
   readOnly?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
@@ -361,6 +363,7 @@ export function PostDetail({
               <>
                 <ScheduleButton onClick={() => setScheduling(true)} />
                 <SchedulePostDialogView
+                  renderPicker={renderPicker}
                   open={scheduling}
                   onOpenChange={setScheduling}
                   busy={busy}

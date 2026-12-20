@@ -23,7 +23,17 @@ jest.mock("@/lib/auth/auth-client", () => ({ useSession: () => ({ data: { user: 
 jest.mock("@/hooks/use-accounts", () => ({
   useAccounts: (workspaceId?: string | null) => mockUseAccounts(workspaceId),
 }));
-jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
+let mockBigBang = false;
+const mockNextSlots = jest.fn();
+jest.mock("@/hooks/use-features", () => ({
+  useFeatures: () => ({ hasFeature: (feature: string) => mockBigBang && feature === "BIGBANG" }),
+}));
+jest.mock("@/hooks/use-scheduling", () => ({
+  useCategories: (workspaceId: string) => ({
+    data: workspaceId === "ws1" ? [{ id: "news", name: "Team news", color: "blue", position: 0 }] : [],
+  }),
+  useNextSlots: (params: unknown) => mockNextSlots(params),
+}));
 jest.mock("@/features/platform-preview", () => ({ PlatformPostPreview: () => null }));
 jest.mock("@/components/post-content-editor", () => ({
   PostContentEditor: ({ message, onMessageChange }: { message: string; onMessageChange: (value: string) => void }) =>
@@ -82,6 +92,7 @@ const workspace: Workspace = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockBigBang = false;
   window.localStorage.clear();
   global.ResizeObserver = class {
     observe() {}
@@ -112,6 +123,28 @@ function mount(element: ReactElement) {
 function editForm(run: (cmd: WorkspaceCommand) => Promise<boolean>) {
   return createElement(WorkspacePostForm, { workspace, post, busy: false, run, close: jest.fn() });
 }
+
+it("saves the workspace category and selected shared slot for review", async () => {
+  mockBigBang = true;
+  const at = new Date(2031, 3, 7, 9, 30);
+  mockNextSlots.mockReturnValue({
+    data: { platforms: ["linkedin", "x"].map((platform) => ({ platform, scheduledFor: at.toISOString() })) },
+  });
+  const run = jest.fn(async () => true);
+  const { container } = mount(editForm(run));
+  fireEvent.click(screen.getByRole("radio", { name: "Team news" }));
+  expect(mockNextSlots).toHaveBeenLastCalledWith(
+    expect.objectContaining({ workspaceId: "ws1", categoryId: "news", sharedTime: true, accountIds: ["li1", "x1"] }),
+  );
+  expect(screen.queryByText("Different time per platform")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Schedule for next slot/ }));
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({ categoryId: "news", plannedAt: at.toISOString(), intent: "review" }),
+  );
+});
 
 it("uses the Personal destinations with per-account settings for workspace accounts", () => {
   mount(editForm(jest.fn()));

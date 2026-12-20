@@ -1329,6 +1329,7 @@
   "Replied": "Replied",
   "Reply": "Reply",
   "Reply and next": "Reply and next",
+  "Reply privately": "Reply privately",
   "Reply To ID (optional)": "Reply To ID (optional)",
   "Replying as {{account}}": "Replying as {{account}}",
   "Report": "Report",
@@ -1543,6 +1544,7 @@
   "Story": "Story",
   "Story only": "Story only",
   "Story preview unavailable": "Story preview unavailable",
+  "Story reply": "Story reply",
   "Stripe did not return a checkout URL": "Stripe did not return a checkout URL",
   "Stripe did not return a portal URL": "Stripe did not return a portal URL",
   "Submit for review": "Submit for review",
@@ -1968,7 +1970,5 @@
   "YouTube thumbnails must be 2MB or smaller.": "YouTube thumbnails must be 2MB or smaller.",
   "YouTube thumbnails must be JPG or PNG images.": "YouTube thumbnails must be JPG or PNG images.",
   "YouTube video description": "YouTube video description",
-  "YouTube video title": "YouTube video title",
-  "Reply privately": "Reply privately",
-  "Story reply": "Story reply"
+  "YouTube video title": "YouTube video title"
 }

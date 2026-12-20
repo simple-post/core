@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowUpRight, Eye, Heart, MessageSquare, RefreshCw } fro
 import { PlatformFilter } from "@/components/platform-filter";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { PlatformSupportCaption, PlatformSupportPanel } from "@/components/platform-support";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getPlatformById } from "@/components/visual/platforms";
@@ -148,15 +149,19 @@ function InboxRow({
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             <span className="max-w-full truncate text-sm font-semibold text-foreground" title={item.author?.username}>
-              {author}
+              <bdi>{author}</bdi>
             </span>
-            <span className={item.kind === "story_reply" ? "rounded-full bg-muted px-2 py-0.5" : undefined}>
-              {kind}
-            </span>
+            {item.kind === "story_reply" ? (
+              <Badge variant="secondary" className="max-w-full whitespace-normal wrap-anywhere">
+                {kind}
+              </Badge>
+            ) : (
+              <span>{kind}</span>
+            )}
             {showAccount && (
               <>
                 <span aria-hidden>·</span>
-                <span className="max-w-full truncate">{item.accountName}</span>
+                <bdi className="max-w-full truncate">{item.accountName}</bdi>
               </>
             )}
             <span aria-hidden>·</span>
@@ -169,7 +174,7 @@ function InboxRow({
               }).format(new Date(item.createdAt))}
             </time>
           </div>
-          <p className="mt-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          <p dir="auto" className="mt-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {item.body || copy("This item has no text.")}
           </p>
 
@@ -226,7 +231,9 @@ function InboxRow({
           )}
           {showSentReply && item.reply && replyState === "sent" && (
             <div className="mt-2 border-s-2 border-border ps-3 text-sm text-muted-foreground">
-              <p className="wrap-anywhere whitespace-pre-wrap">{item.reply.body}</p>
+              <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
+                {item.reply.body}
+              </p>
               {item.reply.nativeReplyUrl && (
                 <a
                   className="mt-1 inline-block text-xs underline"

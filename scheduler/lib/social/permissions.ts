@@ -16,5 +16,9 @@ export function enabledInboxScopes(platform: string): readonly string[] {
 
 export function hasInboxScopes(scope: string | undefined | null, required: readonly string[]): boolean {
   const granted = new Set(scope?.split(/[\s,]+/u));
-  return required.every((permission) => granted.has(permission));
+  return required.every(
+    (permission) =>
+      granted.has(permission) ||
+      (permission === "instagram_business_manage_comments" && granted.has("instagram_manage_comments")),
+  );
 }

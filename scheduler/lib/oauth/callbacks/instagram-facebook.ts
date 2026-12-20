@@ -156,7 +156,10 @@ export async function handleInstagramFacebookCallback(
       platform: "instagram",
       data: {
         accounts: eligibleAccounts,
-        scope: INSTAGRAM_FACEBOOK_SCOPES.join(","),
+        scope: [
+          ...INSTAGRAM_FACEBOOK_SCOPES,
+          ...["instagram_manage_insights", "instagram_manage_comments"].filter((permission) => granted.has(permission)),
+        ].join(","),
         instagramViaFacebook: true,
         ...(ctx.source && { source: ctx.source }),
         ...(ctx.workspaceId && { workspaceId: ctx.workspaceId }),

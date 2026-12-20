@@ -219,7 +219,9 @@ export function PostLinksModal({
                             {placement.placement === "story"
                               ? copy("Story")
                               : result.platform === "instagram"
-                                ? copy("Reel")
+                                ? result.instagramPhoto
+                                  ? copy("Feed")
+                                  : copy("Reel")
                                 : copy("Page video")}
                           </span>
                           <span className={placement.success ? "text-primary" : "text-destructive"}>

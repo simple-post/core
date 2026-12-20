@@ -36,6 +36,7 @@ import { logClientError } from "@/lib/logger/client";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import {
   failPendingPostingResults,
+  isInstagramPhoto,
   postingOutcomeUncertain,
   mergePostingProgressResult,
   mergePostingProgressResults,
@@ -397,6 +398,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountId: account.id,
           platform: account.platform,
           accountName: getAccountDisplayName(account),
+          instagramPhoto: isInstagramPhoto(account.platform, enabledOverrides[account.id]?.media ?? media),
         })),
       );
       setPostingSucceeded(false);

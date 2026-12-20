@@ -117,6 +117,7 @@ export function workspaceDraftFromPost(workspaceId: string, files: FileInfo[], p
     thread: commonThread,
     quotePostId: post.quotePostId ?? null,
     planning: {
+      categoryId: post.categoryId,
       mode: post.plannedAt ? "schedule" : "draft",
       ownerId: post.ownerId,
       dueAt: post.dueAt ? localTime(post.dueAt) : "",

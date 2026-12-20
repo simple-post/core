@@ -49,7 +49,13 @@ function TeamCopy({ workspace, id, children }: { workspace: string; id: string; 
     <PostDraftProvider
       key={post.id}
       workspaceId={workspace}
-      initialDraft={{ ...draft, postingMode: "draft", scheduledDate: "", scheduledTime: "", planning: null }}>
+      initialDraft={{
+        ...draft,
+        postingMode: "draft",
+        scheduledDate: "",
+        scheduledTime: "",
+        planning: { dueAt: "", categoryId: post.categoryId },
+      }}>
       {children}
     </PostDraftProvider>
   );

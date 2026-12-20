@@ -108,6 +108,7 @@ export function useUpdateScopedPostingSlots() {
 // Next slot per account
 
 export interface NextSlotsParams {
+  sharedTime?: boolean;
   accountIds: string[];
   categoryId?: string | null;
   workspaceId?: string | null;
@@ -117,6 +118,7 @@ export interface NextSlotsParams {
 
 export async function fetchNextSlots(params: NextSlotsParams, copy: SourceCopy): Promise<NextSlotsResponse> {
   const search = new URLSearchParams();
+  if (params.sharedTime) search.set("sharedTime", "1");
   search.set("accountIds", params.accountIds.join(","));
   if (params.categoryId) search.set("categoryId", params.categoryId);
   if (params.excludePostId) search.set("excludePostId", params.excludePostId);
@@ -130,6 +132,7 @@ export async function fetchNextSlots(params: NextSlotsParams, copy: SourceCopy):
 export function useNextSlots(params: NextSlotsParams, enabled = true) {
   const { copy } = useUiCopy();
   const key: Record<string, string> = {
+    sharedTime: params.sharedTime ? "1" : "",
     accountIds: [...params.accountIds].sort().join(","),
     categoryId: params.categoryId ?? "",
     workspaceId: params.workspaceId ?? "",

@@ -4,17 +4,21 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Feature } from "@prisma/client";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { BackLink } from "@/components/back-link";
 import { Navbar } from "@/components/navbar";
 import { PostInspiration } from "@/components/post-inspiration";
 import { PostsDashboard } from "@/components/posts-dashboard";
+import { BigBangSchedulePicker } from "@/components/scheduling/bigbang-schedule-picker";
+import { PostCategoryBadge } from "@/components/scheduling/post-category-badge";
 import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
 import { SharePost } from "@/components/share-post";
 import { Button } from "@/components/ui/button";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useFeatures } from "@/hooks/use-features";
+import { useCategories } from "@/hooks/use-scheduling";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
@@ -42,6 +46,7 @@ export function TeamScreen({
   embedded?: boolean;
 }) {
   const { copy } = useUiCopy();
+  const queryClient = useQueryClient();
   const router = useRouter();
   const params = useSearchParams();
   const { data: session } = useSession();
@@ -68,6 +73,7 @@ export function TeamScreen({
         return true;
       }
       if (cmd.action === "deletePost") router.replace(href("/"));
+      if (bigBang) void queryClient.invalidateQueries({ queryKey: ["posting-slots", "next"] });
       await query.refetch({ throwOnError: true });
       if (cmd.action === "settings" || cmd.action === "remove" || cmd.action === "member") await refresh();
       if (cmd.action === "invite" || cmd.action === "resendInvite") {
@@ -103,7 +109,7 @@ export function TeamScreen({
     </p>
   );
   const item = w?.posts.find((p) => p.id === postId);
-  const bigbang = useFeatures().hasFeature("BIGBANG");
+  const categories = useCategories(id, bigBang && view === "detail" && !!item?.categoryId);
   const canEdit = w?.member.role !== "Viewer";
   if (view === "dashboard" && !w)
     return (
@@ -126,7 +132,10 @@ export function TeamScreen({
               open={(key) => router.push(postHref(key))}
               create={
                 canEdit
-                  ? (day) => router.push(href("/schedule?day=" + encodeURIComponent(day.toISOString())))
+                  ? (day, fromSlot) =>
+                      router.push(
+                        href("/schedule?day=" + encodeURIComponent(day.toISOString()) + (fromSlot ? "&slot=1" : "")),
+                      )
                   : undefined
               }
             />
@@ -188,7 +197,7 @@ export function TeamScreen({
           <p>{copy("Post unavailable.")}</p>
         ) : view === "detail" && item ? (
           <fieldset disabled={busy}>
-            {bigbang && canEdit && deliveryStatus(item) === "published" && (
+            {bigBang && canEdit && deliveryStatus(item) === "published" && (
               <Button
                 variant="outline"
                 size="sm"
@@ -197,7 +206,24 @@ export function TeamScreen({
                 {copy("Recycle")}
               </Button>
             )}
+            {bigBang && (
+              <PostCategoryBadge className="mb-3" category={categories.data?.find((c) => c.id === item.categoryId)} />
+            )}
             <PostDetail
+              renderPicker={
+                bigBang
+                  ? (props) => (
+                      <BigBangSchedulePicker
+                        {...props}
+                        workspaceId={w.id}
+                        scheduling={{ categoryId: item.categoryId ?? null }}
+                        accounts={item.variants.flatMap((v) =>
+                          v.accountId ? [{ id: v.accountId, platform: v.platform }] : [],
+                        )}
+                      />
+                    )
+                  : undefined
+              }
               shareAction={<SharePost postId={item.id} workspaceId={w.id} admin={w.member.role === "Admin"} />}
               key={item.id}
               workspace={w}
@@ -214,6 +240,7 @@ export function TeamScreen({
             post={item}
             recycle={w.posts.find((p) => p.id === recycleId)}
             plannedDay={plannedDay}
+            fromSlot={bigBang && params.get("slot") === "1"}
             busy={busy}
             run={run}
             close={() => router.push(item ? postHref(item.id) : href("/"))}

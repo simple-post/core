@@ -32,6 +32,15 @@ describe("validation issue display", () => {
     ).toBe("Choose who can see this post.");
   });
 
+  it("hides board IDs and API guidance in the Pinterest composer", () => {
+    const board = issue({
+      platform: "pinterest",
+      code: "pinterest_board_required",
+      message: 'Set accountOptions["private-id"].boardId.',
+    });
+    expect(getIssueDisplayMessage(board)).toBe("Select a board");
+  });
+
   it("names the thread post an issue belongs to", () => {
     expect(getIssueDisplayMessage(issue({ field: "thread[0].text", message: "Too long." }))).toBe(
       "Post 2 in thread: Too long.",

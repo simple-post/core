@@ -6,8 +6,6 @@ import { ForbiddenError } from "@/lib/utils/errors";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile } from "@/types";
 
 const BIGBANG_OPTION_KEYS = [
-  "collaborators",
-  "userTags",
   "locationId",
   "shareToFeed",
   "coverUrl",

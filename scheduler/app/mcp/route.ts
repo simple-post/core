@@ -47,6 +47,7 @@ import { TIKTOK_INTERACTION_GUIDANCE } from "@/lib/mcp/tiktok-interactions";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
+import { allowedPlatforms } from "@/lib/outbound-mentions";
 import { pilot } from "@/lib/partner/protocol";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
@@ -192,6 +193,7 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
   ]);
   authContext = {
     ...authContext,
+    outboundPlatforms: await allowedPlatforms(authContext.userId),
     imageFittingEnabled,
     linkUtmEnabled: bigBangEnabled,
     bigBangEnabled,

@@ -23,6 +23,7 @@ export async function readMetaError(response: Response) {
           : typeof error.error_code === "number"
             ? error.error_code
             : undefined,
+      ...(error.is_transient === true && { transient: true }),
       subcode: typeof error.error_subcode === "number" ? error.error_subcode : undefined,
       traceId: typeof error.fbtrace_id === "string" ? error.fbtrace_id : undefined,
     };

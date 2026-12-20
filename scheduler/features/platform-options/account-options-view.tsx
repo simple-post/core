@@ -24,6 +24,8 @@ import { TIKTOK_PRIVACY_LABELS } from "@/lib/tiktok/creator-info";
 import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
+import { PeopleTags } from "./people-tags";
+
 type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
   Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata" | "instagramViaFacebook"> & {
     credentialStatus?: Pick<NonNullable<ConnectedAccount["credentialStatus"]>, "action" | "severity" | "message"> & {
@@ -33,6 +35,7 @@ type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
 
 export interface AccountOptionsProps {
   workspaceId?: string;
+  outbound?: ConnectedAccount[];
   storeThumbnail?: (file: File) => Promise<string>;
   selectedAccountIds: string[];
   options: AccountOptionsMap;
@@ -217,6 +220,8 @@ export function AccountOptionsView({
   media = [],
   onBlockingChange,
   instagramPublishing = false,
+  workspaceId,
+  outbound = [],
 }: AccountOptionsProps & {
   accounts: OptionsAccount[];
   loading?: boolean;
@@ -1201,7 +1206,19 @@ export function AccountOptionsView({
               />
             )}
 
-            {/* Bluesky - No additional options needed */}
+            {outbound
+              .filter((a) => a.id === account.id)
+              .map((a) => (
+                <PeopleTags
+                  key={a.id}
+                  account={a}
+                  accounts={outbound}
+                  workspaceId={workspaceId}
+                  options={accountOptions}
+                  media={media}
+                  update={(key, value) => updateOption(a.id, key, value)}
+                />
+              ))}
             {account.platform === "bluesky" && (
               <p className="text-xs text-muted-foreground">
                 {copy(

@@ -22,6 +22,20 @@
         "idempotent_justification": "Calling it repeatedly only re-reads the current connected account list and has no side effects."
       }
     },
+    "lookup_mention_candidates": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads platform profiles or Pages to identify a publishing tag or mention target.",
+        "open_world_justification": "Sends the search to the social platform for the selected connected account.",
+        "destructive_justification": "Only returns candidate identities to the authorized caller.",
+        "idempotent_justification": "Repeated provider searches use API quota and X can charge for returned accounts."
+      }
+    },
     "upload_media": {
       "annotations": {
         "readOnlyHint": false,

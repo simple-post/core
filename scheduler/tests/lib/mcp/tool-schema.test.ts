@@ -10,6 +10,7 @@ import {
 } from "@/lib/mcp/tools/analytics";
 import { UPLOAD_MEDIA_DESCRIPTION, uploadMediaSchema } from "@/lib/mcp/tools/media";
 import { toMediaFiles } from "@/lib/mcp/tools/media-schema";
+import { lookupMentionCandidatesSchema } from "@/lib/mcp/tools/mention-candidates";
 import { showPostPreviewOutputSchema, showPostPreviewSchema } from "@/lib/mcp/tools/post-preview-ui";
 import {
   createPostSchema,
@@ -38,6 +39,7 @@ type JsonSchemaObject = {
 
 const TOOL_INPUT_SCHEMAS = {
   list_accounts: listAccountsSchema,
+  lookup_mention_candidates: lookupMentionCandidatesSchema,
   get_tiktok_creator_info: getTikTokCreatorInfoSchema,
   upload_media: uploadMediaSchema,
   validate_post: validatePostSchema,

@@ -23,7 +23,7 @@ it("leaves video Stories and Paid Partnership available without BIGBANG", () => 
 it("requires BIGBANG for a photo Story and for the extra Instagram options", () => {
   expect(instagramPublishingRequiresBigBang([instagram], { ig: { placement: "story" } }, [photo])).toBe(true);
   expect(instagramPublishingRequiresBigBang([instagram], { ig: { placement: "both" } }, [photo])).toBe(true);
-  expect(instagramPublishingRequiresBigBang([instagram], { ig: { collaborators: ["partner"] } }, [photo])).toBe(true);
+  expect(instagramPublishingRequiresBigBang([instagram], { ig: { collaborators: ["partner"] } }, [photo])).toBe(false); // OUTBOUND_MENTIONS_INSTAGRAM now controls this option.
   expect(instagramPublishingRequiresBigBang([instagram], { ig: { aiGenerated: false } }, [photo])).toBe(false);
   expect(
     instagramPublishingRequiresBigBang([{ id: "x", platform: "x" }], { x: { collaborators: ["partner"] } }, [photo]),

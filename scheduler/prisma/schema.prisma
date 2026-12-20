@@ -11,6 +11,10 @@ datasource db {
 }
 
 enum Feature {
+  OUTBOUND_MENTIONS_X
+  OUTBOUND_MENTIONS_LINKEDIN
+  OUTBOUND_MENTIONS_FACEBOOK
+  OUTBOUND_MENTIONS_INSTAGRAM
   MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS
@@ -77,6 +81,7 @@ model User {
   sessions                     Session[]
   accounts                     Account[] // For authentication
   connectedAccounts            ConnectedAccount[] // For social media posting
+  xMentionLookupBudget         XMentionLookupBudget?
   webhookEndpoints             WebhookEndpoint[]
   posts                        Post[]
   PendingOAuthConnection       PendingOAuthConnection[]
@@ -132,6 +137,15 @@ model AccountDeletionRequest {
 
   @@index([completedAt, requestedAt])
   @@map("account_deletion_request")
+}
+
+model XMentionLookupBudget {
+  userId String   @id
+  month  DateTime @db.Date
+  units  Int
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("x_mention_lookup_budget")
 }
 
 // The automatic no-credit-card trial every user receives on first sign-in.

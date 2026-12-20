@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
+import { AccountOptionsValueSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -56,6 +58,7 @@ import {
   getUploadMediaDescription,
   uploadMedia,
 } from "./tools/media";
+import { lookupMentionCandidatesOutputSchema, lookupMentionCandidatesSchema } from "./tools/mention-candidates";
 import { registerPhotoVideoTools } from "./tools/photo-video";
 import {
   createShowPostPreviewOutputSchema,
@@ -279,6 +282,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
+  outboundPlatforms?: string[];
   mediaEnabled?: boolean;
   partnerPilot?: boolean;
   uiLocale?: Locale;
@@ -306,7 +310,7 @@ export interface McpToolAuthContext {
 /** Return the full inferred schema with feature-specific fields hidden from unentitled callers. */
 function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled">,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "outboundPlatforms">,
   withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   let result: z.ZodObject = !context.bigBangEnabled && withoutBigBang ? withoutBigBang : schema;
@@ -317,6 +321,22 @@ function postToolSchema<T extends z.ZodRawShape>(
     if ("firstComment" in result.shape) omitted.firstComment = true;
   }
   if (Object.keys(omitted).length > 0) result = result.omit(omitted as never);
+  if ("accountOptions" in result.shape) {
+    const visible = new Set(context.outboundPlatforms);
+    const hide = Object.fromEntries(
+      Object.entries({
+        instagram: ["instagramTags", "collaborators", "userTags"],
+        facebook: ["facebookTags", "facebookMentions"],
+        linkedin: ["linkedinMentions"],
+        x: ["taggedUserIds"],
+      })
+        .filter(([platform]) => !visible.has(platform))
+        .flatMap(([, keys]) => keys.map((k) => [k, true])),
+    );
+    const current = result.shape.accountOptions;
+    const hidden = z.record(z.string(), AccountOptionsValueSchema.omit(hide as never).optional()).optional();
+    result = result.safeExtend({ accountOptions: current.description ? hidden.describe(current.description) : hidden });
+  }
   return result as z.ZodObject<T>;
 }
 
@@ -997,6 +1017,32 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       }
     },
   );
+
+  if (context.outboundPlatforms?.length)
+    registerMeasuredTool(
+      context,
+      server,
+      "lookup_mention_candidates",
+      {
+        title: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates.title,
+        description:
+          "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.",
+        inputSchema: lookupMentionCandidatesSchema,
+        outputSchema: lookupMentionCandidatesOutputSchema,
+        annotations: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates,
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["accounts:read"] }] },
+      },
+      async ({ workspaceId, ...input }) => {
+        try {
+          requireScope(context, "accounts:read", workspaceId);
+          const scope = await resolveMcpWorkspace(context, workspaceId);
+          const result = await lookupMentionCandidates({ ...input, ...scope });
+          return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+        } catch (error) {
+          return errorResult(error, context);
+        }
+      },
+    );
 
   registerMeasuredTool(
     context,

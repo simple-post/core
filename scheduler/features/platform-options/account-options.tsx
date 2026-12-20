@@ -38,6 +38,13 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
   return (
     <AccountOptionsView
       {...props}
+      workspaceId={workspaceId}
+      outbound={accounts.filter((a) =>
+        hasFeature(
+          ("OUTBOUND_MENTIONS_" +
+            (a.platform === "twitter" ? "x" : a.platform).toUpperCase()) as import("@prisma/client").Feature,
+        ),
+      )}
       accounts={accounts}
       loading={isLoading}
       loadBoards={loadBoards}

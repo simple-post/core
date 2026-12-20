@@ -11,6 +11,17 @@ datasource db {
 }
 
 enum Feature {
+  IMPORT_EXTERNAL_X
+  IMPORT_EXTERNAL_LINKEDIN
+  IMPORT_EXTERNAL_FACEBOOK
+  IMPORT_EXTERNAL_INSTAGRAM
+  IMPORT_EXTERNAL_THREADS
+  IMPORT_EXTERNAL_BLUESKY
+  IMPORT_EXTERNAL_TELEGRAM
+  IMPORT_EXTERNAL_YOUTUBE
+  IMPORT_EXTERNAL_TIKTOK
+  IMPORT_EXTERNAL_PINTEREST
+  IMPORT_EXTERNAL_FOREM
   MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS
@@ -52,6 +63,8 @@ model User {
   mediaSources MediaSource[]
   mediaOwnerId String? @unique
   previewTransfers PreviewTransfer[]
+  nativeReadReservations NativeReadReservation[]
+  nativeScanClocks NativeScanClock[]
   partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
   personalWorkspaceColor String @default("none")
@@ -424,6 +437,8 @@ model ConnectedAccount {
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]
   socialActivityItems SocialActivityItem[]
+  nativePostImport NativePostImport?
+  importedNativePosts Post[] @relation("NativeSource")
   socialActivitySync SocialActivitySync?
   socialActivityReplies SocialActivityReply[]
 
@@ -500,12 +515,56 @@ model PendingOAuthConnection {
 }
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
+model NativePostImport {
+  accountId String @id
+  account ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  enabledAt DateTime?
+  nextCheckAt DateTime?
+  // While the worker drains a paginated sweep, remember when automatic scanning is due.
+  resumeScheduleAt DateTime?
+  lastAutomaticAttemptAt DateTime?
+  secretHash String?
+  lastError String?
+  cursor String?
+  since DateTime?
+  startedAt DateTime?
+  completedAt DateTime?
+  lease String?
+  leaseUntil DateTime?
+  @@index([nextCheckAt])
+  @@map("native_post_import")
+}
+
+model NativeScanClock {
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+  key String
+  attemptedAt DateTime
+
+  @@id([userId, key])
+  @@map("native_scan_clock")
+}
+
+model NativeReadReservation {
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  id String @id @default(cuid())
+  userId String
+  createdAt DateTime @default(now())
+  quantity Int
+  @@index([userId, createdAt])
+  @@map("native_read_reservation")
+}
+
 model Post {
   repeatRule Json?
   // Root of a recycled post family. Survives deletion of the original.
   recycledFromId String?
   shares PostShare[]
   previewLink PreviewPost?
+  importedNativeId String?
+  importedNativeAccountId String?
+  importedNativeAccount ConnectedAccount? @relation("NativeSource", fields: [importedNativeAccountId], references: [id], onDelete: Cascade)
+  @@unique([importedNativeAccountId, importedNativeId])
   // Transferred workspace deliveries retain their original media namespace.
   storageOwnerId String?
   workspaceReviewId String?

@@ -267,6 +267,8 @@ export async function refreshPostAnalytics(params: {
             account: { workspaceId: params.workspaceId ?? null },
           }
         : {}),
+      // X metrics arrive in the bounded timeline read, including for manual per-post views.
+      AND: [{ OR: [{ platform: { notIn: ["x", "twitter"] } }, { post: { importedNativeAccountId: null } }] }],
       ...(params.rowIds ? { id: { in: params.rowIds } } : {}),
       ...(params.postIds ? { postId: { in: params.postIds } } : {}),
       ...(params.accountIds ? { accountId: { in: params.accountIds } } : {}),

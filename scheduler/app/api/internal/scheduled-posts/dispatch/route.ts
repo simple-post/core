@@ -6,6 +6,7 @@ import { relayOpenAiMilestones } from "@/lib/analytics/openai-ads";
 import { env } from "@/lib/env";
 import { createLogger, serializeError } from "@/lib/logger";
 import { runSeries } from "@/lib/media-series/runner";
+import { runNativePostTracking } from "@/lib/native-posts/import";
 import { maintainConnections } from "@/lib/partner/connection";
 import { runPhotoVideoQueue } from "@/lib/photo-video/service";
 import { runBackgroundAnalyticsRefresh } from "@/lib/post-analytics/background";
@@ -84,6 +85,11 @@ export async function POST(req: NextRequest) {
       const { cleanWorkspaceLibraries } = await import("@/lib/media-library/service");
       await cleanWorkspaceLibraries().catch(() => log.warn("Media cleanup will retry"));
       await runSeries().catch(() => log.warn("Media series will retry"));
+      try {
+        await runNativePostTracking();
+      } catch {
+        log.warn("Native post tracking will retry");
+      }
     });
     return NextResponse.json(result, { status: 200 });
   } catch (error) {

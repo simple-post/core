@@ -10,6 +10,7 @@ import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { getUserFeatures, requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { allowsPlatform, allowedPlatforms } from "@/lib/import-external";
 import { authLogger } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
@@ -52,7 +53,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       throw new BadRequestError("Instagram with Facebook Login is disabled.");
 
     const requestedReconnectId = request.nextUrl.searchParams.get("reconnectAccountId");
-    const config = getPlatformOAuthConfig(platform);
+    const config = getPlatformOAuthConfig(
+      platform,
+      ["linkedin", "tiktok"].includes(platform) && (await allowsPlatform(allowedPlatforms, session.user.id, platform)),
+    );
 
     const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
     const { workspaceId, userId } = await workspaceConnections(

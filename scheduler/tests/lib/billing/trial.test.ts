@@ -203,6 +203,7 @@ describe("getTrialPlatformUsage", () => {
 
     expect(mockPrisma.post.findMany).toHaveBeenCalledWith({
       where: {
+        importedNativeAccountId: null,
         userId: "user-1",
         createdAt: { gte: trial.startsAt },
         status: { notIn: ["draft"] },

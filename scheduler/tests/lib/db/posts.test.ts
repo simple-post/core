@@ -106,8 +106,16 @@ it.each([
 
   const result = await new PostsModel("u1")[method]({ page: 2, limit: 25 });
 
+  const where = {
+    userId: "u1",
+    workspaceReviewId: null,
+    status,
+    ...(status === "published" && {
+      OR: [{ importedNativeAccountId: null }, { importedNativeAccount: { workspaceId: null } }],
+    }),
+  };
   expect(postMock.findMany).toHaveBeenCalledWith({
-    where: { userId: "u1", workspaceReviewId: null, status },
+    where,
     include: include ?? {
       media: true,
       accounts: true,
@@ -118,7 +126,7 @@ it.each([
     skip: 25,
     take: 25,
   });
-  expect(postMock.count).toHaveBeenCalledWith({ where: { userId: "u1", workspaceReviewId: null, status } });
+  expect(postMock.count).toHaveBeenCalledWith({ where });
   expect(result.pagination).toEqual({
     page: 2,
     limit: 25,

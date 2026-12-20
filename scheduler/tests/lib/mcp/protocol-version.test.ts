@@ -24,6 +24,7 @@ const TOOL_NAMES = [
   "validate_post",
   "preview_post",
   "show_post_preview",
+  "reply_to_post",
   "record_threads_schedule",
   "create_post",
   "inspect_posts",
@@ -750,4 +751,17 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
   } finally {
     process.env = previous;
   }
+});
+
+it("rejects a reply without a numeric parent before looking up an account", async () => {
+  const request = { accountId: "personal", message: "Thanks!", idempotencyKey: "test-reply" };
+  for (const parentPostId of [undefined, "", "https://www.threads.com/@user/post/ABC"]) {
+    const response = await POST(
+      modernRequest("tools/call", { name: "reply_to_post", arguments: { ...request, parentPostId } }),
+    );
+    const body = await response.json();
+    expect(body.error?.code === -32_602 || body.result?.isError === true).toBe(true);
+    expect(JSON.stringify(body)).toContain("parentPostId");
+  }
+  expect(prisma.connectedAccount.findFirst).not.toHaveBeenCalled();
 });

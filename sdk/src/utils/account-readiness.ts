@@ -2,6 +2,7 @@ import axios from "axios";
 
 import { getMetaCredentialRejection, isMetaCredentialPlatform, metaPlatformLabel } from "./meta-credential-rejection";
 
+import { validateThreadsReplyTarget } from "../publishers/threads/validation";
 import { getXTextLength } from "../publishers/x/validation";
 import { PostError, PostErrorType } from "../types";
 import {
@@ -96,6 +97,27 @@ export async function checkAccountReadiness(
       if (platform === "threads") base = "https://graph.threads.net/v1.0";
       else if (instagram?.graphApi === "facebook") base = "https://graph.facebook.com/v25.0";
       const id = platform === "instagram" ? instagram!.businessAccountId : options!.threads!.credentials!.userId;
+      // Check the required parent before the optional quota read, which may fail open.
+      const parentId = platform === "threads" ? options?.threads?.replyToId : undefined;
+      if (parentId !== undefined) {
+        const invalid = validateThreadsReplyTarget(parentId);
+        if (invalid) return [invalid];
+        try {
+          const parent = await get<{ id?: string }>(`${base}/${parentId}`, credentials.accessToken, { fields: "id" });
+          if (parent?.id !== parentId) {
+            block(displayMessage("Threads did not confirm the requested reply target."), "reply_target_unverified");
+            return issues;
+          }
+        } catch (error) {
+          const issue = readinessFailure(platform, error);
+          if (issue.severity === "error") return [issue];
+          block(
+            displayMessage("The Threads reply target is unavailable. Choose an accessible post."),
+            "reply_target_unavailable",
+          );
+          return issues;
+        }
+      }
       const quota = await get<{ data?: Array<{ quota_usage?: number; config?: { quota_total?: number } }> }>(
         `${base}/${encodeURIComponent(id)}/${platform === "instagram" ? "content_publishing_limit" : "threads_publishing_limit"}`,
         credentials.accessToken,
@@ -120,21 +142,6 @@ export async function checkAccountReadiness(
             { platform: String(platform) },
           ),
         );
-      if (platform === "threads" && options?.threads?.replyToId) {
-        try {
-          await get(`${base}/${encodeURIComponent(options.threads.replyToId)}`, credentials.accessToken, {
-            fields: "id",
-          });
-        } catch (error) {
-          if ((error as { response?: { status?: number } }).response?.status === 404)
-            block(
-              displayMessage("The Threads reply target is unavailable. Choose an accessible post."),
-              "reply_target_unavailable",
-            );
-          else throw error;
-        }
-      }
-
       break;
     }
     case "pinterest": {

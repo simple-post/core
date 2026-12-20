@@ -55,12 +55,13 @@ import type {
   RepostTarget,
   ThreadChainState,
   ThreadSegment,
+  ReplyVerificationResult,
   ThreadSegmentResult,
   ThreadsVideoProcessing,
 } from "@simple-post/sdk";
 import type { Logger } from "pino";
 
-export interface PostingResult {
+export interface PostingResult extends ReplyVerificationResult {
   accountId: string;
   platform: string;
   success: boolean;
@@ -278,7 +279,8 @@ async function postSingleSegment(
       // alone). Fall back to building the URL from the post id otherwise.
       const postUrl =
         result.url ??
-        ((platform === "facebook" || platform === "instagram") && options[platform]?.placement === "story"
+        (result.replyVerification ||
+        ((platform === "facebook" || platform === "instagram") && options[platform]?.placement === "story")
           ? undefined
           : generatePostUrl(platform, result.id, {
               username: account.username ?? undefined,
@@ -301,6 +303,8 @@ async function postSingleSegment(
         platform: account.platform,
         success: true,
         postUrl,
+        parentPostId: result.parentPostId,
+        replyVerification: result.replyVerification,
         postId: result.id,
         message: result.message,
         details: sanitizeForJson(result.details),
@@ -533,6 +537,8 @@ async function postSegmentsToAccount(
       segmentResults.push({
         index: i,
         success: segmentResult.success,
+        parentPostId: segmentResult.parentPostId,
+        replyVerification: segmentResult.replyVerification,
         postId: segmentResult.postId,
         postUrl: segmentResult.postUrl,
         error: segmentResult.error,

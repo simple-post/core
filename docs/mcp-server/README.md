@@ -20,6 +20,14 @@ Run the [Scheduler app](../scheduler-app/README.md). Use your deployment's `/mcp
 
 Tool registrations live in [`scheduler/lib/mcp/server.ts`](../../scheduler/lib/mcp/server.ts); implementations live in [`scheduler/lib/mcp/tools`](../../scheduler/lib/mcp/tools/). Widgets use MCP Apps with text/structured fallbacks. Build widgets with `yarn workspace @simple-post/scheduler build:mcp-widgets` from the repository root, or use the Scheduler's `dev`/`build` commands which include this step.
 
+## Replying on Threads
+
+Use `reply_to_post` with `posts:write` for one immediate reply from a personal Threads account. Supply `accountId` from `list_accounts`, `message`, a unique `idempotencyKey` and the exact numeric Threads media ID as a string in `parentPostId`. Optional `media` uses the same format as `create_post`. The tool disables automatic reposts. After a timeout, retry the same request with the same key.
+
+A permalink or shortcode cannot substitute for a media ID. [Meta restricts replies outside your own threads](https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/create-replies/). SimplePost checks the parent before publishing. Meta can still reject the reply.
+
+Check `postingResults` for publication success, the reply's `postId` and its `postUrl` when available. For both `reply_to_post` and Threads replies via `create_post`, `parentPostId` comes from Meta's response after publication. A `replyVerification` of `verified` means the observed parent matches the requested ID. A `mismatch` means it differs. An `unverified` result means Meta did not confirm the parent. In both cases the reply already published. Check Threads and do not resend.
+
 ## Analytics and Social Inbox
 
 These tools require the corresponding SimplePost feature grant. Omit `workspaceId` for Personal or pass a team workspace ID from `list_workspaces`. Existing SimplePost connections can use these tools when their accounts have the corresponding feature.

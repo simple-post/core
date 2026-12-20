@@ -203,3 +203,15 @@ it.each([undefined, false, true])("advertises LinkedIn PDF document support only
     expect(serialized.includes('"document"')).toBe(Boolean(enabled));
   }
 });
+
+it.each([
+  [{ scope: "posts:write" }, true],
+  [{ scope: "posts:read" }, false],
+  [{ readOnly: true }, false],
+  [{ teamOnly: true }, false],
+  [{ videoOnly: true }, false],
+] as const)("limits reply_to_post to personal write access %j", (access, expected) => {
+  jest.mocked(registerAppTool).mockClear();
+  registerTools(new McpServer({ name: "test", version: "1" }), { userId: "user", ...access });
+  expect(jest.mocked(registerAppTool).mock.calls.some((call) => call[1] === "reply_to_post")).toBe(expected);
+});

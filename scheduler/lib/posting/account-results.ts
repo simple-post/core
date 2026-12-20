@@ -17,6 +17,8 @@ export function toAccountResultsMap(results: PostingResult[]): AccountResultsMap
       accountId: result.accountId,
       platform: result.platform,
       success: result.success,
+      parentPostId: result.parentPostId,
+      replyVerification: result.replyVerification,
       postId: result.postId,
       postUrl: result.postUrl,
       error: result.error,

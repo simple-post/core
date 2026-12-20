@@ -1931,5 +1931,12 @@
   "Reset": "リセット",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "このアカウントの接続を解除すると、予約配信に失敗する場合があります。公開済みの投稿は引き続き表示されます。",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "お使いのOSに対応するコマンドを使用してください。行全体をコピーしてから、SimplePostアカウントでサインインしてください。",
-  "Last decision": "最終決定"
+  "Last decision": "最終決定",
+  "Refresh mentions": "メンションを更新",
+  "Activity type": "アクティビティの種類",
+  "Account mention": "アカウントへのメンション",
+  "Account mentions": "アカウントへのメンション",
+  "Account tag": "アカウントのタグ付け",
+  "Account tags": "アカウントのタグ付け",
+  "Show all activity": "すべてのアクティビティ"
 }

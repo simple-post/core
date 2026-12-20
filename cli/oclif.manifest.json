@@ -812,7 +812,9 @@
           "options": [
             "comment",
             "reply",
-            "quote"
+            "quote",
+            "mention",
+            "tag"
           ],
           "type": "option"
         },
@@ -889,6 +891,12 @@
             "forem"
           ],
           "type": "option"
+        },
+        "mentions": {
+          "description": "Fetch account mentions and media tags.",
+          "name": "mentions",
+          "allowNo": false,
+          "type": "boolean"
         },
         "reset": {
           "description": "Start again from the newest posts.",

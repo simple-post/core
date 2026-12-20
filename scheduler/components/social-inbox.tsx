@@ -79,7 +79,16 @@ function InboxRow({
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const [showSentReply, setShowSentReply] = useState(false);
   const author = item.author?.name || item.author?.username || copy("Unknown author");
-  const kind = item.kind === "quote" ? copy("Quote post") : item.kind === "reply" ? copy("Reply") : copy("Comment");
+  const kind =
+    item.kind === "mention"
+      ? copy("Account mention")
+      : item.kind === "tag"
+        ? copy("Account tag")
+        : item.kind === "quote"
+          ? copy("Quote post")
+          : item.kind === "reply"
+            ? copy("Reply")
+            : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
   const isLiked = item.liked || liking;
   const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
@@ -264,17 +273,19 @@ function InboxRow({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <Button
-            ref={previewTrigger}
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-9 text-muted-foreground"
-            aria-label={copy("Preview original post")}
-            title={copy("Preview original post")}
-            onClick={() => setPreviewOpen(true)}>
-            <Eye aria-hidden />
-          </Button>
+          {item.postId && (
+            <Button
+              ref={previewTrigger}
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9 text-muted-foreground"
+              aria-label={copy("Preview original post")}
+              title={copy("Preview original post")}
+              onClick={() => setPreviewOpen(true)}>
+              <Eye aria-hidden />
+            </Button>
+          )}
           {hasNativeItemLink && (
             <Button asChild variant="ghost" size="icon" className="size-9 text-muted-foreground">
               <a
@@ -349,13 +360,14 @@ export function SocialInbox({
   const { copy, locale } = useUiCopy();
   const transport = useContext(InboxTransport);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  const [activityKind, setActivityKind] = useState("");
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
   const queryClient = useQueryClient();
   const queryKey = ["social-inbox", viewerId, workspaceId];
   const feed = useInfiniteQuery({
-    queryKey: [...queryKey, selectedPlatforms, needsReply],
+    queryKey: [...queryKey, selectedPlatforms, needsReply, activityKind],
     initialPageParam: "",
     queryFn: ({ pageParam }): Promise<InboxPage & { canManage?: boolean }> => {
       if (transport)
@@ -363,6 +375,7 @@ export function SocialInbox({
       const query = new URLSearchParams();
       if (workspaceId) query.set("workspace", workspaceId);
       for (const platform of selectedPlatforms) query.append("platform", platform);
+      if (activityKind) query.set("kind", activityKind);
       if (needsReply) query.set("needsReply", "true");
       if (pageParam) query.set("cursor", pageParam);
       return inboxRequest<InboxPage>(`${base}/inbox?${query}`);
@@ -379,7 +392,9 @@ export function SocialInbox({
   for (const account of accounts) {
     accountCounts.set(account.platform, (accountCounts.get(account.platform) ?? 0) + 1);
   }
-  const platforms = [...accountCounts.keys()].sort((a, b) => platformLabel(a).localeCompare(platformLabel(b)));
+  const platforms = [
+    ...new Set([...accountCounts.keys(), ...accounts.flatMap((account) => account.mentionStreams ?? [])]),
+  ].sort((a, b) => platformLabel(a).localeCompare(platformLabel(b)));
   const lastSync = accounts
     .flatMap((account) => account.lastSyncedAt ?? [])
     .sort()
@@ -425,17 +440,30 @@ export function SocialInbox({
       await (transport
         ? transport.refresh({ automatic: true })
         : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost({ automatic: true })));
+      if (
+        !transport &&
+        accounts.some((account) => account.mentionStreams?.some((stream) => stream !== "x" && stream !== "linkedin"))
+      ) {
+        await inboxRequest(
+          workspaceHref(base + "/inbox/refresh", workspaceId),
+          jsonPost({ automatic: true, mentions: true }),
+        );
+      }
       // A server-side sync may have updated the cache since our last read.
       await refresh();
       return true;
     },
   });
 
-  async function sync(reset: boolean) {
+  async function sync(reset: boolean, mentions = false) {
     setSyncing(true);
     setSyncError(undefined);
     try {
-      const input = { reset, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) };
+      const input = {
+        reset,
+        ...(mentions && { mentions }),
+        ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}),
+      };
       await (transport
         ? transport.refresh(input)
         : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
@@ -472,6 +500,11 @@ export function SocialInbox({
         <h1 className="text-2xl font-semibold tracking-tight">{copy("Inbox")}</h1>
         {!unsupported && (
           <div className="flex items-center gap-2.5">
+            {!transport && canManage && accounts.some((a) => a.mentionStreams?.length) && (
+              <Button disabled={syncing} variant="outline" size="sm" onClick={() => sync(false, true)}>
+                {copy("Refresh mentions")}
+              </Button>
+            )}
             <span className="text-xs text-muted-foreground" role="status">
               {syncing || autoSync.isFetching
                 ? copy("Checking for new activity…")
@@ -561,6 +594,20 @@ export function SocialInbox({
                 selected={selectedPlatforms}
                 onChange={(update) => setSelectedPlatforms((current) => update(current).sort())}
               />
+              {!transport && accounts.some((a) => a.mentionStreams?.length) && (
+                <select
+                  className="rounded-md border bg-background px-2 py-1 text-sm"
+                  aria-label={copy("Activity type")}
+                  value={activityKind}
+                  onChange={(event) => setActivityKind(event.target.value)}>
+                  <option value="">{copy("Show all activity")}</option>
+                  <option value="comment">{copy("Comment")}</option>
+                  <option value="reply">{copy("Reply")}</option>
+                  <option value="quote">{copy("Quote post")}</option>
+                  <option value="mention">{copy("Account mentions")}</option>
+                  <option value="tag">{copy("Account tags")}</option>
+                </select>
+              )}
               <Button
                 size="sm"
                 type="button"

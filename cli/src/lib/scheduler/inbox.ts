@@ -5,7 +5,7 @@ import { PromptSession } from "../ux/prompt.js";
 export interface InboxItem {
   id: string;
   platform: string;
-  kind: "comment" | "reply" | "quote";
+  kind: "comment" | "reply" | "quote" | "mention" | "tag";
   accountName: string;
   body: string;
   nativeUrl?: string;

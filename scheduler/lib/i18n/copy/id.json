@@ -1931,5 +1931,12 @@
   "Reset": "Atur ulang",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Pengiriman terjadwal mungkin gagal jika Anda memutuskan koneksi akun ini. Postingan yang sudah diterbitkan akan tetap tayang.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Gunakan perintah untuk sistem operasi Anda. Salin seluruh baris, lalu masuk dengan akun SimplePost Anda.",
-  "Last decision": "Keputusan terakhir"
+  "Last decision": "Keputusan terakhir",
+  "Refresh mentions": "Muat ulang sebutan",
+  "Activity type": "Jenis aktivitas",
+  "Account mention": "Sebutan akun",
+  "Account mentions": "Sebutan akun",
+  "Account tag": "Tanda akun",
+  "Account tags": "Tanda akun",
+  "Show all activity": "Semua aktivitas"
 }

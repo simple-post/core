@@ -2005,5 +2005,12 @@
   "Reset": "Redefinir",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "As entregas agendadas podem falhar se você desconectar esta conta. As publicações já feitas continuarão no ar.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Use o comando do seu sistema operacional. Copie a linha inteira e depois entre na sua conta SimplePost.",
-  "Last decision": "Última decisão"
+  "Last decision": "Última decisão",
+  "Refresh mentions": "Atualizar menções",
+  "Activity type": "Tipo de atividade",
+  "Account mention": "Menção à conta",
+  "Account mentions": "Menções à conta",
+  "Account tag": "Marcação da conta",
+  "Account tags": "Marcações da conta",
+  "Show all activity": "Todas as atividades"
 }

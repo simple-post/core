@@ -16,7 +16,7 @@ jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireBrowserSession: jest.fn() }));
-jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
+jest.mock("@/lib/features", () => ({ getUserFeatures: async () => [], hasFeature: async () => false }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/workspaces/connections", () => ({
   workspaceConnections: async (userId: string, workspaceId: string | null) => ({

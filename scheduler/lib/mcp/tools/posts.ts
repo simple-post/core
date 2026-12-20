@@ -198,7 +198,16 @@ const mcpPostSchema = z.object({
   quotePostId: z.string().nullable(),
 });
 
+const replyVerificationFields = {
+  parentPostId: z.string().optional().describe("Parent ID reported by Threads after publishing."),
+  replyVerification: z
+    .enum(["verified", "mismatch", "unverified"])
+    .optional()
+    .describe("A reply has already published. Do not retry if the parent differs or cannot be verified."),
+};
+
 const threadSegmentResultSchema = z.object({
+  ...replyVerificationFields,
   index: z.number(),
   success: z.boolean(),
   postId: z.string().optional(),
@@ -208,6 +217,7 @@ const threadSegmentResultSchema = z.object({
 });
 
 const postingResultSchema = z.object({
+  ...replyVerificationFields,
   accountId: z.string(),
   platform: z.string(),
   success: z.boolean(),
@@ -1562,6 +1572,19 @@ export async function discardScheduledPost(
 
 type PostToAccountsResults = Awaited<ReturnType<typeof postToAccounts>>;
 
+function mapThreadResultsForMcp(segments: PostToAccountsResults[number]["threadResults"]) {
+  return segments?.map((s) => ({
+    index: s.index,
+    success: s.success,
+    parentPostId: s.parentPostId,
+    replyVerification: s.replyVerification,
+    postId: s.postId,
+    postUrl: s.postUrl,
+    error: s.error,
+    message: s.message,
+  }));
+}
+
 function mapPostingResultsForMcp(
   results: PostToAccountsResults,
   retryScheduled: boolean,
@@ -1587,16 +1610,11 @@ function mapPostingResultsForMcp(
           }
         : recoveryForResult(r, retryScheduled),
     postUrl: r.postUrl,
+    parentPostId: r.parentPostId,
+    replyVerification: r.replyVerification,
     postId: r.postId,
     placementResults: r.placementResults,
-    threadResults: r.threadResults?.map((s) => ({
-      index: s.index,
-      success: s.success,
-      postId: s.postId,
-      postUrl: s.postUrl,
-      error: s.error,
-      message: s.message,
-    })),
+    threadResults: mapThreadResultsForMcp(r.threadResults),
   }));
 }
 
@@ -1629,8 +1647,11 @@ function buildReplayResponse(
       error: result.error,
       message: result.message,
       postUrl: result.postUrl,
+      parentPostId: result.parentPostId,
+      replyVerification: result.replyVerification,
       postId: result.postId,
       placementResults: result.placementResults,
+      threadResults: mapThreadResultsForMcp(post.threadResults?.[result.accountId]),
     })),
     warnings,
     summary: {

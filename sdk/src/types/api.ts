@@ -237,7 +237,14 @@ export const validationRequestSchema = z.object({
 
 export type ValidationRequestInput = z.infer<typeof validationRequestSchema>;
 
-export interface ThreadSegmentResult {
+export interface ReplyVerificationResult {
+  /** Parent reported by Threads after publishing, never inferred from the request. */
+  parentPostId?: string;
+  /** Publication succeeded even if the parent could not be confirmed. Do not retry. */
+  replyVerification?: "verified" | "mismatch" | "unverified";
+}
+
+export interface ThreadSegmentResult extends ReplyVerificationResult {
   index: number;
   success: boolean;
   postId?: string;
@@ -258,7 +265,7 @@ export const PlacementResultSchema = z.object({
 
 export type PlacementResult = z.infer<typeof PlacementResultSchema>;
 
-export interface PostingResult {
+export interface PostingResult extends ReplyVerificationResult {
   accountId: string;
   platform: Platform | string;
   success: boolean;

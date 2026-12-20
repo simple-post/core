@@ -385,6 +385,7 @@ export type {
   CreatePostInput,
   ValidationRequestInput,
   PostingResult,
+  ReplyVerificationResult,
   PostingSummary,
   ThreadSegment,
   ThreadSegmentResult,

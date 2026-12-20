@@ -85,6 +85,7 @@ import {
   previewPost,
   updateScheduledPost,
 } from "./tools/posts";
+import { replyToPost, replyToPostSchema } from "./tools/reply";
 import { getSchedule, showScheduleOutputSchema, showScheduleSchema } from "./tools/schedule";
 import { BIGBANG_POST_FIELD_NAMES, formatPlatformTimes, type BigBangPostOutput } from "./tools/scheduling";
 import { registerSchedulingTools } from "./tools/scheduling-tools";
@@ -94,7 +95,7 @@ import { registerWorkspaceTools } from "./tools/workspaces";
 import { POST_PREVIEW_WIDGET_URI, registerMcpUiResources, SCHEDULE_WIDGET_URI } from "./ui/resources";
 import { youtubeAnalyticsMessage, youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "./youtube-analytics";
 
-import type { PlacementResult } from "@simple-post/sdk";
+import type { ReplyVerificationResult } from "@simple-post/sdk";
 
 const log = createLogger("mcp:tools");
 
@@ -587,27 +588,13 @@ function formatPreviewDetails(result: {
     .join("\n");
 }
 
-function formatPostingResults(
-  results: Array<{
-    accountId: string;
-    platform: string;
-    success: boolean;
-    error?: string;
-    message?: string;
-    postUrl?: string;
-    postId?: string;
-    recovery?: { automaticRetry: boolean };
-    placementResults?: PlacementResult[];
-    threadResults?: Array<{
-      index: number;
-      success: boolean;
-      postId?: string;
-      postUrl?: string;
-      error?: string;
-      message?: string;
-    }>;
-  }>,
-): string {
+function formatReplyVerification(result: ReplyVerificationResult) {
+  if (!result.replyVerification) return "";
+  const parent = result.parentPostId ? ` (parent ${result.parentPostId})` : "";
+  return `Threads reply verification: ${result.replyVerification}${parent}`;
+}
+
+function formatPostingResults(results: Awaited<ReturnType<typeof createPost>>["postingResults"]): string {
   if (results.length === 0) {
     return "";
   }
@@ -617,6 +604,7 @@ function formatPostingResults(
       const details = [
         result.postUrl ? mcpText("mcpLink", { url: result.postUrl }) : "",
         !result.postUrl && result.postId ? mcpText("mcpPostId", { id: result.postId }) : "",
+        formatReplyVerification(result),
         result.message ?? "",
         result.error ?? "",
       ]
@@ -629,6 +617,7 @@ function formatPostingResults(
                 const segmentDetails = [
                   segment.postUrl ? mcpText("mcpLink", { url: segment.postUrl }) : "",
                   !segment.postUrl && segment.postId ? mcpText("mcpPostId", { id: segment.postId }) : "",
+                  formatReplyVerification(segment),
                   segment.message ?? "",
                   segment.error ?? "",
                 ]
@@ -1213,6 +1202,37 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
   );
 
   if (!context.readOnly && !context.teamOnly && hasMcpScope(context.scope, "posts:write")) {
+    registerMeasuredTool(
+      context,
+      server,
+      "reply_to_post",
+      {
+        title: "Reply to a Threads post",
+        description:
+          "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.",
+        inputSchema: replyToPostSchema,
+        outputSchema: createCreatePostOutputSchema(false),
+        annotations: MCP_TOOL_ANNOTATIONS.reply_to_post,
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["posts:write"] }] },
+      },
+      async (input) => {
+        try {
+          requireScope(context, "posts:write");
+          const result = await replyToPost(context.userId, input);
+          const details =
+            result.postingResults.length > 0
+              ? formatCreatedPostDetails(result)
+              : mcpText("mcpPostId", { id: result.post.id }) + " · " + statusLabel(result.post.status);
+          return {
+            structuredContent: result,
+            content: [{ type: "text", text: result.message + "\n\n" + details }],
+          };
+        } catch (error) {
+          return errorResult(error, context);
+        }
+      },
+    );
+
     registerMeasuredTool(
       context,
       server,

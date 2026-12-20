@@ -60,3 +60,37 @@ it("distinguishes definitive token failures from optional scope failures without
     code: "account_unauthorized",
   });
 });
+
+describe("Threads reply preflight", () => {
+  const check = () =>
+    checkAccountReadiness(
+      "threads",
+      {},
+      {
+        threads: { replyToId: "123", credentials: { accessToken: "secret", userId: "456" } },
+      },
+    );
+
+  it.each([400, 403, 404, 500, undefined])("blocks a failed target check (%s)", async (status) => {
+    get.mockRejectedValueOnce(status ? { response: { status } } : new Error("timeout"));
+    expect(await check()).toContainEqual(
+      expect.objectContaining({ severity: "error", code: "reply_target_unavailable" }),
+    );
+    expect(get.mock.calls[0][0]).toBe("https://graph.threads.net/v1.0/123");
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it("blocks mismatched IDs", async () => {
+    get.mockResolvedValueOnce({ data: { id: "456" } });
+    expect(await check()).toContainEqual(
+      expect.objectContaining({ severity: "error", code: "reply_target_unverified" }),
+    );
+  });
+
+  it("checks quota after matching the requested ID", async () => {
+    get
+      .mockResolvedValueOnce({ data: { id: "123" } })
+      .mockResolvedValueOnce({ data: { data: [{ quota_usage: 1, config: { quota_total: 50 } }] } });
+    expect(await check()).toEqual([]);
+  });
+});

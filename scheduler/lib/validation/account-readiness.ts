@@ -104,11 +104,13 @@ export async function validateAccountReadiness(
           }),
         );
     } catch {
-      result.warnings.push(
+      const requireParent =
+        result.platform === "threads" && params.accountOptions?.[account.id]?.replyToId !== undefined;
+      (requireParent ? result.errors : result.warnings).push(
         describeDisplayMessage(
           {
             platform: result.platform,
-            severity: "warning",
+            severity: requireParent ? "error" : "warning",
             code: "account_readiness_unverified",
             field: "account",
             message: "Current account eligibility could not be verified. Check the connection and retry validation.",

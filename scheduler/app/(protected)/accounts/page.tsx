@@ -730,10 +730,11 @@ function ScopedAccountsPage({
                     ) : (
                       accountActions
                     ))
-                  }
-                >
-    {account.nativeTrackingPolicy && <NativePostTracking account={account} workspaceId={workspaceId} canManage={canManage} />}
-   </AccountCardView>
+                  }>
+                  {account.nativeTrackingPolicy && (
+                    <NativePostTracking account={account} workspaceId={workspaceId} canManage={canManage} />
+                  )}
+                </AccountCardView>
               );
             })}
           </AccountsSection>

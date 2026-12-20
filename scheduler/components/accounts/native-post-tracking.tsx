@@ -117,7 +117,7 @@ export function NativePostTracking({
   }
 
   return (
-    <div className="mt-2 space-y-1">
+    <div className="mt-4 flex min-w-0 flex-wrap items-center gap-2 border-t border-border pt-4 [&>p]:w-full">
       {canManage && (
         <>
           {policy && (
@@ -141,6 +141,7 @@ export function NativePostTracking({
           {(eligible || enabled) && (
             <Button
               size="sm"
+              className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
               variant="outline"
               type="button"
               disabled={busy}
@@ -152,6 +153,7 @@ export function NativePostTracking({
             <>
               <Button
                 size="sm"
+                className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
                 variant="outline"
                 type="button"
                 disabled={busy || cooldown}
@@ -164,7 +166,7 @@ export function NativePostTracking({
                 </p>
               )}
               {scanStatus && (
-                <p role="status" className="text-xs">
+                <p role="status" className="text-xs text-muted-foreground">
                   {t(scanStatus)}
                 </p>
               )}
@@ -174,6 +176,7 @@ export function NativePostTracking({
       )}
       <Button
         size="sm"
+        className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
         type="button"
         variant="ghost"
         disabled={busy}
@@ -182,15 +185,19 @@ export function NativePostTracking({
       </Button>
       {posts &&
         (posts.length > 0 ? (
-          <ul className="space-y-2">
+          <ul className="w-full min-w-0 divide-y divide-border">
             {posts.map((post) => (
-              <li key={post.id} className="text-sm break-words">
+              <li key={post.id} className="py-2 text-sm wrap-anywhere">
                 <time className="text-xs text-muted-foreground">
                   {new Date(post.publishedAt).toLocaleDateString(locale)}
                 </time>{" "}
-                <span>{post.message}</span>{" "}
+                <bdi>{post.message}</bdi>{" "}
                 {post.url && (
-                  <a className="underline" href={post.url} target="_blank" rel="noreferrer">
+                  <a
+                    className="rounded-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
+                    href={post.url}
+                    target="_blank"
+                    rel="noreferrer">
                     {t("nativeTrackingOpen")}
                   </a>
                 )}
@@ -201,7 +208,12 @@ export function NativePostTracking({
           <p className="text-xs">{t("nativeTrackingEmpty")}</p>
         ))}
       {posts && next && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => load(next)}>
+        <Button
+          size="sm"
+          className="h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => load(next)}>
           {copy("Load more")}
         </Button>
       )}
@@ -211,10 +223,14 @@ export function NativePostTracking({
         </p>
       )}
       {enabled && setup && (
-        <div className="space-y-1 text-xs">
+        <div className="w-full min-w-0 space-y-1 rounded-lg bg-muted p-3 text-xs">
           <p>{t("nativeTrackingRelay")}</p>
-          <code className="block break-all">{setup.url}</code>
-          <code className="block break-all">{setup.secret}</code>
+          <code dir="ltr" className="block break-all">
+            {setup.url}
+          </code>
+          <code dir="ltr" className="block break-all">
+            {setup.secret}
+          </code>
         </div>
       )}
     </div>

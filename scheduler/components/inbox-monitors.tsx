@@ -16,6 +16,7 @@ interface Data {
     query: string;
     name: string;
     paused: boolean;
+    top: boolean;
     intervalMinutes: number;
     lastError: string | null;
   }[];
@@ -133,6 +134,8 @@ export function InboxMonitors({
             className="space-y-2"
             onSubmit={(e) => {
               e.preventDefault();
+              if (busy || (isX && !paid)) return;
+              setPaid(false);
               action.mutate({ action: "search", query: term, top, paid });
             }}>
             <div className="flex flex-wrap gap-2">
@@ -204,6 +207,7 @@ export function InboxMonitors({
                       query: term,
                       name: name.trim() || undefined,
                       id: edit || undefined,
+                      top,
                       intervalMinutes: interval,
                     })
                   }>
@@ -239,6 +243,7 @@ export function InboxMonitors({
                   onClick={() => {
                     setTerm(m.query);
                     setName(m.name);
+                    setTop(m.top);
                     setIntervalMinutes(m.intervalMinutes);
                     setEdit(m.id);
                   }}>

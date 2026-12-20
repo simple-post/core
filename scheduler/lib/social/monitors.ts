@@ -209,6 +209,7 @@ export async function monitors(scope: Scope, input: Input) {
     const data = {
       query,
       name: input.name ?? query,
+      top: input.top ?? false,
       intervalMinutes: Math.max(platform === "youtube" ? 360 : 30, input.intervalMinutes ?? 60),
     };
     if (input.id)
@@ -245,11 +246,17 @@ export async function refreshMonitors() {
   await prisma.socialDiscovery.deleteMany({ where: { publishedAt: { lt: new Date(now.getTime() - 29 * day) } } });
   const due = await prisma.socialMonitor.findMany({
     where: { paused: false, nextCheckAt: { lte: now } },
-    take: 4,
+    take: 40,
     orderBy: { nextCheckAt: "asc" },
-    include: { account: { select: { userId: true, workspaceId: true } } },
+    include: { account: { select: { userId: true, workspaceId: true, platform: true, platformAccountId: true } } },
   });
+  // Leave other queries for this profile due until the next dispatch.
+  const profiles = new Set<string>();
   for (const m of due) {
+    if (profiles.size >= 4) break;
+    const profile = m.account.platform + ":" + m.account.platformAccountId;
+    if (profiles.has(profile)) continue;
+    profiles.add(profile);
     const where = { id: m.id, paused: false, nextCheckAt: m.nextCheckAt };
     const claim = await prisma.socialMonitor.updateMany({
       where,
@@ -260,7 +267,7 @@ export async function refreshMonitors() {
     try {
       await monitors(
         { userId, workspaceId, actorId: userId, background: true },
-        { action: "search", accountId: m.accountId, query: m.query },
+        { action: "search", accountId: m.accountId, query: m.query, top: m.top },
       );
       await prisma.socialMonitor.updateMany({
         where: { id: m.id },

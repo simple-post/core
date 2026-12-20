@@ -20,6 +20,7 @@ CREATE TABLE "social_monitor" (
     "name" TEXT NOT NULL,
     "query" TEXT NOT NULL,
     "paused" BOOLEAN NOT NULL DEFAULT false,
+    "top" BOOLEAN NOT NULL DEFAULT false,
     "intervalMinutes" INTEGER NOT NULL DEFAULT 60,
     "nextCheckAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "lastCheckedAt" TIMESTAMP(3),

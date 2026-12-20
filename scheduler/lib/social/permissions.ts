@@ -2,7 +2,10 @@ import { appSettings } from "@/lib/config/runtime";
 const permissions: Readonly<Record<string, readonly string[]>> = {
   x: ["like.read", "like.write"],
   facebook: ["pages_read_engagement", "pages_read_user_content", "pages_manage_engagement"],
-  instagram: ["instagram_business_manage_comments"],
+  instagram: [
+    "instagram_business_manage_comments",
+    ...(process.env.INSTAGRAM_STORY_VERIFY_TOKEN ? ["instagram_business_manage_messages"] : []),
+  ],
   threads: ["threads_read_replies"],
   linkedin: ["r_member_social_feed", "w_member_social_feed"],
   youtube: ["https://www.googleapis.com/auth/youtube.force-ssl"],
@@ -19,6 +22,7 @@ export function hasInboxScopes(scope: string | undefined | null, required: reado
   return required.every(
     (permission) =>
       granted.has(permission) ||
+      (permission === "instagram_business_manage_messages" && granted.has("instagram_manage_messages")) ||
       (permission === "instagram_business_manage_comments" && granted.has("instagram_manage_comments")),
   );
 }

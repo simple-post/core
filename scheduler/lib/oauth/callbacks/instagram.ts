@@ -8,6 +8,7 @@ import type { CallbackContext } from "@/lib/oauth/types";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { subscribeStories } from "@/lib/social/story-replies";
 
 async function exchangeForLongLivedToken(shortLivedToken: string): Promise<{ accessToken: string; expiresIn: number }> {
   const config = getPlatformOAuthConfig("instagram")!;
@@ -129,6 +130,8 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
       return NextResponse.redirect(`${ctx.baseURL}/inbox?connection=account`);
     if (!ctx.reconnectAccountId) platformAccountId = ctx.inboxIdentity;
   }
+  if (ctx.scope?.split(/[,\s]+/u).includes("instagram_business_manage_messages"))
+    await subscribeStories(platformAccountId, longLivedToken, false);
   await upsertConnectedAccount({
     userId: ctx.userId,
     ...(ctx.workspaceId && { workspaceId: ctx.workspaceId, initiatorId: ctx.initiatorId }),

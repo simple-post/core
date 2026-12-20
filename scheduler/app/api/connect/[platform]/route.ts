@@ -126,6 +126,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           ...INSTAGRAM_FACEBOOK_SCOPES,
           ...(insights ? ["instagram_manage_insights"] : []),
           ...(comments ? ["instagram_manage_comments"] : []),
+          ...(comments && inboxScopes.includes("instagram_business_manage_messages")
+            ? ["instagram_manage_messages", "pages_manage_metadata"]
+            : []),
           ...(shopping ? ["catalog_management", "instagram_shopping_tag_products"] : []),
         ].join(","),
         auth_type: "rerequest",

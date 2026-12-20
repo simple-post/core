@@ -2116,5 +2116,7 @@
   "Reset": "إعادة ضبط",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "قد تفشل عمليات التسليم المجدولة إذا فصلت هذا الحساب. ستظل المنشورات المنشورة متاحة.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "استخدم الأمر المناسب لنظام التشغيل لديك. انسخ السطر كاملًا، ثم سجّل الدخول بحساب SimplePost.",
-  "Last decision": "آخر قرار"
+  "Last decision": "آخر قرار",
+  "Reply privately": "ردّ خاص",
+  "Story reply": "ردّ على قصة"
 }

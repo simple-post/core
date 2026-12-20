@@ -1968,5 +1968,7 @@
   "Reset": "Нулиране",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Планираните доставки може да се провалят, ако прекъснете връзката с този акаунт. Публикуваните публикации ще останат активни.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Използвайте командата за вашата операционна система. Копирайте целия ред, след което влезте с акаунта си в SimplePost.",
-  "Last decision": "Последно решение"
+  "Last decision": "Последно решение",
+  "Reply privately": "Отговори лично",
+  "Story reply": "Отговор на история"
 }

@@ -23,6 +23,7 @@ import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
 import { enabledInboxScopes, hasInboxScopes } from "./permissions";
+import { checkStoryReply, sendStoryReply, storyOpen } from "./story-replies";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
 
@@ -45,7 +46,7 @@ const ACTION_TIMEOUT_MS = 90_000;
 
 class InboxReconnectRequiredError extends BadRequestError {}
 
-export type SocialActivityKind = "comment" | "reply" | "quote";
+export type SocialActivityKind = "comment" | "reply" | "quote" | "story_reply";
 
 export interface SocialInboxQuery {
   excludeYouTube?: boolean;
@@ -762,7 +763,10 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         body: item.body,
         createdAt: item.createdAtNative?.toISOString() ?? item.eventAt.toISOString(),
         author: item.author ? (object(item.author) as SocialComment["author"]) : undefined,
-        canReply: item.canReply && !(item.platform === "threads" && reply?.status === "sent"),
+        canReply:
+          item.canReply &&
+          (item.kind !== "story_reply" || storyOpen(item.eventAt)) &&
+          !(item.platform === "threads" && reply?.status === "sent"),
         canLike: item.canLike && (item.platform !== "x" || hasInboxScopes(item.account.scope, ["like.write"])),
         liked: item.liked,
         likeStatus: item.likeStatus ?? undefined,
@@ -1373,6 +1377,7 @@ export async function sendSocialReply(
     }
     throw new ConflictError("This inbox item already has a reply.");
   }
+  if (item.kind === "story_reply") checkStoryReply(item.eventAt, body);
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);
   await requireSocialInbox(userId);
@@ -1414,11 +1419,15 @@ export async function sendSocialReply(
     throw new ConflictError("A reply is already pending for this item, or this key belongs to a different reply.");
   }
 
-  const response = await replyToSocialComment({
-    account: socialAccount(account),
-    target: providerTarget(item),
-    text: body,
-  }).catch(() => ({
+  const response = await (
+    item.kind === "story_reply"
+      ? sendStoryReply(account, object(item.providerData).recipient, body)
+      : replyToSocialComment({
+          account: socialAccount(account),
+          target: providerTarget(item),
+          text: body,
+        })
+  ).catch(() => ({
     ok: false as const,
     error: { code: "uncertain" as const, message: "Check the platform to confirm delivery." },
   }));

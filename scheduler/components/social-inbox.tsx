@@ -79,7 +79,14 @@ function InboxRow({
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const [showSentReply, setShowSentReply] = useState(false);
   const author = item.author?.name || item.author?.username || copy("Unknown author");
-  const kind = item.kind === "quote" ? copy("Quote post") : item.kind === "reply" ? copy("Reply") : copy("Comment");
+  const kind =
+    item.kind === "story_reply"
+      ? copy("Story reply")
+      : item.kind === "quote"
+        ? copy("Quote post")
+        : item.kind === "reply"
+          ? copy("Reply")
+          : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
   const isLiked = item.liked || liking;
   const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
@@ -143,7 +150,9 @@ function InboxRow({
             <span className="max-w-full truncate text-sm font-semibold text-foreground" title={item.author?.username}>
               {author}
             </span>
-            <span>{kind}</span>
+            <span className={item.kind === "story_reply" ? "rounded-full bg-muted px-2 py-0.5" : undefined}>
+              {kind}
+            </span>
             {showAccount && (
               <>
                 <span aria-hidden>·</span>
@@ -189,7 +198,7 @@ function InboxRow({
                   data-inbox-reply
                   className="gap-1.5 px-2">
                   <MessageSquare className="size-4" aria-hidden />
-                  {copy("Reply")}
+                  {item.kind === "story_reply" ? copy("Reply privately") : copy("Reply")}
                 </Button>
               )}
               {replyState === "sent" && (

@@ -1931,5 +1931,7 @@
   "Reset": "重置",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "断开此账号连接后，定时发布可能会失败。已发布的帖子仍会保持在线。",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "使用适用于你操作系统的命令。复制整行，然后登录你的 SimplePost 账号。",
-  "Last decision": "上次决定"
+  "Last decision": "上次决定",
+  "Reply privately": "私信回复",
+  "Story reply": "快拍回复"
 }

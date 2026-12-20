@@ -5,6 +5,7 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
+import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
@@ -12,6 +13,7 @@ import { CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS } from "@/lib/oauth/co
 import { OAuthCallbackError } from "@/lib/oauth/errors";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets, decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
+import { subscribeStories } from "@/lib/social/story-replies";
 import { handleApiError, BadRequestError, ConflictError, NotFoundError, GoneError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
@@ -181,6 +183,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const scope = data.scope || null;
+    if (
+      data.instagramViaFacebook &&
+      scope?.split(/[,\s]+/u).includes("instagram_manage_messages") &&
+      (await hasPlatformFeature(owner.userId, "SOCIAL_INBOX", "instagram"))
+    ) {
+      for (const a of selectedAccounts)
+        await subscribeStories(
+          a.id,
+          decryptConnectedAccountSecrets({ accessToken: a.accessToken, refreshToken: null, tokenMetadata: null })
+            .accessToken,
+          true,
+        );
+    }
 
     await prisma.$transaction(async (tx) => {
       for (const account of selectedAccounts) {

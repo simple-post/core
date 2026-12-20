@@ -1968,5 +1968,7 @@
   "Reset": "Sıfırla",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Bu hesabın bağlantısını keserseniz planlanmış teslimatlar başarısız olabilir. Yayınlanan gönderiler yayında kalır.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "İşletim sisteminize uygun komutu kullanın. Satırın tamamını kopyalayın, ardından SimplePost hesabınızla oturum açın.",
-  "Last decision": "Son karar"
+  "Last decision": "Son karar",
+  "Reply privately": "Özel yanıtla",
+  "Story reply": "Hikâye yanıtı"
 }

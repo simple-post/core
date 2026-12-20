@@ -70,6 +70,7 @@ export function createPostingProgressStream(run: (onResult: PostingResultCallbac
               type: "error",
               error: getResponseError(data, response.status),
               status: response.status,
+              ...(typeof body.reference === "string" && { reference: body.reference }),
               ...(typeof body.code === "string" && { code: body.code }),
               ...(typeof body.reason === "string" && { reason: body.reason }),
               ...(body.details !== undefined && { details: sanitizeForJson(body.details) }),
@@ -77,7 +78,8 @@ export function createPostingProgressStream(run: (onResult: PostingResultCallbac
           }
         })
         .catch((error: unknown) => {
-          send({ type: "error", error: error instanceof Error ? error.message : "Failed to post" });
+          console.error("Posting stream failed", error);
+          send({ type: "error", error: "Failed to post" });
         })
         .finally(() => {
           if (!connected) return;

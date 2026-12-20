@@ -89,6 +89,7 @@ export function CategoryPicker({
               )}>
               <CategoryDot color={category.color} />
               <span className="truncate">{category.name}</span>
+              {category.paused && <strong className="text-amber-500">{copy("Paused")}</strong>}
             </button>
           );
         })}

@@ -1,9 +1,10 @@
 "use client";
 
-import { useUiTranslation } from "@/lib/i18n/client";
 import { type ReactNode, useId, useRef } from "react";
 
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
+
+import { useUiTranslation } from "@/lib/i18n/client";
 
 import { PlatformIcon } from "../platform-icon";
 
@@ -57,7 +58,14 @@ export function PreviewSwitcher({
         onKeyDown={(event) => {
           if (items.length === 0) return;
           let index: number;
-          switch (event.key) {
+          const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+          switch (
+            rtl && event.key === "ArrowLeft"
+              ? "ArrowRight"
+              : rtl && event.key === "ArrowRight"
+                ? "ArrowLeft"
+                : event.key
+          ) {
             case "ArrowRight":
             case "ArrowDown": {
               index = (activeIndex + 1) % items.length;
@@ -101,6 +109,7 @@ export function PreviewSwitcher({
             tabIndex={index === activeIndex ? 0 : -1}
             onClick={() => onSelect(item.id)}>
             <PlatformIcon platform={item.platform} className="platform-logo" />
+            {index === activeIndex && <span className="text-xs font-medium wrap-anywhere">{item.platformLabel}</span>}
           </button>
         ))}
       </div>

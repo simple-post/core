@@ -6,7 +6,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { cn } from "@/lib/utils";
 
-import { deliveryStatus, type Workspace } from "./types";
+import { workspacePostStatus, deliveryStatus, type Workspace } from "./types";
 
 export function PlannerCalendar({
   workspace,
@@ -31,7 +31,7 @@ export function PlannerCalendar({
     if (time < range.fetchStart || time >= range.fetchEnd) continue;
     const status = deliveryStatus(post);
     if (status === "canceled") continue;
-    const state = workspace.states.find((s) => s.id === post.stateId);
+    const label = workspacePostStatus(workspace, post, post, copy).label;
     items.push({
       key: post.id,
       time,
@@ -40,11 +40,7 @@ export function PlannerCalendar({
         message: post.title,
         status,
         platforms: post.variants.map((v) => v.platform),
-        details: state && (
-          <span className="block truncate text-[10px] text-muted-foreground">
-            {state.kind === "approved" ? copy("Approved") : state.name}
-          </span>
-        ),
+        details: <span className="block truncate text-xs font-medium text-foreground">{label}</span>,
       },
     });
   }

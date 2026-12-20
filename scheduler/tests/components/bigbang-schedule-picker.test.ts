@@ -63,7 +63,8 @@ describe("BigBangSchedulePicker", () => {
       { id: "bs1", platform: "bluesky" },
     ]);
     expect(html).toContain("Schedule for next slot");
-    expect(html).not.toContain("Bluesky ·");
+    expect(html.split("</button>")[0]).not.toContain("Bluesky ·");
+    expect(html).toContain("Bluesky ·");
   });
 
   it("lists each platform when the next slots differ and offers per-platform times", () => {

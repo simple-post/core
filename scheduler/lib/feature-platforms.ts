@@ -19,8 +19,12 @@ export function storedPlatformNames(platforms: readonly string[]): string[] {
 }
 
 /** No list means inherited access. An empty list grants no platforms. */
-export async function featurePlatforms(userId: string, feature: PlatformFeature): Promise<string[] | undefined> {
-  const grant = await prisma.userFeature.findUnique({
+export async function featurePlatforms(
+  userId: string,
+  feature: PlatformFeature,
+  client: Pick<Prisma.TransactionClient, "userFeature"> = prisma,
+): Promise<string[] | undefined> {
+  const grant = await client.userFeature.findUnique({
     where: { userId_feature: { userId, feature } },
     select: { restrictPlatforms: true, platforms: true },
   });
@@ -47,9 +51,10 @@ export async function scopedFeaturePlatforms(
   actorId: string,
   ownerId = actorId,
   selected?: string[],
+  client: Pick<Prisma.TransactionClient, "userFeature"> = prisma,
 ): Promise<string[] | undefined> {
-  const actor = await featurePlatforms(actorId, feature);
-  const owner = ownerId === actorId ? undefined : await featurePlatforms(ownerId, feature);
+  const actor = await featurePlatforms(actorId, feature, client);
+  const owner = ownerId === actorId ? undefined : await featurePlatforms(ownerId, feature, client);
   return intersectPlatforms(intersectPlatforms(actor, owner), selected);
 }
 

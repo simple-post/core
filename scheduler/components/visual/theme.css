@@ -12,13 +12,13 @@
   --secondary: #161616;
   --secondary-foreground: #f5f5f5;
   --muted: #161616;
-  --muted-foreground: #858585;
+  --muted-foreground: #a3a3a3;
   --accent: #c6f432;
   --accent-foreground: #0a0a0a;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #232323;
-  --input: #1c1c1c;
+  --border: #303030;
+  --input: #414141;
   --ring: #c6f432;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
@@ -36,6 +36,18 @@
   --sidebar-ring: #c6f432;
 }
 
+@layer base {
+  :where(button, a, input, select, textarea, [role="tab"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  :where(input, textarea, [tabindex]) {
+    scroll-margin-block: 6rem;
+  }
+  :where(button:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
+}
 @theme inline {
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);

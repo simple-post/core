@@ -26,6 +26,7 @@ import {
   MAX_CATEGORIES_PER_SCOPE,
   type CategoryColor,
   type PostCategorySummary,
+  type PostCategoryWithCounts,
 } from "@/lib/categories/constants";
 import { movePositions, sortCategories } from "@/lib/categories/reorder";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -42,7 +43,7 @@ function CategoryRow({
   onDelete,
   onUpdate,
 }: {
-  category: PostCategorySummary;
+  category: PostCategoryWithCounts;
   index: number;
   count: number;
   scopes: PostingSlotScopeConfig[];
@@ -80,7 +81,7 @@ function CategoryRow({
           <span className="min-w-0 truncate text-sm font-medium">{category.name}</span>
           {category.paused ? (
             <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-              {copy("Paused")}
+              {copy("Paused")} · {category.postCounts?.scheduled ?? 0}
             </span>
           ) : null}
           {category.shuffle ? (
@@ -180,7 +181,19 @@ function CategoryRow({
                 size="sm"
                 variant={category.paused ? "default" : "outline"}
                 disabled={busy}
-                onClick={() => void onUpdate({ paused: !category.paused })}>
+                onClick={() => {
+                  if (
+                    category.paused &&
+                    !window.confirm(
+                      [
+                        copy("Scheduled posts on hold") + " · " + (category.postCounts?.scheduled ?? 0),
+                        copy("Overdue posts may publish as soon as you resume this category."),
+                      ].join("\n"),
+                    )
+                  )
+                    return;
+                  void onUpdate({ paused: !category.paused });
+                }}>
                 {category.paused ? copy("Resume category") : copy("Pause category")}
               </Button>
               <Button
@@ -258,6 +271,7 @@ export function CategoriesSettings({
 
   return (
     <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{copy("Saved automatically")}</p>
       {isLoading ? <p className="text-sm text-muted-foreground">{copy("Loading categories…")}</p> : null}
       {error ? (
         <p role="alert" className="text-sm text-destructive">

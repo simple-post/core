@@ -43,7 +43,7 @@ export interface PaginatedResult<T> {
 
 // Category and per-account schedule rows travel with every mapped post.
 const POST_SCHEDULING_INCLUDE = {
-  category: { select: { id: true, name: true, color: true } },
+  category: { select: { id: true, name: true, color: true, paused: true } },
   accountSchedules: { select: { accountId: true, scheduledFor: true }, orderBy: { scheduledFor: "asc" } },
 } as const;
 
@@ -196,7 +196,7 @@ export class PostsModel {
         userId: this.userId,
         workspaceReviewId: null,
         status: { not: "draft" },
-        OR: [{ scheduledFor: range }, { accountSchedules: { some: { scheduledFor: range } } }],
+        OR: [{ scheduledFor: range }, { publishedAt: range }, { accountSchedules: { some: { scheduledFor: range } } }],
       },
       include: {
         media: true,

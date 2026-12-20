@@ -40,7 +40,11 @@ async function approved(
   if (!review || post.currentReviewId !== review.id || post.state.kind !== "approved")
     throw new ConflictError(serverMessage("Approve the current version before releasing it"));
   const content = snapshotSchema.parse(review.snapshot);
-  if (immediate) authorize(member, "approve");
+  if (immediate) {
+    authorize(member, "approve");
+    if (content.plannedAt)
+      throw new ConflictError(serverMessage("Choose a future publication time before continuing."));
+  }
   authorize(member, "editPost");
   return { post, content };
 }
@@ -189,7 +193,7 @@ export async function release(
       where: { id: postId },
       data: { plannedAt: scheduledFor, deliveredAt: new Date(), revision: { increment: 1 } },
     });
-    await recordEvent(tx, postId, actor, "scheduled", "", reviewId);
+    await recordEvent(tx, postId, actor, immediate ? "publish requested" : "scheduled", "", reviewId);
     return delivery.id;
   });
   if (immediate && deliveryId) await publishWorkspacePostNow(deliveryId, reviewId);

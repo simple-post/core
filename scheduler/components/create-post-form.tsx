@@ -54,13 +54,21 @@ import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
 import { accountIdsForPlatforms, parseSlotPrefill } from "@/lib/scheduling/slot-link";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
 import { isScheduledTimeError, isTrialSubmissionError } from "@/lib/utils/api-response-error";
 import {
   getDraftScheduledFor,
   getLocalScheduledDateTimeError,
   parseLocalScheduledDateTime,
 } from "@/lib/validations/scheduled-time";
-import type { AccountOptionsMap, AccountOverridesMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
+import type {
+  SocialPost,
+  AccountOptionsMap,
+  AccountOverridesMap,
+  MediaFile,
+  PostingMode,
+  ThreadSegment,
+} from "@/types";
 
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
@@ -148,9 +156,11 @@ export function CreatePostForm() {
   const quoteAccountsAppliedRef = useRef<string | null>(null);
   const [showPostLinksModal, setShowPostLinksModal] = useState(false);
   const [outcomeUncertain, setOutcomeUncertain] = useState(false);
+  const [receipt, setReceipt] = useState<SocialPost>();
   const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
   const [postingSucceeded, setPostingSucceeded] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string>();
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [trialSubmissionError, setTrialSubmissionError] = useState<string | null>(null);
 
@@ -336,6 +346,8 @@ export function CreatePostForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmissionError(undefined);
+    setReceipt(undefined);
     setSubmittedPostId(undefined);
     setOutcomeUncertain(false);
     composer.setSubmitAttempted(true);
@@ -472,7 +484,7 @@ export function CreatePostForm() {
       }, {} as AccountOptionsMap);
 
       if (Object.keys(filteredAccountOptions).length > 0) {
-        body.accountOptions = filteredAccountOptions;
+        body.accountOptions = webAccountOptions(filteredAccountOptions, selectedAccounts);
       }
 
       if (Object.keys(enabledOverrides).length > 0) {
@@ -506,6 +518,7 @@ export function CreatePostForm() {
       saveDestinationSelection(selectedAccountIds);
       // The new post occupies slots, so cached next-slot suggestions are stale.
       if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
+      setReceipt(data.post);
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) clearRecoveryDraft();
 
@@ -537,6 +550,8 @@ export function CreatePostForm() {
       const errorMessage = error instanceof Error ? error.message : copy("Failed to create post. Please try again.");
       if (postingMode === "schedule" && isScheduledTimeError(error)) {
         setScheduleError(errorMessage);
+      } else if (postingMode !== "now" && !isTrialSubmissionError(error)) {
+        setSubmissionError(errorMessage);
       }
       // The client-side projection can be stale (another tab, or an agent
       // posting over MCP). Keep the server's verdict on screen rather than only
@@ -649,6 +664,7 @@ export function CreatePostForm() {
         <div id="composer-time" tabIndex={-1} className="space-y-2 scroll-mt-24">
           <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
           <SchedulePicker
+            after={quotePost?.status === "scheduled" ? quotePost.scheduledFor : null}
             scheduledDate={scheduledDate}
             scheduledTime={scheduledTime}
             onScheduledDateChange={setScheduledDate}
@@ -667,6 +683,13 @@ export function CreatePostForm() {
       platformOptions={composer.sections.platformOptions}
       feedback={
         <div className="space-y-3">
+          {submissionError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive wrap-anywhere">
+              {submissionError}
+            </p>
+          )}
           {storageError && (
             <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm">
               <div className="flex items-center gap-1.5 text-destructive">
@@ -692,10 +715,12 @@ export function CreatePostForm() {
           ) : null}
 
           {composer.sections.validationFeedback}
+          {composer.sections.summary()}
         </div>
       }
       preview={composer.sections.preview(scheduledForPreview)}>
       <PostLinksModal
+        receipt={receipt}
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
         outcomeUncertain={outcomeUncertain}

@@ -146,6 +146,7 @@ export interface SocialPost {
 }
 
 export interface PostCategoryRef {
+  paused?: boolean;
   id: string;
   name: string;
   color: string;

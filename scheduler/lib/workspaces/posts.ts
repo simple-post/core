@@ -20,12 +20,14 @@ import { changeSettings } from "./settings";
 export async function recordEvent(
   tx: Tx,
   postId: string,
-  actor: Pick<Actor, "id" | "name">,
+  actor: Pick<Actor, "id" | "name"> & { email?: string },
   kind: string,
   body: string,
   reviewId?: string,
 ) {
-  await tx.teamEvent.create({ data: { postId, actorId: actor.id, actorName: actor.name, kind, body, reviewId } });
+  await tx.teamEvent.create({
+    data: { postId, actorId: actor.id, actorName: actor.name?.trim() || actor.email || "", kind, body, reviewId },
+  });
 }
 export function stale(): never {
   throw new ConflictError(serverMessage("This post changed. Reload it before continuing."));
@@ -34,7 +36,7 @@ export async function runCommand(
   actor: Actor,
   workspaceId: string,
   cmd: Exclude<WorkspaceCommand, { action: "release" }>,
-  options?: { transaction: Tx; newPostId?: string },
+  options?: { transaction: Tx; newPostId?: string; directPublish?: boolean },
 ) {
   const execute = async (
     tx: Tx,
@@ -82,7 +84,7 @@ export async function runCommand(
       if (cmd.action === "approve" || cmd.action === "decide") authorize(member, "approve");
       else if (cmd.action === "submit" || !member.approver) authorize(member, "edit");
       if (!post) stale();
-      return applyReviewAction(tx, post, actor, cmd);
+      return applyReviewAction(tx, post, actor, cmd, options?.directPublish);
     }
     const states = await tx.teamState.findMany({ where: { workspaceId } });
     const state = (kind: string) => states.find((s) => s.kind === kind)!.id;
@@ -235,6 +237,7 @@ export async function applyReviewAction(
   post: Prisma.TeamPostGetPayload<{ include: { state: true; workspace: { select: { creatorId: true } } } }>,
   actor: Pick<Actor, "id" | "name">,
   cmd: Extract<WorkspaceCommand, { action: "comment" | "decide" | "submit" | "approve" }>,
+  directPublish = false,
 ): Promise<TeamPost | TeamReview | { id: string | null } | undefined> {
   const { workspaceId } = post;
   const states = await tx.teamState.findMany({ where: { workspaceId } });
@@ -290,6 +293,13 @@ export async function applyReviewAction(
       revision: { increment: 1 },
     },
   });
-  await recordEvent(tx, post.id, actor, direct ? "approved" : "submitted", "", review.id);
+  await recordEvent(
+    tx,
+    post.id,
+    actor,
+    direct ? (directPublish ? "direct publish" : "approved") : "submitted",
+    "",
+    review.id,
+  );
   return review;
 }

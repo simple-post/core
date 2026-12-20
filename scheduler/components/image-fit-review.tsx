@@ -10,10 +10,19 @@ import type { MediaFile } from "@/types";
 
 import type { ImageFit, ImageFitContent, ValidationIssue } from "@simple-post/sdk";
 
-type ImageSlot = { key: string; label: string; url: string; replace: (url: string, file?: MediaFile) => void };
+type ImageSlot = {
+  contentType?: string;
+  altText?: string;
+  editAlt?: (text: string) => void;
+  remove?: () => void;
+  key: string;
+  label: string;
+  url: string;
+  replace: (url: string, file?: MediaFile) => void;
+};
 
 /** Locations include account overrides, thread images and video covers. */
-function imageSlots(content: ImageFitContent, copy: SourceCopy): ImageSlot[] {
+function imageSlots(content: ImageFitContent, copy: SourceCopy, names: Record<string, string> = {}): ImageSlot[] {
   const slots: ImageSlot[] = [];
   const add = (media: MediaFile[] | undefined, prefix: string, label = prefix) => {
     for (const [index, item] of (media ?? []).entries()) {
@@ -22,6 +31,14 @@ function imageSlots(content: ImageFitContent, copy: SourceCopy): ImageSlot[] {
           key: `${prefix}.${index}`,
           label: copy("{{location}} · image {{index, number}}", { location: label, index: index + 1 }),
           url: item.url,
+          contentType: item.contentType,
+          altText: item.altText,
+          editAlt: (text) => {
+            item.altText = text;
+          },
+          remove: () => {
+            media?.splice(index, 1);
+          },
           replace: (url, file) => Object.assign(item, file ?? { url }),
         });
       else if (item.thumbnailUrl)
@@ -39,19 +56,19 @@ function imageSlots(content: ImageFitContent, copy: SourceCopy): ImageSlot[] {
   for (const [index, segment] of (content.thread ?? []).entries())
     add(segment.media, `Thread ${index + 1}`, copy("Thread {{index, number}}", { index: index + 1 }));
   for (const [id, override] of Object.entries(content.accountOverrides ?? {})) {
-    add(override.media, id);
+    add(override.media, id, names[id] ?? id);
     for (const [index, segment] of (override.thread ?? []).entries())
       add(
         segment.media,
         `${id} · thread ${index + 1}`,
-        copy("{{account}} · thread {{index, number}}", { account: id, index: index + 1 }),
+        copy("{{account}} · thread {{index, number}}", { account: names[id] ?? id, index: index + 1 }),
       );
   }
   for (const [id, options] of Object.entries(content.accountOptions ?? {})) {
     if (typeof options?.thumbnailUrl === "string")
       slots.push({
         key: `${id}.cover`,
-        label: copy("{{account}} · custom thumbnail", { account: id }),
+        label: copy("{{account}} · custom thumbnail", { account: names[id] ?? id }),
         url: options.thumbnailUrl,
         replace: (url) => {
           options.thumbnailUrl = url;
@@ -67,6 +84,7 @@ type PrepareImages = (
 ) => Promise<{ fittedContent?: ImageFitContent; summary: { errors: ValidationIssue[] } }>;
 
 type ImageFitReviewProps = {
+  names?: Record<string, string>;
   content: ImageFitContent;
   onApply: (content: ImageFitContent) => void;
   onClose: () => void;
@@ -104,6 +122,7 @@ export function WebImageFitReview({
 }
 
 export function ImageFitReview({
+  names,
   content,
   onApply,
   onClose,
@@ -154,6 +173,19 @@ export function ImageFitReview({
     }
   }
 
+  const [dimensions, setDimensions] = useState<Record<string, string>>({});
+  const measure = (image: HTMLImageElement, url: string) =>
+    setDimensions((old) => ({ ...old, [url]: image.naturalWidth + " × " + image.naturalHeight }));
+  function editSlot(key: string, change: (slot: ImageSlot) => void) {
+    const next = structuredClone(source);
+    const item = imageSlots(next, copy).find((slot) => slot.key === key);
+    if (item) {
+      change(item);
+      setSource(next);
+      setPrepared(null);
+      setRemaining([]);
+    }
+  }
   const previews = prepared ? imageSlots(prepared, copy) : [];
   return (
     <Dialog
@@ -210,7 +242,7 @@ export function ImageFitReview({
           </label>
         </fieldset>
         <div className="space-y-6">
-          {imageSlots(source, copy).map((slot) => {
+          {imageSlots(source, copy, names).map((slot) => {
             const preview = previews.find((candidate) => candidate.key === slot.key);
             return (
               <div key={slot.key} className="space-y-2">
@@ -219,15 +251,19 @@ export function ImageFitReview({
                   <figure>
                     <img
                       src={slot.url}
+                      onLoad={(event) => measure(event.currentTarget, slot.url)}
                       alt={copy("Original {{image}}", { image: slot.label })}
                       className="h-56 w-full object-contain rounded-lg bg-muted"
                     />
-                    <figcaption className="text-xs text-muted-foreground mt-1">{copy("Original")}</figcaption>
+                    <figcaption className="text-xs text-muted-foreground mt-1">
+                      {copy("Original")} · {dimensions[slot.url]} {slot.contentType}
+                    </figcaption>
                   </figure>
                   {preview ? (
                     <figure>
                       <img
                         src={preview.url}
+                        onLoad={(event) => measure(event.currentTarget, preview.url)}
                         alt={copy("Fitted {{image}}", { image: slot.label })}
                         className="h-56 w-full object-contain rounded-lg bg-muted"
                       />
@@ -236,7 +272,13 @@ export function ImageFitReview({
                           ? copy("Already fits · unchanged")
                           : mode === "crop"
                             ? copy("Cropped to fit")
-                            : copy("Fitted with blurred padding")}
+                            : copy("Fitted with blurred padding")}{" "}
+                        · {dimensions[preview.url]}{" "}
+                        {preview.contentType === "image/jpeg" &&
+                        slot.contentType !== "image/jpeg" &&
+                        preview.url !== slot.url
+                          ? copy("Converted to JPEG")
+                          : preview.contentType}
                       </figcaption>
                     </figure>
                   ) : (
@@ -245,6 +287,26 @@ export function ImageFitReview({
                     </div>
                   )}
                 </div>
+                {slot.editAlt && (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-1 flex-col gap-1 text-sm">
+                      {copy("Alt Text (optional)")}
+                      <input
+                        className="rounded-lg border border-input bg-card p-2"
+                        value={slot.altText ?? ""}
+                        disabled={busy}
+                        onChange={(event) => editSlot(slot.key, (item) => item.editAlt?.(event.target.value))}
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => editSlot(slot.key, (item) => item.remove?.())}>
+                      {copy("Remove")}
+                    </Button>
+                  </div>
+                )}
                 {upload && (
                   <label className="text-sm">
                     <UiCopy
@@ -271,6 +333,19 @@ export function ImageFitReview({
             );
           })}
         </div>
+        {source !== content && JSON.stringify(source) !== JSON.stringify(content) && (
+          <Button
+            disabled={busy}
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setSource(structuredClone(content));
+              setPrepared(null);
+              setRemaining([]);
+            }}>
+            {copy("Reset")}
+          </Button>
+        )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}

@@ -241,13 +241,14 @@ export function buildCalendarEntries({
 
 /** A post, or an external marker, as delivered by the calendar endpoint. */
 export type CalendarFeedItem = Omit<CalendarPostData, "platforms"> & {
+  publishedAt?: Date | string | null;
   platforms?: string[];
   scheduledFor?: Date | string | null;
   accountIds?: string[];
   accountSchedules?: { accountId: string; scheduledFor: Date | string }[];
   accountResults?: Record<string, { success: boolean }> | null;
   errorDetails?: { retryAccountIds?: unknown } | null;
-  category?: { name: string; color: string } | null;
+  category?: { paused?: boolean; name: string; color: string } | null;
 };
 
 /**
@@ -262,8 +263,16 @@ export function toCalendarInstances(
   let base: CalendarPostData = item.accountIds
     ? { ...item, platforms: item.accountIds.flatMap((id) => platformByAccount.get(id) ?? []) }
     : item;
+  if (item.status === "published" && item.publishedAt && !item.accountSchedules?.length)
+    return [{ time: toDate(item.publishedAt), post: base }];
   if (!bigbang) return item.scheduledFor ? [{ time: toDate(item.scheduledFor), post: base }] : [];
-  if (item.category) base = { ...base, categoryColor: item.category.color, categoryName: item.category.name };
+  if (item.category)
+    base = {
+      ...base,
+      categoryPaused: item.category.paused,
+      categoryColor: item.category.color,
+      categoryName: item.category.name,
+    };
   return expandPostInstances(item, base, platformByAccount);
 }
 

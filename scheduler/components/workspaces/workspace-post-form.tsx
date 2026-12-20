@@ -404,23 +404,26 @@ function WorkspacePostFormContent({
             onOwnerChange={(ownerId) => updatePlanning({ ownerId })}
             onDeadlineChange={(dueAt) => updatePlanning({ dueAt })}
           />
-          {currentReview &&
-            (!currentReview.outcome || currentReview.outcome === "approved") &&
-            !locked &&
-            !w.member.approver && (
-              <p className="text-sm text-muted-foreground">
-                {copy("Changing the content, destination, or planned time requires a new review.")}
-              </p>
-            )}
+          {bigBang && (
+            <p className="text-sm text-muted-foreground">
+              {copy("First comments are available in your personal workspace only.")}
+            </p>
+          )}
+          {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !locked && (
+            <p className="text-sm text-muted-foreground">
+              {copy("Changing the content, destination, or planned time requires a new review.")}
+            </p>
+          )}
         </>
       }
       feedback={
         <div className="space-y-3">
           {selectedAccountIds.length === 0 && unassigned.length === 0 && <ComposerDestinationNotice />}
           {composer.sections.validationFeedback}
+          {!locked && composer.sections.summary(w.name)}
         </div>
       }
-      preview={composer.sections.preview(validDate)}
+      preview={composer.sections.preview(timed ? validDate : undefined)}
     />
   );
 }

@@ -159,6 +159,7 @@ export function workspaceVariantsFromDraft({
     const override = draft.accountOverrides[accountId]?.enabled ? draft.accountOverrides[accountId] : undefined;
     const thread = capable(platform) ? (override?.thread ?? draft.thread) : [];
     const { thumbnailUrl, ...rest } = (draft.accountOptions[accountId] ?? {}) as Record<string, unknown>;
+    if (platform === "facebook") delete rest.publishAt;
     const thumbnailFileId =
       typeof thumbnailUrl === "string" ? workspaceFileId(workspaceId, files, thumbnailUrl) : undefined;
     const options = (

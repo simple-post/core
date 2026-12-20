@@ -26,6 +26,7 @@ export default function InboxPage() {
         <SocialInbox
           key={id ?? "personal"}
           workspaceId={id ?? undefined}
+          workspaceName={current?.name}
           viewerId={session?.user.id}
           canManage={!readOnly && (!id || current?.canManage === true)}
           connection={connection}

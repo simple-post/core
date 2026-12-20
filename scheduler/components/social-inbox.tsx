@@ -331,6 +331,7 @@ function InboxRow({
 export function SocialInbox({
   connection,
   workspaceId,
+  workspaceName,
   canManage: canWrite = true,
   viewerId,
   embedded = false,
@@ -342,6 +343,7 @@ export function SocialInbox({
   embedded?: boolean;
   connection?: string | null;
   workspaceId?: string;
+  workspaceName?: string;
   canManage?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
@@ -389,6 +391,7 @@ export function SocialInbox({
   // No connected account can feed the inbox yet: explain what is supported instead of an empty list.
   const unsupported = Boolean(platformSupport && feed.data && !feed.isPlaceholderData && accounts.length === 0);
   const canSync = canManage && accounts.some((account) => account.canSync);
+  const filtered = needsReply || selectedPlatforms.length > 0;
   const showSyncMore =
     canManage &&
     accounts.some(
@@ -518,7 +521,15 @@ export function SocialInbox({
                   <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
                   <PlatformIconBadge platform={account.platform} className="size-5" />
                   <span className="min-w-48 flex-1">
-                    {(account.error || account.permissionUrl || account.needsLikePermission) && <>{account.name} · </>}
+                    {(account.error || account.permissionUrl || account.needsLikePermission) && (
+                      <>
+                        <bdi>
+                          {workspaceName || (workspaceId ? "" : copy("Personal Workspace"))} ·{" "}
+                          {platformLabel(account.platform)} · {account.name}
+                        </bdi>{" "}
+                        · {copy("Social Inbox")} ·{" "}
+                      </>
+                    )}
                     {account.error ??
                       (account.permissionUrl
                         ? copy("Reconnect to enable inbox activity.")
@@ -588,8 +599,23 @@ export function SocialInbox({
                   copy("Checking for new activity…")
                 ) : !lastSync && autoSync.isError ? (
                   autoSync.error.message
+                ) : filtered ? (
+                  <div className="space-y-2">
+                    <p>{copy("No activity matches these filters.")}</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedPlatforms([]);
+                        setNeedsReply(false);
+                      }}>
+                      {copy("Clear filters")}
+                    </Button>
+                  </div>
+                ) : accounts.some((account) => account.error) ? (
+                  copy("Could not refresh the inbox.")
                 ) : (
-                  copy("No activity matches these filters.")
+                  copy("No replies or mentions yet.")
                 )}
               </div>
             )}
@@ -606,6 +632,11 @@ export function SocialInbox({
             )}
           </section>
 
+          {!showSyncMore && canSync && !feed.isPlaceholderData && lastChecked && (
+            <p className="mt-3 text-end text-sm text-muted-foreground">
+              {copy("No older posts are available for these accounts.")}
+            </p>
+          )}
           {showSyncMore && (
             <div className="mt-2 flex justify-end">
               <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>

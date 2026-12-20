@@ -278,14 +278,16 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
               ) : null}
             </div>
 
-            <AccountOptionsComponent
-              workspaceId={workspaceId ?? undefined}
-              storeThumbnail={uploads?.storeThumbnail}
-              selectedAccountIds={[accountId]}
-              options={accountOptions}
-              onOptionsChange={setAccountOptions}
-              media={effectiveMedia}
-            />
+            {account.platform !== "facebook" && (
+              <AccountOptionsComponent
+                workspaceId={workspaceId ?? undefined}
+                storeThumbnail={uploads?.storeThumbnail}
+                selectedAccountIds={[accountId]}
+                options={accountOptions}
+                onOptionsChange={setAccountOptions}
+                media={effectiveMedia}
+              />
+            )}
           </div>
 
           <div className="lg:sticky lg:top-24 self-start">

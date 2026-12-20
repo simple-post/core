@@ -7,6 +7,10 @@ import { fetchTikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 import { NotFoundError, ForbiddenError, BadRequestError } from "@/lib/utils/errors";
 
 export async function getAccountTikTokCreatorInfo(userId: string, accountId: string, workspaceId?: string | null) {
+  return fetchTikTokCreatorInfo(await getTikTokAccountToken(userId, accountId, workspaceId));
+}
+
+export async function getTikTokAccountToken(userId: string, accountId: string, workspaceId?: string | null) {
   const storedAccount = await prisma.connectedAccount.findUnique({ where: { id: accountId } });
   if (!storedAccount || (workspaceId !== undefined && storedAccount.workspaceId !== workspaceId)) {
     throw new NotFoundError(serverMessage("Account not found"));
@@ -40,6 +44,5 @@ export async function getAccountTikTokCreatorInfo(userId: string, accountId: str
   if (refreshResult.error) {
     throw new BadRequestError(refreshResult.error);
   }
-  const creatorInfo = await fetchTikTokCreatorInfo(refreshResult.account.accessToken);
-  return creatorInfo;
+  return refreshResult.account.accessToken;
 }

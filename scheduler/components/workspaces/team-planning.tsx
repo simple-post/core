@@ -32,7 +32,7 @@ export function TeamPlanning({
             <option value="">{copy("Unassigned")}</option>
             {members.map((m) => (
               <option key={m.userId} value={m.userId}>
-                {m.user.name}
+                {m.user.name.trim() || m.user.email}
               </option>
             ))}
           </NativeSelect>

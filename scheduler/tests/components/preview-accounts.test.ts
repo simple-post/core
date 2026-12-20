@@ -34,7 +34,9 @@ jest.mock("@/components/visual/accounts-section", () => ({
 }));
 jest.mock("@/hooks/use-billing", () => ({ useWorkspaceReadOnly: () => false }));
 jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false, isPending: false }) }));
-jest.mock("@/hooks/use-accounts", () => ({ useAccounts: () => ({ data: [], isLoading: false }) }));
+jest.mock("@/hooks/use-accounts", () => ({
+  useAccounts: () => ({ data: [], isLoading: false, refetch: async () => ({ data: [] }) }),
+}));
 jest.mock("@/hooks/use-mutations", () => ({
   useDisconnectAccount: () => ({}),
   useConnectForem: () => ({}),

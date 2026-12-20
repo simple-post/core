@@ -1149,5 +1149,16 @@
   "You can only preview PDF files stored in your account.": "Solo puedes obtener una vista previa de archivos PDF almacenados en tu cuenta.",
   "{{platformName}} documents cannot exceed {{size}}.": "Los documentos de {{platformName}} no pueden superar {{size}}.",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}} no admite documentos PDF. Los carruseles PDF solo son compatibles con LinkedIn.",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} no admite documentos PDF. Los carruseles PDF solo son compatibles con LinkedIn."
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} no admite documentos PDF. Los carruseles PDF solo son compatibles con LinkedIn.",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "La respuesta ya se publicó. No vuelvas a intentarlo si la publicación principal no coincide o no se puede verificar.",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "ID numérico exacto del contenido de Threads, como texto. No uses una URL, un código corto ni un ID de SimplePost.",
+  "One personal Threads account ID from list_accounts.": "Un ID de cuenta personal de Threads de list_accounts.",
+  "Optional images or video for this reply.": "Imágenes o vídeo opcionales para esta respuesta.",
+  "Parent ID reported by Threads after publishing.": "ID principal que Threads indica después de publicar.",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "Publica una única respuesta inmediata desde una cuenta personal de Threads con un ID numérico conocido de la publicación principal. Meta restringe las respuestas fuera de tus propios hilos. No adivines un ID ni publiques como entrada independiente. Comprueba en postingResults success, postUrl, parentPostId y replyVerification. Si no coincide o no se verifica, la respuesta ya se publicó. No la reenvíes.",
+  "Reply to a Threads post": "Responder a una publicación de Threads",
+  "Text to publish as a reply now.": "Texto que se publicará como respuesta ahora.",
+  "Threads did not confirm the requested reply target.": "Threads no confirmó el destino solicitado para la respuesta.",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "Clave única para esta respuesta. Reutilízala sin cambios solo al reintentar la misma solicitud.",
+  "Use a positive numeric Threads media ID as the reply target.": "Usa un ID numérico positivo de contenido de Threads como destino de la respuesta."
 }

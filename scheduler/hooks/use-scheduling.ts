@@ -108,6 +108,7 @@ export function useUpdateScopedPostingSlots() {
 // Next slot per account
 
 export interface NextSlotsParams {
+  after?: string;
   sharedTime?: boolean;
   accountIds: string[];
   categoryId?: string | null;
@@ -121,6 +122,7 @@ export async function fetchNextSlots(params: NextSlotsParams, copy: SourceCopy):
   if (params.sharedTime) search.set("sharedTime", "1");
   search.set("accountIds", params.accountIds.join(","));
   if (params.categoryId) search.set("categoryId", params.categoryId);
+  if (params.after) search.set("after", params.after);
   if (params.excludePostId) search.set("excludePostId", params.excludePostId);
   search.set("timeZone", params.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   return readJson<NextSlotsResponse>(
@@ -137,6 +139,7 @@ export function useNextSlots(params: NextSlotsParams, enabled = true) {
     categoryId: params.categoryId ?? "",
     workspaceId: params.workspaceId ?? "",
     excludePostId: params.excludePostId ?? "",
+    after: params.after ?? "",
   };
   return useQuery({
     queryKey: schedulingKeys.nextSlots(key),

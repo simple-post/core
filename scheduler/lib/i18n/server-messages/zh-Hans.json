@@ -1141,5 +1141,16 @@
   "You can only preview PDF files stored in your account.": "只能预览保存在你账户中的 PDF 文件。",
   "{{platformName}} documents cannot exceed {{size}}.": "{{platformName}} 文档不能超过 {{size}}。",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}} 不支持 PDF 文档。PDF 轮播仅由 LinkedIn 支持。",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} 不支持 PDF 文档。PDF 轮播仅由 LinkedIn 支持。"
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} 不支持 PDF 文档。PDF 轮播仅由 LinkedIn 支持。",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "回复已发布。如果父帖子不一致或无法验证，请勿重试。",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "精确的 Threads 媒体数字 ID 字符串。请勿使用 URL、短代码或 SimplePost ID。",
+  "One personal Threads account ID from list_accounts.": "从 list_accounts 获取的一个个人 Threads 账号 ID。",
+  "Optional images or video for this reply.": "此回复可选的图片或视频。",
+  "Parent ID reported by Threads after publishing.": "发布后由 Threads 返回的父 ID。",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "使用已知的父媒体数字 ID，从个人 Threads 账号立即发布一条回复。Meta 限制回复自己的串文之外的帖子。请勿猜测 ID，也不要改为独立发帖。检查 postingResults 中的 success、postUrl、parentPostId 和 replyVerification。不匹配或未验证的回复也已发布。请勿重新发送。",
+  "Reply to a Threads post": "回复 Threads 帖子",
+  "Text to publish as a reply now.": "现在要作为回复发布的文本。",
+  "Threads did not confirm the requested reply target.": "Threads 未确认请求的回复目标。",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "此回复的唯一密钥。仅在重试同一请求时保持不变并重复使用。",
+  "Use a positive numeric Threads media ID as the reply target.": "使用正数 Threads 媒体 ID 作为回复目标。"
 }

@@ -1141,5 +1141,16 @@
   "You can only preview PDF files stored in your account.": "Anda hanya dapat melihat pratinjau file PDF yang tersimpan di akun Anda.",
   "{{platformName}} documents cannot exceed {{size}}.": "Dokumen {{platformName}} tidak boleh melebihi {{size}}.",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}} tidak mendukung dokumen PDF. Carousel PDF hanya didukung di LinkedIn.",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} tidak mendukung dokumen PDF. Carousel PDF hanya didukung di LinkedIn."
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} tidak mendukung dokumen PDF. Carousel PDF hanya didukung di LinkedIn.",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "Balasan sudah diterbitkan. Jangan coba lagi jika postingan induk berbeda atau tidak dapat diverifikasi.",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "ID media Threads numerik yang persis, sebagai string. Jangan pernah gunakan URL, shortcode, atau ID SimplePost.",
+  "One personal Threads account ID from list_accounts.": "Satu ID akun Threads pribadi dari list_accounts.",
+  "Optional images or video for this reply.": "Gambar atau video opsional untuk balasan ini.",
+  "Parent ID reported by Threads after publishing.": "ID induk yang dilaporkan Threads setelah penerbitan.",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "Terbitkan satu balasan langsung dari akun Threads pribadi menggunakan ID media induk numerik yang diketahui. Meta membatasi balasan di luar utas Anda sendiri. Jangan menebak ID atau beralih ke postingan mandiri. Periksa postingResults untuk success, postUrl, parentPostId, dan replyVerification. Balasan yang tidak cocok atau tidak terverifikasi sudah diterbitkan. Jangan kirim ulang.",
+  "Reply to a Threads post": "Balas postingan Threads",
+  "Text to publish as a reply now.": "Teks untuk diterbitkan sebagai balasan sekarang.",
+  "Threads did not confirm the requested reply target.": "Threads tidak mengonfirmasi target balasan yang diminta.",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "Kunci unik untuk balasan ini. Gunakan ulang tanpa perubahan hanya untuk mencoba ulang permintaan yang sama.",
+  "Use a positive numeric Threads media ID as the reply target.": "Gunakan ID media Threads numerik positif sebagai target balasan."
 }

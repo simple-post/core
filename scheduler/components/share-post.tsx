@@ -66,7 +66,8 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
         <DialogHeader>
           <DialogTitle>{copy("Share preview")}</DialogTitle>
           <DialogDescription>
-            {copy("Anyone with a link can use its permissions on the latest version without signing in.")}
+            {copy("Anyone with a link can use its permissions on the latest version without signing in.")}{" "}
+            {copy("The link works without signing in until you revoke it.")}
           </DialogDescription>
         </DialogHeader>
         {busy && <p role="status">{copy("Loading…")}</p>}
@@ -79,8 +80,15 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
                 {link.name && <strong>{link.name} · </strong>}
                 {labels[link.permission]}
               </p>
-              <div className="flex items-center gap-2">
-                <Input readOnly value={url} aria-label={link.name ?? labels.view} onFocus={(e) => e.target.select()} />
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  className="min-w-32 flex-1"
+                  dir="ltr"
+                  readOnly
+                  value={url}
+                  aria-label={link.name ?? labels.view}
+                  onFocus={(e) => e.target.select()}
+                />
                 <Button
                   size="sm"
                   onClick={async () => {
@@ -101,7 +109,7 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
                   )}
                 </Button>
                 <Button
-                  size="icon"
+                  size="sm"
                   variant="ghost"
                   disabled={busy}
                   aria-label={copy("Revoke link")}
@@ -109,6 +117,7 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
                     if (window.confirm(copy("Revoke link") + "?")) void update({ revokeId: link.id });
                   }}>
                   <Trash2 />
+                  {copy("Revoke link")}
                 </Button>
               </div>
             </div>

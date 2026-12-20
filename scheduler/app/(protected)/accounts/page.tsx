@@ -89,13 +89,14 @@ function TelegramHelpLink({
 }
 
 export default function AccountsPage() {
-  const { id, requested, enabled, current, pending } = useWorkspaceIndex();
+  const { copy } = useUiCopy();
+  const { id, requested, enabled, current, pending, data } = useWorkspaceIndex();
   if (requested && (pending || (enabled && !current))) {
     return (
       <>
         <Navbar />
         <main className="mx-auto max-w-6xl p-6">
-          <p role="status">{pending ? "Loading workspace…" : "Workspace unavailable."}</p>
+          <p role="status">{pending ? copy("Loading workspace…") : copy("Workspace unavailable.")}</p>
         </main>
       </>
     );
@@ -104,17 +105,25 @@ export default function AccountsPage() {
     <ScopedAccountsPage
       key={id ?? "personal"}
       workspaceId={id}
+      workspaceName={
+        current?.name ??
+        (data?.personal.name && data.personal.name !== "Personal Workspace"
+          ? data.personal.name
+          : copy("Personal Workspace"))
+      }
       canManage={!id || current?.role === "Admin"}
       canDisconnect={!id || !!current?.canManage}
     />
   );
 }
 function ScopedAccountsPage({
+  workspaceName,
   workspaceId,
   canManage,
   canDisconnect,
 }: {
   workspaceId: string | null;
+  workspaceName: string;
   canManage: boolean;
   canDisconnect: boolean;
 }) {
@@ -146,7 +155,7 @@ function ScopedAccountsPage({
   const [connectionDone, setConnectionDone] = useState<{ platform: string; href: string } | null>(null);
   const [recoveryReturnTo, setRecoveryReturnTo] = useState<string | null>(null);
   const [failedPlatform, setFailedPlatform] = useState<string | null>(null);
-  const { data: accounts = [], isLoading: loading, isError } = useAccounts(workspaceId);
+  const { data: accounts = [], isLoading: loading, isError, refetch } = useAccounts(workspaceId);
   const disconnectAccountMutation = useDisconnectAccount(workspaceId);
   const connectTelegramMutation = useConnectTelegram(workspaceId);
   const connectForemMutation = useConnectForem(workspaceId);
@@ -179,6 +188,26 @@ function ScopedAccountsPage({
     }
     if (handledConnection.current) return;
     handledConnection.current = true;
+    const network = connectionReturnPlatform("/accounts", searchParams);
+    const confirmConnection = () =>
+      refetch().then(({ data, isError }) => {
+        if (isError) {
+          toast.error(copy("Failed to fetch accounts"));
+          return;
+        }
+        const matches = data?.filter((account) => account.platform === network) ?? [];
+        const names = matches.map((a) => a.username || getAccountDisplayName(a));
+        toast.success(
+          [
+            t("accountConnected"),
+            workspaceName,
+            network && getPlatformById(network)?.name,
+            ...(names.length === 1 ? names : []),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+      });
     void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
     void queryClient.invalidateQueries({ queryKey: queryKeys.onboarding });
     void queryClient.invalidateQueries({ queryKey: queryKeys.analytics });
@@ -194,7 +223,7 @@ function ScopedAccountsPage({
     const back = previewReturn(destination, workspaceId);
     if (back) destination = back + "&connection=returned";
     if (searchParams.get("source") === "assistant_handoff") {
-      toast.success(t("accountConnected"));
+      void confirmConnection();
       return;
     }
     // A first connection continues to the dashboard checklist. Confirm the account there first.
@@ -203,12 +232,13 @@ function ScopedAccountsPage({
       setConnectionDone({ platform: returnedFrom, href: resumeRecoveryHref(destination) });
       return;
     }
-    toast.success(t("accountConnected"));
+
+    void confirmConnection();
     router.replace(
       destination === WORKSPACE_RETURN_PATH ? `${destination}&connected=true` : resumeRecoveryHref(destination),
       { scroll: false },
     );
-  }, [connectionReturn, queryClient, router, searchParams, t, workspaceId]);
+  }, [connectionReturn, queryClient, router, searchParams, t, workspaceId, workspaceName, refetch, copy]);
 
   useEffect(() => {
     if (!searchParams.get("error")) return;
@@ -617,6 +647,13 @@ function ScopedAccountsPage({
             setConnectStep(open ? "platform" : null);
             if (!open) cancelPreview();
           }}>
+          <div className="mb-4 space-y-1 text-sm">
+            <strong>
+              <bdi>{workspaceName}</bdi>
+              {!loading && !isError && " · " + accounts.length}
+            </strong>
+            <p className="text-muted-foreground">{copy("Each workspace has its own connected accounts.")}</p>
+          </div>
           <AccountsSection
             platforms={SOCIAL_PLATFORMS}
             showPicker={false}
@@ -641,7 +678,8 @@ function ScopedAccountsPage({
             }
             loading={loading}
             failed={isError}
-            empty={accounts.length === 0 || isError}>
+            onRetry={() => void refetch()}
+            empty={accounts.length === 0}>
             {accounts.map((account: ConnectedAccount) => {
               const platformConfig = getPlatformById(account.platform);
               if (!platformConfig) return null;
@@ -669,7 +707,7 @@ function ScopedAccountsPage({
                       size="lg"
                     />
                   }
-                  name={getAccountDisplayName(account)}
+                  name={[...new Set([getAccountDisplayName(account), account.username].filter(Boolean))].join(" · ")}
                   platform={account.platform}
                   connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
                   email={account.email}
@@ -916,7 +954,8 @@ function ScopedAccountsPage({
             <DialogDescription>
               {copy(
                 "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.",
-              )}
+              )}{" "}
+              {copy("Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.")}
             </DialogDescription>
           </DialogHeader>
           {accountToDisconnect && (
@@ -980,7 +1019,10 @@ function ScopedAccountsPage({
             <DialogTitle className="text-xl tracking-tight">
               {t("connectNamedPlatform", { platform: "Telegram" })}
             </DialogTitle>
-            <DialogDescription>{t("telegramConnectDescription")}</DialogDescription>
+            <DialogDescription>
+              {t("telegramConnectDescription")}{" "}
+              {copy("Add your bot as a channel administrator with permission to post.")}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 mt-2">
             {telegramError && (
@@ -996,8 +1038,10 @@ function ScopedAccountsPage({
               </Label>
               <Input
                 id="botToken"
+                autoComplete="off"
+                required
                 dir="ltr"
-                type="text"
+                type="password"
                 placeholder="1234567890:ABCdefGHIjklMNOpqrsTUVwxyz"
                 value={telegramBotToken}
                 onChange={(e) => setTelegramBotToken(e.target.value)}
@@ -1015,6 +1059,7 @@ function ScopedAccountsPage({
               </Label>
               <Input
                 id="chatId"
+                required
                 dir="ltr"
                 type="text"
                 placeholder="-1001234567890"
@@ -1059,7 +1104,10 @@ function ScopedAccountsPage({
               className="flex-1">
               {t("cancel")}
             </Button>
-            <Button onClick={handleTelegramConnect} disabled={connectTelegramMutation.isPending} className="flex-1">
+            <Button
+              onClick={handleTelegramConnect}
+              disabled={!telegramBotToken.trim() || !telegramChatId.trim() || connectTelegramMutation.isPending}
+              className="flex-1">
               <span>{connectTelegramMutation.isPending ? t("connecting") : t("connect")}</span>
             </Button>
           </div>

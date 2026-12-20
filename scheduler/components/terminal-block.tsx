@@ -39,13 +39,15 @@ export function TerminalBlock({ title, children, className }: TerminalBlockProps
           type="button"
           variant="ghost"
           size="icon"
-          className="h-6 w-6 text-muted-foreground hover:text-foreground"
+          className="size-9 text-muted-foreground hover:text-foreground"
           aria-label={copied ? t("copiedToClipboard") : t("copyToClipboard")}
           onClick={handleCopy}>
           {copied ? <Check className="h-3 w-3 text-primary" /> : <Copy className="h-3 w-3" />}
         </Button>
       </div>
-      <pre dir="ltr" className="px-4 py-3 font-mono text-[13px] text-foreground overflow-x-auto">
+      <pre
+        dir="ltr"
+        className="whitespace-pre-wrap wrap-anywhere px-4 py-3 text-start font-mono text-[13px] text-foreground">
         <code>{children}</code>
       </pre>
     </div>

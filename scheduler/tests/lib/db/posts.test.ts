@@ -271,6 +271,24 @@ describe("category filter and staggered posts", () => {
     });
   });
 
+  it("updates quotes and categories together using Prisma relations", async () => {
+    postMock.update.mockResolvedValue(row() as never);
+    const repository = new PostsModel("u1");
+    await repository.updatePost("p1", { status: "draft", quotePostId: null, categoryId: "c1" });
+    const data = postMock.update.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      quotePost: { disconnect: true },
+      category: { connect: { id: "c1" } },
+    });
+    expect(data).not.toHaveProperty("quotePostId");
+
+    await repository.updatePost("p1", { quotePostId: "p2", categoryId: null });
+    expect(postMock.update.mock.calls[1][0].data).toMatchObject({
+      quotePost: { connect: { id: "p2" } },
+      category: { disconnect: true },
+    });
+  });
+
   it("replaces per-account schedules and category on update, and leaves them alone otherwise", async () => {
     postMock.update.mockResolvedValue(row() as never);
     const at = new Date("2026-09-02T09:00:00Z");
@@ -291,6 +309,7 @@ describe("category filter and staggered posts", () => {
     expect(postMock.update.mock.calls[1][0].data.accountSchedules).not.toHaveProperty("create");
 
     await new PostsModel("u1").updatePost("p1", { message: "x" });
+    expect(postMock.update.mock.calls[2][0].data).not.toHaveProperty("quotePost");
     expect(postMock.update.mock.calls[2][0].data).not.toHaveProperty("category");
     expect(postMock.update.mock.calls[2][0].data).not.toHaveProperty("accountSchedules");
   });

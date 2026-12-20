@@ -481,8 +481,8 @@ export class PostsModel {
       thread?: unknown | null;
       threadResults?: unknown | null;
       accountResults?: unknown | null;
-      quotePostId?: string | null;
-      category?: { connect: { id: string } } | { disconnect: true };
+      quotePost?: Prisma.PostUpdateInput["quotePost"];
+      category?: Prisma.PostUpdateInput["category"];
       accountSchedules?: {
         deleteMany: Record<string, never>;
         create?: Array<{ accountId: string; scheduledFor: Date }>;
@@ -534,7 +534,9 @@ export class PostsModel {
     if (updates.threadResults !== undefined) updateData.threadResults = updates.threadResults ?? null;
     if (updates.repeatRule !== undefined) updateData.repeatRule = updates.repeatRule ?? Prisma.DbNull;
     if (updates.accountResults !== undefined) updateData.accountResults = updates.accountResults ?? null;
-    if (updates.quotePostId !== undefined) updateData.quotePostId = updates.quotePostId;
+    if (updates.quotePostId !== undefined) {
+      updateData.quotePost = updates.quotePostId ? { connect: { id: updates.quotePostId } } : { disconnect: true };
+    }
     if (updates.categoryId !== undefined) {
       updateData.category = updates.categoryId ? { connect: { id: updates.categoryId } } : { disconnect: true };
     }

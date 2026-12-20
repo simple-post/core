@@ -9,10 +9,11 @@ import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { FIRST_COMMENT_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Info } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
+import { DestinationSummary } from "@/components/destination-summary";
 import { HelpLink } from "@/components/help-link";
 import { useRepeatSchedule } from "@/components/repeat-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -21,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
+import { ComposerValidation } from "@/components/visual/composer-validation";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -45,6 +47,7 @@ import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
 import { isScheduledTimeError } from "@/lib/utils/api-response-error";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
@@ -76,7 +79,6 @@ import { SchedulePicker } from "./schedule-picker";
 import { CategoryPicker } from "./scheduling/category-picker";
 import { useSchedulingState } from "./scheduling/use-scheduling-state";
 import { TikTokSettings } from "./tiktok-settings";
-import { ValidationIssueList } from "./validation-issue-list";
 
 interface PostFormProps {
   mode: "create" | "duplicate" | "edit" | "retry";
@@ -145,6 +147,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   } = usePostDraft();
   const [showPostLinksModal, setShowPostLinksModal] = useState(false);
   const [outcomeUncertain, setOutcomeUncertain] = useState(false);
+  const [receipt, setReceipt] = useState<SocialPost>();
   const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
   const [postingRequestError, setPostingRequestError] = useState<string>();
@@ -154,6 +157,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [validationLoading, setValidationLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [tiktokConsent, setTikTokConsent] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const submitPostMutation = useSubmitPost();
@@ -370,6 +374,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setReceipt(undefined);
     setSubmittedPostId(undefined);
     setOutcomeUncertain(false);
 
@@ -427,6 +432,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         message: string;
         accountIds: string[];
         postingMode: PostingMode;
+        expectedUpdatedAt?: string;
         scheduledFor?: string;
         repeatDates?: string[];
         repeatRule?: StoredRepeatRule | null;
@@ -452,6 +458,9 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         message: message.trim(),
         accountIds: selectedAccountIds,
         postingMode,
+        ...(!isCreating && existingPost.updatedAt
+          ? { expectedUpdatedAt: new Date(existingPost.updatedAt).toISOString() }
+          : {}),
         media, // Already contains R2 URLs
       };
 
@@ -502,6 +511,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         }, {} as AccountOptionsMap);
       }
 
+      body.accountOptions = webAccountOptions(body.accountOptions, selectedAccounts);
       if (Object.keys(enabledOverrides).length > 0) {
         body.accountOverrides = enabledOverrides;
       }
@@ -551,6 +561,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       // The saved post changes which slots are occupied, so cached next-slot suggestions are stale.
       if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
       // If posting now and we have posting results, show the modal
+      setReceipt(data.post);
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) {
         clearRecoveryDraft();
@@ -575,6 +586,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         router.push(postingMode === "draft" ? "/?tab=drafts" : "/?tab=scheduled");
       }
     } catch (error) {
+      if (postingMode !== "now") setSaveFailure(copy("Changes were not saved. Your edits are still here."));
       const errorMessage =
         error instanceof Error
           ? error.message
@@ -649,7 +661,27 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
   return (
     <ComposerColumns>
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form
+        onSubmit={(event) => {
+          setSaveFailure(null);
+          void handleSubmit(event);
+        }}
+        className="space-y-6">
+        {saveFailure && (
+          <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm">
+            {saveFailure}{" "}
+            {!isCreating && (
+              <span className="block">
+                {copy("Last confirmed status")} ·{" "}
+                {existingPost.status === "draft"
+                  ? copy("Draft")
+                  : existingPost.status === "scheduled"
+                    ? copy("Scheduled")
+                    : copy("Failed")}
+              </span>
+            )}
+          </p>
+        )}
         {quotePostId ? (
           <QuotePostCard
             sourcePost={quotePost}
@@ -696,6 +728,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           {/* Validation loading is shown in the submit button to avoid layout shift */}
           {imageFittingEnabled && showImageFit && (
             <WebImageFitReview
+              names={Object.fromEntries(
+                selectedAccounts.map((account) => [
+                  account.id,
+                  account.platform + " · " + (account.username || account.displayName || account.platformAccountId),
+                ]),
+              )}
               content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
               accountIds={selectedAccountIds}
               message={message}
@@ -722,34 +760,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               </AlertDescription>
             </Alert>
           )}
-          {validation?.summary.errors.length ? (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>{copy("Before you can post")}</AlertTitle>
-              <AlertDescription>
-                {canOfferImageFitting && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
-                    {copy("Fit images…")}{" "}
-                  </Button>
-                )}
-                <ValidationIssueList issues={validation.summary.errors} accounts={validation.accounts} />
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {validation?.summary.warnings.length ? (
-            <Alert>
-              <Info />
-              <AlertTitle>{copy("Tips")}</AlertTitle>
-              <AlertDescription>
-                {canOfferImageFitting && validation.summary.errors.length === 0 && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
-                    {copy("Fit images…")}{" "}
-                  </Button>
-                )}
-                <ValidationIssueList issues={validation.summary.warnings} accounts={validation.accounts} />
-              </AlertDescription>
-            </Alert>
-          ) : null}
+          <ComposerValidation
+            errors={validation?.summary.errors ?? []}
+            warnings={validation?.summary.warnings ?? []}
+            accounts={validation?.accounts}
+            onFitImages={canOfferImageFitting ? () => setShowImageFit(true) : undefined}
+          />
         </div>
 
         <VideoPlacement
@@ -794,6 +810,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           <div className="space-y-2">
             <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
             <SchedulePicker
+              after={quotePost?.status === "scheduled" ? quotePost.scheduledFor : null}
               scheduledDate={scheduledDate}
               scheduledTime={scheduledTime}
               onScheduledDateChange={setScheduledDate}
@@ -835,6 +852,17 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
         <TrialLimitNotice allowance={trialAllowance} />
 
+        <DestinationSummary
+          accounts={selectedAccounts}
+          validation={validation}
+          checking={validationLoading}
+          failed={!!validationError}
+          options={accountOptions}
+          overrides={enabledOverrides}
+          draft={postingMode === "draft"}
+          saved={JSON.stringify(existingPost.accountOverrides ?? {}) === JSON.stringify(enabledOverrides)}
+          advancedHref={(id) => `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}/advanced/${id}`}
+        />
         {/* Submit Button */}
         <div className="flex gap-4 pt-4">
           <Button
@@ -886,6 +914,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       </div>
 
       <PostLinksModal
+        receipt={receipt}
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
         requestError={postingRequestError}

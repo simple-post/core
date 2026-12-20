@@ -44,7 +44,8 @@ export function WorkspaceSwitcherView({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const current = data.workspaces.find((w) => w.id === id);
-  const active = current ?? data.personal;
+  const personalName = data.personal.name === "Personal Workspace" ? copy("Personal Workspace") : data.personal.name;
+  const active = current ?? { ...data.personal, name: personalName };
   async function submit(command: WorkspaceSwitcherCommand) {
     if (!onSubmit) return;
     setBusy(true);
@@ -86,7 +87,7 @@ export function WorkspaceSwitcherView({
           align="start"
           className="min-w-64">
           <WorkspaceMenuRow
-            name={data.personal.name}
+            name={personalName}
             color={data.personal.color}
             logo={data.personal.logo}
             active={!id}

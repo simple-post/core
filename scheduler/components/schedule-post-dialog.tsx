@@ -9,9 +9,11 @@ import { useRepeatSchedule } from "@/components/repeat-picker";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
+import { usePost } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
 import type { SocialPost } from "@/types";
 
 import { SchedulePicker } from "./schedule-picker";
@@ -27,6 +29,7 @@ interface SchedulePostDialogProps {
 
 export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: SchedulePostDialogProps) {
   const { copy } = useUiCopy();
+  const { data: source } = usePost(open ? (post.quotePostId ?? "") : "");
   const { hasFeature } = useFeatures();
   const submitPostMutation = useSubmitPost();
   const queryClient = useQueryClient();
@@ -47,7 +50,11 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
       busy={submitPostMutation.isPending}
       renderPicker={(props) => (
         <>
-          <SchedulePicker {...props} excludePostId={post.id} advanced={{ accounts: postAccounts, scheduling }} />
+          <SchedulePicker
+            {...props}
+            after={source?.status === "scheduled" ? source.scheduledFor : null}
+            advanced={{ accounts: postAccounts, scheduling }}
+          />
           {repeat.picker(props.scheduledDate, props.scheduledTime)}
         </>
       )}
@@ -94,7 +101,8 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
               ...(schedule?.kind === "staggered"
                 ? repeat.plan(schedule.earliest)
                 : repeat.plan(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor)),
-              accountOptions: post.accountOptions,
+              accountOptions: webAccountOptions(post.accountOptions, postAccounts),
+              expectedUpdatedAt: post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
               accountOverrides: post.accountOverrides,
               repost: {
                 enabled: post.repostEnabled === true,

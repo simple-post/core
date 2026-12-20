@@ -24,7 +24,11 @@ export function CategoryFilterChips({
   const { copy } = useUiCopy();
   const chips: { id: string | null; label: string; color?: string }[] = [
     { id: null, label: copy("All") },
-    ...categories.map((category) => ({ id: category.id, label: category.name, color: category.color })),
+    ...categories.map((category) => ({
+      id: category.id,
+      label: category.paused ? category.name + " · " + copy("Paused") : category.name,
+      color: category.color,
+    })),
     { id: UNCATEGORIZED_FILTER, label: copy("Uncategorized") },
   ];
 

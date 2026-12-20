@@ -317,26 +317,6 @@ export function PlatformOptionsComponent({ selectedPlatforms, options, onOptions
         </Card>
       )}
 
-      {/* Facebook Options */}
-      {selectedPlatforms.includes("facebook") && (
-        <Card className="p-4 space-y-4 border-border">
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-blue-600 flex-shrink-0" />
-            <h4 className="text-sm font-medium">{copy("Facebook Options")}</h4>
-          </div>
-
-          <div>
-            <PublicationTimeField
-              value={options.facebook?.publishAt}
-              onChange={(next) => updateOption("facebook", "publishAt", next)}
-            />
-            <p className="text-xs text-muted-foreground mt-1">
-              {copy("Schedule post for future publication on Facebook")}
-            </p>
-          </div>
-        </Card>
-      )}
-
       {/* Instagram - No additional options needed */}
       {selectedPlatforms.includes("instagram") && (
         <Card className="p-4 space-y-2 border-border">

@@ -33,7 +33,11 @@ export function BestTimes({ bestTimes }: { bestTimes: AnalyticsSummary["bestTime
 
   return (
     <>
-      <div className="relative overflow-x-auto pb-1" tabIndex={0} role="region" aria-label={copy("Best time to post")}>
+      <div
+        className="relative overflow-x-auto pb-1"
+        tabIndex={0}
+        role="region"
+        aria-label={copy("Observed engagement by time")}>
         <table className="w-full min-w-[40rem] table-fixed border-separate border-spacing-1">
           <thead>
             <tr>
@@ -94,7 +98,7 @@ export function BestTimes({ bestTimes }: { bestTimes: AnalyticsSummary["bestTime
         <p aria-live="polite">
           {activeSlot && selected
             ? `${weekdayName(activeSlot.weekday)} · ${hourName(activeSlot.hour)} · ${slotLabel(selected)}`
-            : copy("Times are shown in your timezone.")}
+            : copy("Based on {{count, number}} posts", { count: slots.reduce((total, row) => total + row.posts, 0) })}
         </p>
         <div className="flex items-center gap-1.5">
           <span>{copy("Lower")}</span>

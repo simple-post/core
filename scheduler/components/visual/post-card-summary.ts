@@ -36,6 +36,8 @@ export function postCardDateLabel(
 ) {
   if (post.status === "scheduled" && post.scheduledFor)
     return formatDate(new Date(post.scheduledFor), locale, timeZone);
+  if (post.status === "published" && post.publishedAt)
+    return copy("Published") + " · " + formatDate(new Date(post.publishedAt), locale, timeZone);
   const eventTime =
     post.status === "draft"
       ? post.createdAt
@@ -51,7 +53,7 @@ export function postCardAccounts(accounts: Array<Parameters<typeof getAccountDis
   return {
     platforms: [...new Set(accounts.map((account) => account.platform))],
     accountLabels: [
-      ...accounts.slice(0, 2).map((account) => getAccountDisplayName(account)),
+      ...accounts.slice(0, 2).map((account) => account.username || getAccountDisplayName(account)),
       ...(accounts.length > 2 ? [`+${accounts.length - 2}`] : []),
     ],
   };

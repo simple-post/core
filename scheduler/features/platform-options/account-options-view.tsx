@@ -225,6 +225,27 @@ export function AccountOptionsView({
   allowThumbnailUpload?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (!target.endsWith("-pinterest-boardId") && !target.endsWith("-visibility")) return;
+    const focus = () => {
+      const el = document.querySelector<HTMLElement>("#" + CSS.escape(target));
+      if (!el || el.matches(":disabled")) return false;
+      el.focus();
+      el.scrollIntoView({ block: "center" });
+      return true;
+    };
+    if (focus()) return;
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+    const timeout = setTimeout(() => observer.disconnect(), 8000);
+    return () => {
+      clearTimeout(timeout);
+      observer.disconnect();
+    };
+  }, []);
   const thumbnailInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const optionsRef = useRef(options);
   const [pinterestBoards, setPinterestBoards] = useState<Record<string, PinterestBoard[]>>({});
@@ -541,7 +562,7 @@ export function AccountOptionsView({
       {selectedAccounts.map((account: OptionsAccount) => {
         const platformId = account.platform.toLowerCase();
         const platformConfig = getPlatformById(platformId);
-        if (!platformConfig) return null;
+        if (!platformConfig || platformId === "facebook") return null;
 
         const accountOptions = (options[account.id] ?? {}) as Record<string, unknown>;
         const thumbnailUrl = asString(accountOptions.thumbnailUrl);
@@ -581,9 +602,17 @@ export function AccountOptionsView({
                 </Label>
                 <Input
                   id={`${account.id}-replyToId`}
-                  placeholder={copy("Tweet ID to reply to")}
+                  placeholder={copy("Post URL or ID")}
                   value={asString(accountOptions.replyToId)}
-                  onChange={(e) => updateOption(account.id, "replyToId", e.target.value || undefined)}
+                  onChange={(e) =>
+                    updateOption(
+                      account.id,
+                      "replyToId",
+                      e.target.value.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/[^/]+\/status\/(\d+)/i)?.[1] ||
+                        e.target.value ||
+                        undefined,
+                    )
+                  }
                   className="mt-1 border-border"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
@@ -1160,19 +1189,6 @@ export function AccountOptionsView({
                   </>
                 )}
               </>
-            )}
-
-            {/* Facebook Options */}
-            {account.platform === "facebook" && (
-              <div>
-                <PublicationTimeField
-                  value={asString(accountOptions.publishAt)}
-                  onChange={(next) => updateOption(account.id, "publishAt", next)}
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  {copy("Schedule post for future publication on Facebook")}
-                </p>
-              </div>
             )}
 
             {account.platform === "instagram" && instagramPublishing && (

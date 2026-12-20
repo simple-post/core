@@ -44,6 +44,7 @@ export interface ComputeNextSlotInput {
   /** IANA zone; defaults to the user's publishing preference, then UTC. */
   timeZone?: string | null;
   now?: Date;
+  after?: Date;
   /** A post being edited: its own occupancy must not block its own slot. */
   excludePostId?: string | null;
   /** When set, overrides the category's shuffle flag. */
@@ -167,7 +168,9 @@ export function pickSlotOccurrence(
  * ValidationError naming the account when it has no free slot within 60 days.
  */
 export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise<NextSlotResult[]> {
-  const now = input.now ?? new Date();
+  // expandSlotOccurrences reserves one minute for dispatch. A quote only
+  // needs to be strictly later than its source, even outside today's horizon.
+  const now = new Date(Math.max((input.now ?? new Date()).getTime(), (input.after?.getTime() ?? 0) - 60_000));
   const accountIds = [...new Set(input.accountIds)];
   if (accountIds.length === 0) throw new BadRequestError(serverMessage("Choose at least one account."));
   if (accountIds.length > NEXT_SLOT_MAX_ACCOUNTS) {
@@ -207,7 +210,10 @@ export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise
     const platform = normalizePlatformId(account.platform);
     const effective = resolveEffectiveSlots(scopes, categoryId, accountId);
     const occurrences = effective ? expandSlotOccurrences(effective.slots, timeZone, now) : [];
-    const free = occurrences.filter((instant) => !occupied.get(accountId)?.has(localMinuteKey(instant, timeZone)));
+    const free = occurrences.filter(
+      (instant) =>
+        (!input.after || instant > input.after) && !occupied.get(accountId)?.has(localMinuteKey(instant, timeZone)),
+    );
     if (!effective || free.length === 0) {
       throw new ValidationError(
         { accountId },

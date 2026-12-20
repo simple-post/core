@@ -1,4 +1,3 @@
-import { appSettings, selectedProfile } from "@/lib/config/runtime";
 import type React from "react";
 import { Suspense } from "react";
 
@@ -7,6 +6,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { AppAnalytics } from "@/components/app-analytics";
 import { ClientErrorLogger } from "@/components/client-error-logger";
 import { Toaster } from "@/components/ui/sonner";
+import { appSettings, selectedProfile } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 import { UiLocaleProvider } from "@/lib/i18n/client";
 import { UiLanguageSelect } from "@/lib/i18n/language-select";
@@ -46,6 +46,7 @@ export default async function RootLayout({
   return (
     <html
       data-app-env={selectedProfile()}
+      data-self-hosted={env.SELF_HOSTED ? "true" : "false"}
       lang={locale}
       dir={direction(locale)}
       className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>

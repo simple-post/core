@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { AlertCircle, CheckCircle2, ExternalLink, LoaderCircle, XCircle } from "lucide-react";
 
+import { DeliveryReceipts } from "@/components/delivery-receipts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,10 +23,12 @@ import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
+import type { SocialPost } from "@/types";
 
 import { PlatformIcon } from "./platform-icons";
 
 interface PostLinksModalProps {
+  receipt?: SocialPost;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   results: PostingProgressResult[];
@@ -49,6 +52,7 @@ function getPrimaryPostUrl(result: PostingProgressResult): string | undefined {
 }
 
 export function PostLinksModal({
+  receipt,
   open,
   onOpenChange,
   results,
@@ -113,9 +117,11 @@ export function PostLinksModal({
                         count: failedPosts.length,
                       })
                     : successfulPosts.length > 0
-                      ? copy("Successfully completed for {{count, number}} platforms.", {
-                          count: successfulPosts.length,
-                        })
+                      ? hasTikTokTarget
+                        ? copy("Submitted")
+                        : copy("Successfully completed for {{count, number}} platforms.", {
+                            count: successfulPosts.length,
+                          })
                       : failedPosts.length > 0
                         ? copy("Your post needs attention. Review the details below.")
                         : copy("Posting completed."))}
@@ -201,7 +207,7 @@ export function PostLinksModal({
                         </Button>
                       ) : result.success ? (
                         <span className="text-xs text-primary" title={result.message}>
-                          {result.message ? copy("Submitted") : copy("Posted")}
+                          {result.message || result.platform === "tiktok" ? copy("Submitted") : copy("Posted")}
                         </span>
                       ) : (
                         <span className="text-xs text-destructive">{copy("Failed")}</span>
@@ -325,6 +331,9 @@ export function PostLinksModal({
             </div>
           </div>
 
+          {receipt && (receipt.firstCommentEnabled || receipt.repostEnabled || hasTikTokTarget) && (
+            <DeliveryReceipts compact post={receipt} accounts={accounts} />
+          )}
           {hasTikTokTarget && (
             <p className="rounded-lg border border-border bg-secondary/40 p-3 text-xs text-muted-foreground">
               {copy("TikTok may take a few minutes to process your content before it is visible on your profile.")}{" "}

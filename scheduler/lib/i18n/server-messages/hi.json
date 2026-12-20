@@ -1145,5 +1145,16 @@
   "You can only preview PDF files stored in your account.": "आप केवल अपने खाते में संग्रहीत PDF फ़ाइलों का पूर्वावलोकन कर सकते हैं।",
   "{{platformName}} documents cannot exceed {{size}}.": "{{platformName}} दस्तावेज़ {{size}} से बड़े नहीं हो सकते।",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}} PDF दस्तावेज़ों का समर्थन नहीं करता। PDF कैरोसेल केवल LinkedIn पर समर्थित हैं।",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} PDF दस्तावेज़ों का समर्थन नहीं करता। PDF कैरोसेल केवल LinkedIn पर समर्थित हैं।"
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} PDF दस्तावेज़ों का समर्थन नहीं करता। PDF कैरोसेल केवल LinkedIn पर समर्थित हैं।",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "जवाब पहले ही प्रकाशित हो चुका है। अगर मूल पोस्ट अलग है या सत्यापित नहीं हो सकती, तो दोबारा कोशिश न करें।",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "स्ट्रिंग के रूप में सटीक संख्यात्मक Threads मीडिया ID। URL, शॉर्टकोड या SimplePost ID कभी न इस्तेमाल करें।",
+  "One personal Threads account ID from list_accounts.": "list_accounts से एक व्यक्तिगत Threads अकाउंट ID।",
+  "Optional images or video for this reply.": "इस जवाब के लिए वैकल्पिक इमेज या वीडियो।",
+  "Parent ID reported by Threads after publishing.": "प्रकाशन के बाद Threads द्वारा बताई गई मूल ID।",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "ज्ञात संख्यात्मक मूल मीडिया ID का उपयोग करके व्यक्तिगत Threads अकाउंट से तुरंत एक जवाब प्रकाशित करें। Meta आपके अपने थ्रेड से बाहर जवाबों को सीमित करता है। ID का अनुमान न लगाएँ और अलग पोस्ट के रूप में न भेजें। success, postUrl, parentPostId और replyVerification के लिए postingResults जाँचें। मेल न खाने वाला या असत्यापित जवाब पहले ही प्रकाशित हो चुका है। इसे दोबारा न भेजें।",
+  "Reply to a Threads post": "Threads पोस्ट का जवाब दें",
+  "Text to publish as a reply now.": "अभी जवाब के रूप में प्रकाशित करने के लिए टेक्स्ट।",
+  "Threads did not confirm the requested reply target.": "Threads ने अनुरोधित जवाब लक्ष्य की पुष्टि नहीं की।",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "इस जवाब की विशिष्ट कुंजी। इसे बिना बदले केवल उसी अनुरोध के पुनः प्रयास में इस्तेमाल करें।",
+  "Use a positive numeric Threads media ID as the reply target.": "जवाब लक्ष्य के रूप में सकारात्मक संख्यात्मक Threads मीडिया ID इस्तेमाल करें।"
 }

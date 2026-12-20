@@ -18,6 +18,7 @@ export function SchedulePostDialogView({
   open,
   onOpenChange,
   scheduledFor: initialTime,
+  approved = false,
   isRescheduling = false,
   busy,
   onSchedule,
@@ -27,6 +28,7 @@ export function SchedulePostDialogView({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   scheduledFor?: SocialPost["scheduledFor"];
+  approved?: boolean;
   isRescheduling?: boolean;
   busy: boolean;
   onSchedule: (date: Date) => Promise<boolean>;
@@ -84,9 +86,15 @@ export function SchedulePostDialogView({
       }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{isRescheduling ? copy("Reschedule post") : copy("Schedule draft")}</DialogTitle>
+          <DialogTitle>
+            {approved
+              ? copy("Schedule approved post")
+              : isRescheduling
+                ? copy("Reschedule post")
+                : copy("Schedule draft")}
+          </DialogTitle>
           <DialogDescription>
-            {isRescheduling
+            {approved || isRescheduling
               ? copy("Choose a new date and time for this post.")
               : copy("Choose when this draft should be published.")}
           </DialogDescription>

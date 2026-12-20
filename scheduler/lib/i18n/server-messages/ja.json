@@ -1141,5 +1141,16 @@
   "You can only preview PDF files stored in your account.": "プレビューできるのはアカウントに保存されたPDFファイルのみです。",
   "{{platformName}} documents cannot exceed {{size}}.": "{{platformName}}の文書は{{size}}を超えられません。",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}}はPDF文書に対応していません。PDFカルーセルに対応しているのはLinkedInのみです。",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}}はPDF文書に対応していません。PDFカルーセルに対応しているのはLinkedInのみです。"
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}}はPDF文書に対応していません。PDFカルーセルに対応しているのはLinkedInのみです。",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "返信はすでに公開されています。親投稿が異なる場合や確認できない場合は再試行しないでください。",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "文字列形式の正確な数値ThreadsメディアID。URL、ショートコード、SimplePost IDは使用しないでください。",
+  "One personal Threads account ID from list_accounts.": "list_accountsにある個人ThreadsアカウントIDを1つ。",
+  "Optional images or video for this reply.": "この返信に添付する画像または動画（任意）。",
+  "Parent ID reported by Threads after publishing.": "公開後にThreadsから返された親ID。",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "既知の数値の親メディアIDを使い、個人Threadsアカウントから返信を1件すぐに公開します。Metaは自分のスレッド以外への返信を制限しています。IDを推測したり、単独投稿に切り替えたりしないでください。postingResultsのsuccess、postUrl、parentPostId、replyVerificationを確認してください。不一致または未検証の返信はすでに公開されています。再送しないでください。",
+  "Reply to a Threads post": "Threadsの投稿に返信",
+  "Text to publish as a reply now.": "今すぐ返信として公開するテキスト。",
+  "Threads did not confirm the requested reply target.": "Threadsは指定された返信先を確認できませんでした。",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "この返信専用の一意のキー。同じリクエストを再試行する場合に限り、変更せず再利用してください。",
+  "Use a positive numeric Threads media ID as the reply target.": "返信先には正の数値ThreadsメディアIDを使用してください。"
 }

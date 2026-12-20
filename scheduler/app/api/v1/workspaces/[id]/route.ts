@@ -11,7 +11,7 @@ export async function GET(req: NextRequest, { params }: Context) {
   try {
     const { user } = await requireTeamWorkspaceSession(req);
     const { id } = await params;
-    return NextResponse.json(await readWorkspace(user, id));
+    return NextResponse.json(await readWorkspace(user, id, undefined, true));
   } catch (error) {
     return handleApiError(error, req);
   }

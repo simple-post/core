@@ -1,8 +1,10 @@
+import { scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
 import { calendarMarkerSelect } from "@/lib/threads-schedule-markers";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
+import type { AccountResultsMap } from "@/types";
 
 import { workspaceFields, type Actor } from "./contracts";
 
@@ -104,7 +106,9 @@ export async function readWorkspace(
   actor: Actor,
   id: string,
   options?: { postId?: string; stateId?: string; page: number; limit: number },
+  web = false,
 ) {
+  const showMetrics = web && (await hasFeature(actor.id, "POST_ANALYTICS"));
   const postFilter = { id: options?.postId, stateId: options?.stateId };
   return prisma.$transaction(
     async (tx) => {
@@ -132,9 +136,10 @@ export async function readWorkspace(
                       status: true,
                       // Human-readable outcome only; errorDetails may hold provider diagnostics.
                       errorMessage: true,
+                      accountResults: web,
                       accounts: {
                         where: { workspaceId: id },
-                        select: { platform: true, displayName: true, username: true },
+                        select: { id: web, platform: true, displayName: true, username: true },
                       },
                     },
                   },
@@ -161,6 +166,65 @@ export async function readWorkspace(
         },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
+      // Only expose account-specific receipts. Provider payloads and private diagnostics stay server-side.
+      const deliveries = workspace.posts.flatMap((post) => post.reviews.flatMap((review) => review.deliveries));
+      const metrics =
+        showMetrics && deliveries.length > 0
+          ? await tx.postAnalytics.findMany({
+              where: {
+                postId: { in: deliveries.map((d) => d.id) },
+                account: { workspaceId: id },
+                userId: workspace.creatorId,
+                platform: {
+                  in: await scopedFeaturePlatforms("POST_ANALYTICS", actor.id, workspace.creatorId, undefined, tx),
+                },
+              },
+              select: {
+                postId: true,
+                accountId: true,
+                views: true,
+                likes: true,
+                comments: true,
+                shares: true,
+                engagements: true,
+                fetchedAt: true,
+              },
+            })
+          : [];
+      const lookup = new Map(metrics.map((row) => [row.postId + "/" + row.accountId, row]));
+      const posts = workspace.posts.map((post) => ({
+        ...post,
+        reviews: post.reviews.map((review) => ({
+          ...review,
+          deliveries: review.deliveries.map(({ accountResults, ...delivery }) => ({
+            ...delivery,
+            accounts: delivery.accounts.map((account) => {
+              if (!web)
+                return { platform: account.platform, displayName: account.displayName, username: account.username };
+              const result = (accountResults as AccountResultsMap | null)?.[account.id];
+              const row = lookup.get(delivery.id + "/" + account.id);
+              return {
+                ...account,
+                success: result?.platformData?.status === "FAILED" ? false : result?.success,
+                publicationConfirmed: result?.platformData?.status === "PUBLISH_COMPLETE",
+                completedAt: result?.completedAt,
+                postUrl: result?.postUrl && /^https?:\/\//i.test(result.postUrl) ? result.postUrl : undefined,
+                analytics: row?.fetchedAt
+                  ? {
+                      views: row.views,
+                      likes: row.likes,
+                      comments: row.comments,
+                      shares: row.shares,
+                      engagements: row.engagements,
+                      updatedAt: row.fetchedAt.toISOString(),
+                      hasData: [row.views, row.likes, row.comments, row.shares].some((v) => v !== null),
+                    }
+                  : undefined,
+              };
+            }),
+          })),
+        })),
+      }));
       const pagination = options && {
         page: options.page,
         limit: options.limit,
@@ -168,6 +232,7 @@ export async function readWorkspace(
       };
       return {
         ...workspace,
+        posts,
         invites: workspace.invites ?? [],
         member,
         accounts,

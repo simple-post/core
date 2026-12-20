@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { ChevronDown, Circle, Clock, Link2, Paperclip, Pencil } from "lucide-react";
 
+import { PostMetricsInline } from "@/components/analytics/post-metrics-inline";
 import { SchedulePostDialogView } from "@/components/schedule-post-dialog-view";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,7 @@ import type { Snapshot } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview } from "./preview";
 import {
+  memberLabel,
   canChangeDelivery,
   displayDate,
   platformName,
@@ -29,6 +31,8 @@ import {
 import { workspaceHref } from "./workspace-href";
 
 const activity = (copy: SourceCopy): Record<string, string> => ({
+  "publish requested": copy("Submitted"),
+  "direct publish": copy("Direct publishing"),
   changes: copy("requested changes"),
   approved: copy("approved this version"),
   created: copy("created the post"),
@@ -168,9 +172,20 @@ export function PostDetail({
           {(editor || approver) && (
             <div className="flex flex-wrap gap-1">
               {editor && shareAction}
-              <Button variant="ghost" size="sm" onClick={edit}>
-                <Pencil aria-hidden /> {copy("Edit post")}
-              </Button>
+              {canReset && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    if (
+                      state.kind !== "approved" ||
+                      window.confirm(copy("Changing the content, destination, or planned time requires a new review."))
+                    )
+                      edit();
+                  }}>
+                  <Pencil aria-hidden /> {copy("Edit post")}
+                </Button>
+              )}
               {approver && draft && state.kind !== "draft" && (
                 <Button
                   variant="outline"
@@ -212,10 +227,10 @@ export function PostDetail({
             <b>{snapshot.plannedAt ? displayDate(snapshot.plannedAt, locale) : copy("Unscheduled")}</b>
           </span>
           <span>
-            {copy("Owner")} <b>{w.members.find((m) => m.userId === p.ownerId)?.user.name ?? copy("Unassigned")}</b>
+            {copy("Owner")} <b>{memberLabel(w.members, p.ownerId, copy)}</b>
           </span>
           <span>
-            {copy("Due")} <b>{p.dueAt ? displayDate(p.dueAt, locale) : copy("No deadline")}</b>
+            {copy("Review deadline")} <b>{p.dueAt ? displayDate(p.dueAt, locale) : copy("No deadline")}</b>
           </span>
           {p.dueAt && new Date(p.dueAt) < new Date() && state.kind !== "approved" && !p.deliveredAt && (
             <Badge variant="destructive">{copy("Overdue")}</Badge>
@@ -275,15 +290,20 @@ export function PostDetail({
                 <Button
                   size="sm"
                   disabled={!publishable}
-                  onClick={() =>
+                  onClick={() => {
+                    if (
+                      reviewToDecide.requestedBy === w.member.userId &&
+                      !window.confirm(copy("Approve your own post?"))
+                    )
+                      return;
                     void run({
                       action: "decide",
                       postId: p.id,
                       reviewId: reviewToDecide.id,
                       outcome: "approved",
                       body: "",
-                    })
-                  }>
+                    });
+                  }}>
                   {copy("Approve")}
                 </Button>
               </div>
@@ -336,14 +356,20 @@ export function PostDetail({
         <div className="flex flex-wrap justify-end gap-2">
           {editor && (
             <Button
-              variant={w.member.approver ? "outline" : "default"}
+              variant="default"
               size="sm"
               onClick={() => void run({ action: "submit", postId: p.id, revision: p.revision })}>
               {copy("Submit for review")}
             </Button>
           )}
           {w.member.approver && (
-            <Button size="sm" onClick={() => void run({ action: "approve", postId: p.id, revision: p.revision })}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (window.confirm(copy("Approve without review?")))
+                  void run({ action: "approve", postId: p.id, revision: p.revision });
+              }}>
               {copy("Approve")}
             </Button>
           )}
@@ -362,7 +388,20 @@ export function PostDetail({
             ) : (
               <>
                 <ScheduleButton onClick={() => setScheduling(true)} />
+                {w.member.approver && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(copy("Post Now") + "?"))
+                        void run({ action: "release", postId: p.id, reviewId: review.id, immediate: true });
+                    }}>
+                    {copy("Post Now")}
+                  </Button>
+                )}
                 <SchedulePostDialogView
+                  approved
                   renderPicker={renderPicker}
                   open={scheduling}
                   onOpenChange={setScheduling}
@@ -388,19 +427,45 @@ export function PostDetail({
       {p.deliveredAt && deliveries.length > 0 && (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {deliveries.map((delivery) => {
-            const destination = delivery.accounts
-              .map((account) =>
-                [getPlatformName(account.platform), account.displayName || account.username]
-                  .filter(Boolean)
-                  .join(" · "),
-              )
-              .join(", ");
             return (
-              <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium wrap-anywhere">{destination || copy("Delivery")}</span>
+              <li key={delivery.id} className="space-y-2 px-3.5 py-2.5">
+                {delivery.accounts.length === 0 && (
                   <Badge variant="secondary">{deliveryStatuses(copy)[delivery.status] ?? delivery.status}</Badge>
-                </div>
+                )}
+                {delivery.accounts.map((account, i) => {
+                  const status = account.success === false ? "failed" : account.success ? "published" : delivery.status;
+                  return (
+                    <div key={account.id ?? i} className="flex flex-wrap items-center gap-2 text-sm">
+                      <bdi className="font-medium wrap-anywhere">
+                        {getPlatformName(account.platform)} · {account.username || account.displayName}
+                      </bdi>
+                      <Badge variant="secondary">
+                        {status === "published" &&
+                        account.platform === "tiktok" &&
+                        !account.publicationConfirmed &&
+                        !account.postUrl
+                          ? copy("Submitted")
+                          : (deliveryStatuses(copy)[status] ?? status)}
+                      </Badge>
+                      {account.completedAt && (
+                        <span className="text-muted-foreground">{displayDate(account.completedAt, locale)}</span>
+                      )}
+                      {account.postUrl && (
+                        <a className="underline" target="_blank" rel="noopener noreferrer" href={account.postUrl}>
+                          {copy("View post")}
+                        </a>
+                      )}
+                      {status === "published" &&
+                        (account.analytics?.hasData ? (
+                          <PostMetricsInline analytics={account.analytics} />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {copy("Analytics")} · {copy("No data yet")}
+                          </span>
+                        ))}
+                    </div>
+                  );
+                })}
                 {delivery.status === "failed" && delivery.errorMessage && (
                   <p className="basis-full text-sm text-destructive wrap-anywhere">{delivery.errorMessage}</p>
                 )}
@@ -430,11 +495,22 @@ export function PostDetail({
                       {copy("Version {{number, number}}", { number: p.reviews.length - i })}
                     </span>
                     <Badge variant="secondary">
-                      {(r.outcome && reviewOutcomes(copy)[r.outcome]) || copy("Awaiting decision")}
+                      {p.events.some((event) => event.reviewId === r.id && event.kind === "direct publish")
+                        ? copy("Direct publishing")
+                        : r.outcome === "approved" && r.decidedBy === r.requestedBy
+                          ? copy("Self-approved")
+                          : (r.outcome && reviewOutcomes(copy)[r.outcome]) || copy("Awaiting decision")}
                     </Badge>
-                    <time dateTime={r.requestedAt} className="text-xs text-muted-foreground @min-[36rem]:ms-auto">
-                      {displayDate(r.requestedAt, locale)}
-                    </time>
+                    <span className="text-xs text-muted-foreground wrap-anywhere">
+                      {copy("Submitted")} · {memberLabel(w.members, r.requestedBy, copy)} ·{" "}
+                      <time dateTime={r.requestedAt}>{displayDate(r.requestedAt, locale)}</time>
+                    </span>
+                    {r.decidedBy && (
+                      <span className="text-xs text-muted-foreground wrap-anywhere">
+                        {copy("Last decision")} · {memberLabel(w.members, r.decidedBy, copy)}{" "}
+                        {r.decidedAt && <time dateTime={r.decidedAt}> · {displayDate(r.decidedAt, locale)}</time>}
+                      </span>
+                    )}
                   </div>
                   <ChevronDown
                     className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -473,13 +549,13 @@ function PostDiscussion({
   const discussion = post.events.filter(
     (event) => event.kind === "comment" || (event.kind === "changes" && event.body),
   );
-  const log = post.events.filter((event) => !discussion.includes(event));
+  const log = post.events.filter((event) => event.kind !== "comment");
   return (
     <aside className="min-w-0 space-y-4 border-t border-border pt-4 @min-[52rem]:border-s @min-[52rem]:border-t-0 @min-[52rem]:ps-4 @min-[52rem]:pt-0">
       {(discussion.length > 0 || canComment) && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">{copy("Discussion")}</h3>
-          {discussion.length > 0 && <PostEvents events={discussion} members={members} />}
+          {discussion.length > 0 && <PostEvents reviews={post.reviews} events={discussion} members={members} />}
           {canComment && (
             <form
               className="min-w-0 rounded-xl border border-border bg-input/35 p-1 focus-within:border-ring/60"
@@ -512,7 +588,7 @@ function PostDiscussion({
             <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" aria-hidden />
           </summary>
           <div className="border-t border-border px-3.5 py-3">
-            <PostEvents events={log} />
+            <PostEvents reviews={post.reviews} events={log} members={members} />
           </div>
         </details>
       )}
@@ -520,7 +596,16 @@ function PostDiscussion({
   );
 }
 
-function PostEvents({ events, members }: { members?: Workspace["members"]; events: Item["events"] }) {
+function PostEvents({
+  events,
+  members,
+  reviews,
+}: {
+  members?: Workspace["members"];
+  events: Item["events"];
+  reviews: Item["reviews"];
+}) {
+  const versions = new Map(reviews.map((review, index) => [review.id, reviews.length - index]));
   const { copy, locale } = useUiCopy();
   const labels = activity(copy);
   return (
@@ -530,7 +615,9 @@ function PostEvents({ events, members }: { members?: Workspace["members"]; event
           {members ? (
             <Avatar className="size-7">
               <AvatarImage alt="" src={members.find((m) => m.userId === event.actorId)?.user.image ?? undefined} />
-              <AvatarFallback className="text-xs">{event.actorName.trim().slice(0, 1).toUpperCase()}</AvatarFallback>
+              <AvatarFallback className="text-xs">
+                {(event.actorName.trim() || memberLabel(members, event.actorId, copy)).slice(0, 1).toUpperCase()}
+              </AvatarFallback>
             </Avatar>
           ) : (
             <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
@@ -539,8 +626,16 @@ function PostEvents({ events, members }: { members?: Workspace["members"]; event
           )}
           <div className="min-w-0 pt-0.5 text-sm wrap-anywhere">
             <p>
-              <strong className="font-medium">{event.actorName}</strong>{" "}
+              <strong className="font-medium">
+                {event.actorName.trim() || memberLabel(members ?? [], event.actorId, copy)}
+              </strong>{" "}
               <span className="text-muted-foreground">{labels[event.kind] ?? event.kind}</span>
+              {event.reviewId && versions.has(event.reviewId) && (
+                <span className="text-xs text-muted-foreground">
+                  {" "}
+                  · {copy("Version {{number, number}}", { number: versions.get(event.reviewId)! })}
+                </span>
+              )}
             </p>
             <time dateTime={event.createdAt} className="block text-xs text-muted-foreground">
               {displayDate(event.createdAt, locale)}

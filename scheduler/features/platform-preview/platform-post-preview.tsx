@@ -288,6 +288,9 @@ export function PlatformPostPreview({
         ) : null}
       </div>
 
+      {(options.placement === "story" || options.placement === "both") && (
+        <p className="text-sm text-muted-foreground">{copy("Story preview unavailable")}</p>
+      )}
       <PreviewSwitcher
         items={platformAccounts.map((entry) => ({
           id: byAccount ? entry.account.id : entry.platform,

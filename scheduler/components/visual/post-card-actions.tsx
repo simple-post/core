@@ -13,6 +13,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export function PostCardActions({
   status,
+  onMoveToDraft,
   onPublish,
   onSchedule,
   onEdit,
@@ -21,6 +22,7 @@ export function PostCardActions({
   publishing,
 }: {
   status: string;
+  onMoveToDraft?: () => void;
   onPublish?: () => void;
   onSchedule?: () => void;
   onEdit?: () => void;
@@ -64,6 +66,12 @@ export function PostCardActions({
           <DropdownMenuItem onSelect={onSchedule}>
             <CalendarClock />
             {scheduled ? copy("Reschedule") : copy("Schedule")}
+          </DropdownMenuItem>
+        )}
+        {scheduled && onMoveToDraft && (
+          <DropdownMenuItem onSelect={onMoveToDraft}>
+            <Edit />
+            {copy("Move to draft")}
           </DropdownMenuItem>
         )}
         {(draft || scheduled || failed) && onEdit && (

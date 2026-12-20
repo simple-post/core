@@ -1,6 +1,5 @@
 "use client";
 
-import { appSettings } from "@/lib/config/runtime";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { ArrowLeft, Check, ChevronRight, Copy, Cpu, ExternalLink, MoreHorizontal, Plug, Terminal } from "lucide-react";
@@ -8,6 +7,7 @@ import { ArrowLeft, Check, ChevronRight, Copy, Cpu, ExternalLink, MoreHorizontal
 import { ClaudeIcon, OpenAIIcon } from "@/components/brand-icons";
 import { HelpLink } from "@/components/help-link";
 import { Button } from "@/components/ui/button";
+import { appSettings } from "@/lib/config/runtime";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -127,18 +127,22 @@ function CopyButton({ text }: { text: string }) {
 function CopyField({ command }: { command: CodeBlock }) {
   const { t } = useUiTranslation();
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       <div className="flex items-center justify-between gap-3">
         <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{t(command.label)}</p>
       </div>
-      <div className="flex min-w-0 items-start gap-2 rounded-xl border border-border bg-background px-3 py-2.5">
-        <pre dir="ltr" className="min-w-0 flex-1 overflow-x-auto font-mono text-[13px] leading-6 text-foreground">
+      <div
+        dir="ltr"
+        className="flex min-w-0 items-start gap-3 rounded-xl border border-border bg-background px-3 py-2.5">
+        <pre
+          dir="ltr"
+          className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere text-start font-mono text-[13px] leading-6 text-foreground">
           <code>
             {command.shell ? <span className="select-none text-muted-foreground">$ </span> : null}
             {command.code}
           </code>
         </pre>
-        <CopyButton text={command.code} />
+        <CopyButton text={command.label === "finishLogin" ? command.code.replace("<code>", "") : command.code} />
       </div>
     </div>
   );
@@ -276,7 +280,14 @@ export function AssistantSelector({ onInstall, appUrl = APP_URL }: { onInstall?:
             tabIndex={0}
             className="min-h-32 flex-1 overflow-y-auto rounded-xl border border-border p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <p className="mb-4 text-sm leading-6 text-muted-foreground">{t(activeOption.description)}</p>
-            <div className="grid gap-4">
+            {activeOption.id === "cli" && (
+              <p className="mb-3 text-sm">
+                {copy(
+                  "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.",
+                )}
+              </p>
+            )}
+            <div className="grid min-w-0 grid-cols-1 gap-4">
               {activeOption.commands?.map((command) => (
                 <CopyField key={command.label} command={command} />
               ))}

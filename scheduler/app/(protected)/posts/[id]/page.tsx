@@ -10,6 +10,8 @@ import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, MessageSquarePlus, 
 import { toast } from "sonner";
 
 import { PostAnalyticsPanel } from "@/components/analytics/post-analytics-panel";
+import { DeliveryReceipts } from "@/components/delivery-receipts";
+import { DestinationSummary } from "@/components/destination-summary";
 import { PublishFailedReport } from "@/components/feedback/publish-failed-report";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -21,22 +23,27 @@ import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
+import { ComposerValidation } from "@/components/visual/composer-validation";
 import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
 import { TeamScreen } from "@/components/workspaces/team-screen";
 import { PlatformPostPreview, PublishedPostLinks } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
+import { useMoveToDraft } from "@/hooks/use-move-to-draft";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { logClientError } from "@/lib/logger/client";
 import { isInstagramPhoto } from "@/lib/posting/progress-client";
 import { publishedDestinations } from "@/lib/posting/published-destinations";
 import { disconnectedPublications } from "@/lib/posting/published-links";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
+import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ConnectedAccount } from "@/types";
 
 type FailedPlatform = {
@@ -64,6 +71,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const { data: post, isLoading: postLoading } = usePost(id);
   const { data: quotePost } = usePost(post?.quotePostId ?? "");
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
+  const moveToDraft = useMoveToDraft(post);
   const deletePostMutation = useDeletePost();
   const submitPostMutation = useSubmitPost();
   const requestedAction = useSearchParams().get("action");
@@ -95,7 +103,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
           message: post.message,
           accountIds: post.accountIds,
           postingMode: "now",
-          accountOptions: post.accountOptions,
+          accountOptions: webAccountOptions(
+            post.accountOptions,
+            accounts.filter((a) => post.accountIds.includes(a.id)),
+          ),
+          expectedUpdatedAt: post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
           accountOverrides: post.accountOverrides,
           repost: {
             enabled: post.repostEnabled === true,
@@ -173,6 +185,26 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
   const isPublished = post.status === "published";
+  const results = Object.values(post.accountResults ?? {});
+  const processingFailed = results.some((r) => r.platform === "tiktok" && r.platformData?.status === "FAILED");
+  const awaitingConfirmation = results.some(
+    (r) => r.platform === "tiktok" && r.success && !r.postUrl && r.platformData?.status !== "PUBLISH_COMPLETE",
+  );
+  const tagged = tagPostContent(
+    { message: post.message, thread: post.thread, accountOverrides: preview.accountOverrides },
+    post.utm,
+  );
+  const readiness = isDraft
+    ? validatePostForResolvedAccounts({
+        ...tagged,
+        accounts: postAccounts,
+        media: post.media,
+        accountOptions: preview.accountOptions,
+        firstComment: post.firstCommentEnabled
+          ? { enabled: true, text: post.firstCommentText ?? "", delayMinutes: post.firstCommentDelayMinutes ?? 0 }
+          : undefined,
+      })
+    : null;
   const canQuote = isScheduled || isPublished;
   const failedPlatforms: FailedPlatform[] = Array.isArray(post.errorDetails?.failedPlatforms)
     ? (post.errorDetails.failedPlatforms as FailedPlatform[])
@@ -195,7 +227,13 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                       ? copy("Scheduled")
                       : isFailed
                         ? copy("Failed")
-                        : copy("Published")}
+                        : processingFailed
+                          ? results.length > 1
+                            ? copy("Some accounts failed to publish.")
+                            : copy("Failed")
+                          : awaitingConfirmation
+                            ? copy("Submitted")
+                            : copy("Published")}
                 </span>
               </div>
               <span className="h-3 w-px bg-border" />
@@ -233,7 +271,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               {bigBang && post.category ? (
                 <>
                   <span className="h-3 w-px bg-border" />
-                  <CategoryBadge category={post.category} />
+                  <CategoryBadge category={post.category} /> {post.category.paused && isScheduled && copy("Paused")}
                 </>
               ) : null}
             </div>
@@ -258,6 +296,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     onClick={() => setShowScheduleDialog(true)}
                     disabled={submitPostMutation.isPending}
                   />
+                )}
+                {moveToDraft && (
+                  <Button variant="outline" size="sm" onClick={moveToDraft}>
+                    {copy("Move to draft")}
+                  </Button>
                 )}
                 {!post.workspaceReviewId && (isScheduled || isDraft || isFailed) && (
                   <Button asChild variant={isFailed ? "default" : "outline"} size="sm">
@@ -381,20 +424,56 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </div>
             )}
 
+            {readiness && (
+              <>
+                <DestinationSummary
+                  saved
+                  accounts={postAccounts}
+                  options={preview.accountOptions}
+                  overrides={preview.accountOverrides}
+                  validation={readiness}
+                  advancedHref={readOnly ? undefined : (id) => "/posts/" + post.id + "/edit/advanced/" + id}
+                />
+                <ComposerValidation
+                  accounts={postAccounts}
+                  errors={readiness.summary.errors}
+                  warnings={readiness.summary.warnings}
+                />
+              </>
+            )}
+            {post.utm && (
+              <div className="space-y-1 rounded-xl border border-border p-3 text-sm">
+                <strong>{copy("Campaign links")}</strong>
+                <p dir="ltr" className="wrap-anywhere">
+                  {Object.entries(post.utm)
+                    .map(([key, value]) => "utm_" + key + "=" + value)
+                    .join(" · ")}
+                </p>
+                <p dir="auto" className="wrap-anywhere">
+                  {tagged.message}
+                </p>
+              </div>
+            )}
+            {post.thread?.length ? (
+              <p className="text-sm">
+                {copy("Thread")} · {post.thread.length + 1}
+              </p>
+            ) : null}
             <PlatformPostPreview
-              message={post.message}
+              message={tagged.message}
               media={post.media}
               selectedAccounts={postAccounts}
               showSavedContentWithoutPreview={readOnly || isPublished}
               accountOptions={preview.accountOptions}
-              accountOverrides={preview.accountOverrides}
-              thread={post.thread}
+              accountOverrides={tagged.accountOverrides}
+              thread={tagged.thread}
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null
               }
               pdfPreviewEnabled={hasFeature("BIGBANG")}
             />
 
+            <DeliveryReceipts post={post} accounts={accounts} readOnly={readOnly} />
             <PublishedPostLinks post={post} accounts={postAccounts} />
 
             {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (

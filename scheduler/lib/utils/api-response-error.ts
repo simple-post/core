@@ -17,7 +17,9 @@ export class ApiResponseError extends Error {
 
 export function apiResponseError(data: unknown, fallback: string): string {
   if (!data || typeof data !== "object") return fallback;
-  const body = data as { error?: unknown; details?: unknown };
+  const body = data as { error?: unknown; details?: unknown; reference?: unknown };
+  if (typeof body.reference === "string" && /^[a-f0-9-]{36}$/i.test(body.reference))
+    return (typeof body.error === "string" ? body.error : fallback) + " · " + body.reference;
   const messages: string[] = [];
   const visit = (value: unknown, depth: number) => {
     if (depth > 4 || messages.length >= 5 || !value || typeof value !== "object") return;

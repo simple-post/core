@@ -1141,5 +1141,16 @@
   "You can only preview PDF files stored in your account.": "只能預覽儲存在你帳戶中的 PDF 檔案。",
   "{{platformName}} documents cannot exceed {{size}}.": "{{platformName}} 文件不能超過 {{size}}。",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}} 不支援 PDF 文件。PDF 輪播僅支援 LinkedIn。",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} 不支援 PDF 文件。PDF 輪播僅支援 LinkedIn。"
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} 不支援 PDF 文件。PDF 輪播僅支援 LinkedIn。",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "回覆已發佈。如果母貼文不一致或無法驗證，請勿重試。",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "精確的 Threads 媒體數字 ID 字串。請勿使用 URL、短碼或 SimplePost ID。",
+  "One personal Threads account ID from list_accounts.": "從 list_accounts 取得的一個個人 Threads 帳號 ID。",
+  "Optional images or video for this reply.": "此回覆可選的圖片或影片。",
+  "Parent ID reported by Threads after publishing.": "發佈後由 Threads 回報的母 ID。",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "使用已知的母媒體數字 ID，從個人 Threads 帳號立即發佈一則回覆。Meta 限制回覆自己的串文之外的貼文。請勿猜測 ID，也不要改為獨立發文。檢查 postingResults 中的 success、postUrl、parentPostId 和 replyVerification。目標不符或未驗證的回覆也已發佈。請勿重新傳送。",
+  "Reply to a Threads post": "回覆 Threads 貼文",
+  "Text to publish as a reply now.": "現在要做為回覆發佈的文字。",
+  "Threads did not confirm the requested reply target.": "Threads 未確認要求的回覆目標。",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "此回覆的唯一金鑰。只有在重試相同請求時才可原樣重用。",
+  "Use a positive numeric Threads media ID as the reply target.": "使用正數 Threads 媒體 ID 做為回覆目標。"
 }

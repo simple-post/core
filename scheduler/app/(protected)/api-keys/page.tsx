@@ -1,6 +1,5 @@
 "use client";
 
-import { appSettings } from "@/lib/config/runtime";
 import { useCallback, useEffect, useState } from "react";
 
 import { Ban, Check, Copy, ExternalLink, KeyRound, Plus, RefreshCw, Workflow } from "lucide-react";
@@ -15,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { appSettings } from "@/lib/config/runtime";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { createTranslator, MessageKey } from "@/lib/i18n/translate";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -218,9 +218,12 @@ export default function ApiKeysPage() {
             <span className="section-kicker-dot" />
             <span className="section-kicker-label">{t("bearerAuth")}</span>
           </div>
-          <h2 className="text-xl font-semibold tracking-[-0.025em] text-foreground mb-3">{t("useSchedulerApi")}</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.025em] text-foreground mb-3">{copy("SimplePost API")}</h2>
           <p className="text-sm text-muted-foreground leading-relaxed mb-5">
-            {t("schedulerApiSummary", { path: "/api/v1" })}
+            {copy(
+              "The key acts as your account. Choose a workspace on supported requests. Access follows your membership and role.",
+            )}{" "}
+            {copy("Copy the key now. It stays valid until you rotate or deactivate it.")} <bdi dir="ltr">/api/v1</bdi>
           </p>
           <Button asChild variant="outline" size="sm" className="mb-5">
             <a href="https://docs.simplepost.social/api-reference" target="_blank" rel="noreferrer">

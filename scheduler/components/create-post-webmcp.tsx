@@ -97,11 +97,12 @@ export function CreatePostWebMcp() {
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          className="size-8 text-muted-foreground"
+          size="sm"
+          className="gap-1.5 text-muted-foreground"
           aria-label={copy("AI agent instructions")}
           title={copy("AI agent instructions")}>
           <Bot aria-hidden="true" />
+          <span className="hidden sm:inline">{copy("For AI agents")}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent

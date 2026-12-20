@@ -243,7 +243,14 @@ function SchedulePickerContent({
 }: SchedulePickerContentProps) {
   const { copy, locale } = useUiCopy();
   const selectedDate = parseDateValue(scheduledDate);
-  const presets = useMemo(() => getPresetOptions(now, copy), [now, copy]);
+  const presets = useMemo(
+    () =>
+      getPresetOptions(now, copy).filter(
+        (option, index, list) =>
+          list.findIndex((other) => other.dateTime.getTime() === option.dateTime.getTime()) === index,
+      ),
+    [now, copy],
+  );
 
   const [timeOpen, setTimeOpen] = useState(false);
   const activeTimeRef = useRef<HTMLButtonElement>(null);
@@ -344,6 +351,7 @@ function SchedulePickerContent({
           </p>
         )}
         <Calendar
+          weekStartsOn={1}
           month={month}
           onMonthChange={setMonth}
           mode="single"

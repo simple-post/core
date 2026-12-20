@@ -27,6 +27,7 @@ export type CalendarPostData = {
   /** Category colour id and name (BIGBANG); drawn as a dot. */
   categoryColor?: string | null;
   categoryName?: string | null;
+  categoryPaused?: boolean;
   threadsSchedule?: { handle: string; url: string; open?: () => void };
 };
 export interface DayEntry {
@@ -801,6 +802,7 @@ function CalendarPost({
   variant: "compact" | "agenda";
 }) {
   const { t } = useCalendarCopy();
+  const { copy } = useUiCopy();
   if (post.threadsSchedule) {
     const { handle, url, open } = post.threadsSchedule;
     return (
@@ -840,7 +842,12 @@ function CalendarPost({
   const isFailed = post.status === "failed" || post.status === "past_due";
   const isPublished = post.status === "published";
   const isInactive = isPublished || post.status === "canceled" || post.status === "draft";
-  const message = post.message.trim() || t("untitledPost");
+  const message = [
+    post.categoryPaused && post.status === "scheduled" && copy("Paused"),
+    post.message.trim() || t("untitledPost"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const statusLabels: Record<string, string> = {
     past_due: t("pastDue"),
     failed: t("postFailed"),
@@ -874,7 +881,7 @@ function CalendarPost({
           <CalendarPlatforms platforms={post.platforms} compact />
           {post.categoryColor ? <CategoryColorDot color={post.categoryColor} className="ms-auto" /> : null}
         </span>
-        <span className="mt-1 block truncate text-[10px] opacity-75" dir="auto">
+        <span className="mt-1 block truncate text-xs" dir="auto">
           {message}
         </span>
         {post.details}

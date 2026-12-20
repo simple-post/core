@@ -529,3 +529,11 @@ export {
   replyToSocialComment,
 } from "./social";
 export type * from "./types/social";
+
+export {
+  searchSocialPosts,
+  queryFor as socialSearchQuery,
+  DiscoveryError,
+  type SocialSearchMatch,
+  type SearchAccount,
+} from "./social/discovery";

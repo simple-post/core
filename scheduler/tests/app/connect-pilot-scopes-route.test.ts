@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
 jest.mock("@/lib/features", () => ({
-  getUserFeatures: jest.fn(),
+  getUserFeatures: jest.fn(async () => []),
   hasFeature: jest.fn(),
 }));
 jest.mock("@/lib/prisma", () => ({

@@ -25,6 +25,7 @@ import { withAnalyticsScopes } from "@/lib/post-analytics/permissions";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
 import { enabledInboxScopes } from "@/lib/social/permissions";
+import { allowedPlatforms } from "@/lib/social-monitor";
 import { handleApiError, BadRequestError, ForbiddenError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
@@ -146,11 +147,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }))
     )
       throw new BadRequestError("The connection to reconnect is unavailable.");
+    const monitorGrants = inbox && platform === "threads" ? await allowedPlatforms(userId, session.user.id) : [];
     const scopeWithAnalytics = analytics ? analyticsScope : config.scope;
     const scope = inbox
-      ? [...new Set([...scopeWithAnalytics.split(/[\s,]+/u), ...inboxScopes])].join(
-          config.scope.includes(",") ? "," : " ",
-        )
+      ? [
+          ...new Set([
+            ...scopeWithAnalytics.split(/[\s,]+/u),
+            ...inboxScopes,
+            ...(monitorGrants.includes("threads") ? ["threads_keyword_search"] : []),
+          ]),
+        ].join(config.scope.includes(",") ? "," : " ")
       : scopeWithAnalytics;
     const state = createOAuthState(
       session.user.id,

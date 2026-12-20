@@ -11,6 +11,12 @@ datasource db {
 }
 
 enum Feature {
+  SOCIAL_MONITOR_THREADS
+  SOCIAL_MONITOR_INSTAGRAM
+  SOCIAL_MONITOR_BLUESKY
+  SOCIAL_MONITOR_YOUTUBE
+  SOCIAL_MONITOR_X
+  SOCIAL_MONITOR_FOREM
   MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS
@@ -383,6 +389,8 @@ model Verification {
 // Separate model for connected social media accounts (for posting)
 // This is different from the Account model which is used for authentication
 model ConnectedAccount {
+  monitors SocialMonitor[]
+  discoveries SocialDiscovery[]
   workspaceId String?
   workspace TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   id     String @id @default(cuid())
@@ -1528,4 +1536,48 @@ model PostShare {
   name String?
   permission String
   @@index([teamPostId])
+}
+
+model SocialMonitor {
+  id String @id @default(cuid())
+  accountId String
+  account ConnectedAccount @relation(fields:[accountId],references:[id],onDelete:Cascade)
+  name String
+  query String
+  paused Boolean @default(false)
+  intervalMinutes Int @default(60)
+  nextCheckAt DateTime @default(now())
+  lastCheckedAt DateTime?
+  lastError String?
+  @@unique([accountId,query])
+  @@index([paused,nextCheckAt])
+  @@map("social_monitor")
+}
+
+model SocialDiscovery {
+  id String @id @default(cuid())
+  accountId String
+  account ConnectedAccount @relation(fields:[accountId],references:[id],onDelete:Cascade)
+  nativeId String
+  queries String[]
+  author String
+  body String
+  url String
+  target Json?
+  publishedAt DateTime
+  seen Boolean @default(false)
+  dismissed Boolean @default(false)
+  replyStatus String?
+  replyBody String?
+  @@unique([accountId,nativeId])
+  @@index([accountId,publishedAt])
+  @@map("social_discovery")
+}
+
+model SocialSearchWindow {
+  key String @id
+  bucket String
+  expiresAt DateTime
+  @@index([bucket,expiresAt])
+  @@map("social_search_window")
 }

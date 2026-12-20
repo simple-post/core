@@ -1,0 +1,276 @@
+import { createHash } from "node:crypto";
+
+import {
+  replyToSocialComment,
+  searchSocialPosts as discover,
+  socialSearchQuery,
+  DiscoveryError,
+} from "@simple-post/sdk";
+import { z } from "zod";
+
+import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { scopedFeaturePlatforms } from "@/lib/feature-platforms";
+import { requireSocialInbox } from "@/lib/features";
+import { prisma } from "@/lib/prisma";
+import { allowedPlatforms } from "@/lib/social-monitor";
+import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
+import type { ConnectedAccount } from "@/types";
+
+import { refreshedAccount, socialAccount } from "./activity";
+function queryFor(platform: string, query: string) {
+  try {
+    return socialSearchQuery(platform, query);
+  } catch {
+    throw new BadRequestError("Use a single hashtag or a valid search term.");
+  }
+}
+
+export const monitorCommand = z.object({
+  action: z.enum(["list", "search", "save", "pause", "resume", "delete", "dismiss", "seen", "reply"]),
+  accountId: z.string().min(1).max(128).optional(),
+  id: z.string().min(1).max(128).optional(),
+  name: z.string().trim().min(1).max(80).optional(),
+  query: z.string().trim().min(1).max(120).optional(),
+  intervalMinutes: z.number().int().min(30).max(1440).optional(),
+  top: z.boolean().optional(),
+  paid: z.boolean().optional(),
+  body: z.string().trim().min(1).max(5000).optional(),
+});
+type Scope = { userId: string; workspaceId: string | null; actorId: string; external?: boolean; background?: boolean };
+type Input = z.infer<typeof monitorCommand>;
+const missing = () => new NotFoundError("Monitor or account unavailable.");
+const day = 86_400_000;
+function paid(platform: string) {
+  return ["x", "twitter"].includes(platform);
+}
+async function allowedAccounts({ userId, workspaceId, actorId, external }: Scope) {
+  await requireSocialInbox(userId);
+  if (userId !== actorId) await requireSocialInbox(actorId);
+  const platforms = await scopedFeaturePlatforms("SOCIAL_INBOX", actorId, userId);
+  const grants = await allowedPlatforms(userId, actorId);
+  return prisma.connectedAccount.findMany({
+    where: {
+      userId,
+      workspaceId,
+      platform: { in: grants.filter((p) => (!platforms || platforms.includes(p)) && (!external || p !== "youtube")) },
+    },
+    select: { id: true, username: true, platform: true, displayName: true },
+  });
+}
+async function reserve(account: ConnectedAccount, q: string) {
+  const ig = account.platform === "instagram";
+  const bucket = createHash("sha256")
+    .update(account.platform + ":" + account.platformAccountId)
+    .digest("hex");
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${bucket}))`;
+    const slot = bucket + ":refresh";
+    const current = await tx.socialSearchWindow.findUnique({ where: { key: slot } });
+    if (current && current.expiresAt > now) throw new ConflictError("Please wait before refreshing this account.");
+    const expiresAt = new Date(now.getTime() + (paid(account.platform) ? 60_000 : 5000));
+    await tx.socialSearchWindow.upsert({
+      where: { key: slot },
+      create: { key: slot, bucket: slot, expiresAt },
+      update: { expiresAt },
+    });
+    if (!ig) return;
+    const key = bucket + ":" + createHash("sha256").update(q).digest("hex");
+    const previous = await tx.socialSearchWindow.findUnique({ where: { key } });
+    if (previous && previous.expiresAt > now) return;
+    const count = await tx.socialSearchWindow.count({ where: { bucket, expiresAt: { gt: now } } });
+    if (count >= 30) throw new ConflictError("This Instagram profile reached 30 hashtags in seven days.");
+    const expiry = new Date(now.getTime() + 7 * day);
+    await tx.socialSearchWindow.upsert({
+      where: { key },
+      create: { key, bucket, expiresAt: expiry },
+      update: { expiresAt: expiry },
+    });
+  });
+}
+async function search(scope: Scope, account: ConnectedAccount, input: Input) {
+  if (!input.query) throw new BadRequestError("Enter a keyword or hashtag.");
+  if (paid(account.platform) && (!input.paid || scope.background))
+    throw new BadRequestError("X searches require explicit paid confirmation.");
+  const q = queryFor(account.platform, input.query);
+  await reserve(account, q);
+  const matches = await discover(account, q, input.top).catch((error) => {
+    if (error instanceof DiscoveryError) throw new BadRequestError(error.message);
+    throw new BadRequestError("Could not read search results.");
+  });
+  const results = [];
+  for (const m of matches.slice(0, 20)) {
+    if (!m.nativeId || !m.url.startsWith("https://") || !Number.isFinite(Date.parse(m.publishedAt))) continue;
+    const fields = {
+      url: m.url,
+      body: m.body.slice(0, 10_000),
+      publishedAt: new Date(m.publishedAt),
+      author: m.author,
+      target: m.target,
+    };
+    const key = { accountId: account.id, nativeId: m.nativeId };
+    const row = await prisma.socialDiscovery.upsert({
+      where: { accountId_nativeId: key },
+      create: { ...key, ...fields, queries: [q] },
+      update: fields,
+    });
+    await prisma.socialDiscovery.updateMany({
+      where: { id: row.id, NOT: { queries: { has: q } } },
+      data: { queries: { push: q } },
+    });
+    if (!row.dismissed)
+      results.push({
+        id: row.id,
+        postId: m.nativeId,
+        permalink: m.url,
+        text: fields.body,
+        author: m.author,
+        timestamp: m.publishedAt,
+      });
+  }
+  return { results };
+}
+async function respond(account: ConnectedAccount, id: string, body: string) {
+  const row = await prisma.socialDiscovery.findFirst({ where: { id, accountId: account.id, dismissed: false } });
+  if (!row || !["threads", "bluesky", "youtube"].includes(account.platform)) throw missing();
+  const claim = await prisma.socialDiscovery.updateMany({
+    where: { id, accountId: account.id, replyStatus: null },
+    data: { replyStatus: "pending", replyBody: body },
+  });
+  if (!claim.count) throw new ConflictError("A reply has already been attempted. Check the original post.");
+  let sent = false;
+  try {
+    if (account.platform === "youtube") {
+      const res = await fetch("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + account.accessToken, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          snippet: { videoId: row.nativeId, topLevelComment: { snippet: { textOriginal: body } } },
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      sent = res.ok;
+    } else {
+      const result = await replyToSocialComment({
+        account: socialAccount(account),
+        target: {
+          nativeId: row.nativeId,
+          nativePostId: row.nativeId,
+          canReply: true,
+          body: row.body,
+          replyTarget: row.target as Record<string, string> | undefined,
+        },
+        text: body,
+      });
+      sent = result.ok;
+    }
+  } finally {
+    await prisma.socialDiscovery.updateMany({
+      where: { id, replyStatus: "pending" },
+      data: { replyStatus: sent ? "sent" : "unconfirmed", seen: true },
+    });
+  }
+  if (!sent) throw new ConflictError("Reply unconfirmed. Check the original post before retrying.");
+  return { sent };
+}
+export async function monitors(scope: Scope, input: Input) {
+  const accounts = await allowedAccounts(scope);
+  if (input.action === "list") {
+    const accountId = { in: accounts.map((a) => a.id) };
+    const monitors = await prisma.socialMonitor.findMany({ where: { accountId }, orderBy: { name: "asc" } });
+    const items = await prisma.socialDiscovery.findMany({
+      where: { accountId, dismissed: false },
+      orderBy: { publishedAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        nativeId: true,
+        accountId: true,
+        queries: true,
+        body: true,
+        url: true,
+        publishedAt: true,
+        author: true,
+        seen: true,
+        replyStatus: true,
+        replyBody: true,
+      },
+    });
+    return { accounts, monitors, items };
+  }
+  const selected = accounts.find((a) => a.id === input.accountId);
+  if (!selected) throw missing();
+  const { id: accountId, platform } = selected;
+  const { userId, workspaceId } = scope;
+  if (input.action === "save") {
+    if (!input.query) throw new BadRequestError("Enter a query.");
+    if (paid(platform)) throw new BadRequestError("X is manual only.");
+    const query = queryFor(platform, input.query);
+    const data = {
+      query,
+      name: input.name ?? query,
+      intervalMinutes: Math.max(platform === "youtube" ? 360 : 30, input.intervalMinutes ?? 60),
+    };
+    if (input.id)
+      return prisma.socialMonitor.updateMany({
+        where: { id: input.id, accountId },
+        data: { ...data, nextCheckAt: new Date() },
+      });
+    if ((await prisma.socialMonitor.count({ where: { accountId } })) >= 10)
+      throw new BadRequestError("Limit of ten monitors per account.");
+    return prisma.socialMonitor.upsert({
+      where: { accountId_query: { accountId, query } },
+      create: { accountId, ...data },
+      update: data,
+    });
+  }
+  if (input.action === "search" || input.action === "reply") {
+    await assertActiveSubscription(userId, { action: "social_monitor_" + input.action });
+    const account = await refreshedAccount(userId, accountId, workspaceId, scope.background ? "background" : "manual");
+    if (account.platform !== platform) throw missing();
+    if (input.action === "search") return search(scope, account, input);
+    if (!input.id || !input.body) throw new BadRequestError("Choose a post and write a reply.");
+    return respond(account, input.id, input.body);
+  }
+  if (!input.id) throw missing();
+  const where = { id: input.id, accountId };
+  if (input.action === "delete") return prisma.socialMonitor.deleteMany({ where });
+  if (input.action === "pause" || input.action === "resume")
+    return prisma.socialMonitor.updateMany({ where, data: { paused: input.action === "pause" } });
+  return prisma.socialDiscovery.updateMany({ where, data: { seen: true, dismissed: input.action === "dismiss" } });
+}
+export async function refreshMonitors() {
+  const now = new Date();
+  await prisma.socialSearchWindow.deleteMany({ where: { expiresAt: { lt: now } } });
+  await prisma.socialDiscovery.deleteMany({ where: { publishedAt: { lt: new Date(now.getTime() - 29 * day) } } });
+  const due = await prisma.socialMonitor.findMany({
+    where: { paused: false, nextCheckAt: { lte: now } },
+    take: 4,
+    orderBy: { nextCheckAt: "asc" },
+    include: { account: { select: { userId: true, workspaceId: true } } },
+  });
+  for (const m of due) {
+    const where = { id: m.id, paused: false, nextCheckAt: m.nextCheckAt };
+    const claim = await prisma.socialMonitor.updateMany({
+      where,
+      data: { nextCheckAt: new Date(Date.now() + m.intervalMinutes * 60_000) },
+    });
+    if (!claim.count) continue;
+    const { userId, workspaceId } = m.account;
+    try {
+      await monitors(
+        { userId, workspaceId, actorId: userId, background: true },
+        { action: "search", accountId: m.accountId, query: m.query },
+      );
+      await prisma.socialMonitor.updateMany({
+        where: { id: m.id },
+        data: { lastCheckedAt: new Date(), lastError: null },
+      });
+    } catch {
+      await prisma.socialMonitor.updateMany({
+        where: { id: m.id },
+        data: { lastError: "Check access, search limits and connection." },
+      });
+    }
+  }
+}

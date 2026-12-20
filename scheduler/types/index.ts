@@ -8,6 +8,7 @@ import type {
   AccountOverridesMap,
   MediaFile,
   ThreadSegment,
+  ReplyVerificationResult,
   ThreadSegmentResult,
   TikTokOptions,
 } from "@simple-post/sdk";
@@ -168,7 +169,7 @@ export interface PostAnalyticsBadge {
 // Outcome of publishing to a single connected account, persisted on the post
 // so that retries of partially failed posts can skip accounts that already
 // published successfully.
-export interface AccountPublishResult {
+export interface AccountPublishResult extends ReplyVerificationResult {
   accountId: string;
   platform: string;
   success: boolean;

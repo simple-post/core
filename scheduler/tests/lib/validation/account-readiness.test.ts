@@ -154,3 +154,21 @@ it("does not persist generic 401s or transient provider warnings", async () => {
   await validateAccountReadiness(validation, { message: "Hello", media: [] });
   expect(recordMetaCredentialRejection).not.toHaveBeenCalled();
 });
+
+it("blocks a Threads reply when the account check cannot run", async () => {
+  const params = { message: "Reply", media: [], accountOptions: { account: { replyToId: "123" } } };
+  const validation = validatePostForResolvedAccounts({ accounts: [{ ...account, platform: "threads" }], ...params });
+  jest.mocked(reloadAccountSecrets).mockRejectedValueOnce(new Error("offline"));
+  await validateAccountReadiness(validation, params);
+  expect(validation.summary.isValid).toBe(false);
+  expect(validation.summary.errors).toContainEqual(expect.objectContaining({ code: "account_readiness_unverified" }));
+});
+
+it("blocks an empty Threads parent before calling the provider", async () => {
+  const params = { message: "Reply", media: [], accountOptions: { account: { replyToId: "" } } };
+  const validation = validatePostForResolvedAccounts({ accounts: [{ ...account, platform: "threads" }], ...params });
+  await validateAccountReadiness(validation, params);
+  expect(validation.summary.isValid).toBe(false);
+  expect(validation.summary.errors).toContainEqual(expect.objectContaining({ code: "reply_target_invalid" }));
+  expect(validatePostReadiness).not.toHaveBeenCalled();
+});

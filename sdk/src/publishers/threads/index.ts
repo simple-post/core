@@ -56,7 +56,15 @@ interface ThreadsAxiosErrorLike {
 }
 
 interface ThreadsPublishContext {
-  stage: "resolve_user" | "resolve_media" | "create_child" | "wait_child" | "create_parent" | "wait_parent" | "publish";
+  stage:
+    | "verify_reply_target"
+    | "resolve_user"
+    | "resolve_media"
+    | "create_child"
+    | "wait_child"
+    | "create_parent"
+    | "wait_parent"
+    | "publish";
   childIndex?: number;
   childContainerIds: string[];
   parentContainerId?: string;
@@ -488,6 +496,22 @@ export class ThreadsPublisher extends Publisher {
     this.preparationRetriesLeft = PREPARATION_RETRY_BUDGET;
 
     try {
+      // Scheduled posts and resumed uploads may have lost access since validation.
+      // Never create or publish a container unless Meta confirms this exact parent.
+      if (replyToId !== undefined) {
+        context.stage = "verify_reply_target";
+        const parent = await this.withTokenRefresh(() =>
+          this.client.get(`/${replyToId}`, {
+            params: { fields: "id", access_token: this.accessToken },
+            maxRedirects: 0,
+          }),
+        );
+        if (parent.data?.id !== replyToId) {
+          throw new PostError(PostErrorType.INVALID_CONTENT, "Threads did not confirm the requested reply target.");
+        }
+        context.stage = "resolve_user";
+      }
+
       // Resolve user ID from /me - the stored ID may not match what the publish API expects
       let threadsUserId: string;
       try {
@@ -599,12 +623,16 @@ export class ThreadsPublisher extends Publisher {
       // the API accepts for `reply_to_id` on subsequent replies.
       let canonicalId = publishId;
       let permalink: string | undefined;
+      let parentPostId: string | undefined;
       try {
         const permalinkRes = await this.withTokenRefresh(() =>
           this.client.get(`/${publishId}`, {
-            params: { fields: "id,permalink", access_token: this.accessToken },
+            params: { fields: replyToId ? "id,permalink,replied_to" : "id,permalink", access_token: this.accessToken },
           }),
         );
+        const parent = permalinkRes.data?.replied_to;
+        const observed = parent?.id ?? parent;
+        if (typeof observed === "string" && /^[1-9]\d*$/.test(observed)) parentPostId = observed;
         if (typeof permalinkRes.data?.id === "string" || typeof permalinkRes.data?.id === "number") {
           canonicalId = String(permalinkRes.data.id);
         }
@@ -620,7 +648,20 @@ export class ThreadsPublisher extends Publisher {
         `Threads post IDs — creationId: ${creationId}, publishId: ${publishId}, canonicalId: ${canonicalId}`,
       );
 
+      // Publishing has already succeeded. An inconclusive read must never trigger a second publish.
+      let replyVerification: PostResult["replyVerification"] = "unverified";
+      if (parentPostId) replyVerification = parentPostId === replyToId ? "verified" : "mismatch";
       return {
+        ...(replyToId && {
+          parentPostId,
+          replyVerification,
+          ...(replyVerification !== "verified" && {
+            message:
+              replyVerification === "mismatch"
+                ? "Published, but Threads reported a different parent. Inspect the published post before taking further action. Do not retry."
+                : "Published, but Threads did not confirm the parent. Inspect the published post before taking further action. Do not retry.",
+          }),
+        }),
         id: canonicalId,
         url: permalink,
         error: PostErrorType.NO_ERROR,

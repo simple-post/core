@@ -101,6 +101,10 @@ export function validateContentForPlatform(
 
   let result: ValidationResult;
   switch (platform) {
+    case "threads": {
+      result = validateThreadsContent(content, options?.threads);
+      break;
+    }
     case "tiktok": {
       result = validateTikTokContent(content, options?.tiktok);
       break;
@@ -165,7 +169,11 @@ export { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishe
 export { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 export { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
 export { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
-export { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
+export {
+  THREADS_REPLY_ID_PATTERN,
+  THREADS_VALIDATION_RULES,
+  validateThreadsContent,
+} from "./publishers/threads/validation";
 export { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
 export { X_VALIDATION_RULES, validateXContent, getXTextLength } from "./publishers/x/validation";
 export { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";

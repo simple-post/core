@@ -1,4 +1,4 @@
-import type { PlacementResult } from "./api";
+import type { PlacementResult, ReplyVerificationResult } from "./api";
 
 export enum PostErrorType {
   NO_ERROR = "NO_ERROR",
@@ -27,7 +27,7 @@ export class PostError extends Error {
   }
 }
 
-export interface PostResult {
+export interface PostResult extends ReplyVerificationResult {
   placementResults?: PlacementResult[];
   id?: string;
   /**

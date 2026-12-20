@@ -54,6 +54,13 @@ export const MCP_TOOL_ANNOTATIONS = {
     idempotentHint: true,
     openWorldHint: false,
   },
+  reply_to_post: {
+    title: "Reply to a Threads post",
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: true,
+    openWorldHint: true,
+  },
   create_post: {
     title: "Create or publish a SimplePost post",
     readOnlyHint: false,

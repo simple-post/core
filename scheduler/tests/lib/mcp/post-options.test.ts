@@ -1031,3 +1031,41 @@ it("leaves a non-fittable failure as a plain stop", async () => {
   });
   expect(error.message).toContain("Caption is too long");
 });
+
+it("returns and stores the observed Threads parent independently of the requested ID", async () => {
+  const accountId = "threads-1";
+  const accounts = [{ id: accountId, platform: "threads" }];
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValueOnce(accounts as never);
+  jest.mocked(validatePostForAccounts).mockResolvedValueOnce({
+    accounts,
+    results: [],
+    summary: { isValid: true, errors: [], warnings: [] },
+  } as never);
+  const published = {
+    accountId,
+    platform: "threads",
+    success: true,
+    postId: "333",
+    postUrl: "https://www.threads.com/@user/post/abcd",
+    parentPostId: "222",
+    replyVerification: "mismatch" as const,
+  };
+  jest.mocked(postToAccounts).mockResolvedValueOnce([published]);
+  const result = await createPost(
+    "user-1",
+    createPostSchema.parse({
+      message: "Reply",
+      accountIds: [accountId],
+      accountOptions: { [accountId]: { replyToId: "111" } },
+      postingMode: "now",
+    }),
+  );
+  expect(result.postingResults).toMatchObject([published]);
+  expect(updatePost).toHaveBeenCalledWith(
+    "post-1",
+    expect.objectContaining({
+      status: "published",
+      accountResults: { [accountId]: expect.objectContaining(published) },
+    }),
+  );
+});

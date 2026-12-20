@@ -82,3 +82,8 @@ export async function requireBigBang(userId: string): Promise<void> {
     throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
   }
 }
+
+export async function requireInstagramDiscovery(userId: string) {
+  if (!(await hasFeature(userId, Feature.INSTAGRAM_DISCOVERY)))
+    throw new ForbiddenError("Instagram discovery is disabled.");
+}

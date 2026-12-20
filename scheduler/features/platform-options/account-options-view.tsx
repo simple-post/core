@@ -40,6 +40,7 @@ export interface AccountOptionsProps {
   media?: MediaFile[];
   onBlockingChange?: (blocked: boolean) => void;
   /** Shows Instagram photo tags, collaborators, locations, and the other container options. */
+  instagramDiscovery?: boolean;
   instagramPublishing?: boolean;
 }
 
@@ -216,6 +217,7 @@ export function AccountOptionsView({
   onOptionsChange,
   media = [],
   onBlockingChange,
+  instagramDiscovery = false,
   instagramPublishing = false,
 }: AccountOptionsProps & {
   accounts: OptionsAccount[];
@@ -1193,6 +1195,7 @@ export function AccountOptionsView({
 
             {account.platform === "instagram" && instagramPublishing && (
               <InstagramOptions
+                discovery={instagramDiscovery}
                 accountId={account.id}
                 media={media ?? []}
                 options={accountOptions}

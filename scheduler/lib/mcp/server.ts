@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
+import { AccountOptionsValueSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
 import type { Locale } from "@/lib/i18n/locales";
@@ -279,6 +280,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
+  instagramDiscovery?: boolean;
   mediaEnabled?: boolean;
   partnerPilot?: boolean;
   uiLocale?: Locale;
@@ -306,7 +308,7 @@ export interface McpToolAuthContext {
 /** Return the full inferred schema with feature-specific fields hidden from unentitled callers. */
 function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled">,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "instagramDiscovery">,
   withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   let result: z.ZodObject = !context.bigBangEnabled && withoutBigBang ? withoutBigBang : schema;
@@ -317,6 +319,11 @@ function postToolSchema<T extends z.ZodRawShape>(
     if ("firstComment" in result.shape) omitted.firstComment = true;
   }
   if (Object.keys(omitted).length > 0) result = result.omit(omitted as never);
+  if ((!context.instagramDiscovery || !context.bigBangEnabled) && "accountOptions" in result.shape) {
+    const current = result.shape.accountOptions;
+    const hidden = z.record(z.string(), AccountOptionsValueSchema.omit({ productTags: true }).optional()).optional();
+    result = result.safeExtend({ accountOptions: current.description ? hidden.describe(current.description) : hidden });
+  }
   return result as z.ZodObject<T>;
 }
 

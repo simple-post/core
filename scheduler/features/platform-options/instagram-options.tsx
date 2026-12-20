@@ -29,12 +29,14 @@ export function InstagramOptions({
   accountId,
   media,
   options,
+  discovery = false,
   viaFacebook,
   onChange,
 }: {
   accountId: string;
   media: MediaFile[];
   options: AccountOptionsMap[string];
+  discovery?: boolean;
   viaFacebook: boolean;
   onChange: (updates: Record<string, unknown>) => void;
 }) {
@@ -267,66 +269,74 @@ export function InstagramOptions({
       </div>
 
       <div className="space-y-3 rounded-lg border border-border p-3">
-        <p className="text-sm font-medium">{copy("Shopping, polls, and brand partners")}</p>
+        <p className="text-sm font-medium">
+          {discovery ? copy("Shopping, polls, and brand partners") : copy("Polls and brand partners")}
+        </p>
         <p className="text-xs text-muted-foreground">
           {viaFacebook
             ? copy("These use Instagram connected through a Facebook Page. Stories cannot include them.")
-            : copy(
-                "Connect this Instagram account through a Facebook Page to use product tags, polls, comment prompts, and brand partners.",
-              )}
+            : discovery
+              ? copy(
+                  "Connect this Instagram account through a Facebook Page to use product tags, polls, comment prompts, and brand partners.",
+                )
+              : copy("Connect through a Facebook Page to use polls and brand partners.")}
         </p>
-        {products.map((product, index) => (
-          <div key={index}>
-            {viaFacebook && !storyOnly && (
-              <TagSearch
-                accountId={accountId}
-                kind="product"
-                choose={(productId) => updateProduct(index, { productId })}
-              />
-            )}
-            <div className="flex gap-2">
-              <Input
-                aria-label={copy("Product ID")}
-                placeholder={copy("Product ID")}
-                inputMode="numeric"
-                value={product.productId ?? ""}
-                onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
-              />
-              {photos.length > 0 && (
-                <>
-                  <PositionInput
-                    label={copy("Horizontal position")}
-                    value={product.x}
-                    change={(x) => updateProduct(index, { x })}
+        {discovery && viaFacebook && !storyOnly && (
+          <>
+            {products.map((product, index) => (
+              <div key={index}>
+                {viaFacebook && !storyOnly && (
+                  <TagSearch
+                    accountId={accountId}
+                    kind="product"
+                    choose={(productId) => updateProduct(index, { productId })}
                   />
-                  <PositionInput
-                    label={copy("Vertical position")}
-                    value={product.y}
-                    change={(y) => updateProduct(index, { y })}
+                )}
+                <div className="flex gap-2">
+                  <Input
+                    aria-label={copy("Product ID")}
+                    placeholder={copy("Product ID")}
+                    inputMode="numeric"
+                    value={product.productId ?? ""}
+                    onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
                   />
-                </>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const next = products.filter((_, itemIndex) => itemIndex !== index);
-                  onChange({ productTags: next.length > 0 ? next : undefined });
-                }}>
-                {copy("Remove")}
-              </Button>
-            </div>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={products.length >= 5}
-          onClick={() => onChange({ productTags: [...products, { productId: "" }] })}>
-          {copy("Add product tag")}
-        </Button>
+                  {photos.length > 0 && (
+                    <>
+                      <PositionInput
+                        label={copy("Horizontal position")}
+                        value={product.x}
+                        change={(x) => updateProduct(index, { x })}
+                      />
+                      <PositionInput
+                        label={copy("Vertical position")}
+                        value={product.y}
+                        change={(y) => updateProduct(index, { y })}
+                      />
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const next = products.filter((_, itemIndex) => itemIndex !== index);
+                      onChange({ productTags: next.length > 0 ? next : undefined });
+                    }}>
+                    {copy("Remove")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={products.length >= 5}
+              onClick={() => onChange({ productTags: [...products, { productId: "" }] })}>
+              {copy("Add product tag")}
+            </Button>
+          </>
+        )}
         <div>
           <Label htmlFor={`${accountId}-sponsors`} className="text-sm text-muted-foreground">
             {copy("Brand partner IDs")}

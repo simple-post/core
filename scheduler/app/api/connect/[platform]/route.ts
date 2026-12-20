@@ -8,7 +8,7 @@ import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
-import { getUserFeatures, requireBigBang } from "@/lib/features";
+import { requireInstagramDiscovery, getUserFeatures, requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
@@ -100,7 +100,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         instagramViaFacebook: true,
       });
       const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
-      if (shopping) await requireBigBang(session.user.id);
+      if (shopping) {
+        await requireBigBang(session.user.id);
+        await requireInstagramDiscovery(session.user.id);
+        if (userId !== session.user.id) await requireInstagramDiscovery(userId);
+      }
       const authorization = new URL(facebook.authUrl);
       authorization.search = new URLSearchParams({
         client_id: facebook.clientId,

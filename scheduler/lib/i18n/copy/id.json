@@ -1931,5 +1931,7 @@
   "Reset": "Atur ulang",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Pengiriman terjadwal mungkin gagal jika Anda memutuskan koneksi akun ini. Postingan yang sudah diterbitkan akan tetap tayang.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Gunakan perintah untuk sistem operasi Anda. Salin seluruh baris, lalu masuk dengan akun SimplePost Anda.",
-  "Last decision": "Keputusan terakhir"
+  "Last decision": "Keputusan terakhir",
+  "Connect through a Facebook Page to use polls and brand partners.": "Hubungkan melalui Halaman Facebook untuk menggunakan jajak pendapat dan mitra merek.",
+  "Polls and brand partners": "Jajak pendapat dan mitra merek"
 }

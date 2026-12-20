@@ -11,6 +11,7 @@ datasource db {
 }
 
 enum Feature {
+  INSTAGRAM_DISCOVERY
   MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS

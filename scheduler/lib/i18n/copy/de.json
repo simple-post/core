@@ -1968,5 +1968,7 @@
   "Reset": "Zurücksetzen",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Geplante Zustellungen schlagen möglicherweise fehl, wenn du die Verbindung zu diesem Konto trennst. Veröffentlichte Beiträge bleiben online.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Verwende den Befehl für dein Betriebssystem. Kopiere die vollständige Zeile und melde dich dann mit deinem SimplePost-Konto an.",
-  "Last decision": "Letzte Entscheidung"
+  "Last decision": "Letzte Entscheidung",
+  "Connect through a Facebook Page to use polls and brand partners.": "Verbinde dich über eine Facebook-Seite, um Umfragen und Markenpartner zu nutzen.",
+  "Polls and brand partners": "Umfragen und Markenpartner"
 }

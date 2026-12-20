@@ -1931,5 +1931,7 @@
   "Reset": "초기화",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "이 계정의 연결을 해제하면 예약 전송이 실패할 수 있습니다. 게시된 게시물은 계속 공개됩니다.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "운영체제에 맞는 명령을 사용하세요. 전체 줄을 복사한 다음 SimplePost 계정으로 로그인하세요.",
-  "Last decision": "마지막 결정"
+  "Last decision": "마지막 결정",
+  "Connect through a Facebook Page to use polls and brand partners.": "설문과 브랜드 파트너를 사용하려면 Facebook 페이지를 통해 연결하세요.",
+  "Polls and brand partners": "설문 및 브랜드 파트너"
 }

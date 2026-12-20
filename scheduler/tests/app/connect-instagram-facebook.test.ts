@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET as start } from "@/app/api/connect/[platform]/route";
 import { GET as callback } from "@/app/api/connect/callback/[platform]/route";
 import { INSTAGRAM_FACEBOOK_SCOPES } from "@/lib/accounts/instagram-facebook";
+import { requireInstagramDiscovery } from "@/lib/features";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import { exchangeCodeForToken, handlePlatformCallback } from "@/lib/oauth";
 import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
 import { createOAuthState, verifyOAuthState } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
+import { ForbiddenError } from "@/lib/utils/errors";
 
 let mockAllowNewFacebookConnections = true;
 
@@ -16,7 +18,11 @@ jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
 }));
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireBrowserSession: jest.fn() }));
-jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
+jest.mock("@/lib/features", () => ({
+  hasFeature: async () => false,
+  requireBigBang: jest.fn(),
+  requireInstagramDiscovery: jest.fn(),
+}));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/workspaces/connections", () => ({
   workspaceConnections: async (userId: string, workspaceId: string | null) => ({
@@ -131,4 +137,31 @@ it("keeps the invited admin as OAuth initiator while targeting the workspace own
   expect(handleInstagramFacebookCallback).toHaveBeenCalledWith(
     expect.objectContaining({ workspaceId: "studio", userId: "owner", initiatorId: "invited-admin" }),
   );
+});
+
+it("never asks for catalog permissions on ordinary Page connections", async () => {
+  const response = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?method=facebook&shopping=1"),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  expect(response.headers.get("location")).not.toMatch(/catalog_management|instagram_shopping_tag_products/);
+});
+
+it.each([false, true])("checks discovery on an explicit shopping reconnect (enabled %s)", async (enabled) => {
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValueOnce({ id: "stored", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  if (!enabled) jest.mocked(requireInstagramDiscovery).mockRejectedValueOnce(new ForbiddenError("Disabled"));
+  const result = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?reconnectAccountId=stored&shopping=1"),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  expect(requireInstagramDiscovery).toHaveBeenCalledWith("fixture-user");
+  if (enabled) {
+    const scopes = new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",");
+    expect(scopes).toEqual(expect.arrayContaining(["catalog_management", "instagram_shopping_tag_products"]));
+  } else {
+    expect(result.headers.get("location")).toBeNull();
+    expect(result.status).toBe(403);
+  }
 });

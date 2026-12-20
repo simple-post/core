@@ -1931,5 +1931,7 @@
   "Reset": "重設",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "中斷此帳號連線後，排程發佈可能會失敗。已發佈的貼文仍會保持上線。",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "使用適用於你作業系統的命令。複製整行，然後登入你的 SimplePost 帳號。",
-  "Last decision": "上次決定"
+  "Last decision": "上次決定",
+  "Connect through a Facebook Page to use polls and brand partners.": "透過 Facebook 粉絲專頁連結以使用投票和品牌合作夥伴功能。",
+  "Polls and brand partners": "投票和品牌合作夥伴"
 }

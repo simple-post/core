@@ -1968,5 +1968,7 @@
   "Reset": "रीसेट करें",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "अगर आप इस अकाउंट का कनेक्शन हटाते हैं, तो शेड्यूल डिलीवरी विफल हो सकती हैं। प्रकाशित पोस्ट लाइव रहेंगी।",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "अपने ऑपरेटिंग सिस्टम का कमांड इस्तेमाल करें। पूरी लाइन कॉपी करें, फिर अपने SimplePost अकाउंट से साइन इन करें।",
-  "Last decision": "आख़िरी फ़ैसला"
+  "Last decision": "आख़िरी फ़ैसला",
+  "Connect through a Facebook Page to use polls and brand partners.": "पोल और ब्रांड पार्टनर के लिए Facebook पेज से जुड़ें।",
+  "Polls and brand partners": "पोल और ब्रांड पार्टनर"
 }

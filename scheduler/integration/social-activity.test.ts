@@ -987,7 +987,7 @@ it("limits LinkedIn mention reads and actions to the connecting owner's web inbo
   const external = await getSocialInbox(userId, { hideLinkedInMentions: true });
   expect(external.items).toHaveLength(0);
   await expect(sendSocialReply(userId, { ...input, hideLinkedInMentions: true })).rejects.toThrow("not found");
-  await expect(sendSocialLike(userId, itemId, null, true)).rejects.toThrow("not found");
+  await expect(sendSocialLike(userId, itemId, null, true, true)).rejects.toThrow("not found");
 });
 
 it("promotes a mention to an owned reply when the same native item is subsequently found in a conversation", async () => {

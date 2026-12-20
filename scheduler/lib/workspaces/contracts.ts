@@ -106,7 +106,15 @@ const postCommands = [
       message: "Describe the changes you’re requesting.",
     }),
   z.object({ action: z.literal("comment"), postId: id, body: z.string().trim().min(1).max(4000) }),
-  z.object({ action: z.literal("release"), postId: id, reviewId: id, plannedAt: timestamp.optional() }),
+  z
+    .object({
+      action: z.literal("release"),
+      postId: id,
+      reviewId: id,
+      plannedAt: timestamp.optional(),
+      immediate: z.boolean().optional(),
+    })
+    .refine((request) => !(request.immediate && request.plannedAt)),
 ] as const;
 
 export const workspaceSettingsCommandSchema = z.discriminatedUnion("action", settingsCommands);

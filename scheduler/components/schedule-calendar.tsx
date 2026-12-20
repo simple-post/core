@@ -124,7 +124,8 @@ export function ScheduleCalendar({ category = null }: { category?: string | null
       slotHint={readOnly ? copy("Saved posts appear here") : undefined}
       help={
         <HelpLink path="/scheduling" className="mb-3">
-          {copy("Calendar, timezones, and posting slots")}{" "}
+          {copy("Calendar, timezones, and posting slots")} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+          {bigbang && !calendarCategory && <> · {copy("General slots")}</>}
         </HelpLink>
       }
       setAnchorDate={setAnchorDate}

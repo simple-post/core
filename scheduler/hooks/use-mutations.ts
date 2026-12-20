@@ -138,6 +138,7 @@ interface PostMutationParams {
     message: string;
     accountIds: string[];
     postingMode: PostingMode;
+    expectedUpdatedAt?: string;
     scheduledFor?: string;
     repeatDates?: string[];
     repeatRule?: StoredRepeatRule | null;

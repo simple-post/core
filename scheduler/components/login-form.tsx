@@ -1,6 +1,5 @@
 "use client";
 
-import { appSettings } from "@/lib/config/runtime";
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
@@ -23,7 +22,10 @@ import {
   isTestUserEmail,
   MUSE_REVIEW_PASSWORD_LENGTH,
 } from "@/lib/auth/test-users";
+import { TRIAL_DURATION_DAYS, TRIAL_POSTS_PER_PLATFORM } from "@/lib/billing/plans";
+import { appSettings } from "@/lib/config/runtime";
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 
 interface LoginFormProps {
@@ -48,6 +50,7 @@ async function fetchTestUserLoginConfig(): Promise<TestUserLoginConfigResponse> 
 }
 
 export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
+  const { copy } = useUiCopy();
   const { t } = useUiTranslation();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -255,7 +258,17 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
         <Card className="max-w-md mx-auto border-border shadow-2xl bg-card animate-reveal animate-reveal-delay-2">
           <CardHeader className="space-y-2 pb-4 text-center">
             <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signInOrCreate")}</h2>
-            {!codeSent && <p className="text-sm leading-6 text-muted-foreground">{t("signInOrCreateHint")}</p>}
+            {!codeSent && (
+              <p className="text-sm leading-6 text-muted-foreground">
+                {t("signInOrCreateHint")}
+                <span className="mt-2 block [[data-self-hosted=true]_&]:hidden">
+                  {copy(
+                    "New accounts get a {{days}}-day free trial with {{limit}} posts per platform. No credit card required.",
+                    { days: TRIAL_DURATION_DAYS, limit: TRIAL_POSTS_PER_PLATFORM },
+                  )}
+                </span>
+              </p>
+            )}
           </CardHeader>
           <CardContent className="space-y-5">
             {error && (

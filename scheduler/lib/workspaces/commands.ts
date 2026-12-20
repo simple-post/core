@@ -63,7 +63,7 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
         actor,
         id,
         { action: intent === "review" ? "submit" : "approve", postId: saved.id, revision: saved.revision },
-        options,
+        { ...options, directPublish: intent === "now" },
       );
       if (!review || !("id" in review) || !review.id) throw new Error("Missing workspace review");
       return { postId: saved.id, reviewId: review.id };
@@ -107,7 +107,7 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
   }
   const result =
     command.action === "release"
-      ? await release(actor, id, command.postId, command.reviewId, command.plannedAt)
+      ? await release(actor, id, command.postId, command.reviewId, command.plannedAt, command.immediate)
       : await runCommand(actor, id, command);
   if (command.action === "approve" || (command.action === "decide" && command.outcome === "approved")) {
     const reviewId = command.action === "decide" ? command.reviewId : result && "id" in result ? result.id : null;

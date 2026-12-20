@@ -157,11 +157,13 @@ export async function executePostUpdate(
   const isRetry = currentPost.status === "failed";
   const currentSchedules: AccountScheduleRow[] = currentPost.accountSchedules ?? [];
   const isStaggered = currentSchedules.length > 0;
-  // A staggered post that is part-way through its batches must not republish accounts that already have a result.
+  // A partially delivered post can lose its staggered rows on withdrawal. Keep receipts across subsequent edits.
   const keepPublishingResults =
     isRetry ||
-    Object.values(currentPost.accountResults ?? {}).some((result) => result.placementResults?.length) ||
-    (isStaggered && Object.keys(currentPost.accountResults ?? {}).length > 0);
+    Object.values(currentPost.accountResults ?? {}).some(
+      (result) => result.success || result.placementResults?.length,
+    ) ||
+    ((currentPost.status === "draft" || isStaggered) && Object.keys(currentPost.accountResults ?? {}).length > 0);
   if (keepPublishingResults) {
     const accountOptions = { ...currentPost.accountOptions, ...validated.accountOptions };
     if (videoPlacementsChanged(currentPost.accountIds, currentPost.accountOptions, accountOptions)) {
@@ -198,6 +200,20 @@ export async function executePostUpdate(
     validated.postingMode === "next_slot"
       ? "schedule"
       : (validated.postingMode ?? (validated.scheduledFor ? "schedule" : currentPostingMode));
+  // Withdrawal must never turn an ambiguous provider response into a fresh send.
+  if (
+    currentPost.status === "draft" &&
+    postingMode !== "draft" &&
+    validated.accountIds.some(
+      (accountId) => currentPost.accountResults?.[accountId]?.error === "PUBLISH_OUTCOME_UNKNOWN",
+    )
+  ) {
+    throw new BadRequestError(
+      serverMessage(
+        "This post has no durable publishing record. Check its platform results, then explicitly duplicate only the content that still needs publishing.",
+      ),
+    );
+  }
   const explicitAccountSchedules = (validated.accountSchedules?.length ?? 0) > 0;
   const tiktokRetryApproved =
     postingMode !== "draft" &&

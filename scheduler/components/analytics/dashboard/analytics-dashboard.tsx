@@ -330,12 +330,38 @@ export function AnalyticsDashboard({
 
           {!customIncomplete && (
             <>
+              {summary && (
+                <div className="space-y-1 text-sm text-muted-foreground">
+                  <p>
+                    {copy("One post can have multiple deliveries. Account rows count deliveries.")} {copy("Posts")} ·{" "}
+                    {summary.totals.posts} · {copy("Deliveries")} · {summary.totals.publications}
+                  </p>
+                  <p>
+                    {copy("Reported by")} ·{" "}
+                    {summary.byPlatform.map((p) => p.platform).join(", ") || copy("No data yet")} ·{" "}
+                    {copy("A dash means no data was reported. Zero is a reported value.")}
+                  </p>
+                  {summary.coverage.lastUpdatedAt && (
+                    <p>
+                      {copy("Last updated")} · {new Date(summary.coverage.lastUpdatedAt).toLocaleString(locale)}
+                    </p>
+                  )}
+                </div>
+              )}
               <div
                 className={cn(
                   "grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8",
                   (isLoading || isFetching) && !refresh.isPending && "opacity-70",
                 )}>
-                {METRIC_TILES.map((metric) => (
+                {METRIC_TILES.filter(
+                  (metric) =>
+                    !summary ||
+                    metric === chartMetric ||
+                    metric === "posts" ||
+                    metric === "engagements" ||
+                    metric === "engagementRate" ||
+                    (metric === "followers" ? followerTotal !== null : supportedMetrics.has(metric as PostMetric)),
+                ).map((metric) => (
                   <MetricTile
                     key={metric}
                     locale={locale}
@@ -393,8 +419,10 @@ export function AnalyticsDashboard({
               </Section>
 
               <Section
-                title={copy("Best time to post")}
-                description={copy("Average engagements by the time posts were published.")}>
+                title={copy("Observed engagement by time")}
+                description={[copy("Average engagements by the time posts were published."), summary?.period.timeZone]
+                  .filter(Boolean)
+                  .join(" · ")}>
                 {summary ? (
                   <BestTimes bestTimes={summary.bestTimes} />
                 ) : (

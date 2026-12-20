@@ -1141,5 +1141,16 @@
   "You can only preview PDF files stored in your account.": "계정에 저장된 PDF 파일만 미리보기할 수 있습니다.",
   "{{platformName}} documents cannot exceed {{size}}.": "{{platformName}} 문서는 {{size}}를 초과할 수 없습니다.",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}}은(는) PDF 문서를 지원하지 않습니다. PDF 캐러셀은 LinkedIn에서만 지원됩니다.",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}}은(는) PDF 문서를 지원하지 않습니다. PDF 캐러셀은 LinkedIn에서만 지원됩니다."
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}}은(는) PDF 문서를 지원하지 않습니다. PDF 캐러셀은 LinkedIn에서만 지원됩니다.",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "답글이 이미 게시되었습니다. 부모 게시물이 다르거나 확인할 수 없는 경우 재시도하지 마세요.",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "문자열로 된 정확한 숫자 Threads 미디어 ID. URL, 단축 코드 또는 SimplePost ID를 사용하지 마세요.",
+  "One personal Threads account ID from list_accounts.": "list_accounts의 개인 Threads 계정 ID 하나.",
+  "Optional images or video for this reply.": "이 답글에 사용할 선택 이미지 또는 동영상.",
+  "Parent ID reported by Threads after publishing.": "게시 후 Threads가 반환한 부모 ID.",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "알려진 숫자 부모 미디어 ID를 사용해 개인 Threads 계정에서 답글 하나를 즉시 게시합니다. Meta는 자신의 스레드 외부에 대한 답글을 제한합니다. ID를 추측하거나 독립 게시물로 대체하지 마세요. postingResults에서 success, postUrl, parentPostId, replyVerification을 확인하세요. 대상이 다르거나 확인되지 않은 답글은 이미 게시되었습니다. 다시 보내지 마세요.",
+  "Reply to a Threads post": "Threads 게시물에 답글 달기",
+  "Text to publish as a reply now.": "지금 답글로 게시할 텍스트.",
+  "Threads did not confirm the requested reply target.": "Threads가 요청된 답글 대상을 확인하지 못했습니다.",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "이 답글의 고유 키입니다. 같은 요청을 재시도할 때만 변경 없이 재사용하세요.",
+  "Use a positive numeric Threads media ID as the reply target.": "답글 대상으로 양수 숫자 Threads 미디어 ID를 사용하세요."
 }

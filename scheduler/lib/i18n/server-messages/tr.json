@@ -1145,5 +1145,16 @@
   "You can only preview PDF files stored in your account.": "Yalnızca hesabınızda saklanan PDF dosyalarını önizleyebilirsiniz.",
   "{{platformName}} documents cannot exceed {{size}}.": "{{platformName}} belgeleri {{size}} boyutunu aşamaz.",
   "{{platformName}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platformName}} PDF belgelerini desteklemiyor. PDF karuselleri yalnızca LinkedIn'de desteklenir.",
-  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} PDF belgelerini desteklemiyor. PDF karuselleri yalnızca LinkedIn'de desteklenir."
+  "{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.": "{{platform}} PDF belgelerini desteklemiyor. PDF karuselleri yalnızca LinkedIn'de desteklenir.",
+  "A reply has already published. Do not retry if the parent differs or cannot be verified.": "Bir yanıt zaten yayınlandı. Üst gönderi farklıysa veya doğrulanamıyorsa yeniden denemeyin.",
+  "Exact numeric Threads media ID as a string. Never use a URL, shortcode or SimplePost ID.": "Dize biçiminde tam sayısal Threads medya kimliği. URL, kısa kod veya SimplePost kimliği kullanmayın.",
+  "One personal Threads account ID from list_accounts.": "list_accounts içinden bir kişisel Threads hesap kimliği.",
+  "Optional images or video for this reply.": "Bu yanıt için isteğe bağlı görsel veya video.",
+  "Parent ID reported by Threads after publishing.": "Yayınlama sonrasında Threads tarafından bildirilen üst kimlik.",
+  "Publish one immediate reply from a personal Threads account using a known numeric parent media ID. Meta restricts replies outside your own threads. Never guess an ID or fall back to a standalone post. Check postingResults for success, postUrl, parentPostId and replyVerification. A mismatch or unverified reply has already published. Do not resend it.": "Bilinen sayısal üst medya kimliğini kullanarak kişisel Threads hesabından hemen bir yanıt yayınlayın. Meta, kendi konu dizileriniz dışındaki yanıtları kısıtlar. Kimlik tahmin etmeyin veya bağımsız gönderi olarak yayınlamayın. postingResults içinde success, postUrl, parentPostId ve replyVerification değerlerini kontrol edin. Eşleşmeyen veya doğrulanamayan yanıt zaten yayınlanmıştır. Yeniden göndermeyin.",
+  "Reply to a Threads post": "Threads gönderisini yanıtla",
+  "Text to publish as a reply now.": "Şimdi yanıt olarak yayınlanacak metin.",
+  "Threads did not confirm the requested reply target.": "Threads, istenen yanıt hedefini doğrulamadı.",
+  "Unique key for this reply. Reuse unchanged only for retries of the same request.": "Bu yanıt için benzersiz anahtar. Yalnızca aynı isteğin yeniden denemelerinde değiştirmeden kullanın.",
+  "Use a positive numeric Threads media ID as the reply target.": "Yanıt hedefi olarak pozitif sayısal bir Threads medya kimliği kullanın."
 }

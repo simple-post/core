@@ -103,7 +103,7 @@ export function TimelineChart({ summary, metric }: { summary: AnalyticsSummary; 
       />
       <YAxis
         domain={followerMetric ? ["dataMin - 1", "dataMax + 1"] : [0, "auto"]}
-        allowDecimals={!followerMetric}
+        allowDecimals={metric === "engagementRate"}
         width={58}
         tickLine={false}
         axisLine={false}

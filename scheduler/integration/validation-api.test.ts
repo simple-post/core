@@ -3,7 +3,9 @@ import { NextRequest } from "next/server";
 import { Feature } from "@prisma/client";
 import { hydrateRemoteMediaSizesForAccounts, post as sdkPost, validatePostReadiness } from "@simple-post/sdk";
 
+import { POST as checkDelivery } from "@/app/api/v1/posts/[id]/delivery/route";
 import { PATCH as update } from "@/app/api/v1/posts/[id]/route";
+import { POST as withdraw } from "@/app/api/v1/posts/[id]/withdraw/route";
 import { POST as create } from "@/app/api/v1/posts/route";
 import { POST as validate } from "@/app/api/v1/validation/route";
 import { PostsModel } from "@/lib/db";
@@ -28,6 +30,7 @@ jest.mock("@/lib/oauth/credential-health", () => ({
   refreshConnectedAccountIfNeeded: async (account: unknown) => ({ account }),
   getCredentialIssuesForPublishTime: async () => [],
 }));
+jest.mock("@/lib/tiktok/account-creator-info", () => ({ getTikTokAccountToken: jest.fn(async () => "fake") }));
 jest.mock("@/lib/webhooks", () => ({ dispatchPostWebhooks: jest.fn() }));
 
 const userId = "validation-review-user";
@@ -64,6 +67,121 @@ beforeEach(async () => {
   jest.mocked(requireAuth).mockResolvedValue({ user: { id: userId } } as never);
   jest.mocked(hydrateRemoteMediaSizesForAccounts).mockResolvedValue([]);
   jest.mocked(validatePostReadiness).mockResolvedValue([]);
+});
+it("withdraws only the current scheduled version and retains partial receipts", async () => {
+  const results = {
+    telegram: {
+      accountId: "telegram",
+      platform: "telegram",
+      success: true,
+      postId: "delivered",
+      completedAt: new Date().toISOString(),
+    },
+  };
+  const item = await prisma.post.create({
+    data: {
+      message: "Partial",
+      userId,
+      accountResults: results,
+      accountSchedules: { create: { accountId: "bluesky", scheduledFor: new Date(Date.now() + 3_600_000) } },
+      scheduledFor: new Date(Date.now() + 3_600_000),
+      accounts: { connect: [{ id: "telegram" }, { id: "bluesky" }] },
+    },
+  });
+  const context = { params: Promise.resolve({ id: item.id }) };
+  const run = (version: Date) => withdraw(request({ expectedUpdatedAt: version.toISOString() }), context);
+  await expect(run(new Date(item.updatedAt.getTime() - 1))).resolves.toMatchObject({ status: 409 });
+  await expect(run(item.updatedAt)).resolves.toMatchObject({ status: 200 });
+  expect(await prisma.postAccountSchedule.count({ where: { postId: item.id } })).toBe(0);
+  expect(await prisma.post.findUnique({ where: { id: item.id } })).toMatchObject({
+    status: "draft",
+    scheduledFor: null,
+    accountResults: results,
+  });
+  await expect(run(item.updatedAt)).resolves.toMatchObject({ status: 409 });
+});
+it("keeps an uncertain result across draft edits and blocks a second send", async () => {
+  const accountResults = {
+    telegram: { accountId: "telegram", platform: "telegram", success: false, error: "PUBLISH_OUTCOME_UNKNOWN" },
+  };
+  const item = await prisma.post.create({
+    data: {
+      userId,
+      message: "Unknown",
+      status: "scheduled",
+      scheduledFor: new Date(Date.now() + 3_600_000),
+      accounts: { connect: { id: "telegram" } },
+      accountResults,
+      repostStatus: "completed",
+      firstCommentStatus: "scheduled",
+    },
+  });
+  const context = { params: Promise.resolve({ id: item.id }) };
+  await expect(withdraw(request({ expectedUpdatedAt: item.updatedAt.toISOString() }), context)).resolves.toMatchObject({
+    status: 200,
+  });
+  expect(await prisma.post.findUnique({ where: { id: item.id } })).toMatchObject({
+    repostStatus: "completed",
+    firstCommentStatus: "not_applicable",
+  });
+  const edit = (postingMode: string) =>
+    update(request({ message: "Edited", accountIds: ["telegram"], postingMode }, "PATCH", item.id), context);
+  await expect(edit("draft")).resolves.toMatchObject({ status: 200 });
+  expect(await prisma.post.findUnique({ where: { id: item.id } })).toMatchObject({ status: "draft", accountResults });
+  await expect(edit("now")).resolves.toMatchObject({ status: 400 });
+  expect(sdkPost).not.toHaveBeenCalled();
+});
+it("cannot withdraw a claimed delivery or a different user's post", async () => {
+  const item = await prisma.post.create({ data: { userId, message: "Locked", status: "pending" } });
+  const run = (updatedAt: Date) =>
+    withdraw(request({ expectedUpdatedAt: updatedAt.toISOString() }), { params: Promise.resolve({ id: item.id }) });
+  await expect(run(item.updatedAt)).resolves.toMatchObject({ status: 409 });
+  const scheduled = await prisma.post.update({ where: { id: item.id }, data: { status: "scheduled" } });
+  jest.mocked(requireAuth).mockResolvedValue({ user: { id: "another-user" } } as never);
+  await expect(run(scheduled.updatedAt)).resolves.toMatchObject({ status: 409 });
+  expect(await prisma.post.findUnique({ where: { id: item.id } })).toMatchObject({ status: "scheduled" });
+});
+it("checks a saved TikTok job without publishing again or accepting a client job ID", async () => {
+  const account = await prisma.connectedAccount.create({
+    data: { platform: "tiktok", platformAccountId: "tt", userId, accessToken: "fake" },
+  });
+  const results = {
+    [account.id]: {
+      platform: "tiktok",
+      accountId: account.id,
+      success: true,
+      platformData: { status: "PROCESSING", publishId: "saved-id" },
+    },
+  };
+  const item = await prisma.post.create({
+    data: {
+      userId,
+      message: "Photo",
+      status: "published",
+      accountResults: results,
+      accounts: { connect: { id: account.id } },
+    },
+  });
+  const run = () =>
+    checkDelivery(request({ accountId: account.id, publishId: "not-saved" }), {
+      params: Promise.resolve({ id: item.id }),
+    });
+  const fetchStatus = jest.spyOn(global, "fetch").mockResolvedValueOnce(Response.json({ data: { status: "FAILED" } }));
+  try {
+    await expect(run()).resolves.toMatchObject({ status: 200 });
+    expect(fetchStatus).toHaveBeenCalledWith(
+      "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
+      expect.objectContaining({ body: JSON.stringify({ publish_id: "saved-id" }) }),
+    );
+    await expect(run()).resolves.toMatchObject({ status: 404 });
+    expect(fetchStatus).toHaveBeenCalledTimes(1);
+    expect(sdkPost).not.toHaveBeenCalled();
+    expect(await prisma.post.findUnique({ where: { id: item.id } })).toMatchObject({
+      accountResults: { [account.id]: { success: true, platformData: { status: "FAILED" } } },
+    });
+  } finally {
+    fetchStatus.mockRestore();
+  }
 });
 afterAll(async () => {
   await prisma.$disconnect();

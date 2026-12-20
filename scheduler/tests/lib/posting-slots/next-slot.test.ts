@@ -61,6 +61,11 @@ describe("computeNextSlotTimes", () => {
     );
   });
 
+  it("never offers a quote at or before its scheduled source", async () => {
+    setup({ slots: [slotRow("11:00"), slotRow("12:00"), slotRow("13:00")] });
+    const [later] = await compute({ after: new Date("2027-01-02T12:00:00Z") });
+    expect(later.scheduledFor.toISOString()).toBe("2027-01-02T13:00:00.000Z");
+  });
   it("starts strictly after now plus one minute", async () => {
     setup({ slots: [slotRow("10:01")] });
     const [later] = await compute();

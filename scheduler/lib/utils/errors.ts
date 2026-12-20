@@ -3,7 +3,6 @@ import { type NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 
 import { localeFromRequestHeaders, type Locale } from "@/lib/i18n/locales";
-import { validationDetails } from "@/lib/i18n/validation-display";
 import { schemaErrorMap } from "@/lib/i18n/schema-display";
 import {
   authoredError,
@@ -13,6 +12,7 @@ import {
   serverMessage,
   type AuthoredMessage,
 } from "@/lib/i18n/server";
+import { validationDetails } from "@/lib/i18n/validation-display";
 import { apiLogger, serializeError } from "@/lib/logger";
 import { diagnosticText, flatErrorFields } from "@/lib/logger/error-fields";
 import { requestErrorContext } from "@/lib/logger/request-context";
@@ -279,6 +279,7 @@ export function handleApiError(error: unknown, req?: NextRequest): NextResponse 
 }
 
 function respondToApiError(error: unknown, context: Record<string, unknown>, locale?: Locale): NextResponse {
+  const reference = error instanceof ApiError || error instanceof ZodError ? undefined : crypto.randomUUID();
   // Log error with structured logging
   if (error instanceof ApiError) {
     const payload = { ...context, ...apiErrorLogPayload(error) };
@@ -298,7 +299,7 @@ function respondToApiError(error: unknown, context: Record<string, unknown>, loc
       "API request rejected",
     );
   } else {
-    apiLogger.error({ ...context, err: serializeError(error) }, "Unexpected API error");
+    apiLogger.error({ ...context, reference, err: serializeError(error) }, "Unexpected API error");
   }
 
   if (error instanceof ApiError) {
@@ -345,10 +346,11 @@ function respondToApiError(error: unknown, context: Record<string, unknown>, loc
   }
 
   // Handle unknown errors
-  const message = error instanceof Error ? error.message : "An unexpected error occurred";
+  const message = createServerCopy(locale ?? "en")("Internal server error");
   return NextResponse.json(
     {
       error: message,
+      reference,
       code: "INTERNAL_SERVER_ERROR",
     },
     { status: 500 },

@@ -6,6 +6,7 @@ import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
 import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 
+import { DestinationSummary } from "@/components/destination-summary";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
 import { ComposerRepost } from "@/components/visual/composer-repost";
@@ -322,15 +323,9 @@ export function useSharedComposer({
       ),
     [enabledOverrides, firstComment.enabled, firstCommentFeatureEnabled, media.length, message, thread],
   );
-  const shouldShowValidationFeedback =
-    (postingMode !== "draft" || (imageFittingEnabled && shouldPreflightImages)) &&
-    (submitAttempted || contentTouched || hasComposedContent);
-  const visibleValidationErrors = shouldShowValidationFeedback
-    ? (validation?.summary.errors ?? []).filter((issue) => postingMode !== "draft" || canFitImageIssue(issue))
-    : [];
-  const visibleValidationWarnings = shouldShowValidationFeedback
-    ? (validation?.summary.warnings ?? []).filter((issue) => postingMode !== "draft" || canFitImageIssue(issue))
-    : [];
+  const shouldShowValidationFeedback = submitAttempted || contentTouched || hasComposedContent;
+  const visibleValidationErrors = shouldShowValidationFeedback ? (validation?.summary.errors ?? []) : [];
+  const visibleValidationWarnings = shouldShowValidationFeedback ? (validation?.summary.warnings ?? []) : [];
   const canOfferImageFitting =
     imageFittingEnabled &&
     [...visibleValidationErrors, ...visibleValidationWarnings].some((issue) => canFitImageIssue(issue));
@@ -489,6 +484,12 @@ export function useSharedComposer({
     <>
       {imageFittingEnabled && showImageFit && (
         <WebImageFitReview
+          names={Object.fromEntries(
+            selectedAccounts.map((account) => [
+              account.id,
+              account.platform + " · " + (account.username || account.displayName || account.platformAccountId),
+            ]),
+          )}
           content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
           accountIds={selectedAccountIds}
           message={message}
@@ -518,6 +519,19 @@ export function useSharedComposer({
     </>
   );
 
+  const summary = (workspace?: string) => (
+    <DestinationSummary
+      workspace={workspace}
+      accounts={selectedAccounts}
+      options={accountOptions}
+      overrides={enabledOverrides}
+      validation={shouldShowValidationFeedback ? validation : null}
+      advancedHref={advancedHref}
+      draft={postingMode === "draft"}
+      checking={validationLoading}
+      failed={!!validationError}
+    />
+  );
   const preview = (previewDate: Date | null | undefined) => {
     const shown = tagPostContent({ message, thread, accountOverrides }, campaign);
     return (
@@ -554,6 +568,6 @@ export function useSharedComposer({
       setContentTouched(false);
       setSubmitAttempted(false);
     },
-    sections: { destinations, content, mediaOptions, platformOptions, validationFeedback, preview },
+    sections: { destinations, content, mediaOptions, platformOptions, validationFeedback, summary, preview },
   };
 }

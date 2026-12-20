@@ -60,6 +60,7 @@ export function TeamSettings({
   const [inviteError, setInviteError] = useState(false);
   const [removing, setRemoving] = useState<Member>();
   const [removeError, setRemoveError] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const adminCount = w.members.filter((member) => member.role === "Admin").length;
   const removingOwner = removing?.userId === w.creatorId;
   return (
@@ -67,6 +68,7 @@ export function TeamSettings({
       <Card id="general" className="scroll-mt-28 gap-5 px-5 sm:px-6 lg:scroll-mt-20">
         <h2 className="text-lg font-semibold tracking-tight">{copy("General")}</h2>
         <form
+          onChange={() => setDirty(true)}
           onSubmit={async (e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);
@@ -80,14 +82,21 @@ export function TeamSettings({
                   description: String(data.get("description")),
                   logo: await workspaceLogoInput(data, copy),
                 })
-              )
+              ) {
+                setDirty(false);
                 toast.success(copy("Workspace settings saved"));
+              }
             } catch (error) {
               toast.error(error instanceof Error ? error.message : copy("Could not save workspace settings."));
             }
           }}>
           <WorkspaceGeneralFields name={w.name} color={w.color} logo={w.logo} description={w.description} />
           <div className="mt-5 flex justify-end border-t border-border pt-4">
+            {dirty && (
+              <p role="status" className="me-auto text-sm text-muted-foreground">
+                {copy("Unsaved changes")}
+              </p>
+            )}
             <Button type="submit" size="sm" disabled={busy}>
               {copy("Save changes")}
             </Button>
@@ -109,6 +118,9 @@ export function TeamSettings({
             <UserPlus className="size-4" aria-hidden /> {copy("Invite member")}
           </Button>
         </div>
+        <p className="text-sm text-muted-foreground">
+          {copy("Only admins can manage members. Keep at least one admin.")}
+        </p>
         {w.members.map((m) => (
           <div
             key={m.userId}
@@ -301,8 +313,29 @@ export function TeamSettings({
           </DialogContent>
         </Dialog>
       </Card>
+      {w.files.length > 0 && (
+        <Card id="files" className="scroll-mt-28 gap-4 px-5 sm:px-6 lg:scroll-mt-20">
+          <h2 className="text-lg font-semibold tracking-tight">{copy("Workspace files")}</h2>
+          <p className="text-sm text-muted-foreground">
+            {copy("Post attachments and reviewed files are retained. Remove unused uploads to free space.")}
+          </p>
+          {w.files.map((file) => (
+            <div
+              key={file.id}
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4 last:border-0">
+              <span className="min-w-0 text-sm wrap-anywhere">{file.filename}</span>
+              <Button variant="outline" size="sm" onClick={() => void run({ action: "removeFile", fileId: file.id })}>
+                {copy("Remove unused file")}
+              </Button>
+            </div>
+          ))}
+        </Card>
+      )}
       {w.member.role === "Admin" && (
-        <Card className="p-5">
+        <Card className="border-destructive/40 p-5">
+          <h2 className="text-lg font-semibold">
+            {copy("Danger zone")} · <bdi>{w.name}</bdi>
+          </h2>
           <Button
             className="self-start"
             variant="destructive"
@@ -340,24 +373,6 @@ export function TeamSettings({
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        </Card>
-      )}
-      {w.files.length > 0 && (
-        <Card id="files" className="scroll-mt-28 gap-4 px-5 sm:px-6 lg:scroll-mt-20">
-          <h2 className="text-lg font-semibold tracking-tight">{copy("Workspace files")}</h2>
-          <p className="text-sm text-muted-foreground">
-            {copy("Post attachments and reviewed files are retained. Remove unused uploads to free space.")}
-          </p>
-          {w.files.map((file) => (
-            <div
-              key={file.id}
-              className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4 last:border-0">
-              <span className="min-w-0 text-sm wrap-anywhere">{file.filename}</span>
-              <Button variant="outline" size="sm" onClick={() => void run({ action: "removeFile", fileId: file.id })}>
-                {copy("Remove unused file")}
-              </Button>
-            </div>
-          ))}
         </Card>
       )}
     </div>

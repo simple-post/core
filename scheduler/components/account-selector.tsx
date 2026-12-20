@@ -41,7 +41,7 @@ export function AccountSelector({
   workspaceId,
 }: AccountSelectorProps) {
   const { copy, locale } = useUiCopy();
-  const { data: accounts = [], isLoading: loading } = useAccounts(workspaceId);
+  const { data: accounts = [], isLoading: loading, isError, refetch } = useAccounts(workspaceId);
 
   const handleAccountToggle = (accountId: string) => {
     const isSelected = selectedAccountIds.includes(accountId);
@@ -66,6 +66,15 @@ export function AccountSelector({
     onSelectionChange([]);
   };
 
+  if (isError && accounts.length === 0)
+    return (
+      <div role="alert" className="flex items-center flex-wrap gap-2 rounded-xl border border-border p-3 text-sm">
+        {copy("Failed to fetch accounts")}{" "}
+        <Button type="button" size="sm" variant="outline" onClick={() => void refetch()}>
+          {copy("Retry")}
+        </Button>
+      </div>
+    );
   if (loading) {
     return (
       <div className="space-y-4">
@@ -164,7 +173,7 @@ export function AccountSelector({
             {
               id: account.id,
               platform: account.platform,
-              label: getAccountDisplayName(account),
+              label: account.username || getAccountDisplayName(account),
               accessibleLabel: `${platform.name}: ${getAccountDisplayName(account)}`,
               disabled: !!(maxSelections && !selected && selectedAccountIds.length >= maxSelections),
               avatar: (
@@ -178,7 +187,7 @@ export function AccountSelector({
               ),
               action:
                 showAdvancedButton && getAdvancedHref ? (
-                  <Button asChild variant="ghost" size="icon" className="h-5 w-5">
+                  <Button asChild variant="ghost" size="icon" className="size-7">
                     <Link
                       href={getAdvancedHref(account.id)}
                       aria-label={copy("Settings for {{platform}}: {{account}}", {

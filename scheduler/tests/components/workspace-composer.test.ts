@@ -267,7 +267,11 @@ it("offers immediate approval to an approver without a separate scheduling actio
   mount(createElement(PostDetail, { workspace: team, post, run, edit: jest.fn() }));
   expect(screen.queryByText("Start work")).toBeNull();
   expect(screen.getByRole("button", { name: "Delete post" })).toBeTruthy();
+  const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  confirm.mockRestore();
   expect(run).toHaveBeenCalledWith({ action: "approve", postId: post.id, revision: post.revision });
   expect(screen.queryByRole("button", { name: "Schedule post" })).toBeNull();
 });
@@ -293,7 +297,7 @@ it("schedules an untimed approval without editing its content", () => {
   };
   mount(createElement(PostDetail, { workspace: team, post: approved, run, edit: jest.fn() }));
   fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
-  expect(screen.getByRole("dialog", { name: "Schedule draft" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Schedule approved post" })).toBeTruthy();
   expect(run).not.toHaveBeenCalled();
 });
 

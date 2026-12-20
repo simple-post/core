@@ -65,7 +65,10 @@ export async function listCategories(
 
   const grouped = await prisma.post.groupBy({
     by: ["categoryId", "status"],
-    where: { categoryId: { in: summaries.map((category) => category.id) }, workspaceReviewId: null },
+    where: {
+      categoryId: { in: summaries.map((category) => category.id) },
+      ...(workspaceId ? {} : { workspaceReviewId: null }),
+    },
     _count: { _all: true },
   });
   return summaries.map((category) => {

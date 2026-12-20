@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { ClipboardCheck } from "lucide-react";
 
+import { PostMetricsInline } from "@/components/analytics/post-metrics-inline";
 import { DashboardStatusTabs, TabCountBadge } from "@/components/dashboard-status-tabs";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PostCardView } from "@/components/visual/post-card";
@@ -12,7 +13,7 @@ import { SectionLink as Link } from "@/components/visual/section-link";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { variantMedia } from "./preview";
-import { deliveryStatus, displayDate, workspacePostStatus, type Item, type Workspace } from "./types";
+import { memberLabel, deliveryStatus, displayDate, workspacePostStatus, type Item, type Workspace } from "./types";
 import { workspaceHref } from "./workspace-href";
 
 export function TeamPosts({
@@ -25,6 +26,14 @@ export function TeamPosts({
   setTab: (tab: string) => void;
 }) {
   const { copy, locale } = useUiCopy();
+  const [owner, setOwner] = useState("");
+  const [path, setPath] = useState("");
+  const reviewPath = (post: Item) => {
+    const review = post.reviews?.find((r) => r.id === post.currentReviewId);
+    if (!review) return "";
+    if (post.events.some((e) => e.reviewId === review.id && e.kind === "direct publish")) return "direct";
+    return review.decidedBy === review.requestedBy ? "self" : "peer";
+  };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const href = (path: string) => workspaceHref(path, workspace.id);
@@ -43,7 +52,11 @@ export function TeamPosts({
   }
   const requested = selectedTab ?? "drafts";
   const tab = Object.hasOwn(counts, requested) ? requested : "drafts";
-  const posts = workspace.posts.filter((post) => postTab(post) === tab);
+  const posts = workspace.posts.filter(
+    (post) =>
+      postTab(post) === tab &&
+      (tab !== "past" || ((!owner || post.ownerId === owner) && (!path || reviewPath(post) === path))),
+  );
   const totalPages = Math.ceil(posts.length / pageSize);
   const currentPage = Math.max(1, Math.min(totalPages, page));
 
@@ -72,6 +85,42 @@ export function TeamPosts({
         ]}
       />
       <TabsContent value={tab} className="mt-0 space-y-3">
+        {tab === "past" && (
+          <div className="flex flex-wrap gap-2 text-sm">
+            <select
+              aria-label={copy("Owner")}
+              className="max-w-full rounded-lg border bg-card px-3 py-2"
+              value={owner}
+              onChange={(event) => {
+                setOwner(event.target.value);
+                setPage(1);
+              }}>
+              <option value="">
+                {copy("Owner")} · {copy("All")}
+              </option>
+              {workspace.members.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {memberLabel(workspace.members, m.userId, copy)}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={copy("Review path")}
+              className="rounded-lg border bg-card px-3 py-2"
+              value={path}
+              onChange={(event) => {
+                setPath(event.target.value);
+                setPage(1);
+              }}>
+              <option value="">
+                {copy("Review path")} · {copy("All")}
+              </option>
+              <option value="direct">{copy("Direct publishing")}</option>
+              <option value="peer">{copy("Peer approval")}</option>
+              <option value="self">{copy("Self-approved")}</option>
+            </select>
+          </div>
+        )}
         {posts.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((p) => (
           <Link
             key={p.id}
@@ -83,6 +132,34 @@ export function TeamPosts({
                 status: deliveryStatus(p),
                 media: variantMedia(workspace.id, workspace.files, p.variants[0]),
               }}
+              metrics={
+                <div className="flex flex-wrap gap-x-3 gap-y-1 pt-2 text-xs">
+                  <span>
+                    {copy("Owner")} · {memberLabel(workspace.members, p.ownerId, copy)}
+                  </span>
+                  {tab === "past" &&
+                    p.reviews
+                      .find((r) => r.id === p.currentReviewId)
+                      ?.deliveries.flatMap((d) => d.accounts)
+                      .map(
+                        (a) =>
+                          a.analytics?.hasData && (
+                            <div key={a.id}>
+                              {a.username || a.displayName}
+                              <PostMetricsInline analytics={a.analytics} />
+                            </div>
+                          ),
+                      )}
+                  {p.dueAt && tab !== "past" && (
+                    <span className={Date.parse(p.dueAt) < Date.now() ? "font-semibold text-destructive" : undefined}>
+                      {copy("Review deadline")} · {displayDate(p.dueAt, locale)}
+                    </span>
+                  )}
+                  {p.reviews.length > 0 && (
+                    <span>{copy("Version {{number, number}}", { number: p.reviews.length })}</span>
+                  )}
+                </div>
+              }
               draftLabel={workspacePostStatus(workspace, p, p, copy).label}
               platforms={p.variants.map((v) => v.platform)}
               dateLabel={p.plannedAt ? displayDate(p.plannedAt, locale) : copy("Unscheduled")}

@@ -20,7 +20,7 @@ export function BreakdownTable({ accounts }: { accounts: AnalyticsSummary["byAcc
         <thead className="border-b text-xs text-muted-foreground">
           <tr>
             <th className="pb-2 text-start font-medium">{copy("Account")}</th>
-            {[metric.posts, metric.views, metric.engagements, metric.engagementRate, accountMetric.followers].map(
+            {[copy("Deliveries"), metric.views, metric.engagements, metric.engagementRate, accountMetric.followers].map(
               (label) => (
                 <th key={label} className="px-2 pb-2 text-end font-medium">
                   {label}

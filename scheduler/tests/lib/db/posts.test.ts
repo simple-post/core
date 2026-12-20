@@ -241,6 +241,7 @@ describe("category filter and staggered posts", () => {
           categoryId: "c1",
           OR: [
             { scheduledFor: { gte: start, lt: end } },
+            { publishedAt: { gte: start, lt: end } },
             { accountSchedules: { some: { scheduledFor: { gte: start, lt: end } } } },
           ],
         },

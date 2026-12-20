@@ -287,6 +287,19 @@ describe("BIGBANG updates", () => {
     expect(data.scheduledFor).toEqual(inHours(2));
   });
 
+  it("keeps successful receipts on the next edit after rescheduling a withdrawn post at one time", async () => {
+    const accountResults = { a: result("a", true) };
+    repository.getPostById.mockResolvedValue(
+      currentPost({ scheduledFor: inHours(2), accountSchedules: [], accountResults }),
+    );
+    await executePostUpdate(
+      "u1",
+      "p1",
+      body({ message: "edited", postingMode: "schedule", scheduledFor: inHours(3).toISOString() }),
+    );
+    expect(savedUpdate().accountResults).toEqual(accountResults);
+  });
+
   it("makes the post non-staggered again when publishing now", async () => {
     repository.getPostById.mockResolvedValue(
       currentPost({

@@ -15,6 +15,7 @@ import { SchedulePickerView } from "./schedule-picker-view";
 const UPCOMING_SLOT_COUNT = 14;
 
 interface SchedulePickerProps {
+  after?: Date | null;
   scheduledDate: string;
   scheduledTime: string;
   onScheduledDateChange: (value: string) => void;
@@ -45,6 +46,7 @@ export function SchedulePicker({ advanced, ...props }: SchedulePickerProps) {
         accounts={advanced.accounts}
         scheduling={advanced.scheduling}
         workspaceId={advanced.workspaceId ?? null}
+        after={props.after}
         excludePostId={props.excludePostId}
       />
     );
@@ -58,6 +60,7 @@ function GeneralSlotsSchedulePicker({
   onScheduledDateChange,
   onScheduledTimeChange,
   excludePostId,
+  after,
 }: Omit<SchedulePickerProps, "advanced">) {
   const { data: slots = [], isLoading: slotsLoading } = usePostingSlots();
   // Slot occupancy only needs upcoming scheduled posts; 100 covers any
@@ -70,7 +73,13 @@ function GeneralSlotsSchedulePicker({
     return () => window.clearInterval(interval);
   }, []);
 
-  const upcomingSlots = useMemo(() => getUpcomingSlotOccurrences(slots, now, UPCOMING_SLOT_COUNT), [now, slots]);
+  const upcomingSlots = useMemo(
+    () =>
+      getUpcomingSlotOccurrences(slots, after && after > now ? after : now, UPCOMING_SLOT_COUNT).filter(
+        (slot) => !after || slot > after,
+      ),
+    [now, slots, after],
+  );
 
   const filledSlotKeys = useMemo(() => {
     const keys = new Set<string>();

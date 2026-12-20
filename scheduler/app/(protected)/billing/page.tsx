@@ -116,6 +116,11 @@ function UsageMeter({ label, used, limit }: { label: string; used: number; limit
         </span>
       </div>
       <Progress value={usagePercent(used, limit)} />
+      {limit !== null && (
+        <p className="text-xs text-muted-foreground">
+          {copy("Remaining")} · {Math.max(0, limit - used).toLocaleString(locale)}
+        </p>
+      )}
     </div>
   );
 }
@@ -125,6 +130,7 @@ export default function BillingPage() {
   const searchParams = useSearchParams();
   const checkout = searchParams.get("checkout");
   const checkoutSessionId = searchParams.get("session_id");
+  const [checked, setChecked] = useState<Date>();
   const [billing, setBilling] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [finalizingCheckout, setFinalizingCheckout] = useState(false);
@@ -162,6 +168,7 @@ export default function BillingPage() {
     setLoading(true);
     try {
       setBilling(await loadBillingStatus());
+      setChecked(new Date());
     } catch (error) {
       console.error("Failed to load billing:", error);
       toast.error(error instanceof Error ? error.message : copy("Failed to load billing"));
@@ -196,6 +203,7 @@ export default function BillingPage() {
           if (cancelled) return;
 
           setBilling(latestBilling);
+          setChecked(new Date());
           if (latestBilling.active) break;
 
           if (attempt < attempts - 1) {
@@ -508,6 +516,24 @@ export default function BillingPage() {
               <div className="section-kicker">
                 <span className="section-kicker-dot" />
                 <span className="section-kicker-label">{copy("Usage")}</span>
+              </div>
+              <div className="mb-5 space-y-1 text-sm text-muted-foreground">
+                <p>
+                  {copy(
+                    "Usage includes personal connections and team connections billed to you. Each connection counts separately.",
+                  )}
+                </p>
+                {isTrial && (
+                  <p>
+                    {copy("Scheduled posts count toward your trial limits.")}{" "}
+                    {copy("Each selected account uses one post on its platform. Drafts are free.")}
+                  </p>
+                )}
+                {checked && (
+                  <p>
+                    {copy("Last updated")} · {checked.toLocaleString(locale)}
+                  </p>
+                )}
               </div>
               {/* One meter shape for every row, so labels and bars line up across
                   the columns no matter how many platforms are listed. */}

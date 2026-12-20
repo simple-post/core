@@ -127,7 +127,9 @@ export function PreviewSwitcher({
         {attribution.length > 0 && (
           <ul aria-label={copy("Tags and mentions")} className="preview-attribution">
             {attribution.map((line, i) => (
-              <li key={i}>{line}</li>
+              <li key={i}>
+                <bdi>{line}</bdi>
+              </li>
             ))}
           </ul>
         )}

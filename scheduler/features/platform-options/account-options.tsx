@@ -9,6 +9,8 @@ import type { TikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 
 import { AccountOptionsView, type AccountOptionsProps, type PinterestBoard } from "./account-options-view";
 
+import type { Feature } from "@prisma/client";
+
 export function AccountOptionsComponent({ workspaceId, ...props }: AccountOptionsProps) {
   const { copy } = useUiCopy();
   const { hasFeature } = useFeatures();
@@ -40,10 +42,7 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
       {...props}
       workspaceId={workspaceId}
       outbound={accounts.filter((a) =>
-        hasFeature(
-          ("OUTBOUND_MENTIONS_" +
-            (a.platform === "twitter" ? "x" : a.platform).toUpperCase()) as import("@prisma/client").Feature,
-        ),
+        hasFeature(("OUTBOUND_MENTIONS_" + (a.platform === "twitter" ? "x" : a.platform).toUpperCase()) as Feature),
       )}
       accounts={accounts}
       loading={isLoading}

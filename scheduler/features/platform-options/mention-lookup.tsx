@@ -77,13 +77,21 @@ export function VerifyInstagramUsername({ username, ...destination }: Destinatio
         onClick={() => lookup(username, "exact")}>
         {copy("Check professional account")}
       </Button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {error}
+        </p>
+      )}
       {results?.[0] && (
-        <p role="status">
+        <p role="status" className="text-sm text-muted-foreground">
           {results[0].name} @{results[0].username ?? username}
         </p>
       )}
-      {results?.length === 0 && <p role="status">{t("mentionProfessionalProfileMissing")}</p>}
+      {results?.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("mentionProfessionalProfileMissing")}
+        </p>
+      )}
     </div>
   );
 }
@@ -168,16 +176,27 @@ export function MentionLookup({
           {x ? copy("Search by name") : linkedin ? copy("Search followers") : copy("Search Pages")}
         </Button>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {results?.length === 0 && <p role="status">{copy("No matching accounts.")}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive wrap-anywhere">
+          {error}
+        </p>
+      )}
+      {results?.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {copy("No matching accounts.")}
+        </p>
+      )}
       {results?.map((candidate) => (
         <Button
           type="button"
           key={candidate.id}
+          className="h-auto max-w-full justify-start whitespace-normal text-start wrap-anywhere"
           disabled={selected.has(candidate.id)}
           variant="ghost"
           onClick={() => select(candidate)}>
-          {candidate.name} {candidate.username ? `@${candidate.username}` : `(${candidate.id})`}
+          <bdi>
+            {candidate.name} {candidate.username ? `@${candidate.username}` : `(${candidate.id})`}
+          </bdi>
         </Button>
       ))}
     </div>

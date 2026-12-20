@@ -102,6 +102,10 @@
 }
 
 .simplepost-preview .preview-attribution {
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  line-height: 1.5;
+  text-align: start;
   padding: 0.75rem 1rem;
   margin: 0;
   list-style: none;

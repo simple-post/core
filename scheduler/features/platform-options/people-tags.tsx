@@ -77,7 +77,7 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
       <div className="space-y-2">
         {strings.map((name, i) => (
           <div key={i} className="flex items-end gap-2">
-            <label className="flex-1 text-sm">
+            <label className="min-w-0 flex-1 text-sm">
               {copy("Instagram collaborator username")}
               <Input
                 value={name}
@@ -130,7 +130,9 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
       {(linkedin || (facebook && (isFeed || mentions.length > 0))) && (
         <div className="space-y-2">
           {mentions.map((mention, index) => (
-            <fieldset key={index} className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+            <fieldset
+              key={index}
+              className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-2">
               <label className="text-sm">
                 {copy("Exact name in post text")}
                 <Input value={mention.name} onChange={(e) => change(mentionKey, index, { name: e.target.value })} />
@@ -156,7 +158,7 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
             <label className="block text-sm">
               {copy("Mention a connected account")}
               <select
-                className="block w-full rounded-md border p-2"
+                className="block w-full rounded-md border border-border bg-background p-2 focus-visible:ring-2 focus-visible:ring-ring"
                 value=""
                 onChange={(e) => {
                   const other = choice.find((a) => a.id === e.target.value);
@@ -224,7 +226,9 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
                 />
               )}
               <details>
-                <summary className="cursor-pointer text-sm">{copy("Enter an X user ID manually")}</summary>
+                <summary className="cursor-pointer rounded-md text-sm focus-visible:ring-2 focus-visible:ring-ring">
+                  {copy("Enter an X user ID manually")}
+                </summary>
                 <label className="block text-sm">
                   {copy("Numeric X user ID")}
                   <Input inputMode="numeric" value={manualXId} onChange={(event) => setManualXId(event.target.value)} />
@@ -249,14 +253,18 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
         (!facebook || !story || tags.length > 0) && (
           <MediaTagFields className="space-y-2" open={facebook && tags.length > 0 ? true : undefined}>
             {facebook && (
-              <summary className="cursor-pointer text-sm">{copy("Tag a Facebook photo by user ID")}</summary>
+              <summary className="cursor-pointer rounded-md text-sm focus-visible:ring-2 focus-visible:ring-ring">
+                {copy("Tag a Facebook photo by user ID")}
+              </summary>
             )}
             {tags.map((tag, index) => {
               const attachment = media[Number(tag.mediaIndex)];
               const stale = !attachment || (tag.mediaId && tag.mediaId !== attachment.id);
               const accountKey = instagram ? "username" : "userId";
               return (
-                <fieldset key={index} className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+                <fieldset
+                  key={index}
+                  className="grid min-w-0 gap-3 rounded-xl border border-border bg-card p-3 sm:grid-cols-2">
                   <label className="text-sm">
                     {instagram ? copy("Public Instagram username") : copy("Facebook user ID")}
                     <Input
@@ -278,7 +286,7 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
                   <label className="text-sm">
                     {copy("Attachment")}
                     <select
-                      className="block w-full rounded-md border p-2"
+                      className="block w-full rounded-md border border-border bg-background p-2 focus-visible:ring-2 focus-visible:ring-ring"
                       value={stale ? "" : tag.mediaIndex}
                       onChange={(e) => {
                         const i = Number(e.target.value);

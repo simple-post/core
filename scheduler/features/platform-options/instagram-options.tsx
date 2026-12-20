@@ -284,37 +284,45 @@ export function InstagramOptions({
         {discovery && viaFacebook && !storyOnly && (
           <>
             {products.map((product, index) => (
-              <div key={index}>
-                {viaFacebook && !storyOnly && (
-                  <TagSearch
-                    accountId={accountId}
-                    kind="product"
-                    choose={(productId) => updateProduct(index, { productId })}
-                  />
-                )}
-                <div className="flex gap-2">
-                  <Input
-                    aria-label={copy("Product ID")}
-                    placeholder={copy("Product ID")}
-                    inputMode="numeric"
-                    value={product.productId ?? ""}
-                    onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
-                  />
+              <div key={index} className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3">
+                <TagSearch
+                  accountId={accountId}
+                  kind="product"
+                  choose={(productId) => updateProduct(index, { productId })}
+                />
+                <div className="grid min-w-0 grid-cols-2 items-end gap-2">
+                  <label className="col-span-2 text-xs text-muted-foreground">
+                    {copy("Product ID")}
+                    <Input
+                      aria-label={copy("Product ID")}
+                      placeholder={copy("Product ID")}
+                      inputMode="numeric"
+                      value={product.productId ?? ""}
+                      onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
+                    />
+                  </label>
                   {photos.length > 0 && (
                     <>
-                      <PositionInput
-                        label={copy("Horizontal position")}
-                        value={product.x}
-                        change={(x) => updateProduct(index, { x })}
-                      />
-                      <PositionInput
-                        label={copy("Vertical position")}
-                        value={product.y}
-                        change={(y) => updateProduct(index, { y })}
-                      />
+                      <label className="min-w-0 text-xs text-muted-foreground">
+                        {copy("Horizontal position")}
+                        <PositionInput
+                          label={copy("Horizontal position")}
+                          value={product.x}
+                          change={(x) => updateProduct(index, { x })}
+                        />
+                      </label>
+                      <label className="min-w-0 text-xs text-muted-foreground">
+                        {copy("Vertical position")}
+                        <PositionInput
+                          label={copy("Vertical position")}
+                          value={product.y}
+                          change={(y) => updateProduct(index, { y })}
+                        />
+                      </label>
                     </>
                   )}
                   <Button
+                    className="col-span-2 justify-self-end text-destructive"
                     type="button"
                     variant="outline"
                     size="sm"

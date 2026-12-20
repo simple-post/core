@@ -48,6 +48,7 @@ export const snapshotSchema = z.object({
   title: name,
   repeatRule: repeatRuleSchema.nullish(),
   plannedAt: timestamp.nullable(),
+  categoryId: id.nullish(),
   quotePostId: id.nullish(),
   repost: RepostSettingsSchema.nullish(),
   utm: LinkUtmSchema.nullish(),

@@ -16,7 +16,7 @@ export function PlannerCalendar({
 }: {
   workspace: Workspace;
   open: (id: string) => void;
-  create?: (day: Date) => void;
+  create?: (day: Date, fromSlot?: boolean) => void;
   /** Open-slot markers for this workspace (BIGBANG). Omit for no markers. */
   slots?: SlotMarkerSet;
 }) {
@@ -117,7 +117,7 @@ export function PlannerCalendar({
                 }
                 case "slot": {
                   {
-                    create?.(parseSlotOccurrenceKey(target.id) ?? anchor);
+                    create?.(parseSlotOccurrenceKey(target.id) ?? anchor, true);
                     // No default
                   }
                   break;

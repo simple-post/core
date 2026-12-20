@@ -43,6 +43,7 @@ import { logClientError } from "@/lib/logger/client";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import {
   failPendingPostingResults,
+  isInstagramPhoto,
   postingOutcomeUncertain,
   mergePostingProgressResult,
   mergePostingProgressResults,
@@ -362,6 +363,7 @@ export function CreatePostForm() {
           accountId: account.id,
           platform: account.platform,
           accountName: getAccountDisplayName(account),
+          instagramPhoto: isInstagramPhoto(account.platform, enabledOverrides[account.id]?.media ?? media),
         })),
       );
       setPostingSucceeded(false);

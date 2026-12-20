@@ -172,6 +172,8 @@ export async function release(
       {
         ...params,
         workspaceReviewId: reviewId,
+        // A category deleted since approval has been cleared by the foreign key.
+        categoryId: current.post.categoryId ?? undefined,
         repeatRule: content.repeatRule,
         scheduledFor,
         status: "scheduled",

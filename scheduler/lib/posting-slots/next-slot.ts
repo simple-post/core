@@ -39,6 +39,8 @@ export interface ComputeNextSlotInput {
   workspaceId?: string | null;
   categoryId?: string | null;
   accountIds: string[];
+  /** Team reviews have one approved time across all destinations. */
+  sharedTime?: boolean;
   /** IANA zone; defaults to the user's publishing preference, then UTC. */
   timeZone?: string | null;
   now?: Date;
@@ -200,14 +202,13 @@ export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise
     loadOccupiedMinutes(workspace, timeZone, now, input.excludePostId),
   ]);
 
-  return accountIds.map((accountId) => {
+  const candidates = accountIds.map((accountId) => {
     const account = byId.get(accountId)!;
     const platform = normalizePlatformId(account.platform);
     const effective = resolveEffectiveSlots(scopes, categoryId, accountId);
     const occurrences = effective ? expandSlotOccurrences(effective.slots, timeZone, now) : [];
     const free = occurrences.filter((instant) => !occupied.get(accountId)?.has(localMinuteKey(instant, timeZone)));
-    const scheduledFor = pickSlotOccurrence(free, shuffle, input.random);
-    if (!effective || !scheduledFor) {
+    if (!effective || free.length === 0) {
       throw new ValidationError(
         { accountId },
         serverMessage(
@@ -219,11 +220,26 @@ export async function computeNextSlotTimes(input: ComputeNextSlotInput): Promise
         ),
       );
     }
-    const taken = occupied.get(accountId) ?? new Set<string>();
-    taken.add(localMinuteKey(scheduledFor, timeZone));
-    occupied.set(accountId, taken);
-    return { accountId, platform, scheduledFor, source: effective.source };
+    return { accountId, platform, free, source: effective.source };
   });
+
+  if (input.sharedTime) {
+    let common = candidates[0].free;
+    for (const candidate of candidates.slice(1)) {
+      const available = new Set(candidate.free.map((time) => time.getTime()));
+      common = common.filter((time) => available.has(time.getTime()));
+    }
+    const scheduledFor = pickSlotOccurrence(common, shuffle, input.random);
+    // Individual accounts have slots, but no shared one. Keep custom scheduling available.
+    if (!scheduledFor) return [];
+    return candidates.map(({ accountId, platform, source }) => ({ accountId, platform, source, scheduledFor }));
+  }
+  return candidates.map(({ accountId, platform, source, free }) => ({
+    accountId,
+    platform,
+    source,
+    scheduledFor: pickSlotOccurrence(free, shuffle, input.random)!,
+  }));
 }
 
 /** True when every result has the same instant (the post is not staggered). */

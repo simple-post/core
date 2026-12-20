@@ -34,6 +34,7 @@ import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
+import { isInstagramPhoto } from "@/lib/posting/progress-client";
 import { publishedDestinations } from "@/lib/posting/published-destinations";
 import { disconnectedPublications } from "@/lib/posting/published-links";
 import type { ConnectedAccount } from "@/types";
@@ -477,10 +478,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   const placement = post.accountOptions?.[account.id]?.placement;
                   const outcomes = post.accountResults?.[account.id]?.placementResults;
                   const accountMedia = post.accountOverrides?.[account.id]?.media ?? post.media ?? [];
-                  const instagramPhoto =
-                    account.platform === "instagram" &&
-                    accountMedia.length > 0 &&
-                    accountMedia.every((item) => item.type === "image");
+                  const instagramPhoto = isInstagramPhoto(account.platform, accountMedia);
                   const regularLabel =
                     account.platform === "instagram" ? copy(instagramPhoto ? "Feed" : "Reel") : copy("Page video");
                   const bothLabel = instagramPhoto

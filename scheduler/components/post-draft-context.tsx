@@ -34,6 +34,7 @@ export interface DraftFirstCommentSettings {
 
 /** Team workspace planning fields. Personal drafts leave this null. */
 export interface WorkspacePlanning {
+  categoryId?: string | null;
   mode?: PostingMode;
   /** Undefined means the current member, the default for a new post. */
   ownerId?: string | null;
@@ -299,6 +300,7 @@ function normalizePlanning(value: unknown): WorkspacePlanning | null {
       : typeof value.timed === "boolean"
         ? { mode: value.timed ? ("schedule" as const) : ("draft" as const) }
         : {}),
+    ...(typeof value.categoryId === "string" || value.categoryId === null ? { categoryId: value.categoryId } : {}),
     ...(typeof value.ownerId === "string" || value.ownerId === null ? { ownerId: value.ownerId } : {}),
     dueAt: typeof value.dueAt === "string" ? value.dueAt : "",
     ...(typeof value.baseRevision === "number" ? { baseRevision: value.baseRevision } : {}),
@@ -321,6 +323,7 @@ function hasPersistableDraft(draft: PostDraftState, defaultAccountIds?: string[]
     draft.quotePostId !== null ||
     draft.planning?.mode === "schedule" ||
     draft.planning?.mode === "now" ||
+    !!draft.planning?.categoryId ||
     !!draft.planning?.dueAt ||
     draft.planning?.ownerId !== undefined
   );

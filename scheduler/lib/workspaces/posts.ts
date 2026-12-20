@@ -123,7 +123,16 @@ export async function runCommand(
     }
     if (cmd.action !== "edit" && cmd.action !== "createPost")
       throw new BadRequestError(serverMessage("Unknown post action"));
-    if (cmd.repeatRule) await requireBigBang(actor.id);
+    if (cmd.repeatRule || cmd.categoryId || (current?.categoryId && cmd.categoryId === null))
+      await requireBigBang(actor.id);
+    if (
+      cmd.categoryId &&
+      !(await tx.postCategory.findFirst({
+        where: { id: cmd.categoryId, workspaceId },
+        select: { id: true },
+      }))
+    )
+      throw new NotFoundError(serverMessage("Category not found"));
     if (cmd.utm) await requireLinkUtm(actor.id);
     if (cmd.ownerId) await membership(tx, workspaceId, cmd.ownerId);
     const snapshot: Snapshot = snapshotSchema.parse({
@@ -136,6 +145,7 @@ export async function runCommand(
               .find((v) => v.caption.trim())
               ?.caption.trim()
               .slice(0, 80) || "Untitled post",
+      categoryId: cmd.categoryId === undefined ? current?.categoryId : cmd.categoryId,
       quotePostId: cmd.quotePostId === undefined ? (current?.quotePostId ?? null) : cmd.quotePostId,
       repeatRule: cmd.repeatRule === undefined ? (current?.repeatRule ?? null) : cmd.repeatRule,
       repost: cmd.repost === undefined ? (current?.repost ?? null) : cmd.repost,

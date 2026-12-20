@@ -143,6 +143,16 @@ describe("GET /api/v1/posting-slots/next", () => {
     expect(computeNextSlotTimes).not.toHaveBeenCalled();
   });
 
+  it("requests one common slot for a workspace review", async () => {
+    setBigBang(true);
+    jest.mocked(computeNextSlotTimes).mockResolvedValue([]);
+    const response = await getNext(
+      new NextRequest(url("/api/v1/posting-slots/next?accountIds=a,b&workspace=w1&sharedTime=1")),
+    );
+    expect(response.status).toBe(200);
+    expect(computeNextSlotTimes).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "w1", sharedTime: true }));
+  });
+
   it("returns per-account and per-platform times", async () => {
     setBigBang(true);
     jest.mocked(computeNextSlotTimes).mockResolvedValue([
@@ -171,6 +181,7 @@ describe("GET /api/v1/posting-slots/next", () => {
       categoryId: "c1",
       accountIds: ["a", "b", "c"],
       timeZone: "Europe/Berlin",
+      sharedTime: false,
       excludePostId: "p1",
     });
   });

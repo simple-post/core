@@ -505,16 +505,21 @@ export function SocialInbox({
   const Root = embedded ? "section" : "main";
   return (
     <Root className={cn("mx-auto max-w-6xl pb-16", !embedded && "px-[clamp(18px,4vw,48px)] pt-6")}>
-      <header className="mb-5 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{copy("Inbox")}</h1>
+      <header className="mb-5 flex flex-wrap items-center gap-2.5">
+        <h1 className="me-auto text-2xl font-semibold tracking-tight wrap-anywhere">{copy("Inbox")}</h1>
         {!unsupported && (
-          <div className="flex items-center gap-2.5">
+          <>
             {!transport && canManage && accounts.some((a) => a.mentionStreams?.length) && (
-              <Button disabled={syncing} variant="outline" size="sm" onClick={() => sync(false, true)}>
+              <Button
+                className="order-last h-auto min-h-9 w-full whitespace-normal wrap-anywhere sm:order-none sm:w-auto"
+                disabled={syncing}
+                variant="outline"
+                size="sm"
+                onClick={() => sync(false, true)}>
                 {copy("Refresh mentions")}
               </Button>
             )}
-            <span className="text-xs text-muted-foreground" role="status">
+            <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere empty:hidden" role="status">
               {syncing || autoSync.isFetching
                 ? copy("Checking for new activity…")
                 : lastChecked
@@ -529,6 +534,7 @@ export function SocialInbox({
               type="button"
               variant="outline"
               size="icon"
+              className="shrink-0"
               aria-label={copy("Refresh inbox")}
               title={copy("Refresh inbox")}
               onClick={() => sync(true)}
@@ -538,7 +544,7 @@ export function SocialInbox({
                 aria-hidden
               />
             </Button>
-          </div>
+          </>
         )}
       </header>
       {unsupported && platformSupport ? (

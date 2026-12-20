@@ -3,8 +3,12 @@ import { useState } from "react";
 
 import { useQuery, useMutation } from "@tanstack/react-query";
 
+import { PlatformIconBadge } from "@/components/platform-icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { getPlatformName } from "@/components/visual/platforms";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
@@ -99,16 +103,20 @@ export function InboxMonitors({
   const matches = feed.data.items.filter((i) => i.accountId === account.id && (!active || i.queries.includes(active)));
   const saved = feed.data.monitors.filter((m) => m.accountId === account.id);
   const busy = action.isPending;
+  const duration = new Intl.NumberFormat(locale, { style: "unit", unit: "minute", unitDisplay: "short" });
   return (
-    <details className="mb-5 rounded-xl border p-4">
-      <summary className="cursor-pointer font-medium">
-        {copy("Monitors")} · {feed.data.items.filter((i) => !i.seen).length} {copy("unread")}
+    <details className="mb-5 min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <summary className="cursor-pointer rounded-md font-semibold focus-visible:ring-2 focus-visible:ring-ring">
+        {copy("Monitors")}{" "}
+        <Badge variant="secondary">
+          {feed.data.items.filter((i) => !i.seen).length} {copy("unread")}
+        </Badge>
       </summary>
       <div className="mt-4 space-y-3">
         <select
           aria-label={copy("Account")}
           disabled={busy}
-          className="max-w-full rounded-lg border bg-background p-2 text-sm"
+          className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
           value={account.id}
           onChange={(e) => {
             select(e.target.value);
@@ -125,7 +133,7 @@ export function InboxMonitors({
           }}>
           {feed.data.accounts.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.platform} · {a.displayName || a.username || a.id}
+              {getPlatformName(a.platform)} · {a.displayName || a.username || a.id}
             </option>
           ))}
         </select>
@@ -140,7 +148,7 @@ export function InboxMonitors({
             }}>
             <div className="flex flex-wrap gap-2">
               <Input
-                className="min-w-40 flex-1"
+                className="min-w-0 basis-full sm:flex-1"
                 required
                 maxLength={120}
                 value={term}
@@ -151,7 +159,7 @@ export function InboxMonitors({
               {!isX && platform !== "forem" && (
                 <select
                   aria-label={copy("Order")}
-                  className="rounded-md border bg-background p-2 text-sm"
+                  className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
                   value={String(top)}
                   onChange={(e) => setTop(e.target.value === "true")}>
                   <option value="false">{copy("Recent")}</option>
@@ -178,7 +186,7 @@ export function InboxMonitors({
               <div className="flex flex-wrap gap-2">
                 <Input
                   maxLength={80}
-                  className="min-w-36 flex-1"
+                  className="min-w-0 basis-full sm:flex-1"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   aria-label={copy("Monitor name")}
@@ -186,14 +194,14 @@ export function InboxMonitors({
                 />
                 <select
                   aria-label={copy("Refresh interval")}
-                  className="rounded-md border bg-background p-2 text-sm"
+                  className="h-9 max-w-full rounded-md border border-border bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring"
                   value={Math.max(platform === "youtube" ? 360 : 30, interval)}
                   onChange={(e) => setIntervalMinutes(Number(e.target.value))}>
                   {[30, 60, 360, 1440]
                     .filter((n) => platform !== "youtube" || n >= 360)
                     .map((n) => (
                       <option key={n} value={n}>
-                        {n} min
+                        {duration.format(n)}
                       </option>
                     ))}
                 </select>
@@ -222,20 +230,24 @@ export function InboxMonitors({
             {action.error.message}
           </p>
         ) : (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="text-xs text-muted-foreground empty:hidden">
             {busy ? copy("Working…") : notice}
           </p>
         )}
         {saved.map((m) => (
           <div key={m.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <button className="font-medium underline" onClick={() => filter(m.query)}>
-              {m.name}
+            <button
+              className="rounded-sm text-start font-medium underline underline-offset-4 wrap-anywhere focus-visible:ring-2 focus-visible:ring-ring"
+              aria-pressed={active === m.query}
+              onClick={() => filter(m.query)}>
+              <bdi>{m.name}</bdi>
             </button>
-            <span className="text-muted-foreground">
-              {m.query} · {m.intervalMinutes} min {m.paused && copy("Paused")}
+            <span className="text-muted-foreground wrap-anywhere">
+              <bdi>{m.query}</bdi> · {duration.format(m.intervalMinutes)}{" "}
+              {m.paused && <Badge variant="outline">{copy("Paused")}</Badge>}
             </span>
             {canManage && (
-              <>
+              <div className="-ms-2 flex w-full flex-wrap gap-1 sm:ms-auto sm:w-auto">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -265,77 +277,112 @@ export function InboxMonitors({
                   }}>
                   {copy("Delete")}
                 </Button>
-              </>
+              </div>
             )}
-            {m.lastError && <span role="alert">{m.lastError}</span>}
+            {m.lastError && (
+              <span className="w-full text-xs text-destructive wrap-anywhere" role="alert">
+                {m.lastError}
+              </span>
+            )}
           </div>
         ))}
         {active && (
-          <Button variant="outline" size="sm" onClick={() => filter("")}>
-            {active} ×
+          <Button className="max-w-full" variant="outline" size="sm" onClick={() => filter("")}>
+            <bdi className="truncate">{active}</bdi> · {copy("Clear filters")}
           </Button>
         )}
         {matches.length === 0 && <p className="text-sm text-muted-foreground">{copy("No matching posts yet.")}</p>}
         {matches.map((i) => (
-          <article key={i.id} className="space-y-2 border-t pt-3 text-sm">
-            <div className="text-xs text-muted-foreground">
-              {!i.seen && "● "}
-              {platform === "youtube" ? "YouTube" : platform} · {i.author} ·{" "}
-              {new Date(i.publishedAt).toLocaleString(locale)} · {i.queries.join(", ")}
-            </div>
-            <p className="whitespace-pre-wrap break-words">{i.body}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                className="underline"
-                href={i.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => {
-                  if (canManage && !busy) action.mutate({ action: "seen", id: i.id });
-                }}>
-                {copy("Open original")}
-              </a>
-              {canManage && (
-                <>
-                  {!i.replyStatus && ["threads", "bluesky", "youtube"].includes(platform) && (
+          <article
+            key={i.id}
+            className="flex items-start gap-2.5 border-t border-border/70 pt-4 text-sm sm:gap-3 sm:pt-5">
+            <PlatformIconBadge platform={platform} className="mt-0.5 size-7 border-0" iconClassName="text-xs" />
+            <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <bdi className="max-w-full truncate text-sm font-semibold text-foreground">
+                  {i.author || getPlatformName(platform)}
+                </bdi>
+                {!i.seen && <Badge variant="secondary">{copy("unread")}</Badge>}
+                <time dateTime={i.publishedAt}>
+                  {new Intl.DateTimeFormat(locale, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  }).format(new Date(i.publishedAt))}
+                </time>
+                <bdi className="wrap-anywhere">{i.queries.join(", ")}</bdi>
+              </div>
+              <p dir="auto" className="whitespace-pre-wrap wrap-anywhere leading-relaxed">
+                {i.body || copy("This item has no text.")}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  className="rounded-sm text-muted-foreground underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
+                  href={i.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    if (canManage && !busy) action.mutate({ action: "seen", id: i.id });
+                  }}>
+                  {copy("Open original")}
+                </a>
+                {canManage && (
+                  <>
+                    {!i.replyStatus && ["threads", "bluesky", "youtube"].includes(platform) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setReply(i.id);
+                          setBody("");
+                        }}>
+                        {copy("Reply")}
+                      </Button>
+                    )}
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      onClick={() => {
-                        setReply(i.id);
-                        setBody("");
-                      }}>
-                      {copy("Reply")}
+                      disabled={busy}
+                      onClick={() => action.mutate({ action: "dismiss", id: i.id })}>
+                      {copy("Dismiss")}
                     </Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => action.mutate({ action: "dismiss", id: i.id })}>
-                    {copy("Dismiss")}
+                  </>
+                )}
+              </div>
+              {i.replyStatus && (
+                <div role="status" className="border-s-2 border-border ps-3 text-sm text-muted-foreground">
+                  <p className={i.replyStatus === "sent" ? "text-xs" : "text-xs text-amber-700 dark:text-amber-300"}>
+                    {i.replyStatus === "sent" ? copy("Replied") : copy("Check the platform to confirm your reply.")}
+                  </p>
+                  <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+                    {i.replyBody}
+                  </p>
+                </div>
+              )}
+              {reply === i.id && (
+                <form
+                  className="flex flex-col items-end gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    action.mutate({ action: "reply", id: i.id, body });
+                  }}>
+                  <Textarea
+                    autoResize
+                    rows={2}
+                    dir="auto"
+                    maxLength={5000}
+                    required
+                    value={body}
+                    onChange={(e) => setBody(e.target.value)}
+                    aria-label={copy("Reply")}
+                  />
+                  <Button disabled={busy || !body.trim()} type="submit">
+                    {copy("Send reply")}
                   </Button>
-                </>
+                </form>
               )}
             </div>
-            {i.replyStatus && (
-              <p>
-                {i.replyStatus} · {i.replyBody}
-              </p>
-            )}
-            {reply === i.id && (
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  action.mutate({ action: "reply", id: i.id, body });
-                }}>
-                <Input required value={body} onChange={(e) => setBody(e.target.value)} aria-label={copy("Reply")} />
-                <Button disabled={busy || !body.trim()} type="submit">
-                  {copy("Send reply")}
-                </Button>
-              </form>
-            )}
           </article>
         ))}
       </div>

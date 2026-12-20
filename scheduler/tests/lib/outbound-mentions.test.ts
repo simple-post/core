@@ -15,3 +15,8 @@ it("requires the same platform grant for owner and actor and normalizes legacy T
   expect(await allowedPlatforms("owner", "stranger")).toEqual([]);
   expect(await allowedPlatforms("owner")).toContain("instagram");
 });
+
+it("enables LinkedIn separately without requiring a company Page grant", async () => {
+  jest.mocked(getUserFeatures).mockResolvedValue(["OUTBOUND_MENTIONS_LINKEDIN"]);
+  expect(await allowedPlatforms("owner")).toEqual(["linkedin"]);
+});

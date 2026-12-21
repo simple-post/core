@@ -2,7 +2,9 @@ import { createElement } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { postCardDateLabel } from "@/components/visual/post-card-summary";
 import { PlatformPostPreview } from "@/features/platform-preview";
+import { sourceCopy } from "@/lib/i18n/source-copy";
 import type { ConnectedAccount, MediaFile, ThreadSegment } from "@/types";
 
 import type { PostPreviewData } from "@simple-post/preview-react";
@@ -87,5 +89,49 @@ describe("scheduler post preview content", () => {
     expect(preview?.media?.map((item) => item.id)).toEqual(["override-1", "override-2"]);
     expect(preview?.thread?.[0]?.message).toBe("Account reply");
     expect(preview?.thread?.[0]?.media?.map((item) => item.id)).toEqual(["override-reply-1", "override-reply-2"]);
+  });
+});
+
+describe("split schedule display", () => {
+  const selectedAccounts = [account, { ...account, id: "second" }, { ...account, id: "third", platform: "bluesky" }];
+  const accountSchedules = selectedAccounts.map(({ id }, index) => ({
+    accountId: id,
+    scheduledFor: new Date(["2027-01-03T00:00Z", "2026-12-23T11:13Z", "2026-12-25T18:12Z"][index]),
+  }));
+  const earliest = accountSchedules[1].scheduledFor;
+
+  it.each(accountSchedules)(
+    "uses the stored time for $accountId even with two accounts on the same platform",
+    ({ accountId, scheduledFor }) => {
+      const preview = renderPreview({
+        byAccount: true,
+        activeAccountId: accountId,
+        selectedAccounts,
+        accountSchedules,
+        previewDate: earliest,
+      });
+      expect(preview?.previewDate).toEqual(scheduledFor);
+    },
+  );
+
+  it("shows a platform override in the live draft preview", () => {
+    const preview = renderPreview({
+      activePlatform: "bluesky",
+      selectedAccounts,
+      previewDate: earliest,
+      platformTimes: { bluesky: "2027-01-03T00:00" },
+    });
+    expect(preview?.previewDate).toEqual(new Date("2027-01-03T00:00"));
+  });
+
+  it("lists each distinct time once in chronological order across New Year", () => {
+    const label = postCardDateLabel(
+      { status: "scheduled", scheduledFor: earliest, accountSchedules: [...accountSchedules, accountSchedules[0]] },
+      "en-US",
+      sourceCopy,
+      "UTC",
+    );
+    expect(label.split(" · ")).toHaveLength(3);
+    expect(label).toMatch(/Dec 23.*Dec 25.*Jan 3/);
   });
 });

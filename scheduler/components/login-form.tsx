@@ -22,7 +22,10 @@ import {
   isTestUserEmail,
   MUSE_REVIEW_PASSWORD_LENGTH,
 } from "@/lib/auth/test-users";
+import { TRIAL_DURATION_DAYS, TRIAL_POSTS_PER_PLATFORM } from "@/lib/billing/plans";
+import { appSettings } from "@/lib/config/runtime";
 import { useUiTranslation } from "@/lib/i18n/client";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
 
 interface LoginFormProps {
@@ -47,6 +50,7 @@ async function fetchTestUserLoginConfig(): Promise<TestUserLoginConfigResponse> 
 }
 
 export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
+  const { copy } = useUiCopy();
   const { t } = useUiTranslation();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +106,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
       trackEvent("Sign In Started", { method: "google" });
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: loginCallbackUrl(callbackURL, process.env.NEXT_PUBLIC_APP_URL || window.location.origin),
+        callbackURL: loginCallbackUrl(callbackURL, appSettings.NEXT_PUBLIC_APP_URL || window.location.origin),
       });
       if (result.error) throw new Error("Google sign-in failed");
     } catch (error_) {
@@ -184,7 +188,7 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
         );
         return;
       }
-      window.location.assign(loginCallbackUrl(callbackURL, process.env.NEXT_PUBLIC_APP_URL || window.location.origin));
+      window.location.assign(loginCallbackUrl(callbackURL, appSettings.NEXT_PUBLIC_APP_URL || window.location.origin));
     } catch (error_) {
       trackEvent("Sign In Failed", { method: "email", reason: "verification_failed" });
       logClientError(error_, "Email code sign-in error");
@@ -252,8 +256,19 @@ export function LoginForm({ callbackURL = "/" }: LoginFormProps) {
 
         {/* Login Form Card */}
         <Card className="max-w-md mx-auto border-border shadow-2xl bg-card animate-reveal animate-reveal-delay-2">
-          <CardHeader className="text-center pb-4">
-            <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signIn")}</h2>
+          <CardHeader className="space-y-2 pb-4 text-center">
+            <h2 className="text-2xl font-semibold tracking-[-0.025em]">{t("signInOrCreate")}</h2>
+            {!codeSent && (
+              <p className="text-sm leading-6 text-muted-foreground">
+                {t("signInOrCreateHint")}
+                <span className="mt-2 block [[data-self-hosted=true]_&]:hidden">
+                  {copy(
+                    "New accounts get a {{days}}-day free trial with {{limit}} posts per platform. No credit card required.",
+                    { days: TRIAL_DURATION_DAYS, limit: TRIAL_POSTS_PER_PLATFORM },
+                  )}
+                </span>
+              </p>
+            )}
           </CardHeader>
           <CardContent className="space-y-5">
             {error && (

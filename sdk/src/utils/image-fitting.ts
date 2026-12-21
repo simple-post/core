@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 
+import { isAxiosError } from "axios";
 import sharp from "sharp";
 
 import { downloadToTempFile } from "./media";
@@ -45,6 +46,13 @@ export class ImageFitError extends Error {
   }
 }
 
+export class ImageFitSourceUnavailableError extends ImageFitError {
+  constructor() {
+    super(displayMessage("The media URL is missing or expired. Provide a fresh public URL or reattach the file."));
+    this.name = "ImageFitSourceUnavailableError";
+  }
+}
+
 /** Produces a new still JPEG only when needed. Source files are never overwritten. */
 export async function fitImage(
   source: { path?: string; url?: string },
@@ -54,8 +62,16 @@ export async function fitImage(
 ): Promise<{ bytes: Buffer; width: number; height: number; flattened: boolean } | undefined> {
   ImageFitSchema.parse(mode);
   if (platforms.length === 0) return;
-  const downloaded =
-    !source.path && source.url ? await downloadToTempFile(source.url, undefined, MAX_INPUT_BYTES) : undefined;
+  let downloaded: string | undefined;
+  if (!source.path && source.url) {
+    try {
+      downloaded = await downloadToTempFile(source.url, undefined, MAX_INPUT_BYTES);
+    } catch (error) {
+      if (isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 410))
+        throw new ImageFitSourceUnavailableError();
+      throw error;
+    }
+  }
   const inputPath = source.path ?? downloaded;
   if (!inputPath) throw new ImageFitError(displayMessage("An image path or public URL is required."));
   try {
@@ -195,6 +211,7 @@ export async function fitPostImages(post: Post, mode: ImageFit): Promise<{ post:
         }
         continue;
       }
+      if (media.type !== "image") continue;
       const result = await fitImage(media, post.platforms, mode, { mediaCount: content.media!.length });
       if (!result) continue;
       const file = await save(result);
@@ -246,7 +263,7 @@ export async function fitRemoteImagesForAccounts(
   accounts: { id: string; platform: string }[],
   mode: ImageFit,
   userId: string,
-  onUploaded?: (url: string) => Promise<void>,
+  onUploaded?: (url: string, originalUrl: string) => Promise<void>,
 ): Promise<void> {
   ImageFitSchema.parse(mode);
   const prepared = structuredClone(content);
@@ -269,7 +286,7 @@ export async function fitRemoteImagesForAccounts(
     const storageKey = generateFileKey(userId, "fitted-image.jpg");
     const fittedUrl = await uploader.uploadStream(Readable.from(result.bytes), storageKey, "image/jpeg");
     uploaded.push(storageKey);
-    await onUploaded?.(fittedUrl);
+    await onUploaded?.(fittedUrl, url);
     // The byte count is known here, so the derivative never carries a
     // placeholder size that a later inspection has to correct.
     const fitted: FittedImage = { url: fittedUrl, size: result.bytes.length };

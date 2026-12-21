@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import type { NextRequest, NextResponse } from "next/server";
 
 import { getEncryptionProvider } from "@/lib/security/encryption";
@@ -18,7 +19,7 @@ export function setPkceCookie(response: NextResponse, codeVerifier: string, plat
   const encrypted = getEncryptionProvider().encrypt(codeVerifier);
   response.cookies.set(cookieName(platform), encrypted, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: appSettings.NODE_ENV === "production",
     sameSite: "lax",
     path: `/api/connect/callback/${platform}`,
     maxAge: 600, // 10 minutes
@@ -38,7 +39,7 @@ export function getPkceVerifier(request: NextRequest, platform: string): string 
 export function clearPkceCookie(response: NextResponse, platform: string): void {
   response.cookies.set(cookieName(platform), "", {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: appSettings.NODE_ENV === "production",
     sameSite: "lax",
     path: `/api/connect/callback/${platform}`,
     maxAge: 0,

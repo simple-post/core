@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { diag, DiagConsoleLogger, DiagLogLevel } from "@opentelemetry/api";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
@@ -20,7 +21,7 @@ function positiveInteger(value: string | undefined, fallback: number): number {
 }
 
 function configureDiagnostics(): void {
-  const configuredLevel = process.env.OTEL_LOG_LEVEL?.toLowerCase();
+  const configuredLevel = appSettings.OTEL_LOG_LEVEL?.toLowerCase();
   if (configuredLevel === "none") {
     return;
   }
@@ -55,9 +56,9 @@ export function registerObservability(): boolean {
 
   configureDiagnostics();
 
-  const metricExportInterval = positiveInteger(process.env.OTEL_METRIC_EXPORT_INTERVAL, 60_000);
+  const metricExportInterval = positiveInteger(appSettings.OTEL_METRIC_EXPORT_INTERVAL, 60_000);
   const metricExportTimeout = Math.min(
-    positiveInteger(process.env.OTEL_METRIC_EXPORT_TIMEOUT, 10_000),
+    positiveInteger(appSettings.OTEL_METRIC_EXPORT_TIMEOUT, 10_000),
     metricExportInterval,
   );
   const metricReaders = metricsEnabled
@@ -73,16 +74,16 @@ export function registerObservability(): boolean {
 
   const logRecordProcessors = logsEnabled ? [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })] : [];
 
-  const environment = process.env.OTEL_DEPLOYMENT_ENVIRONMENT || process.env.NODE_ENV || "development";
+  const environment = appSettings.OTEL_DEPLOYMENT_ENVIRONMENT || appSettings.NODE_ENV || "development";
 
   registerOTel({
-    serviceName: process.env.OTEL_SERVICE_NAME || DEFAULT_SERVICE_NAME,
+    serviceName: appSettings.OTEL_SERVICE_NAME || DEFAULT_SERVICE_NAME,
     attributes: {
       // Both keys: SigNoz environment filtering reads the legacy attribute,
       // deployment.environment.name is the current semantic convention.
       "deployment.environment": environment,
       "deployment.environment.name": environment,
-      ...(process.env.OTEL_SERVICE_VERSION && { "service.version": process.env.OTEL_SERVICE_VERSION }),
+      ...(appSettings.OTEL_SERVICE_VERSION && { "service.version": appSettings.OTEL_SERVICE_VERSION }),
     },
     // Library instrumentation is gated per signal: with traces off, patching
     // Prisma/fetch would only create spans that are sampled, recorded, and

@@ -5,10 +5,12 @@ import { Navbar } from "@/components/navbar";
 import { PostsDashboardBody } from "@/components/visual/posts-dashboard";
 export function PostsDashboard({
   notices,
+  filters,
   calendar,
   children,
 }: {
   notices?: ReactNode;
+  filters?: ReactNode;
   calendar: ReactNode;
   children: ReactNode;
 }) {
@@ -17,7 +19,7 @@ export function PostsDashboard({
       <Navbar />
 
       <main className="max-w-6xl mx-auto px-[clamp(18px,4vw,48px)] py-6">
-        <PostsDashboardBody notices={notices} calendar={calendar}>
+        <PostsDashboardBody notices={notices} filters={filters} calendar={calendar}>
           {children}
         </PostsDashboardBody>
       </main>

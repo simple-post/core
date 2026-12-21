@@ -77,6 +77,11 @@
     "scopes": ["posts:write"],
     "effect": "Records a verified native Threads schedule on the personal calendar. Threads handles delivery."
   },
+  "reply_to_post": {
+    "class": "sensitive_write",
+    "scopes": ["posts:write"],
+    "effect": "Immediately publishes a Threads reply to a specific parent. Ask every time. Reuse the same idempotency key after a timeout and never resend a published reply if parent verification fails."
+  },
   "create_post": {
     "class": "sensitive_write",
     "scopes": ["posts:write"],

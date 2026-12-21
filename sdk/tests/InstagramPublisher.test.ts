@@ -84,6 +84,88 @@ describe("InstagramPublisher", () => {
     expect(mockAxiosInstance.post.mock.calls[0][1]).not.toHaveProperty("branded_content_sponsor_ids");
   });
 
+  it("publishes a photo Story with account tags and no feed-only fields", async () => {
+    const options: PostOptionsWithCredentials = {
+      instagram: {
+        placement: "story",
+        collaborators: ["@partner"],
+        locationId: "12345",
+        userTags: [{ username: "@friend", x: 0.2, y: 0.8 }],
+        aiGenerated: true,
+        credentials: { accessToken: "test", businessAccountId: "business", graphApi: "facebook" },
+      },
+    };
+    const storyPublisher = new InstagramPublisher(options);
+    mockAxiosInstance.post
+      .mockResolvedValueOnce({ data: { id: "container" } })
+      .mockResolvedValueOnce({ data: { id: "story" } });
+    mockAxiosInstance.get
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/stories/brand/story/" } });
+
+    await expect(
+      storyPublisher.postContent(
+        { text: "ignored", media: [{ type: "image", url: "https://example.invalid/photo.jpg" }] },
+        options,
+      ),
+    ).rejects.toMatchObject({ errorType: PostErrorType.INVALID_CONTENT });
+
+    const storyOptions: PostOptionsWithCredentials = {
+      instagram: {
+        placement: "story",
+        userTags: [{ username: "@friend", x: 0.2, y: 0.8 }],
+        aiGenerated: true,
+        credentials: { accessToken: "test", businessAccountId: "business", graphApi: "facebook" },
+      },
+    };
+    const cleanPublisher = new InstagramPublisher(storyOptions);
+    await expect(
+      cleanPublisher.postContent(
+        { text: "ignored", media: [{ type: "image", url: "https://example.invalid/photo.jpg" }] },
+        storyOptions,
+      ),
+    ).resolves.toMatchObject({ id: "story" });
+    expect(mockAxiosInstance.post.mock.calls[0][1]).toMatchObject({
+      media_type: "STORIES",
+      image_url: "https://example.invalid/photo.jpg",
+      user_tags: [{ username: "friend", x: 0.2, y: 0.8 }],
+      is_ai_generated: true,
+    });
+    expect(mockAxiosInstance.post.mock.calls[0][1]).not.toHaveProperty("collaborators");
+    expect(mockAxiosInstance.post.mock.calls[0][1]).not.toHaveProperty("caption");
+  });
+
+  it("sends feed photo collaborators, location, and tags on the image container", async () => {
+    const options: PostOptionsWithCredentials = {
+      instagram: {
+        collaborators: ["@partner"],
+        locationId: "9988",
+        userTags: [{ username: "friend", x: 0.4, y: 0.6 }],
+        credentials: { accessToken: "test", businessAccountId: "business" },
+      },
+    };
+    const feedPublisher = new InstagramPublisher(options);
+    mockAxiosInstance.post
+      .mockResolvedValueOnce({ data: { id: "container" } })
+      .mockResolvedValueOnce({ data: { id: "published" } });
+    mockAxiosInstance.get
+      .mockResolvedValueOnce({ data: { status_code: "FINISHED" } })
+      .mockResolvedValueOnce({ data: { permalink: "https://www.instagram.com/p/fixture/" } });
+
+    await feedPublisher.postContent(
+      { text: "Cafe", media: [{ type: "image", url: "https://example.invalid/cafe.jpg", altText: "Cafe" }] },
+      options,
+    );
+    expect(mockAxiosInstance.post.mock.calls[0][1]).toMatchObject({
+      image_url: "https://example.invalid/cafe.jpg",
+      caption: "Cafe",
+      alt_text: "Cafe",
+      collaborators: ["partner"],
+      location_id: "9988",
+      user_tags: [{ username: "friend", x: 0.4, y: 0.6 }],
+    });
+  });
+
   it("rejects a labeled Reel with a direct Instagram connection before creating a container", async () => {
     const options: PostOptionsWithCredentials = {
       instagram: {
@@ -327,7 +409,7 @@ describe("InstagramPublisher", () => {
     it("should post single image successfully", async () => {
       const content: Content = {
         text: "Single image post",
-        media: [{ type: "image", path: "/path/to/image.jpg" }],
+        media: [{ type: "image", path: "/path/to/image.jpg", altText: "Blue sky" }],
       };
 
       // Mock S3 upload
@@ -360,6 +442,7 @@ describe("InstagramPublisher", () => {
         url: "https://www.instagram.com/p/SHORTCODE_456/",
         error: PostErrorType.NO_ERROR,
       });
+      expect(mockAxiosInstance.post.mock.calls[0][1].alt_text).toBe("Blue sky");
     });
 
     it("should attach access_token for Facebook Graph requests", async () => {
@@ -1152,7 +1235,8 @@ it("publishes the same video as a Reel and a separate Story and returns both out
     media: [{ type: "video", url: "https://example.com/video.mp4" }],
   });
   expect(post.mock.calls[0][1]).toMatchObject({ media_type: "REELS", caption: "Caption for the Reel" });
-  expect(post.mock.calls[2][1]).toMatchObject({ media_type: "STORIES", caption: undefined });
+  expect(post.mock.calls[2][1]).toMatchObject({ media_type: "STORIES" });
+  expect(post.mock.calls[2][1]).not.toHaveProperty("caption");
   expect(result).toMatchObject({
     error: PostErrorType.PUBLISH_REJECTED,
     placementResults: [

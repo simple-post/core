@@ -56,6 +56,7 @@ describe("XPublisher", () => {
       post: jest.fn(),
       tweet: jest.fn(),
       uploadMedia: jest.fn(),
+      createMediaMetadata: jest.fn(),
     };
 
     mockTwitterClient = {
@@ -615,6 +616,21 @@ describe("XPublisher", () => {
       expect(mockV2Client.tweet).not.toHaveBeenCalled();
     });
 
+    it("attaches uploaded media to a thread reply while targeting the preceding post", async () => {
+      mockV2Client.uploadMedia.mockResolvedValue("reply_image");
+      mockV2Client.tweet.mockResolvedValue({ data: { id: "third" } });
+
+      await publisher.postContent(
+        { text: "Third", media: [{ type: "image", path: "/path/to/image.jpg" }] },
+        { x: { credentials: validCredentialsOptions().x!.credentials, replyToId: "second" } },
+      );
+
+      expect(mockV2Client.tweet).toHaveBeenCalledWith("Third", {
+        media: { media_ids: ["reply_image"] },
+        reply: { in_reply_to_tweet_id: "second" },
+      });
+    });
+
     it("should post content with reply successfully", async () => {
       const content: Content = { text: "This is a reply" };
       const replyOptions: PostOptionsWithCredentials = {
@@ -639,7 +655,7 @@ describe("XPublisher", () => {
         text: "Multiple images",
         media: [
           { type: "image", path: "/path/to/image1.jpg" },
-          { type: "image", path: "/path/to/image2.jpg" },
+          { type: "image", path: "/path/to/image2.jpg", altText: "Blue sky" },
           { type: "image", path: "/path/to/image3.jpg" },
         ],
       };
@@ -657,6 +673,8 @@ describe("XPublisher", () => {
         reply: undefined,
       });
       expect(result).toEqual({ id: "tweet_id_multi", error: PostErrorType.NO_ERROR });
+      expect(mockV2Client.createMediaMetadata).toHaveBeenCalledWith("media_id_2", { alt_text: { text: "Blue sky" } });
+      expect(mockV2Client.createMediaMetadata).toHaveBeenCalledTimes(1);
     });
 
     it("should throw error for empty content", async () => {

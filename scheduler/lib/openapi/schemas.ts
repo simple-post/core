@@ -10,7 +10,12 @@ import {
 } from "@simple-post/sdk";
 import * as z from "zod";
 
-import { postingSlotSchema, postingSlotsRequestSchema } from "@/lib/posting-slots/settings";
+import { CATEGORY_COLORS, createCategorySchema, updateCategorySchema } from "@/lib/categories/constants";
+import {
+  postingSlotSchema,
+  postingSlotsRequestSchema,
+  scopedPostingSlotsRequestSchema,
+} from "@/lib/posting-slots/settings";
 import { createPostSchema, updatePostSchema } from "@/lib/validations/posts";
 
 export const JsonValueSchema = z.unknown();
@@ -53,11 +58,86 @@ export const PostingSlotSchema = postingSlotSchema.meta({ id: "PostingSlot" });
 
 export const PostingSlotsRequestSchema = postingSlotsRequestSchema.meta({ id: "PostingSlotsRequest" });
 
+export const ScopedPostingSlotsRequestSchema = scopedPostingSlotsRequestSchema
+  .describe(
+    "Optional accountId and/or categoryId replace only that slot scope; omit both to replace the general slots. accountId, categoryId and a workspace require the advanced scheduling feature; returns 403 otherwise.",
+  )
+  .meta({ id: "ScopedPostingSlotsRequest" });
+
+export const PostingSlotScopeSchema = z
+  .object({
+    accountId: z.string().nullable().describe("Connected account id, or null for every account."),
+    categoryId: z.string().nullable().describe("Category id, or null for no category."),
+    slots: z.array(PostingSlotSchema),
+  })
+  .meta({ id: "PostingSlotScope" });
+
 export const PostingSlotsEnvelopeSchema = z
   .object({
     slots: z.array(PostingSlotSchema),
+    scopes: z
+      .array(PostingSlotScopeSchema)
+      .optional()
+      .describe(
+        "Every non-empty slot scope, including the general one. Only returned for accounts with the advanced scheduling feature.",
+      ),
+    accountId: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("The replaced scope's account. Requires the advanced scheduling feature; returns 403 otherwise."),
+    categoryId: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("The replaced scope's category. Requires the advanced scheduling feature; returns 403 otherwise."),
   })
   .meta({ id: "PostingSlotsEnvelope" });
+
+export const NextPostingSlotsSchema = z
+  .object({
+    timeZone: z.string(),
+    staggered: z.boolean().describe("True when the accounts resolve to different times."),
+    accounts: z.array(
+      z.object({
+        accountId: z.string(),
+        platform: z.string(),
+        scheduledFor: z.iso.datetime(),
+        source: z.enum(["category_account", "category", "account", "general"]),
+      }),
+    ),
+    platforms: z.array(
+      z.object({
+        platform: z.string(),
+        scheduledFor: z.iso.datetime(),
+        source: z.enum(["category_account", "category", "account", "general"]),
+      }),
+    ),
+  })
+  .meta({ id: "NextPostingSlots" });
+
+export const PostCategorySchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    color: z.enum(CATEGORY_COLORS),
+    position: z.number().int(),
+    paused: z.boolean().optional(),
+    shuffle: z.boolean().optional(),
+    postCounts: z
+      .object({
+        drafts: z.number().int(),
+        scheduled: z.number().int(),
+        past: z.number().int(),
+        failed: z.number().int(),
+      })
+      .optional(),
+  })
+  .meta({ id: "PostCategory" });
+
+export const CreatePostCategoryRequestSchema = createCategorySchema.meta({ id: "CreatePostCategoryRequest" });
+
+export const UpdatePostCategoryRequestSchema = updateCategorySchema.meta({ id: "UpdatePostCategoryRequest" });
 
 export const UpdatePostRequestSchema = updatePostSchema.meta({ id: "UpdatePostRequest" });
 
@@ -108,10 +188,44 @@ export const PostSchema = z
     repostResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     repostErrorMessage: z.string().optional(),
     repostErrorDetails: z.record(z.string(), JsonValueSchema).optional(),
+    firstCommentEnabled: z.boolean().optional(),
+    firstCommentText: z.string().nullable().optional(),
+    firstCommentDelayMinutes: z.number().int().nonnegative().optional(),
+    firstCommentDueAt: z.iso.datetime().nullable().optional(),
+    firstCommentStatus: z.enum(["not_applicable", "scheduled", "pending", "completed", "failed"]).optional(),
+    firstCommentedAt: z.iso.datetime().nullable().optional(),
+    firstCommentResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
+    firstCommentErrorMessage: z.string().optional(),
+    firstCommentErrorDetails: z.record(z.string(), JsonValueSchema).optional(),
     thread: ThreadSchema.optional(),
     threadResults: z.record(z.string(), z.array(ThreadSegmentResultSchema)).optional(),
     accountResults: z.record(z.string(), JsonValueSchema).nullable().optional(),
     quotePostId: z.string().nullable().optional(),
+    categoryId: z
+      .string()
+      .optional()
+      .describe("The post's category. Only returned for accounts with the advanced scheduling feature."),
+    category: z
+      .object({ id: z.string(), name: z.string(), color: z.string() })
+      .nullable()
+      .optional()
+      .describe("The post's category. Only returned for accounts with the advanced scheduling feature."),
+    accountSchedules: z
+      .array(z.object({ accountId: z.string(), scheduledFor: z.iso.datetime() }))
+      .optional()
+      .describe(
+        "Per-account publish times of a staggered post; scheduledFor is the earliest time not yet attempted. Only returned for accounts with the advanced scheduling feature.",
+      ),
+    utm: z
+      .object({
+        source: z.string().optional(),
+        medium: z.string().optional(),
+        campaign: z.string().optional(),
+        content: z.string().optional(),
+        term: z.string().optional(),
+      })
+      .optional()
+      .describe("Campaign parameters added to http(s) links in this post."),
     analytics: z
       .object({
         views: z.number().nullable(),
@@ -386,6 +500,7 @@ export const PlatformValidationRulesSchema = z
         maxCount: z.number().int().nonnegative().optional(),
         maxImages: z.number().int().nonnegative().optional(),
         maxVideos: z.number().int().nonnegative().optional(),
+        maxDocuments: z.number().int().nonnegative().optional(),
         allowsMixed: z.boolean().optional(),
       })
       .optional(),
@@ -401,6 +516,13 @@ export const PlatformValidationRulesSchema = z
     image: z
       .object({
         maxSizeBytes: z.number().int().positive().optional(),
+      })
+      .optional(),
+    document: z
+      .object({
+        maxSizeBytes: z.number().int().positive().optional(),
+        maxPages: z.number().int().positive().optional(),
+        supportedFormats: z.array(z.string()).optional(),
       })
       .optional(),
     notes: z.array(z.string()).optional(),
@@ -711,6 +833,12 @@ export const DispatchScheduledPostsResponseSchema = z
     blockedReposts: z.number().int().nonnegative(),
     skippedReposts: z.number().int().nonnegative(),
     staleRecoveredReposts: z.number().int().nonnegative(),
+    processedFirstComments: z.number().int().nonnegative(),
+    completedFirstComments: z.number().int().nonnegative(),
+    failedFirstComments: z.number().int().nonnegative(),
+    blockedFirstComments: z.number().int().nonnegative(),
+    skippedFirstComments: z.number().int().nonnegative(),
+    staleRecoveredFirstComments: z.number().int().nonnegative(),
     platformSummary: z.array(
       z.object({
         platform: z.string(),
@@ -732,6 +860,14 @@ export const DispatchScheduledPostsResponseSchema = z
       }),
     ),
     repostResults: z.array(
+      z.object({
+        postId: z.string(),
+        success: z.boolean(),
+        status: z.enum(["published", "failed", "scheduled", "blocked"]),
+        errorMessage: z.string().optional(),
+      }),
+    ),
+    firstCommentResults: z.array(
       z.object({
         postId: z.string(),
         success: z.boolean(),

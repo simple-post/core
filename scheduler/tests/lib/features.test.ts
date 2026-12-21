@@ -1,6 +1,6 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature, getUserFeatures, requireFeed, requireImageFitting } from "@/lib/features";
+import { hasFeature, getUserFeatures, requireBigBang, requireFeed, requireImageFitting } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
@@ -46,6 +46,12 @@ describe("GLOBAL_FEATURES", () => {
     delete process.env.GLOBAL_FEATURES;
   });
 
+  it("requires an individual BIGBANG grant even if configured globally", async () => {
+    process.env.GLOBAL_FEATURES = "BIGBANG";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+  });
+
   it("requires an individual workspace grant even if configured globally", async () => {
     jest
       .mocked(prisma.userFeature.findMany)
@@ -59,11 +65,39 @@ describe("GLOBAL_FEATURES", () => {
     expect(await getUserFeatures("other")).toEqual([]);
   });
 
+  it("does not grant the Media pilot globally", async () => {
+    process.env.GLOBAL_FEATURES = "MEDIA";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.MEDIA)).toBe(false);
+  });
+
+  it("keeps BIGBANG behind an individual grant", async () => {
+    process.env.GLOBAL_FEATURES = "BIGBANG";
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+  });
+
   it("keeps the Feed pilot behind an individual grant", async () => {
     process.env.GLOBAL_FEATURES = "FEED";
     jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
     expect(await hasFeature("other", Feature.FEED)).toBe(false);
     await expect(requireFeed("other")).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("keeps the BIGBANG feature behind an individual grant", async () => {
+    process.env.GLOBAL_FEATURES = "BIGBANG";
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: "pilot" } as never);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+    expect(await hasFeature("pilot", Feature.BIGBANG)).toBe(true);
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: "pilot" } as never);
+    await expect(requireBigBang("other")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(requireBigBang("pilot")).resolves.toBeUndefined();
   });
 
   it("grants a globally enabled feature without consulting or needing a grant", async () => {
@@ -107,6 +141,22 @@ it("requires an individual social inbox grant even when the global variable name
   }
 });
 
+it("keeps BIGBANG behind an individual grant even when GLOBAL_FEATURES names it", async () => {
+  const original = process.env.GLOBAL_FEATURES;
+  process.env.GLOBAL_FEATURES = "BIGBANG";
+  try {
+    jest
+      .mocked(prisma.userFeature.findUnique)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ userId: "pilot" } as never);
+    expect(await hasFeature("ordinary", Feature.BIGBANG)).toBe(false);
+    expect(await hasFeature("pilot", Feature.BIGBANG)).toBe(true);
+  } finally {
+    if (original === undefined) delete process.env.GLOBAL_FEATURES;
+    else process.env.GLOBAL_FEATURES = original;
+  }
+});
+
 it("keeps video editor access limited to the granted account despite GLOBAL_FEATURES", async () => {
   const original = process.env.GLOBAL_FEATURES;
   process.env.GLOBAL_FEATURES = "VIDEO_EDITOR";
@@ -144,5 +194,15 @@ it("keeps video editor access limited to the granted account despite GLOBAL_FEAT
     }
     if (original === undefined) delete process.env.GLOBAL_FEATURES;
     else process.env.GLOBAL_FEATURES = original;
+  }
+});
+
+it("never enables BIGBANG globally without an individual grant", async () => {
+  process.env.GLOBAL_FEATURES = "BIGBANG";
+  try {
+    jest.mocked(prisma.userFeature.findUnique).mockResolvedValue(null);
+    expect(await hasFeature("other", Feature.BIGBANG)).toBe(false);
+  } finally {
+    delete process.env.GLOBAL_FEATURES;
   }
 });

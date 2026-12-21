@@ -4,6 +4,8 @@ This workspace exercises the deployed MCP server over Streamable HTTP, the actua
 
 Real-account runs now have saved receipts and platform evidence. See [LIVE_STATUS.md](LIVE_STATUS.md) for the current verified coverage and blockers, backed by per-run journals and artifacts. Local tests validate the runner, CLI parsing and HTTP requests, MCP transport, fixture contracts, scheduling assertions, and browser observers against controlled pages; those checks alone are not evidence of a live-platform pass. Platform markup and owner-session requirements can change.
 
+The nightly DEV smoke suite, which checks that MCP and web changes reach each other on DEV without publishing, is described in [DEV_SMOKE.md](DEV_SMOKE.md). The Claude and ChatGPT evals against DEV are described in [AI_EVALS.md](AI_EVALS.md). [docs/TESTING.md](../docs/TESTING.md) lists all test suites.
+
 ## Coverage
 
 Run `yarn e2e:plan` from the repository root for the scenario matrix. All eleven platforms have smoke cases across MCP, CLI app, CLI local, and UI. The catalog also covers supported photos/video, missing captions, remote/local media, carousels, flags versus JSON, threads/replies, privacy, platform metadata, and draft/edit/schedule/cancel lifecycles. TikTok includes photo count, cover selection, music on/off/omitted, custom/empty/fallback descriptions, all four audience values, inbox uploads, comments/duet/stitch, disclosure, and invalid boundaries.

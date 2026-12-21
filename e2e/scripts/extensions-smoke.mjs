@@ -326,12 +326,13 @@ window.addEventListener('message', async event => {
      const command=args.command;
      let item=team.posts.find(p=>p.id===command.postId);
      if(command.action==='createPost'){
-       item={...command,id:'launch-post',stateId:'draft',revision:1,reviews:[],events:[],currentReviewId:null,deliveredAt:null};
+       item={...command,title:command.variants.find(v=>v.caption.trim())?.caption.trim().slice(0,80)||'Untitled post',id:'launch-post',stateId:'draft',revision:1,reviews:[],events:[],currentReviewId:null,deliveredAt:null};
        team.posts.push(item);
      }else if(command.action==='submit'){
        item.stateId='review';item.currentReviewId='launch-review';item.reviews=[{id:'launch-review',snapshot:{variants:item.variants},outcome:null}];
      }else if(command.action==='decide'){
-       item.stateId='approved';item.reviews[0].outcome=command.outcome;
+       item.stateId=command.outcome==='approved'?'approved':'progress';item.reviews[0].outcome=command.outcome;
+       if(command.outcome==='approved'&&item.plannedAt)item.deliveredAt='2099-09-29T16:00:00Z';
      }else if(command.action==='release'){
        item.deliveredAt='2099-09-29T16:00:00Z';
      }else throw Error('Unexpected workspace command '+command.action);
@@ -950,8 +951,12 @@ try {
     await expect(ui.getByText("Launch Studio LinkedIn", { exact: true })).toBeVisible();
 
     await ui.getByRole("button", { name: "New draft", exact: true }).click();
-    await ui.getByLabel("Title", { exact: true }).fill("Workspace launch");
-    await ui.getByLabel("Schedule · Europe/Berlin", { exact: true }).fill("2099-09-29T17:00");
+    await expect(ui.getByLabel("Title", { exact: true })).toHaveCount(0);
+    await ui.getByRole("button", { name: /^Schedule ·/ }).click();
+    await ui.getByPlaceholder("YYYY-MM-DD").fill("2099-09-29");
+    await ui.getByPlaceholder("YYYY-MM-DD").press("Enter");
+    await ui.getByLabel("Time", { exact: true }).fill("17:00");
+    await ui.getByLabel("Time", { exact: true }).press("Escape");
     await ui.getByLabel("Message", { exact: true }).fill("The launch is ready.");
     await ui.getByRole("checkbox", { name: "LinkedIn · Launch Studio LinkedIn", exact: true }).check();
     await ui.getByRole("checkbox", { name: "LinkedIn · Launch News", exact: true }).check();
@@ -960,11 +965,13 @@ try {
     await ui.getByRole("checkbox", { name: "YouTube · Launch Studio YouTube", exact: true }).check();
     await ui.locator('input[name="title:team-youtube"]').fill("Launch day");
     await ui.getByRole("button", { name: /^Save draft$/i }).click();
-    const post = ui.getByRole("region", { name: "Workspace launch", exact: true });
+    const post = ui.getByRole("region", { name: "The launch is ready.", exact: true });
     await post.getByRole("button", { name: "Submit for review", exact: true }).click();
+    await expect(post.getByText(/In review ·/)).toBeVisible();
     await post.getByRole("button", { name: "Approve", exact: true }).click();
-    await post.getByRole("button", { name: "Schedule", exact: true }).click();
-    await expect(ui.getByText("Post scheduled.", { exact: true })).toBeVisible();
+    // Approving a timed workspace post schedules it in the same command.
+    await expect(post.getByText(/Approved ·/)).toBeVisible();
+    await expect(post.getByRole("button", { name: "Schedule", exact: true })).toHaveCount(0);
     const actions = await page.evaluate(() => window.calls.filter((call) => call.name === "update_workspace_post"));
     assert.deepEqual(
       actions.map(({ args }) => [args.workspaceId, args.command.action]),
@@ -972,9 +979,10 @@ try {
         ["launch-team", "createPost"],
         ["launch-team", "submit"],
         ["launch-team", "decide"],
-        ["launch-team", "release"],
       ],
     );
+    assert.equal(actions[2].args.command.outcome, "approved");
+    assert.equal(actions[0].args.command.plannedAt, "2099-09-29T15:00:00.000Z");
     assert.deepEqual(
       Object.fromEntries(actions[0].args.command.variants.map(({ accountId, options }) => [accountId, options])),
       {
@@ -987,7 +995,7 @@ try {
 
     await picker.selectOption("");
     await expect(picker).toHaveValue("");
-    await expect(ui.getByText("Workspace launch", { exact: true })).toHaveCount(0);
+    await expect(ui.getByText("The launch is ready.", { exact: true })).toHaveCount(0);
     if (!mode) {
       await picker.selectOption("launch-team");
       await expect(picker).toHaveValue("launch-team");
@@ -1150,7 +1158,7 @@ try {
   await expect(ui.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
   await expect(ui.getByText("editor@example.test")).toBeVisible();
   await ui.getByRole("button", { name: "Back to posts", exact: true }).click();
-  await expect(ui.getByRole("tab", { name: /Approvals/ })).toBeVisible();
+  await expect(ui.getByRole("tab", { name: /Needs Review/ })).toBeVisible();
   await ui.getByRole("button", { name: "Create post", exact: true }).click();
   await ui.getByLabel("Message", { exact: true }).fill("Parity test draft");
   await ui.getByLabel("Attach an existing file").selectOption("private-image");

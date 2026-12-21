@@ -4,47 +4,59 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 
 import { useRouter } from "next/navigation";
 
+import { Feature } from "@prisma/client";
 import { isQuoteCapablePlatform } from "@simple-post/sdk/platform-names";
 import { toast } from "sonner";
 
 import { normalizeDelayHours } from "@/components/edit-post-draft";
 import { HelpLink } from "@/components/help-link";
-import { useOptionalPostDraft } from "@/components/post-draft-context";
-import { ScheduleDateTimePicker } from "@/components/schedule-date-time-picker";
+import { usePostDraft, useOptionalPostDraft } from "@/components/post-draft-context";
+import { useRepeatSchedule } from "@/components/repeat-picker";
+import { SchedulePickerView } from "@/components/schedule-picker-view";
+import { BigBangSchedulePicker } from "@/components/scheduling/bigbang-schedule-picker";
+import { CategoryPicker } from "@/components/scheduling/category-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useSharedComposer } from "@/components/use-shared-composer";
 import { normalizePlatformId } from "@/components/visual/platforms";
 import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
+import { useFeatures } from "@/hooks/use-features";
+import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
+import { getLocalScheduledDateTimeError } from "@/lib/validations/scheduled-time";
 import type { Variant } from "@/lib/workspaces/contracts";
+import type { PostingMode } from "@/types";
 
 import { defaultPlannedTime, splitLocalTime, workspaceVariantsFromDraft } from "./composer-draft";
 import { workspaceMedia } from "./media";
-import { localTime, platformName, type Item, type Run, type Workspace } from "./types";
+import { TeamPlanning } from "./team-planning";
+import {
+  canChangeDelivery,
+  workspacePostIntent,
+  localTime,
+  platformName,
+  type Item,
+  type Run,
+  type Workspace,
+} from "./types";
 import { workspaceHref } from "./workspace-href";
 
 interface WorkspacePostFormProps {
   workspace: Workspace;
   post?: Item;
+  recycle?: Item;
   plannedDay?: Date;
+  fromSlot?: boolean;
   busy: boolean;
   run: Run;
   close: () => void;
 }
 
-/**
- * Creates and edits team workspace posts with the Personal composer. The
- * shared composer supplies destinations, content, per-account settings,
- * platform options, validation and preview; this form only adds what a team
- * post has on top: a planned publication instead of posting now, the title,
- * owner and internal deadline, the review notice, the workspace file library
- * and quoting another workspace post.
- */
+/** Adds workspace approval, ownership and shared files to the Personal composer. */
 export function WorkspacePostForm(props: WorkspacePostFormProps) {
   const { copy } = useUiCopy();
   // An edited post's draft exists once the workspace has loaded in the route layout.
@@ -55,18 +67,29 @@ export function WorkspacePostForm(props: WorkspacePostFormProps) {
   );
 }
 
-function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, close }: WorkspacePostFormProps) {
+function WorkspacePostFormContent({
+  workspace: w,
+  post,
+  recycle,
+  plannedDay,
+  fromSlot,
+  busy,
+  run,
+  close,
+}: WorkspacePostFormProps) {
   const { copy } = useUiCopy();
+  const { hasFeature } = useFeatures();
   const router = useRouter();
   const userId = w.member.userId;
-  const locked = !!post?.deliveredAt;
-  const composerPath = post ? `/posts/${post.id}/edit` : "/schedule";
+  const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
+  const repeat = useRepeatSchedule(post?.repeatRule);
+  const composerPath = recycle ? `/posts/${recycle.id}/duplicate` : post ? `/posts/${post.id}/edit` : "/schedule";
 
+  const selectedMode = usePostDraft().planning?.mode ?? (post?.plannedAt || plannedDay ? "schedule" : "draft");
+  const mode: PostingMode = locked || (selectedMode === "now" && !w.member.approver) ? "draft" : selectedMode;
   const composer = useSharedComposer({
-    // Approved team posts are scheduled, so show every issue as a scheduled post would.
-    postingMode: "schedule",
-    // Saving is a draft; the owner publishes the approved version later.
-    requireTikTokConsent: false,
+    postingMode: mode,
+    requireTikTokConsent: mode !== "draft",
     tiktokConsentId: "tiktok-consent-workspace",
     advancedHref: (accountId) => workspaceHref(`${composerPath}/advanced/${accountId}`, w.id),
     onSelectionChange: post ? undefined : (ids) => rememberPostAccountIds(ids, userId, w.id),
@@ -79,6 +102,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
     scheduledTime,
     planning,
     quotePostId,
+    linkUtm,
     repostSettings,
     isHydrated,
     hasDraftContent,
@@ -93,43 +117,67 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
 
   // New posts start from the destinations last used in this workspace, like Personal.
   useEffect(() => {
-    if (post || !isHydrated || accountsLoading) return;
+    if (post || recycle || !isHydrated || accountsLoading) return;
     const defaults = preferredPostAccountIds(accounts, userId, w.id);
     if (defaults?.length) applyDefaultAccountIds(defaults);
-  }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, userId, w.id]);
+  }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, recycle, userId, w.id]);
 
   // Calendar click-through: /schedule?day=… plans the new post on that day.
-  const [defaultPlan] = useState(() => defaultPlannedTime(plannedDay));
+  const [defaultPlan] = useState(() =>
+    fromSlot && plannedDay ? localTime(plannedDay.toISOString()) : defaultPlannedTime(plannedDay),
+  );
   const plannedDayApplied = useRef(false);
   useEffect(() => {
     if (post || !plannedDay || !isHydrated || plannedDayApplied.current) return;
     plannedDayApplied.current = true;
     const plan = splitLocalTime(defaultPlan);
+    setPlanning({ dueAt: "", ...planning, mode: "schedule" });
     setScheduledDate(plan.scheduledDate);
     setScheduledTime(plan.scheduledTime);
     router.replace(workspaceHref("/schedule", w.id), { scroll: false });
-  }, [defaultPlan, isHydrated, plannedDay, post, router, setScheduledDate, setScheduledTime, w.id]);
+  }, [
+    planning,
+    setPlanning,
+    defaultPlan,
+    isHydrated,
+    plannedDay,
+    post,
+    router,
+    setScheduledDate,
+    setScheduledTime,
+    w.id,
+  ]);
 
   const fallbackPlan = splitLocalTime(defaultPlan);
   const date = scheduledDate || fallbackPlan.scheduledDate;
   const time = scheduledTime || fallbackPlan.scheduledTime;
   const planned = `${date}T${time}`;
   const validDate = Number.isFinite(Date.parse(planned)) ? new Date(planned) : undefined;
-  const initialPlan = post ? localTime(post.plannedAt) : undefined;
+  const initialPlan = post?.plannedAt ? localTime(post.plannedAt) : undefined;
 
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const pickerProps = {
+    scheduledDate: date,
+    scheduledTime: time,
+    onScheduledDateChange: setScheduledDate,
+    onScheduledTimeChange: setScheduledTime,
+  };
   const plan = {
-    title: planning?.title ?? "",
+    categoryId: planning?.categoryId === undefined ? (post?.categoryId ?? null) : planning.categoryId,
+    mode,
     ownerId: planning?.ownerId === undefined ? userId : planning.ownerId,
     dueAt: planning?.dueAt ?? "",
   };
-  const updatePlanning = (change: Partial<typeof plan>) =>
-    setPlanning({ title: "", dueAt: "", ...planning, ...change });
+  const timed = mode === "schedule";
+  const updatePlanning = (change: Partial<typeof plan>) => setPlanning({ ...plan, ...planning, ...change });
 
   // The revision this edit started from, so a concurrent change is reported instead of overwritten.
   const baseRevision = planning?.baseRevision ?? post?.revision;
 
   // Variants saved before workspace accounts were required stay with the post until removed.
-  const [unassigned, setUnassigned] = useState<Variant[]>(() => post?.variants.filter((v) => !v.accountId) ?? []);
+  const [unassigned, setUnassigned] = useState<Variant[]>(
+    () => (post ?? recycle)?.variants.filter((v) => !v.accountId) ?? [],
+  );
 
   const selectedPlatforms = new Set(selectedAccounts.map((account) => normalizePlatformId(account.platform)));
   const quoteSources = w.posts.flatMap(
@@ -153,6 +201,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
     !busy &&
     !composer.uploading &&
     !accountsLoading &&
+    (mode === "draft" || composer.isContentValid) &&
     !!validDate &&
     (selectedAccountIds.length > 0 || unassigned.length > 0);
 
@@ -161,33 +210,50 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
     composer.setSubmitAttempted(true);
     if (!canSave || !validDate) return;
 
-    const previous = post?.variants.filter((variant) => variant.accountId || unassigned.includes(variant)) ?? [];
+    const error = timed && getLocalScheduledDateTimeError(date, time);
+    if (error) {
+      toast.error(scheduledTimeMessage(error, copy));
+      return;
+    }
+    const previous =
+      (post ?? recycle)?.variants.filter((variant) => variant.accountId || unassigned.includes(variant)) ?? [];
     const variants = locked
       ? post.variants
       : workspaceVariantsFromDraft({ workspaceId: w.id, files: w.files, draft, accounts, previous });
     if (variants.length === 0) return;
-    const firstCaption = variants
-      .find((variant) => variant.caption.trim())
-      ?.caption.trim()
-      .slice(0, 80);
     const repost = repostSettings.enabled
       ? { enabled: true, delayHours: normalizeDelayHours(repostSettings.delayHours) }
       : post?.repost?.enabled === false
         ? post.repost
         : null;
     const fields = {
-      title: locked ? post.title : plan.title.trim() || firstCaption || "Untitled post",
-      plannedAt: post && (locked || planned === initialPlan) ? post.plannedAt : validDate.toISOString(),
+      intent: locked ? undefined : workspacePostIntent(mode, w.member.approver),
+      plannedAt: locked
+        ? post.plannedAt
+        : timed
+          ? post && planned === initialPlan
+            ? post.plannedAt
+            : validDate.toISOString()
+          : null,
       dueAt: plan.dueAt ? new Date(plan.dueAt).toISOString() : null,
       ownerId: plan.ownerId || null,
       quotePostId: locked ? (post.quotePostId ?? null) : quotePostId || null,
       repost: locked ? (post.repost ?? null) : repost,
+      ...(bigBang && !locked ? { categoryId: plan.categoryId } : {}),
+      ...(bigBang ? { utm: locked ? (post.utm ?? null) : normalizeLinkUtm(linkUtm) } : {}),
       variants,
     };
+    let repeats;
+    try {
+      if (!locked && timed && fields.plannedAt) repeats = repeat.plan(new Date(fields.plannedAt));
+    } catch (error) {
+      if (error instanceof Error) toast.error(error.message);
+      return;
+    }
     const saved = await run(
       post
-        ? { action: "edit", postId: post.id, revision: baseRevision ?? post.revision, ...fields }
-        : { action: "createPost", ...fields },
+        ? { action: "edit", postId: post.id, revision: baseRevision ?? post.revision, ...repeats, ...fields }
+        : { action: "createPost", ...repeats, ...fields },
     );
     if (!saved) return;
     if (post) {
@@ -206,9 +272,13 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
 
   return (
     <PostComposer
-      // A team post is saved as a draft and goes through review before the owner schedules it.
-      postingMode="draft"
-      onPostingModeChange={() => undefined}
+      hidePostingMode={locked}
+      postingMode={mode}
+      disablePostNow={!w.member.approver}
+      onPostingModeChange={(mode) => updatePlanning({ mode })}
+      scheduleLabel={
+        w.member.approver ? (post?.deliveredAt ? copy("Save changes") : undefined) : copy("Submit for review")
+      }
       submitLabel={post ? copy("Save changes") : copy("Save draft")}
       onSubmit={submit}
       onCancel={close}
@@ -219,6 +289,7 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
           ? undefined
           : () => {
               composer.resetFeedback();
+              repeat.reset();
               resetDraft();
               toast.success(copy("Draft cleared"));
             }
@@ -290,85 +361,69 @@ function WorkspacePostFormContent({ workspace: w, post, plannedDay, busy, run, c
           )}
         </>,
       )}
-      mediaOptions={lock(composer.sections.mediaOptions)}
-      when={
-        <fieldset disabled={locked} className="space-y-2">
-          <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
-          <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
-          {post && initialPlan && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
-            // The date picker only offers future days; keep a past plan editable.
-            <Input
-              aria-label={copy("Planned publication date and time")}
-              type="datetime-local"
-              required
-              value={planned}
-              onChange={(event) => {
-                const next = splitLocalTime(event.target.value);
-                setScheduledDate(next.scheduledDate);
-                setScheduledTime(next.scheduledTime);
-              }}
-            />
-          ) : (
-            <ScheduleDateTimePicker
-              hideLabel
-              scheduledDate={date}
-              scheduledTime={time}
-              onScheduledDateChange={setScheduledDate}
-              onScheduledTimeChange={setScheduledTime}
+      mediaOptions={lock(
+        <>
+          {composer.sections.mediaOptions}
+          {bigBang && (
+            <CategoryPicker
+              workspaceId={w.id}
+              disabled={locked}
+              value={plan.categoryId}
+              onChange={(categoryId) => updatePlanning({ categoryId })}
             />
           )}
-        </fieldset>
+        </>,
+      )}
+      schedule={
+        <>
+          <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
+          {bigBang ? (
+            <BigBangSchedulePicker
+              {...pickerProps}
+              workspaceId={w.id}
+              accounts={selectedAccounts}
+              scheduling={{ categoryId: plan.categoryId }}
+              excludePostId={currentReview?.deliveries.find((d) => d.status === "scheduled")?.id}
+            />
+          ) : (
+            <SchedulePickerView
+              {...pickerProps}
+              settingsHref={workspaceHref("/workspaces/settings", w.id) + "#posting-slots"}
+            />
+          )}
+          {w.member.role !== "Viewer" && !locked && repeat.picker(date, time)}
+        </>
       }
       platformOptions={lock(composer.sections.platformOptions)}
       addons={
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
-          <Label className="min-w-0 flex-col items-stretch">
-            {copy("Post title (optional)")}
-            <Input
-              maxLength={80}
-              value={locked ? post.title : plan.title}
-              disabled={locked}
-              onChange={(event) => updatePlanning({ title: event.target.value })}
-            />
-          </Label>
-          <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Owner")}
-              <NativeSelect
-                value={plan.ownerId ?? ""}
-                onChange={(event) => updatePlanning({ ownerId: event.target.value || null })}>
-                <option value="">{copy("Unassigned")}</option>
-                {w.members.map((member) => (
-                  <option key={member.userId} value={member.userId}>
-                    {member.user.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Label>
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Internal deadline")}
-              <Input
-                type="datetime-local"
-                value={plan.dueAt}
-                onChange={(event) => updatePlanning({ dueAt: event.target.value })}
-              />
-            </Label>
-          </div>
+        <>
+          <TeamPlanning
+            members={w.members}
+            ownerId={plan.ownerId}
+            dueAt={plan.dueAt}
+            onOwnerChange={(ownerId) => updatePlanning({ ownerId })}
+            onDeadlineChange={(dueAt) => updatePlanning({ dueAt })}
+          />
+          {bigBang && (
+            <p className="text-sm text-muted-foreground">
+              {copy("First comments are available in your personal workspace only.")}
+            </p>
+          )}
           {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !locked && (
             <p className="text-sm text-muted-foreground">
               {copy("Changing the content, destination, or planned time requires a new review.")}
             </p>
           )}
-        </section>
+        </>
       }
       feedback={
         <div className="space-y-3">
           {selectedAccountIds.length === 0 && unassigned.length === 0 && <ComposerDestinationNotice />}
           {composer.sections.validationFeedback}
+          {!locked && composer.sections.summary(w.name)}
         </div>
       }
-      preview={composer.sections.preview(validDate)}
+      preview={composer.sections.preview(timed ? validDate : undefined)}
     />
   );
 }

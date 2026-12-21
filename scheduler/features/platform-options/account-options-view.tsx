@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ImageIcon, Loader2, X } from "lucide-react";
 
+import { PublicationTimeField } from "@/components/schedule-date-time-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformById, getAccountDisplayName } from "@/components/visual/platforms";
+import { InstagramOptions } from "@/features/platform-options/instagram-options";
 import { mergeAccountOptions } from "@/features/platform-options/merge-account-options";
 import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
@@ -23,7 +25,7 @@ import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
 type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
-  Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata"> & {
+  Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata" | "instagramViaFacebook"> & {
     credentialStatus?: Pick<NonNullable<ConnectedAccount["credentialStatus"]>, "action" | "severity" | "message"> & {
       lastRefreshError?: string | null;
     };
@@ -37,6 +39,8 @@ export interface AccountOptionsProps {
   onOptionsChange: (options: AccountOptionsMap) => void;
   media?: MediaFile[];
   onBlockingChange?: (blocked: boolean) => void;
+  /** Shows Instagram photo tags, collaborators, locations, and the other container options. */
+  instagramPublishing?: boolean;
 }
 
 export interface PinterestBoard {
@@ -212,6 +216,7 @@ export function AccountOptionsView({
   onOptionsChange,
   media = [],
   onBlockingChange,
+  instagramPublishing = false,
 }: AccountOptionsProps & {
   accounts: OptionsAccount[];
   loading?: boolean;
@@ -220,6 +225,27 @@ export function AccountOptionsView({
   allowThumbnailUpload?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (!target.endsWith("-pinterest-boardId") && !target.endsWith("-visibility")) return;
+    const focus = () => {
+      const el = document.querySelector<HTMLElement>("#" + CSS.escape(target));
+      if (!el || el.matches(":disabled")) return false;
+      el.focus();
+      el.scrollIntoView({ block: "center" });
+      return true;
+    };
+    if (focus()) return;
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["disabled"] });
+    const timeout = setTimeout(() => observer.disconnect(), 8000);
+    return () => {
+      clearTimeout(timeout);
+      observer.disconnect();
+    };
+  }, []);
   const thumbnailInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const optionsRef = useRef(options);
   const [pinterestBoards, setPinterestBoards] = useState<Record<string, PinterestBoard[]>>({});
@@ -536,7 +562,7 @@ export function AccountOptionsView({
       {selectedAccounts.map((account: OptionsAccount) => {
         const platformId = account.platform.toLowerCase();
         const platformConfig = getPlatformById(platformId);
-        if (!platformConfig) return null;
+        if (!platformConfig || platformId === "facebook") return null;
 
         const accountOptions = (options[account.id] ?? {}) as Record<string, unknown>;
         const thumbnailUrl = asString(accountOptions.thumbnailUrl);
@@ -576,9 +602,17 @@ export function AccountOptionsView({
                 </Label>
                 <Input
                   id={`${account.id}-replyToId`}
-                  placeholder={copy("Tweet ID to reply to")}
+                  placeholder={copy("Post URL or ID")}
                   value={asString(accountOptions.replyToId)}
-                  onChange={(e) => updateOption(account.id, "replyToId", e.target.value || undefined)}
+                  onChange={(e) =>
+                    updateOption(
+                      account.id,
+                      "replyToId",
+                      e.target.value.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/[^/]+\/status\/(\d+)/i)?.[1] ||
+                        e.target.value ||
+                        undefined,
+                    )
+                  }
                   className="mt-1 border-border"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
@@ -806,25 +840,9 @@ export function AccountOptionsView({
                 </div>
 
                 <div>
-                  <Label htmlFor={`${account.id}-publishAt`} className="text-sm text-muted-foreground">
-                    {copy("Schedule Publication (optional)")}{" "}
-                  </Label>
-                  <Input
-                    id={`${account.id}-publishAt`}
-                    type="datetime-local"
-                    value={
-                      asString(accountOptions.publishAt)
-                        ? new Date(asString(accountOptions.publishAt)).toISOString().slice(0, 16)
-                        : ""
-                    }
-                    onChange={(e) =>
-                      updateOption(
-                        account.id,
-                        "publishAt",
-                        e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                      )
-                    }
-                    className="mt-1 border-border"
+                  <PublicationTimeField
+                    value={asString(accountOptions.publishAt)}
+                    onChange={(next) => updateOption(account.id, "publishAt", next)}
                   />
                   <p className="text-xs text-muted-foreground mt-1">
                     {copy("Schedule video for future publication on YouTube")}
@@ -1173,40 +1191,14 @@ export function AccountOptionsView({
               </>
             )}
 
-            {/* Facebook Options */}
-            {account.platform === "facebook" && (
-              <div>
-                <Label htmlFor={`${account.id}-publishAt`} className="text-sm text-muted-foreground">
-                  {copy("Schedule Publication (optional)")}{" "}
-                </Label>
-                <Input
-                  id={`${account.id}-publishAt`}
-                  type="datetime-local"
-                  value={
-                    asString(accountOptions.publishAt)
-                      ? new Date(asString(accountOptions.publishAt)).toISOString().slice(0, 16)
-                      : ""
-                  }
-                  onChange={(e) =>
-                    updateOption(
-                      account.id,
-                      "publishAt",
-                      e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                    )
-                  }
-                  className="mt-1 border-border"
-                />
-                <p className="text-xs text-muted-foreground mt-1">
-                  {copy("Schedule post for future publication on Facebook")}
-                </p>
-              </div>
-            )}
-
-            {/* Instagram - No additional options needed */}
-            {account.platform === "instagram" && (
-              <p className="text-xs text-muted-foreground">
-                {copy("No additional options required. Media and captions will be posted as configured above.")}{" "}
-              </p>
+            {account.platform === "instagram" && instagramPublishing && (
+              <InstagramOptions
+                accountId={account.id}
+                media={media ?? []}
+                options={accountOptions}
+                viaFacebook={account.instagramViaFacebook === true}
+                onChange={(updates) => updateOptions(account.id, updates)}
+              />
             )}
 
             {/* Bluesky - No additional options needed */}

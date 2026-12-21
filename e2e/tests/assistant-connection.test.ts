@@ -7,6 +7,7 @@ const schedulerRoot = path.join(configuredAppRoot(), "scheduler");
 const schedulerRequire = createRequire(path.join(schedulerRoot, "package.json"));
 const { build } = schedulerRequire("esbuild") as typeof import("esbuild");
 let bundle: string;
+let styles: string;
 
 // Real Accounts page, handoff component and protected-layout continuation.
 // Authentication chrome and HTTP are fixtures; no provider is contacted.
@@ -32,10 +33,13 @@ test.beforeAll(async () => {
     },
     bundle: true,
     write: false,
+    // ProtectedLayout can lazy-load the Media editor. Bundle its fonts and
+    // illustration in memory so the fixture stays fully offline.
+    outdir: "offline",
+    loader: { ".woff2": "dataurl", ".webp": "dataurl" },
     format: "iife",
     define: {
       "process.env.NODE_ENV": '"production"',
-      "process.env.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS": '"threads"',
       "process.env": "{}",
     },
     plugins: [
@@ -74,12 +78,14 @@ test.beforeAll(async () => {
       },
     ],
   });
-  bundle = result.outputFiles[0].text;
+  bundle = result.outputFiles.find((file) => file.path.endsWith(".js"))!.text;
+  styles = result.outputFiles.find((file) => file.path.endsWith(".css"))?.text ?? "";
 });
 
 async function install(page: Page, handoffStatus = 200, reconnect = false) {
   await page.route("https://handoff.test/**", async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/bundle.css") return route.fulfill({ contentType: "text/css", body: styles });
     if (url.pathname === "/bundle.js") return route.fulfill({ contentType: "text/javascript", body: bundle });
     if (url.pathname === "/api/v1/accounts") {
       return route.fulfill({
@@ -109,7 +115,10 @@ async function install(page: Page, handoffStatus = 200, reconnect = false) {
     if (url.pathname === "/provider-consent")
       return route.fulfill({ contentType: "text/html", body: "<h1>X authorization</h1>" });
     if (url.pathname === "/api/connect/forem") return route.fulfill({ json: { success: true } });
-    return route.fulfill({ contentType: "text/html", body: '<div id="root"></div><script src="/bundle.js"></script>' });
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<html data-app-env="prod"><head><link rel="stylesheet" href="/bundle.css"></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>',
+    });
   });
 }
 

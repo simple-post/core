@@ -9,6 +9,8 @@
   "closeMenu": "關閉選單",
   "openMenu": "開啟選單",
   "signIn": "登入",
+  "signInOrCreate": "登入或建立帳戶",
+  "signInOrCreateHint": "第一次使用？我們會自動為你建立帳戶。",
   "signOut": "登出",
   "pricing": "價格",
   "guides": "指南",

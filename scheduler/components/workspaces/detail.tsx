@@ -1,29 +1,16 @@
 import { useState } from "react";
 
-import { ArrowRightLeft, ChevronDown, Circle, Clock, Link2, MessageSquare, Paperclip, Pencil } from "lucide-react";
+import { ChevronDown, Circle, Clock, Link2, Paperclip, Pencil } from "lucide-react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { PostMetricsInline } from "@/components/analytics/post-metrics-inline";
+import { SchedulePostDialogView } from "@/components/schedule-post-dialog-view";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
+import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
@@ -31,6 +18,8 @@ import type { Snapshot } from "@/lib/workspaces/contracts";
 
 import { WorkspacePreview } from "./preview";
 import {
+  memberLabel,
+  canChangeDelivery,
   displayDate,
   platformName,
   variantKey,
@@ -42,6 +31,8 @@ import {
 import { workspaceHref } from "./workspace-href";
 
 const activity = (copy: SourceCopy): Record<string, string> => ({
+  "publish requested": copy("Submitted"),
+  "direct publish": copy("Direct publishing"),
   changes: copy("requested changes"),
   approved: copy("approved this version"),
   created: copy("created the post"),
@@ -74,7 +65,11 @@ export function Content({ workspace: w, snapshot }: { workspace: Workspace; snap
   const { copy } = useUiCopy();
   return (
     <div className="grid gap-3">
-      <WorkspacePreview workspace={w} variants={snapshot.variants} date={new Date(snapshot.plannedAt)} />
+      <WorkspacePreview
+        workspace={w}
+        variants={snapshot.variants}
+        date={snapshot.plannedAt ? new Date(snapshot.plannedAt) : undefined}
+      />
       {snapshot.quotePostId ? (
         <p className="text-xs text-muted-foreground">
           {copy("Quote post")} ·{" "}
@@ -121,6 +116,8 @@ export function PostDetail({
   run,
   edit,
   queue = false,
+  shareAction,
+  renderPicker,
   readOnly = false,
 }: {
   workspace: Workspace;
@@ -128,21 +125,24 @@ export function PostDetail({
   run: Run;
   edit: () => void;
   queue?: boolean;
+  shareAction?: React.ReactNode;
+  renderPicker?: React.ComponentProps<typeof SchedulePostDialogView>["renderPicker"];
   readOnly?: boolean;
 }) {
   const { copy, locale } = useUiCopy();
   const [feedback, setFeedback] = useState("");
   const [requesting, setRequesting] = useState(false);
-  const [moveTarget, setMoveTarget] = useState<Workspace["states"][number]>();
+  const [deleting, setDeleting] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [busy, setBusy] = useState(false);
   const review = p.reviews.find((r) => r.id === p.currentReviewId);
   const state = w.states.find((s) => s.id === p.stateId)!;
   const editor = !readOnly && w.member.role !== "Viewer";
   const pending = state.kind === "review" && review && !review.outcome;
   const reviewToDecide = !readOnly && w.member.approver && pending ? review : undefined;
-  const canEdit = editor && !queue;
-  const moveTargets = w.states.filter((s) => !["review", "approved"].includes(s.kind) && s.id !== p.stateId);
+
   const snapshot = queue && review ? review.snapshot : p;
-  const ownsConnections = w.creatorId === w.member.userId;
+  const ownsConnections = w.member.role === "Admin";
   const { label, missingPlatforms, timePassed } = workspacePostStatus(w, p, snapshot, copy);
   const hasDestinations = missingPlatforms.length === 0;
   const needsConnection = missingPlatforms.some(
@@ -150,56 +150,87 @@ export function PostDetail({
   );
   const missingNames = missingPlatforms.map((platform) => platformName[platform]).join(", ");
   const publishable = hasDestinations && !timePassed;
-  const canSubmit = editor && !p.deliveredAt && !pending && state.kind !== "approved" && publishable;
-  const canSchedule = editor && ownsConnections;
+  const canSubmit =
+    !readOnly &&
+    (editor || w.member.approver) &&
+    !p.deliveredAt &&
+    !pending &&
+    state.kind !== "approved" &&
+    publishable;
+  const canSchedule = editor || (!readOnly && w.member.approver);
   const deliveries = review?.deliveries ?? [];
-  const move = (stateId: string) => run({ action: "move", postId: p.id, revision: p.revision, stateId });
+  const canReset = canChangeDelivery(p);
+  const approver = !readOnly && w.member.approver && canReset;
+  const draft = w.states.find((s) => s.kind === "draft");
   return (
     <article className="@container min-w-0 space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-6">
       <header className="space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0 space-y-2">
             <Badge variant="secondary">{label}</Badge>
-            <h2 className="text-lg font-semibold tracking-tight wrap-anywhere">{snapshot.title}</h2>
           </div>
-          {canEdit && (
+          {(editor || approver) && (
             <div className="flex flex-wrap gap-1">
-              <Button variant="ghost" size="sm" onClick={edit}>
-                <Pencil aria-hidden /> {copy("Edit post")}
-              </Button>
-              {!p.deliveredAt && moveTargets.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm">
-                      <ArrowRightLeft aria-hidden /> {copy("Move to")} <ChevronDown aria-hidden />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {moveTargets.map((target) => (
-                      <DropdownMenuItem
-                        key={target.id}
-                        onSelect={() => {
-                          if (pending || state.kind === "approved") setMoveTarget(target);
-                          else void move(target.id);
-                        }}>
-                        {target.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+              {editor && shareAction}
+              {canReset && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    if (
+                      state.kind !== "approved" ||
+                      window.confirm(copy("Changing the content, destination, or planned time requires a new review."))
+                    )
+                      edit();
+                  }}>
+                  <Pencil aria-hidden /> {copy("Edit post")}
+                </Button>
+              )}
+              {approver && draft && state.kind !== "draft" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await run({ action: "move", postId: p.id, revision: p.revision, stateId: draft.id });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}>
+                  {copy("Move back to draft")}
+                </Button>
+              )}
+              {editor && canReset && (
+                <DeletePostAction
+                  open={deleting}
+                  onOpenChange={setDeleting}
+                  isDraft={state.kind === "draft"}
+                  busy={busy}
+                  onDelete={async () => {
+                    setBusy(true);
+                    try {
+                      await run({ action: "deletePost", postId: p.id, revision: p.revision });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
               )}
             </div>
           )}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
           <span>
-            {copy("Planned")} <b>{displayDate(snapshot.plannedAt, locale)}</b>
+            {copy("Planned")}{" "}
+            <b>{snapshot.plannedAt ? displayDate(snapshot.plannedAt, locale) : copy("Unscheduled")}</b>
           </span>
           <span>
-            {copy("Owner")} <b>{w.members.find((m) => m.userId === p.ownerId)?.user.name ?? copy("Unassigned")}</b>
+            {copy("Owner")} <b>{memberLabel(w.members, p.ownerId, copy)}</b>
           </span>
           <span>
-            {copy("Due")} <b>{p.dueAt ? displayDate(p.dueAt, locale) : copy("No deadline")}</b>
+            {copy("Review deadline")} <b>{p.dueAt ? displayDate(p.dueAt, locale) : copy("No deadline")}</b>
           </span>
           {p.dueAt && new Date(p.dueAt) < new Date() && state.kind !== "approved" && !p.deliveredAt && (
             <Badge variant="destructive">{copy("Overdue")}</Badge>
@@ -211,26 +242,6 @@ export function PostDetail({
           )}
         </div>
       </header>
-      <AlertDialog open={Boolean(moveTarget)} onOpenChange={(open) => !open && setMoveTarget(undefined)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {moveTarget ? copy("Move to {{state}}?", { state: moveTarget.name }) : copy("Move post?")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pending
-                ? copy("This will withdraw the current review request.")
-                : copy("This version will need approval again.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{copy("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => moveTarget && void move(moveTarget.id)}>
-              {copy("Move post")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       {!p.deliveredAt && !publishable && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3.5 sm:p-4">
           <div className="flex min-w-0 items-start gap-2.5">
@@ -248,13 +259,9 @@ export function PostDetail({
                   ? editor
                     ? copy("Choose a future publication time to continue.")
                     : copy("An editor needs to set a new publication time.")
-                  : needsConnection && !ownsConnections
-                    ? copy("The workspace owner needs to connect an account for {{platforms}}.", {
-                        platforms: missingNames,
-                      })
-                    : copy("A connected workspace account must be selected for {{platforms}}.", {
-                        platforms: missingNames,
-                      })}
+                  : copy("A connected workspace account must be selected for {{platforms}}.", {
+                      platforms: missingNames,
+                    })}
               </p>
             </div>
           </div>
@@ -283,15 +290,20 @@ export function PostDetail({
                 <Button
                   size="sm"
                   disabled={!publishable}
-                  onClick={() =>
+                  onClick={() => {
+                    if (
+                      reviewToDecide.requestedBy === w.member.userId &&
+                      !window.confirm(copy("Approve your own post?"))
+                    )
+                      return;
                     void run({
                       action: "decide",
                       postId: p.id,
                       reviewId: reviewToDecide.id,
                       outcome: "approved",
                       body: "",
-                    })
-                  }>
+                    });
+                  }}>
                   {copy("Approve")}
                 </Button>
               </div>
@@ -341,72 +353,119 @@ export function PostDetail({
         <p className="text-sm text-muted-foreground">{copy("Waiting for an approver to review this version.")}</p>
       )}
       {canSubmit && (
-        <div className="flex justify-end">
-          <Button size="sm" onClick={() => void run({ action: "submit", postId: p.id, revision: p.revision })}>
-            {copy("Submit for review")}
-          </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {editor && (
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => void run({ action: "submit", postId: p.id, revision: p.revision })}>
+              {copy("Submit for review")}
+            </Button>
+          )}
+          {w.member.approver && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                if (window.confirm(copy("Approve without review?")))
+                  void run({ action: "approve", postId: p.id, revision: p.revision });
+              }}>
+              {copy("Approve")}
+            </Button>
+          )}
         </div>
       )}
       {!p.deliveredAt && state.kind === "approved" && review && publishable && (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3.5 sm:p-4">
-          <div>
-            <h3 className="text-sm font-semibold">{copy("Ready to schedule")}</h3>
-            {!canSchedule && (
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {copy("The workspace owner can schedule this post.")}
-              </p>
-            )}
-          </div>
-          {canSchedule && (
-            <Button size="sm" onClick={() => void run({ action: "release", postId: p.id, reviewId: review.id })}>
-              {copy("Schedule post")}
-            </Button>
-          )}
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-4">
+          <h3 className="text-sm font-semibold">
+            {p.plannedAt ? copy("Failed to schedule post.") : copy("Choose a future publication time to continue.")}
+          </h3>
+          {canSchedule &&
+            (p.plannedAt ? (
+              <Button size="sm" onClick={() => void run({ action: "release", postId: p.id, reviewId: review.id })}>
+                {copy("Retry")}
+              </Button>
+            ) : (
+              <>
+                <ScheduleButton onClick={() => setScheduling(true)} />
+                {w.member.approver && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm(copy("Post Now") + "?"))
+                        void run({ action: "release", postId: p.id, reviewId: review.id, immediate: true });
+                    }}>
+                    {copy("Post Now")}
+                  </Button>
+                )}
+                <SchedulePostDialogView
+                  approved
+                  renderPicker={renderPicker}
+                  open={scheduling}
+                  onOpenChange={setScheduling}
+                  busy={busy}
+                  onSchedule={async (date) => {
+                    setBusy(true);
+                    try {
+                      return await run({
+                        action: "release",
+                        postId: p.id,
+                        reviewId: review.id,
+                        plannedAt: date.toISOString(),
+                      });
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              </>
+            ))}
         </section>
       )}
       {p.deliveredAt && deliveries.length > 0 && (
         <ul className="divide-y divide-border rounded-xl border border-border">
           {deliveries.map((delivery) => {
-            const destination = delivery.accounts
-              .map((account) =>
-                [getPlatformName(account.platform), account.displayName || account.username]
-                  .filter(Boolean)
-                  .join(" · "),
-              )
-              .join(", ");
             return (
-              <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium wrap-anywhere">{destination || copy("Delivery")}</span>
+              <li key={delivery.id} className="space-y-2 px-3.5 py-2.5">
+                {delivery.accounts.length === 0 && (
                   <Badge variant="secondary">{deliveryStatuses(copy)[delivery.status] ?? delivery.status}</Badge>
-                </div>
-                {ownsConnections && delivery.status === "scheduled" && (
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={destination ? copy("Cancel {{destination}} delivery", { destination }) : undefined}>
-                        {copy("Cancel delivery")}
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>{copy("Cancel scheduled delivery?")}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          {copy("The approved post stays in your workspace.")}
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>{copy("Keep scheduled")}</AlertDialogCancel>
-                        <AlertDialogAction
-                          onClick={() => void run({ action: "cancelDelivery", postId: p.id, deliveryId: delivery.id })}>
-                          {copy("Cancel delivery")}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
                 )}
+                {delivery.accounts.map((account, i) => {
+                  const status = account.success === false ? "failed" : account.success ? "published" : delivery.status;
+                  return (
+                    <div key={account.id ?? i} className="flex flex-wrap items-center gap-2 text-sm">
+                      <bdi className="font-medium wrap-anywhere">
+                        {getPlatformName(account.platform)} · {account.username || account.displayName}
+                      </bdi>
+                      <Badge variant="secondary">
+                        {status === "published" &&
+                        account.platform === "tiktok" &&
+                        !account.publicationConfirmed &&
+                        !account.postUrl
+                          ? copy("Submitted")
+                          : (deliveryStatuses(copy)[status] ?? status)}
+                      </Badge>
+                      {account.completedAt && (
+                        <span className="text-muted-foreground">{displayDate(account.completedAt, locale)}</span>
+                      )}
+                      {account.postUrl && (
+                        <a className="underline" target="_blank" rel="noopener noreferrer" href={account.postUrl}>
+                          {copy("View post")}
+                        </a>
+                      )}
+                      {status === "published" &&
+                        (account.analytics?.hasData ? (
+                          <PostMetricsInline analytics={account.analytics} />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {copy("Analytics")} · {copy("No data yet")}
+                          </span>
+                        ))}
+                    </div>
+                  );
+                })}
                 {delivery.status === "failed" && delivery.errorMessage && (
                   <p className="basis-full text-sm text-destructive wrap-anywhere">{delivery.errorMessage}</p>
                 )}
@@ -417,7 +476,12 @@ export function PostDetail({
       )}
       <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <Content workspace={w} snapshot={snapshot} />
-        <PostDiscussion post={p} run={run} canComment={editor || (!readOnly && w.member.approver)} />
+        <PostDiscussion
+          members={w.members}
+          post={p}
+          run={run}
+          canComment={editor || (!readOnly && w.member.approver)}
+        />
       </div>
       {p.reviews.length > 0 && (
         <section className="space-y-3">
@@ -431,11 +495,22 @@ export function PostDetail({
                       {copy("Version {{number, number}}", { number: p.reviews.length - i })}
                     </span>
                     <Badge variant="secondary">
-                      {(r.outcome && reviewOutcomes(copy)[r.outcome]) || copy("Awaiting decision")}
+                      {p.events.some((event) => event.reviewId === r.id && event.kind === "direct publish")
+                        ? copy("Direct publishing")
+                        : r.outcome === "approved" && r.decidedBy === r.requestedBy
+                          ? copy("Self-approved")
+                          : (r.outcome && reviewOutcomes(copy)[r.outcome]) || copy("Awaiting decision")}
                     </Badge>
-                    <time dateTime={r.requestedAt} className="text-xs text-muted-foreground @min-[36rem]:ms-auto">
-                      {displayDate(r.requestedAt, locale)}
-                    </time>
+                    <span className="text-xs text-muted-foreground wrap-anywhere">
+                      {copy("Submitted")} · {memberLabel(w.members, r.requestedBy, copy)} ·{" "}
+                      <time dateTime={r.requestedAt}>{displayDate(r.requestedAt, locale)}</time>
+                    </span>
+                    {r.decidedBy && (
+                      <span className="text-xs text-muted-foreground wrap-anywhere">
+                        {copy("Last decision")} · {memberLabel(w.members, r.decidedBy, copy)}{" "}
+                        {r.decidedAt && <time dateTime={r.decidedAt}> · {displayDate(r.decidedAt, locale)}</time>}
+                      </span>
+                    )}
                   </div>
                   <ChevronDown
                     className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -443,9 +518,9 @@ export function PostDetail({
                   />
                 </summary>
                 <div className="space-y-2 border-t border-border px-3.5 py-3">
-                  <p className="font-medium wrap-anywhere">{r.snapshot.title}</p>
                   <p className="text-xs text-muted-foreground">
-                    {copy("Planned")} {displayDate(r.snapshot.plannedAt, locale)}
+                    {copy("Planned")}{" "}
+                    {r.snapshot.plannedAt ? displayDate(r.snapshot.plannedAt, locale) : copy("Unscheduled")}
                   </p>
                   <Content workspace={w} snapshot={r.snapshot} />
                 </div>
@@ -458,19 +533,29 @@ export function PostDetail({
   );
 }
 
-function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canComment: boolean }) {
+function PostDiscussion({
+  members,
+  post,
+  run,
+  canComment,
+}: {
+  members: Workspace["members"];
+  post: Item;
+  run: Run;
+  canComment: boolean;
+}) {
   const { copy } = useUiCopy();
   const [comment, setComment] = useState("");
   const discussion = post.events.filter(
     (event) => event.kind === "comment" || (event.kind === "changes" && event.body),
   );
-  const log = post.events.filter((event) => !discussion.includes(event));
+  const log = post.events.filter((event) => event.kind !== "comment");
   return (
     <aside className="min-w-0 space-y-4 border-t border-border pt-4 @min-[52rem]:border-s @min-[52rem]:border-t-0 @min-[52rem]:ps-4 @min-[52rem]:pt-0">
       {(discussion.length > 0 || canComment) && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">{copy("Discussion")}</h3>
-          {discussion.length > 0 && <PostEvents events={discussion} />}
+          {discussion.length > 0 && <PostEvents reviews={post.reviews} events={discussion} members={members} />}
           {canComment && (
             <form
               className="min-w-0 rounded-xl border border-border bg-input/35 p-1 focus-within:border-ring/60"
@@ -503,7 +588,7 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
             <ChevronDown className="size-4 text-muted-foreground group-open:rotate-180" aria-hidden />
           </summary>
           <div className="border-t border-border px-3.5 py-3">
-            <PostEvents events={log} />
+            <PostEvents reviews={post.reviews} events={log} members={members} />
           </div>
         </details>
       )}
@@ -511,24 +596,46 @@ function PostDiscussion({ post, run, canComment }: { post: Item; run: Run; canCo
   );
 }
 
-function PostEvents({ events }: { events: Item["events"] }) {
+function PostEvents({
+  events,
+  members,
+  reviews,
+}: {
+  members?: Workspace["members"];
+  events: Item["events"];
+  reviews: Item["reviews"];
+}) {
+  const versions = new Map(reviews.map((review, index) => [review.id, reviews.length - index]));
   const { copy, locale } = useUiCopy();
   const labels = activity(copy);
   return (
     <ol className="relative space-y-3 before:absolute before:start-3 before:top-3 before:bottom-3 before:w-px before:bg-border">
       {events.map((event) => (
         <li key={event.id} className="relative flex items-start gap-2.5">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
-            {event.kind === "comment" ? (
-              <MessageSquare className="size-3" aria-hidden />
-            ) : (
+          {members ? (
+            <Avatar className="size-7">
+              <AvatarImage alt="" src={members.find((m) => m.userId === event.actorId)?.user.image ?? undefined} />
+              <AvatarFallback className="text-xs">
+                {(event.actorName.trim() || memberLabel(members, event.actorId, copy)).slice(0, 1).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+          ) : (
+            <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border bg-card text-muted-foreground">
               <Circle className="size-1.5 fill-current" aria-hidden />
-            )}
-          </span>
+            </span>
+          )}
           <div className="min-w-0 pt-0.5 text-sm wrap-anywhere">
             <p>
-              <strong className="font-medium">{event.actorName}</strong>{" "}
+              <strong className="font-medium">
+                {event.actorName.trim() || memberLabel(members ?? [], event.actorId, copy)}
+              </strong>{" "}
               <span className="text-muted-foreground">{labels[event.kind] ?? event.kind}</span>
+              {event.reviewId && versions.has(event.reviewId) && (
+                <span className="text-xs text-muted-foreground">
+                  {" "}
+                  · {copy("Version {{number, number}}", { number: versions.get(event.reviewId)! })}
+                </span>
+              )}
             </p>
             <time dateTime={event.createdAt} className="block text-xs text-muted-foreground">
               {displayDate(event.createdAt, locale)}

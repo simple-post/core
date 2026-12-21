@@ -2,6 +2,7 @@ import { isThreadCapablePlatform } from "@simple-post/sdk/platform-names";
 
 import type { DraftAccountOverridesMap, PostDraftState } from "@/components/post-draft-context";
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import type { Variant } from "@/lib/workspaces/contracts";
 import type { AccountOptionsMap, MediaFile, ThreadSegment } from "@/types";
 
@@ -107,14 +108,17 @@ export function workspaceDraftFromPost(workspaceId: string, files: FileInfo[], p
     media: variantMedia(workspaceId, files, { fileIds: common.fileIds }),
     selectedAccountIds: assigned.map((variant) => variant.accountId!),
     postingMode: "schedule",
-    ...splitLocalTime(localTime(post.plannedAt)),
+    ...(post.plannedAt ? splitLocalTime(localTime(post.plannedAt)) : { scheduledDate: "", scheduledTime: "" }),
     accountOptions,
     accountOverrides,
     repostSettings: post.repost ?? { enabled: false, delayHours: 12 },
+    linkUtm: linkUtmDraftFromStored(post.utm),
+    firstComment: { enabled: false, text: "", delayMinutes: 0 },
     thread: commonThread,
     quotePostId: post.quotePostId ?? null,
     planning: {
-      title: post.title,
+      categoryId: post.categoryId,
+      mode: post.plannedAt ? "schedule" : "draft",
       ownerId: post.ownerId,
       dueAt: post.dueAt ? localTime(post.dueAt) : "",
       baseRevision: post.revision,
@@ -155,6 +159,7 @@ export function workspaceVariantsFromDraft({
     const override = draft.accountOverrides[accountId]?.enabled ? draft.accountOverrides[accountId] : undefined;
     const thread = capable(platform) ? (override?.thread ?? draft.thread) : [];
     const { thumbnailUrl, ...rest } = (draft.accountOptions[accountId] ?? {}) as Record<string, unknown>;
+    if (platform === "facebook") delete rest.publishAt;
     const thumbnailFileId =
       typeof thumbnailUrl === "string" ? workspaceFileId(workspaceId, files, thumbnailUrl) : undefined;
     const options = (

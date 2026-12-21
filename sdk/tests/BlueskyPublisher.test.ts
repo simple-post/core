@@ -249,7 +249,7 @@ describe("BlueskyPublisher", () => {
 
       const content: Content = {
         text: "Hello Bluesky! https://example.com",
-        media: [{ type: "image", path: "./test.jpg" }],
+        media: [{ type: "image", path: "./test.jpg", altText: "Blue sky" }],
       };
 
       const result = await publisher.postContent(content);
@@ -260,6 +260,7 @@ describe("BlueskyPublisher", () => {
       expect(prepareBlueskyCard).not.toHaveBeenCalled();
       expect(mockAxiosInstance.post.mock.calls[1][1].record.embed.$type).toBe("app.bsky.embed.images");
       expect(mockAxiosInstance.post.mock.calls[1][1].record.facets).toHaveLength(1);
+      expect(mockAxiosInstance.post.mock.calls[1][1].record.embed.images[0].alt).toBe("Blue sky");
     });
 
     it("should reject an oversized resolved image before uploading it", async () => {

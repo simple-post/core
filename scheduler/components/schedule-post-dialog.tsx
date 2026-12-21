@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
+import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { TrialExpiryScheduleWarningNotice } from "@/components/billing/trial-post-allowance";
+import { useRepeatSchedule } from "@/components/repeat-picker";
+import { useAccounts } from "@/hooks/use-accounts";
+import { useFeatures } from "@/hooks/use-features";
 import { useSubmitPost } from "@/hooks/use-mutations";
-import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
+import { usePost } from "@/hooks/use-posts";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError } from "@/lib/logger/client";
-import { getLocalScheduledDateTimeError, parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
+import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
 import type { SocialPost } from "@/types";
 
 import { SchedulePicker } from "./schedule-picker";
-import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { SchedulePostDialogView } from "./schedule-post-dialog-view";
+import { useSchedulingState } from "./scheduling/use-scheduling-state";
 
 interface SchedulePostDialogProps {
   post: SocialPost;
@@ -26,115 +29,116 @@ interface SchedulePostDialogProps {
 
 export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: SchedulePostDialogProps) {
   const { copy } = useUiCopy();
-  const [scheduledDate, setScheduledDate] = useState("");
-  const [scheduledTime, setScheduledTime] = useState("");
+  const { data: source } = usePost(open ? (post.quotePostId ?? "") : "");
+  const { hasFeature } = useFeatures();
   const submitPostMutation = useSubmitPost();
+  const queryClient = useQueryClient();
+  const repeat = useRepeatSchedule(post.repeatRule);
   const isRescheduling = post.status === "scheduled";
-  const scheduledForPreview = useMemo(
-    () => (scheduledDate && scheduledTime ? parseLocalScheduledDateTime(scheduledDate, scheduledTime) : null),
-    [scheduledDate, scheduledTime],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-
-    setScheduledDate(post.scheduledFor ? format(post.scheduledFor, "yyyy-MM-dd") : "");
-    setScheduledTime(post.scheduledFor ? format(post.scheduledFor, "HH:mm") : "");
-  }, [open, post.scheduledFor]);
-
-  const handleSchedule = async () => {
-    const scheduleError = getLocalScheduledDateTimeError(scheduledDate, scheduledTime);
-    if (scheduleError) {
-      toast.error(scheduledTimeMessage(scheduleError, copy));
-      return;
-    }
-
-    const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);
-    if (!scheduledFor) {
-      toast.error(copy("Choose a valid date and time before scheduling this post."));
-      return;
-    }
-
-    try {
-      const result = await submitPostMutation.mutateAsync({
-        mode: "edit",
-        postId: post.id,
-        body: {
-          message: post.message,
-          accountIds: post.accountIds,
-          postingMode: "schedule",
-          scheduledFor: scheduledFor.toISOString(),
-          accountOptions: post.accountOptions,
-          accountOverrides: post.accountOverrides,
-          repost: {
-            enabled: post.repostEnabled === true,
-            delayHours: post.repostDelayHours ?? 12,
-          },
-          media: post.media,
-          thread: post.thread,
-          quotePostId: post.quotePostId ?? null,
-        },
-      });
-
-      if (result.warnings?.length) {
-        for (const warning of result.warnings) toast.warning(warning.message);
-      } else {
-        toast.success(isRescheduling ? copy("Post rescheduled.") : copy("Draft scheduled."));
-      }
-      onOpenChange(false);
-      onScheduled?.();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : copy("Failed to schedule post.");
-      logClientError(error, "Failed to schedule post", { postId: post.id });
-      toast.error(message);
-    }
-  };
-
+  // Advanced scheduling (BIGBANG): a staggered post is rescheduled per platform; its category stays as is.
+  const scheduling = useSchedulingState({ post, active: open });
+  const { data: accounts = [] } = useAccounts(null, scheduling.enabled);
+  const postAccounts = accounts.filter((account) => post.accountIds.includes(account.id));
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen && submitPostMutation.isPending) return;
-        onOpenChange(nextOpen);
-      }}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{isRescheduling ? copy("Reschedule post") : copy("Schedule draft")}</DialogTitle>
-          <DialogDescription>
-            {isRescheduling
-              ? copy("Choose a new date and time for this post.")
-              : copy("Choose when this draft should be published.")}
-          </DialogDescription>
-        </DialogHeader>
+    <SchedulePostDialogView
+      {...{ open, isRescheduling }}
+      onOpenChange={(next) => {
+        if (!next) repeat.reset();
+        onOpenChange(next);
+      }}
+      scheduledFor={post.scheduledFor}
+      busy={submitPostMutation.isPending}
+      renderPicker={(props) => (
+        <>
+          <SchedulePicker
+            {...props}
+            after={source?.status === "scheduled" ? source.scheduledFor : null}
+            advanced={{ accounts: postAccounts, scheduling }}
+          />
+          {repeat.picker(props.scheduledDate, props.scheduledTime)}
+        </>
+      )}
+      warning={(date) => <TrialExpiryScheduleWarningNotice scheduledFor={date} />}
+      onSchedule={async (scheduledFor) => {
+        try {
+          const schedule = scheduling.enabled
+            ? resolveScheduleTimes({
+                accounts: postAccounts,
+                perPlatform: scheduling.perPlatform,
+                platformTimes: scheduling.platformTimes,
+                scheduledDate: format(scheduledFor, "yyyy-MM-dd"),
+                scheduledTime: format(scheduledFor, "HH:mm"),
+                lockedAccountIds: scheduling.lockedAccountIds,
+                original: scheduling.original,
+              })
+            : null;
+          if (
+            scheduling.enabled &&
+            Object.keys(
+              staggeredScheduleErrors({
+                accounts: postAccounts,
+                perPlatform: scheduling.perPlatform,
+                platformTimes: scheduling.platformTimes,
+                scheduledDate: format(scheduledFor, "yyyy-MM-dd"),
+                scheduledTime: format(scheduledFor, "HH:mm"),
+                lockedAccountIds: scheduling.lockedAccountIds,
+              }),
+            ).length > 0
+          ) {
+            toast.error(copy("Scheduled time must be in the future. Please choose a later date and time."));
+            return false;
+          }
+          const result = await submitPostMutation.mutateAsync({
+            mode: "edit",
+            postId: post.id,
+            body: {
+              message: post.message,
+              accountIds: post.accountIds,
+              postingMode: "schedule",
+              ...(schedule?.kind === "staggered"
+                ? { accountSchedules: schedule.accountSchedules }
+                : { scheduledFor: (schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor).toISOString() }),
+              ...(schedule?.kind === "staggered"
+                ? repeat.plan(schedule.earliest)
+                : repeat.plan(schedule?.kind === "single" ? schedule.scheduledFor : scheduledFor)),
+              accountOptions: webAccountOptions(post.accountOptions, postAccounts),
+              expectedUpdatedAt: post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
+              accountOverrides: post.accountOverrides,
+              repost: {
+                enabled: post.repostEnabled === true,
+                delayHours: post.repostDelayHours ?? 12,
+              },
+              ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+                ? {
+                    firstComment: {
+                      enabled: true,
+                      text: post.firstCommentText ?? "",
+                      delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                    },
+                  }
+                : {}),
+              media: post.media,
+              thread: post.thread,
+              quotePostId: post.quotePostId ?? null,
+            },
+          });
+          if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
 
-        <SchedulePicker
-          scheduledDate={scheduledDate}
-          scheduledTime={scheduledTime}
-          onScheduledDateChange={setScheduledDate}
-          onScheduledTimeChange={setScheduledTime}
-          excludePostId={post.id}
-        />
-        <TrialExpiryScheduleWarningNotice scheduledFor={scheduledForPreview} />
+          if (result.warnings?.length) {
+            for (const warning of result.warnings) toast.warning(warning.message);
+          } else {
+            toast.success(isRescheduling ? copy("Post rescheduled.") : copy("Draft scheduled."));
+          }
 
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={submitPostMutation.isPending}>
-            {copy("Cancel")}{" "}
-          </Button>
-          <Button type="button" onClick={handleSchedule} disabled={submitPostMutation.isPending}>
-            {submitPostMutation.isPending
-              ? isRescheduling
-                ? copy("Rescheduling...")
-                : copy("Scheduling...")
-              : isRescheduling
-                ? copy("Reschedule")
-                : copy("Schedule")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          onScheduled?.();
+          return true;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : copy("Failed to schedule post.");
+          logClientError(error, "Failed to schedule post", { postId: post.id });
+          toast.error(message);
+          return false;
+        }
+      }}
+    />
   );
 }

@@ -5,7 +5,7 @@ import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { authLogger, serializeError } from "@/lib/logger";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
   getPlatformOAuthConfig,
   verifyOAuthState,
@@ -138,7 +138,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Validate session matches state userId
-    const session = await requireAuth(request, { action: "connect_social_account_callback", platform });
+    const session =
+      stateData.workspaceId && !request.headers.has("authorization")
+        ? await requireBrowserSession(request)
+        : await requireAuth(request, { action: "connect_social_account_callback", platform });
     if (session.user.id !== userId) {
       authLogger.warn({ stateUserId: userId, sessionUserId: session.user.id }, "OAuth session mismatch");
       await failure("session_mismatch");
@@ -151,7 +154,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.redirect(errorRedirect("unknown_error"));
     }
 
-    await workspaceConnections(userId, stateData.workspaceId ?? null, true);
+    const scope = await workspaceConnections(userId, stateData.workspaceId ?? null, "connect");
     const { pilotScopes } = stateData;
     if (pilotScopes?.analytics && !(await hasPlatformFeature(userId, "POST_ANALYTICS", platform))) {
       return NextResponse.redirect(errorRedirect("invalid_state"));
@@ -167,7 +170,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];
     if (stateData.inboxAccountId) {
       const account = await prisma.connectedAccount.findFirst({
-        where: { id: stateData.inboxAccountId, userId, platform, workspaceId: workspaceId ?? null },
+        where: { id: stateData.inboxAccountId, userId: scope.userId, platform, workspaceId: workspaceId ?? null },
         select: { platformAccountId: true },
       });
       if (!account || inboxScopes.length === 0) return NextResponse.redirect(errorRedirect("invalid_state"));
@@ -215,7 +218,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return await handleInstagramFacebookCallback({
         accessToken,
         baseURL,
-        userId,
+        userId: scope.userId,
+        ...(workspaceId && { initiatorId: userId }),
         source,
         workspaceId,
         reconnectAccountId: stateData.reconnectAccountId,
@@ -266,7 +270,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     // Dispatch to platform-specific handler
     const response = await handlePlatformCallback({
-      userId,
+      userId: scope.userId,
+      ...(workspaceId && { initiatorId: userId }),
       platform,
       baseURL,
       tokenData,

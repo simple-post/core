@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
+import { appSettings } from "@/lib/config/runtime";
 import { getUserFeatures, hasFeature } from "@/lib/features";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { pilot } from "@/lib/partner/protocol";
@@ -11,7 +12,16 @@ export const dynamic = "force-dynamic";
 async function featuresForRequest(req: NextRequest) {
   try {
     const session = await requireReadAuth(req);
-    const features = await getUserFeatures(session.user.id);
+    const grants = await getUserFeatures(session.user.id);
+    const features = grants.filter(
+      (f) =>
+        f !== "MEDIA" ||
+        ((appSettings.POST_MEDIA_SECRET?.length ?? 0) >= 32 &&
+          pilot({
+            email: session.user.email,
+            emailVerified: "emailVerified" in session.user && session.user.emailVerified === true,
+          })),
+    );
     if (
       !req.headers.has("authorization") &&
       "emailVerified" in session.user &&
@@ -23,7 +33,8 @@ async function featuresForRequest(req: NextRequest) {
     if (!(error instanceof PaymentRequiredError) || req.headers.has("authorization")) throw error;
     // Planning is available to the private pilot even without personal publishing access.
     const session = await requireBrowserSession(req);
-    if (await hasFeature(session.user.id, "TEAM_WORKSPACES")) return ["TEAM_WORKSPACES"];
+    if (await hasFeature(session.user.id, "TEAM_WORKSPACES"))
+      return (await hasFeature(session.user.id, "BIGBANG")) ? ["TEAM_WORKSPACES", "BIGBANG"] : ["TEAM_WORKSPACES"];
     throw error;
   }
 }

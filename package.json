@@ -27,6 +27,9 @@
     "e2e:fixtures": "yarn workspace @simple-post/e2e fixtures",
     "e2e:upload-fixtures": "yarn workspace @simple-post/e2e upload-fixtures",
     "e2e:report": "yarn workspace @simple-post/e2e report",
+    "e2e:dev-smoke": "yarn workspace @simple-post/e2e dev-smoke",
+    "e2e:ai-evals": "yarn workspace @simple-post/e2e ai-evals",
+    "e2e:ai-evals:leyna": "yarn workspace @simple-post/e2e ai-evals:leyna",
     "docs:export": "node scripts/export-docs.mjs",
     "hermes:validate": "node scripts/validate-hermes-submission.mjs",
     "muse:check": "node --test integrations/meta-muse/integration.test.mjs",
@@ -55,7 +58,7 @@
     "zod@npm:^3.23.8": "4.6.7"
   },
   "engines": {
-    "node": ">=22.23.5 <23 || >=24.23.0 <25 || >=26.14.0 <27"
+    "node": ">=26.15.1 <27"
   },
   "packageManager": "yarn@4.9.2",
   "devDependencies": {

@@ -254,12 +254,30 @@ it("sends Instagram's Paid Partnership label with the Reel but not the Story", a
     .mockResolvedValueOnce(new Map([["instagram", { id: "story", error: "NO_ERROR" }]]) as never);
 
   const [result] = await postToAccounts("user", "caption", [video], ["ig"], {
-    ig: { placement: "both", paidPartnership: true },
+    ig: {
+      placement: "both",
+      paidPartnership: true,
+      collaborators: ["partner"],
+      userTags: [{ username: "friend" }],
+    },
   });
 
   expect(result).toMatchObject({ success: true, postId: "reel" });
   const sent = publish.mock.calls.map(([request]) => request.options?.instagram);
-  expect(sent[0]).toMatchObject({ placement: "post", paidPartnership: true });
-  expect(sent[1]).toMatchObject({ placement: "story" });
+  expect(sent[0]).toMatchObject({ placement: "post", paidPartnership: true, collaborators: ["partner"] });
+  expect(sent[1]).toMatchObject({ placement: "story", userTags: [{ username: "friend" }] });
   expect(sent[1]).not.toHaveProperty("paidPartnership");
+  expect(sent[1]).not.toHaveProperty("collaborators");
+});
+
+it("passes the attached photo description to the publisher without changing the post text", async () => {
+  jest.mocked(prisma.connectedAccount.findMany).mockResolvedValue([{ id: "b", platform: "bluesky" }] as never);
+  mockResolve.mockImplementationOnce(async (images) => images);
+  jest.mocked(sdkPost).mockResolvedValueOnce(new Map([["bluesky", { id: "published", error: "NO_ERROR" }]]) as never);
+  await postToAccounts("u1", "Trip", [{ ...media[0], altText: "Blue sky" }], ["b"]);
+  expect(sdkPost).toHaveBeenCalledWith(
+    expect.objectContaining({
+      content: expect.objectContaining({ text: "Trip", media: [expect.objectContaining({ altText: "Blue sky" })] }),
+    }),
+  );
 });

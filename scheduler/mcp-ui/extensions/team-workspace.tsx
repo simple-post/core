@@ -37,6 +37,7 @@ export function WidgetTeamWorkspace({
   workspaceId,
   appOrigin,
   canCollaborate,
+  instagramPublishing = false,
   view,
   onChange,
 }: {
@@ -44,6 +45,7 @@ export function WidgetTeamWorkspace({
   workspaceId: string;
   appOrigin: string;
   canCollaborate: boolean;
+  instagramPublishing?: boolean;
   view: TeamView | null;
   onChange: (view: TeamView | null) => void;
 }) {
@@ -113,12 +115,18 @@ export function WidgetTeamWorkspace({
     setError("");
     setBusy(true);
     try {
-      const result = await callTool<{ postId?: string }>(app, "update_workspace_post", { workspaceId, command });
+      const result = await callTool<{ postId?: string; deliveryError?: string }>(app, "update_workspace_post", {
+        workspaceId,
+        command,
+      });
+      if (result.deliveryError) setError(result.deliveryError);
+      if (command.action === "deletePost") onChange(null);
       await query.refetch();
       if ((command.action === "createPost" || command.action === "edit") && result.postId)
         onChange({ kind: "post", id: result.postId });
       return true;
     } catch (error_) {
+      void query.refetch();
       setError(error_ instanceof Error ? error_.message : copy("Could not save changes"));
       return false;
     } finally {
@@ -149,7 +157,7 @@ export function WidgetTeamWorkspace({
         )}
         {view.kind === "post" && !post ? (
           <p>{copy("Post unavailable.")}</p>
-        ) : editing && canEdit ? (
+        ) : editing && (canEdit || (post && canCollaborate && workspace.member.approver)) ? (
           <fieldset disabled={busy}>
             <PostEditor
               key={post?.id ?? "new"}
@@ -158,6 +166,7 @@ export function WidgetTeamWorkspace({
               onPreviewFile={previewFile}
               plannedDay={view.kind === "compose" ? view.day : undefined}
               run={run}
+              instagramPublishing={instagramPublishing}
               close={() => onChange(post ? { kind: "post", id: post.id } : null)}
               renderAccountOptions={(props) => (
                 <AccountOptionsView
@@ -166,6 +175,7 @@ export function WidgetTeamWorkspace({
                   loadBoards={loadBoards}
                   loadTikTokCreator={loadTikTokCreator}
                   allowThumbnailUpload={!!upload}
+                  instagramPublishing={instagramPublishing}
                 />
               )}
               uploadFile={async (file) => {

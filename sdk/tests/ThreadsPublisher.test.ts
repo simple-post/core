@@ -72,8 +72,94 @@ describe("ThreadsPublisher", () => {
   });
 
   describe("postContent", () => {
+    it.each([
+      ["verified", "111"],
+      ["mismatch", "222"],
+      ["unverified", undefined],
+    ] as const)("returns %s for the exact published reply without republishing", async (status, observed) => {
+      const permalink = "https://www.threads.net/@test/post/reply";
+      mockAxiosInstance.get
+        .mockResolvedValueOnce({ data: { id: "111" } })
+        .mockResolvedValueOnce({ data: { id: "user_123" } })
+        .mockResolvedValueOnce({ data: { status: "FINISHED" } })
+        .mockResolvedValueOnce({ data: { id: "444", permalink, replied_to: observed ? { id: observed } : undefined } });
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "container" } })
+        .mockResolvedValueOnce({ data: { id: "333" } });
+      const result = await publisher.postContent(
+        { text: "Reply" },
+        {
+          threads: { replyToId: "111", credentials: { accessToken: "test_access_token", userId: "user_123" } },
+        },
+      );
+      expect(mockAxiosInstance.get).toHaveBeenLastCalledWith(
+        "/333",
+        expect.objectContaining({
+          params: expect.objectContaining({ fields: "id,permalink,replied_to" }),
+        }),
+      );
+      expect(result).toMatchObject({
+        error: PostErrorType.NO_ERROR,
+        id: "444",
+        url: permalink,
+        replyVerification: status,
+      });
+      expect(result.parentPostId).toBe(observed);
+      if (status !== "verified") expect(result.message).toMatch(/do not retry/i);
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+    });
+
+    const replyOptions = (replyToId: string) => ({
+      threads: { replyToId, credentials: { accessToken: "test_access_token", userId: "user_123" } },
+    });
+
+    it("keeps publication successful if the reply metadata request fails", async () => {
+      mockAxiosInstance.get
+        .mockResolvedValueOnce({ data: { id: "111" } })
+        .mockResolvedValueOnce({ data: { id: "user_123" } })
+        .mockResolvedValueOnce({ data: { status: "FINISHED" } })
+        .mockRejectedValueOnce(new Error("Metadata unavailable"));
+      mockAxiosInstance.post
+        .mockResolvedValueOnce({ data: { id: "container" } })
+        .mockResolvedValueOnce({ data: { id: "333" } });
+      const result = await publisher.postContent({ text: "Reply" }, replyOptions("111"));
+      expect(result).toMatchObject({ error: PostErrorType.NO_ERROR, id: "333", replyVerification: "unverified" });
+      expect(result.parentPostId).toBeUndefined();
+      expect(result.url).toBeUndefined();
+      expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["", "  ", "0", "012", "abc", "1.5", "1".repeat(41), "https://threads.net/@user/post/abc"])(
+      "blocks malformed parent %j without contacting Threads",
+      async (id) => {
+        await expect(publisher.postContent({ text: "Reply" }, replyOptions(id))).rejects.toMatchObject({
+          errorType: PostErrorType.INVALID_CONTENT,
+        });
+        expect(mockAxiosInstance.get).not.toHaveBeenCalled();
+        expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([{}, { id: "456" }])("requires an exact parent at delivery for response %j", async (data) => {
+      mockAxiosInstance.get.mockResolvedValueOnce({ data });
+      await expect(publisher.postContent({ text: "Reply" }, replyOptions("123"))).rejects.toMatchObject({
+        details: { stage: "verify_reply_target" },
+      });
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith("/123", expect.any(Object));
+      expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+    });
+
+    it("does not fall back to a standalone post on a network failure", async () => {
+      mockAxiosInstance.get.mockRejectedValueOnce(new Error("timeout"));
+      await expect(publisher.postContent({ text: "Reply" }, replyOptions("123"))).rejects.toMatchObject({
+        details: { stage: "verify_reply_target" },
+      });
+      expect(mockAxiosInstance.post).not.toHaveBeenCalled();
+    });
+
     it("publishes every image and video in order in one carousel, with text and reply on the parent", async () => {
       mockAxiosInstance.get
+        .mockResolvedValueOnce({ data: { id: "123456" } })
         .mockResolvedValueOnce({ data: { id: "user_123" } })
         .mockResolvedValueOnce({ data: { status: "FINISHED" } })
         .mockResolvedValueOnce({ data: { status: "FINISHED" } })
@@ -88,12 +174,12 @@ describe("ThreadsPublisher", () => {
         {
           text: "Carousel caption",
           media: [
-            { type: "image", url: "https://cdn.example.com/one.jpg" },
+            { type: "image", url: "https://cdn.example.com/one.jpg", altText: "Blue sky" },
             { type: "video", url: "https://cdn.example.com/two.mp4" },
           ],
         },
         {
-          threads: { replyToId: "reply-source", credentials: { accessToken: "test_access_token", userId: "user_123" } },
+          threads: { replyToId: "123456", credentials: { accessToken: "test_access_token", userId: "user_123" } },
         },
       );
       expect(result.id).toBe("published");
@@ -112,10 +198,12 @@ describe("ThreadsPublisher", () => {
         media_type: "CAROUSEL",
         children: "image-child,video-child",
         text: "Carousel caption",
-        reply_to_id: "reply-source",
+        reply_to_id: "123456",
       });
       expect(mockAxiosInstance.post.mock.calls[3][1]).toMatchObject({ creation_id: "parent" });
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(4);
+      expect(mockAxiosInstance.post.mock.calls[0][1].alt_text).toBe("Blue sky");
+      expect(mockAxiosInstance.post.mock.calls[1][1]).not.toHaveProperty("alt_text");
     });
 
     it("does not publish a partial carousel when a child fails processing", async () => {

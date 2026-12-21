@@ -18,6 +18,7 @@ export function VideoPlacement({
   options,
   onChange,
   disabled,
+  instagramPublishing = false,
 }: {
   accounts: Array<
     Pick<
@@ -30,15 +31,30 @@ export function VideoPlacement({
   options: AccountOptionsMap;
   onChange: (options: AccountOptionsMap) => void;
   disabled?: boolean;
+  /** Photo Stories and the newer Instagram publishing controls. Video Stories stay available either way. */
+  instagramPublishing?: boolean;
 }) {
   const { copy } = useUiCopy();
   const headingId = useId();
+  const selectedFor = (accountId: string) => overrides[accountId]?.media ?? media;
+  const photoPlacement = (accountId: string) => {
+    const selectedMedia = selectedFor(accountId);
+    return selectedMedia.length === 1 && selectedMedia[0]?.type === "image";
+  };
   const destinations = accounts.filter((account) => {
     if (account.platform !== "instagram" && account.platform !== "facebook") return false;
-    const selectedMedia = overrides[account.id]?.media ?? media;
+    const selectedMedia = selectedFor(account.id);
     const placement = options[account.id]?.placement;
+    const photo =
+      instagramPublishing &&
+      account.platform === "instagram" &&
+      selectedMedia.length === 1 &&
+      selectedMedia[0]?.type === "image";
     return (
-      placement === "story" || placement === "both" || (selectedMedia.length === 1 && selectedMedia[0].type === "video")
+      placement === "story" ||
+      placement === "both" ||
+      photo ||
+      (selectedMedia.length === 1 && selectedMedia[0]?.type === "video")
     );
   });
   const partnerships = accounts.filter(
@@ -52,9 +68,12 @@ export function VideoPlacement({
     <div className="space-y-4">
       {destinations.length > 0 && (
         <div className="space-y-2">
-          <p className="text-sm font-medium">{copy("Video placement")}</p>
+          <p className="text-sm font-medium">
+            {destinations.some((account) => photoPlacement(account.id)) ? copy("Placement") : copy("Video placement")}
+          </p>
           {destinations.map((account) => {
             const instagram = account.platform === "instagram";
+            const photo = photoPlacement(account.id);
             const controlId = `video-placement-${account.id}`;
             const value = options[account.id]?.placement;
             return (
@@ -79,10 +98,16 @@ export function VideoPlacement({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="post">{instagram ? copy("Reel only") : copy("Page video only")}</SelectItem>
+                    <SelectItem value="post">
+                      {photo ? copy("Feed only") : instagram ? copy("Reel only") : copy("Page video only")}
+                    </SelectItem>
                     <SelectItem value="story">{copy("Story only")}</SelectItem>
                     <SelectItem value="both">
-                      {instagram ? copy("Reel and Story") : copy("Page video and Story")}
+                      {photo
+                        ? copy("Feed and Story")
+                        : instagram
+                          ? copy("Reel and Story")
+                          : copy("Page video and Story")}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -104,6 +129,7 @@ export function VideoPlacement({
           {partnerships.map((account) => {
             const controlId = `paid-partnership-${account.id}`;
             const placement = options[account.id]?.placement;
+            const photo = photoPlacement(account.id);
             const checked = options[account.id]?.paidPartnership === true;
             return (
               <div
@@ -127,11 +153,17 @@ export function VideoPlacement({
                   </Label>
                   <p id={`${controlId}-description`} className="text-xs text-muted-foreground">
                     {placement === "story"
-                      ? copy(
-                          "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.",
-                        )
+                      ? photo
+                        ? copy(
+                            "Instagram can’t apply the Paid Partnership label to a Story. Choose Feed only or Feed and Story.",
+                          )
+                        : copy(
+                            "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.",
+                          )
                       : placement === "both"
-                        ? copy("Instagram labels the Reel. The Story is published without the label.")
+                        ? photo
+                          ? copy("Instagram labels the feed post. The Story is published without the label.")
+                          : copy("Instagram labels the Reel. The Story is published without the label.")
                         : copy("Apply Instagram’s Paid Partnership label to this post.")}
                   </p>
                 </div>

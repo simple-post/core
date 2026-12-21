@@ -61,7 +61,11 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
     const settings = options?.pinterest;
     length("title", settings?.title ?? video?.title, 100);
     const image = content.media?.[0];
-    length("altText", settings?.altText ?? (image?.type === "image" ? image.caption : undefined), 500);
+    length(
+      "altText",
+      settings?.altText ?? (image?.type === "image" ? (image.altText ?? image.caption) : undefined),
+      500,
+    );
     length("link", settings?.link, 2048);
     if (settings?.link && !/^https?:\/\//i.test(settings.link))
       add("link_invalid", "link", displayMessage("Pinterest destination links must use HTTP or HTTPS."));
@@ -194,8 +198,10 @@ export function getForemArticle(
       .split("\n")[0]
       .replace(/^#+\s*/, "") ||
       "Article");
-  const markdownMedia = (content.media ?? []).map((item) =>
-    item.type === "image" ? `![${item.caption || "image"}](${item.url})` : `[Video](${item.url})`,
-  );
+  const markdownMedia = (content.media ?? []).map((item) => {
+    if (item.type === "image") return `![${item.caption || "image"}](${item.url})`;
+    if (item.type === "document") return `[${item.title || item.filename || "Document"}](${item.url})`;
+    return `[Video](${item.url})`;
+  });
   return { title, bodyMarkdown: [content.text?.trim(), ...markdownMedia].filter(Boolean).join("\n\n") };
 }

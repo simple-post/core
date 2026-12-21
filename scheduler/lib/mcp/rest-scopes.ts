@@ -5,6 +5,8 @@ import { hasMcpScope, type McpScope } from "./config";
 const READ_ONLY_PUBLISHING_PATHS = new Set([
   "/api/v1/features",
   "/api/v1/posting-slots",
+  "/api/v1/posting-slots/next",
+  "/api/v1/categories",
   "/api/v1/publishing-preferences",
 ]);
 

@@ -3,11 +3,15 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { NextRequest } from "next/server";
+
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { uploadFromBuffer, deleteFromStorage, generateFileKey, PlatformSchema } from "@simple-post/sdk";
 import sharp from "sharp";
 
+import { GET as inspiration } from "@/app/api/dashboard/inspiration/route";
+import { POST as previewRequest } from "@/app/api/v1/public-preview/route";
 import { deliveryStatus, workspacePostStatus } from "@/components/workspaces/types";
 import { PostsModel } from "@/lib/db";
 import { DEFAULT_MCP_SCOPE } from "@/lib/mcp/config";
@@ -16,22 +20,29 @@ import { getAccountAnalyticsTool, getPostAnalyticsTool } from "@/lib/mcp/tools/a
 import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { registerWorkspaceTools } from "@/lib/mcp/tools/workspaces";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
+import * as authSession from "@/lib/post-analytics/http/request-session";
 import { listPostAnalytics } from "@/lib/post-analytics/query";
 import { ensureAnalyticsRowsForUser } from "@/lib/post-analytics/service";
+import { readPreview, sharedFile } from "@/lib/post-shares/preview";
+import { manageShares, respond } from "@/lib/post-shares/service";
 import { postToAccounts } from "@/lib/posting";
+import { continueRepeats } from "@/lib/posting/continue-repeats";
 import { dispatchDueScheduledPosts } from "@/lib/posting/scheduled-dispatcher";
 import { prisma } from "@/lib/prisma";
 import { sendNotificationEmail } from "@/lib/resend/notification-email";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import { collectUnusedStorage } from "@/lib/utils/storage-lifecycle";
 import { acceptInvite, createWorkspace, readWorkspace } from "@/lib/workspaces/access";
+import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { commandSchema, snapshotSchema, type Actor } from "@/lib/workspaces/contracts";
 import { fileRange, readFile, saveFile } from "@/lib/workspaces/files";
 import { deliverWorkspaceInvitation } from "@/lib/workspaces/invitations";
 import { normalizeWorkspaceLogo } from "@/lib/workspaces/logo";
 import { runCommand } from "@/lib/workspaces/posts";
-import { cancelDelivery, release } from "@/lib/workspaces/release";
+import { release } from "@/lib/workspaces/release";
+
+jest.mock("@/lib/post-analytics/http/request-session", () => ({ analyticsRequestSession: jest.fn() }));
 
 jest.mock("@modelcontextprotocol/ext-apps/server", () => ({
   registerAppResource: jest.fn(),
@@ -91,7 +102,7 @@ let wid: string;
 function send(who: Actor, cmd: unknown) {
   const parsed = commandSchema.parse(cmd);
   if (parsed.action === "release") return release(who, wid, parsed.postId, parsed.reviewId);
-  if (parsed.action === "cancelDelivery") return cancelDelivery(who, wid, parsed.postId, parsed.deliveryId);
+
   return runCommand(who, wid, parsed);
 }
 async function clean() {
@@ -132,6 +143,7 @@ async function setup(connected = false) {
   ] as const) {
     await send(admin, { action: "invite", email: user.email, role, approver });
     const inv = await prisma.teamInvite.findFirstOrThrow({ where: { workspaceId: wid, email: user.email } });
+    expect(inv.inviterEmail).toBe(admin.email);
     await expect(acceptInvite(other, wid, inv.id)).rejects.toThrow();
     await expect(acceptInvite({ ...user, emailVerified: false }, wid, inv.id)).rejects.toThrow();
     await acceptInvite(user, wid, inv.id);
@@ -168,14 +180,18 @@ it("enforces membership, private media, state constraints and Viewer plus Approv
   await expect(readWorkspace(other, wid)).rejects.toThrow();
   await expect(send(other, { action: "comment", postId: post.id, body: "Hi" })).rejects.toThrow();
   await send(viewer, { action: "comment", postId: post.id, body: "Please check the date" });
+  await prisma.teamMember.update({
+    where: { workspaceId_userId: { workspaceId: wid, userId: viewer.id } },
+    data: { approver: false },
+  });
   await expect(send(viewer, { action: "edit", ...fields, postId: post.id, revision: 1 })).rejects.toThrow();
   await expect(send(editor, { action: "remove", userId: viewer.id })).rejects.toThrow();
-  await expect(send(admin, { action: "deleteState", stateId: ws.states.at(-1)!.id })).rejects.toThrow();
-  await expect(send(admin, { action: "state", name: "approved", position: 12 })).rejects.toThrow();
+  expect(() => send(admin, { action: "deleteState", stateId: ws.states.at(-1)!.id })).toThrow();
+  expect(() => send(admin, { action: "workflow" })).toThrow();
   await expect(
     send(editor, { action: "move", postId: post.id, revision: 1, stateId: ws.states.at(-1)!.id }),
   ).rejects.toThrow();
-  await send(admin, { action: "state", name: "Design ready", position: 20 });
+  expect(() => send(admin, { action: "state", name: "Design ready", position: 20 })).toThrow();
   const file = await saveFile(editor, wid, "cover.png", Buffer.from("89504e470d0a1a0a", "hex"));
   await expect(readFile(viewer, wid, file.id)).resolves.toMatchObject({ id: file.id });
   await expect(readFile(other, wid, file.id)).rejects.toThrow();
@@ -223,7 +239,7 @@ it("pins decisions to snapshots, handles retries and preserves resubmission hist
   ).rejects.toThrow();
   await Promise.all([decide(second, "changes"), decide(second, "changes")]);
   const afterChanges = await get();
-  expect((await prisma.teamState.findUniqueOrThrow({ where: { id: afterChanges.stateId } })).kind).toBe("progress");
+  expect((await prisma.teamState.findUniqueOrThrow({ where: { id: afterChanges.stateId } })).kind).toBe("draft");
   const third = await submit();
   await send(admin, { action: "member", userId: viewer.id, role: "Viewer", approver: false });
   await expect(decide(third, "approved")).rejects.toThrow();
@@ -254,6 +270,8 @@ it("queues only an approved connected snapshot once, leaving personal editing an
       platformAccountId: "launch-brand",
       displayName: "Launch brand",
       username: null,
+      profilePicture: null,
+      updatedAt: account.updatedAt,
     },
   ]);
   await send(editor, {
@@ -266,7 +284,7 @@ it("queues only an approved connected snapshot once, leaving personal editing an
   await send(editor, { action: "submit", revision: 2, postId });
   const reviewId = (await prisma.teamPost.findUniqueOrThrow({ where: { id: postId } })).currentReviewId!;
   await send(viewer, { action: "decide", postId, reviewId, outcome: "approved", body: "" });
-  await expect(release(editor, wid, postId, reviewId)).rejects.toThrow();
+  await expect(release(other, wid, postId, reviewId)).rejects.toThrow();
   expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
   await Promise.all([release(admin, wid, postId, reviewId), release(admin, wid, postId, reviewId)]);
   const deliveries = await prisma.post.findMany({ where: { workspaceReviewId: reviewId } });
@@ -413,7 +431,7 @@ it("retains a file shared by two account variants and audits cancellation", asyn
     await prisma.storageDeletion.update({ where: { key: sharedKey }, data: { dueAt: new Date(0) } });
     await collectUnusedStorage();
     expect(jest.mocked(deleteFromStorage).mock.calls.map(([key]) => key)).not.toContain(sharedKey);
-    await cancelDelivery(admin, wid, postId, deliveries[0].id);
+    await new PostsModel(admin.id).deletePost(deliveries[0].id);
     expect(await prisma.teamEvent.count({ where: { postId, reviewId, kind: "delivery removed" } })).toBe(1);
     // Owner erasure cascades to originals, reviews and remaining deliveries in one statement.
     await prisma.user.delete({ where: { id: admin.id } });
@@ -609,7 +627,7 @@ it("shows only the selected workspace in the schedule and distinguishes planned 
   expect(released.days[0].entries).toMatchObject([{ postId: first.id, status: "scheduled" }]);
   expect(released.summary).toMatchObject({ scheduledCount: 1, plannedCount: 0 });
   const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: reviewId } });
-  await send(admin, { action: "cancelDelivery", postId: first.id, deliveryId: delivery.id });
+  await new PostsModel(admin.id).deletePost(delivery.id);
   const canceled = await getSchedule(admin.id, { ...input, workspaceId: firstWorkspace }, access);
   expect(canceled.days[0].entries).toEqual([]);
   expect(canceled.summary).toMatchObject({ scheduledCount: 0, failedCount: 0, canceledCount: 0 });
@@ -734,17 +752,13 @@ it("runs the workspace tool's real draft, approval and release handlers under th
     const decide = { action: "decide", postId, reviewId, outcome: "approved", body: "" };
     expect(await update(editorClient, decide)).toMatchObject({ isError: true });
     expect(await update(reviewerClient, decide)).toMatchObject({ structuredContent: { action: "decide" } });
-    expect(await update(reviewerClient, { action: "release", postId, reviewId })).toMatchObject({ isError: true });
-    expect(await update(ownerClient, { action: "release", postId, reviewId })).toMatchObject({
-      structuredContent: { action: "release" },
+    expect(
+      await prisma.post.count({ where: { workspaceReviewId: reviewId, status: "scheduled", userId: admin.id } }),
+    ).toBe(1);
+    expect(await update(ownerClient, { action: "deletePost", postId, revision: 4 })).toMatchObject({
+      structuredContent: { action: "deletePost" },
     });
-    expect(await prisma.post.count({ where: { workspaceReviewId: reviewId, status: "scheduled" } })).toBe(1);
-    const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: reviewId } });
-    await update(ownerClient, { action: "cancelDelivery", postId, deliveryId: delivery.id });
-    expect(await update(ownerClient, { action: "release", postId, reviewId })).toMatchObject({
-      isError: true,
-      content: [expect.objectContaining({ text: expect.stringContaining("delivery was canceled") })],
-    });
+    expect(await prisma.post.count({ where: { workspaceReviewId: reviewId } })).toBe(0);
   } finally {
     await Promise.all(clients.flatMap(({ client, server }) => [client.close(), server.close()]));
   }
@@ -862,35 +876,42 @@ it("stops an old review from scheduling after its planned time has passed", asyn
   await expect(release(admin, wid, postId, review.id)).rejects.toThrow("Choose a future publication time");
 });
 
-it("saves a reordered workflow atomically and refuses stale or protected deletions", async () => {
-  wid = (await createWorkspace(admin, newTeam)).id;
-  const snapshot = async () =>
-    (await readWorkspace(admin, wid)).states.map(({ id, name, position }) => ({ id, name, position }));
-  const expected = await snapshot();
-  const [draft, progress, review, approved] = expected;
-  await send(admin, {
-    action: "workflow",
-    expected,
-    states: [
-      { id: progress.id, name: draft.name },
-      { id: draft.id, name: progress.name },
-      { name: "Design ready" },
-      { id: review.id, name: review.name },
-    ],
+it("approves an untimed draft, schedules without another review and returns to draft", async () => {
+  const post = await setup(true);
+  const postId = post.id;
+  await send(editor, { action: "edit", postId, revision: 1, ...fields, variants: post.variants, plannedAt: null });
+  const approve = { action: "approve", postId, revision: 2 } as const;
+  await expect(applyWorkspaceCommand(editor, wid, approve)).rejects.toThrow();
+  const { id } = await applyWorkspaceCommand(viewer, wid, approve);
+  expect(await prisma.post.count({ where: { workspaceReviewId: id } })).toBe(0);
+  await applyWorkspaceCommand(editor, wid, { action: "release", postId, reviewId: id!, plannedAt: fields.plannedAt });
+  expect(await prisma.post.count({ where: { workspaceReviewId: id } })).toBe(1);
+  await send(editor, { action: "move", postId, revision: 4, stateId: post.stateId });
+  expect(await prisma.post.count({ where: { workspaceReviewId: id } })).toBe(0);
+  await applyWorkspaceCommand(admin, wid, { action: "approve", postId, revision: 5 });
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(1);
+  await send(editor, { action: "deletePost", postId, revision: 7 });
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+});
+
+it("allows invited admins to manage connections and delete only their workspace", async () => {
+  const post = await setup(true);
+  const otherTeam = await createWorkspace(admin, newTeam);
+  await prisma.userFeature.create({ data: { userId: editor.id, feature: "TEAM_WORKSPACES" } });
+  const remove = { action: "deleteWorkspace", name: newTeam.name };
+  await expect(send(editor, remove)).rejects.toThrow();
+  await expect(workspaceConnections(editor.id, wid, "connect")).rejects.toThrow();
+  await send(admin, { action: "member", userId: editor.id, role: "Admin", approver: false });
+  expect(await workspaceConnections(editor.id, wid, "connect")).toMatchObject({
+    userId: admin.id,
+    canConnect: true,
+    canManage: false,
   });
-  const reordered = await snapshot();
-  expect(reordered.map(({ name }) => name)).toEqual(["Draft", "In progress", "Design ready", "In review", "Approved"]);
-  expect(reordered[0].id).toBe(progress.id);
-  expect(reordered.at(-1)?.id).toBe(approved.id);
-  await expect(send(admin, { action: "workflow", expected, states: [draft, progress, review] })).rejects.toThrow(
-    "workflow changed",
-  );
-  await expect(
-    send(admin, { action: "workflow", expected: reordered, states: reordered.slice(1, -1) }),
-  ).rejects.toThrow("Only unused custom states");
-  expect(await snapshot()).toEqual(reordered);
-  await send(admin, { action: "workflow", expected: reordered, states: [reordered[0], reordered[1], reordered[3]] });
-  expect((await snapshot()).map(({ name }) => name)).toEqual(["Draft", "In progress", "In review", "Approved"]);
+  await applyWorkspaceCommand(admin, wid, { action: "approve", postId: post.id, revision: 1 });
+  await send(editor, remove);
+  expect(await prisma.teamWorkspace.findUnique({ where: { id: wid } })).toBeNull();
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+  expect(await prisma.teamWorkspace.findUnique({ where: { id: otherTeam.id } })).toBeTruthy();
 });
 
 it("retains the same invite for delivery retry and records successful email delivery", async () => {
@@ -1025,7 +1046,7 @@ it("hands shared accounts, deliveries, and history to the remaining admin when t
     jest.mocked(deleteFromStorage).mockClear();
     await collectUnusedStorage();
     expect(jest.mocked(deleteFromStorage).mock.calls.map(([key]) => key)).not.toContain(key);
-    await cancelDelivery(editor, wid, post.id, delivery.id);
+    await new PostsModel(editor.id).deletePost(delivery.id);
     await prisma.storageDeletion.update({ where: { key }, data: { dueAt: new Date(0) } });
     await collectUnusedStorage();
     expect(jest.mocked(deleteFromStorage).mock.calls.map(([key]) => key)).toContain(key);
@@ -1178,4 +1199,306 @@ it("stores larger private uploads and serves ranges across chunk boundaries", as
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it("restricts immediate publishing and scheduling to approvers and delivers once", async () => {
+  const post = await setup(true);
+  const create = (intent: "now" | "review" | "schedule") =>
+    commandSchema.parse({
+      action: "createPost",
+      ...fields,
+      variants: post.variants,
+      plannedAt: intent === "now" ? null : fields.plannedAt,
+      intent,
+    });
+  for (const intent of ["now", "schedule"] as const)
+    await expect(applyWorkspaceCommand(editor, wid, create(intent))).rejects.toThrow();
+  expect(await prisma.teamPost.count({ where: { workspaceId: wid } })).toBe(1);
+  await applyWorkspaceCommand(editor, wid, create("review"));
+  expect(await prisma.teamPost.count({ where: { workspaceId: wid, state: { kind: "review" } } })).toBe(1);
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+  await applyWorkspaceCommand(admin, wid, create("schedule"));
+  expect(await prisma.post.count({ where: { userId: admin.id, status: "scheduled" } })).toBe(1);
+  jest
+    .mocked(postToAccounts)
+    .mockClear()
+    .mockImplementation(async (_userId, _message, _media, accountIds) =>
+      accountIds.map((accountId) => ({ accountId, platform: "linkedin", success: true, postId: "published-now" })),
+    );
+  const receipt = await applyWorkspaceCommand(admin, wid, create("now"));
+  expect(receipt).not.toHaveProperty("deliveryError");
+  expect(await prisma.post.count({ where: { userId: admin.id, status: "published" } })).toBe(1);
+  await dispatchDueScheduledPosts();
+  expect(postToAccounts).toHaveBeenCalledTimes(1);
+});
+
+it("lets a different approver replace one queued version and return it to draft without allowing duplicate dispatch", async () => {
+  const post = await setup(true);
+  const { id } = await applyWorkspaceCommand(admin, wid, { action: "approve", postId: post.id, revision: 1 });
+  const previous = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: id! } });
+  const edit = commandSchema.parse({
+    action: "edit",
+    ...fields,
+    postId: post.id,
+    revision: 3,
+    intent: "schedule",
+    plannedAt: "2036-01-03T11:30:00Z",
+    variants: [
+      { ...fields.variants[0], caption: "Revised", accountId: (post.variants as { accountId: string }[])[0].accountId },
+    ],
+  });
+
+  await expect(applyWorkspaceCommand(editor, wid, edit)).rejects.toThrow();
+  await prisma.post.update({ where: { id: previous.id }, data: { status: "pending" } });
+  await expect(applyWorkspaceCommand(viewer, wid, edit)).rejects.toThrow();
+  await prisma.post.update({ where: { id: previous.id }, data: { status: "scheduled" } });
+  expect(await applyWorkspaceCommand(viewer, wid, edit)).not.toHaveProperty("deliveryError");
+  await expect(applyWorkspaceCommand(viewer, wid, edit)).rejects.toThrow();
+  const deliveries = await prisma.post.findMany({ where: { userId: admin.id } });
+  expect(deliveries).toHaveLength(1);
+  expect(deliveries[0]).toMatchObject({
+    status: "scheduled",
+    message: "Revised",
+    scheduledFor: new Date("2036-01-03T11:30:00Z"),
+  });
+  expect(deliveries[0].workspaceReviewId).not.toBe(id);
+  const updated = await prisma.teamPost.findUniqueOrThrow({ where: { id: post.id } });
+  await send(viewer, { action: "move", postId: post.id, stateId: post.stateId, revision: updated.revision });
+  expect(await prisma.teamPost.findUnique({ where: { id: post.id } })).toMatchObject({
+    deliveredAt: null,
+    currentReviewId: null,
+    stateId: post.stateId,
+  });
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+});
+
+it("creates an independent review for each recurring team post without granting approval", async () => {
+  const source = await setup(true);
+  const command = commandSchema.parse({
+    action: "createPost",
+    ...fields,
+    variants: source.variants,
+    intent: "review",
+    repeatDates: ["2035-02-01T12:00:00Z", "2035-03-01T12:00:00Z"],
+  });
+  await expect(applyWorkspaceCommand(editor, wid, command)).rejects.toMatchObject({ statusCode: 403 });
+  await prisma.userFeature.create({ data: { userId: editor.id, feature: "BIGBANG" } });
+  await applyWorkspaceCommand(editor, wid, command);
+  const reviews = await prisma.teamReview.findMany({ where: { post: { workspaceId: wid } } });
+  expect(reviews).toHaveLength(3);
+  expect(reviews.every((r) => !r.outcome)).toBe(true);
+  expect(await prisma.post.count({ where: { userId: admin.id } })).toBe(0);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const result = await applyWorkspaceCommand(admin, wid, commandSchema.parse({ ...command, intent: "schedule" }));
+  expect(result).not.toHaveProperty("deliveryError");
+  expect(await prisma.post.count({ where: { userId: admin.id, status: "scheduled" } })).toBe(3);
+});
+
+it("scopes team suggestions to the workspace and links to the team post", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  await applyWorkspaceCommand(admin, wid, { action: "approve", postId: source.id, revision: 1 });
+  await prisma.post.updateMany({
+    where: { userId: admin.id },
+    data: { status: "published", publishedAt: new Date("2020-01-01") },
+  });
+  const session = jest.spyOn(authSession, "analyticsRequestSession").mockResolvedValue({ user: admin } as never);
+  try {
+    const result = await inspiration(new NextRequest("http://localhost/api/dashboard/inspiration?workspace=" + wid));
+    expect(await result.json()).toEqual({ posts: [expect.objectContaining({ id: source.id })] });
+    const personal = await inspiration(new NextRequest("http://localhost/api/dashboard/inspiration"));
+    expect(await personal.json()).toEqual({ posts: [] });
+  } finally {
+    session.mockRestore();
+  }
+});
+
+it("keeps a single personal preview private to the owner until shared and honors revocation", async () => {
+  const post = await prisma.post.create({
+    data: { userId: admin.id, message: "Personal", status: "draft", errorMessage: "private detail" },
+  });
+  const input = { postId: post.id };
+  await expect(manageShares(admin.id, input)).rejects.toMatchObject({ statusCode: 404 });
+  await prisma.userFeature.createMany({
+    data: [admin, other].map((user) => ({ userId: user.id, feature: "BIGBANG" as const })),
+  });
+  await expect(manageShares(other.id, input)).rejects.toMatchObject({ statusCode: 404 });
+  await expect(
+    manageShares(admin.id, { ...input, recipient: { name: "Guest", permission: "comment" } }),
+  ).rejects.toMatchObject({ statusCode: 403 });
+  const [link] = await manageShares(admin.id, input);
+  expect(await manageShares(admin.id, input)).toEqual([link]);
+  const preview = await readPreview(link.token);
+  expect(preview.fallback?.message).toBe("Personal");
+  expect(JSON.stringify(preview)).not.toContain("private detail");
+  await expect(respond(link.token, { kind: "comment", body: "test" })).rejects.toThrow();
+  await manageShares(admin.id, { ...input, revokeId: link.id });
+  await expect(readPreview(link.token)).rejects.toThrow();
+});
+
+it("limits guest actions to delegated permissions and approves only the revision shown", async () => {
+  const post = await setup(true);
+  await prisma.userFeature.createMany({
+    data: [
+      { userId: admin.id, feature: "BIGBANG" },
+      { userId: editor.id, feature: "BIGBANG" },
+      { userId: editor.id, feature: "TEAM_WORKSPACES" },
+    ],
+  });
+  const input = { workspaceId: wid, postId: post.id };
+  const approval = { ...input, recipient: { name: "Pat", permission: "approve" } };
+  await expect(manageShares(editor.id, approval)).rejects.toMatchObject({ statusCode: 403 });
+  const [fixed] = await manageShares(editor.id, input);
+  await expect(respond(fixed.token, { kind: "comment", body: "No" })).rejects.toMatchObject({ statusCode: 403 });
+  const comments = await manageShares(editor.id, { ...input, recipient: { name: "Kim", permission: "comment" } });
+  const commenter = comments.find((link) => link.name === "Kim")!;
+  await respond(commenter.token, { kind: "comment", body: "Looks good" });
+  await expect(respond(commenter.token, { kind: "approve", revision: post.revision })).rejects.toMatchObject({
+    statusCode: 403,
+  });
+  const links = await manageShares(admin.id, approval);
+  const guest = links.find((link) => link.name === "Pat")!;
+  expect(await manageShares(editor.id, input)).not.toContainEqual(guest);
+  const before = await readPreview(guest.token);
+  expect(before.variants[0].message).toBe("Ready");
+  await send(editor, { action: "submit", postId: post.id, revision: post.revision });
+  await expect(respond(guest.token, { kind: "approve", revision: before.revision! })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  const current = await readPreview(guest.token);
+  await respond(guest.token, { kind: "approve", revision: current.revision! });
+  expect((await readPreview(fixed.token)).approved).toBe(true);
+  expect(await prisma.teamReview.findFirst({ where: { postId: post.id } })).toMatchObject({
+    outcome: "approved",
+    decidedBy: "guest:" + guest.id,
+  });
+  expect(await prisma.teamEvent.findMany({ where: { postId: post.id } })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ actorName: "Kim (guest)", body: "Looks good" }),
+      expect.objectContaining({ actorName: "Pat (guest)", kind: "approved" }),
+    ]),
+  );
+  await prisma.userFeature.deleteMany({ where: { userId: admin.id, feature: "BIGBANG" } });
+  await expect(readPreview(guest.token)).rejects.toMatchObject({ statusCode: 404 });
+});
+
+it("limits public workspace files to signed attachments and supports direct guest approval", async () => {
+  await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const account = await prisma.connectedAccount.findFirstOrThrow({ where: { workspaceId: wid } });
+  const file = await prisma.teamFile.create({
+    data: { workspaceId: wid, mime: "image/png", filename: "example.png", bytes: Buffer.from("test") },
+  });
+  await send(admin, {
+    action: "createPost",
+    ...fields,
+    variants: [{ ...fields.variants[0], caption: "Photo", accountId: account.id, fileIds: [file.id] }],
+  });
+  const post = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId: wid, title: "Photo" } });
+  const [link] = await manageShares(admin.id, {
+    postId: post.id,
+    workspaceId: wid,
+    recipient: { name: "Sam", permission: "approve" },
+  });
+  const preview = await readPreview(link.token);
+  const params = new URL(preview.variants[0].media[0].url, "https://test.invalid").searchParams;
+  expect((await sharedFile(params)).id).toBe(file.id);
+  params.set("file", "another");
+  await expect(sharedFile(params)).rejects.toThrow();
+  await respond(link.token, { kind: "approve", revision: post.revision });
+  expect((await readPreview(link.token)).approved).toBe(true);
+});
+
+it("serves a named link without a session and blocks forged actions and a removed creator", async () => {
+  const post = await setup(true);
+  await prisma.userFeature.createMany({
+    data: [
+      { userId: editor.id, feature: "BIGBANG" },
+      { userId: editor.id, feature: "TEAM_WORKSPACES" },
+    ],
+  });
+  const [link] = await manageShares(editor.id, {
+    workspaceId: wid,
+    postId: post.id,
+    recipient: { name: "Lee", permission: "view" },
+  });
+  const request = (action?: unknown) =>
+    previewRequest(
+      new NextRequest("https://test.invalid/api/v1/public-preview", {
+        method: "POST",
+        body: JSON.stringify({ token: link.token, action, permission: "approve" }),
+      }),
+    );
+  const response = await request();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toMatchObject({ name: "Lee", permission: "view" });
+  expect((await request({ kind: "approve", revision: post.revision })).status).toBe(403);
+  expect((await request({ kind: "comment", body: "  " })).status).toBe(400);
+  await send(admin, { action: "remove", userId: editor.id });
+  expect((await request()).status).toBe(404);
+});
+
+it("keeps an evergreen team schedule in the workspace and creates a fresh approved delivery", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const repeatRule = { unit: "weeks", interval: 1, anchorDay: 1, count: null, timeZone: "UTC" };
+  const cmd = commandSchema.parse({
+    action: "createPost",
+    ...fields,
+    variants: source.variants,
+    intent: "schedule",
+    repeatRule,
+  });
+  await applyWorkspaceCommand(admin, wid, cmd);
+  const first = await prisma.post.findFirstOrThrow({ where: { userId: admin.id } });
+  expect(first.repeatRule).toEqual(repeatRule);
+  await prisma.post.update({ where: { id: first.id }, data: { status: "published", publishedAt: new Date() } });
+  await continueRepeats();
+  const next = await prisma.post.findFirstOrThrow({
+    where: { userId: admin.id, status: "scheduled" },
+    include: { workspaceReview: { include: { post: true } } },
+  });
+  expect(next.workspaceReview?.post.workspaceId).toBe(wid);
+  expect(next.workspaceReviewId).not.toBe(first.workspaceReviewId);
+  expect(next.scheduledFor).toEqual(new Date("2035-01-08T12:00:00Z"));
+  expect(next.repeatRule).toEqual(repeatRule);
+});
+
+it("requires a fresh approval on the next occurrence of an editor's evergreen series", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: editor.id, feature: "BIGBANG" } });
+  await applyWorkspaceCommand(
+    editor,
+    wid,
+    commandSchema.parse({
+      action: "createPost",
+      ...fields,
+      variants: source.variants,
+      intent: "review",
+      repeatRule: { unit: "weeks", interval: 1, anchorDay: 1, count: null, timeZone: "UTC" },
+    }),
+  );
+  const review = await prisma.teamReview.findFirstOrThrow({
+    where: { post: { workspaceId: wid }, requestedBy: editor.id },
+  });
+  await applyWorkspaceCommand(admin, wid, {
+    action: "decide",
+    postId: review.postId,
+    reviewId: review.id,
+    outcome: "approved",
+    body: "",
+  });
+  const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReviewId: review.id } });
+  await prisma.post.update({
+    where: { id: delivery.id },
+    data: { status: "published", publishedAt: new Date() },
+  });
+  await continueRepeats();
+  const next = await prisma.teamReview.findFirstOrThrow({
+    where: { post: { workspaceId: wid }, id: { not: review.id } },
+  });
+  expect(next.requestedBy).toBe(editor.id);
+  expect(next.outcome).toBeNull();
+  expect(await prisma.post.count({ where: { workspaceReviewId: next.id } })).toBe(0);
 });

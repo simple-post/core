@@ -1,8 +1,9 @@
 "use client";
-
 import { use } from "react";
 
 import { AccountCustomizePage } from "@/components/account-customize-page";
+import { workspaceHref } from "@/components/workspaces/workspace-href";
+import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export default function DuplicateAccountSettingsPage({
@@ -12,5 +13,11 @@ export default function DuplicateAccountSettingsPage({
 }) {
   const { copy } = useUiCopy();
   const { id } = use(params);
-  return <AccountCustomizePage backHref={`/posts/${id}/duplicate`} backLabel={copy("Back to duplicate post")} />;
+  const workspace = useWorkspaceScope().id;
+  return (
+    <AccountCustomizePage
+      backHref={workspaceHref(`/posts/${id}/duplicate`, workspace)}
+      backLabel={copy("Back to duplicate post")}
+    />
+  );
 }

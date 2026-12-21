@@ -49,7 +49,30 @@ export function validateInspectedMedia(
       return issues;
     }
     const ratio = width / height;
-    if (platform === "instagram") range("aspect_ratio", ratio, 0.8, 1.91);
+    if (platform === "instagram" && context.placement !== "story") {
+      if (context.placement === "both" && (ratio < 0.8 || ratio > 1.91)) {
+        add(
+          "feed_aspect_ratio_unsupported",
+          displayMessage(
+            "This photo is outside Instagram’s feed ratio (4:5 to 1.91:1). Choose Story only, or crop the photo.",
+          ),
+        );
+      } else range("aspect_ratio", ratio, 0.8, 1.91);
+    }
+    if (platform === "instagram" && context.placement === "story") {
+      if (!["image/jpeg", "image/jpg"].includes(media.contentType)) {
+        add("story_image_format_unsupported", displayMessage("Instagram photo Stories must be JPEG."));
+      }
+      if (ratio > 1) {
+        add(
+          "story_image_ratio_recommendation",
+          displayMessage("Instagram recommends a 9:16 photo for Stories. Wider photos may be cropped."),
+          undefined,
+          undefined,
+          "warning",
+        );
+      }
+    }
     if (platform === "threads" && (ratio < 0.01 || ratio > 10))
       add(
         "image_ratio_unverified",
@@ -100,6 +123,17 @@ export function validateInspectedMedia(
       const message = getDisplayMessage(issue) ?? issue.message;
       issue.message = `${width}×${height} image: ${issue.message}`;
       describeDisplayMessage(issue, "{{width}}×{{height}} image: {{message}}", { width, height, message });
+    }
+    return issues;
+  }
+  if (media.contentType === "application/pdf") {
+    if (platform !== "linkedin") {
+      add(
+        "document_not_supported",
+        displayMessage("{{platform}} does not support PDF documents. PDF carousels are only supported on LinkedIn.", {
+          platform: String(platform),
+        }),
+      );
     }
     return issues;
   }

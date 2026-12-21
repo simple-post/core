@@ -5,27 +5,35 @@ import {
   isRepostCapablePlatform,
   isThreadCapablePlatform,
 } from "@simple-post/sdk/platform-names";
+import { toast } from "sonner";
 
 import { AccountRowPicker } from "@/components/account-row-picker";
 import { ComposerColumns } from "@/components/composer-columns";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { PostContentEditorFields, type PostContentEditorProps } from "@/components/post-content-editor-fields";
-import { ScheduleDateTimePicker } from "@/components/schedule-date-time-picker";
+import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { PostingModeChoice } from "@/components/visual/post-composer";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import type { AccountOptionsComponent } from "@/features/platform-options/account-options";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
+import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
+import { getLocalScheduledDateTimeError } from "@/lib/validations/scheduled-time";
 import type { Variant } from "@/lib/workspaces/contracts";
+import type { PostingMode } from "@/types";
 
 import { WorkspacePreview, variantMedia, workspaceFileUrl, workspaceMedia, workspaceThread } from "./preview";
+import { TeamPlanning } from "./team-planning";
 import {
+  canChangeDelivery,
+  workspacePostIntent,
   localTime,
   platformName,
   platforms,
@@ -58,6 +66,7 @@ export function PostEditor({
   uploadFile,
   onPreviewFile,
   renderAccountOptions,
+  instagramPublishing = false,
   ContentEditor = PostContentEditorFields,
 }: {
   workspace: Workspace;
@@ -69,8 +78,11 @@ export function PostEditor({
   onPreviewFile?: (id: string) => void;
   ContentEditor?: (props: PostContentEditorProps) => ReactNode;
   renderAccountOptions?: (props: ComponentProps<typeof AccountOptionsComponent>) => ReactNode;
+  instagramPublishing?: boolean;
 }) {
   const { copy } = useUiCopy();
+  const locked = !!post?.deliveredAt && (!w.member.approver || !canChangeDelivery(post));
+  const [ownerId, setOwnerId] = useState(post ? post.ownerId : w.member.userId);
   const [baseRevision] = useState(post?.revision);
   const connectedPlatforms = platforms.filter((platform) =>
     w.accounts.some((account) => normalizePlatformId(account.platform) === platform),
@@ -118,7 +130,7 @@ export function PostEditor({
   const optionValues = thumbnail
     ? { ...active?.options, thumbnailUrl: workspaceFileUrl(w.id, thumbnail) }
     : active?.options;
-  const ownsConnections = w.member.userId === w.creatorId;
+  const ownsConnections = w.member.role === "Admin";
   const accounts = w.accounts.filter((account) => normalizePlatformId(account.platform) === active?.platform);
   const selectedAccount = active ? workspaceAccountForVariant(accounts, active) : undefined;
   const optionAccount = selectedAccount ? { ...selectedAccount, email: null } : undefined;
@@ -193,8 +205,11 @@ export function PostEditor({
   );
   const canRepost = variants.some((variant) => isRepostCapablePlatform(variant.platform));
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
+  const [dueAt, setDueAt] = useState(() => (post?.dueAt ? localTime(post.dueAt) : ""));
+  const [mode, setMode] = useState<PostingMode>(post?.plannedAt || plannedDay ? "schedule" : "draft");
+  const timed = mode === "schedule";
   const [initialPlan] = useState(() => {
-    if (post) return localTime(post.plannedAt);
+    if (post?.plannedAt) return localTime(post.plannedAt);
     const next = new Date(Date.now() + 3_600_000);
     const day = new Date(plannedDay ?? Date.now() + 86_400_000);
     day.setHours(next.getHours(), next.getMinutes(), 0, 0);
@@ -256,20 +271,20 @@ export function PostEditor({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!validDate) return;
-          const data = new FormData(e.currentTarget);
-          const value = (k: string) => String(data.get(k) ?? "");
+          const error = timed && !locked && getLocalScheduledDateTimeError(date, time);
+          if (error) {
+            toast.error(scheduledTimeMessage(error, copy));
+            return;
+          }
           const fields = {
-            title: post?.deliveredAt
-              ? post.title
-              : value("title").trim() ||
-                variants
-                  .find((v) => v.caption.trim())
-                  ?.caption.trim()
-                  .slice(0, 80) ||
-                "Untitled post",
-            plannedAt: post && (post.deliveredAt || planned === initialPlan) ? post.plannedAt : validDate.toISOString(),
-            dueAt: value("due") ? new Date(value("due")).toISOString() : null,
-            ownerId: value("owner") || null,
+            intent: locked ? undefined : workspacePostIntent(mode, w.member.approver),
+            plannedAt: timed
+              ? post && (locked || planned === initialPlan)
+                ? post.plannedAt
+                : validDate.toISOString()
+              : null,
+            dueAt: dueAt ? new Date(dueAt).toISOString() : null,
+            ownerId,
             quotePostId: quotePostId || null,
             repost: repost.enabled ? repost : null,
             variants,
@@ -289,7 +304,7 @@ export function PostEditor({
               );
           }
         }}>
-        <fieldset disabled={!!post?.deliveredAt || uploading} className="min-w-0 space-y-4">
+        <fieldset disabled={locked || uploading} className="min-w-0 space-y-4">
           <div className="space-y-2">
             <h2 className="text-sm font-semibold">
               {connectedPlatforms.length > 0 ? copy("Workspace accounts") : copy("Draft channels")}
@@ -379,13 +394,9 @@ export function PostEditor({
                       ? copy("Select a workspace account for {{platform}} above.", {
                           platform: platformName[active.platform],
                         })
-                      : ownsConnections
-                        ? copy("Connect a {{platform}} account to publish from this workspace.", {
-                            platform: platformName[active.platform],
-                          })
-                        : copy("Ask the workspace owner to connect a {{platform}} account before publishing.", {
-                            platform: platformName[active.platform],
-                          })}
+                      : copy("Connect a {{platform}} account to publish from this workspace.", {
+                          platform: platformName[active.platform],
+                        })}
                   </p>
                   {accounts.length === 0 && ownsConnections && (
                     <Button variant="outline" size="sm" asChild>
@@ -402,6 +413,7 @@ export function PostEditor({
                     overrides={{}}
                     options={{ [optionAccount.id]: optionValues }}
                     onChange={changeOptions}
+                    instagramPublishing={instagramPublishing}
                   />
                   {renderAccountOptions?.({
                     workspaceId: w.id,
@@ -496,64 +508,50 @@ export function PostEditor({
             </div>
           ) : null}
         </fieldset>
-        <fieldset disabled={!!post?.deliveredAt} className="space-y-2">
-          <legend className="text-sm font-medium">{copy("Planned publication")}</legend>
-          {post && initialPlan.slice(0, 10) < localTime(new Date().toISOString()).slice(0, 10) ? (
-            <Label>
-              <Input
-                aria-label={copy("Planned publication date and time")}
-                type="datetime-local"
-                required
-                value={planned}
-                onChange={(e) => {
-                  const [d, t] = e.target.value.split("T");
-                  setDate(d);
-                  setTime(t);
-                }}
+        {!locked && (
+          <>
+            <PostingModeChoice postingMode={mode} onPostingModeChange={setMode} disablePostNow={!w.member.approver} />
+            {timed && (
+              <SchedulePickerView
+                settingsHref={workspaceHref("/workspaces/settings", w.id) + "#posting-slots"}
+                scheduledDate={date}
+                scheduledTime={time}
+                onScheduledDateChange={setDate}
+                onScheduledTimeChange={setTime}
               />
-            </Label>
-          ) : (
-            <ScheduleDateTimePicker
-              hideLabel
-              scheduledDate={date}
-              scheduledTime={time}
-              onScheduledDateChange={setDate}
-              onScheduledTimeChange={setTime}
-            />
-          )}
-        </fieldset>
-        <section className="space-y-4">
-          <h2 className="text-sm font-semibold">{copy("Team planning")}</h2>
-          <Label className="min-w-0 flex-col items-stretch">
-            {copy("Post title (optional)")}
-            <Input name="title" maxLength={80} defaultValue={post?.title} disabled={!!post?.deliveredAt} />
-          </Label>
-          <div className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Owner")}
-              <NativeSelect name="owner" defaultValue={post ? (post.ownerId ?? "") : w.member.userId}>
-                <option value="">{copy("Unassigned")}</option>
-                {w.members.map((m) => (
-                  <option key={m.userId} value={m.userId}>
-                    {m.user.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Label>
-            <Label className="min-w-0 flex-col items-stretch">
-              {copy("Internal deadline")}
-              <Input type="datetime-local" name="due" defaultValue={post?.dueAt ? localTime(post.dueAt) : ""} />
-            </Label>
-          </div>
-        </section>
-        {currentReview && (!currentReview.outcome || currentReview.outcome === "approved") && !post?.deliveredAt && (
-          <p className="text-sm text-muted-foreground">
-            {copy("Changing the content, destination, or planned time requires a new review.")}
-          </p>
+            )}
+          </>
         )}
+        <TeamPlanning
+          members={w.members}
+          ownerId={ownerId}
+          dueAt={dueAt}
+          onOwnerChange={setOwnerId}
+          onDeadlineChange={setDueAt}
+        />
+        {currentReview &&
+          (!currentReview.outcome || currentReview.outcome === "approved") &&
+          !locked &&
+          !w.member.approver && (
+            <p className="text-sm text-muted-foreground">
+              {copy("Changing the content, destination, or planned time requires a new review.")}
+            </p>
+          )}
         <div className="flex flex-wrap items-end gap-3">
           <Button size="sm" disabled={variants.length === 0 || uploading || !validDate}>
-            {uploading ? copy("Uploading…") : post ? copy("Save changes") : copy("Save draft")}
+            {uploading
+              ? copy("Uploading…")
+              : !locked && timed
+                ? w.member.approver
+                  ? post?.deliveredAt
+                    ? copy("Save changes")
+                    : copy("Schedule Post")
+                  : copy("Submit for review")
+                : mode === "now"
+                  ? copy("Post Now")
+                  : post
+                    ? copy("Save changes")
+                    : copy("Save draft")}
           </Button>
           <Button variant="outline" size="sm" type="button" onClick={close}>
             {copy("Cancel")}

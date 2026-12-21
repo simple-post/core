@@ -6,6 +6,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSession } from "@/lib/auth/auth-client";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { LinkUtmDraft } from "@/lib/link-utm/schema";
+import { linkUtmDraftFromStored } from "@/lib/link-utm/schema";
 import { previewId } from "@/lib/preview/recovery";
 import type { AccountOptionsMap, MediaFile, PostingMode, ThreadSegment } from "@/types";
 
@@ -24,9 +26,16 @@ export interface DraftRepostSettings {
   delayHours: number;
 }
 
+export interface DraftFirstCommentSettings {
+  enabled: boolean;
+  text: string;
+  delayMinutes: number;
+}
+
 /** Team workspace planning fields. Personal drafts leave this null. */
 export interface WorkspacePlanning {
-  title: string;
+  categoryId?: string | null;
+  mode?: PostingMode;
   /** Undefined means the current member, the default for a new post. */
   ownerId?: string | null;
   /** Local "YYYY-MM-DDTHH:mm", or empty for no deadline. */
@@ -46,6 +55,8 @@ export interface PostDraftState {
   accountOptions: AccountOptionsMap;
   accountOverrides: DraftAccountOverridesMap;
   repostSettings: DraftRepostSettings;
+  linkUtm: LinkUtmDraft;
+  firstComment: DraftFirstCommentSettings;
   thread: ThreadSegment[];
   quotePostId: string | null;
   planning?: WorkspacePlanning | null;
@@ -72,6 +83,8 @@ interface PostDraftContextValue extends PostDraftState {
   setAccountOptions: (value: AccountOptionsMap) => void;
   setAccountOverrides: (value: DraftAccountOverridesMap) => void;
   setRepostSettings: (value: DraftRepostSettings) => void;
+  setLinkUtm: (value: LinkUtmDraft) => void;
+  setFirstComment: (value: DraftFirstCommentSettings) => void;
   updateAccountOverride: (accountId: string, updates: Partial<DraftAccountOverride>) => void;
   setAccountOverrideEnabled: (accountId: string, enabled: boolean) => void;
   setAccountOverrideMessage: (accountId: string, message: string) => void;
@@ -103,6 +116,12 @@ const DEFAULT_DRAFT: PostDraftState = {
   repostSettings: {
     enabled: false,
     delayHours: 12,
+  },
+  linkUtm: null,
+  firstComment: {
+    enabled: false,
+    text: "",
+    delayMinutes: 0,
   },
   thread: [],
   quotePostId: null,
@@ -139,11 +158,11 @@ function normalizeMedia(value: unknown): MediaFile[] {
         return null;
       }
 
-      const { id, url, thumbnailUrl, type, filename, size, durationSec } = item;
+      const { id, url, thumbnailUrl, altText, title, type, contentType, filename, size, durationSec } = item;
       if (
         typeof id !== "string" ||
         typeof url !== "string" ||
-        (type !== "image" && type !== "video") ||
+        (type !== "image" && type !== "video" && type !== "document") ||
         typeof filename !== "string" ||
         typeof size !== "number"
       ) {
@@ -154,7 +173,10 @@ function normalizeMedia(value: unknown): MediaFile[] {
         id,
         url,
         thumbnailUrl: typeof thumbnailUrl === "string" ? thumbnailUrl : undefined,
+        altText: typeof altText === "string" ? altText : undefined,
+        title: typeof title === "string" ? title : undefined,
         type,
+        contentType: typeof contentType === "string" ? contentType : undefined,
         filename,
         size,
         durationSec: typeof durationSec === "number" ? durationSec : undefined,
@@ -220,6 +242,21 @@ function normalizeRepostSettings(value: unknown): DraftRepostSettings {
   };
 }
 
+function normalizeFirstCommentSettings(value: unknown): DraftFirstCommentSettings {
+  if (!isRecord(value)) {
+    return DEFAULT_DRAFT.firstComment;
+  }
+
+  return {
+    enabled: value.enabled === true,
+    text: typeof value.text === "string" ? value.text : DEFAULT_DRAFT.firstComment.text,
+    delayMinutes:
+      typeof value.delayMinutes === "number" && Number.isFinite(value.delayMinutes) && value.delayMinutes >= 0
+        ? Math.min(24 * 60 * 7, Math.round(value.delayMinutes))
+        : DEFAULT_DRAFT.firstComment.delayMinutes,
+  };
+}
+
 function normalizeStoredDraft(value: unknown): PostDraftState | null {
   const candidate = isRecord(value) && isRecord(value.draft) ? value.draft : value;
   if (!isRecord(candidate)) {
@@ -245,6 +282,10 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
     accountOptions: isRecord(candidate.accountOptions) ? (candidate.accountOptions as AccountOptionsMap) : {},
     accountOverrides: normalizeAccountOverrides(candidate.accountOverrides),
     repostSettings: normalizeRepostSettings(candidate.repostSettings),
+    linkUtm: linkUtmDraftFromStored(
+      candidate.linkUtm && typeof candidate.linkUtm === "object" ? (candidate.linkUtm as Record<string, string>) : null,
+    ),
+    firstComment: normalizeFirstCommentSettings(candidate.firstComment),
     thread: normalizeThread(candidate.thread),
     quotePostId: typeof candidate.quotePostId === "string" ? candidate.quotePostId : null,
     planning: normalizePlanning(candidate.planning),
@@ -254,7 +295,12 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
 function normalizePlanning(value: unknown): WorkspacePlanning | null {
   if (!isRecord(value)) return null;
   return {
-    title: typeof value.title === "string" ? value.title : "",
+    ...(isPostingMode(value.mode)
+      ? { mode: value.mode }
+      : typeof value.timed === "boolean"
+        ? { mode: value.timed ? ("schedule" as const) : ("draft" as const) }
+        : {}),
+    ...(typeof value.categoryId === "string" || value.categoryId === null ? { categoryId: value.categoryId } : {}),
     ...(typeof value.ownerId === "string" || value.ownerId === null ? { ownerId: value.ownerId } : {}),
     dueAt: typeof value.dueAt === "string" ? value.dueAt : "",
     ...(typeof value.baseRevision === "number" ? { baseRevision: value.baseRevision } : {}),
@@ -271,9 +317,13 @@ function hasPersistableDraft(draft: PostDraftState, defaultAccountIds?: string[]
     draft.scheduledTime.length > 0 ||
     Object.keys(draft.accountOptions).length > 0 ||
     Object.keys(draft.accountOverrides).length > 0 ||
+    draft.firstComment.enabled ||
+    draft.firstComment.text.length > 0 ||
     draft.thread.length > 0 ||
     draft.quotePostId !== null ||
-    !!draft.planning?.title ||
+    draft.planning?.mode === "schedule" ||
+    draft.planning?.mode === "now" ||
+    !!draft.planning?.categoryId ||
     !!draft.planning?.dueAt ||
     draft.planning?.ownerId !== undefined
   );
@@ -358,6 +408,10 @@ export function PostDraftProvider({
   const [accountOptions, setAccountOptionsState] = useState<AccountOptionsMap>(initial.accountOptions);
   const [accountOverrides, setAccountOverridesState] = useState<DraftAccountOverridesMap>(initial.accountOverrides);
   const [repostSettings, setRepostSettingsState] = useState<DraftRepostSettings>(initial.repostSettings);
+  const [linkUtm, setLinkUtmState] = useState<LinkUtmDraft>(initial.linkUtm ?? null);
+  const [firstComment, setFirstCommentState] = useState<DraftFirstCommentSettings>(
+    initial.firstComment ?? DEFAULT_DRAFT.firstComment,
+  );
   const [thread, setThreadState] = useState<ThreadSegment[]>(initial.thread);
   const [quotePostId, setQuotePostIdState] = useState<string | null>(initial.quotePostId);
   const [preview, setPreview] = useState(initial.preview);
@@ -374,6 +428,8 @@ export function PostDraftProvider({
     setAccountOptionsState(draft.accountOptions);
     setAccountOverridesState(draft.accountOverrides);
     setRepostSettingsState(draft.repostSettings);
+    setLinkUtmState(draft.linkUtm ?? null);
+    setFirstCommentState(draft.firstComment ?? DEFAULT_DRAFT.firstComment);
     setThreadState(draft.thread);
     setQuotePostIdState(draft.quotePostId);
     setPreview(draft.preview);
@@ -444,6 +500,11 @@ export function PostDraftProvider({
     (value: DraftRepostSettings) => updateDraft({ repostSettings: value }),
     [updateDraft],
   );
+  const setLinkUtm = useCallback((value: LinkUtmDraft) => updateDraft({ linkUtm: value }), [updateDraft]);
+  const setFirstComment = useCallback(
+    (value: DraftFirstCommentSettings) => updateDraft({ firstComment: value }),
+    [updateDraft],
+  );
   const setThread = useCallback((value: ThreadSegment[]) => updateDraft({ thread: value }), [updateDraft]);
   const setQuotePostId = useCallback((value: string | null) => updateDraft({ quotePostId: value }), [updateDraft]);
   const setPlanning = useCallback((value: WorkspacePlanning) => updateDraft({ planning: value }), [updateDraft]);
@@ -459,6 +520,8 @@ export function PostDraftProvider({
       accountOptions,
       accountOverrides,
       repostSettings,
+      linkUtm,
+      firstComment,
       thread,
       quotePostId,
       preview,
@@ -471,6 +534,8 @@ export function PostDraftProvider({
       media,
       postingMode,
       repostSettings,
+      linkUtm,
+      firstComment,
       scheduledDate,
       scheduledTime,
       selectedAccountIds,
@@ -718,6 +783,8 @@ export function PostDraftProvider({
       accountOptions,
       accountOverrides,
       repostSettings,
+      linkUtm,
+      firstComment,
       thread,
       quotePostId,
       preview,
@@ -732,6 +799,8 @@ export function PostDraftProvider({
       setAccountOptions,
       setAccountOverrides,
       setRepostSettings,
+      setLinkUtm,
+      setFirstComment,
       setThread,
       setQuotePostId,
       setPlanning,
@@ -761,6 +830,8 @@ export function PostDraftProvider({
       media,
       postingMode,
       repostSettings,
+      linkUtm,
+      firstComment,
       scheduledDate,
       scheduledTime,
       selectedAccountIds,
@@ -779,6 +850,8 @@ export function PostDraftProvider({
       setAccountOptions,
       setAccountOverrides,
       setRepostSettings,
+      setLinkUtm,
+      setFirstComment,
       setThread,
       setQuotePostId,
       setPlanning,

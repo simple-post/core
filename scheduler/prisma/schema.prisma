@@ -11,6 +11,7 @@ datasource db {
 }
 
 enum Feature {
+  MEDIA
   IMAGE_FITTING
   PLUGIN_EXTENSIONS
   POST_ANALYTICS
@@ -18,6 +19,7 @@ enum Feature {
   TEAM_WORKSPACES
   VIDEO_EDITOR
   FEED
+  BIGBANG
 }
 
 model UserFeature {
@@ -32,7 +34,23 @@ model UserFeature {
   @@map("user_feature")
 }
 
+// Source link survives post edits without modifying the public SDK attachment contract.
+model MediaSource {
+  additionalAssetIds String[] @default([])
+  urlHash String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assetId String
+  @@index([userId, assetId])
+  @@map("media_source")
+}
+
 model User {
+  mediaSeries MediaSeries[]
+  seriesAlbums SeriesAlbum[]
+  captionRequests MediaCaptionRequest[]
+  mediaSources MediaSource[]
+  mediaOwnerId String? @unique
   previewTransfers PreviewTransfer[]
   partnerConnections PartnerConnection[]
   personalWorkspaceName String @default("Personal Workspace")
@@ -74,6 +92,7 @@ model User {
   repostSettings               UserRepostSettings?
   threadsScheduleMarkers        ThreadsScheduleMarker[]
   postingSlots                 PostingSlot[]
+  postCategories               PostCategory[]
   publishingPreferences        UserPublishingPreferences?
   editorSessions               PostEditorSession[]
   photoVideoProjects           PhotoVideoProject[]
@@ -240,12 +259,59 @@ model PostingSlot {
   time     String // "HH:mm" (24h)
   weekdays Int[] // enabled days of week, 0 = Sunday … 6 = Saturday (JS Date#getDay)
 
+  // Slot scope. All null = the Personal general scope (every pre-existing row).
+  workspaceId String? // null = Personal; else the team workspace the slot belongs to
+  workspace   TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  accountId   String? // null = every account; else one connected account
+  account     ConnectedAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  categoryId  String? // null = no category
+  category    PostCategory? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([userId, time])
   @@index([userId])
+  @@index([userId, workspaceId])
+  @@index([workspaceId])
+  @@index([categoryId])
+  @@index([accountId])
   @@map("posting_slot")
+}
+
+model PostCategory {
+  id          String  @id @default(cuid())
+  userId      String // owner: the user (Personal) or the workspace creator
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String? // null = Personal
+  workspace   TeamWorkspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String // 1..40 chars, unique per scope case-insensitively (enforced in code)
+  color       String // one of a fixed palette
+  position    Int     @default(0)
+  paused      Boolean @default(false) // scheduled posts in this category do not publish
+  shuffle     Boolean @default(false) // next slot is a random upcoming slot, not the soonest
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  posts Post[]
+  teamPosts TeamPost[]
+  slots PostingSlot[]
+
+  @@index([userId, workspaceId])
+  @@index([workspaceId])
+  @@map("post_category")
+}
+
+model PostAccountSchedule {
+  postId       String
+  post         Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  accountId    String
+  account      ConnectedAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  scheduledFor DateTime
+
+  @@id([postId, accountId])
+  @@index([scheduledFor])
+  @@map("post_account_schedule")
 }
 
 // Calendar reminders for schedules verified in the native Threads composer.
@@ -352,6 +418,8 @@ model ConnectedAccount {
 
   // Relations
   posts                   Post[]
+  accountSchedules        PostAccountSchedule[]
+  postingSlots            PostingSlot[]
   disconnectNotifications AccountDisconnectNotification[]
   postAnalytics           PostAnalytics[]
   analyticsSnapshots      AccountAnalyticsSnapshot[]
@@ -433,6 +501,10 @@ model PendingOAuthConnection {
 
 // Posts saved as drafts, scheduled for dispatch, or already processed
 model Post {
+  repeatRule Json?
+  // Root of a recycled post family. Survives deletion of the original.
+  recycledFromId String?
+  shares PostShare[]
   previewLink PreviewPost?
   // Transferred workspace deliveries retain their original media namespace.
   storageOwnerId String?
@@ -466,6 +538,17 @@ model Post {
   repostErrorMessage String?
   repostErrorDetails Json?
 
+  // First comment configuration and execution state.
+  firstCommentEnabled      Boolean   @default(false)
+  firstCommentText         String?
+  firstCommentDelayMinutes Int       @default(0)
+  firstCommentDueAt        DateTime?
+  firstCommentStatus       String    @default("not_applicable") // "not_applicable", "scheduled", "pending", "completed", "failed"
+  firstCommentedAt         DateTime?
+  firstCommentResults      Json?
+  firstCommentErrorMessage String?
+  firstCommentErrorDetails Json?
+
   // Thread support: additional segments after the root post (whose content is
   // Post.message + Post.media). Stored as ThreadSegment[] (see SDK types).
   thread        Json?
@@ -490,6 +573,16 @@ model Post {
   // of publishing twice.
   idempotencyKey String?
 
+  // Optional category (Personal or workspace scoped); cleared if the category is deleted.
+  categoryId String?
+  category   PostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  // Per-account publish times for staggered posts. Empty = every account
+  // publishes at Post.scheduledFor, which stays the dispatcher pointer.
+  accountSchedules PostAccountSchedule[]
+  // Campaign parameters applied to http(s) links in the post text at validation and publish.
+  linkUtm Json?
+
   // Relations
   accounts  ConnectedAccount[]
   media     MediaFile[]
@@ -499,10 +592,12 @@ model Post {
   @@unique([userId, idempotencyKey])
   @@index([userId, status])
   @@index([userId, scheduledFor])
+  @@index([userId, categoryId])
   @@index([quotePostId])
   @@index([workspaceReviewId])
   @@index([storageOwnerId])
   @@index([repostStatus, repostDueAt])
+  @@index([firstCommentStatus, firstCommentDueAt])
   @@map("post")
 }
 
@@ -586,7 +681,9 @@ model MediaFile {
   post         Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   url          String // R2 URL
   thumbnailUrl String? // R2 thumbnail URL
-  type         String // "image" or "video"
+  altText      String? // Snapshot of the image description when attached
+  title        String? // Optional document carousel title (LinkedIn PDF)
+  type         String // "image", "video", or "document"
   filename     String
   size         Int
   durationSec  Float?
@@ -1124,7 +1221,32 @@ model AccountAnalyticsSnapshot {
   @@map("account_analytics_snapshot")
 }
 
+// Retain the opaque remote subject after a workspace cascade until Photo acknowledges cleanup.
+model WorkspaceLibrary {
+  subject String @id
+  workspaceId String? @unique
+  workspace TeamWorkspace? @relation(fields:[workspaceId],references:[id],onDelete:SetNull)
+  touchedAt DateTime @updatedAt
+}
+
+model SeriesAlbum {
+  albumId String @id
+  userId String?
+  user User? @relation(fields:[userId],references:[id],onDelete:Cascade)
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  revision Int @default(1)
+  settings Json
+  @@index([workspaceId])
+  @@index([userId])
+}
+
 model TeamWorkspace {
+  library WorkspaceLibrary?
+  postingSlots PostingSlot[]
+  postCategories PostCategory[]
+  mediaSeries MediaSeries[]
+  seriesAlbums SeriesAlbum[]
   threadsScheduleMarkers ThreadsScheduleMarker[]
   logo String?
   color String @default("indigo")
@@ -1155,6 +1277,7 @@ model TeamMember {
 }
 
 model TeamInvite {
+  inviterEmail String?
   id String @id @default(cuid())
   workspaceId String
   workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -1180,6 +1303,11 @@ model TeamState {
 }
 
 model TeamPost {
+  categoryId String?
+  category PostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  @@index([categoryId])
+  repeatRule Json?
+  shares PostShare[]
   id String @id @default(cuid())
   workspaceId String
   workspace TeamWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -1188,7 +1316,7 @@ model TeamPost {
   title String
   ownerId String?
   dueAt DateTime?
-  plannedAt DateTime
+  plannedAt DateTime?
   variants Json
   quotePostId String?
   repost Json?
@@ -1251,6 +1379,7 @@ model TeamFileChunk {
 }
 
 model PartnerConnection {
+  shareMedia Boolean @default(false)
   id String @id
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1337,4 +1466,66 @@ model PreviewPost {
 
   @@index([digest])
   @@map("preview_post")
+}
+
+model MediaSeries {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  name String
+  requestKey String
+  workspaceId String?
+  workspace TeamWorkspace? @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  config Json
+  queue Json
+  used String[] @default([])
+  status String @default("active")
+  nextAt DateTime
+  lastSlot DateTime?
+  claim String?
+  error String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  outputs MediaSeriesOutput[]
+  @@unique([userId,requestKey])
+  @@index([status,nextAt])
+  @@index([workspaceId])
+  @@map("media_series")
+}
+
+model MediaSeriesOutput {
+  id String @id @default(uuid())
+  seriesId String
+  series MediaSeries @relation(fields:[seriesId],references:[id],onDelete:Cascade)
+  postId String
+  slot DateTime
+  assetIds String[] @default([])
+  fileIds String[] @default([])
+  createdAt DateTime @default(now())
+  @@index([seriesId])
+  @@map("media_series_output")
+}
+
+model MediaCaptionRequest {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  count Int
+  createdAt DateTime @default(now())
+  @@index([userId,createdAt])
+  @@map("media_caption_request")
+}
+
+model PostShare {
+  id String @id @default(cuid())
+  token String @unique
+  fixedKey String? @unique
+  creatorId String
+  postId String?
+  post Post? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  teamPostId String?
+  teamPost TeamPost? @relation(fields: [teamPostId], references: [id], onDelete: Cascade)
+  name String?
+  permission String
+  @@index([teamPostId])
 }

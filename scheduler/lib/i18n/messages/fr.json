@@ -9,6 +9,8 @@
   "closeMenu": "Fermer le menu",
   "openMenu": "Ouvrir le menu",
   "signIn": "Se connecter",
+  "signInOrCreate": "Connectez-vous ou créez votre compte",
+  "signInOrCreateHint": "Nouveau ici ? Nous créerons votre compte automatiquement.",
   "signOut": "Se déconnecter",
   "pricing": "Tarifs",
   "guides": "Guides",

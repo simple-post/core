@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
@@ -27,7 +28,7 @@ import {
 import { getAccountTikTokCreatorInfo } from "@/lib/tiktok/account-creator-info";
 import { ForbiddenError } from "@/lib/utils/errors";
 
-import { proposalSchema, sessionCommitSchema, sessionUpdateSchema, sessionValidationSchema } from "./contracts";
+import { getExtensionEditorSchemas, sessionCommitSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
 import {
@@ -131,6 +132,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     teamWorkspacesEnabled: Boolean(context.teamWorkspacesEnabled && context.workspaceActor),
     canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
+    instagramPublishingEnabled: await hasFeature(context.userId, Feature.BIGBANG),
     ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
     ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),
     onboarding: context.readOnly
@@ -203,8 +205,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     ["posts:read"],
     async ({ url }) => {
       if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
-      const endpoint = process.env.VIDEO_DEPTH_URL;
-      const token = process.env.VIDEO_DEPTH_TOKEN;
+      const endpoint = appSettings.VIDEO_DEPTH_URL;
+      const token = appSettings.VIDEO_DEPTH_TOKEN;
       if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
       const signal = AbortSignal.timeout(25_000);
       const photo = await fetch(url, { redirect: "error", signal });
@@ -261,6 +263,9 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     z.object({ sessionId: z.string().uuid() }),
     ["posts:read"],
     ({ sessionId }) => readEditor(context.userId, sessionId),
+  );
+  const { sessionUpdateSchema, sessionValidationSchema, proposalSchema } = getExtensionEditorSchemas(
+    Boolean(context.bigBangEnabled),
   );
   tool("update_post_editor_session", "Keep editor changes", sessionUpdateSchema, ["posts:write"], (input) =>
     updateEditor(context.userId, input),

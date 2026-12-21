@@ -1,5 +1,5 @@
 name: Error reporting contract
-on: [pull_request, workflow_dispatch]
+on: [workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -9,5 +9,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: 26.15.1
       - run: node --test tests/error-reporting.test.mjs

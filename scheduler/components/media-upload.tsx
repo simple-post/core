@@ -1,14 +1,24 @@
 "use client";
 
 import type React from "react";
-import { forwardRef, useContext, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  forwardRef,
+  useContext,
+  useCallback,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { normalizeContentType } from "@simple-post/sdk/media-types";
-import { Upload, X, Video, ImageIcon, AlertCircle, Info, Loader2 } from "lucide-react";
+import { Upload, X, Video, ImageIcon, FileText, AlertCircle, Info, Loader2 } from "lucide-react";
 
-import { PartnerUserContext } from "@/components/partner-context";
+import { PartnerUserContext, MediaContext } from "@/components/partner-context";
 import { PartnerLibrary, PartnerLibraryButton } from "@/components/partner-library";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { UiCopy } from "@/components/ui-copy";
 import { MediaAddStripLabel, mediaAddStripClassName } from "@/components/visual/media-add-strip";
@@ -16,23 +26,32 @@ import { SectionLink as Link } from "@/components/visual/section-link";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { logClientError, logClientInfo, logClientWarning } from "@/lib/logger/client";
-import { WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
+import { WEB_PDF_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_BYTES, WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
+import { cacheLocalPdfFile, inspectLocalPdfPageCount } from "@/lib/pdf/pdf-renderer";
 import { generateThumbnail } from "@/lib/utils/client-thumbnail";
 import type { MediaFile } from "@/types";
+
+const DEFAULT_ACCEPTED_TYPES = ["image/*", "video/*"];
+const LINKEDIN_MAX_PDF_PAGES = 300;
 
 interface UploadingFile {
   id: string;
   filename: string;
   progress: number;
-  type: "image" | "video";
+  type: "image" | "video" | "document";
 }
 
 interface MediaUploadProps {
+  postText?: string;
   media: MediaFile[];
   onMediaChange: (media: MediaFile[]) => void;
   maxFiles?: number;
   maxFileSize?: number; // in bytes
   acceptedTypes?: string[];
+  /** Whether the user has access to the LinkedIn PDF carousel feature (BIGBANG). */
+  pdfEnabled?: boolean;
+  /** Whether the currently selected destination accounts allow PDF uploads (LinkedIn-only). */
+  allowPdf?: boolean;
   storeFile?: (file: File) => Promise<MediaFile>;
   onUploadingChange?: (busy: boolean) => void;
   compact?: boolean;
@@ -182,11 +201,18 @@ export async function uploadViaServer(
   return response.json();
 }
 
-function CircularProgress({ progress, type }: { progress: number; type: "image" | "video" }) {
+function CircularProgress({ progress, type }: { progress: number; type: "image" | "video" | "document" }) {
   const { locale } = useUiCopy();
   const radius = 20;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (progress / 100) * circumference;
+
+  let icon = <Video className="h-4 w-4 text-muted-foreground" />;
+  if (type === "image") {
+    icon = <ImageIcon className="h-4 w-4 text-muted-foreground" />;
+  } else if (type === "document") {
+    icon = <FileText className="h-4 w-4 text-muted-foreground" />;
+  }
 
   return (
     <div className="relative flex items-center justify-center">
@@ -214,11 +240,7 @@ function CircularProgress({ progress, type }: { progress: number; type: "image" 
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        {type === "image" ? (
-          <ImageIcon className="h-4 w-4 text-muted-foreground" />
-        ) : (
-          <Video className="h-4 w-4 text-muted-foreground" />
-        )}
+        {icon}
         <span className="text-[10px] text-muted-foreground mt-0.5">
           {new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(progress / 100)}
         </span>
@@ -230,10 +252,13 @@ function CircularProgress({ progress, type }: { progress: number; type: "image" 
 export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(function MediaUpload(
   {
     media,
+    postText,
     onMediaChange,
     maxFiles = WEB_UPLOAD_MAX_FILES,
     maxFileSize = WEB_UPLOAD_MAX_BYTES,
-    acceptedTypes = ["image/*", "video/*"],
+    acceptedTypes = DEFAULT_ACCEPTED_TYPES,
+    pdfEnabled = false,
+    allowPdf = false,
     compact = false,
     storeFile,
     onUploadingChange,
@@ -246,21 +271,39 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   const [errors, setErrors] = useState<string[]>([]);
   const [uploading, setUploading] = useState<UploadingFile[]>([]);
 
+  const canUploadPdf = pdfEnabled && allowPdf;
+  const effectiveAcceptedTypes = useMemo(
+    () => (canUploadPdf ? [...new Set([...acceptedTypes, "application/pdf"])] : acceptedTypes),
+    [acceptedTypes, canUploadPdf],
+  );
+  const inputAccept = canUploadPdf ? [...effectiveAcceptedTypes, ".pdf"].join(",") : effectiveAcceptedTypes.join(",");
+  const pdfMaxFileSize = storeFile ? maxFileSize : Math.max(maxFileSize, WEB_PDF_UPLOAD_MAX_BYTES);
+
   const validateFile = useCallback(
     (file: File): string | null => {
-      if (file.size > maxFileSize) {
-        return copy("{{filename}} is too large. Maximum size is {{size, number}} MiB.", {
-          filename: file.name,
-          size: Math.round(maxFileSize / (1024 * 1024)),
-        });
-      }
-
       const resolvedType = resolveContentType(file);
       if (!resolvedType) {
         return copy("{{filename}} is not a supported file type.", { filename: file.name });
       }
 
-      const isValidType = acceptedTypes.some((type) => {
+      if (resolvedType === "application/pdf" && !canUploadPdf) {
+        if (!pdfEnabled) {
+          return copy("{{filename}} is not a supported file type.", { filename: file.name });
+        }
+        return copy(
+          "PDF carousels are only supported for LinkedIn. Select only LinkedIn accounts or customize your LinkedIn post.",
+        );
+      }
+
+      const fileLimit = resolvedType === "application/pdf" ? pdfMaxFileSize : maxFileSize;
+      if (file.size > fileLimit) {
+        return copy("{{filename}} is too large. Maximum size is {{size, number}} MiB.", {
+          filename: file.name,
+          size: Math.round(fileLimit / (1024 * 1024)),
+        });
+      }
+
+      const isValidType = effectiveAcceptedTypes.some((type) => {
         if (type.endsWith("/*")) {
           return resolvedType.startsWith(type.slice(0, -1));
         }
@@ -273,7 +316,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
 
       return null;
     },
-    [acceptedTypes, maxFileSize, copy],
+    [canUploadPdf, pdfEnabled, effectiveAcceptedTypes, maxFileSize, pdfMaxFileSize, copy],
   );
 
   const uploadFile = useCallback(
@@ -283,7 +326,12 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       if (!resolvedContentType) {
         throw new Error(copy("Unsupported file type"));
       }
-      const mediaType: "image" | "video" = resolvedContentType.startsWith("video/") ? "video" : "image";
+      let mediaType: "image" | "video" | "document" = "image";
+      if (resolvedContentType.startsWith("video/")) {
+        mediaType = "video";
+      } else if (resolvedContentType === "application/pdf") {
+        mediaType = "document";
+      }
       const durationSec = await getVideoDurationSec(file, resolvedContentType);
 
       // Add to uploading state
@@ -292,6 +340,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       try {
         if (storeFile) {
           const result = await storeFile(file);
+          if (mediaType === "document") {
+            await cacheLocalPdfFile(result.url, file);
+          }
           setUploading((prev) => prev.filter((u) => u.id !== id));
           return result;
         }
@@ -352,6 +403,10 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           setUploading((prev) => prev.map((u) => (u.id === id ? { ...u, progress: 90 } : u)));
         }
 
+        if (mediaType === "document") {
+          await cacheLocalPdfFile(publicUrl, file);
+        }
+
         setUploading((prev) => prev.map((u) => (u.id === id ? { ...u, progress: 100 } : u)));
 
         // Remove from uploading state
@@ -362,6 +417,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           url: publicUrl,
           thumbnailUrl,
           type: mediaType,
+          contentType: resolvedContentType,
           filename: file.name,
           size: file.size,
           durationSec,
@@ -375,7 +431,12 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [copy, storeFile],
   );
 
-  const userId = useContext(PartnerUserContext);
+  const partnerId = useContext(PartnerUserContext);
+  const mediaService = useContext(MediaContext);
+  const userId = mediaService?.userId ?? partnerId;
+  const mediaEnabled = !!mediaService && !storeFile;
+  const [saveUploads, save] = useState(false);
+  const Picker = mediaEnabled ? mediaService.Picker : PartnerLibrary;
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [partnerImporting, setPartnerImporting] = useState(false);
   const latestMedia = useRef(media);
@@ -402,6 +463,23 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           continue;
         }
 
+        if (resolveContentType(file) === "application/pdf") {
+          const pageCount = await inspectLocalPdfPageCount(file);
+          if (pageCount !== null && pageCount > LINKEDIN_MAX_PDF_PAGES) {
+            newErrors.push(
+              copy(
+                "{{filename}} has {{pages, number}} pages. LinkedIn PDF carousels support up to {{limit, number}} pages.",
+                {
+                  filename: file.name,
+                  pages: pageCount,
+                  limit: LINKEDIN_MAX_PDF_PAGES,
+                },
+              ),
+            );
+            continue;
+          }
+        }
+
         filesToUpload.push(file);
       }
 
@@ -417,7 +495,15 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
         // Upload files in parallel
         const uploadPromises = filesToUpload.map(async (file) => {
           try {
-            return await uploadFile(file);
+            const result = await uploadFile(file);
+            if (result && result.type !== "document" && mediaEnabled && saveUploads) {
+              try {
+                await mediaService.save(file, result.url);
+              } catch {
+                setErrors((prev) => [...prev, copy("Attached to the post, but saving to Media failed.")]);
+              }
+            }
+            return result;
           } catch (error) {
             logClientError(error, "Failed to upload media file", { filename: file.name, size: file.size });
             setErrors((prev) => [
@@ -445,6 +531,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
     [
       media,
       partnerImporting,
+      mediaEnabled,
+      mediaService,
+      saveUploads,
       uploading.length,
       maxFiles,
       onMediaChange,
@@ -497,6 +586,10 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   const removeMedia = (id: string) => {
     onMediaChange(media.filter((m) => m.id !== id));
     setErrors([]); // Clear errors when removing files
+  };
+
+  const updateDocumentTitle = (id: string, title: string) => {
+    onMediaChange(media.map((m) => (m.id === id ? { ...m, title: title || undefined } : m)));
   };
 
   const formatFileSize = (bytes: number) => {
@@ -561,10 +654,10 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       aria-disabled={cannotAddMore}
       onKeyDown={handleKeyDown}>
       <input
-        aria-label={copy("Upload images or videos")}
+        aria-label={canUploadPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
         type="file"
         multiple
-        accept={acceptedTypes.join(",")}
+        accept={inputAccept}
         onChange={handleFileInput}
         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         disabled={cannotAddMore}
@@ -594,11 +687,11 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       aria-disabled={isUploading || totalFiles >= maxFiles}
       onKeyDown={handleKeyDown}>
       <input
-        aria-label={copy("Upload images or videos")}
+        aria-label={canUploadPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
         type="file"
         id="media-upload"
         multiple
-        accept={acceptedTypes.join(",")}
+        accept={inputAccept}
         onChange={handleFileInput}
         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         disabled={totalFiles >= maxFiles || isUploading}
@@ -615,7 +708,9 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
             ? copy("Uploading...")
             : dragActive
               ? copy("Drop files here")
-              : copy("Click to upload or drag and drop")}
+              : mediaEnabled
+                ? "Upload from device"
+                : copy("Click to upload or drag and drop")}
         </p>
         <p className="text-xs text-muted-foreground">
           {copy("Images and videos up to {{size, number}} MiB each", {
@@ -646,24 +741,33 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
       tabIndex={0}
       onKeyDown={handleKeyDown}>
       <input
-        aria-label={copy("Upload images or videos")}
+        aria-label={canUploadPdf ? copy("Upload images, videos, or PDF") : copy("Upload images or videos")}
         type="file"
         multiple
-        accept={acceptedTypes.join(",")}
+        accept={inputAccept}
         onChange={handleFileInput}
         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
         disabled={isUploading}
         ref={fileInputRef}
       />
-      <MediaAddStripLabel uploading={isUploading} />
+      {mediaEnabled && !isUploading && !canUploadPdf ? (
+        <span className="text-xs">Upload from device</span>
+      ) : (
+        <MediaAddStripLabel uploading={isUploading} allowPdf={canUploadPdf} />
+      )}
     </div>
   );
 
-  const partnerButton =
-    !storeFile && userId ? <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} /> : null;
+  const partnerButton = mediaEnabled ? (
+    <Button type="button" size="sm" variant="outline" disabled={!canAddMore} onClick={() => setLibraryOpen(true)}>
+      Choose from Media
+    </Button>
+  ) : !storeFile && userId ? (
+    <PartnerLibraryButton disabled={!canAddMore} open={() => setLibraryOpen(true)} />
+  ) : null;
   const addMediaRow = (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 min-w-0">{stripUploadArea}</div>
+    <div className={mediaEnabled ? "flex flex-wrap items-center gap-2" : "flex items-center gap-2"}>
+      <div className={mediaEnabled ? "min-w-36 flex-1" : "flex-1 min-w-0"}>{stripUploadArea}</div>
       {partnerButton}
       {uploadLimitsInfo()}
     </div>
@@ -671,7 +775,20 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
   return (
     <div className="space-y-4">
       {libraryOpen && userId && (
-        <PartnerLibrary
+        <Picker
+          {...(mediaEnabled
+            ? {
+                postText,
+                ...(canUploadPdf
+                  ? {
+                      attachPdf: (file: File) => {
+                        setLibraryOpen(false);
+                        void processFiles([file]);
+                      },
+                    }
+                  : {}),
+              }
+            : {})}
           userId={userId}
           remaining={maxFiles - totalFiles}
           close={() => setLibraryOpen(false)}
@@ -681,6 +798,12 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           }}
           add={(files) => onMediaChange([...latestMedia.current, ...files])}
         />
+      )}
+      {mediaEnabled && (
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={saveUploads} onChange={(e) => save(e.target.checked)} />
+          Save device uploads to Media
+        </label>
       )}
       {/* Show upload area when no media and nothing uploading */}
       {media.length === 0 &&
@@ -728,6 +851,30 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
                       target.src = "/broken-image.png";
                     }}
                   />
+                ) : file.type === "document" ? (
+                  <>
+                    {file.thumbnailUrl ? (
+                      <img
+                        src={file.thumbnailUrl}
+                        alt={file.title || file.filename}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.src = "/broken-image.png";
+                        }}
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center gap-1.5 p-3 text-center">
+                        <FileText className="h-8 w-8 text-muted-foreground" />
+                        <span className="text-[11px] font-medium text-muted-foreground line-clamp-2 break-all">
+                          {file.filename}
+                        </span>
+                      </div>
+                    )}
+                    <span className="absolute bottom-2 start-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                      PDF
+                    </span>
+                  </>
                 ) : (
                   <>
                     {file.thumbnailUrl ? (
@@ -757,7 +904,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
               </div>
 
               {/* File Info Overlay */}
-              <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-white p-2 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="absolute bottom-0 left-0 right-0 bg-black/70 text-white p-2 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                 <p className="text-xs truncate">{file.filename}</p>
                 <p className="text-xs text-gray-300">{formatFileSize(file.size)}</p>
               </div>
@@ -777,6 +924,8 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
               <div className="absolute top-2 start-2 opacity-75">
                 {file.type === "image" ? (
                   <ImageIcon className="h-3 w-3 text-white drop-shadow-sm" />
+                ) : file.type === "document" ? (
+                  <FileText className="h-3 w-3 text-white drop-shadow-sm" />
                 ) : (
                   <Video className="h-3 w-3 text-white drop-shadow-sm" />
                 )}
@@ -800,6 +949,26 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
           {canAddMore && (partnerButton ? <div className="col-span-full">{addMediaRow}</div> : compactAddButton)}
         </div>
       )}
+
+      {/* LinkedIn PDF carousel title editor */}
+      {media
+        .filter((file) => file.type === "document")
+        .map((file) => (
+          <div key={`title-${file.id}`} className="space-y-1.5">
+            <label htmlFor={`document-title-${file.id}`} className="block text-xs font-medium text-muted-foreground">
+              {copy("Carousel title")}
+            </label>
+            <Input
+              id={`document-title-${file.id}`}
+              type="text"
+              maxLength={400}
+              value={file.title ?? ""}
+              onChange={(event) => updateDocumentTitle(file.id, event.target.value)}
+              placeholder={file.filename.replace(/\.pdf$/i, "") || copy("Document title")}
+              className="h-8 text-sm"
+            />
+          </div>
+        ))}
     </div>
   );
 });

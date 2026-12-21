@@ -1,0 +1,77 @@
+import { createHash } from "node:crypto";
+
+import { mediaUsage } from "@/lib/media-library/usage";
+import { prisma } from "@/lib/prisma";
+
+jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
+jest.mock("@/lib/prisma", () => ({ prisma: { mediaSource: { findMany: jest.fn() }, post: { findMany: jest.fn() } } }));
+const media = [{ url: "first" }, { url: "second" }];
+const base = {
+  status: "published",
+  message: "Hello",
+  publishedAt: new Date(),
+  scheduledFor: new Date(),
+  accounts: [
+    { id: "a", platform: "x" },
+    { id: "b", platform: "threads" },
+  ],
+  media,
+};
+it("counts each effective post once including overrides, partial deliveries and thread segments", async () => {
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue(
+    media.map(({ url }) => ({ assetId: url, urlHash: createHash("sha256").update(url).digest("hex") })),
+  );
+  (prisma.post.findMany as jest.Mock).mockResolvedValue([
+    { ...base, id: "one", thread: [{ media }] },
+    {
+      ...base,
+      id: "two",
+      status: "scheduled",
+      accountOverrides: { a: { media: [] }, b: { media: [], thread: [{ media: [media[0]] }] } },
+    },
+    {
+      ...base,
+      id: "three",
+      status: "failed",
+      accountResults: { a: { accountId: "a", platform: "x", success: false } },
+      media: [media[0]],
+      thread: [{ media: [media[1]] }],
+      threadResults: {
+        a: [
+          { index: 0, success: true },
+          { index: 1, success: false },
+        ],
+      },
+    },
+    { ...base, id: "four", status: "failed" },
+    { ...base, id: "five", status: "published", accountOverrides: { a: { media: [] }, b: { media: [] } } },
+  ]);
+  const { counts, history } = await mediaUsage("me");
+  expect(counts).toEqual({ first: { published: 2, scheduled: 1 }, second: { published: 1, scheduled: 0 } });
+  expect(history).toEqual([]);
+  expect(prisma.post.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { userId: "me", workspaceReviewId: null, status: { in: ["scheduled", "pending", "published", "failed"] } },
+    }),
+  );
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue([
+    { assetId: "second", urlHash: createHash("sha256").update("second").digest("hex") },
+  ]);
+  const second = await mediaUsage("me", "second");
+  expect(second.history).toMatchObject([{ id: "one", platforms: ["x", "threads"] }]);
+  expect(prisma.mediaSource.findMany).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      where: { userId: "me", OR: [{ assetId: "second" }, { additionalAssetIds: { has: "second" } }] },
+    }),
+  );
+});
+
+it("attributes a rendered video once to every original image", async () => {
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue([
+    { assetId: "a", additionalAssetIds: ["b", "c"], urlHash: createHash("sha256").update("first").digest("hex") },
+  ]);
+  (prisma.post.findMany as jest.Mock).mockResolvedValue([{ ...base, id: "video" }]);
+  const { counts } = await mediaUsage("me");
+  expect(Object.keys(counts)).toEqual(["a", "b", "c"]);
+  expect(counts.c.published).toBe(1);
+});

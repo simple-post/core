@@ -115,12 +115,8 @@ export function OnboardingModal() {
         }
         connectAssistant={
           <>
-            <Button
-              type="button"
-              size="sm"
-              variant={assistantSkipped ? "outline" : "default"}
-              onClick={() => setAssistantView("chooser")}>
-              {copy("Choose an assistant")}
+            <Button type="button" size="sm" variant="outline" onClick={() => setAssistantView("chooser")}>
+              {copy("Connect an assistant (optional)")}
               <ArrowRight aria-hidden="true" className="rtl:rotate-180" />
             </Button>
             {!assistantSkipped && (
@@ -144,9 +140,9 @@ export function OnboardingModal() {
           </>
         }
         writeManually={
-          <Button asChild size="sm" variant={assistantSkipped ? "default" : "outline"}>
+          <Button asChild size="sm" variant="default">
             <Link href="/schedule" ref={manualLink}>
-              {copy("Write manually")}
+              {copy("Write your first post")}
             </Link>
           </Button>
         }

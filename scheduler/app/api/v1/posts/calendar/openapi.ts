@@ -17,12 +17,18 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "List posts for a calendar range",
       description:
-        "Returns non-draft posts scheduled between from (inclusive) and to (exclusive) without pagination. The range must be at most 62 days.",
+        "Returns non-draft posts scheduled between from (inclusive) and to (exclusive) without pagination. The range must be at most 62 days. Posts with per-account times (advanced scheduling) are included when any of their times falls inside the range.",
       security: userAuthSecurity,
       requestParams: {
         query: z.object({
           from: z.iso.datetime({ offset: true }),
           to: z.iso.datetime({ offset: true }),
+          category: z
+            .string()
+            .optional()
+            .describe(
+              "A category id, or `none` for uncategorized posts. Requires the advanced scheduling feature; returns 403 otherwise.",
+            ),
         }),
       },
       responses: {

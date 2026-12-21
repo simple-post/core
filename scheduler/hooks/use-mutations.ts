@@ -5,9 +5,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ScheduleWarning } from "@/lib/billing/schedule-warning";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { queryKeys } from "@/lib/query-client";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
-import type { PostingMode, SocialPost } from "@/types";
+import type { MediaFile, PostingMode, SocialPost, ThreadSegment } from "@/types";
 
 import type { PlacementResult } from "@simple-post/sdk";
 
@@ -137,32 +138,24 @@ interface PostMutationParams {
     message: string;
     accountIds: string[];
     postingMode: PostingMode;
+    expectedUpdatedAt?: string;
     scheduledFor?: string;
+    repeatDates?: string[];
+    repeatRule?: StoredRepeatRule | null;
+    recycledFromId?: string;
     accountOptions?: Record<string, unknown>;
     accountOverrides?: Record<string, unknown>;
     repost?: {
       enabled: boolean;
       delayHours: number;
     };
-    media: Array<{
-      id: string;
-      url: string;
-      thumbnailUrl?: string;
-      type: "image" | "video";
-      filename: string;
-      size: number;
-    }>;
-    thread?: Array<{
-      message: string;
-      media?: Array<{
-        id: string;
-        url: string;
-        thumbnailUrl?: string;
-        type: "image" | "video";
-        filename: string;
-        size: number;
-      }>;
-    }>;
+    firstComment?: {
+      enabled: boolean;
+      text: string;
+      delayMinutes: number;
+    };
+    media: MediaFile[];
+    thread?: ThreadSegment[];
     quotePostId?: string | null;
   };
   mode: "create" | "edit";

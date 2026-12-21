@@ -34,7 +34,16 @@ it("isolates concurrent users and keeps identity out of API responses", async ()
     expect.objectContaining({ userEmail: "one@example.com", connectedAccounts: contexts[0].connectedAccounts }),
     "Unexpected API error",
   );
-  expect(await response.json()).toEqual({ error: "Storage failed", code: "INTERNAL_SERVER_ERROR" });
+  const body = await response.json();
+  expect(body).toEqual({
+    error: "Internal server error",
+    code: "INTERNAL_SERVER_ERROR",
+    reference: expect.any(String),
+  });
+  expect(apiLogger.error).toHaveBeenCalledWith(
+    expect.objectContaining({ reference: body.reference }),
+    "Unexpected API error",
+  );
 });
 
 it("retains the email and original error when account lookup fails", async () => {

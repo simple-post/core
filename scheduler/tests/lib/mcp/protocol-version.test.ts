@@ -24,6 +24,7 @@ const TOOL_NAMES = [
   "validate_post",
   "preview_post",
   "show_post_preview",
+  "reply_to_post",
   "record_threads_schedule",
   "create_post",
   "inspect_posts",
@@ -123,6 +124,37 @@ it("returns the browser workflow to remote clients at discovery", async () => {
   expect(result.instructions).toContain("/analytics?platform=youtube");
 });
 
+it("adds advanced scheduling guidance and tools only for BIGBANG accounts", async () => {
+  const discover = async () => {
+    const response = await POST(modernRequest("server/discover"));
+    return response.json();
+  };
+  const toolNames = async () => {
+    const response = await POST(modernRequest("tools/list"));
+    const body = await response.json();
+    return body.result.tools.map((tool: { name: string }) => tool.name);
+  };
+  const plain = await discover();
+  expect(plain.result.instructions).not.toContain("# Advanced scheduling");
+  expect(await toolNames()).not.toContain("get_posting_slots");
+
+  jest.mocked(hasFeature).mockImplementation(async (_user, feature) => feature === Feature.BIGBANG);
+  const advanced = await discover();
+  expect(advanced.result.instructions).toContain("# Advanced scheduling");
+  expect(advanced.result.instructions).toContain('postingMode: "next_slot"');
+  expect(await toolNames()).toEqual(
+    expect.arrayContaining([
+      "get_posting_slots",
+      "update_posting_slots",
+      "get_next_posting_slots",
+      "list_post_categories",
+      "create_post_category",
+      "update_post_category",
+      "delete_post_category",
+    ]),
+  );
+});
+
 it.each([modernRequest, legacyRequest])(
   "advertises the labeled Threads route before creating a post",
   async (request) => {
@@ -202,7 +234,10 @@ it.each([modernRequest, legacyRequest])(
       .mocked(hasFeature)
       .mockImplementation(
         async (_user, feature) =>
-          feature !== Feature.SOCIAL_INBOX && feature !== Feature.TEAM_WORKSPACES && feature !== Feature.FEED,
+          feature !== Feature.SOCIAL_INBOX &&
+          feature !== Feature.TEAM_WORKSPACES &&
+          feature !== Feature.FEED &&
+          feature !== Feature.BIGBANG,
       );
     const toolResponse = await POST(request("tools/list"));
     const toolBody = await toolResponse.json();
@@ -641,4 +676,92 @@ it.each([modernRequest, legacyRequest])("keeps hosted video private when the wor
   } finally {
     process.env = priorEnv;
   }
+});
+
+it("requires both the pilot and explicit scopes to expose media operations", async () => {
+  const previous = { ...process.env };
+  try {
+    process.env.POST_MEDIA_SECRET = "p".repeat(32);
+    process.env.PARTNER_LINK_SECRET = "k".repeat(32);
+    const protocol = await import("@/lib/partner/protocol");
+    const check = jest.spyOn(protocol, "pilot").mockReturnValue(true);
+    try {
+      const list = async (scope: string, enabled: boolean) => {
+        jest.mocked(hasFeature).mockImplementation(async (_user, feature) => enabled && feature === Feature.MEDIA);
+        jest.mocked(authenticateMcpToken).mockResolvedValue({
+          user: { id: "user", email: "test@example.com", emailVerified: true },
+          session: { scope, clientId: "test-client" },
+        } as never);
+        const res = await POST(modernRequest("tools/list"));
+        const body = await res.json();
+        return body.result.tools.map((t: { name: string }) => t.name);
+      };
+      expect(await list("posts:write media:read media:write", false)).not.toContain("list_media");
+      expect(await list("posts:write", true)).not.toContain("list_media");
+      const read = await list("posts:read media:read", true);
+      expect(read).toContain("list_media");
+      expect(read).toContain("list_post_series");
+      expect(read).toContain("browse_series_photos");
+      expect(read).not.toContain("set_series_days");
+      expect(read).not.toContain("organize_media");
+      expect(read).not.toContain("attach_library_media");
+      const attach = await list("media:read posts:write", true);
+      expect(attach).toContain("attach_library_media");
+      expect(attach).not.toContain("organize_media");
+      const response = await POST(modernRequest("tools/list"));
+      const {
+        result: { tools },
+      } = await response.json();
+      expect(
+        tools.find((t: { name: string }) => t.name === "create_post").inputSchema.properties.libraryAssetIds,
+      ).toBeDefined();
+      expect(
+        tools.find((t: { name: string }) => t.name === "attach_library_media")._meta.securitySchemes[0].scopes,
+      ).toEqual(["media:read", "posts:write"]);
+      const service = await import("@/lib/media-library/service");
+      const run = jest
+        .spyOn(service, "library")
+        .mockRejectedValueOnce(new protocol.LinkError("Quota exceeded.", 409))
+        .mockRejectedValueOnce(new Error("internal host error"));
+      try {
+        const call = async () => {
+          const res = await POST(modernRequest("tools/call", { name: "list_media", arguments: {} }));
+          const { result } = await res.json();
+          return result;
+        };
+        expect(await call()).toMatchObject({ isError: true, content: [{ type: "text", text: "Quota exceeded." }] });
+        const failed = await call();
+        expect(failed.isError).toBe(true);
+        expect(JSON.stringify(failed)).not.toContain("internal host error");
+      } finally {
+        run.mockRestore();
+      }
+      expect(await list("posts:write media:read media:write", true)).toEqual(
+        expect.arrayContaining([
+          "list_media",
+          "organize_media",
+          "attach_library_media",
+          "suggest_media_sort",
+          "set_series_days",
+        ]),
+      );
+    } finally {
+      check.mockRestore();
+    }
+  } finally {
+    process.env = previous;
+  }
+});
+
+it("rejects a reply without a numeric parent before looking up an account", async () => {
+  const request = { accountId: "personal", message: "Thanks!", idempotencyKey: "test-reply" };
+  for (const parentPostId of [undefined, "", "https://www.threads.com/@user/post/ABC"]) {
+    const response = await POST(
+      modernRequest("tools/call", { name: "reply_to_post", arguments: { ...request, parentPostId } }),
+    );
+    const body = await response.json();
+    expect(body.error?.code === -32_602 || body.result?.isError === true).toBe(true);
+    expect(JSON.stringify(body)).toContain("parentPostId");
+  }
+  expect(prisma.connectedAccount.findFirst).not.toHaveBeenCalled();
 });

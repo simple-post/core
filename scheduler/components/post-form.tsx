@@ -7,15 +7,22 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { AlertCircle, Info } from "lucide-react";
+import { FIRST_COMMENT_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
+import { DestinationSummary } from "@/components/destination-summary";
 import { HelpLink } from "@/components/help-link";
+import { useRepeatSchedule } from "@/components/repeat-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
+import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
+import { ComposerValidation } from "@/components/visual/composer-validation";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
@@ -25,16 +32,22 @@ import { usePost } from "@/hooks/use-posts";
 import { getAccountDisplayName } from "@/lib/config";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { logClientError } from "@/lib/logger/client";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import {
   failPendingPostingResults,
+  isInstagramPhoto,
   postingOutcomeUncertain,
   mergePostingProgressResult,
   mergePostingProgressResults,
 } from "@/lib/posting/progress-client";
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
+import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
 import { isScheduledTimeError } from "@/lib/utils/api-response-error";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
@@ -56,15 +69,16 @@ import type {
 import { AccountSelector } from "./account-selector";
 import { ComposerColumns } from "./composer-columns";
 import { CreatePostForm } from "./create-post-form";
-import { type ExistingPostMode, normalizeDelayHours } from "./edit-post-draft";
+import { type ExistingPostMode, normalizeDelayHours, normalizeFirstCommentDelayMinutes } from "./edit-post-draft";
 import { WebImageFitReview } from "./image-fit-review";
 import { PostContentEditor } from "./post-content-editor";
 import { usePostDraft } from "./post-draft-context";
 import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
+import { CategoryPicker } from "./scheduling/category-picker";
+import { useSchedulingState } from "./scheduling/use-scheduling-state";
 import { TikTokSettings } from "./tiktok-settings";
-import { ValidationIssueList } from "./validation-issue-list";
 
 interface PostFormProps {
   mode: "create" | "duplicate" | "edit" | "retry";
@@ -96,6 +110,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const isDuplicate = mode === "duplicate";
   const isCreating = isDuplicate;
   const router = useRouter();
+  const queryClient = useQueryClient();
   const {
     message,
     media,
@@ -105,6 +120,9 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     scheduledTime,
     accountOptions,
     accountOverrides,
+    linkUtm,
+    setLinkUtm,
+    firstComment,
     thread,
     quotePostId,
     setMessage,
@@ -116,6 +134,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     setAccountOptions,
     setAccountOverrideMedia,
     setAccountOverrideThread,
+    setFirstComment,
     setThread,
     setQuotePostId,
     addThreadSegment,
@@ -128,6 +147,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   } = usePostDraft();
   const [showPostLinksModal, setShowPostLinksModal] = useState(false);
   const [outcomeUncertain, setOutcomeUncertain] = useState(false);
+  const [receipt, setReceipt] = useState<SocialPost>();
   const [submittedPostId, setSubmittedPostId] = useState<string | undefined>();
   const [postingResults, setPostingResults] = useState<PostingProgressResult[]>([]);
   const [postingRequestError, setPostingRequestError] = useState<string>();
@@ -137,12 +157,19 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [validationLoading, setValidationLoading] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [tiktokConsent, setTikTokConsent] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const submitPostMutation = useSubmitPost();
+  const repeat = useRepeatSchedule(isDuplicate || isRetry ? null : existingPost.repeatRule);
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
+  const bigBangEnabled = hasFeature(Feature.BIGBANG);
+  const linkUtmEnabled = hasFeature(Feature.BIGBANG);
+  const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
+  // A duplicate keeps the post's category but starts without its (past) times.
+  const scheduling = useSchedulingState({ post: existingPost, prefillSchedule: !isDuplicate });
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
   const selectedAccounts = useMemo(
@@ -164,6 +191,11 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
       }, {} as AccountOverridesMap),
     [accountOverrides, selectedAccountIds],
   );
+  const campaign = useMemo(() => (linkUtmEnabled ? normalizeLinkUtm(linkUtm) : null), [linkUtmEnabled, linkUtm]);
+  const tagged = useMemo(
+    () => tagPostContent({ message, thread, accountOverrides: enabledOverrides }, campaign),
+    [campaign, enabledOverrides, message, thread],
+  );
   const shouldPreflightImages = useMemo(
     () =>
       hasImageContent({
@@ -179,6 +211,14 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [selectedAccounts],
   );
   const hasSelectedTikTok = selectedTikTokAccounts.length > 0;
+  const allowPdf = useMemo(
+    () => bigBangEnabled && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
+    [bigBangEnabled, selectedAccounts],
+  );
+  const hasSelectedFirstCommentCapableAccount = useMemo(() => {
+    const capable = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
+    return selectedAccounts.some((account) => capable.has(account.platform.toLowerCase()));
+  }, [selectedAccounts]);
   const tiktokConsentRequired = hasSelectedTikTok && postingMode !== "draft";
 
   useEffect(() => {
@@ -189,7 +229,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
   useEffect(() => {
     setScheduleError(null);
-  }, [postingMode, scheduledDate, scheduledTime]);
+  }, [postingMode, scheduledDate, scheduledTime, scheduling.platformTimes, scheduling.perPlatform]);
 
   const localValidation = useMemo<ValidationResponse | null>(() => {
     if (selectedAccountIds.length === 0 || selectedAccounts.length !== selectedAccountIds.length) {
@@ -197,14 +237,15 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     }
 
     return validatePostForResolvedAccounts({
-      message,
+      message: tagged.message ?? "",
       media,
       accounts: selectedAccounts,
       accountOptions,
-      accountOverrides: enabledOverrides,
-      thread: thread.length > 0 ? thread : undefined,
+      accountOverrides: tagged.accountOverrides,
+      thread: tagged.thread && tagged.thread.length > 0 ? tagged.thread : undefined,
+      firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
     });
-  }, [accountOptions, enabledOverrides, media, message, selectedAccountIds, selectedAccounts, thread]);
+  }, [accountOptions, media, selectedAccountIds, selectedAccounts, tagged, firstComment, firstCommentFeatureEnabled]);
 
   useEffect(() => {
     setServerValidation(null);
@@ -233,6 +274,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             accountOptions,
             accountOverrides: enabledOverrides,
             thread: thread.length > 0 ? thread : undefined,
+            ...(linkUtmEnabled ? { utm: campaign } : {}),
+            firstComment: firstCommentFeatureEnabled && firstComment.enabled ? firstComment : undefined,
           }),
           signal,
         });
@@ -257,7 +300,19 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         setValidationLoading(false);
       }
     },
-    [accountOptions, enabledOverrides, media, message, selectedAccountIds, thread, copy],
+    [
+      campaign,
+      linkUtmEnabled,
+      accountOptions,
+      enabledOverrides,
+      firstComment,
+      firstCommentFeatureEnabled,
+      media,
+      message,
+      selectedAccountIds,
+      thread,
+      copy,
+    ],
   );
 
   useEffect(() => {
@@ -299,12 +354,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const charCounter = useMemo(
     () =>
       getMainFieldCharCounterState({
-        message,
+        message: tagged.message ?? "",
         maxTextLength,
         validationResults: validation?.results ?? [],
         requireXCommonContent: true,
       }),
-    [maxTextLength, message, validation?.results],
+    [maxTextLength, tagged.message, validation?.results],
   );
 
   const canOfferImageFitting =
@@ -319,6 +374,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setReceipt(undefined);
     setSubmittedPostId(undefined);
     setOutcomeUncertain(false);
 
@@ -347,6 +403,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountId: account.id,
           platform: account.platform,
           accountName: getAccountDisplayName(account),
+          instagramPhoto: isInstagramPhoto(account.platform, enabledOverrides[account.id]?.media ?? media),
         })),
       );
       setPostingSucceeded(false);
@@ -375,31 +432,73 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         message: string;
         accountIds: string[];
         postingMode: PostingMode;
+        expectedUpdatedAt?: string;
         scheduledFor?: string;
+        repeatDates?: string[];
+        repeatRule?: StoredRepeatRule | null;
+        recycledFromId?: string;
         accountOptions?: AccountOptionsMap;
         accountOverrides?: AccountOverridesMap;
         repost?: {
           enabled: boolean;
           delayHours: number;
         };
+        firstComment?: {
+          enabled: boolean;
+          text: string;
+          delayMinutes: number;
+        };
         media: MediaFile[];
         thread?: ThreadSegment[];
         quotePostId?: string | null;
+        categoryId?: string | null;
+        accountSchedules?: { accountId: string; scheduledFor: string }[];
+        utm?: ReturnType<typeof normalizeLinkUtm>;
       } = {
         message: message.trim(),
         accountIds: selectedAccountIds,
         postingMode,
+        ...(!isCreating && existingPost.updatedAt
+          ? { expectedUpdatedAt: new Date(existingPost.updatedAt).toISOString() }
+          : {}),
         media, // Already contains R2 URLs
       };
 
       // Only add schedule info if scheduling
       if (postingMode === "schedule") {
-        const scheduledFor = parseLocalScheduledDateTime(scheduledDate, scheduledTime);
-        if (!scheduledFor) {
-          setScheduleError(copy("Choose a valid date and time before scheduling this post."));
-          return;
+        // Per-platform times only exist for BIGBANG users; equal times collapse to one scheduledFor.
+        const resolution = scheduling.enabled
+          ? resolveScheduleTimes({
+              accounts: selectedAccounts,
+              perPlatform: scheduling.perPlatform,
+              platformTimes: scheduling.platformTimes,
+              scheduledDate,
+              scheduledTime,
+              lockedAccountIds: scheduling.lockedAccountIds,
+              original: isCreating ? null : scheduling.original,
+            })
+          : null;
+        if (resolution?.kind === "staggered") {
+          body.accountSchedules = resolution.accountSchedules;
+          if (!isRetry) Object.assign(body, repeat.plan(resolution.earliest));
+        } else {
+          const scheduledFor =
+            resolution?.kind === "single"
+              ? resolution.scheduledFor
+              : parseLocalScheduledDateTime(scheduledDate, scheduledTime);
+          if (!scheduledFor) {
+            setScheduleError(copy("Choose a valid date and time before scheduling this post."));
+            return;
+          }
+          body.scheduledFor = scheduledFor.toISOString();
+          if (!isRetry) Object.assign(body, repeat.plan(scheduledFor));
         }
-        body.scheduledFor = scheduledFor.toISOString();
+      }
+
+      if (scheduling.enabled) {
+        // null clears the category of an existing post; a new post only sends one that is set.
+        if (!isCreating) body.categoryId = scheduling.categoryId;
+        else if (scheduling.categoryId) body.categoryId = scheduling.categoryId;
       }
 
       if (Object.keys(accountOptions).length > 0) {
@@ -412,6 +511,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         }, {} as AccountOptionsMap);
       }
 
+      body.accountOptions = webAccountOptions(body.accountOptions, selectedAccounts);
       if (Object.keys(enabledOverrides).length > 0) {
         body.accountOverrides = enabledOverrides;
       }
@@ -420,7 +520,16 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         body.thread = thread;
       }
 
+      if (firstCommentFeatureEnabled) {
+        body.firstComment = {
+          enabled: firstComment.enabled,
+          text: firstComment.text.trim(),
+          delayMinutes: normalizeFirstCommentDelayMinutes(firstComment.delayMinutes),
+        };
+      }
+
       if (isCreating) {
+        if (hasFeature("BIGBANG") && existingPost.status === "published") body.recycledFromId = existingPost.id;
         body.repost = {
           enabled: existingPost.repostEnabled === true,
           delayHours: normalizeDelayHours(existingPost.repostDelayHours),
@@ -430,6 +539,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         }
       } else if (quotePostId !== (existingPost.quotePostId ?? null)) {
         body.quotePostId = quotePostId;
+      }
+
+      if (linkUtmEnabled) {
+        body.utm = normalizeLinkUtm(linkUtm);
       }
 
       // Submit using mutation
@@ -445,7 +558,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             : undefined,
       });
 
+      // The saved post changes which slots are occupied, so cached next-slot suggestions are stale.
+      if (scheduling.enabled) void queryClient.invalidateQueries({ queryKey: ["posting-slots"] });
       // If posting now and we have posting results, show the modal
+      setReceipt(data.post);
       setSubmittedPostId(data.post?.id);
       if (data.post?.id) {
         clearRecoveryDraft();
@@ -470,6 +586,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         router.push(postingMode === "draft" ? "/?tab=drafts" : "/?tab=scheduled");
       }
     } catch (error) {
+      if (postingMode !== "now") setSaveFailure(copy("Changes were not saved. Your edits are still here."));
       const errorMessage =
         error instanceof Error
           ? error.message
@@ -515,7 +632,22 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     [postingMode, scheduledDate, scheduledTime],
   );
 
+  const hasStaggeredTimeErrors =
+    postingMode === "schedule" &&
+    scheduling.enabled &&
+    Object.keys(
+      staggeredScheduleErrors({
+        accounts: selectedAccounts,
+        perPlatform: scheduling.perPlatform,
+        platformTimes: scheduling.platformTimes,
+        scheduledDate,
+        scheduledTime,
+        lockedAccountIds: scheduling.lockedAccountIds,
+      }),
+    ).length > 0;
+
   const isFormValid =
+    !hasStaggeredTimeErrors &&
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
     selectedAccounts.length === selectedAccountIds.length &&
@@ -525,10 +657,31 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     (!tiktokConsentRequired || tiktokConsent) &&
     !trialAllowance.blocked &&
     (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
+  const previewShown = tagPostContent({ message, thread, accountOverrides }, campaign);
 
   return (
     <ComposerColumns>
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form
+        onSubmit={(event) => {
+          setSaveFailure(null);
+          void handleSubmit(event);
+        }}
+        className="space-y-6">
+        {saveFailure && (
+          <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm">
+            {saveFailure}{" "}
+            {!isCreating && (
+              <span className="block">
+                {copy("Last confirmed status")} ·{" "}
+                {existingPost.status === "draft"
+                  ? copy("Draft")
+                  : existingPost.status === "scheduled"
+                    ? copy("Scheduled")
+                    : copy("Failed")}
+              </span>
+            )}
+          </p>
+        )}
         {quotePostId ? (
           <QuotePostCard
             sourcePost={quotePost}
@@ -560,6 +713,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             onScheduleVideo={() => setPostingMode("schedule")}
             maxTextLength={maxTextLength}
             charCounter={charCounter}
+            uploadProps={{ pdfEnabled: bigBangEnabled, allowPdf }}
             thread={{
               segments: thread,
               onAdd: addThreadSegment,
@@ -574,6 +728,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           {/* Validation loading is shown in the submit button to avoid layout shift */}
           {imageFittingEnabled && showImageFit && (
             <WebImageFitReview
+              names={Object.fromEntries(
+                selectedAccounts.map((account) => [
+                  account.id,
+                  account.platform + " · " + (account.username || account.displayName || account.platformAccountId),
+                ]),
+              )}
               content={{ media, accountOptions, accountOverrides: enabledOverrides, thread }}
               accountIds={selectedAccountIds}
               message={message}
@@ -600,34 +760,12 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
               </AlertDescription>
             </Alert>
           )}
-          {validation?.summary.errors.length ? (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>{copy("Before you can post")}</AlertTitle>
-              <AlertDescription>
-                {canOfferImageFitting && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
-                    {copy("Fit images…")}{" "}
-                  </Button>
-                )}
-                <ValidationIssueList issues={validation.summary.errors} accounts={validation.accounts} />
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {validation?.summary.warnings.length ? (
-            <Alert>
-              <Info />
-              <AlertTitle>{copy("Tips")}</AlertTitle>
-              <AlertDescription>
-                {canOfferImageFitting && validation.summary.errors.length === 0 && (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShowImageFit(true)}>
-                    {copy("Fit images…")}{" "}
-                  </Button>
-                )}
-                <ValidationIssueList issues={validation.summary.warnings} accounts={validation.accounts} />
-              </AlertDescription>
-            </Alert>
-          ) : null}
+          <ComposerValidation
+            errors={validation?.summary.errors ?? []}
+            warnings={validation?.summary.warnings ?? []}
+            accounts={validation?.accounts}
+            onFitImages={canOfferImageFitting ? () => setShowImageFit(true) : undefined}
+          />
         </div>
 
         <VideoPlacement
@@ -637,7 +775,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           options={accountOptions}
           onChange={setAccountOptions}
           disabled={isRetry}
+          instagramPublishing={bigBangEnabled}
         />
+
+        {scheduling.enabled && <CategoryPicker value={scheduling.categoryId} onChange={scheduling.setCategoryId} />}
 
         <div className="space-y-4">
           <div>
@@ -669,12 +810,15 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           <div className="space-y-2">
             <HelpLink path="/scheduling#timezones">{copy("Scheduling and timezone help")}</HelpLink>
             <SchedulePicker
+              after={quotePost?.status === "scheduled" ? quotePost.scheduledFor : null}
               scheduledDate={scheduledDate}
               scheduledTime={scheduledTime}
               onScheduledDateChange={setScheduledDate}
               onScheduledTimeChange={setScheduledTime}
               excludePostId={existingPost.id}
+              advanced={{ accounts: selectedAccounts, scheduling }}
             />
+            {!isRetry && repeat.picker(scheduledDate, scheduledTime)}
             {scheduleError ? (
               <p role="alert" className="text-sm text-destructive">
                 {scheduleError}
@@ -682,6 +826,16 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             ) : null}
           </div>
         )}
+
+        {linkUtmEnabled ? <ComposerLinkUtm value={linkUtm} onChange={setLinkUtm} /> : null}
+        {firstCommentFeatureEnabled && hasSelectedFirstCommentCapableAccount ? (
+          <ComposerFirstComment
+            settings={firstComment}
+            onChange={setFirstComment}
+            accounts={selectedAccounts}
+            accountOptions={accountOptions}
+          />
+        ) : null}
 
         {hasSelectedTikTok ? (
           <TikTokSettings
@@ -698,6 +852,17 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
         <TrialLimitNotice allowance={trialAllowance} />
 
+        <DestinationSummary
+          accounts={selectedAccounts}
+          validation={validation}
+          checking={validationLoading}
+          failed={!!validationError}
+          options={accountOptions}
+          overrides={enabledOverrides}
+          draft={postingMode === "draft"}
+          saved={JSON.stringify(existingPost.accountOverrides ?? {}) === JSON.stringify(enabledOverrides)}
+          advancedHref={(id) => `/posts/${existingPost.id}/${isDuplicate ? "duplicate" : "edit"}/advanced/${id}`}
+        />
         {/* Submit Button */}
         <div className="flex gap-4 pt-4">
           <Button
@@ -737,17 +902,19 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       <div className="lg:sticky lg:top-24 self-start">
         <PlatformPostPreview
-          message={message}
+          message={previewShown.message ?? ""}
           media={media}
           selectedAccounts={selectedAccounts}
           accountOptions={accountOptions}
-          accountOverrides={accountOverrides}
-          thread={thread}
+          accountOverrides={previewShown.accountOverrides ?? accountOverrides}
+          thread={previewShown.thread ?? thread}
           previewDate={scheduledForPreview}
+          pdfPreviewEnabled={bigBangEnabled}
         />
       </div>
 
       <PostLinksModal
+        receipt={receipt}
         open={showPostLinksModal}
         posting={submitPostMutation.isPending}
         requestError={postingRequestError}

@@ -8,23 +8,40 @@ import {
   toBillingSocialAccounts,
 } from "@/lib/billing/subscriptions";
 import { getChargedTrialAccounts } from "@/lib/billing/trial";
+import { assertPostCategory } from "@/lib/categories/service";
 import { PostsModel } from "@/lib/db";
+import { requireBigBang } from "@/lib/features";
+import { executeImmediateFirstComment } from "@/lib/first-comment/dispatch";
+import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "@/lib/first-comment/settings";
 import { serverMessage } from "@/lib/i18n/server";
 import { joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { resolveCampaignUtm } from "@/lib/link-utm/access";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { ingestPostMedia } from "@/lib/media-ingestion";
-import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
 import type { PostingResultCallback } from "@/lib/posting";
 import { mergeAccountResults, videoPlacementsChanged } from "@/lib/posting/account-results";
+import {
+  latestPublishTime,
+  parseAccountScheduleEntries,
+  planAccountSchedules,
+  withoutFailedAccountResults,
+  type AccountScheduleRow,
+} from "@/lib/posting/account-schedules";
 import { deferPostRetry } from "@/lib/posting/defer-post-retry";
 import { sanitizePostingResult } from "@/lib/posting/progress-stream";
+import { recyclingPlan, scheduleRepeats } from "@/lib/posting/recycling";
+import { getCredentialIssuesForSchedule } from "@/lib/posting/schedule-credentials";
 import { isConfirmedUnattemptedScheduledPost } from "@/lib/posting/scheduled-preflight-failure";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { getTikTokPostRecovery } from "@/lib/posting/tiktok-recovery";
+import { computeNextSlotTimes } from "@/lib/posting-slots/next-slot";
 import { prisma } from "@/lib/prisma";
 import { validateQuoteSource } from "@/lib/quote/source";
 import { buildQuoteTargets } from "@/lib/quote/targets";
 import { buildPublishedRepostState, normalizeRepostSettings } from "@/lib/repost/settings";
+import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { resolveAccountsWorkspace } from "@/lib/scheduling/workspace-scope";
 import {
   NotFoundError,
   ConflictError,
@@ -35,9 +52,10 @@ import {
 } from "@/lib/utils/errors";
 import { deleteMediaFiles, deleteStorageUrls, getRemovedAccountOptionThumbnailUrls } from "@/lib/utils/media-cleanup";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
+import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { requiredDraftImageFittingErrors } from "@/lib/validation/draft-image-fitting";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
-import { updatePostSchema } from "@/lib/validations/posts";
+import { updatePostSchema, usesAdvancedScheduling } from "@/lib/validations/posts";
 import {
   SCHEDULED_TIME_PAST_MESSAGE,
   getScheduledForValueError,
@@ -81,6 +99,22 @@ function resolveScheduledFor(
   return parseScheduledForValue(scheduledForValue)!;
 }
 
+/** Accounts a manual retry of a failed staggered post publishes again. */
+function retriedStaggeredAccountIds(post: {
+  accountIds: string[];
+  accountResults?: AccountResultsMap | null;
+  accountSchedules?: AccountScheduleRow[] | null;
+}): string[] {
+  const now = Date.now();
+  const rowByAccount = new Map((post.accountSchedules ?? []).map((row) => [row.accountId, row.scheduledFor]));
+  return post.accountIds.filter((accountId) => {
+    const result = post.accountResults?.[accountId];
+    if (result) return !result.success;
+    const at = rowByAccount.get(accountId);
+    return !at || at.getTime() <= now;
+  });
+}
+
 async function getScheduleWarnings(userId: string, scheduledFor: Date | null) {
   if (!scheduledFor) return [];
   const warning = getTrialExpiryScheduleWarning(await getBillingStatus(userId), scheduledFor);
@@ -107,6 +141,11 @@ export async function executePostUpdate(
 
   // Parse and validate body
   let validated = updatePostSchema.parse(body);
+  // Categories, per-account times and next-slot scheduling are BIGBANG-only.
+  if (usesAdvancedScheduling(validated)) await requireBigBangScheduling(userId);
+  if (hasDocumentMedia(validated) || validated.firstComment?.enabled) {
+    await requireBigBang(userId);
+  }
   if (external) {
     await assertSupportedAccounts(userId, validated.accountIds);
     const quoteId = validated.quotePostId ?? currentPost.quotePostId;
@@ -116,8 +155,15 @@ export async function executePostUpdate(
     throw new ConflictError(serverMessage("This post changed. Reload it before saving or publishing."));
   }
   const isRetry = currentPost.status === "failed";
+  const currentSchedules: AccountScheduleRow[] = currentPost.accountSchedules ?? [];
+  const isStaggered = currentSchedules.length > 0;
+  // A partially delivered post can lose its staggered rows on withdrawal. Keep receipts across subsequent edits.
   const keepPublishingResults =
-    isRetry || Object.values(currentPost.accountResults ?? {}).some((result) => result.placementResults?.length);
+    isRetry ||
+    Object.values(currentPost.accountResults ?? {}).some(
+      (result) => result.success || result.placementResults?.length,
+    ) ||
+    ((currentPost.status === "draft" || isStaggered) && Object.keys(currentPost.accountResults ?? {}).length > 0);
   if (keepPublishingResults) {
     const accountOptions = { ...currentPost.accountOptions, ...validated.accountOptions };
     if (videoPlacementsChanged(currentPost.accountIds, currentPost.accountOptions, accountOptions)) {
@@ -149,13 +195,104 @@ export async function executePostUpdate(
     },
   });
   const currentPostingMode: PostingMode = currentPost.status === "draft" ? "draft" : "schedule";
-  const postingMode = validated.postingMode ?? (validated.scheduledFor ? "schedule" : currentPostingMode);
+  const nextSlot = validated.postingMode === "next_slot";
+  const postingMode: PostingMode =
+    validated.postingMode === "next_slot"
+      ? "schedule"
+      : (validated.postingMode ?? (validated.scheduledFor ? "schedule" : currentPostingMode));
+  // Withdrawal must never turn an ambiguous provider response into a fresh send.
+  if (
+    currentPost.status === "draft" &&
+    postingMode !== "draft" &&
+    validated.accountIds.some(
+      (accountId) => currentPost.accountResults?.[accountId]?.error === "PUBLISH_OUTCOME_UNKNOWN",
+    )
+  ) {
+    throw new BadRequestError(
+      serverMessage(
+        "This post has no durable publishing record. Check its platform results, then explicitly duplicate only the content that still needs publishing.",
+      ),
+    );
+  }
+  const explicitAccountSchedules = (validated.accountSchedules?.length ?? 0) > 0;
   const tiktokRetryApproved =
     postingMode !== "draft" &&
-    (isRetry || validated.scheduledFor !== undefined || postingMode === "now") &&
+    (isRetry ||
+      validated.scheduledFor !== undefined ||
+      nextSlot ||
+      explicitAccountSchedules ||
+      postingMode === "now") &&
     Boolean(getTikTokPostRecovery(currentPost));
-  const scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor, currentPost.scheduledFor);
-  const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? scheduledFor : null);
+
+  const finalAccountIds = isRetry ? currentPost.accountIds : validated.accountIds;
+  const effectiveCategoryId = validated.categoryId === undefined ? currentPost.categoryId : validated.categoryId;
+  let workspaceId: string | null = null;
+  if (validated.categoryId) workspaceId = await assertPostCategory(userId, validated.categoryId, finalAccountIds);
+  else if (nextSlot) workspaceId = await resolveAccountsWorkspace(userId, finalAccountIds);
+
+  // Failed accounts of a staggered post are retried by clearing their failure
+  // entries, which makes them due again; successes are kept.
+  const retainedAccountResults =
+    isRetry && isStaggered && postingMode === "schedule"
+      ? withoutFailedAccountResults(currentPost.accountResults)
+      : currentPost.accountResults;
+
+  // A retry resets only the accounts it retries: the ones with a failure entry,
+  // plus never-attempted accounts whose own time has already passed. Other
+  // never-attempted accounts keep their rows; successes are frozen.
+  const retriedAccountIds = isRetry && isStaggered ? retriedStaggeredAccountIds(currentPost) : undefined;
+
+  let scheduledFor: Date | null;
+  let accountSchedulesUpdate: AccountScheduleRow[] | undefined;
+  const clearSchedules = validated.accountSchedules?.length === 0 || postingMode === "now";
+  if (postingMode !== "now" && (nextSlot || explicitAccountSchedules || (isStaggered && !clearSchedules))) {
+    if (validated.scheduledFor && postingMode === "schedule") {
+      const scheduledForError = getScheduledForValueError(validated.scheduledFor);
+      if (scheduledForError) throw new BadRequestError(serverMessage(scheduledForError), "INVALID_SCHEDULED_TIME");
+    }
+    const requested = nextSlot
+      ? await computeNextSlotTimes({
+          userId,
+          workspaceId,
+          categoryId: effectiveCategoryId,
+          accountIds: finalAccountIds,
+          timeZone: validated.timeZone,
+          excludePostId: id,
+        })
+      : explicitAccountSchedules
+        ? parseAccountScheduleEntries(validated.accountSchedules!)
+        : undefined;
+    const plan = planAccountSchedules({
+      mode: postingMode,
+      accountIds: finalAccountIds,
+      attemptedAccountIds: keepPublishingResults ? Object.keys(retainedAccountResults ?? {}) : [],
+      existingRows: currentSchedules,
+      requested,
+      plainScheduledFor: validated.scheduledFor ? new Date(validated.scheduledFor) : undefined,
+      plainAccountIds: retriedAccountIds,
+    });
+    scheduledFor =
+      postingMode === "schedule" && !plan.scheduledFor
+        ? resolveScheduledFor(postingMode, validated.scheduledFor, currentPost.scheduledFor)
+        : plan.scheduledFor;
+    accountSchedulesUpdate = plan.rows.length > 0 || isStaggered ? plan.rows : undefined;
+  } else {
+    scheduledFor = resolveScheduledFor(postingMode, validated.scheduledFor, currentPost.scheduledFor);
+    if (clearSchedules && isStaggered) accountSchedulesUpdate = [];
+  }
+  const publishSchedules = accountSchedulesUpdate ?? [];
+  if (isRetry && (validated.repeatDates || validated.repeatRule))
+    throw new BadRequestError(serverMessage("Retries cannot repeat."));
+  const plan = await recyclingPlan(userId, postingMode === "schedule" ? scheduledFor : null, validated);
+  const lastSchedule =
+    plan.dates.length > 0 && scheduledFor && plan.last
+      ? new Date(
+          plan.last.getTime() +
+            (latestPublishTime(publishSchedules, scheduledFor) ?? scheduledFor).getTime() -
+            scheduledFor.getTime(),
+        )
+      : latestPublishTime(publishSchedules, scheduledFor);
+  const scheduleWarnings = await getScheduleWarnings(userId, postingMode === "schedule" ? lastSchedule : null);
   const quotePostId = validated.quotePostId === undefined ? currentPost.quotePostId : validated.quotePostId;
   const quoteSource = await validateQuoteSource({
     userId: userId,
@@ -168,16 +305,34 @@ export async function executePostUpdate(
   // Media is already uploaded to R2, just use the provided array
   const finalMedia: MediaFile[] = validated.media || [];
 
+  const utm = await resolveCampaignUtm(userId, validated.utm, currentPost.utm);
+  const tagged = tagPostContent(
+    {
+      message: validated.message,
+      thread: validated.thread,
+      accountOverrides: validated.accountOverrides,
+    },
+    utm,
+  );
+  const firstCommentSettings = validated.firstComment
+    ? normalizeFirstCommentSettings(validated.firstComment)
+    : normalizeFirstCommentSettings({
+        enabled: currentPost.firstCommentEnabled,
+        text: currentPost.firstCommentText ?? "",
+        delayMinutes: currentPost.firstCommentDelayMinutes,
+      });
+
   const validation = await validatePostForAccounts({
     checkAccountReadiness: postingMode !== "draft",
     imageFit: validated.imageFit,
     userId: userId,
-    message: validated.message,
+    message: tagged.message,
     media: finalMedia,
     accountIds: validated.accountIds,
     accountOptions: validated.accountOptions,
-    accountOverrides: validated.accountOverrides,
-    thread: validated.thread,
+    accountOverrides: tagged.accountOverrides,
+    thread: tagged.thread,
+    firstComment: firstCommentSettings,
   });
 
   if (validation.accounts.length !== validated.accountIds.length) {
@@ -201,10 +356,11 @@ export async function executePostUpdate(
   }
 
   if (postingMode !== "draft" && scheduledFor) {
-    const credentialIssues = await getCredentialIssuesForPublishTime({
+    const credentialIssues = await getCredentialIssuesForSchedule({
+      userId,
       accountIds: validated.accountIds,
-      publishAt: scheduledFor,
-      userId: userId,
+      rows: plan.dates.length > 0 ? [] : publishSchedules,
+      scheduledFor: plan.dates.length > 0 ? (lastSchedule ?? scheduledFor) : scheduledFor,
     });
     if (credentialIssues.length > 0) {
       throw new BadRequestError(joinedValidationMessages(credentialIssues, " "));
@@ -254,48 +410,74 @@ export async function executePostUpdate(
   ).filter((url) => !newMediaUrls.has(url) && !newMediaThumbnailUrls.has(url));
 
   // Update the post
-  const post = await prisma.$transaction(async (tx) => {
-    await lockUserForQuota(tx, userId);
-    await assertCanCreatePost(userId, tx, {
-      action: `update_${postingMode}_post`,
-      postId: id,
-      socialAccounts: toBillingSocialAccounts(validation.accounts),
-      replacingSocialAccounts,
-      threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
-      isDraft: postingMode === "draft",
-      isExistingPostUpdate: currentPost.status !== "draft",
-    });
-    return repository.updatePost(
-      id,
-      {
-        message: validated.message,
-        accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
-        scheduledFor,
-        status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
-        tiktokRetryApproved: postingMode === "schedule" && tiktokRetryApproved,
-        errorMessage: null,
-        errorDetails: null,
-        publishedAt: null,
-        threadResults: keepPublishingResults ? currentPost.threadResults : null,
-        accountResults: keepPublishingResults ? currentPost.accountResults : null,
-        accountOptions: validated.accountOptions,
-        accountOverrides: validated.accountOverrides,
-        repostEnabled: repostSettings.enabled,
-        repostDelayHours: repostSettings.delayHours,
-        repostDueAt: null,
-        repostStatus: "not_applicable",
-        repostedAt: null,
-        repostResults: null,
-        repostErrorMessage: null,
-        repostErrorDetails: null,
-        media: finalMedia,
-        thread: validated.thread,
-        quotePostId,
-      },
-      { status: currentPost.status, updatedAt: currentPost.updatedAt },
-      tx,
-    );
-  });
+  const post = await prisma.$transaction(
+    async (tx) => {
+      await lockUserForQuota(tx, userId);
+      await assertCanCreatePost(userId, tx, {
+        action: `update_${postingMode}_post`,
+        postId: id,
+        socialAccounts: toBillingSocialAccounts(validation.accounts),
+        replacingSocialAccounts,
+        threadSegments: longestThreadLength(validated.accountIds, validated.thread, validated.accountOverrides),
+        isDraft: postingMode === "draft",
+        isExistingPostUpdate: currentPost.status !== "draft",
+      });
+      const updated = await repository.updatePost(
+        id,
+        {
+          message: validated.message,
+          repeatRule: postingMode === "schedule" ? validated.repeatRule : null,
+          accountIds: isRetry ? currentPost.accountIds : validated.accountIds,
+          scheduledFor,
+          status: postingMode === "now" ? "pending" : postingMode === "schedule" ? "scheduled" : "draft",
+          tiktokRetryApproved: postingMode === "schedule" && tiktokRetryApproved,
+          errorMessage: null,
+          errorDetails: null,
+          publishedAt: null,
+          threadResults: keepPublishingResults ? currentPost.threadResults : null,
+          accountResults: keepPublishingResults ? retainedAccountResults : null,
+          accountOptions: validated.accountOptions,
+          accountOverrides: validated.accountOverrides,
+          repostEnabled: repostSettings.enabled,
+          repostDelayHours: repostSettings.delayHours,
+          repostDueAt: null,
+          repostStatus: "not_applicable",
+          repostedAt: null,
+          repostResults: null,
+          repostErrorMessage: null,
+          repostErrorDetails: null,
+          firstCommentEnabled: firstCommentSettings.enabled,
+          firstCommentText: firstCommentSettings.enabled ? firstCommentSettings.text.trim() : null,
+          firstCommentDelayMinutes: firstCommentSettings.delayMinutes,
+          firstCommentDueAt: null,
+          firstCommentStatus: "not_applicable",
+          firstCommentedAt: null,
+          firstCommentResults: null,
+          firstCommentErrorMessage: null,
+          firstCommentErrorDetails: null,
+          media: finalMedia,
+          thread: validated.thread,
+          quotePostId,
+          ...(validated.categoryId === undefined ? {} : { categoryId: validated.categoryId }),
+          ...(accountSchedulesUpdate === undefined ? {} : { accountSchedules: accountSchedulesUpdate }),
+          ...(validated.utm === undefined ? {} : { utm }),
+        },
+        { status: currentPost.status, updatedAt: currentPost.updatedAt },
+        tx,
+      );
+      if (plan.dates.length > 0)
+        await scheduleRepeats(
+          tx,
+          repository,
+          userId,
+          updated,
+          plan.dates,
+          toBillingSocialAccounts(validation.accounts),
+        );
+      return updated;
+    },
+    plan.dates.length > 0 ? { timeout: 30_000 } : undefined,
+  );
 
   // Clean up removed media from R2 (best-effort, don't fail the request)
   if (removedMedia.length > 0) {
@@ -316,12 +498,12 @@ export async function executePostUpdate(
     const quoteTargets = quoteSource ? buildQuoteTargets(quoteSource, validation.accounts) : undefined;
     const results = await postToAccounts(
       userId,
-      validated.message,
+      tagged.message,
       finalMedia,
       validated.accountIds,
       validated.accountOptions,
-      validated.accountOverrides,
-      validated.thread,
+      tagged.accountOverrides,
+      tagged.thread,
       quoteTargets,
       onPostingResult,
       { postId: post.id, source: "api" },
@@ -361,6 +543,15 @@ export async function executePostUpdate(
         accountResults,
         publishedAt,
       });
+      const firstCommentState = buildPublishedFirstCommentState({
+        enabled: firstCommentSettings.enabled,
+        text: firstCommentSettings.text,
+        delayMinutes: firstCommentSettings.delayMinutes,
+        accountResults,
+        accounts: validation.accounts,
+        accountOptions: validated.accountOptions,
+        publishedAt,
+      });
       await repository.updatePost(post.id, {
         status: "published",
         publishedAt,
@@ -371,7 +562,23 @@ export async function executePostUpdate(
         repostResults: null,
         repostErrorMessage: null,
         repostErrorDetails: null,
+        firstCommentDueAt: firstCommentState.firstCommentDueAt,
+        firstCommentStatus: firstCommentState.firstCommentStatus,
+        firstCommentResults: null,
+        firstCommentErrorMessage: null,
+        firstCommentErrorDetails: null,
       });
+      if (firstCommentState.shouldDispatchImmediately) {
+        await executeImmediateFirstComment({
+          postId: post.id,
+          userId,
+          text: firstCommentSettings.text,
+          accounts: validation.accounts,
+          accountResults,
+          accountOptions: validated.accountOptions,
+          observability: { source: "api" },
+        });
+      }
       await dispatchPostWebhooks(userId, "post.published", {
         id: post.id,
         status: "published",
@@ -406,6 +613,8 @@ export async function executePostUpdate(
         accountResults,
         repostDueAt: null,
         repostStatus: "not_applicable",
+        firstCommentDueAt: null,
+        firstCommentStatus: "not_applicable",
       });
       await dispatchPostWebhooks(userId, "post.failed", {
         id: post.id,
@@ -437,6 +646,8 @@ export async function executePostUpdate(
       errorDetails,
       repostDueAt: null,
       repostStatus: "not_applicable",
+      firstCommentDueAt: null,
+      firstCommentStatus: "not_applicable",
     });
 
     throw new ApiError(serverMessage("Publishing could not be confirmed. Check Posts before retrying."), 500);

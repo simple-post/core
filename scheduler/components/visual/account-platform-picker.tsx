@@ -5,6 +5,7 @@ import { PlatformIcon } from "@/components/platform-icons";
 import { type SocialPlatform } from "@/components/visual/platforms";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { platformDescriptionKey } from "@/lib/i18n/platform-copy";
+import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { cn } from "@/lib/utils";
 
 export function AccountPlatformPicker({
@@ -47,6 +48,7 @@ export function AccountPlatformChoices({
   onSelect: (id: string) => void;
   connectingPlatform?: string;
 }) {
+  const { copy } = useUiCopy();
   const { t } = useUiTranslation();
   return (
     <div className="grid gap-2 sm:grid-cols-2">
@@ -77,7 +79,13 @@ export function AccountPlatformChoices({
             <div className="min-w-0">
               <h4 className="font-medium text-sm text-foreground truncate">{platform.name}</h4>
               <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                {connecting ? t("connecting") : description ? t(description) : platform.description}
+                {connecting
+                  ? t("connecting")
+                  : platform.id === "telegram"
+                    ? copy("Bot token and chat ID required")
+                    : description
+                      ? t(description)
+                      : platform.description}
               </p>
             </div>
           </button>

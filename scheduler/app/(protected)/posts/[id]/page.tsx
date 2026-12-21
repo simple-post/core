@@ -5,40 +5,45 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { Trash2, Calendar, CalendarClock, Clock, Copy, Edit, AlertCircle, FileText, Quote, Send } from "lucide-react";
+import { Feature } from "@prisma/client";
+import { Calendar, Clock, Copy, Edit, AlertCircle, FileText, MessageSquarePlus, Quote, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { PostAnalyticsPanel } from "@/components/analytics/post-analytics-panel";
+import { DeliveryReceipts } from "@/components/delivery-receipts";
+import { DestinationSummary } from "@/components/destination-summary";
 import { PublishFailedReport } from "@/components/feedback/publish-failed-report";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
+import { CategoryBadge } from "@/components/scheduling/category-dot";
+import { SharePost } from "@/components/share-post";
 import { TikTokRecoveryNotice } from "@/components/tiktok-recovery-notice";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { UiCopy } from "@/components/ui-copy";
+import { ComposerValidation } from "@/components/visual/composer-validation";
+import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
 import { TeamScreen } from "@/components/workspaces/team-screen";
 import { PlatformPostPreview, PublishedPostLinks } from "@/features/platform-preview";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { useFeatures } from "@/hooks/use-features";
+import { useMoveToDraft } from "@/hooks/use-move-to-draft";
 import { useDeletePost, useSubmitPost } from "@/hooks/use-mutations";
 import { usePost } from "@/hooks/use-posts";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { tagPostContent } from "@/lib/link-utm/apply";
 import { logClientError } from "@/lib/logger/client";
+import { isInstagramPhoto } from "@/lib/posting/progress-client";
+import { publishedDestinations } from "@/lib/posting/published-destinations";
+import { disconnectedPublications } from "@/lib/posting/published-links";
+import { webAccountOptions } from "@/lib/scheduling/web-options";
+import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ConnectedAccount } from "@/types";
 
 type FailedPlatform = {
@@ -66,6 +71,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const { data: post, isLoading: postLoading } = usePost(id);
   const { data: quotePost } = usePost(post?.quotePostId ?? "");
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
+  const moveToDraft = useMoveToDraft(post);
   const deletePostMutation = useDeletePost();
   const submitPostMutation = useSubmitPost();
   const requestedAction = useSearchParams().get("action");
@@ -97,12 +103,25 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
           message: post.message,
           accountIds: post.accountIds,
           postingMode: "now",
-          accountOptions: post.accountOptions,
+          accountOptions: webAccountOptions(
+            post.accountOptions,
+            accounts.filter((a) => post.accountIds.includes(a.id)),
+          ),
+          expectedUpdatedAt: post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
           accountOverrides: post.accountOverrides,
           repost: {
             enabled: post.repostEnabled === true,
             delayHours: post.repostDelayHours ?? 12,
           },
+          ...(hasFeature("BIGBANG") && post.firstCommentEnabled
+            ? {
+                firstComment: {
+                  enabled: true,
+                  text: post.firstCommentText ?? "",
+                  delayMinutes: post.firstCommentDelayMinutes ?? 0,
+                },
+              }
+            : {}),
           media: post.media,
           thread: post.thread,
           quotePostId: post.quotePostId ?? null,
@@ -155,11 +174,37 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
-  const postAccounts = accounts.filter((acc: ConnectedAccount) => post.accountIds.includes(acc.id));
+  const preview = publishedDestinations(post, accounts);
+  const postAccounts = accounts.filter((a) => preview.accountIds.includes(a.id));
+  // Advanced scheduling (BIGBANG): category, and the publish time of each account of a staggered post.
+  const bigBang = hasFeature(Feature.BIGBANG);
+  const accountScheduleTimes = new Map(
+    bigBang ? (post.accountSchedules ?? []).map((row) => [row.accountId, new Date(row.scheduledFor)] as const) : [],
+  );
   const isDraft = post.status === "draft";
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
   const isPublished = post.status === "published";
+  const results = Object.values(post.accountResults ?? {});
+  const processingFailed = results.some((r) => r.platform === "tiktok" && r.platformData?.status === "FAILED");
+  const awaitingConfirmation = results.some(
+    (r) => r.platform === "tiktok" && r.success && !r.postUrl && r.platformData?.status !== "PUBLISH_COMPLETE",
+  );
+  const tagged = tagPostContent(
+    { message: post.message, thread: post.thread, accountOverrides: preview.accountOverrides },
+    post.utm,
+  );
+  const readiness = isDraft
+    ? validatePostForResolvedAccounts({
+        ...tagged,
+        accounts: postAccounts,
+        media: post.media,
+        accountOptions: preview.accountOptions,
+        firstComment: post.firstCommentEnabled
+          ? { enabled: true, text: post.firstCommentText ?? "", delayMinutes: post.firstCommentDelayMinutes ?? 0 }
+          : undefined,
+      })
+    : null;
   const canQuote = isScheduled || isPublished;
   const failedPlatforms: FailedPlatform[] = Array.isArray(post.errorDetails?.failedPlatforms)
     ? (post.errorDetails.failedPlatforms as FailedPlatform[])
@@ -182,7 +227,13 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                       ? copy("Scheduled")
                       : isFailed
                         ? copy("Failed")
-                        : copy("Published")}
+                        : processingFailed
+                          ? results.length > 1
+                            ? copy("Some accounts failed to publish.")
+                            : copy("Failed")
+                          : awaitingConfirmation
+                            ? copy("Submitted")
+                            : copy("Published")}
                 </span>
               </div>
               <span className="h-3 w-px bg-border" />
@@ -217,6 +268,12 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                         )}
                 </span>
               </div>
+              {bigBang && post.category ? (
+                <>
+                  <span className="h-3 w-px bg-border" />
+                  <CategoryBadge category={post.category} /> {post.category.paused && isScheduled && copy("Paused")}
+                </>
+              ) : null}
             </div>
 
             {post.workspaceReviewId && hasFeature("TEAM_WORKSPACES") && (
@@ -225,7 +282,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </Link>
             )}
             {!readOnly && (
-              <div className="flex items-center gap-2" aria-label={copy("Post actions")}>
+              <div className="flex flex-wrap items-center gap-2" aria-label={copy("Post actions")}>
+                {!post.workspaceReviewId && <SharePost key={post.id} postId={post.id} />}
                 {isDraft && (
                   <Button size="sm" onClick={handlePostNow} disabled={submitPostMutation.isPending}>
                     <Send className="h-4 w-4" />
@@ -233,13 +291,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   </Button>
                 )}
                 {!post.workspaceReviewId && (isScheduled || isDraft) && (
-                  <Button
-                    size="sm"
-                    variant={isDraft ? "outline" : "default"}
+                  <ScheduleButton
+                    isScheduled={isScheduled}
                     onClick={() => setShowScheduleDialog(true)}
-                    disabled={submitPostMutation.isPending}>
-                    <CalendarClock className="h-4 w-4" />
-                    {isScheduled ? copy("Reschedule") : copy("Schedule")}
+                    disabled={submitPostMutation.isPending}
+                  />
+                )}
+                {moveToDraft && (
+                  <Button variant="outline" size="sm" onClick={moveToDraft}>
+                    {copy("Move to draft")}
                   </Button>
                 )}
                 {!post.workspaceReviewId && (isScheduled || isDraft || isFailed) && (
@@ -253,7 +313,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 {isPublished && (
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/posts/${id}/duplicate`}>
-                      <UiCopy source="<part1></part1>Duplicate" components={{ part1: <Copy className="h-4 w-4" /> }} />
+                      <Copy className="h-4 w-4" />
+                      {hasFeature("BIGBANG") ? copy("Recycle") : copy("Duplicate")}
                     </Link>
                   </Button>
                 )}
@@ -264,15 +325,14 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     </Link>
                   </Button>
                 )}
-                <span className="mx-1 h-4 w-px bg-border" />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-9 w-9 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => setShowDeleteDialog(true)}>
-                  <Trash2 className="h-4 w-4" />
-                  <span className="sr-only">{copy("Delete post")}</span>
-                </Button>
+                <DeletePostAction
+                  open={showDeleteDialog}
+                  onOpenChange={setShowDeleteDialog}
+                  isDraft={isDraft}
+                  hasMedia={post.media.length > 0}
+                  busy={deletePostMutation.isPending}
+                  onDelete={handleDelete}
+                />
               </div>
             )}
           </div>
@@ -364,20 +424,115 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               </div>
             )}
 
+            {readiness && (
+              <>
+                <DestinationSummary
+                  saved
+                  accounts={postAccounts}
+                  options={preview.accountOptions}
+                  overrides={preview.accountOverrides}
+                  validation={readiness}
+                  advancedHref={readOnly ? undefined : (id) => "/posts/" + post.id + "/edit/advanced/" + id}
+                />
+                <ComposerValidation
+                  accounts={postAccounts}
+                  errors={readiness.summary.errors}
+                  warnings={readiness.summary.warnings}
+                />
+              </>
+            )}
+            {post.utm && (
+              <div className="space-y-1 rounded-xl border border-border p-3 text-sm">
+                <strong>{copy("Campaign links")}</strong>
+                <p dir="ltr" className="wrap-anywhere">
+                  {Object.entries(post.utm)
+                    .map(([key, value]) => "utm_" + key + "=" + value)
+                    .join(" · ")}
+                </p>
+                <p dir="auto" className="wrap-anywhere">
+                  {tagged.message}
+                </p>
+              </div>
+            )}
+            {post.thread?.length ? (
+              <p className="text-sm">
+                {copy("Thread")} · {post.thread.length + 1}
+              </p>
+            ) : null}
             <PlatformPostPreview
-              message={post.message}
+              message={tagged.message}
               media={post.media}
               selectedAccounts={postAccounts}
-              showSavedContentWithoutPreview={readOnly}
-              accountOptions={post.accountOptions}
-              accountOverrides={post.accountOverrides}
-              thread={post.thread}
+              showSavedContentWithoutPreview={readOnly || isPublished}
+              accountOptions={preview.accountOptions}
+              accountOverrides={tagged.accountOverrides}
+              thread={tagged.thread}
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null
               }
+              pdfPreviewEnabled={hasFeature("BIGBANG")}
             />
 
+            <DeliveryReceipts post={post} accounts={accounts} readOnly={readOnly} />
             <PublishedPostLinks post={post} accounts={postAccounts} />
+
+            {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (
+              <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="section-kicker !mb-0">
+                    <span className="section-kicker-dot" />
+                    <span className="section-kicker-label">{copy("First comment")}</span>
+                  </div>
+                  <Badge
+                    variant={
+                      post.firstCommentStatus === "failed"
+                        ? "destructive"
+                        : post.firstCommentStatus === "completed"
+                          ? "default"
+                          : "secondary"
+                    }>
+                    {post.firstCommentStatus === "completed"
+                      ? copy("Posted")
+                      : post.firstCommentStatus === "scheduled"
+                        ? copy("Scheduled")
+                        : post.firstCommentStatus === "pending"
+                          ? copy("Posting...")
+                          : post.firstCommentStatus === "failed"
+                            ? copy("Failed")
+                            : (post.firstCommentDelayMinutes ?? 0) > 0
+                              ? copy("Delayed by {{minutes}} min", { minutes: post.firstCommentDelayMinutes ?? 0 })
+                              : copy("Immediately with post")}
+                  </Badge>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <MessageSquarePlus className="h-4 w-4 shrink-0 text-primary mt-0.5" />
+                  <p className="text-sm whitespace-pre-wrap text-foreground" dir="auto">
+                    {post.firstCommentText}
+                  </p>
+                </div>
+                {post.firstCommentStatus === "scheduled" && post.firstCommentDueAt ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Scheduled for {{date}}", {
+                      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                        new Date(post.firstCommentDueAt),
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {post.firstCommentStatus === "completed" && post.firstCommentedAt ? (
+                  <p className="text-xs text-muted-foreground">
+                    {copy("Posted {{date}}", {
+                      date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
+                        new Date(post.firstCommentedAt),
+                      ),
+                    })}
+                  </p>
+                ) : null}
+                {post.firstCommentStatus === "failed" && post.firstCommentErrorMessage ? (
+                  <p className="text-xs text-destructive">{post.firstCommentErrorMessage}</p>
+                ) : null}
+              </div>
+            ) : null}
 
             {hasFeature("POST_ANALYTICS") &&
               (isPublished ||
@@ -392,11 +547,24 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                 <span className="section-kicker-label">{copy("Publishing to")}</span>
               </div>
               <div className="space-y-3 mt-2">
+                {disconnectedPublications(post).map(({ platform, postId }, index) => (
+                  <p key={postId ?? index} className="text-sm text-muted-foreground">
+                    {getPlatformById(platform)?.name ?? platform} · {copy("Disconnected account")}
+                  </p>
+                ))}
                 {postAccounts.map((account: ConnectedAccount) => {
                   const platformConfig = getPlatformById(account.platform);
                   const placement = post.accountOptions?.[account.id]?.placement;
                   const outcomes = post.accountResults?.[account.id]?.placementResults;
-                  const regularLabel = account.platform === "instagram" ? copy("Reel") : copy("Page video");
+                  const accountMedia = post.accountOverrides?.[account.id]?.media ?? post.media ?? [];
+                  const instagramPhoto = isInstagramPhoto(account.platform, accountMedia);
+                  const regularLabel =
+                    account.platform === "instagram" ? copy(instagramPhoto ? "Feed" : "Reel") : copy("Page video");
+                  const bothLabel = instagramPhoto
+                    ? copy("Feed and Story")
+                    : account.platform === "instagram"
+                      ? copy("Reel and Story")
+                      : copy("Page video and Story");
                   return (
                     <div key={account.id} className="flex items-center gap-3">
                       <PlatformIconBadge platform={account.platform} className="size-7" iconClassName="text-xs" />
@@ -407,9 +575,23 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                           {placement === "story"
                             ? ` · ${copy("Story only")}`
                             : placement === "both"
-                              ? ` · ${account.platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story")}`
+                              ? ` · ${bothLabel}`
                               : ""}
                         </div>
+                        {accountScheduleTimes.has(account.id) ? (
+                          <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                            {copy("Scheduled for {{date}}", {
+                              date: new Intl.DateTimeFormat(locale, {
+                                weekday: "short",
+                                year: "numeric",
+                                month: "short",
+                                day: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit",
+                              }).format(accountScheduleTimes.get(account.id)),
+                            })}
+                          </p>
+                        ) : null}
                         {outcomes?.length ? (
                           <ul className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                             {outcomes.map((result) => (
@@ -430,37 +612,6 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </main>
       </div>
-
-      {/* Delete Confirmation */}
-      <AlertDialog open={showDeleteDialog && !readOnly} onOpenChange={setShowDeleteDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{copy("Delete Post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {isDraft
-                ? post.media.length > 0
-                  ? copy(
-                      "This will permanently delete this draft and all associated media files. This action cannot be undone.",
-                    )
-                  : copy("This will permanently delete this draft. This action cannot be undone.")
-                : post.media.length > 0
-                  ? copy(
-                      "This will permanently delete this post and all associated media files. This action cannot be undone.",
-                    )
-                  : copy("This will permanently delete this post. This action cannot be undone.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletePostMutation.isPending}>{copy("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              disabled={deletePostMutation.isPending}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              {deletePostMutation.isPending ? copy("Deleting...") : copy("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       {!post.workspaceReviewId && (isScheduled || isDraft) && (
         <SchedulePostDialog post={post} open={showScheduleDialog} onOpenChange={setShowScheduleDialog} />

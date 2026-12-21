@@ -6,10 +6,13 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 export function PostsDashboardBody({
   notices,
+  filters,
   calendar,
   children,
 }: {
   notices?: ReactNode;
+  /** Optional controls between the heading and the calendar (for example category chips). */
+  filters?: ReactNode;
   calendar: ReactNode;
   children: ReactNode;
 }) {
@@ -25,6 +28,7 @@ export function PostsDashboardBody({
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{copy("Posts")}</h1>
         </div>
+        {filters ? <div className="mb-4">{filters}</div> : null}
         {calendar}
       </section>
 

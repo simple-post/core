@@ -1,5 +1,5 @@
 import { describeDisplayMessage } from "../../validation/display-message";
-import { hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -22,6 +22,7 @@ export function validateInstagramContent(content: Content): ValidationResult {
   const text = content.text ?? "";
   const media = content.media ?? [];
   const mediaCount = media.length;
+  errors.push(...validateUnsupportedDocuments("instagram", "Instagram", media));
 
   if (mediaCount === 0) {
     errors.push(

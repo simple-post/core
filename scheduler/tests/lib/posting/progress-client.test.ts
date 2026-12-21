@@ -1,5 +1,6 @@
 import {
   failPendingPostingResults,
+  isInstagramPhoto,
   postingOutcomeUncertain,
   mergePostingProgressResult,
   mergePostingProgressResults,
@@ -11,6 +12,17 @@ describe("posting progress client state", () => {
     { accountId: "x-1", platform: "x", accountName: "@alice" },
     { accountId: "ig-1", platform: "instagram", accountName: "@alice" },
   ];
+
+  it("keeps the submitted Instagram photo classification after progress and completion", () => {
+    const photo = isInstagramPhoto("instagram", [{ type: "image" }]);
+    expect(photo).toBe(true);
+    expect(isInstagramPhoto("instagram", [{ type: "video" }])).toBe(false);
+    expect(isInstagramPhoto("instagram", [])).toBe(false);
+    expect(isInstagramPhoto("facebook", [{ type: "image" }])).toBe(false);
+    const result = { accountId: "ig-1", platform: "instagram", success: true };
+    const merged = mergePostingProgressResult([{ ...pending[1], instagramPhoto: photo }], result);
+    expect(mergePostingProgressResults(merged, [result])[0].instagramPhoto).toBe(true);
+  });
 
   it("updates one completed account and preserves its display name", () => {
     const updated = mergePostingProgressResult(pending, {

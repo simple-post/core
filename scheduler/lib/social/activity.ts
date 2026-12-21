@@ -11,6 +11,7 @@ import {
 } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { appSettings } from "@/lib/config/runtime";
 import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -343,6 +344,8 @@ function serializeTargetSnapshot(
 }
 
 function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComment): boolean {
+  if (account.platform === "threads" && item.isOwnedByMe !== undefined)
+    return item.isOwnedByMe || item.nativeId === target.nativePostId;
   const id = item.author?.id?.replace(/^urn:li:(person|organization):/, "");
   const ownId = account.platformAccountId.replace(/^urn:li:(person|organization):/, "");
   return (
@@ -354,7 +357,7 @@ function isSelf(account: ConnectedAccount, target: OwnedTarget, item: SocialComm
 }
 
 function isMetaCommentPlatform(platform: string): boolean {
-  return platform === "instagram" || platform === "facebook";
+  return platform === "instagram" || platform === "facebook" || platform === "threads";
 }
 
 async function saveItems(
@@ -450,6 +453,34 @@ async function saveItems(
     });
   }
 
+  // Threads returns newest first. A reply can precede its parent by several
+  // pages, even across sync runs. Only reconsider hidden rows for this root.
+  if (platform === "threads" && pendingNativeIds.length > 0) {
+    const waiting = await tx.socialActivityItem.findMany({
+      where: {
+        userId,
+        accountId: account.id,
+        nativePostId: target.nativePostId,
+        isOwnActivity: true,
+        NOT: { providerData: { equals: Prisma.DbNull } },
+      },
+      select: { nativeId: true, providerData: true, body: true, nativeUrl: true, createdAtNative: true },
+    });
+    for (const row of waiting) {
+      const parentNativeId = object(row.providerData).threadsParentId;
+      if (typeof parentNativeId !== "string" || !pendingNativeIds.includes(parentNativeId)) continue;
+      ownReplies.push({
+        nativeId: row.nativeId,
+        nativePostId: target.nativePostId,
+        parentNativeId,
+        nativeUrl: row.nativeUrl ?? undefined,
+        body: row.body,
+        createdAt: row.createdAtNative?.toISOString(),
+        canReply: false,
+      });
+    }
+  }
+
   // Keep native replies as history on the incoming item's explicit parent.
   for (const item of ownReplies) {
     const parent = await tx.socialActivityItem.findFirst({
@@ -462,7 +493,32 @@ async function saveItems(
       },
       select: { id: true },
     });
-    if (!parent) continue;
+    if (!parent) {
+      if (platform === "threads" && item.parentNativeId !== target.nativePostId) {
+        const providerData = { threadsParentId: item.parentNativeId };
+        await tx.socialActivityItem.upsert({
+          where: { accountId_nativeId: { accountId: account.id, nativeId: item.nativeId } },
+          create: {
+            userId,
+            accountId: account.id,
+            postId: target.postId,
+            platform,
+            kind: "reply",
+            nativeId: item.nativeId,
+            nativePostId: target.nativePostId,
+            isOwnActivity: true,
+            nativeUrl: safeNativeUrl(item.nativeUrl),
+            body: item.body.slice(0, 5000),
+            canReply: false,
+            createdAtNative: date(item.createdAt),
+            eventAt: date(item.createdAt) ?? new Date(),
+            providerData,
+          },
+          update: { isOwnActivity: true, providerData },
+        });
+      }
+      continue;
+    }
     const recorded = await tx.socialActivityReply.findFirst({
       where: { activityItemId: parent.id, nativeReplyId: item.nativeId },
       select: { id: true },
@@ -483,6 +539,18 @@ async function saveItems(
           nativeReplyId: item.nativeId,
           nativeReplyUrl: safeNativeUrl(item.nativeUrl),
         },
+      });
+    }
+    if (platform === "threads") {
+      await tx.socialActivityItem.updateMany({
+        where: {
+          userId,
+          accountId: account.id,
+          nativePostId: target.nativePostId,
+          nativeId: item.nativeId,
+          isOwnActivity: true,
+        },
+        data: { providerData: Prisma.DbNull },
       });
     }
   }
@@ -694,7 +762,7 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         body: item.body,
         createdAt: item.createdAtNative?.toISOString() ?? item.eventAt.toISOString(),
         author: item.author ? (object(item.author) as SocialComment["author"]) : undefined,
-        canReply: item.canReply,
+        canReply: item.canReply && !(item.platform === "threads" && reply?.status === "sent"),
         canLike: item.canLike && (item.platform !== "x" || hasInboxScopes(item.account.scope, ["like.write"])),
         liked: item.liked,
         likeStatus: item.likeStatus ?? undefined,
@@ -754,7 +822,7 @@ function hasMoreInboxWork(
   return Boolean(sync.providerCursor || sync.targetIndex < snapshot.targets.length || snapshot.nextPostCursor);
 }
 
-function supportsInbox(platform: string) {
+export function supportsInbox(platform: string) {
   // LinkedIn comment reads require a feed permission that our app is awaiting.
   if (mapPlatformName(platform) === "linkedin") return false;
   const capabilities = getSocialActivityCapabilities(platform);
@@ -808,14 +876,14 @@ function syncAvailable(now: Date, before?: Date): Prisma.SocialActivitySyncWhere
 
 function backgroundXIntervalMinutes() {
   const value = Number(
-    process.env.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES?.trim() || DEFAULT_X_BACKGROUND_INTERVAL_MINUTES,
+    appSettings.SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES?.trim() || DEFAULT_X_BACKGROUND_INTERVAL_MINUTES,
   );
   if (!Number.isSafeInteger(value) || value < 0 || value > 1440) return DEFAULT_X_BACKGROUND_INTERVAL_MINUTES;
   return value === 0 ? 0 : Math.max(60, value);
 }
 
 export async function runBackgroundInboxRefresh() {
-  if (process.env.SOCIAL_INBOX_BACKGROUND_REFRESH?.toLowerCase() === "false") return;
+  if (appSettings.SOCIAL_INBOX_BACKGROUND_REFRESH?.toLowerCase() === "false") return;
   const now = new Date();
   const xIntervalMinutes = backgroundXIntervalMinutes();
   const xIntervalMs = xIntervalMinutes * 60_000;
@@ -1228,6 +1296,50 @@ function replyReceipt(reply: {
   };
 }
 
+// A cached empty history is insufficient: a user may have just replied in
+// Threads. Require a complete, bounded read before claiming a delivery.
+async function checkThreadsReply(account: ConnectedAccount, item: Awaited<ReturnType<typeof ownedItem>>) {
+  const target = {
+    key: item.nativePostId,
+    accountId: item.accountId,
+    postId: item.postId,
+    nativePostId: item.nativePostId,
+  };
+  const unavailable = new ConflictError("Could not verify the full Threads conversation. No reply was sent.");
+  let cursor: string | undefined;
+  let found = false;
+  const deadline = Date.now() + SYNC_BUDGET_MS;
+  for (let page = 0; page < MAX_REQUESTS && Date.now() < deadline; page++) {
+    const result = await listSocialPostComments(socialAccount(account), target, { cursor, limit: 50 }).catch(
+      () => null,
+    );
+    if (!result?.ok) throw unavailable;
+    for (const row of result.data.data) {
+      if (row.nativeId === item.nativePostId) continue;
+      if (row.isOwnedByMe === undefined) throw unavailable;
+      if (row.nativeId === item.nativeId) {
+        if (row.isOwnedByMe) throw unavailable;
+        found = true;
+      }
+      if (!row.isOwnedByMe) continue;
+      if (!isUsableNativeId(row.parentNativeId)) throw unavailable;
+      if (row.parentNativeId !== item.nativeId) continue;
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM social_activity_sync WHERE "accountId" = ${account.id} FOR UPDATE`;
+        await saveItems(tx, item.userId, account, target, "comments", [row]);
+      });
+      throw new ConflictError("This inbox item already has a reply.");
+    }
+    if (!result.data.nextCursor) {
+      if (!found) throw unavailable;
+      return;
+    }
+    cursor = safeProviderCursor(result.data.nextCursor);
+    if (!cursor) throw unavailable;
+  }
+  throw unavailable;
+}
+
 export async function sendSocialReply(
   userId: string,
   input: {
@@ -1264,6 +1376,19 @@ export async function sendSocialReply(
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);
   await requireSocialInbox(userId);
+  if (item.platform === "threads") {
+    await checkThreadsReply(account, item);
+    // A competing delivery can finish during a paginated read. The pending
+    // uniqueness constraint only covers deliveries still in flight.
+    const concurrent = await prisma.socialActivityReply.findFirst({
+      where: { activityItemId: item.id, status: "sent" },
+    });
+    if (concurrent) {
+      if (concurrent.idempotencyKey === input.idempotencyKey && concurrent.body === body)
+        return replyReceipt(concurrent);
+      throw new ConflictError("This inbox item already has a reply.");
+    }
+  }
   try {
     if (reply) {
       const claim = await prisma.socialActivityReply.updateMany({

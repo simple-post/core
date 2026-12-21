@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
+import { ConnectionReturn, connectionReturnPlatform } from "@/components/accounts/connection-return";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
 import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { HelpLink } from "@/components/help-link";
@@ -30,8 +31,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountCardActions, AccountCardView } from "@/components/visual/account-card";
 import { AccountPlatformChoices } from "@/components/visual/account-platform-picker";
-import { normalizePlatformId } from "@/components/visual/platforms";
 import { AccountsSection, ConnectingAccountDialog } from "@/components/visual/accounts-section";
+import { normalizePlatformId } from "@/components/visual/platforms";
 import { useWorkspaceIndex, workspaceHref } from "@/components/workspaces/switcher";
 import { useAccounts } from "@/hooks/use-accounts";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
@@ -88,23 +89,47 @@ function TelegramHelpLink({
 }
 
 export default function AccountsPage() {
-  const { id, requested, enabled, current, pending } = useWorkspaceIndex();
+  const { copy } = useUiCopy();
+  const { id, requested, enabled, current, pending, data } = useWorkspaceIndex();
   if (requested && (pending || (enabled && !current))) {
     return (
       <>
         <Navbar />
         <main className="mx-auto max-w-6xl p-6">
-          <p role="status">{pending ? "Loading workspace…" : "Workspace unavailable."}</p>
+          <p role="status">{pending ? copy("Loading workspace…") : copy("Workspace unavailable.")}</p>
         </main>
       </>
     );
   }
-  return <ScopedAccountsPage key={id ?? "personal"} workspaceId={id} canManage={!id || current?.canManage === true} />;
+  return (
+    <ScopedAccountsPage
+      key={id ?? "personal"}
+      workspaceId={id}
+      workspaceName={
+        current?.name ??
+        (data?.personal.name && data.personal.name !== "Personal Workspace"
+          ? data.personal.name
+          : copy("Personal Workspace"))
+      }
+      canManage={!id || current?.role === "Admin"}
+      canDisconnect={!id || !!current?.canManage}
+    />
+  );
 }
-function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | null; canManage: boolean }) {
+function ScopedAccountsPage({
+  workspaceName,
+  workspaceId,
+  canManage,
+  canDisconnect,
+}: {
+  workspaceId: string | null;
+  workspaceName: string;
+  canManage: boolean;
+  canDisconnect: boolean;
+}) {
   const { copy } = useUiCopy();
   const { locale, t } = useUiTranslation();
-  const readOnly = useWorkspaceReadOnly() || !canManage;
+  const readOnly = (useWorkspaceReadOnly() && !workspaceId) || !canManage;
   const { hasFeature, isPending: featuresPending } = useFeatures();
   const instagramFacebookEnabled = hasFeature("INSTAGRAM_FACEBOOK_LOGIN");
   const pilotConnection = Boolean(workspaceId) || PILOT_CONNECTION_FEATURES.some((feature) => hasFeature(feature));
@@ -127,9 +152,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
   const handledReconnect = useRef(false);
   const [manualHandoff, setManualHandoff] = useState<{ platform: string; token: string } | null>(null);
   const [connectionError, setConnectionError] = useState<MessageKey | null>(null);
+  const [connectionDone, setConnectionDone] = useState<{ platform: string; href: string } | null>(null);
   const [recoveryReturnTo, setRecoveryReturnTo] = useState<string | null>(null);
   const [failedPlatform, setFailedPlatform] = useState<string | null>(null);
-  const { data: accounts = [], isLoading: loading, isError } = useAccounts(workspaceId);
+  const { data: accounts = [], isLoading: loading, isError, refetch } = useAccounts(workspaceId);
   const disconnectAccountMutation = useDisconnectAccount(workspaceId);
   const connectTelegramMutation = useConnectTelegram(workspaceId);
   const connectForemMutation = useConnectForem(workspaceId);
@@ -162,6 +188,26 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     }
     if (handledConnection.current) return;
     handledConnection.current = true;
+    const network = connectionReturnPlatform("/accounts", searchParams);
+    const confirmConnection = () =>
+      refetch().then(({ data, isError }) => {
+        if (isError) {
+          toast.error(copy("Failed to fetch accounts"));
+          return;
+        }
+        const matches = data?.filter((account) => account.platform === network) ?? [];
+        const names = matches.map((a) => a.username || getAccountDisplayName(a));
+        toast.success(
+          [
+            t("accountConnected"),
+            workspaceName,
+            network && getPlatformById(network)?.name,
+            ...(names.length === 1 ? names : []),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+      });
     void queryClient.invalidateQueries({ queryKey: queryKeys.accounts });
     void queryClient.invalidateQueries({ queryKey: queryKeys.onboarding });
     void queryClient.invalidateQueries({ queryKey: queryKeys.analytics });
@@ -176,13 +222,23 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     }
     const back = previewReturn(destination, workspaceId);
     if (back) destination = back + "&connection=returned";
-    toast.success(t("accountConnected"));
-    if (searchParams.get("source") === "assistant_handoff") return;
+    if (searchParams.get("source") === "assistant_handoff") {
+      void confirmConnection();
+      return;
+    }
+    // A first connection continues to the dashboard checklist. Confirm the account there first.
+    const returnedFrom = connectionReturnPlatform("/accounts", searchParams);
+    if (destination === "/" && returnedFrom) {
+      setConnectionDone({ platform: returnedFrom, href: resumeRecoveryHref(destination) });
+      return;
+    }
+
+    void confirmConnection();
     router.replace(
       destination === WORKSPACE_RETURN_PATH ? `${destination}&connected=true` : resumeRecoveryHref(destination),
       { scroll: false },
     );
-  }, [connectionReturn, queryClient, router, searchParams, t, workspaceId]);
+  }, [connectionReturn, queryClient, router, searchParams, t, workspaceId, workspaceName, refetch, copy]);
 
   useEffect(() => {
     if (!searchParams.get("error")) return;
@@ -458,14 +514,14 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
 
   useEffect(() => {
     const requestedAccount = searchParams.get("disconnect");
-    if (!requestedAccount || readOnly || loading) return;
+    if (!requestedAccount || !canDisconnect || readOnly || loading) return;
     const account = accounts.find((item) => item.id === requestedAccount);
     if (account) {
       setAccountToDisconnect(account);
       setShowDisconnectDialog(true);
     }
     router.replace(accountsHref, { scroll: false });
-  }, [accounts, accountsHref, loading, readOnly, router, searchParams]);
+  }, [accounts, accountsHref, canDisconnect, loading, readOnly, router, searchParams]);
 
   const instagramReconnectId =
     connectionError === "oauthReconnectAccountMismatch" ? searchParams.get("instagramReconnect") : null;
@@ -480,6 +536,31 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
     params.delete("error");
     params.delete("instagramReconnect");
     router.replace(params.size > 0 ? `/accounts?${params}` : "/accounts", { scroll: false });
+  }
+
+  const continueAfterConnection = useCallback(() => {
+    if (connectionDone) router.replace(connectionDone.href, { scroll: false });
+  }, [connectionDone, router]);
+  useEffect(() => {
+    if (!connectionDone) return;
+    const timer = window.setTimeout(continueAfterConnection, 3500);
+    return () => window.clearTimeout(timer);
+  }, [connectionDone, continueAfterConnection]);
+
+  if (connectionDone) {
+    const connected = accounts
+      .filter((account) => normalizePlatformId(account.platform) === connectionDone.platform)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+    return (
+      <ConnectionReturn
+        platform={connectionDone.platform}
+        stage="connected"
+        accountLabel={
+          connected ? getAccountDisplayName({ ...connected, platform: normalizePlatformId(connected.platform) }) : null
+        }
+        onContinue={continueAfterConnection}
+      />
+    );
   }
 
   const connectFailed = connectionError && connectionError !== "accountDisconnectedSaved" ? connectionError : null;
@@ -566,6 +647,13 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             setConnectStep(open ? "platform" : null);
             if (!open) cancelPreview();
           }}>
+          <div className="mb-4 space-y-1 text-sm">
+            <strong>
+              <bdi>{workspaceName}</bdi>
+              {!loading && !isError && " · " + accounts.length}
+            </strong>
+            <p className="text-muted-foreground">{copy("Each workspace has its own connected accounts.")}</p>
+          </div>
           <AccountsSection
             platforms={SOCIAL_PLATFORMS}
             showPicker={false}
@@ -590,7 +678,8 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             }
             loading={loading}
             failed={isError}
-            empty={accounts.length === 0 || isError}>
+            onRetry={() => void refetch()}
+            empty={accounts.length === 0}>
             {accounts.map((account: ConnectedAccount) => {
               const platformConfig = getPlatformById(account.platform);
               if (!platformConfig) return null;
@@ -603,7 +692,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                       ? handleConnect(account.platform, accountsHref, account.id)
                       : handleConnect(account.platform)
                   }
-                  disconnect={() => handleDisconnectClick(account)}
+                  disconnect={canDisconnect ? () => handleDisconnectClick(account) : undefined}
                 />
               );
               return (
@@ -618,7 +707,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
                       size="lg"
                     />
                   }
-                  name={getAccountDisplayName(account)}
+                  name={[...new Set([getAccountDisplayName(account), account.username].filter(Boolean))].join(" · ")}
                   platform={account.platform}
                   connectedAt={new Date(account.createdAt).toLocaleDateString(locale)}
                   email={account.email}
@@ -862,7 +951,12 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-xl tracking-tight">{t("disconnectAccount")}</DialogTitle>
-            <DialogDescription>{t("cannotUndo")}</DialogDescription>
+            <DialogDescription>
+              {copy(
+                "Published posts stay in your history. Disconnecting removes access to analytics and Inbox for this account.",
+              )}{" "}
+              {copy("Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.")}
+            </DialogDescription>
           </DialogHeader>
           {accountToDisconnect && (
             <div className="py-2">
@@ -925,7 +1019,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
             <DialogTitle className="text-xl tracking-tight">
               {t("connectNamedPlatform", { platform: "Telegram" })}
             </DialogTitle>
-            <DialogDescription>{t("telegramConnectDescription")}</DialogDescription>
+            <DialogDescription>
+              {t("telegramConnectDescription")}{" "}
+              {copy("Add your bot as a channel administrator with permission to post.")}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 mt-2">
             {telegramError && (
@@ -941,8 +1038,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
               </Label>
               <Input
                 id="botToken"
+                autoComplete="off"
+                required
                 dir="ltr"
-                type="text"
+                type="password"
                 placeholder="1234567890:ABCdefGHIjklMNOpqrsTUVwxyz"
                 value={telegramBotToken}
                 onChange={(e) => setTelegramBotToken(e.target.value)}
@@ -960,6 +1059,7 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
               </Label>
               <Input
                 id="chatId"
+                required
                 dir="ltr"
                 type="text"
                 placeholder="-1001234567890"
@@ -1004,7 +1104,10 @@ function ScopedAccountsPage({ workspaceId, canManage }: { workspaceId: string | 
               className="flex-1">
               {t("cancel")}
             </Button>
-            <Button onClick={handleTelegramConnect} disabled={connectTelegramMutation.isPending} className="flex-1">
+            <Button
+              onClick={handleTelegramConnect}
+              disabled={!telegramBotToken.trim() || !telegramChatId.trim() || connectTelegramMutation.isPending}
+              className="flex-1">
               <span>{connectTelegramMutation.isPending ? t("connecting") : t("connect")}</span>
             </Button>
           </div>

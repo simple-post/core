@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
@@ -40,7 +41,7 @@ async function stopIOSAdMeasurement(userId: string) {
 }
 
 function museReviewPassword() {
-  const password = process.env.MUSE_REVIEW_LOGIN_PASSWORD;
+  const password = appSettings.MUSE_REVIEW_LOGIN_PASSWORD;
   return isMuseReviewPassword(password) ? password : undefined;
 }
 
@@ -171,10 +172,10 @@ export const auth = betterAuth({
   },
   socialProviders: {
     google: {
-      clientId: process.env.GOOGLE_CLIENT_ID || "",
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+      clientId: appSettings.GOOGLE_CLIENT_ID || "",
+      clientSecret: appSettings.GOOGLE_CLIENT_SECRET || "",
       scope: ["openid", "profile", "email"],
-      enabled: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+      enabled: !!(appSettings.GOOGLE_CLIENT_ID && appSettings.GOOGLE_CLIENT_SECRET),
     },
   },
   plugins: [

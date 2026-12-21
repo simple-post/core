@@ -253,7 +253,7 @@ export function recordPostingFailure(operation: "post" | "repost", durationMs: n
   instruments().postingBatchDuration.record(durationMs / 1000, { "simplepost.operation": operation });
 }
 
-export function recordSchedulerQueueLag(operation: "post" | "repost", lagMs: number): void {
+export function recordSchedulerQueueLag(operation: "post" | "repost" | "first_comment", lagMs: number): void {
   instruments().schedulerQueueLag.record(Math.max(0, lagMs) / 1000, { "simplepost.operation": operation });
 }
 

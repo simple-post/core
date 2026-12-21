@@ -14,6 +14,7 @@ export type OAuthTokenResponse = Record<string, unknown> & {
 };
 
 export interface CallbackContext {
+  initiatorId?: string;
   inboxIdentity?: string;
   workspaceId?: string;
   reconnectAccountId?: string;

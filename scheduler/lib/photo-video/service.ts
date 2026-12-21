@@ -15,6 +15,7 @@ import sharp from "sharp";
 import { type z } from "zod";
 
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
+import { appSettings } from "@/lib/config/runtime";
 import { usersWithFeature } from "@/lib/features";
 import { createLogger } from "@/lib/logger";
 import { getAppBaseUrl } from "@/lib/mcp/config";
@@ -42,8 +43,8 @@ const day = 24 * 60 * 60 * 1000;
 const leaseTime = 16 * 60_000;
 const renderTimeout = 15 * 60_000;
 const maxOutputBytes = 64 * 1024 * 1024;
-const maxProjects = 5;
-const maxRenders = 20;
+export const maxProjects = 60;
+const maxRenders = 120;
 
 async function getRecord(userId: string, id: string) {
   const record = await prisma.photoVideoProject.findFirst({ where: { userId, id, expiresAt: { gt: new Date() } } });
@@ -164,11 +165,20 @@ export async function createPhotoVideo(
   requestKey: string,
   inputs: UploadMediaInput[],
   settings: z.infer<typeof settingsSchema>,
+  cut?: VideoProject,
 ) {
   const placeholderAssets = inputs.map((_, index) => ({ id: `photo-${index + 1}`, url: "", name: "" }));
   let project: VideoProject;
   try {
-    project = makeVideoProject(placeholderAssets, settings);
+    project = cut ? hostedProjectSchema.parse(cut) : makeVideoProject(placeholderAssets, settings);
+    if (
+      cut &&
+      (project.music ||
+        project.voiceover ||
+        project.shots.length !== inputs.length ||
+        project.shots.some((shot, i) => shot.assetId !== placeholderAssets[i].id))
+    )
+      throw new Error("Invalid series cut");
   } catch {
     throw new BadRequestError("Set a valid shot order and timing, up to 30 seconds in total.");
   }
@@ -177,7 +187,8 @@ export async function createPhotoVideo(
     const previous = await tx.photoVideoProject.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
     if (previous) return { record: previous, existing: true };
     const recent = await tx.photoVideoProject.count({ where: { userId, expiresAt: { gt: new Date() } } });
-    if (recent >= maxProjects) throw new ApiError("You can prepare up to five video projects in 24 hours.", 429);
+    if (recent >= maxProjects)
+      throw new ApiError("You can prepare up to " + maxProjects + " video projects in 24 hours.", 429);
     const record = await tx.photoVideoProject.create({
       data: {
         userId,
@@ -279,9 +290,9 @@ export async function preparePhotoVideoDepth(userId: string, id: string, assetId
   const photo = await loadPhoto(userId, asset.url);
   const signal = AbortSignal.timeout(25_000);
   for (;;) {
-    const response = await fetch(new URL("/v1/depth", process.env.VIDEO_DEPTH_URL), {
+    const response = await fetch(new URL("/v1/depth", appSettings.VIDEO_DEPTH_URL), {
       method: "POST",
-      headers: { authorization: `Bearer ${process.env.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
+      headers: { authorization: `Bearer ${appSettings.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
       body: new Uint8Array(photo),
       redirect: "error",
       signal,
@@ -368,7 +379,7 @@ export async function queuePhotoVideo(userId: string, id: string, revision: numb
       _sum: { renderAttempts: true },
     });
     if ((recent._sum.renderAttempts ?? 0) >= maxRenders) {
-      throw new ApiError("You have reached the 24-hour video rendering limit.", 429);
+      throw new ApiError("You have reached the limit of " + maxRenders + " renders in 24 hours.", 429);
     }
     return view(
       await tx.photoVideoProject.update({
@@ -435,9 +446,9 @@ async function renderProject(record: PhotoVideoProject, claim: Date) {
       const bytes = await loadPhoto(userId, asset.url);
       photos[asset.id] = bytes.toString("base64");
     }
-    const response = await fetch(new URL("/v1/render", process.env.VIDEO_DEPTH_URL), {
+    const response = await fetch(new URL("/v1/render", appSettings.VIDEO_DEPTH_URL), {
       method: "POST",
-      headers: { authorization: `Bearer ${process.env.VIDEO_DEPTH_TOKEN}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${appSettings.VIDEO_DEPTH_TOKEN}`, "content-type": "application/json" },
       body: JSON.stringify({ project, photos, audio }),
       redirect: "error",
       signal: AbortSignal.timeout(renderTimeout),

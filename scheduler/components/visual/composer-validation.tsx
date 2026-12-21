@@ -21,6 +21,12 @@ export function ComposerValidation({
   onFitImages?: () => void;
 }) {
   const { copy } = useUiCopy();
+  const skips = warnings.filter((issue) =>
+    ["first_comment_permission_required", "first_comment_story_unsupported", "first_comment_not_supported"].includes(
+      issue.code,
+    ),
+  );
+  const tips = warnings.filter((issue) => !skips.includes(issue));
   const fitImages = onFitImages && (
     <Button type="button" variant="outline" size="sm" onClick={onFitImages}>
       {copy("Fit images…")}
@@ -42,20 +48,26 @@ export function ComposerValidation({
         <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-sm space-y-1">
           <div className="flex items-center gap-1.5 text-destructive">
             <AlertTriangle className="h-3.5 w-3.5" />
-            <p className="font-medium">{copy("Before you can post")}</p>
+            <p className="font-medium">{copy("Blocks publishing")}</p>
           </div>
           {fitImages}
           <ValidationIssueList issues={errors} accounts={accounts} className="pt-1" />
         </div>
       )}
-      {warnings.length > 0 && (
+      {skips.length > 0 && (
+        <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm">
+          <p className="font-medium">{copy("Will be skipped")}</p>
+          <ValidationIssueList issues={skips} accounts={accounts} />
+        </div>
+      )}
+      {tips.length > 0 && (
         <div className="p-3 rounded-lg border border-border bg-card text-sm space-y-1">
           <div className="flex items-center gap-1.5 text-foreground">
             <Info className="h-3.5 w-3.5" />
             <p className="font-medium">{copy("Tips")}</p>
           </div>
           {errors.length === 0 && fitImages}
-          <ValidationIssueList issues={warnings} accounts={accounts} className="pt-1" />
+          <ValidationIssueList issues={tips} accounts={accounts} className="pt-1" />
         </div>
       )}
     </div>

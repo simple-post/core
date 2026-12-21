@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
-import { CalendarClock, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,6 +19,8 @@ const DEFAULT_NEW_SLOT_WEEKDAYS = [1, 2, 3, 4, 5]; // Mon-Fri
 // saving and re-generated when the saved list loads.
 export interface PostingSlotRow extends PostingSlotConfig {
   clientId: string;
+  accountId?: string | null;
+  categoryId?: string | null;
 }
 
 function createClientId(): string {
@@ -37,11 +39,17 @@ function suggestNewSlotTime(slots: PostingSlotRow[]): string {
   return SUGGESTED_TIMES.find((time) => !used.has(time)) ?? "17:00";
 }
 
-export function PostingSlotsSection({
+/**
+ * The weekly slot table: one row per time with a checkbox per weekday. Shared
+ * by the general slots, platform overrides and category slots.
+ */
+export function SlotEditor({
   slots,
   onChange,
   disabled,
+  scope,
 }: {
+  scope?: (row: PostingSlotRow, update: (changes: Partial<PostingSlotRow>) => void) => ReactNode;
   slots: PostingSlotRow[];
   onChange: (slots: PostingSlotRow[]) => void;
   disabled: boolean;
@@ -63,9 +71,7 @@ export function PostingSlotsSection({
     const date = new Date(`2026-01-04T${time}:00Z`);
     return Number.isNaN(date.getTime()) ? time : timeFormatter.format(date);
   };
-  const activeSlotCount = slots.reduce((count, slot) => count + slot.weekdays.length, 0);
-
-  const updateSlot = (clientId: string, updates: Partial<PostingSlotConfig>) => {
+  const updateSlot = (clientId: string, updates: Partial<PostingSlotRow>) => {
     onChange(slots.map((slot) => (slot.clientId === clientId ? { ...slot, ...updates } : slot)));
   };
 
@@ -89,25 +95,14 @@ export function PostingSlotsSection({
   };
 
   return (
-    <section className="rounded-xl border border-border bg-card p-4 animate-reveal animate-reveal-delay-2">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <CalendarClock className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">{t("postingSlots")}</h2>
-        </div>
-        {activeSlotCount > 0 ? (
-          <span className="text-xs text-muted-foreground">{t("slotsPerWeek", { count: activeSlotCount })}</span>
-        ) : null}
-      </div>
-
-      <p className="mt-1.5 text-xs text-muted-foreground">{t("postingSlotsDescription")}</p>
-
+    <>
       {slots.length > 0 ? (
-        <div className="mt-4 overflow-x-auto">
+        <div className="overflow-x-auto">
           <table className="w-full min-w-[28rem] border-separate border-spacing-y-1">
             <thead>
               <tr>
                 <th className="w-32 pb-1 text-start text-xs font-medium text-muted-foreground">{t("time")}</th>
+                {scope && <th className="text-start text-xs text-muted-foreground">{t("account")}</th>}
                 {weekdays.map(({ day, short }) => (
                   <th key={day} className="pb-1 text-center text-xs font-medium text-muted-foreground">
                     {short}
@@ -132,6 +127,7 @@ export function PostingSlotsSection({
                       className="h-8 w-28 rounded-md border border-border bg-input/60 px-2 text-sm font-medium tabular-nums text-foreground outline-none transition-colors focus:border-primary/40 focus:ring-[3px] focus:ring-primary/20 disabled:opacity-50 [color-scheme:dark] [&::-webkit-calendar-picker-indicator]:hidden"
                     />
                   </td>
+                  {scope && <td className="pe-2">{scope(slot, (changes) => updateSlot(slot.clientId, changes))}</td>}
                   {weekdays.map(({ day, long }) => (
                     <td key={day} className="text-center">
                       <Checkbox
@@ -160,7 +156,7 @@ export function PostingSlotsSection({
           </table>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-muted-foreground">{t("noPostingSlots")}</p>
+        <p className="text-sm text-muted-foreground">{t("noPostingSlots")}</p>
       )}
 
       <Button
@@ -173,6 +169,6 @@ export function PostingSlotsSection({
         <Plus className="h-3.5 w-3.5" />
         {t("addTimeSlot")}
       </Button>
-    </section>
+    </>
   );
 }

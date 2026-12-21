@@ -29,7 +29,7 @@ export interface PostContentEditorProps {
   };
   uploadProps?: Pick<
     React.ComponentProps<typeof MediaUpload>,
-    "storeFile" | "maxFiles" | "maxFileSize" | "acceptedTypes" | "onUploadingChange"
+    "storeFile" | "maxFiles" | "maxFileSize" | "acceptedTypes" | "pdfEnabled" | "allowPdf" | "onUploadingChange"
   >;
   maxTextLength?: number;
   charCounter?: CharCounterState;
@@ -82,7 +82,14 @@ export function PostContentEditorFields({
       charCounter={charCounter}
       media={
         <div className="space-y-2">
-          <MediaUpload {...uploadProps} ref={mediaUploadRef} media={media} onMediaChange={onMediaChange} compact />
+          <MediaUpload
+            {...uploadProps}
+            postText={message}
+            ref={mediaUploadRef}
+            media={media}
+            onMediaChange={onMediaChange}
+            compact
+          />
           {videoTools}
         </div>
       }
@@ -97,6 +104,9 @@ export function PostContentEditorFields({
           renderMedia: (index) => (
             <MediaUpload
               {...uploadProps}
+              pdfEnabled={false}
+              allowPdf={false}
+              postText={thread.segments[index].message || message}
               onUploadingChange={thread.onUploadingChange && ((busy) => thread.onUploadingChange?.(index, busy))}
               ref={(node) => {
                 threadMediaRefs.current[index] = node;

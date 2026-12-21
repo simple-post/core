@@ -1,4 +1,4 @@
-import { getPublishedPostLinkGroups } from "@/lib/posting/published-links";
+import { disconnectedPublications, getPublishedPostLinkGroups } from "@/lib/posting/published-links";
 import type { ConnectedAccount } from "@/types";
 
 const account = {
@@ -87,5 +87,23 @@ describe("getPublishedPostLinkGroups", () => {
     );
 
     expect(groups).toEqual([]);
+  });
+});
+
+it("separates disconnected receipts from live accounts and failed attempts", () => {
+  const receipt = { platform: "threads", postId: "123", postUrl: "https://www.threads.com/@user/post/abc" };
+  const result = { ...receipt, success: true, completedAt: "2026-12-17T00:00:00Z" };
+  const post = {
+    accountIds: ["live"],
+    accountResults: {
+      old: { ...result, accountId: "old", platformData: { private: true } },
+      live: { ...result, accountId: "live" },
+      failed: { ...result, accountId: "failed", success: false },
+    },
+  };
+  expect(disconnectedPublications(post)).toEqual([receipt]);
+  expect(getPublishedPostLinkGroups(post, [])[0]).toMatchObject({
+    accountName: "Disconnected account",
+    links: [{ url: receipt.postUrl }],
   });
 });

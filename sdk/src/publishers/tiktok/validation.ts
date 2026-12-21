@@ -1,6 +1,6 @@
 import { TikTokOptionsSchema } from "../../types/post";
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "../../validation/display-message";
-import { countMedia, hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { countMedia, hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
 import type { Content, TikTokOptions } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
@@ -57,6 +57,7 @@ export function validateTikTokContent(content: Content, options: TikTokOptions =
   const warnings: ValidationIssue[] = [];
   const media = content.media ?? [];
   const { images, videos } = countMedia(media);
+  errors.push(...validateUnsupportedDocuments("tiktok", "TikTok", media));
   const add = (code: string, message: string | DisplayMessage, field: string, limit?: number, actual?: number) => {
     errors.push(
       withDisplayMessage(

@@ -1,6 +1,7 @@
 import { BLUESKY_VALIDATION_RULES, validateBlueskyContent } from "./publishers/bluesky/validation";
 import { FACEBOOK_VALIDATION_RULES, validateFacebookContent } from "./publishers/facebook/validation";
 import { FOREM_VALIDATION_RULES, validateForemContent } from "./publishers/forem/validation";
+import { validateInstagramPublishingOptions } from "./publishers/instagram/publishing-options";
 import { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishers/instagram/validation";
 import { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 import { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
@@ -9,7 +10,12 @@ import { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/t
 import { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
 import { X_VALIDATION_RULES, validateXContent } from "./publishers/x/validation";
 import { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";
-import { describeDisplayMessage, getDisplayMessage } from "./validation/display-message";
+import {
+  describeDisplayMessage,
+  displayMessage,
+  getDisplayMessage,
+  withDisplayMessage,
+} from "./validation/display-message";
 import { validateFinalOptions } from "./validation/final-options";
 import { validateStoryPlacement } from "./validation/story-placement";
 
@@ -49,35 +55,56 @@ export function validateContentForPlatform(
   const placement = (options?.[platform] as { placement?: unknown } | undefined)?.placement;
   if (platform === "instagram" && options?.instagram?.paidPartnership) {
     const credentials = options.instagram.credentials;
-    let message: string | undefined;
+    const photo = content.media?.length === 1 && content.media[0]?.type === "image";
+    // Meta documents the label for feed media only. With placement "both"
+    // the feed post or Reel carries it and the Story is published without it.
+    let message: ReturnType<typeof displayMessage> | undefined;
     if (credentials && credentials.graphApi !== "facebook") {
-      message = "Paid Partnership publishing requires Instagram connected through a Facebook Page.";
+      message = displayMessage("Paid Partnership publishing requires Instagram connected through a Facebook Page.");
     } else if (placement === "story") {
-      // Meta documents the label for feed media only. With placement "both"
-      // the Reel carries it and the Story is published without it.
-      message = "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.";
+      message = photo
+        ? displayMessage(
+            "Instagram can’t apply the Paid Partnership label to a Story. Choose Feed only or Feed and Story.",
+          )
+        : displayMessage(
+            "Instagram can’t apply the Paid Partnership label to a Story. Choose Reel only or Reel and Story.",
+          );
     }
     if (message) {
       return {
         isValid: false,
         errors: [
-          {
-            platform,
-            severity: "error",
-            code: "instagram_paid_partnership_unavailable",
+          withDisplayMessage(
+            {
+              platform,
+              severity: "error",
+              code: "instagram_paid_partnership_unavailable",
+              field: "accountOptions.paidPartnership",
+            },
             message,
-            field: "accountOptions.paidPartnership",
-          },
+          ),
         ],
         warnings: [],
       };
     }
   }
   const story = validateStoryPlacement(platform, content, placement, options?.facebook?.publishAt);
-  if (placement === "story" && (platform === "instagram" || platform === "facebook")) return story;
+  const publishing =
+    platform === "instagram" ? validateInstagramPublishingOptions(content, options?.instagram) : undefined;
+  if (placement === "story" && (platform === "instagram" || platform === "facebook")) {
+    return {
+      errors: [...story.errors, ...(publishing?.errors ?? [])],
+      warnings: [...story.warnings, ...(publishing?.warnings ?? [])],
+      isValid: story.errors.length === 0 && (publishing?.errors.length ?? 0) === 0,
+    };
+  }
 
   let result: ValidationResult;
   switch (platform) {
+    case "threads": {
+      result = validateThreadsContent(content, options?.threads);
+      break;
+    }
     case "tiktok": {
       result = validateTikTokContent(content, options?.tiktok);
       break;
@@ -129,6 +156,8 @@ export function validateContentForPlatform(
   result.warnings.push(...story.warnings);
   result.errors.push(...extra.filter((issue) => issue.severity === "error"));
   result.warnings.push(...extra.filter((issue) => issue.severity === "warning"));
+  result.errors.push(...(publishing?.errors ?? []));
+  result.warnings.push(...(publishing?.warnings ?? []));
   result.isValid = result.errors.length === 0;
   return result;
 }
@@ -140,7 +169,11 @@ export { INSTAGRAM_VALIDATION_RULES, validateInstagramContent } from "./publishe
 export { LINKEDIN_VALIDATION_RULES, validateLinkedInContent } from "./publishers/linkedin/validation";
 export { PINTEREST_VALIDATION_RULES, validatePinterestContent } from "./publishers/pinterest/validation";
 export { TELEGRAM_VALIDATION_RULES, validateTelegramContent } from "./publishers/telegram/validation";
-export { THREADS_VALIDATION_RULES, validateThreadsContent } from "./publishers/threads/validation";
+export {
+  THREADS_REPLY_ID_PATTERN,
+  THREADS_VALIDATION_RULES,
+  validateThreadsContent,
+} from "./publishers/threads/validation";
 export { TIKTOK_VALIDATION_RULES, validateTikTokContent } from "./publishers/tiktok/validation";
 export { X_VALIDATION_RULES, validateXContent, getXTextLength } from "./publishers/x/validation";
 export { YOUTUBE_VALIDATION_RULES, validateYouTubeContent } from "./publishers/youtube/validation";

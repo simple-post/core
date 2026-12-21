@@ -47,6 +47,8 @@ export function OAuthConsent({
           ...(scopes.has("openid") ? [copy("Confirm which account you use")] : []),
           ...(scopes.has("email") ? [copy("See your email address")] : []),
           ...(scopes.has("accounts:read") ? [copy("View connected social accounts")] : []),
+          ...(scopes.has("media:read") ? [copy("Browse your private media library and AI descriptions")] : []),
+          ...(!readOnly && scopes.has("media:write") ? [copy("Upload and organize media and request AI sorting")] : []),
           ...(scopes.has("posts:read") ? [copy("Inspect post history and upcoming schedules")] : []),
           ...(!readOnly && scopes.has("posts:validate") ? [copy("Validate drafts and import media")] : []),
           ...(!readOnly && scopes.has("posts:write")

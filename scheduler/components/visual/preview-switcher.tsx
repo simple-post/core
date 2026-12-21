@@ -1,9 +1,10 @@
 "use client";
 
-import { useUiTranslation } from "@/lib/i18n/client";
-import { useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
+
+import { useUiTranslation } from "@/lib/i18n/client";
 
 import { PlatformIcon } from "../platform-icon";
 
@@ -15,6 +16,7 @@ export type PreviewItem = {
   platformLabel: string;
   accountLabel: string;
   data?: PostPreviewData;
+  customPreview?: ReactNode;
   accessibleLabel?: string;
 };
 
@@ -36,6 +38,16 @@ export function PreviewSwitcher({
     items.findIndex((item) => item.id === selectedId),
   );
   const active = items[activeIndex];
+  let panelContent: ReactNode = <p className="preview-empty">{t("selectDestinations")}</p>;
+  if (active?.customPreview) {
+    panelContent = <div data-testid={`platform-preview-${active.platform}`}>{active.customPreview}</div>;
+  } else if (active?.data) {
+    panelContent = (
+      <div data-testid={`platform-preview-${active.platform}`}>
+        <PostPreview key={active.id} data={{ ...active.data, locale }} />
+      </div>
+    );
+  }
   return (
     <div className="simplepost-preview">
       <div
@@ -46,7 +58,14 @@ export function PreviewSwitcher({
         onKeyDown={(event) => {
           if (items.length === 0) return;
           let index: number;
-          switch (event.key) {
+          const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+          switch (
+            rtl && event.key === "ArrowLeft"
+              ? "ArrowRight"
+              : rtl && event.key === "ArrowRight"
+                ? "ArrowLeft"
+                : event.key
+          ) {
             case "ArrowRight":
             case "ArrowDown": {
               index = (activeIndex + 1) % items.length;
@@ -90,6 +109,7 @@ export function PreviewSwitcher({
             tabIndex={index === activeIndex ? 0 : -1}
             onClick={() => onSelect(item.id)}>
             <PlatformIcon platform={item.platform} className="platform-logo" />
+            {index === activeIndex && <span className="text-xs font-medium wrap-anywhere">{item.platformLabel}</span>}
           </button>
         ))}
       </div>
@@ -99,13 +119,7 @@ export function PreviewSwitcher({
         data-testid="post-preview-frame"
         role="tabpanel"
         aria-labelledby={active ? `${id}-tab-${activeIndex}` : undefined}>
-        {active?.data ? (
-          <div data-testid={`platform-preview-${active.platform}`}>
-            <PostPreview key={active.id} data={{ ...active.data, locale }} />
-          </div>
-        ) : (
-          <p className="preview-empty">{t("selectDestinations")}</p>
-        )}
+        {panelContent}
       </div>
     </div>
   );

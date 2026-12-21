@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import {
   buildReplyOverlay,
+  comment as sdkComment,
   extractChainStep,
   getThreadsVideoProcessing,
+  hasFirstCommentPermission,
+  isFirstCommentCapablePlatform,
   isRepostCapablePlatform,
   isThreadCapable,
   MediaResolver,
@@ -43,6 +46,7 @@ import { reloadAccountSecrets, withAccountLock } from "./account-lock";
 import { buildPostOptions } from "./credentials";
 
 import type {
+  CommentTarget,
   PlacementResult,
   Post,
   PostOptionsWithCredentials,
@@ -51,12 +55,13 @@ import type {
   RepostTarget,
   ThreadChainState,
   ThreadSegment,
+  ReplyVerificationResult,
   ThreadSegmentResult,
   ThreadsVideoProcessing,
 } from "@simple-post/sdk";
 import type { Logger } from "pino";
 
-export interface PostingResult {
+export interface PostingResult extends ReplyVerificationResult {
   accountId: string;
   platform: string;
   success: boolean;
@@ -109,6 +114,11 @@ export interface AccountRepostTarget extends RepostTarget {
 }
 
 export interface AccountQuoteTarget extends QuoteTarget {
+  accountId: string;
+  postUrl?: string;
+}
+
+export interface AccountCommentTarget extends CommentTarget {
   accountId: string;
   postUrl?: string;
 }
@@ -230,11 +240,21 @@ async function postSingleSegment(
     const sanitizedPostData = {
       content: {
         text: postData.content.text,
-        media: postData.content.media?.map((m) =>
-          m.type === "video"
-            ? { type: m.type, url: m.url, title: m.title, description: m.description, thumbnailUrl: m.thumbnailUrl }
-            : { type: m.type, url: m.url, caption: m.caption },
-        ),
+        media: postData.content.media?.map((m) => {
+          if (m.type === "video") {
+            return {
+              type: m.type,
+              url: m.url,
+              title: m.title,
+              description: m.description,
+              thumbnailUrl: m.thumbnailUrl,
+            };
+          }
+          if (m.type === "document") {
+            return { type: m.type, url: m.url, title: m.title, filename: m.filename };
+          }
+          return { type: m.type, url: m.url, caption: m.caption };
+        }),
       },
       platforms: postData.platforms,
       options: options ? redact(options as Record<string, unknown>) : undefined,
@@ -259,7 +279,8 @@ async function postSingleSegment(
       // alone). Fall back to building the URL from the post id otherwise.
       const postUrl =
         result.url ??
-        ((platform === "facebook" || platform === "instagram") && options[platform]?.placement === "story"
+        (result.replyVerification ||
+        ((platform === "facebook" || platform === "instagram") && options[platform]?.placement === "story")
           ? undefined
           : generatePostUrl(platform, result.id, {
               username: account.username ?? undefined,
@@ -282,6 +303,8 @@ async function postSingleSegment(
         platform: account.platform,
         success: true,
         postUrl,
+        parentPostId: result.parentPostId,
+        replyVerification: result.replyVerification,
         postId: result.id,
         message: result.message,
         details: sanitizeForJson(result.details),
@@ -514,6 +537,8 @@ async function postSegmentsToAccount(
       segmentResults.push({
         index: i,
         success: segmentResult.success,
+        parentPostId: segmentResult.parentPostId,
+        replyVerification: segmentResult.replyVerification,
         postId: segmentResult.postId,
         postUrl: segmentResult.postUrl,
         error: segmentResult.error,
@@ -605,22 +630,34 @@ async function postSegmentsToAccount(
 }
 
 function mapMediaFilesToSdk(mediaFiles: MediaFile[]): Media[] {
-  return mediaFiles.map((file) => {
-    return file.type === "image"
-      ? {
-          type: "image",
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-        }
-      : {
-          type: "video",
-          url: file.url,
-          size: file.size,
-          contentType: file.contentType,
-          thumbnailUrl: file.thumbnailUrl,
-          durationSec: file.durationSec,
-        };
+  return mediaFiles.map((file): Media => {
+    if (file.type === "image") {
+      return {
+        type: "image",
+        altText: file.altText,
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+      };
+    }
+    if (file.type === "document") {
+      return {
+        type: "document",
+        url: file.url,
+        size: file.size,
+        contentType: file.contentType,
+        title: file.title,
+        filename: file.filename,
+      };
+    }
+    return {
+      type: "video",
+      url: file.url,
+      size: file.size,
+      contentType: file.contentType,
+      thumbnailUrl: file.thumbnailUrl,
+      durationSec: file.durationSec,
+    };
   });
 }
 
@@ -1055,6 +1092,225 @@ export async function repostToAccounts(...args: Parameters<typeof repostToAccoun
   );
 }
 
+async function commentSingleTarget(
+  account: ConnectedAccount,
+  text: string,
+  target: AccountCommentTarget,
+  accountOptions: AccountOptionsMap | undefined,
+  log: Logger,
+): Promise<PostingResult> {
+  const platform = mapPlatformName(account.platform);
+  if (!isFirstCommentCapablePlatform(platform)) {
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: PostErrorType.INVALID_CONTENT,
+      message: `${account.platform} does not support first comments through SimplePost.`,
+    };
+  }
+  if (!hasFirstCommentPermission(platform, account.scope)) {
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: PostErrorType.PUBLISH_REJECTED,
+      message: `${account.platform} account is missing comment permissions required for first comments.`,
+    };
+  }
+
+  return withAccountLock(account.id, async () => {
+    let freshAccount = await reloadAccountSecrets(account);
+    const refreshResult = await refreshConnectedAccountIfNeeded(freshAccount, {
+      minValidityMs: POST_CREDENTIAL_MIN_VALIDITY_MS,
+      reason: "post",
+    });
+    if (refreshResult.error) {
+      return {
+        accountId: account.id,
+        error: "CREDENTIALS_ERROR",
+        message: refreshResult.error,
+        platform: account.platform,
+        success: false,
+      };
+    }
+    freshAccount = refreshResult.account;
+    const options = meterXRequests(buildPostOptions(freshAccount, accountOptions), freshAccount.userId);
+
+    const results = await sdkComment({
+      text,
+      target,
+      platforms: [platform],
+      options,
+    });
+    const result = results.get(platform);
+
+    if (result?.extraData?.refreshedCredentials) {
+      applyRefreshedCredentialsToAccount(freshAccount, result.extraData.refreshedCredentials);
+      await persistRefreshedCredentials(freshAccount, result.extraData.refreshedCredentials, log);
+    }
+
+    if (result?.error === PostErrorType.NO_ERROR) {
+      const commentId = result.id ?? target.postId;
+      const postUrl =
+        result.url ??
+        (platform === "x" || platform === "bluesky" || platform === "threads" || platform === "telegram"
+          ? generatePostUrl(platform, commentId, {
+              username: freshAccount.username ?? undefined,
+              platformAccountId: freshAccount.platformAccountId ?? undefined,
+            })
+          : target.postUrl);
+
+      return {
+        accountId: account.id,
+        platform: account.platform,
+        success: true,
+        postId: commentId,
+        postUrl,
+        message: result.message,
+        details: sanitizeForJson(result.details),
+        platformData: result.extraData?.platformData,
+        extraData: result.extraData,
+      };
+    }
+
+    const errorMsg = result?.error || "Unknown error occurred";
+    await recordRevokedMetaSession(freshAccount, result?.details).catch((error: unknown) => {
+      log.warn({ err: serializeError(error) }, "Could not record revoked account session");
+    });
+    return {
+      accountId: account.id,
+      platform: account.platform,
+      success: false,
+      error: errorMsg,
+      message: result?.message ?? errorMsg,
+      details: sanitizeForJson(result?.details),
+      platformData: result?.extraData?.platformData,
+      extraData: result?.extraData,
+    };
+  });
+}
+
+async function commentOnAccountsInternal(
+  userId: string,
+  text: string,
+  targets: AccountCommentTarget[],
+  accountOptions?: AccountOptionsMap,
+  observability?: PostingObservabilityContext,
+): Promise<PostingResult[]> {
+  const log = postingLogger.child({
+    fn: "commentOnAccounts",
+    userId,
+    userEmail: observability?.userEmail,
+    userName: observability?.userName,
+    postId: observability?.postId,
+    postingSource: observability?.source,
+    ...contentLogContext(text),
+  });
+  const targetByAccountId = new Map(targets.map((target) => [target.accountId, target]));
+  const accountIds = [...targetByAccountId.keys()];
+
+  const storedAccounts = await prisma.connectedAccount.findMany({
+    where: {
+      id: { in: accountIds },
+      userId,
+    },
+  });
+
+  const accounts = storedAccounts.map((account) => decryptConnectedAccountSecrets(account));
+  const foundIds = new Set(accounts.map((account) => account.id));
+  const missingResults: PostingResult[] = accountIds
+    .filter((accountId) => !foundIds.has(accountId))
+    .map((accountId) => ({
+      accountId,
+      platform: "unknown",
+      success: false,
+      error: "ACCOUNT_NOT_FOUND",
+      message: "Account was not found or no longer belongs to this user.",
+    }));
+
+  const results: PostingResult[] = await Promise.all(
+    accounts.map((account) => {
+      const target = targetByAccountId.get(account.id);
+      if (!target) {
+        return Promise.resolve({
+          accountId: account.id,
+          platform: account.platform,
+          success: false,
+          error: PostErrorType.INVALID_CONTENT,
+          message: "No comment target was provided for this account.",
+        });
+      }
+
+      const accountUsername = account.username || account.displayName || account.platformAccountId;
+      const accountLog = log.child({
+        accountId: account.id,
+        accountUsername,
+        accountHandle: getPlatformAccountHandle(account.platform, account.username),
+        platform: account.platform,
+      });
+      return withAccountPublishSpan(
+        "post",
+        account.platform,
+        {
+          "enduser.id": userId,
+          "simplepost.account.id": account.id,
+          ...(observability?.postId ? { "simplepost.post.id": observability.postId } : {}),
+        },
+        () =>
+          runDurablePublish(
+            {
+              postId: observability?.postId ?? randomUUID(),
+              accountId: account.id,
+              platform: account.platform,
+              operation: "first_comment",
+              segment: 0,
+              fingerprint: publishFingerprint({ text, target, options: accountOptions?.[account.id] }),
+            },
+            () => commentSingleTarget(account, text, target, accountOptions, accountLog),
+          ),
+      );
+    }),
+  );
+
+  const allResults = [...missingResults, ...results];
+  for (const result of allResults) {
+    if (!result.success) {
+      const account = accounts.find((candidate) => candidate.id === result.accountId);
+      log.error(
+        {
+          accountId: result.accountId,
+          accountUsername: account?.username || account?.displayName || account?.platformAccountId,
+          accountHandle: resultAccountHandle(result, account),
+          platform: result.platform,
+          error: result.error,
+          message: result.message,
+          details: sanitizeForJson(result.details),
+        },
+        "Platform first comment failed",
+      );
+    }
+  }
+  return allResults;
+}
+
+export async function commentOnAccounts(
+  ...args: Parameters<typeof commentOnAccountsInternal>
+): Promise<PostingResult[]> {
+  const [userId, , targets, , observability] = args;
+  return withPostingBatch(
+    "post",
+    "simplepost.first_comment",
+    {
+      "simplepost.account_count": targets.length,
+      "enduser.id": userId,
+      ...(observability?.postId ? { "simplepost.post.id": observability.postId } : {}),
+      ...(observability?.source ? { "simplepost.source": observability.source } : {}),
+    },
+    () => commentOnAccountsInternal(...args),
+  );
+}
+
 /**
  * Gets a summary of posting results
  */
@@ -1074,11 +1330,28 @@ export function getPostingSummary(results: PostingResult[]): {
 }
 
 /**
- * Settings for one leg of a Meta "both" placement. Instagram's Paid
- * Partnership label belongs to the Reel, so the Story leg is sent without it.
+ * Settings for one leg of a Meta "both" placement. Feed-only Instagram fields
+ * stay on the feed post or Reel. The Story leg is sent without them.
  */
+// Keep this list aligned with INSTAGRAM_STORY_OMITTED_OPTION_KEYS in the SDK.
+const INSTAGRAM_STORY_OMITTED_OPTIONS = [
+  "paidPartnership",
+  "collaborators",
+  "locationId",
+  "shareToFeed",
+  "coverUrl",
+  "thumbOffsetMs",
+  "audioName",
+  "trialGraduation",
+  "productTags",
+  "brandedContentSponsorIds",
+  "poll",
+  "commentPrompt",
+] as const;
+
 function placementSettings(settings: AccountOptionsMap[string] | undefined, placement: PlacementResult["placement"]) {
-  if (placement !== "story" || settings?.placement !== "both") return settings;
-  const { paidPartnership: _paidPartnership, ...storySettings } = settings;
+  if (placement !== "story" || settings?.placement !== "both" || !settings) return settings;
+  const storySettings = { ...settings };
+  for (const key of INSTAGRAM_STORY_OMITTED_OPTIONS) delete storySettings[key];
   return storySettings;
 }

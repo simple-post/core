@@ -9,6 +9,8 @@
   "closeMenu": "메뉴 닫기",
   "openMenu": "메뉴 열기",
   "signIn": "로그인",
+  "signInOrCreate": "로그인 또는 계정 만들기",
+  "signInOrCreateHint": "처음이신가요? 계정이 자동으로 만들어집니다.",
   "signOut": "로그아웃",
   "pricing": "요금",
   "guides": "가이드",

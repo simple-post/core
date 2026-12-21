@@ -20,24 +20,24 @@ export function SchedulePickerView({
   scheduledTime,
   onScheduledDateChange,
   onScheduledTimeChange,
-  onSelectSlot,
+  onSelectSlot = () => {},
   timeZone,
-  upcomingSlots,
-  filledSlotKeys,
-  slotsLoading,
-  hasConfiguredSlots,
-  settingsHref = "/settings",
+  upcomingSlots = [],
+  filledSlotKeys = new Set<string>(),
+  slotsLoading = false,
+  hasConfiguredSlots = false,
+  settingsHref = "/workspaces/settings#posting-slots",
 }: {
   scheduledDate: string;
   scheduledTime: string;
   onScheduledDateChange: (value: string) => void;
   onScheduledTimeChange: (value: string) => void;
-  onSelectSlot: (key: string) => void;
+  onSelectSlot?: (key: string) => void;
   timeZone?: string;
-  upcomingSlots: Date[];
-  filledSlotKeys: ReadonlySet<string>;
-  slotsLoading: boolean;
-  hasConfiguredSlots: boolean;
+  upcomingSlots?: Date[];
+  filledSlotKeys?: ReadonlySet<string>;
+  slotsLoading?: boolean;
+  hasConfiguredSlots?: boolean;
   settingsHref?: string;
 }) {
   const { copy, locale } = useUiCopy();

@@ -14,9 +14,9 @@ import { getTikTokPostRecovery, tomorrowRetryTime } from "@/lib/posting/tiktok-r
 import { parseLocalScheduledDateTime, getLocalScheduledDateTimeError } from "@/lib/validations/scheduled-time";
 import type { SocialPost } from "@/types";
 
+import { DateTimeField } from "./schedule-date-time-picker";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
-import { Input } from "./ui/input";
 
 export function retryScheduleTimes(start: Date, count: number, spacingHours: number) {
   return Array.from({ length: count }, (_, index) => {
@@ -137,38 +137,15 @@ export function TikTokRecoveryNotice({ posts }: { posts: SocialPost[] }) {
               )}{" "}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-sm space-y-2">
-              <UiCopy
-                source="First retry date <part1></part1>"
-                components={{
-                  part1: (
-                    <Input
-                      aria-label={copy("First retry date")}
-                      type="date"
-                      value={date}
-                      onChange={(event) => setDate(event.target.value)}
-                    />
-                  ),
-                }}
-              />
-            </label>
-            <label className="text-sm space-y-2">
-              <UiCopy
-                source="Local time <part1></part1>"
-                components={{
-                  part1: (
-                    <Input
-                      aria-label={copy("Local time")}
-                      type="time"
-                      value={time}
-                      onChange={(event) => setTime(event.target.value)}
-                    />
-                  ),
-                }}
-              />
-            </label>
-          </div>
+          <DateTimeField
+            label={copy("First retry date")}
+            value={date + "T" + time}
+            onChange={(next) => {
+              const [day, hour] = next.split("T");
+              setDate(day);
+              setTime(hour);
+            }}
+          />
           {eligible.length > 1 && (
             <label className="text-sm space-y-2">
               {copy("Space retries")}{" "}

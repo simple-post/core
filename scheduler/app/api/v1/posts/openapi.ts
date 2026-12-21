@@ -29,6 +29,12 @@ export default defineRoute({
           type: z.enum(["all", "drafts", "scheduled", "past", "failed", "counts"]).optional().default("all"),
           page: z.coerce.number().int().positive().optional().default(1),
           limit: z.coerce.number().int().positive().max(100).optional().default(25),
+          category: z
+            .string()
+            .optional()
+            .describe(
+              "A category id, or `none` for uncategorized posts. Requires the advanced scheduling feature; returns 403 otherwise.",
+            ),
         }),
       },
       responses: {

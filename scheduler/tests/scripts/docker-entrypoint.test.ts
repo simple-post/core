@@ -13,11 +13,11 @@ it("resolves the actual installed Prisma CLI from the scheduler workspace", () =
 });
 
 it.each([
-  ["hoisted", 0],
-  ["hoisted", 7],
-  ["workspace", 0],
-  ["workspace", 7],
-] as const)("starts correctly with %s dependencies and migration exit %i", (layout, migrationExit) => {
+  ["hoisted", 0, "prod"],
+  ["hoisted", 7, "dev"],
+  ["workspace", 0, "dev"],
+  ["workspace", 7, "prod"],
+] as const)("starts correctly with %s dependencies and migration exit %i in %s", (layout, migrationExit, profile) => {
   const directory = mkdtempSync(path.join(tmpdir(), "simplepost-entrypoint-"));
   try {
     const work = path.join(directory, "scheduler");
@@ -36,11 +36,42 @@ it.each([
     );
     writeFileSync(
       path.join(directory, "node_modules/next/dist/bin/next"),
-      'console.log("next:" + process.argv.slice(2).join(" "));',
+      `const assert = require("node:assert/strict");
+      const env = process.env;
+      const profile = require(process.cwd() + "/storage.json")[env.APP_ENV];
+      assert.equal(env.S3_STORAGE_REGION, profile.S3_STORAGE_REGION);
+      assert.equal(env.S3_STORAGE_BASE_URL, profile.S3_STORAGE_BASE_URL);
+      assert.equal(env.S3_STORAGE_BUCKET, profile.S3_STORAGE_BUCKET ?? "fixture-prod");
+      assert.equal(env.S3_STORAGE_ENDPOINT, profile.S3_STORAGE_ENDPOINT ?? "https://storage.example.org");
+      console.log("next:" + process.argv.slice(2).join(" "));`,
     );
     writeFileSync(path.join(work, "docker-entrypoint.mjs"), readFileSync(entrypoint, "utf8"));
+    writeFileSync(
+      path.join(work, "startup.cjs"),
+      readFileSync(path.resolve(__dirname, "../../lib/config/startup.cjs")),
+    );
+    writeFileSync(
+      path.join(work, "storage.json"),
+      readFileSync(path.resolve(__dirname, "../../lib/config/storage.json")),
+    );
     const result = spawnSync(process.execPath, ["docker-entrypoint.mjs"], {
       cwd: work,
+      env: {
+        APP_ENV: profile,
+        NODE_ENV: "test",
+        BETTER_AUTH_SECRET: "x".repeat(32),
+        SCHEDULER_ENCRYPTION_KEY: "x".repeat(32),
+        SCHEDULED_POST_DISPATCH_SECRET: "fixture",
+        RESEND_API_KEY: "fixture",
+        STRIPE_SECRET_KEY: profile === "prod" ? "sk_live_dummy" : "sk_test_dummy",
+        ...(profile === "prod"
+          ? { S3_STORAGE_BUCKET: "fixture-prod", S3_STORAGE_ENDPOINT: "https://storage.example.org" }
+          : {}),
+        STRIPE_WEBHOOK_SECRET: "whsec_dummy",
+        S3_STORAGE_ACCESS_KEY_ID: "fixture",
+        S3_STORAGE_SECRET_ACCESS_KEY: "fixture",
+        DATABASE_URL: "postgresql://localhost/fixture",
+      },
       encoding: "utf8",
       timeout: 10_000,
     });

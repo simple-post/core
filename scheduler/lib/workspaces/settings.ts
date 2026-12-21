@@ -3,7 +3,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/error
 
 import { normalizeWorkspaceLogo } from "./logo";
 import { transferWorkspaceOwnership } from "./ownership";
-import { saveWorkflow } from "./workflow";
+import { removeDeliveries } from "./remove-deliveries";
 
 import type { Tx } from "./access";
 import type { WorkspaceCommand } from "./contracts";
@@ -11,20 +11,16 @@ import type { WorkspaceCommand } from "./contracts";
 type Settings = Extract<
   WorkspaceCommand,
   {
-    action:
-      | "settings"
-      | "member"
-      | "invite"
-      | "resendInvite"
-      | "workflow"
-      | "revoke"
-      | "remove"
-      | "state"
-      | "deleteState"
-      | "removeFile";
+    action: "settings" | "member" | "invite" | "resendInvite" | "deleteWorkspace" | "revoke" | "remove" | "removeFile";
   }
 >;
-export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings, successor?: string) {
+export async function changeSettings(
+  tx: Tx,
+  workspaceId: string,
+  cmd: Settings,
+  inviterEmail: string,
+  successor?: string,
+) {
   const workspace = await tx.teamWorkspace.findUniqueOrThrow({ where: { id: workspaceId } });
   switch (cmd.action) {
     case "settings": {
@@ -39,8 +35,10 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
         },
       });
     }
-    case "workflow": {
-      return saveWorkflow(tx, workspaceId, cmd);
+    case "deleteWorkspace": {
+      if (workspace.name !== cmd.name) throw new ConflictError(serverMessage("Workspace not found"));
+      await removeDeliveries(tx, workspaceId, workspace.creatorId);
+      return tx.teamWorkspace.delete({ where: { id: workspaceId } });
     }
     case "removeFile": {
       // The caller holds the same workspace lock as edits and review creation.
@@ -88,6 +86,7 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
       return tx.teamInvite.create({
         data: {
           workspaceId,
+          inviterEmail,
           email: cmd.email,
           role: cmd.role,
           approver: cmd.approver,
@@ -137,36 +136,6 @@ export async function changeSettings(tx: Tx, workspaceId: string, cmd: Settings,
         data: { ownerId: null, revision: { increment: 1 } },
       });
       return tx.teamMember.delete({ where });
-    }
-    case "state":
-    case "deleteState": {
-      const current = cmd.stateId
-        ? await tx.teamState.findUnique({ where: { workspaceId_id: { workspaceId, id: cmd.stateId } } })
-        : null;
-      if (cmd.stateId && !current) throw new NotFoundError(serverMessage("State not found"));
-      if (cmd.action === "deleteState") {
-        if (current?.kind !== "custom" || (await tx.teamPost.count({ where: { workspaceId, stateId: cmd.stateId } })))
-          throw new ConflictError(serverMessage("Only unused custom states can be removed"));
-        return tx.teamState.delete({ where: { id: cmd.stateId } });
-      }
-      if (current?.kind === "approved" || cmd.name.toLowerCase() === "approved")
-        throw new BadRequestError(serverMessage("Approved is the protected final state"));
-      if (
-        await tx.teamState.findFirst({
-          where: {
-            workspaceId,
-            name: { equals: cmd.name, mode: "insensitive" },
-            NOT: current ? { id: current.id } : undefined,
-          },
-        })
-      )
-        throw new ConflictError(serverMessage("State name already in use"));
-      return current
-        ? tx.teamState.update({
-            where: { id: current.id },
-            data: { name: cmd.name, position: current.kind === "custom" ? cmd.position : current.position },
-          })
-        : tx.teamState.create({ data: { workspaceId, name: cmd.name, kind: "custom", position: cmd.position } });
     }
   }
 }

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, type ReactNode } from "react";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { ConnectionReturn, connectionReturnPlatform } from "@/components/accounts/connection-return";
 import { PlanSelection } from "@/components/billing/plan-selection";
 import { TrialExpiredDialog } from "@/components/billing/trial-expired-dialog";
 import { Navbar } from "@/components/navbar";
@@ -69,6 +70,8 @@ export function SubscriptionGate({ children }: { children: ReactNode }) {
   }
 
   if (isPending || (requested && pending) || (videoRequested && featuresPending)) {
+    const returningFrom = connectionReturnPlatform(pathname, params);
+    if (returningFrom) return <ConnectionReturn platform={returningFrom} stage="connecting" />;
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-muted-foreground">{copy("Loading...")}</div>

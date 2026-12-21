@@ -8,10 +8,10 @@ import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
-import { getUserFeatures } from "@/lib/features";
+import { getUserFeatures, requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { authLogger } from "@/lib/logger";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
   getPlatformOAuthConfig,
   createOAuthState,
@@ -35,7 +35,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { platform } = await params;
     measurementPlatform = platform;
-    const session = await requireAuth(request, { action: "connect_social_account", platform });
+    const session =
+      request.nextUrl.searchParams.get("workspace") && !request.headers.has("authorization")
+        ? await requireBrowserSession(request)
+        : await requireAuth(request, { action: "connect_social_account", platform });
     measurementUserId = session.user.id;
     source = handoffSource(request.nextUrl.searchParams.get("handoffToken"), session.user.id, platform);
     await recordFunnelEvent(measurementUserId, "social_connection_started", { properties: { platform, source } });
@@ -52,10 +55,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const config = getPlatformOAuthConfig(platform);
 
     const baseURL = env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
-    const { workspaceId } = await workspaceConnections(
+    const { workspaceId, userId } = await workspaceConnections(
       session.user.id,
       request.nextUrl.searchParams.get("workspace"),
-      true,
+      "connect",
     );
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
     const inboxScopes = enabledInboxScopes(platform);
@@ -63,7 +66,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)))
         throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
       const account = await prisma.connectedAccount.findFirst({
-        where: { id: inboxAccountId, userId: session.user.id, workspaceId, platform },
+        where: { id: inboxAccountId, userId, workspaceId, platform },
         select: { id: true, ...(platform === "instagram" && { tokenMetadata: true }) },
       });
       if (platform === "instagram" && usesInstagramFacebookLogin(decryptTokenMetadata(account?.tokenMetadata ?? null)))
@@ -75,7 +78,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const instagramReconnect =
       platform === "instagram" && requestedReconnectId
         ? await prisma.connectedAccount.findFirst({
-            where: { id: requestedReconnectId, userId: session.user.id, workspaceId, platform },
+            where: { id: requestedReconnectId, userId, workspaceId, platform },
             select: { id: true, tokenMetadata: true },
           })
         : null;
@@ -96,12 +99,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         reconnectAccountId: instagramReconnect?.id,
         instagramViaFacebook: true,
       });
+      const shopping = alreadyUsesFacebook && request.nextUrl.searchParams.get("shopping") === "1";
+      if (shopping) await requireBigBang(session.user.id);
       const authorization = new URL(facebook.authUrl);
       authorization.search = new URLSearchParams({
         client_id: facebook.clientId,
         redirect_uri: `${baseURL}/api/connect/callback/facebook`,
         response_type: "code",
-        scope: INSTAGRAM_FACEBOOK_SCOPES.join(","),
+        scope: [
+          ...INSTAGRAM_FACEBOOK_SCOPES,
+          ...(shopping ? ["catalog_management", "instagram_shopping_tag_products"] : []),
+        ].join(","),
         auth_type: "rerequest",
         state,
       }).toString();
@@ -130,7 +138,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       !(await prisma.connectedAccount.findFirst({
         where: {
           id: reconnectAccountId,
-          userId: session.user.id,
+          userId,
           workspaceId,
           platform: platform === "x" ? { in: ["x", "twitter"] } : platform,
         },

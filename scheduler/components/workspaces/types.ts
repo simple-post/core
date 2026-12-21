@@ -2,6 +2,12 @@ import { ALL_SOCIAL_PLATFORMS, getPlatformName, normalizePlatformId } from "@/co
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import type { WorkspaceColor } from "@/lib/workspaces/colors";
 import type { Snapshot, Variant, WorkspaceCommand } from "@/lib/workspaces/contracts";
+import type { PostAnalyticsBadge, PostingMode } from "@/types";
+
+export function workspacePostIntent(mode: PostingMode, approver: boolean): "now" | "review" | "schedule" | undefined {
+  if (mode === "draft") return;
+  return mode === "schedule" && !approver ? "review" : mode;
+}
 export type WorkspaceIndex = {
   personal: { name: string; color: WorkspaceColor; logo?: string | null };
   workspaces: {
@@ -13,9 +19,21 @@ export type WorkspaceIndex = {
     role: string;
     canManage: boolean;
   }[];
-  invites: { id: string; workspaceId: string; workspace: { name: string } }[];
+  invites: {
+    id: string;
+    workspaceId: string;
+    inviterEmail?: string | null;
+    role: string;
+    approver: boolean;
+    workspace: { name: string };
+  }[];
 };
-export type Member = { userId: string; role: string; approver: boolean; user: { name: string; email: string } };
+export type Member = {
+  userId: string;
+  role: string;
+  approver: boolean;
+  user: { name: string; email: string; image?: string | null };
+};
 export type Item = Snapshot & {
   id: string;
   ownerId: string | null;
@@ -30,15 +48,34 @@ export type Item = Snapshot & {
     requestedAt: string;
     requestedBy: string;
     outcome: string | null;
+    decidedAt?: string | null;
     decidedBy: string | null;
     deliveries: {
       id: string;
       status: string;
       errorMessage?: string | null;
-      accounts: { platform: string; displayName: string | null; username: string | null }[];
+      accounts: {
+        id?: string;
+        publicationConfirmed?: boolean;
+        success?: boolean;
+        completedAt?: string;
+        postUrl?: string;
+        analytics?: PostAnalyticsBadge;
+        platform: string;
+        displayName: string | null;
+        username: string | null;
+      }[];
     }[];
   }[];
-  events: { id: string; kind: string; body: string; actorName: string; createdAt: string; reviewId: string | null }[];
+  events: {
+    id: string;
+    kind: string;
+    body: string;
+    actorId: string;
+    actorName: string;
+    createdAt: string;
+    reviewId: string | null;
+  }[];
 };
 export type FileInfo = { id: string; filename: string; mime: string; size?: number | null; url?: string };
 export type Workspace = {
@@ -59,6 +96,8 @@ export type Workspace = {
     id: string;
     platform: string;
     platformAccountId: string;
+    profilePicture?: string | null;
+    updatedAt?: string;
     displayName: string | null;
     username: string | null;
   }[];
@@ -113,6 +152,15 @@ export const json = (data: unknown) => ({
   body: JSON.stringify(data),
 });
 
+export function memberLabel(members: Member[], id: string | null, copy: SourceCopy) {
+  const user = members.find((m) => m.userId === id)?.user;
+  return user?.name?.trim() || user?.email || (id ? copy("Former member") : copy("Unassigned"));
+}
+export function canChangeDelivery(post: Item) {
+  if (!post.deliveredAt) return true;
+  const deliveries = post.reviews.find((review) => review.id === post.currentReviewId)?.deliveries;
+  return !!deliveries?.length && deliveries.every((d) => d.status === "scheduled");
+}
 export function deliveryStatus(post: Item) {
   if (!post.deliveredAt) return "draft";
   if (post.variants.every((v) => !v.accountId)) return "published";
@@ -136,17 +184,21 @@ export function workspacePostStatus(
   snapshot: Snapshot,
   copy: SourceCopy = (source) => source,
 ) {
-  const review = post.reviews.find((item) => item.id === post.currentReviewId);
   const missingPlatforms = snapshot.variants
     .filter((variant) => !variant.destination || !workspaceAccountForVariant(workspace.accounts, variant))
     .map((variant) => variant.platform);
   const state = workspace.states.find((state) => state.id === post.stateId);
   const stage = state?.kind === "approved" ? copy("Approved") : (state?.name ?? copy("Draft"));
   const delivery = deliveryStatus(post);
-  let label = review?.outcome === "changes" ? copy("Changes requested") : stage;
+  let label =
+    post.reviews?.find((r) => r.id === post.currentReviewId)?.outcome === "changes"
+      ? copy("Changes requested")
+      : post.plannedAt && state?.kind === "draft"
+        ? copy("Planned draft · Not queued")
+        : stage;
   if (post.deliveredAt)
     label = post.variants.every((variant) => !variant.accountId)
       ? copy("Published outside SimplePost")
       : deliveryLabels(copy)[delivery];
-  return { label, missingPlatforms, timePassed: Date.parse(snapshot.plannedAt) <= Date.now() };
+  return { label, missingPlatforms, timePassed: !!snapshot.plannedAt && Date.parse(snapshot.plannedAt) <= Date.now() };
 }

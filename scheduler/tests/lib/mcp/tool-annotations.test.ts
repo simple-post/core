@@ -53,6 +53,7 @@ describe("ChatGPT app submission metadata", () => {
     // The hosted connector publishes a separate catalog. Server-only additions
     // are exercised by protocol tests and enter this snapshot on submission.
     const pendingSubmission = new Set([
+      "reply_to_post",
       "refresh_analytics",
       "open_video_editor",
       "prepare_post_video_depth",

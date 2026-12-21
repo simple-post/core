@@ -10,7 +10,16 @@ export async function deliverWorkspaceInvitation(inviteId: string) {
   try {
     const invite = await prisma.teamInvite.findUnique({
       where: { id: inviteId, expiresAt: { gt: new Date() } },
-      select: { id: true, workspaceId: true, email: true, emailSentAt: true, workspace: { select: { name: true } } },
+      select: {
+        id: true,
+        workspaceId: true,
+        email: true,
+        inviterEmail: true,
+        role: true,
+        approver: true,
+        emailSentAt: true,
+        workspace: { select: { name: true } },
+      },
     });
     if (!invite) return false;
     if (invite.emailSentAt) return true;
@@ -18,7 +27,7 @@ export async function deliverWorkspaceInvitation(inviteId: string) {
     url.searchParams.set("team", invite.workspaceId);
     url.searchParams.set("invite", invite.id);
     const subject = `You're invited to ${invite.workspace.name.replaceAll(/[\r\n]+/g, " ")}`;
-    const instructions = "Sign in with the email address that received this invitation. It expires after seven days.";
+    const instructions = `${invite.inviterEmail ?? "A workspace admin"} invited you to join ${invite.workspace.name} as ${invite.role}${invite.approver ? " and Approver" : ""}. Sign in with the email address that received this invitation. It expires after seven days.`;
     await sendNotificationEmail(
       {
         from: env.RESEND_FROM_ADDRESS,

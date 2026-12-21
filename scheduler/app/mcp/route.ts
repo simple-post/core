@@ -36,7 +36,10 @@ import {
   WHATS_NEW_INSTRUCTIONS,
   POST_ANALYTICS_INSTRUCTIONS,
   WORKSPACE_INSTRUCTIONS,
+  BIGBANG_PDF_INSTRUCTIONS,
   IMAGE_FITTING_INSTRUCTIONS,
+  BIGBANG_SCHEDULING_INSTRUCTIONS,
+  FIRST_COMMENT_INSTRUCTIONS,
   THREADS_PAID_PARTNERSHIP_INSTRUCTIONS,
   type McpToolAuthContext,
 } from "@/lib/mcp/server";
@@ -168,30 +171,37 @@ async function getAuthContextOrResponse(req: Request): Promise<McpToolAuthContex
 async function createMcpServer(authContext: McpToolAuthContext, locale: Locale): Promise<McpServer> {
   const [
     imageFittingEnabled,
+    bigBangEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
     teamWorkspacesEnabled,
     videoEditorEnabled,
     feedEnabled,
+    mediaEnabled,
   ] = await Promise.all([
     hasFeature(authContext.userId, Feature.IMAGE_FITTING),
+    hasFeature(authContext.userId, Feature.BIGBANG),
     hasFeature(authContext.userId, Feature.PLUGIN_EXTENSIONS),
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
     hasFeature(authContext.userId, Feature.SOCIAL_INBOX),
     hasFeature(authContext.userId, Feature.TEAM_WORKSPACES),
     hasFeature(authContext.userId, Feature.VIDEO_EDITOR),
     hasFeature(authContext.userId, Feature.FEED),
+    hasFeature(authContext.userId, Feature.MEDIA),
   ]);
   authContext = {
     ...authContext,
     imageFittingEnabled,
+    linkUtmEnabled: bigBangEnabled,
+    bigBangEnabled,
     pluginExtensionsEnabled,
     postAnalyticsEnabled,
     socialInboxEnabled,
     teamWorkspacesEnabled,
     videoEditorEnabled,
     feedEnabled,
+    mediaEnabled,
   };
   const copy = createServerCopy(locale);
   const server = new McpServer(
@@ -221,6 +231,15 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
         (postAnalyticsEnabled ? "\n\n" + copy(POST_ANALYTICS_INSTRUCTIONS) : "") +
         (pluginExtensionsEnabled ? "\n\n" + copy(EXTENSION_INSTRUCTIONS) : "") +
         (authContext.imageFittingEnabled ? "\n\n" + copy(IMAGE_FITTING_INSTRUCTIONS) : "") +
+        (bigBangEnabled && !authContext.videoOnly ? "\n\n" + copy(BIGBANG_SCHEDULING_INSTRUCTIONS) : "") +
+        (bigBangEnabled && !authContext.videoOnly ? "\n\n" + copy(BIGBANG_PDF_INSTRUCTIONS) : "") +
+        (authContext.linkUtmEnabled
+          ? "\n\n" +
+            copy(
+              "When the user wants campaign tracking on links in a post, pass utm on create_post, update_scheduled_post, validate_post, or preview_post. SimplePost adds those parameters to http and https links in the post text, thread, and per-account text. The saved text stays as written.",
+            )
+          : "") +
+        (authContext.bigBangEnabled ? "\n\n" + copy(FIRST_COMMENT_INSTRUCTIONS) : "") +
         (teamWorkspacesEnabled && hasMcpScope(authContext.scope, "posts:read")
           ? "\n\n" + copy(WORKSPACE_INSTRUCTIONS)
           : "") +

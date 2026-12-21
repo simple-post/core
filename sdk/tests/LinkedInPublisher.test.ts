@@ -89,7 +89,7 @@ describe("LinkedInPublisher", () => {
 
       const content: Content = {
         text: "Hello LinkedIn!",
-        media: [{ type: "image", path: "./image.jpg" }],
+        media: [{ type: "image", path: "./image.jpg", altText: "Blue sky" }],
       };
 
       const result = await publisher.postContent(content);
@@ -98,6 +98,9 @@ describe("LinkedInPublisher", () => {
       expect(result.id).toBe("urn:li:ugcPost:456");
       expect(mockAxiosInstance.post).toHaveBeenCalledTimes(2);
       expect(mockedAxios.put).toHaveBeenCalled();
+      expect(
+        mockAxiosInstance.post.mock.calls[1][1].specificContent["com.linkedin.ugc.ShareContent"].media[0].description,
+      ).toEqual({ text: "Blue sky" });
     });
 
     describe("video preparation recovery", () => {

@@ -1,10 +1,20 @@
 # syntax=docker/dockerfile:1.7
 
 ARG UBUNTU_VERSION=24.04
-ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:077050cf9333a4f9e51239fa2d51edb4cb1d31047eb23bfc428a2b33218ddb98
+ARG DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 ARG RUNTIME_FLAVOR=distroless
 
-FROM node:26.14.0-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS base
+FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS leyna
+ARG TARGETARCH
+RUN set -eu; case "$TARGETARCH" in \
+      amd64) sha=25375cafb4cbeb757bc67af292fb5310decc3fae9deb964dbb083e6939c3dc59 ;; \
+      arm64) sha=be83d47e7c65a28c5a7fcb0ee8a940d8aa6ab0dc005af6fdc603ae85b975edce ;; \
+      *) exit 1 ;; \
+    esac; \
+    wget -qO /leyna "https://github.com/CreafexLab/leyna/releases/download/v0.2.2/leyna_v0.2.2_linux_${TARGETARCH}"; \
+    echo "$sha  /leyna" | sha256sum -c -; chmod 755 /leyna
+
+FROM node:26.15.1-trixie-slim@sha256:4c639e467eb49f2898bf18c790355d70dbc50d4b179af2370e202e30e57d96bf AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install --global corepack@0.36.0 && corepack enable
@@ -71,22 +81,20 @@ COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/prune-experim
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/verify-openai-ads.mjs ./scheduler/scripts/verify-openai-ads.mjs
 COPY --from=builder --chown=nonroot:nonroot /app/scheduler/scripts/relay-openai-ads.mjs ./scheduler/scripts/relay-openai-ads.mjs
 USER nonroot:nonroot
+COPY scheduler/lib/config/startup.cjs scheduler/lib/config/storage.json ./scheduler/
 WORKDIR /app/scheduler
 EXPOSE 3000
-CMD ["docker-entrypoint.mjs"]
+COPY --from=leyna /leyna /usr/local/bin/leyna
+USER 65532:21032
+ENTRYPOINT ["/usr/local/bin/leyna", "exec-file", "/run/secrets/bundle.json", "--wait", "30s", "--required", "YOUTUBE_CLIENT_SECRET,GOOGLE_CLIENT_SECRET,TIKTOK_CLIENT_SECRET,X_CLIENT_SECRET,SCHEDULED_POST_DISPATCH_SECRET,FACEBOOK_CLIENT_SECRET,LINKEDIN_CLIENT_SECRET,INSTAGRAM_CLIENT_SECRET,THREADS_CLIENT_SECRET,PINTEREST_CLIENT_SECRET,STRIPE_SECRET_KEY,STRIPE_WEBHOOK_SECRET,RESEND_API_KEY,DATABASE_URL,SCHEDULER_ENCRYPTION_KEY,S3_STORAGE_ACCESS_KEY_ID,S3_STORAGE_SECRET_ACCESS_KEY,BETTER_AUTH_SECRET,BLUESKY_CLIENT_PRIVATE_JWK,PARTNER_LINK_SECRET,VIDEO_DEPTH_URL,VIDEO_DEPTH_TOKEN,APPLE_SIGN_IN_TEAM_ID,APPLE_SIGN_IN_KEY_ID,APPLE_SIGN_IN_PRIVATE_KEY", "--"]
+CMD ["/nodejs/bin/node", "docker-entrypoint.mjs"]
 
 FROM ubuntu:${UBUNTU_VERSION} AS runtime-ubuntu
 ENV DEBIAN_FRONTEND=noninteractive
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini ffmpeg \
-  && mkdir -p /etc/apt/keyrings \
-  && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-    | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-  && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
-    > /etc/apt/sources.list.d/nodesource.list \
-  && apt-get update \
-  && apt-get install -y --no-install-recommends nodejs \
-  && node -e "const [M,m,p]=process.versions.node.split('.').map(Number); if(M!==22 || m<23 || (m===23 && p<4)) process.exit(1)" \
+  && apt-get install -y --no-install-recommends ca-certificates curl tini ffmpeg libatomic1 libstdc++6 \
+  && test "$(node -v)" = v26.15.1 \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN groupadd --system --gid 1001 nodejs \
@@ -110,6 +118,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/prune-experimen
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/verify-openai-ads.mjs ./scheduler/scripts/verify-openai-ads.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/scheduler/scripts/relay-openai-ads.mjs ./scheduler/scripts/relay-openai-ads.mjs
 USER nextjs
+COPY scheduler/lib/config/startup.cjs scheduler/lib/config/storage.json ./scheduler/
 WORKDIR /app/scheduler
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--", "node"]
@@ -118,3 +127,13 @@ CMD ["docker-entrypoint.mjs"]
 FROM runtime-${RUNTIME_FLAVOR:-distroless} AS runtime
 # The entrypoint finishes migrations before starting Next. Wait for it to serve traffic.
 HEALTHCHECK --interval=10s --timeout=4s --start-period=5s --retries=12 CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/favicon.ico', { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(2500) }).then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+
+# Coolify selects hosted-prod on Hetzner. Each host has a separate Leyna reader group.
+FROM runtime AS hosted-prod
+COPY scheduler/lib/config/hosted-production.cjs /opt/hosted-production.cjs
+USER 65532:21025
+ENTRYPOINT ["/usr/local/bin/leyna", "exec-file", "/run/secrets/bundle.json", "--wait", "30s", "--required", "STRIPE_SECRET_KEY,POST_MEDIA_SECRET,BILLING_EMAIL_MONITOR_BCC,BETTER_AUTH_SECRET,HOMEPAGE_EXPERIMENT_SECRET,YOUTUBE_CLIENT_SECRET,S3_STORAGE_ACCESS_KEY_ID,S3_STORAGE_SECRET_ACCESS_KEY,DATABASE_URL,RESEND_API_KEY,X_CLIENT_SECRET,GOOGLE_CLIENT_SECRET,TIKTOK_CLIENT_SECRET,SCHEDULER_ENCRYPTION_KEY,SCHEDULED_POST_DISPATCH_SECRET,FACEBOOK_CLIENT_SECRET,LINKEDIN_CLIENT_SECRET,PINTEREST_CLIENT_SECRET,THREADS_CLIENT_SECRET,INSTAGRAM_CLIENT_SECRET,STRIPE_WEBHOOK_SECRET,LOG_TELEGRAM_BOT_TOKEN,BLUESKY_CLIENT_PRIVATE_JWK,MUSE_REVIEW_LOGIN_PASSWORD,PARTNER_LINK_SECRET,OPENAI_CONVERSIONS_API_KEY,VIDEO_DEPTH_TOKEN,LOG_TELEGRAM_CHAT_ID,APPLE_SIGN_IN_PRIVATE_KEY,S3_STORAGE_ENDPOINT,S3_STORAGE_BUCKET,OTEL_EXPORTER_OTLP_ENDPOINT,VIDEO_DEPTH_URL,APPLE_SIGN_IN_TEAM_ID,APPLE_SIGN_IN_KEY_ID,STRIPE_BILLING_PORTAL_CONFIGURATION_ID", "--"]
+CMD ["/nodejs/bin/node", "--require", "/opt/hosted-production.cjs", "docker-entrypoint.mjs"]
+
+# Default target used on Dashserv and by existing image tests.
+FROM runtime AS hosted-dev

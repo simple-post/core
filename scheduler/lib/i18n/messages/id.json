@@ -9,6 +9,8 @@
   "closeMenu": "Tutup menu",
   "openMenu": "Buka menu",
   "signIn": "Masuk",
+  "signInOrCreate": "Masuk atau buat akun Anda",
+  "signInOrCreateHint": "Baru di sini? Kami akan membuat akun Anda secara otomatis.",
   "signOut": "Keluar",
   "pricing": "Harga",
   "guides": "Panduan",

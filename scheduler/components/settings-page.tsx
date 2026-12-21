@@ -10,13 +10,11 @@ import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { SetupReminderPreference } from "@/components/onboarding/setup-reminder-preference";
 import { PartnerSettingsLink } from "@/components/partner-library";
-import { createSlotRows, PostingSlotsSection, type PostingSlotRow } from "@/components/posting-slots-settings";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { Switch } from "@/components/ui/switch";
 import { useWorkspaceReadOnly } from "@/hooks/use-billing";
-import { usePostingSlots, useUpdatePostingSlots } from "@/hooks/use-posting-slots";
 import { useRepostSettings, useUpdateRepostSettings } from "@/hooks/use-repost-settings";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { logClientError } from "@/lib/logger/client";
@@ -88,11 +86,8 @@ export default function SettingsPage() {
   const readOnly = useWorkspaceReadOnly();
   const { data: settings, isLoading } = useRepostSettings();
   const updateSettings = useUpdateRepostSettings();
-  const { data: savedSlots, isLoading: slotsLoading } = usePostingSlots();
-  const updateSlots = useUpdatePostingSlots();
   const [enabled, setEnabled] = useState(false);
   const [delayHours, setDelayHours] = useState(12);
-  const [slots, setSlots] = useState<PostingSlotRow[]>([]);
 
   useEffect(() => {
     if (!settings) return;
@@ -100,29 +95,14 @@ export default function SettingsPage() {
     setDelayHours(settings.delayHours);
   }, [settings]);
 
-  useEffect(() => {
-    if (!savedSlots) return;
-    setSlots(createSlotRows(savedSlots));
-  }, [savedSlots]);
-
-  const disabled = readOnly || isLoading || slotsLoading || updateSettings.isPending || updateSlots.isPending;
-  const saving = updateSettings.isPending || updateSlots.isPending;
+  const disabled = readOnly || isLoading || updateSettings.isPending;
+  const saving = updateSettings.isPending;
 
   const handleSave = async () => {
     try {
-      const [saved, savedSlotList] = await Promise.all([
-        updateSettings.mutateAsync({
-          enabled,
-          delayHours: clampDelayHours(delayHours),
-        }),
-        // Rows the user never gave a time can't be saved; drop them silently.
-        updateSlots.mutateAsync(
-          slots.filter((slot) => slot.time.length > 0).map(({ time, weekdays }) => ({ time, weekdays })),
-        ),
-      ]);
+      const saved = await updateSettings.mutateAsync({ enabled, delayHours: clampDelayHours(delayHours) });
       setEnabled(saved.enabled);
       setDelayHours(saved.delayHours);
-      setSlots(createSlotRows(savedSlotList));
       toast.success(t("settingsSaved"));
     } catch (error) {
       logClientError(error, "Failed to save settings");
@@ -158,8 +138,6 @@ export default function SettingsPage() {
           disabled={disabled}
         />
 
-        <HelpLink path="/scheduling#calendar-and-posting-slots">{t("postingSlotHelp")}</HelpLink>
-        <PostingSlotsSection slots={slots} onChange={setSlots} disabled={disabled} />
         {!readOnly && (
           <>
             <SetupReminderPreference />

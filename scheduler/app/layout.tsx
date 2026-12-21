@@ -6,6 +6,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { AppAnalytics } from "@/components/app-analytics";
 import { ClientErrorLogger } from "@/components/client-error-logger";
 import { Toaster } from "@/components/ui/sonner";
+import { appSettings, selectedProfile } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 import { UiLocaleProvider } from "@/lib/i18n/client";
 import { UiLanguageSelect } from "@/lib/i18n/language-select";
@@ -17,7 +18,7 @@ import { QueryClientProvider } from "@/lib/query-client";
 import type { Metadata } from "next";
 import "./globals.css";
 
-const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+const appUrl = appSettings.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -43,12 +44,17 @@ export default async function RootLayout({
 }>) {
   const { locale, messages, t } = await getUiTranslation();
   return (
-    <html lang={locale} dir={direction(locale)} className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>
+    <html
+      data-app-env={selectedProfile()}
+      data-self-hosted={env.SELF_HOSTED ? "true" : "false"}
+      lang={locale}
+      dir={direction(locale)}
+      className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>
       <body className="antialiased flex min-h-svh flex-col">
         <UiLocaleProvider locale={locale} messages={messages}>
           <QueryClientProvider>
             <ClientErrorLogger />
-            {!env.SELF_HOSTED && process.env.NODE_ENV === "production" && (
+            {!env.SELF_HOSTED && appSettings.NODE_ENV === "production" && (
               <Suspense fallback={null}>
                 <AppAnalytics />
               </Suspense>

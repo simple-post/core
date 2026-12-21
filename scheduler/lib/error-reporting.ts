@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 // Simple error reporting contract v1. Keep this contract synchronized across products.
 // Server only: credentials and exception stacks must never enter browser bundles.
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -142,7 +143,7 @@ export function buildErrorReport(product: string, error: unknown, input: ErrorCo
       attributes[key] = value;
   }
   const environment =
-    process.env.APP_ENV || process.env.OTEL_DEPLOYMENT_ENVIRONMENT || process.env.NODE_ENV || "development";
+    appSettings.APP_ENV || appSettings.OTEL_DEPLOYMENT_ENVIRONMENT || appSettings.NODE_ENV || "development";
   attributes["deployment.environment.name"] = environment;
   attributes["error.attention"] =
     severity === "fatal" ? "immediate" : attributes["retry.scheduled"] === true ? "retrying" : "investigate";
@@ -317,7 +318,7 @@ async function post(url: string, body: unknown, headers: Record<string, string> 
   }
 }
 function otlpHeaders(): Record<string, string> {
-  const pairs = process.env.OTEL_EXPORTER_OTLP_LOGS_HEADERS || process.env.OTEL_EXPORTER_OTLP_HEADERS || "";
+  const pairs = appSettings.OTEL_EXPORTER_OTLP_LOGS_HEADERS || appSettings.OTEL_EXPORTER_OTLP_HEADERS || "";
   return Object.fromEntries(
     pairs.split(",").flatMap((pair) => {
       const index = pair.indexOf("=");
@@ -342,16 +343,16 @@ function otlpAttributes(attributes: ErrorReport["attributes"]) {
   }));
 }
 async function exportLog(report: ErrorReport, service: string): Promise<void> {
-  if (["true", "1"].includes(process.env.OTEL_SDK_DISABLED || "") || process.env.OTEL_LOGS_EXPORTER === "none") return;
+  if (["true", "1"].includes(appSettings.OTEL_SDK_DISABLED || "") || appSettings.OTEL_LOGS_EXPORTER === "none") return;
   const endpoint =
-    process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ||
-    (process.env.OTEL_EXPORTER_OTLP_ENDPOINT
-      ? `${process.env.OTEL_EXPORTER_OTLP_ENDPOINT.replace(/\/$/, "")}/v1/logs`
+    appSettings.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT ||
+    (appSettings.OTEL_EXPORTER_OTLP_ENDPOINT
+      ? `${appSettings.OTEL_EXPORTER_OTLP_ENDPOINT.replace(/\/$/, "")}/v1/logs`
       : "");
   if (!endpoint) return;
   const resource = {
-    "service.name": process.env.OTEL_SERVICE_NAME || service,
-    "service.version": process.env.OTEL_SERVICE_VERSION || process.env.SOURCE_COMMIT || "unknown",
+    "service.name": appSettings.OTEL_SERVICE_NAME || service,
+    "service.version": appSettings.OTEL_SERVICE_VERSION || appSettings.SOURCE_COMMIT || "unknown",
     "deployment.environment": report.attributes["deployment.environment.name"],
     "deployment.environment.name": report.attributes["deployment.environment.name"],
   };
@@ -404,9 +405,9 @@ export function sendErrorReport(report: ErrorReport, options: DeliveryOptions): 
       // Browser diagnostics stay in SigNoz; only a blocking error boundary pages the owner.
       // A web client surface can also describe a backend request, so never filter on surface.
       if (report.attributes["error.source"] === "browser" && report.attributes["browser.critical"] !== true) return;
-      const token = process.env.LOG_TELEGRAM_BOT_TOKEN;
-      const chatId = process.env.LOG_TELEGRAM_CHAT_ID;
-      if (!token || !chatId || process.env.LOG_TELEGRAM_DISABLED === "true") return;
+      const token = appSettings.LOG_TELEGRAM_BOT_TOKEN;
+      const chatId = appSettings.LOG_TELEGRAM_CHAT_ID;
+      if (!token || !chatId || appSettings.LOG_TELEGRAM_DISABLED === "true") return;
       await post(
         `https://api.telegram.org/bot${token}/sendMessage`,
         {

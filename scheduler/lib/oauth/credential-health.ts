@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import crypto from "node:crypto";
 
 import { derToRaw, getMetaCredentialRejection, isMetaCredentialPlatform } from "@simple-post/sdk";
@@ -185,19 +186,19 @@ function usesCredentialsWithoutKnownExpiry(account: ConnectedAccount): boolean {
 }
 
 function getXClientId(): string {
-  return process.env.X_CLIENT_ID || "";
+  return appSettings.X_CLIENT_ID || "";
 }
 
 function getXClientSecret(): string {
-  return process.env.X_CLIENT_SECRET || "";
+  return appSettings.X_CLIENT_SECRET || "";
 }
 
 function getYouTubeClientId(): string {
-  return process.env.YOUTUBE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "";
+  return appSettings.YOUTUBE_CLIENT_ID || appSettings.GOOGLE_CLIENT_ID || "";
 }
 
 function getYouTubeClientSecret(): string {
-  return process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || "";
+  return appSettings.YOUTUBE_CLIENT_SECRET || appSettings.GOOGLE_CLIENT_SECRET || "";
 }
 
 function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
@@ -229,7 +230,7 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
     }
     case "tiktok": {
       if (!account.refreshToken) return { supported: true, ready: false, reason: "no refresh token is stored" };
-      if (!process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
+      if (!appSettings.TIKTOK_CLIENT_KEY || !appSettings.TIKTOK_CLIENT_SECRET) {
         return { supported: true, ready: false, reason: "TikTok client credentials are not configured" };
       }
       return { supported: true, ready: true };
@@ -244,14 +245,14 @@ function getRefreshReadiness(account: ConnectedAccount): RefreshReadiness {
     }
     case "linkedin": {
       if (!account.refreshToken) return { supported: true, ready: false, reason: "no refresh token is stored" };
-      if (!process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
+      if (!appSettings.LINKEDIN_CLIENT_ID || !appSettings.LINKEDIN_CLIENT_SECRET) {
         return { supported: true, ready: false, reason: "LinkedIn client credentials are not configured" };
       }
       return { supported: true, ready: true };
     }
     case "pinterest": {
       if (!account.refreshToken) return { supported: true, ready: false, reason: "no refresh token is stored" };
-      if (!process.env.PINTEREST_CLIENT_ID || !process.env.PINTEREST_CLIENT_SECRET) {
+      if (!appSettings.PINTEREST_CLIENT_ID || !appSettings.PINTEREST_CLIENT_SECRET) {
         return { supported: true, ready: false, reason: "Pinterest client credentials are not configured" };
       }
       return { supported: true, ready: true };
@@ -707,14 +708,14 @@ async function refreshThreads(account: ConnectedAccount, now: Date): Promise<Tok
 }
 
 async function refreshTikTok(account: ConnectedAccount, now: Date): Promise<TokenRefreshResult> {
-  if (!account.refreshToken || !process.env.TIKTOK_CLIENT_KEY || !process.env.TIKTOK_CLIENT_SECRET) {
+  if (!account.refreshToken || !appSettings.TIKTOK_CLIENT_KEY || !appSettings.TIKTOK_CLIENT_SECRET) {
     throw new Error("TikTok refresh token or client credentials are missing. Reconnect the TikTok account.");
   }
 
   const response = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     body: new URLSearchParams({
-      client_key: process.env.TIKTOK_CLIENT_KEY,
-      client_secret: process.env.TIKTOK_CLIENT_SECRET,
+      client_key: appSettings.TIKTOK_CLIENT_KEY,
+      client_secret: appSettings.TIKTOK_CLIENT_SECRET,
       grant_type: "refresh_token",
       refresh_token: account.refreshToken,
     }),
@@ -840,14 +841,14 @@ async function refreshBluesky(account: ConnectedAccount, now: Date): Promise<Tok
 }
 
 async function refreshLinkedIn(account: ConnectedAccount, now: Date): Promise<TokenRefreshResult> {
-  if (!account.refreshToken || !process.env.LINKEDIN_CLIENT_ID || !process.env.LINKEDIN_CLIENT_SECRET) {
+  if (!account.refreshToken || !appSettings.LINKEDIN_CLIENT_ID || !appSettings.LINKEDIN_CLIENT_SECRET) {
     throw new Error("LinkedIn refresh token or client credentials are missing. Reconnect the LinkedIn account.");
   }
 
   const response = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
     body: new URLSearchParams({
-      client_id: process.env.LINKEDIN_CLIENT_ID,
-      client_secret: process.env.LINKEDIN_CLIENT_SECRET,
+      client_id: appSettings.LINKEDIN_CLIENT_ID,
+      client_secret: appSettings.LINKEDIN_CLIENT_SECRET,
       grant_type: "refresh_token",
       refresh_token: account.refreshToken,
     }),
@@ -859,11 +860,11 @@ async function refreshLinkedIn(account: ConnectedAccount, now: Date): Promise<To
 }
 
 async function refreshPinterest(account: ConnectedAccount, now: Date): Promise<TokenRefreshResult> {
-  if (!account.refreshToken || !process.env.PINTEREST_CLIENT_ID || !process.env.PINTEREST_CLIENT_SECRET) {
+  if (!account.refreshToken || !appSettings.PINTEREST_CLIENT_ID || !appSettings.PINTEREST_CLIENT_SECRET) {
     throw new Error("Pinterest refresh token or client credentials are missing. Reconnect the Pinterest account.");
   }
 
-  const credentials = Buffer.from(`${process.env.PINTEREST_CLIENT_ID}:${process.env.PINTEREST_CLIENT_SECRET}`).toString(
+  const credentials = Buffer.from(`${appSettings.PINTEREST_CLIENT_ID}:${appSettings.PINTEREST_CLIENT_SECRET}`).toString(
     "base64",
   );
   const response = await fetch("https://api.pinterest.com/v5/oauth/token", {

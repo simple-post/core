@@ -120,6 +120,7 @@ export function Editor({
   canValidate,
   canWrite,
   imageFittingEnabled,
+  instagramPublishing = false,
   videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
@@ -138,6 +139,7 @@ export function Editor({
   canValidate: boolean;
   canWrite: boolean;
   imageFittingEnabled: boolean;
+  instagramPublishing?: boolean;
   videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
@@ -980,6 +982,7 @@ export function Editor({
                 loadBoards={loadBoards}
                 loadTikTokCreator={loadCreatorInfo}
                 allowThumbnailUpload={!!uploadFile}
+                instagramPublishing={instagramPublishing}
                 storeThumbnail={
                   uploadFile
                     ? async (file) => {
@@ -1000,6 +1003,7 @@ export function Editor({
             options={content.accountOptions}
             onChange={(accountOptions) => change({ ...liveContent.current, accountOptions })}
             disabled={working || !statusEditable}
+            instagramPublishing={instagramPublishing}
           />
         }
         schedule={

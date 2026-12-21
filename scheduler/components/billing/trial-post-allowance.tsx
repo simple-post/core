@@ -7,12 +7,12 @@ import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 
 import { UiCopy } from "@/components/ui-copy";
+import { LOW_REMAINING, LowAllowanceWarning } from "@/components/visual/trial-allowance";
 import { useBillingStatus } from "@/hooks/use-billing";
 import { getTrialExpiryScheduleWarning } from "@/lib/billing/schedule-warning";
 import type { BillingTrialStatus } from "@/lib/billing/subscriptions";
 import { countAccountsByPlatform, getPlatformName } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
-import { LOW_REMAINING, LowAllowanceWarning } from "@/components/visual/trial-allowance";
 
 export interface TrialPlatformAllowance {
   platform: string;
@@ -27,6 +27,7 @@ export interface TrialPlatformAllowance {
 export interface TrialPostAllowance {
   /** False for paying users and outside the trial, when callers should render nothing. */
   onTrial: boolean;
+  balances?: TrialPlatformAllowance[];
   /** Platforms this post would push past the cap. Non-empty means it cannot go out. */
   exceeded: TrialPlatformAllowance[];
   /** Platforms close to the cap but still usable. */
@@ -82,6 +83,7 @@ export function useTrialPostAllowance({
       return EMPTY_ALLOWANCE;
     }
 
+    const balances: TrialPlatformAllowance[] = [];
     const exceeded: TrialPlatformAllowance[] = [];
     const runningLow: TrialPlatformAllowance[] = [];
     const requestedByPlatform = countAccountsByPlatform(platforms.map((platform) => ({ platform })));
@@ -97,6 +99,7 @@ export function useTrialPostAllowance({
         requested,
       };
 
+      balances.push(entry);
       if (used + requested > trial.postsPerPlatform) {
         exceeded.push(entry);
       } else if (entry.remaining < LOW_REMAINING) {
@@ -106,6 +109,7 @@ export function useTrialPostAllowance({
 
     return {
       onTrial: true,
+      balances,
       exceeded,
       runningLow,
       maxThreadSegments: trial.maxThreadSegments,
@@ -117,16 +121,20 @@ export function useTrialPostAllowance({
 }
 
 /**
- * Feedback about the post currently being composed. Only speaks up when the
- * selected accounts are at or near their limit; exact counts stay off screen.
+ * Show remaining platform allowances next to the submission controls.
  */
 export function TrialLimitNotice({ allowance }: { allowance: TrialPostAllowance }) {
   const { copy } = useUiCopy();
   if (!allowance.onTrial) return null;
 
   const { exceeded, runningLow, threadTooLong, maxThreadSegments } = allowance;
+  const balance = allowance.balances?.length ? (
+    <p className="text-sm text-muted-foreground">
+      {copy("Remaining")} · {allowance.balances.map((e) => e.label + " " + e.remaining + "/" + e.limit).join(" · ")}
+    </p>
+  ) : null;
   if (exceeded.length === 0 && runningLow.length === 0 && !threadTooLong) {
-    return null;
+    return balance;
   }
 
   if (threadTooLong) {
@@ -150,11 +158,14 @@ export function TrialLimitNotice({ allowance }: { allowance: TrialPostAllowance 
   const platforms = exceeded.length > 0 ? exceeded : runningLow;
 
   return (
-    <LowAllowanceWarning
-      planLink={<Link href="/billing/plans" />}
-      platforms={platforms.map((entry) => entry.label)}
-      allUsedUp={platforms.some((entry) => entry.remaining === 0)}
-    />
+    <>
+      {balance}
+      <LowAllowanceWarning
+        planLink={<Link href="/billing/plans" />}
+        platforms={platforms.map((entry) => entry.label)}
+        allUsedUp={platforms.some((entry) => entry.remaining === 0)}
+      />
+    </>
   );
 }
 

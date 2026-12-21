@@ -1,3 +1,4 @@
+import { appSettings } from "@/lib/config/runtime";
 import { context as otelContext } from "@opentelemetry/api";
 import { suppressTracing } from "@opentelemetry/core";
 
@@ -19,10 +20,10 @@ const MAX_REVIEW_ERROR_LENGTH = 600;
 let reviewWindowStartedAt = 0;
 let reviewExchangesInWindow = 0;
 function getTelegramConfig() {
-  const botToken = process.env.LOG_TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.LOG_TELEGRAM_CHAT_ID;
-  if (!botToken || !chatId || process.env.LOG_TELEGRAM_DISABLED === "true") return null;
-  const cap = Number(process.env.LOG_TELEGRAM_REVIEW_MAX_PER_MINUTE);
+  const botToken = appSettings.LOG_TELEGRAM_BOT_TOKEN;
+  const chatId = appSettings.LOG_TELEGRAM_CHAT_ID;
+  if (!botToken || !chatId || appSettings.LOG_TELEGRAM_DISABLED === "true") return null;
+  const cap = Number(appSettings.LOG_TELEGRAM_REVIEW_MAX_PER_MINUTE);
   return { botToken, chatId, reviewMaxPerMinute: Number.isFinite(cap) && cap > 0 ? cap : 60 };
 }
 function consumeReviewRateLimit(maxPerMinute: number): boolean {

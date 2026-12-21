@@ -65,6 +65,11 @@ export function PostCardView({
                     else event.currentTarget.style.visibility = "hidden";
                   }}
                 />
+              ) : post.media[0].type === "document" ? (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-secondary gap-1">
+                  <FileText className="h-8 w-8 text-muted-foreground" />
+                  <span className="text-[10px] font-semibold uppercase text-muted-foreground">PDF</span>
+                </div>
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center bg-secondary gap-1">
                   <svg
@@ -80,6 +85,11 @@ export function PostCardView({
                     />
                   </svg>
                   <span className="text-[10px] text-muted-foreground">{t("video")}</span>
+                </div>
+              )}
+              {post.media[0].type === "document" && post.media[0].thumbnailUrl && (
+                <div className="absolute bottom-1 start-1 rounded bg-black/75 px-1 py-0.5 text-[9px] font-semibold uppercase text-white">
+                  PDF
                 </div>
               )}
               {post.media.length > 1 && (
@@ -98,15 +108,8 @@ export function PostCardView({
               )}
             </div>
           ) : (
-            <div className="w-20 h-20 bg-secondary border border-border rounded-xl flex items-center justify-center">
-              <svg className="h-10 w-10 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                />
-              </svg>
+            <div className="flex size-12 items-center justify-center rounded-xl bg-secondary" aria-hidden>
+              <FileText className="size-5 text-muted-foreground" />
             </div>
           )}
           {/* Platform indicator */}
@@ -163,7 +166,7 @@ export function PostCardView({
                 <span>{dateLabel}</span>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em]">
+              <div className="flex flex-wrap gap-1.5 text-sm wrap-anywhere">
                 {accountLabels.map((label, index) => (
                   <span key={index} className="text-muted-foreground">
                     {label}

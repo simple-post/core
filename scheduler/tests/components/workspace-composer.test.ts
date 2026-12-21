@@ -8,6 +8,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { PostDraftProvider } from "@/components/post-draft-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
+import { PostDetail } from "@/components/workspaces/detail";
+import { TeamPosts } from "@/components/workspaces/team-posts";
 import type { Item, Workspace } from "@/components/workspaces/types";
 import { WorkspacePostForm } from "@/components/workspaces/workspace-post-form";
 import type { WorkspaceCommand } from "@/lib/workspaces/contracts";
@@ -21,7 +23,17 @@ jest.mock("@/lib/auth/auth-client", () => ({ useSession: () => ({ data: { user: 
 jest.mock("@/hooks/use-accounts", () => ({
   useAccounts: (workspaceId?: string | null) => mockUseAccounts(workspaceId),
 }));
-jest.mock("@/hooks/use-features", () => ({ useFeatures: () => ({ hasFeature: () => false }) }));
+let mockBigBang = false;
+const mockNextSlots = jest.fn();
+jest.mock("@/hooks/use-features", () => ({
+  useFeatures: () => ({ hasFeature: (feature: string) => mockBigBang && feature === "BIGBANG" }),
+}));
+jest.mock("@/hooks/use-scheduling", () => ({
+  useCategories: (workspaceId: string) => ({
+    data: workspaceId === "ws1" ? [{ id: "news", name: "Team news", color: "blue", position: 0 }] : [],
+  }),
+  useNextSlots: (params: unknown) => mockNextSlots(params),
+}));
 jest.mock("@/features/platform-preview", () => ({ PlatformPostPreview: () => null }));
 jest.mock("@/components/post-content-editor", () => ({
   PostContentEditor: ({ message, onMessageChange }: { message: string; onMessageChange: (value: string) => void }) =>
@@ -80,6 +92,7 @@ const workspace: Workspace = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockBigBang = false;
   window.localStorage.clear();
   global.ResizeObserver = class {
     observe() {}
@@ -111,6 +124,28 @@ function editForm(run: (cmd: WorkspaceCommand) => Promise<boolean>) {
   return createElement(WorkspacePostForm, { workspace, post, busy: false, run, close: jest.fn() });
 }
 
+it("saves the workspace category and selected shared slot for review", async () => {
+  mockBigBang = true;
+  const at = new Date(2031, 3, 7, 9, 30);
+  mockNextSlots.mockReturnValue({
+    data: { platforms: ["linkedin", "x"].map((platform) => ({ platform, scheduledFor: at.toISOString() })) },
+  });
+  const run = jest.fn(async () => true);
+  const { container } = mount(editForm(run));
+  fireEvent.click(screen.getByRole("radio", { name: "Team news" }));
+  expect(mockNextSlots).toHaveBeenLastCalledWith(
+    expect.objectContaining({ workspaceId: "ws1", categoryId: "news", sharedTime: true, accountIds: ["li1", "x1"] }),
+  );
+  expect(screen.queryByText("Different time per platform")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Schedule for next slot/ }));
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({ categoryId: "news", plannedAt: at.toISOString(), intent: "review" }),
+  );
+});
+
 it("uses the Personal destinations with per-account settings for workspace accounts", () => {
   mount(editForm(jest.fn()));
 
@@ -129,7 +164,13 @@ it("saves an unchanged edit with the saved variants so the approval stays valid"
   });
 
   expect(run).toHaveBeenCalledWith(
-    expect.objectContaining({ action: "edit", postId: "post1", revision: 3, plannedAt: post.plannedAt }),
+    expect.objectContaining({
+      action: "edit",
+      postId: "post1",
+      revision: 3,
+      intent: "review",
+      plannedAt: post.plannedAt,
+    }),
   );
   const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
   command.variants.forEach((variant, index) => expect(variant).toBe(post.variants[index]));
@@ -201,4 +242,142 @@ it("offers Instagram's Paid Partnership label on a workspace Reel and keeps it w
   });
   const [command] = run.mock.calls[0] as unknown as [Extract<WorkspaceCommand, { action: "edit" }>];
   expect(command.variants[0].options).toEqual({ paidPartnership: true });
+});
+
+it("can remove a planned time and save without a title field", async () => {
+  const run = jest.fn(async () => true);
+  const { container } = mount(editForm(run));
+  expect(screen.queryByLabelText(/Post title/)).toBeNull();
+  expect(screen.getByRole("radio", { name: "Post Now" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Submit for review" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Save as Draft" }));
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: "edit", plannedAt: null }));
+});
+
+it("offers immediate approval to an approver without a separate scheduling action", () => {
+  const run = jest.fn(async () => true);
+  const team = {
+    ...workspace,
+    member: { ...workspace.member, approver: true },
+    states: [{ kind: "draft", id: "draft", name: "Draft", position: 0 }],
+  };
+  mount(createElement(PostDetail, { workspace: team, post, run, edit: jest.fn() }));
+  expect(screen.queryByText("Start work")).toBeNull();
+  expect(screen.getByRole("button", { name: "Delete post" })).toBeTruthy();
+  const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  confirm.mockRestore();
+  expect(run).toHaveBeenCalledWith({ action: "approve", postId: post.id, revision: post.revision });
+  expect(screen.queryByRole("button", { name: "Schedule post" })).toBeNull();
+});
+it("schedules an untimed approval without editing its content", () => {
+  const run = jest.fn(async () => true);
+  const team = { ...workspace, states: [{ kind: "approved", id: "approved", name: "Approved", position: 3 }] };
+  const snapshot = { ...post, plannedAt: null };
+  const approved = {
+    ...snapshot,
+    stateId: "approved",
+    currentReviewId: "rev",
+    reviews: [
+      {
+        id: "rev",
+        snapshot,
+        requestedAt: "2030-01-02T10:00:00Z",
+        requestedBy: "member",
+        outcome: "approved",
+        decidedBy: "member",
+        deliveries: [],
+      },
+    ],
+  };
+  mount(createElement(PostDetail, { workspace: team, post: approved, run, edit: jest.fn() }));
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  expect(screen.getByRole("dialog", { name: "Schedule approved post" })).toBeTruthy();
+  expect(run).not.toHaveBeenCalled();
+});
+
+it("keeps the review count highlighted even on the review tab until the queue clears", () => {
+  const team = {
+    ...workspace,
+    states: [{ kind: "review", id: "review", name: "In review", position: 1 }],
+    posts: [{ ...post, stateId: "review" }],
+  };
+  const renderTab = (w: Workspace) =>
+    createElement(TeamPosts, { workspace: w, selectedTab: "approvals", setTab: jest.fn() });
+  const { rerender } = mount(renderTab(team));
+  expect(screen.getByRole("tab", { name: /Needs Review/ }).querySelector(".bg-destructive")?.textContent).toBe("1");
+  rerender(renderTab({ ...team, posts: [] }));
+  expect(screen.getByRole("tab", { name: /Needs Review/ }).querySelector(".bg-destructive")).toBeNull();
+});
+
+it("lets approvers publish immediately without sending the previous planned time", async () => {
+  const run = jest.fn(async () => true);
+  const team = { ...workspace, member: { ...workspace.member, approver: true } };
+  const { container } = mount(
+    createElement(WorkspacePostForm, { workspace: team, post, busy: false, run, close: jest.fn() }),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "Post Now" }));
+  await act(async () => {
+    fireEvent.submit(container.querySelector("form")!);
+  });
+  expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: "edit", intent: "now", plannedAt: null }));
+});
+
+it("lets an approver edit scheduled content or move it back to draft without granting deletion", async () => {
+  const team = {
+    ...workspace,
+    member: { ...workspace.member, role: "Viewer", approver: true },
+    states: [
+      { kind: "approved", id: "approved", name: "Approved", position: 2 },
+      { kind: "draft", id: "draft", name: "Draft", position: 0 },
+    ],
+  };
+  const scheduled: Item = {
+    ...post,
+    deliveredAt: "2026-01-01T10:00:00Z",
+    stateId: "approved",
+    currentReviewId: "rev",
+    reviews: [
+      {
+        id: "rev",
+        snapshot: post,
+        requestedAt: "2026-01-01T10:00:00Z",
+        requestedBy: "editor",
+        outcome: "approved",
+        decidedBy: "other",
+        deliveries: [{ id: "delivery", status: "scheduled", accounts: [] }],
+      },
+    ],
+  };
+  const run = jest.fn(async () => true);
+  const detail = mount(createElement(PostDetail, { workspace: team, post: scheduled, run, edit: jest.fn() }));
+  expect(screen.getByRole("button", { name: "Edit post" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete post" })).toBeNull();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Move back to draft" }));
+  });
+  expect(run).toHaveBeenCalledWith({
+    action: "move",
+    postId: scheduled.id,
+    revision: scheduled.revision,
+    stateId: "draft",
+  });
+  detail.unmount();
+  mount(createElement(WorkspacePostForm, { workspace: team, post: scheduled, busy: false, run, close: jest.fn() }));
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Edited scheduled post" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  });
+  expect(run).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: "edit",
+      intent: "schedule",
+      variants: expect.arrayContaining([expect.objectContaining({ caption: "Edited scheduled post" })]),
+    }),
+  );
 });

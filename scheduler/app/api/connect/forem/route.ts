@@ -4,7 +4,7 @@ import { handoffSource } from "@/lib/accounts/assistant-handoff";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { serverMessage } from "@/lib/i18n/server";
-import { requireAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { fetchForem, normalizeForemInstanceUrl } from "@/lib/security/forem";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
@@ -13,12 +13,15 @@ export async function POST(request: NextRequest) {
   let source: "assistant_handoff" | undefined;
   let measurementUserId: string | null = null;
   try {
-    const session = await requireAuth(request, { action: "connect_social_account", platform: "forem" });
+    const session =
+      request.nextUrl.searchParams.get("workspace") && !request.headers.has("authorization")
+        ? await requireBrowserSession(request)
+        : await requireAuth(request, { action: "connect_social_account", platform: "forem" });
     measurementUserId = session.user.id;
-    const { workspaceId } = await workspaceConnections(
+    const { workspaceId, userId } = await workspaceConnections(
       session.user.id,
       request.nextUrl.searchParams.get("workspace"),
-      true,
+      "connect",
     );
     const body = await request.json();
     source = handoffSource(body.handoffToken, session.user.id, "forem");
@@ -50,8 +53,8 @@ export async function POST(request: NextRequest) {
     if (!response.ok || !user.id || !user.username)
       throw new BadRequestError(user.error || serverMessage("Forem rejected this API key"));
     await upsertConnectedAccount({
-      userId: session.user.id,
-      ...(workspaceId && { workspaceId }),
+      userId,
+      ...(workspaceId && { workspaceId, initiatorId: session.user.id }),
       platform: "forem",
       platformAccountId: `${instanceUrl}#${user.id}`,
       accessToken: apiKey,

@@ -58,13 +58,13 @@ export function AccountCardView({
           {avatar}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 mb-1">
-              <h3 className="font-semibold text-base text-foreground truncate">
+              <h3 className="font-semibold text-base text-foreground wrap-anywhere">
                 <bdi>{name}</bdi>
               </h3>
               {status && (
                 <span
                   className={cn(
-                    "inline-flex w-fit shrink-0 items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em]",
+                    "inline-flex w-fit shrink-0 items-center rounded-md border px-1.5 py-0.5 text-xs font-medium uppercase tracking-[0.08em]",
                     status.severity === "error"
                       ? "border-destructive/20 bg-destructive/10 text-destructive"
                       : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
@@ -85,7 +85,11 @@ export function AccountCardView({
             <HelpLink path={platformHelpPath(platform)} className="mt-2" onOpen={onOpenHelp}>
               {t("connectionHelp")}
             </HelpLink>
-            {email && <p className="text-xs text-muted-foreground mt-1 truncate">{email}</p>}
+            {email && (
+              <p className="text-xs text-muted-foreground mt-1 wrap-anywhere">
+                <bdi>{email}</bdi>
+              </p>
+            )}
             {status && (
               <p className="text-xs text-muted-foreground mt-1 max-w-xl">
                 {locale !== "en" && credentialLabel ? t(credentialLabel.message) : status.message}
@@ -120,7 +124,7 @@ export function AccountCardActions({ reconnect, disconnect }: { reconnect?: () =
           size="sm"
           onClick={disconnect}
           aria-label={t("disconnect")}
-          className="gap-1.5 text-destructive hover:text-destructive hover:border-destructive/40">
+          className="gap-1.5 text-muted-foreground hover:text-destructive hover:border-destructive/40">
           <X className="h-3 w-3" />
           <span className="hidden sm:inline">{t("disconnect")}</span>
         </Button>

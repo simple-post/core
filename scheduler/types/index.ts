@@ -1,3 +1,6 @@
+import type { LinkUtm } from "@/lib/link-utm/schema";
+import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
+
 import type { Prisma } from "@prisma/client";
 import type {
   PlacementResult,
@@ -5,6 +8,7 @@ import type {
   AccountOverridesMap,
   MediaFile,
   ThreadSegment,
+  ReplyVerificationResult,
   ThreadSegmentResult,
   TikTokOptions,
 } from "@simple-post/sdk";
@@ -22,6 +26,7 @@ export type {
 export type PostingMode = "now" | "schedule" | "draft";
 export type PostStatus = "draft" | "scheduled" | "pending" | "published" | "failed";
 export type RepostStatus = "not_applicable" | "scheduled" | "pending" | "completed" | "failed";
+export type FirstCommentStatus = "not_applicable" | "scheduled" | "pending" | "completed" | "failed";
 export type ConnectedAccountCredentialState =
   | "healthy"
   | "non_expiring"
@@ -71,6 +76,7 @@ export interface AccountPlatformOptions {
   threads?: Record<string, never>;
   linkedin?: {
     visibility?: "PUBLIC" | "CONNECTIONS";
+    title?: string;
   };
   pinterest?: {
     boardId?: string;
@@ -113,13 +119,42 @@ export interface SocialPost {
   repostResults?: AccountResultsMap | null;
   repostErrorMessage?: string | null;
   repostErrorDetails?: Record<string, unknown> | null;
+  firstCommentEnabled?: boolean;
+  firstCommentText?: string | null;
+  firstCommentDelayMinutes?: number;
+  firstCommentDueAt?: Date | null;
+  firstCommentStatus?: FirstCommentStatus;
+  firstCommentedAt?: Date | null;
+  firstCommentResults?: AccountResultsMap | null;
+  firstCommentErrorMessage?: string | null;
+  firstCommentErrorDetails?: Record<string, unknown> | null;
   thread?: ThreadSegment[];
   threadResults?: Record<string, ThreadSegmentResult[]> | null;
   accountResults?: AccountResultsMap | null;
+  repeatRule?: StoredRepeatRule | null;
   quotePostId?: string | null;
   idempotencyKey?: string | null;
+  /** Optional post category (BIGBANG). Omitted when the post has none. */
+  categoryId?: string | null;
+  category?: PostCategoryRef | null;
+  /** Per-account publish times of a staggered post (BIGBANG). Omitted when not staggered. */
+  accountSchedules?: AccountSchedule[];
+  /** Campaign parameters applied to links in this post. Absent when campaign links are off. */
+  utm?: LinkUtm | null;
   /** Cross-account metric totals for published posts (lists only). */
   analytics?: PostAnalyticsBadge | null;
+}
+
+export interface PostCategoryRef {
+  paused?: boolean;
+  id: string;
+  name: string;
+  color: string;
+}
+
+export interface AccountSchedule {
+  accountId: string;
+  scheduledFor: Date;
 }
 
 export interface PostAnalyticsBadge {
@@ -135,7 +170,7 @@ export interface PostAnalyticsBadge {
 // Outcome of publishing to a single connected account, persisted on the post
 // so that retries of partially failed posts can skip accounts that already
 // published successfully.
-export interface AccountPublishResult {
+export interface AccountPublishResult extends ReplyVerificationResult {
   accountId: string;
   platform: string;
   success: boolean;
@@ -178,6 +213,7 @@ export interface PlatformOptions {
   threads?: Record<string, never>;
   linkedin?: {
     visibility?: "PUBLIC" | "CONNECTIONS";
+    title?: string;
   };
   pinterest?: {
     boardId?: string;

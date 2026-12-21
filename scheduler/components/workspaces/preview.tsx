@@ -13,6 +13,7 @@ export function WorkspacePreview({
   onAccountChange,
   files = workspace.files,
   date,
+  pdfPreviewEnabled = false,
 }: {
   workspace: Workspace;
   variants: Variant[];
@@ -20,6 +21,7 @@ export function WorkspacePreview({
   onAccountChange?: (accountId: string) => void;
   files?: FileInfo[];
   date?: Date;
+  pdfPreviewEnabled?: boolean;
 }) {
   const accounts = variants.map((v) => {
     const account = workspace.accounts.find((a) => a.id === v.accountId);
@@ -29,7 +31,8 @@ export function WorkspacePreview({
       username: account?.username ?? null,
       displayName: v.destination?.label ?? account?.displayName ?? workspace.name,
       email: null,
-      profilePicture: null,
+      profilePicture: account?.profilePicture ?? null,
+      updatedAt: account?.updatedAt ? new Date(account.updatedAt) : undefined,
       platformAccountId: v.destination?.platformAccountId ?? v.platform,
     };
   });
@@ -61,6 +64,7 @@ export function WorkspacePreview({
         ]),
       )}
       previewDate={date}
+      pdfPreviewEnabled={pdfPreviewEnabled}
     />
   );
 }

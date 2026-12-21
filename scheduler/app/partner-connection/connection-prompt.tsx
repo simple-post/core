@@ -104,7 +104,7 @@ export async function ConnectionPrompt({
       {!expired && !params.approval && !row && (
         <p className="text-sm text-muted-foreground">
           {copy(
-            "Each app gets a regular API key. SimplePost and its write-enabled assistants can read and copy your media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.",
+            "SimplePost can edit your connected Simple Photo albums. Its assistants can read and copy media. Simple Photo can create, schedule, and publish posts. Disconnect in either app to revoke both keys.",
           )}
         </p>
       )}

@@ -28,12 +28,16 @@ export function validateStoryPlacement(
       ),
     );
   } else if (placement !== "post") {
-    const video = content.media?.length === 1 ? content.media[0] : undefined;
-    if (video?.type !== "video" || (!video.path && !video.url)) {
+    const item = content.media?.length === 1 ? content.media[0] : undefined;
+    const hasSource = Boolean(item && (item.path || item.url));
+    const instagramPhoto = platform === "instagram" && item?.type === "image" && hasSource;
+    if (!(item?.type === "video" && hasSource) && !instagramPhoto) {
       errors.push(
         withDisplayMessage(
           { platform, severity: "error", code: "story_video_required", field: "media" },
-          displayMessage("Choose exactly one video to publish to Stories."),
+          platform === "instagram"
+            ? displayMessage("Choose exactly one photo or video to publish to an Instagram Story.")
+            : displayMessage("Choose exactly one video to publish to Stories."),
         ),
       );
     }
@@ -49,7 +53,9 @@ export function validateStoryPlacement(
       warnings.push(
         withDisplayMessage(
           { platform, severity: "warning", code: "story_caption_ignored", field: "text" },
-          displayMessage("Stories use the video only. Add any on-screen text to the video before uploading."),
+          item?.type === "image"
+            ? displayMessage("Stories use the photo only. Add any on-screen text to the photo before uploading.")
+            : displayMessage("Stories use the video only. Add any on-screen text to the video before uploading."),
         ),
       );
     }

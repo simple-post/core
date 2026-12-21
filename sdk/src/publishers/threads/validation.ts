@@ -1,7 +1,7 @@
-import { describeDisplayMessage } from "../../validation/display-message";
-import { hasMediaSource, validateMediaSizes } from "../validation-utils";
+import { describeDisplayMessage, withDisplayMessage, displayMessage } from "../../validation/display-message";
+import { hasMediaSource, validateMediaSizes, validateUnsupportedDocuments } from "../validation-utils";
 
-import type { Content } from "../../types/post";
+import type { Content, PostOptions } from "../../types/post";
 import type { PlatformValidationRules, ValidationIssue, ValidationResult } from "../../types/validation";
 
 export const THREADS_MAX_TEXT_LENGTH = 500;
@@ -22,12 +22,26 @@ export const THREADS_VALIDATION_RULES: PlatformValidationRules = {
   video: { maxSizeBytes: THREADS_MAX_VIDEO_SIZE_BYTES },
 };
 
-export function validateThreadsContent(content: Content): ValidationResult {
+export const THREADS_REPLY_ID_PATTERN = /^[1-9]\d{0,39}$/u;
+
+export function validateThreadsReplyTarget(id: unknown): ValidationIssue | undefined {
+  if (id === undefined || (typeof id === "string" && THREADS_REPLY_ID_PATTERN.test(id))) return;
+  return withDisplayMessage(
+    { platform: "threads", severity: "error", code: "reply_target_invalid", field: "accountOptions.replyToId" },
+    displayMessage("Use a positive numeric Threads media ID as the reply target."),
+  );
+}
+
+export function validateThreadsContent(content: Content, options?: PostOptions["threads"]): ValidationResult {
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
   const text = content.text ?? "";
   const media = content.media ?? [];
   const mediaCount = media.length;
+  errors.push(...validateUnsupportedDocuments("threads", "Threads", media));
+
+  const invalidTarget = validateThreadsReplyTarget(options?.replyToId);
+  if (invalidTarget) errors.push(invalidTarget);
 
   let videos = 0;
   for (const item of media) {

@@ -71,7 +71,7 @@ it("welcomes the user with their trial and guides them through the three steps",
   expect(within(dialog).getByRole("link", { name: "Connect an account" }).getAttribute("href")).toBe(
     "/accounts?onboarding=connect",
   );
-  expect(within(dialog).queryByRole("button", { name: "Choose an assistant" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Connect an assistant (optional)" })).toBeNull();
   expect(within(dialog).queryByRole("button", { name: /Email me once/ })).toBeNull();
 });
 
@@ -86,7 +86,7 @@ it("marks the assistant step complete for a connector-first signup", () => {
 it("offers manual writing after connecting a social account", () => {
   mockState.hasConnectedAccount = true;
   render(createElement(OnboardingModal));
-  expect(screen.getByRole("link", { name: "Write manually" }).getAttribute("href")).toBe("/schedule");
+  expect(screen.getByRole("link", { name: "Write your first post" }).getAttribute("href")).toBe("/schedule");
 });
 
 it("lets users skip assistant setup and makes the writing step current across visits", () => {
@@ -98,21 +98,21 @@ it("lets users skip assistant setup and makes the writing step current across vi
   const steps = screen.getAllByRole("listitem");
   expect(within(steps[1]).getByLabelText("Complete")).toBeTruthy();
   expect(steps[2].getAttribute("aria-current")).toBe("step");
-  const writeManually = within(steps[2]).getByRole("link", { name: "Write manually" });
+  const writeManually = within(steps[2]).getByRole("link", { name: "Write your first post" });
   expect(writeManually.getAttribute("href")).toBe("/schedule");
   expect(document.activeElement).toBe(writeManually);
 
   unmount();
   render(createElement(OnboardingModal));
   expect(screen.getAllByRole("listitem")[2].getAttribute("aria-current")).toBe("step");
-  expect(screen.getByRole("button", { name: "Choose an assistant" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Connect an assistant (optional)" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Maybe later" })).toBeNull();
 });
 
 it("advances to the starter prompt once it observes an assistant connection", async () => {
   mockState.hasConnectedAccount = true;
   const { rerender } = render(createElement(OnboardingModal));
-  fireEvent.click(screen.getByRole("button", { name: "Choose an assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect an assistant (optional)" }));
 
   mockState.hasAiConnection = true;
   rerender(createElement(OnboardingModal));
@@ -196,11 +196,11 @@ it("waits for current progress and stays hidden in an expired workspace", () => 
 
 it.each([
   ["ChatGPT plugin", "https://chatgpt.com/plugins/plugin_asdk_app_69f882652190819192ab1c88f1218795"],
-  ["Claude connector", "https://simplepost.social/ai/claude"],
+  ["Claude connector", "https://claude.ai/directory/simplepost"],
 ])("opens %s in another tab and returns to the setup steps", (name, href) => {
   mockState.hasConnectedAccount = true;
   render(createElement(OnboardingModal));
-  fireEvent.click(screen.getByRole("button", { name: "Choose an assistant" }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect an assistant (optional)" }));
   const dialog = screen.getByRole("dialog", { name: "Connect your AI assistant" });
   const link = within(dialog).getByRole("link", { name: `${name} (opens in a new tab)` });
   expect(link.getAttribute("href")).toBe(href);
@@ -240,7 +240,7 @@ it("keeps commands under Others and preserves keyboard focus and selection when 
 it("offers the same direct installation links outside the dialog", () => {
   render(createElement(AssistantSelector));
   expect(screen.getByRole("link", { name: "Claude connector (opens in a new tab)" }).getAttribute("href")).toBe(
-    "https://simplepost.social/ai/claude",
+    "https://claude.ai/directory/simplepost",
   );
   fireEvent.click(screen.getByRole("button", { name: /^Others/ }));
   fireEvent.click(screen.getByRole("button", { name: "All integrations" }));

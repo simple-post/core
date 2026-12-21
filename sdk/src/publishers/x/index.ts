@@ -1,8 +1,8 @@
 import fs from "node:fs";
 
 import axios from "axios";
-import twitterText from "twitter-text";
 import { EUploadMimeType, TwitterApi } from "twitter-api-v2";
+import twitterText from "twitter-text";
 
 import { fetchXAccountAnalytics, fetchXPostAnalytics, meterXRequest, xRequestOutcome } from "./analytics";
 import {
@@ -22,8 +22,9 @@ import { validateContentForPlatform } from "../../validation";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics, AnalyticsTarget, PostAnalytics, RefreshedAnalyticsCredentials } from "../../analytics";
-import type { PostResult, RepostResult } from "../../types";
+import type { CommentResult, PostResult, RepostResult } from "../../types";
 import type {
+  CommentTarget,
   PostOptions,
   Content,
   PostOptionsWithCredentials,
@@ -461,7 +462,7 @@ export class XPublisher extends Publisher {
     return mediaId;
   }
 
-  private async uploadMedia(resolvedPath: string): Promise<string> {
+  private async uploadMedia(resolvedPath: string, altText?: string): Promise<string> {
     // Check if the media file exists
     if (!fs.existsSync(resolvedPath)) {
       throw new PostError(PostErrorType.INVALID_CONTENT, `Media file not found: ${resolvedPath}`);
@@ -517,6 +518,9 @@ export class XPublisher extends Publisher {
       // before making the first request that can create a post.
       if (isGif || isVideo) await this.waitForMediaProcessing(mediaId);
 
+      // Attach accessibility metadata before creating the post, so a failed
+      // metadata write cannot leave a published photo without its description.
+      if (altText) await this.client.v2.createMediaMetadata(mediaId, { alt_text: { text: altText } });
       this.logger.info(`Media uploaded: ${mediaId}`);
 
       return mediaId;
@@ -589,7 +593,7 @@ export class XPublisher extends Publisher {
           const { path: resolvedPath, cleanup } = await resolveMediaPath(media);
           tempFileManager.add(cleanup);
 
-          const mediaId = await this.uploadMedia(resolvedPath);
+          const mediaId = await this.uploadMedia(resolvedPath, media.type === "image" ? media.altText : undefined);
           mediaIds.push(mediaId);
         }
       }
@@ -709,6 +713,20 @@ export class XPublisher extends Publisher {
 
   async quoteContent(content: Content, target: QuoteTarget, options?: PostOptionsWithCredentials): Promise<PostResult> {
     return this.postContent(content, options, target);
+  }
+
+  async commentContent(
+    text: string,
+    target: CommentTarget,
+    options?: PostOptionsWithCredentials,
+  ): Promise<CommentResult> {
+    return this.postContent(
+      { text },
+      {
+        ...options,
+        x: { credentials: this.credentials, ...options?.x, replyToId: target.postId },
+      },
+    );
   }
 
   private async resolveUserId(): Promise<string> {

@@ -31,7 +31,7 @@ import { mcpReconnectUrl, resolveMcpWorkspace } from "../workspace-scope";
 import { youtubeAnalyticsNotice, youtubeAnalyticsToolGuidance } from "../youtube-analytics";
 
 import { listAccounts } from "./accounts";
-import { resolveUploadSource, uploadMediaSchema } from "./media";
+import { createUploadMediaSchema, resolveUploadSource } from "./media";
 
 import type { McpToolAuthContext } from "../server";
 import type { CallToolResult, McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
@@ -51,12 +51,15 @@ const workspaceIndexCommand = z.discriminatedUnion("action", [
   personalWorkspaceFields.extend({ action: z.literal("personalSettings") }),
   z.object({ action: z.literal("accept"), ...workspace, inviteId: id }),
 ]);
-const uploadWorkspaceFileSchema = z
-  .object({
-    ...workspace,
-    ...uploadMediaSchema.pick({ file: true, url: true, filename: true, mimeType: true }).shape,
-  })
-  .refine(({ file, url }) => Boolean(file) !== Boolean(url), { message: "Provide one file attachment or URL." });
+function createUploadWorkspaceFileSchema(includeDocuments = false) {
+  return z
+    .object({
+      ...workspace,
+      ...createUploadMediaSchema(includeDocuments).pick({ file: true, url: true, filename: true, mimeType: true })
+        .shape,
+    })
+    .refine(({ file, url }) => Boolean(file) !== Boolean(url), { message: "Provide one file attachment or URL." });
+}
 const maxReadBytes = 256 * 1024;
 
 function fileUrl(workspaceId: string, fileId: string) {
@@ -206,7 +209,7 @@ export function registerWorkspaceTools(
   tool(
     "manage_team_workspace",
     "Manage a team workspace",
-    "Admin actions for workspace name, description, color, logo, member roles and approver access, invitations, workflow states, and file removal. For workflow edits, copy the current state IDs, names, and positions into expected. Keep the desired states in their intended order. Check invitationEmailSent before reporting delivery.",
+    "Admin actions for workspace name, description, color, logo, member roles and approver access, invitations, file removal and permanent workspace deletion by confirmed name. Check invitationEmailSent before reporting delivery.",
     z.object({ ...workspace, command: workspaceSettingsCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) =>
@@ -220,7 +223,7 @@ export function registerWorkspaceTools(
   tool(
     "update_workspace_post",
     "Manage a team workspace post",
-    `Create or edit a team draft, move between workflow states, submit for review, approve or request changes, comment, schedule an approved delivery, or cancel a scheduled delivery. Read the workspace first for current IDs and revision. Review decisions target the current review. Release and cancellation require the workspace owner. ${TIKTOK_INTERACTION_GUIDANCE}`,
+    `Create or edit a team draft, submit for review, approve or request changes, comment, schedule an untimed approval, or delete. Read the workspace first for current IDs and revision. Review decisions target the current review. Approvers may approve directly. Approval automatically schedules timed posts. Omit intent for a draft. Use review to submit a timed draft, or schedule to approve and schedule. Only approvers may use now with plannedAt null to publish immediately. ${TIKTOK_INTERACTION_GUIDANCE}`,
     z.object({ ...workspace, command: workspacePostCommandSchema }),
     { write: true, destructive: true, external: true },
     async ({ workspaceId, command }) => {
@@ -237,7 +240,7 @@ export function registerWorkspaceTools(
   tool(
     "get_workspace_connections",
     "Read team workspace connections",
-    "List all social accounts connected to this team workspace, with credential status. Workspace owners get links to connect or reconnect accounts in the browser.",
+    "List all social accounts connected to this team workspace, with credential status. Workspace admins get links to connect or reconnect accounts in the browser.",
     z.object(workspace),
     {},
     async ({ workspaceId }) => {
@@ -247,10 +250,10 @@ export function registerWorkspaceTools(
       return result({
         workspaceId,
         canManage: scope.canManage,
-        connectUrl: scope.canManage ? `${getAppBaseUrl()}/accounts?${query}` : undefined,
+        connectUrl: scope.canConnect ? `${getAppBaseUrl()}/accounts?${query}` : undefined,
         accounts: accounts.accounts.map((account) => ({
           ...account,
-          reconnectUrl: scope.canManage ? mcpReconnectUrl(account.accountId, "/accounts", workspaceId) : undefined,
+          reconnectUrl: scope.canConnect ? mcpReconnectUrl(account.accountId, "/accounts", workspaceId) : undefined,
         })),
       });
     },
@@ -273,10 +276,10 @@ export function registerWorkspaceTools(
     "upload_workspace_file",
     "Upload a private workspace file",
     "Import a registered attachment or a publicly downloadable media URL into the workspace’s private library. Pass exactly one source. Uses the same formats and up to 500 MiB per upload as upload_media, subject to image and provider limits. Use the returned file ID in post variants.",
-    uploadWorkspaceFileSchema,
+    createUploadWorkspaceFileSchema(Boolean(context.bigBangEnabled)),
     { write: true, external: true, fileParam: true },
     async ({ workspaceId, ...input }) => {
-      authorize(await membership(prisma, workspaceId, actor.id), "edit");
+      authorize(await membership(prisma, workspaceId, actor.id), "editPost");
       const source = await resolveUploadSource(input);
       try {
         const saved = await saveFile(actor, workspaceId, source.filename, source.tempPath);

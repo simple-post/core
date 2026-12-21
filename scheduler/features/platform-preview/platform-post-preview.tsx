@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
+import { FileText } from "lucide-react";
 
 import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
 import { PreviewSwitcher } from "@/components/visual/preview-switcher";
+import { LinkedInPdfCarouselPreview } from "@/features/platform-preview/linkedin-pdf-carousel-preview";
 import { useUiTranslation } from "@/lib/i18n/client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizePreviewPlatform, type PreviewPlatform } from "@/lib/platform-preview";
@@ -33,6 +35,8 @@ interface PlatformPostPreviewProps {
   thread?: ThreadSegment[];
   /** When the post goes out, shown as the post's timestamp. Defaults to now. */
   previewDate?: Date | null;
+  /** Whether the user has the BIGBANG feature for LinkedIn PDF carousel previews. */
+  pdfPreviewEnabled?: boolean;
 }
 
 interface PreviewAccountOverride {
@@ -49,22 +53,45 @@ interface PlatformAccount {
   account: PreviewAccount;
 }
 
-function previewProfilePicture(account: PreviewAccount, platform: string): string | null {
-  if (!account.updatedAt) return account.profilePicture;
-  if (platform === "linkedin" || platform === "threads" || (platform === "x" && account.profilePicture)) {
-    return `/api/v1/accounts/${encodeURIComponent(account.id)}/avatar?v=${encodeURIComponent(String(account.updatedAt))}`;
-  }
-  return account.profilePicture;
+// Preview renderers include a shadow DOM, so parent onError handlers cannot
+// catch their failed images. Only give them a photo the browser could load.
+export function usePreviewPhoto(account?: PreviewAccount, platform?: string) {
+  const [loaded, setLoaded] = useState<string>();
+  const proxy =
+    account?.updatedAt &&
+    platform &&
+    ["linkedin", "threads", "x", "instagram", "facebook", "tiktok"].includes(platform);
+  const src = proxy
+    ? `/api/v1/accounts/${encodeURIComponent(account.id)}/avatar?v=${encodeURIComponent(String(account.updatedAt))}`
+    : account?.profilePicture;
+  useEffect(() => {
+    if (!src) return;
+    const image = new Image();
+    image.referrerPolicy = "no-referrer";
+    const ready = () => setLoaded(src);
+    image.addEventListener("load", ready);
+    image.src = src;
+    return () => {
+      image.removeEventListener("load", ready);
+    };
+  }, [src]);
+  if (src && loaded === src) return src;
+  const initial =
+    (account?.displayName || account?.username || platform || "").match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "S";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#354868"/><text x="32" y="43" text-anchor="middle" fill="white" font-family="system-ui,sans-serif" font-weight="600" font-size="32">${initial}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
 }
 
 function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
-  return media.map((file) => ({
-    id: file.id,
-    type: file.type,
-    url: file.url,
-    thumbnailUrl: file.thumbnailUrl,
-    filename: file.filename,
-  }));
+  return media
+    .filter((file): file is MediaFile & { type: "image" | "video" } => file.type === "image" || file.type === "video")
+    .map((file) => ({
+      id: file.id,
+      type: file.type,
+      url: file.url,
+      thumbnailUrl: file.thumbnailUrl,
+      filename: file.filename,
+    }));
 }
 
 function SavedPostSegment({ message, media }: { message: string; media?: MediaFile[] }) {
@@ -75,19 +102,43 @@ function SavedPostSegment({ message, media }: { message: string; media?: MediaFi
           {message}
         </p>
       )}
-      {media?.map((file) =>
-        file.type === "video" ? (
-          <video
-            key={file.id}
-            className="max-h-96 max-w-full rounded-lg"
-            src={file.url}
-            poster={file.thumbnailUrl}
-            aria-label={file.filename}
-            preload="metadata"
-            controls
-            playsInline
-          />
-        ) : (
+      {media?.map((file) => {
+        if (file.type === "video") {
+          return (
+            <video
+              key={file.id}
+              className="max-h-96 max-w-full rounded-lg"
+              src={file.url}
+              poster={file.thumbnailUrl}
+              aria-label={file.filename}
+              preload="metadata"
+              controls
+              playsInline
+            />
+          );
+        }
+        if (file.type === "document") {
+          return (
+            <div key={file.id} className="flex items-center gap-3 rounded-lg border border-border bg-muted/40 p-3">
+              {file.thumbnailUrl ? (
+                <img
+                  src={file.thumbnailUrl}
+                  alt={file.title || file.filename}
+                  className="h-14 w-12 shrink-0 rounded object-cover"
+                />
+              ) : (
+                <div className="flex h-14 w-12 shrink-0 items-center justify-center rounded bg-muted">
+                  <FileText className="h-6 w-6 text-muted-foreground" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{file.title || file.filename.replace(/\.pdf$/i, "")}</p>
+                <p className="truncate text-xs text-muted-foreground">{file.filename}</p>
+              </div>
+            </div>
+          );
+        }
+        return (
           <img
             key={file.id}
             className="max-h-96 max-w-full rounded-lg object-contain"
@@ -95,8 +146,8 @@ function SavedPostSegment({ message, media }: { message: string; media?: MediaFi
             alt={file.filename}
             loading="lazy"
           />
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }
@@ -121,6 +172,7 @@ export function PlatformPostPreview({
   accountOverrides = {},
   thread = [],
   previewDate: publishDate,
+  pdfPreviewEnabled = false,
 }: PlatformPostPreviewProps) {
   const { copy } = useUiCopy();
   const { t } = useUiTranslation();
@@ -150,6 +202,7 @@ export function PlatformPostPreview({
     ) ?? platformAccounts[0];
   const platform = active?.platform;
   const activeAccount = active?.account;
+  const profilePicture = usePreviewPhoto(activeAccount, platform);
   const platformConfig = platform ? getPlatformById(platform) : undefined;
 
   const override = activeAccount ? accountOverrides[activeAccount.id] : undefined;
@@ -162,6 +215,9 @@ export function PlatformPostPreview({
     [accountOptions, activeAccount],
   );
 
+  const activeLinkedInDocument =
+    pdfPreviewEnabled && platform === "linkedin" ? effectiveMedia.find((file) => file.type === "document") : undefined;
+
   const previewData = useMemo<PostPreviewData | undefined>(() => {
     if (!activeAccount || !platform) return undefined;
     return {
@@ -171,7 +227,7 @@ export function PlatformPostPreview({
         platform,
         displayName: activeAccount.displayName || getAccountDisplayName(activeAccount),
         username: activeAccount.username,
-        profilePicture: previewProfilePicture(activeAccount, platform),
+        profilePicture,
       },
       message: options.placement === "story" ? "" : effectiveMessage,
       media: toPreviewMedia(effectiveMedia),
@@ -183,7 +239,16 @@ export function PlatformPostPreview({
       threadLayout: "expand",
       previewDate,
     };
-  }, [activeAccount, effectiveMedia, effectiveMessage, effectiveThread, options, platform, previewDate]);
+  }, [
+    activeAccount,
+    effectiveMedia,
+    effectiveMessage,
+    effectiveThread,
+    options,
+    platform,
+    previewDate,
+    profilePicture,
+  ]);
 
   if (!active && showSavedContentWithoutPreview) {
     return (
@@ -209,12 +274,23 @@ export function PlatformPostPreview({
             {options.placement === "story"
               ? ` · ${copy("Story only")}`
               : options.placement === "both"
-                ? ` · ${platform === "instagram" ? copy("Reel and Story") : copy("Page video and Story")}`
+                ? ` · ${
+                    platform === "instagram"
+                      ? copy(
+                          effectiveMedia.length > 0 && effectiveMedia.every((item) => item.type === "image")
+                            ? "Feed and Story"
+                            : "Reel and Story",
+                        )
+                      : copy("Page video and Story")
+                  }`
                 : ""}
           </span>
         ) : null}
       </div>
 
+      {(options.placement === "story" || options.placement === "both") && (
+        <p className="text-sm text-muted-foreground">{copy("Story preview unavailable")}</p>
+      )}
       <PreviewSwitcher
         items={platformAccounts.map((entry) => ({
           id: byAccount ? entry.account.id : entry.platform,
@@ -230,6 +306,18 @@ export function PlatformPostPreview({
                 platform: getPlatformById(entry.platform)?.name ?? entry.platform,
               }),
           data: entry === active ? previewData : undefined,
+          customPreview:
+            entry === active && activeAccount && activeLinkedInDocument ? (
+              <LinkedInPdfCarouselPreview
+                account={{
+                  displayName: activeAccount.displayName || getAccountDisplayName(activeAccount),
+                  profilePicture,
+                }}
+                message={effectiveMessage}
+                document={activeLinkedInDocument}
+                documentTitle={typeof options.title === "string" ? options.title : undefined}
+              />
+            ) : undefined,
         }))}
         selectedId={(byAccount ? activeAccount?.id : platform) ?? null}
         onSelect={(id) => {

@@ -150,9 +150,10 @@ describe("discard_scheduled_post", () => {
     expect(await storedPost(post.id)).toBeNull();
     const queued = await prisma.storageDeletion.findMany({
       where: { userId: U, key: { startsWith: `uploads/${U}/discard-` } },
-      orderBy: { key: "asc" },
     });
-    expect(queued.map(({ key, state }) => ({ key, state }))).toEqual(
+    // Sorted here, not in SQL: the database collation orders "-" and "." differently by locale.
+    const byKey = queued.map(({ key, state }) => ({ key, state })).sort((a, b) => (a.key < b.key ? -1 : 1));
+    expect(byKey).toEqual(
       ["discard-a.jpg", "discard-b-thumb.jpg", "discard-b.mp4", "discard-c.jpg"].map((name) => ({
         key: `uploads/${U}/${name}`,
         state: "queued",

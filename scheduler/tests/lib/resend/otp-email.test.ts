@@ -1,6 +1,6 @@
 import { localeFromRequestHeaders } from "@/lib/i18n/locales";
 import arabic from "@/lib/i18n/messages/ar.json";
-import { otpEmail } from "@/lib/resend/otp-email";
+import { OTP_EXPIRY_SECONDS, otpEmail } from "@/lib/resend/otp-email";
 
 it("formats subject, HTML and plain text for Gmail-style OTP detection", () => {
   const message = otpEmail("012345", "sign-in", "https://app.simplepost.social");
@@ -24,6 +24,13 @@ it("uses the preferred language and direction while preserving the exact code", 
   const message = otpEmail("012345", "sign-in", "https://app.simplepost.social", locale, arabic);
   expect(message.html).toContain('<html lang="ar" dir="rtl">');
   expect(message.html).toMatch(/<p dir="ltr"[^>]*>012345<\/p>/);
+  // The label follows the email's right-to-left direction; only the code is forced left-to-right.
+  expect(message.html).toMatch(/<p style="[^"]*">رمز التحقق الخاص بك:<\/p>/);
   expect(message.subject).toBe("رمز التحقق من SimplePost: 012345");
   expect(message.text).toContain("012345");
+});
+
+it("keeps the written expiry in step with the code lifetime", () => {
+  // Every locale's otpEmailExpiry spells out "ten minutes". Change those strings with this value.
+  expect(OTP_EXPIRY_SECONDS).toBe(10 * 60);
 });

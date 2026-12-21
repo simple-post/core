@@ -3,6 +3,7 @@ import { createTranslator, type MessageKey, type Messages } from "../i18n/transl
 
 import { escapeHtml, renderEmailLayout } from "./email-layout";
 
+/** The emails say "ten minutes" in words (see otpEmailExpiry); update every locale if this changes. */
 export const OTP_EXPIRY_SECONDS = 10 * 60;
 
 type OtpPurpose = "sign-in" | "email-verification" | "forget-password" | "change-email";
@@ -45,7 +46,7 @@ export function otpEmail(
       bodyHtml: `<h1 class="email-heading" style="margin:0 0 24px;font-size:28px;line-height:1.2;letter-spacing:-0.5px;color:#f5f5f5;">${escapeHtml(title)}</h1>
 <p style="margin:0 0 24px;font-size:15px;line-height:1.65;color:#b7b7b7;">${escapeHtml(instruction)}</p>
 <table role="presentation" width="100%" style="width:100%;border-collapse:separate;border-spacing:0;margin:0 0 24px;border:1px solid #c6f432;border-radius:8px;background:#161616"><tr><td style="padding:20px 12px;text-align:center">
-<p dir="ltr" style="margin:0 0 12px;font-size:14px;line-height:1.4;color:#b7b7b7;">${escapeHtml(codeLabel)}</p>
+<p style="margin:0 0 12px;font-size:14px;line-height:1.4;color:#b7b7b7;">${escapeHtml(codeLabel)}</p>
 <p dir="ltr" style="margin:0;font-family:monospace;font-size:36px;line-height:1.3;font-weight:bold;letter-spacing:6px;color:#c6f432;">${otp}</p>
 </td></tr></table>
 <p style="margin:0 0 24px;font-size:14px;line-height:1.65;color:#b7b7b7;">${escapeHtml(expiry)}</p>

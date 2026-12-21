@@ -17,13 +17,17 @@
     "configure": "node --import tsx scripts/setup.ts",
     "setup": "node --import tsx scripts/setup.ts",
     "report": "node --import tsx scripts/report.ts",
-    "dev-smoke": "node --import tsx scripts/dev-smoke.ts"
+    "dev-smoke": "node --import tsx scripts/dev-smoke.ts",
+    "ai-evals": "node --import tsx scripts/ai-evals.ts",
+    "ai-evals:leyna": "leyna run --config leyna.yaml -- yarn ai-evals"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "^1.58.2",
     "@simple-post/sdk": "workspace:*",
     "@types/node": "^24.0.0",
+    "openai": "^7.80.0",
     "prettier": "^3.4.2",
     "sharp": "^0.35.6",
     "tsx": "^4.21.0",

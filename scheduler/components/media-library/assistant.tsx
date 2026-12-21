@@ -24,6 +24,7 @@ import { Sheet, SheetTitle, SheetContent, SheetDescription } from "@/components/
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+import { AssistantAnalysis } from "./analysis";
 import { useMediaRequest, type Album, type Shelf } from "./client";
 
 import type { AssistantFilter } from "./discovery";
@@ -143,34 +144,37 @@ export function Assistant(props: Props) {
           <span className="w-6" />
         )}
       </header>
-      {props.planner ??
-        (current && (
-          <Chat
-            key={current.id}
-            {...props}
-            onDraft={
-              props.onDraft && !current.series
-                ? async (a, g, j) => {
-                    await props.onDraft?.(a, g, j);
-                    if (!wide) close();
-                  }
-                : undefined
-            }
-            onSeries={
-              props.onSeries && !current.series
-                ? () => {
-                    if (!wide) close();
-                    props.onSeries?.();
-                  }
-                : undefined
-            }
-            album={current}
-            onFilter={(match) => {
-              props.onFilter(match);
-              if (!wide && match) close();
-            }}
-          />
-        ))}
+      {current && (
+        <AssistantAnalysis key={current.id} data={data} albumId={current.id} allMedia={!album} refresh={props.refresh}>
+          {props.planner ?? (
+            <Chat
+              key={current.id}
+              {...props}
+              onDraft={
+                props.onDraft && !current.series
+                  ? async (a, g, j) => {
+                      await props.onDraft?.(a, g, j);
+                      if (!wide) close();
+                    }
+                  : undefined
+              }
+              onSeries={
+                props.onSeries && !current.series
+                  ? () => {
+                      if (!wide) close();
+                      props.onSeries?.();
+                    }
+                  : undefined
+              }
+              album={current}
+              onFilter={(match) => {
+                props.onFilter(match);
+                if (!wide && match) close();
+              }}
+            />
+          )}
+        </AssistantAnalysis>
+      )}
     </div>
   );
   return wide ? (
@@ -286,6 +290,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
         version: album.version,
         prompt,
         ...(action === "consent" ? { enabled: true } : {}),
+        ...(action === "analyze" ? { missingOnly: true } : {}),
       });
       if (result.status === "conflict") throw new Error("The album changed. Ask for a new arrangement.");
       if (action === "sort") {

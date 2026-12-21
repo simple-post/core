@@ -676,15 +676,18 @@ export function Library({ picker }: { picker?: Picker }) {
                 postText={picker?.postText}
               />
             )}
-            {!planner.active && !picker && !discovery.active && (!live || data.consent) && (
-              <AnalysisNotice
-                key={albumId}
-                data={data}
-                albumId={albumId}
-                settings={() => setSettings(true)}
-                refresh={refresh}
-              />
-            )}
+            {!picker &&
+              (!assistant || !albumId) &&
+              ((!planner.active && !discovery.active) || !!data.coverage?.pending) &&
+              (!live || data.consent) && (
+                <AnalysisNotice
+                  key={albumId}
+                  data={data}
+                  albumId={albumId}
+                  settings={() => setSettings(true)}
+                  refresh={refresh}
+                />
+              )}
             {discovery.error && (
               <p className="mb-2 text-sm text-destructive" role="alert">
                 {discovery.error.message}{" "}

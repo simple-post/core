@@ -26,14 +26,19 @@ const items = ["a", "b", "c"].map((id, order) => ({
   memberships: [{ albumId: "trip", sectionId: "leaves", order }],
 }));
 
+type Coverage = (albumId?: string) => { ready: number; pending: number; missing: number; failed: number };
+
 function mount(
   consent: boolean | null = true,
   prepare?: () => Promise<void>,
   listAlbum?: () => Promise<void>,
   pageSize?: number,
+  coverage?: Coverage,
+  monthlyRemaining = 20,
+  queueError?: string,
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  let repaired = false;
+  let repaired = !coverage;
   let chat = "idle";
   const fetcher = jest.fn(async (_url: string, options: RequestInit) => {
     if (!options?.body) return { ok: true, json: async () => [] };
@@ -52,6 +57,7 @@ function mount(
         }),
       };
     if (input.action === "analyze") {
+      if (queueError) return { ok: false, json: async () => ({ error: queueError }) };
       if (input.missingOnly && input.albumId === undefined) repaired = true;
       return { ok: true, json: async () => ({ total: 1 }) };
     }
@@ -115,10 +121,10 @@ function mount(
             items: (input.albumId && pageSize ? items.slice(input.offset, input.offset + pageSize) : items).map(
               (item, i) => ({ ...item, analysisState: i || repaired ? "ready" : "missing" }),
             ),
-            coverage: { ready: repaired ? 3 : 2, missing: repaired ? 0 : 1, failed: 0, pending: 0 },
+            coverage: !repaired && coverage ? coverage(input.albumId) : { ready: 3, missing: 0, failed: 0, pending: 0 },
             albums,
             total: 3,
-            ai: { configured: true, monthlyRemaining: 20 },
+            ai: { configured: true, monthlyRemaining },
             consent,
           }
         : input.action === "conversation"
@@ -145,9 +151,16 @@ function mount(
   );
   return {
     view,
+    client,
+    requests: () =>
+      fetcher.mock.calls.flatMap(([, options]) => (options?.body ? [JSON.parse(String(options.body))] : [])),
     actions: () =>
       fetcher.mock.calls.flatMap(([, options]) => (options?.body ? [JSON.parse(String(options.body)).action] : [])),
   };
+}
+
+function mountWithAnalysis(coverage: Coverage, remaining = 20, queueError?: string) {
+  return mount(true, undefined, undefined, undefined, coverage, remaining, queueError);
 }
 
 afterEach(() => {
@@ -297,7 +310,12 @@ it("shows usage on each tile and saves or removes a description in the preview",
 });
 
 it("marks AI coverage and repairs missing originals across albums only on request", async () => {
-  const { actions } = mount();
+  const { actions } = mountWithAnalysis(() => ({
+    ready: 2,
+    missing: 1,
+    pending: 0,
+    failed: 0,
+  }));
   const action = await screen.findByRole("button", { name: "Analyze missing" });
   expect(screen.getAllByTitle("Analyzed with AI")).toHaveLength(2);
   expect(screen.getByText("Not analyzed with AI").classList.contains("sr-only")).toBe(true);
@@ -452,4 +470,87 @@ it("can cancel deletion or abandon an open draft without autosaving edits or rem
   expect(actions().filter((a) => a === "daySave")).toHaveLength(1);
   expect(actions()).not.toContain("deleteAlbum");
   expect(actions()).not.toContain("remove");
+});
+
+it("checks just the assistant target and queues only missing files in that album from All media", async () => {
+  const { requests, actions } = mountWithAnalysis((albumId) =>
+    albumId ? { ready: 1, missing: 1, failed: 1, pending: 0 } : { ready: 26, missing: 4, failed: 1, pending: 0 },
+  );
+  const analyze = await screen.findByRole("button", { name: "Analyze all" });
+  expect(screen.getByText("1 of 3 analyzed")).toBeTruthy();
+  expect(screen.queryByLabelText("Message the assistant")).toBeNull();
+  expect(actions()).not.toContain("analyze");
+  fireEvent.click(analyze);
+  await waitFor(() =>
+    expect(requests().filter((r) => r.action === "analyze")).toEqual([
+      { action: "analyze", albumId: "trip", missingOnly: true },
+    ]),
+  );
+});
+
+it("blocks series chat during analysis but lets the user continue and keeps progress visible", async () => {
+  const { actions } = mountWithAnalysis(() => ({
+    ready: 1,
+    pending: 2,
+    missing: 0,
+    failed: 0,
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
+  fireEvent.click(screen.getAllByRole("button", { name: "Create Post Series" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
+  await screen.findByRole("button", { name: /Day 1/ });
+  expect(screen.queryByLabelText("Message the assistant")).toBeNull();
+  expect(screen.queryByText("Analyze all")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Continue without analysis" }));
+  expect(screen.getByLabelText("Message the assistant")).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "Album analysis" }).getAttribute("aria-valuenow")).toBe("1");
+  expect(actions()).not.toContain("analyze");
+  fireEvent.click(screen.getByRole("button", { name: "Close assistant" }));
+  expect(screen.getByRole("progressbar", { name: "Album analysis" }).getAttribute("aria-valuemax")).toBe("3");
+});
+
+it("unlocks the album assistant automatically after the last file finishes", async () => {
+  let ready = 1;
+  const { client, actions } = mountWithAnalysis(() => ({
+    ready,
+    pending: 3 - ready,
+    missing: 0,
+    failed: 0,
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
+  await screen.findByText("1 of 3 analyzed");
+  ready = 2;
+  await client.invalidateQueries({ queryKey: ["media-library"] });
+  await screen.findByText("2 of 3 analyzed");
+  ready = 3;
+  await client.invalidateQueries({ queryKey: ["media-library"] });
+  await screen.findByLabelText("Message the assistant");
+  expect(screen.queryByRole("progressbar")).toBeNull();
+  expect(actions()).not.toContain("analyze");
+});
+
+it("respects the remaining quota and keeps the assistant accessible after a queue error", async () => {
+  const { actions } = mountWithAnalysis(
+    () => ({ ready: 0, pending: 0, missing: 3, failed: 0 }),
+    1,
+    "Please retry analysis.",
+  );
+  const analyze = await screen.findByRole("button", { name: "Analyze 1 file" });
+  expect(screen.queryByText("Analyze all")).toBeNull();
+  fireEvent.click(analyze);
+  await screen.findByText("Please retry analysis.");
+  expect(analyze.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(screen.getByText("Continue without analysis"));
+  await screen.findByLabelText("Message the assistant");
+  expect(actions().filter((a) => a === "analyze")).toHaveLength(1);
+});
+
+it("does not block a complete album when other albums still need analysis", async () => {
+  mountWithAnalysis((albumId) =>
+    albumId ? { ready: 3, missing: 0, pending: 0, failed: 0 } : { ready: 3, missing: 6, pending: 0, failed: 0 },
+  );
+  await screen.findByLabelText("Message the assistant");
+  expect(screen.queryByText("Continue without analysis")).toBeNull();
 });

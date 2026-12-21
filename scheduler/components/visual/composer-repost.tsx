@@ -49,6 +49,7 @@ export function ComposerRepost({
                 part1: (
                   <NumberInput
                     id={`${id}-delay-hours`}
+                    aria-label={copy("Delay in hours")}
                     min={1}
                     max={720}
                     value={settings.delayHours}

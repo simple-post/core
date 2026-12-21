@@ -16,6 +16,7 @@ import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useNextSlots } from "@/hooks/use-scheduling";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { slotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import {
   canStaggerPlatforms,
   distinctPlatforms,
@@ -93,14 +94,19 @@ export function BigBangSchedulePicker({
   const [appliedScope, setAppliedScope] = useState<string | null>(null);
   const nextSchedule = useMemo(() => (next.data ? scheduleFromNextSlots(next.data.platforms) : null), [next.data]);
 
-  const formatTime = (value: string) =>
-    new Intl.DateTimeFormat(locale, {
+  const formatTime = (value: string) => {
+    const date = new Date(value);
+    // Keep an invalid local wall time visible instead of displaying the next hour.
+    if (value.length === 16 && Number.isFinite(date.getTime()) && slotOccurrenceKey(date) !== value)
+      return value.replace("T", " · ");
+    return new Intl.DateTimeFormat(locale, {
       weekday: "short",
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
-    }).format(new Date(value));
+    }).format(date);
+  };
   const nextSummary = (() => {
     const platformSlots = next.data?.platforms ?? [];
     if (noShared)

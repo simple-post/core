@@ -20,9 +20,8 @@ import {
 import { CreatePostWebMcp } from "@/components/create-post-webmcp";
 import { HelpLink } from "@/components/help-link";
 import { PreviewImport } from "@/components/preview-import";
-import { useRepeatSchedule } from "@/components/repeat-picker";
 import { CategoryPicker } from "@/components/scheduling/category-picker";
-import { useSchedulingState } from "@/components/scheduling/use-scheduling-state";
+import { useComposerSchedule } from "@/components/scheduling/composer-schedule";
 import {
   ComposerClearButton,
   ComposerDestinationNotice,
@@ -107,6 +106,7 @@ export function CreatePostForm() {
   function saveDestinationSelection(ids: string[]) {
     if (!userId) return;
     rememberPostAccountIds(ids, userId);
+    queryClient.setQueryData(preferenceKey, { defaultAccountIds: ids, hasSavedDestinations: true });
     preferenceWrites.current = preferenceWrites.current
       .catch(() => undefined)
       .then(async () => {
@@ -122,9 +122,8 @@ export function CreatePostForm() {
   }
 
   const submitPostMutation = useSubmitPost();
-  const repeat = useRepeatSchedule();
+  const { repeat, scheduling } = useComposerSchedule();
   const { data: defaultRepostSettings } = useRepostSettings();
-  const scheduling = useSchedulingState();
 
   const {
     preview,
@@ -582,10 +581,11 @@ export function CreatePostForm() {
     ).length > 0;
 
   const isFormValid =
+    !(postingMode === "schedule" && repeat.invalid(scheduledDate, scheduledTime)) &&
     composer.isContentValid &&
     !trialAllowance.blocked &&
     !hasStaggeredTimeErrors &&
-    (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
+    (postingMode !== "schedule" || (!!scheduledForPreview && !scheduleError));
 
   return (
     <PostComposer
@@ -604,8 +604,9 @@ export function CreatePostForm() {
                 <>
                   <CreatePostWebMcp />
                   <ComposerClearButton
-                    enabled={hasDraftContent}
+                    enabled={hasDraftContent || selectedAccountIds.length > 0}
                     onClick={() => {
+                      saveDestinationSelection([]);
                       composer.resetFeedback();
                       scheduling.reset();
                       repeat.reset();

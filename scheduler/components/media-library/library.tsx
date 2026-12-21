@@ -24,7 +24,7 @@ import { usePlanner, seriesStatus } from "./day-planner";
 import { DiscoverBar, useDiscovery, initial, type View } from "./discovery";
 import { gallerySections, selectRange } from "./gallery";
 import { GalleryView, Lightbox } from "./gallery-view";
-import { Series, currentSeries, defaults } from "./series";
+import { Series, currentSeries, defaults, progressInterval } from "./series";
 import { api as seriesRequest } from "./series-parts";
 import { Studio } from "./studio";
 import { useUploads } from "./uploads";
@@ -79,9 +79,16 @@ export function Library({ picker }: { picker?: Picker }) {
     queryFn: () => seriesRequest<PlanSummary[]>("status", { workspaceId }),
     enabled: !!userId && !series,
     retry: false,
-    refetchInterval: (state) =>
-      state.state.data?.some((s) => s.status === "active" && s.pending?.length) ? 8000 : 120_000,
+    refetchInterval: (state) => progressInterval(state.state.data),
   });
+  const previousRuns = useRef<PlanSummary[]>([]);
+  useEffect(() => {
+    if (!history.data) return;
+    if (history.data.some((s) => previousRuns.current.some((old) => old.id === s.id && s.count > old.count))) {
+      void client.invalidateQueries({ queryKey: ["posts"] });
+    }
+    previousRuns.current = history.data;
+  }, [history.data, client]);
   const plans = (history.data ?? []).filter((s) => currentSeries(s));
   const attention = history.data?.some((p) => p.status === "waiting" || p.status === "failed");
   const [switching, setSwitching] = useState(false);

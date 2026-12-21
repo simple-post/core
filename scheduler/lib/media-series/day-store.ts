@@ -17,6 +17,7 @@ export const dayRequests = [
   z.object({ action: z.literal("daySchedule"), ...ref }),
   z.object({
     action: z.literal("dayAgent"),
+    draft: z.object({ id: key, revision: z.int().positive() }).optional(),
     plan: dayPlan,
     focus: z.int().positive().max(maxDays),
     prompt: z.string().trim().min(1).max(2000),
@@ -25,7 +26,7 @@ export const dayRequests = [
   }),
   z.object({ action: z.literal("dayDelete"), id: key, revision: z.int().positive() }),
 ] as const;
-const stored = z.object({ plan: dayPlan, runId: z.uuid().optional() });
+const stored = z.object({ messages: z.array(z.string()).optional(), plan: dayPlan, runId: z.uuid().optional() });
 export function conflict(): never {
   throw new LinkError("The series changed. Reopen it before making more changes.", 409);
 }
@@ -100,6 +101,7 @@ export async function saveDays(
   userId: string,
   workspaceId: string | null,
   { id, revision, plan, seed }: SavedDays & { seed?: boolean },
+  turn?: [string, string],
 ) {
   key.parse(id);
   const [prior] = await listDays(userId, workspaceId, id);
@@ -118,7 +120,13 @@ export async function saveDays(
     }
     plan = setGroups(plan, distribute(picks));
   }
-  const settings = { creator: userId, plan, ...(prior?.runId && { runId: prior.runId }) };
+  const messages = turn ? [...(prior?.messages ?? []), ...turn] : prior?.messages;
+  const settings = {
+    creator: userId,
+    plan,
+    ...(messages && { messages }),
+    ...(prior?.runId && { runId: prior.runId }),
+  };
   const saved = prior
     ? await prisma.seriesAlbum.updateMany({
         where: { ...albumOwner(userId, workspaceId), albumId: id, revision },
@@ -129,10 +137,14 @@ export async function saveDays(
         skipDuplicates: true,
       });
   if (!saved.count) conflict();
-  return { id, revision: revision + 1, plan, runId: prior?.runId };
+  return { id, revision: revision + 1, plan, messages, runId: prior?.runId };
 }
 export async function dayAgent(userId: string, workspaceId: string | null, input: z.infer<(typeof dayRequests)[3]>) {
-  const { plan, focus, prompt, previous } = input;
+  const { plan, focus, prompt, draft } = input;
+  const [saved] = draft ? await listDays(userId, workspaceId, draft.id) : [];
+  if (draft && (!saved || saved.revision !== draft.revision || saved.plan.albumId !== plan.albumId)) conflict();
+  const previous = saved ? (saved.messages ?? []).slice(-12).map((m) => m.slice(0, 2000)) : input.previous;
+  const allowDayRemoval = saved?.runId ? false : input.allowDayRemoval;
   await consumeAssistantQuota(userId, 1);
   const result = z
     .object({
@@ -145,7 +157,7 @@ export async function dayAgent(userId: string, workspaceId: string | null, input
         userId,
         {
           action: "selectDays",
-          allowDayRemoval: input.allowDayRemoval,
+          allowDayRemoval,
           albumId: plan.albumId,
           size: plan.size,
           groups: plan.rows.map((r) => r.assetIds),
@@ -157,7 +169,7 @@ export async function dayAgent(userId: string, workspaceId: string | null, input
       ),
     );
   const { sourceDays, groups } = result;
-  if (input.allowDayRemoval === false && (sourceDays || groups.length < plan.rows.length))
+  if (allowDayRemoval === false && (sourceDays || groups.length < plan.rows.length))
     throw new LinkError("Existing post days cannot be removed here.");
   // A deleted middle day must not transfer its date, caption or video to the next day.
   let base = resize(plan, groups.length);
@@ -168,6 +180,11 @@ export async function dayAgent(userId: string, workspaceId: string | null, input
     base = { ...plan, rows: sourceDays.map((d) => original.rows[d - 1]) };
   }
   const next = setGroups(base, groups);
+  if (draft) {
+    // Commit the response and its selections as one revision, even for text-only replies.
+    const updated = await saveDays(userId, workspaceId, { ...draft, plan: next }, [prompt, result.answer]);
+    return { answer: result.answer, plan: next, saved: updated };
+  }
   await checkDays(userId, workspaceId, next);
   return { answer: result.answer, plan: next };
 }

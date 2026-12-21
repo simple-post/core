@@ -89,6 +89,31 @@ export function Strip({ row, items }: { row: Batch; items: Item[] }) {
     </div>
   );
 }
+function progressLabel(item: NonNullable<PlanSummary["pending"]>[number], status: string) {
+  if (item.error) return item.error;
+  if (status === "paused") return "Paused";
+  if (item.video) return "Preparing video";
+  if (item.prepared === undefined) return item.day ? "Queued" : "Preparing photos";
+  if (item.prepared === item.total) return "Validating post…";
+  return "Preparing photos · " + item.prepared + " of " + item.total;
+}
+function Preparation({ series }: { series: PlanSummary }) {
+  const queue = series.pending;
+  if (!queue?.length || series.status !== "active") return null;
+  const partial = queue.reduce((n, p) => n + (!p.error && p.total ? (p.prepared ?? 0) / (p.total + 1) : 0), 0);
+  const percent = Math.floor((100 * (series.count + partial)) / (series.count + queue.length));
+  return (
+    <div
+      role="progressbar"
+      className="mt-2 mb-1 h-1.5 overflow-hidden rounded-full bg-foreground/10"
+      aria-label="Series preparation"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}>
+      <div className="h-full rounded-full bg-primary motion-safe:transition-[width]" style={{ width: percent + "%" }} />
+    </div>
+  );
+}
 export function Activity({
   series,
   update,
@@ -105,7 +130,7 @@ export function Activity({
       {series.length === 0 && <p>No series yet.</p>}
       {series.map((s) => (
         <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="font-semibold">
               {s.name}{" "}
               <span className="ml-1 rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">
@@ -125,29 +150,35 @@ export function Activity({
               {s.action === "draft" ? "drafts created" : s.action === "review" ? "sent for approval" : "scheduled"}
               {s.repeat && s.status === "active" ? " · Next check " + shortDate(s.nextAt) : ""}
             </p>
+            <Preparation series={s} />
             {!!s.outputs?.length && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {s.outputs.map((o) => (
-                  <a
-                    key={o.postId}
-                    href={
-                      "/posts/" +
-                      encodeURIComponent(o.postId) +
-                      (s.workspaceId ? "?workspace=" + encodeURIComponent(s.workspaceId) : "")
-                    }
-                    className="rounded border px-2 py-1 text-xs hover:bg-muted">
-                    {shortDate(o.slot)} ↗
-                  </a>
-                ))}
+                {s.outputs.map((o) =>
+                  o.missing ? (
+                    <span key={o.postId} className={soft}>
+                      {o.day ? "Day " + o.day : shortDate(o.slot)} · Post deleted
+                    </span>
+                  ) : (
+                    <a
+                      key={o.postId}
+                      href={
+                        "/posts/" +
+                        encodeURIComponent(o.postId) +
+                        (s.workspaceId ? "?workspace=" + encodeURIComponent(s.workspaceId) : "")
+                      }
+                      className="rounded border px-2 py-1 text-xs hover:bg-muted">
+                      {o.day ? "Day " + o.day + " · " : ""}
+                      {shortDate(o.slot)} ↗
+                    </a>
+                  ),
+                )}
               </div>
             )}
             {s.status !== "cancelled" &&
               s.pending?.map((item, i) => (
                 <p key={i} className={item.error ? "mt-2 text-xs text-amber-700 dark:text-amber-300" : soft}>
                   {item.day ? "Day " + item.day + " · " : ""}
-                  {shortDate(item.slot)} ·{" "}
-                  {item.error ||
-                    (s.status === "paused" ? "Paused" : item.video ? "Preparing video" : "Preparing photos")}
+                  {shortDate(item.slot)} · {progressLabel(item, s.status)}
                 </p>
               ))}
             {s.error && s.albumId?.startsWith("days:") && !!s.outputs?.length && (

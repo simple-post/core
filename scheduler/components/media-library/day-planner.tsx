@@ -117,6 +117,7 @@ export function usePlanner(
   useEffect(() => {
     if (stale && latest && !dirty && !busy && video === undefined) {
       setDraft(latest);
+      thread(latest.messages ?? []);
       edit(latest.plan);
       remember(undefined);
       focus((i) => Math.min(i, latest.plan.rows.length - 1));
@@ -140,7 +141,7 @@ export function usePlanner(
     focus(0);
     review(false);
     editor(undefined);
-    thread([]);
+    thread(next?.messages ?? []);
     setOutgoing("");
     setPrompt("");
     remember(undefined);
@@ -245,7 +246,8 @@ export function usePlanner(
     setPrompt("");
     setOutgoing(request);
     void run("Choosing photos", async () => {
-      const result = await api<{ plan: DayPlan; answer: string }>("dayAgent", {
+      const result = await api<{ plan: DayPlan; answer: string; saved?: SavedDays }>("dayAgent", {
+        draft: { id: active.id, revision: active.revision },
         workspaceId,
         plan: current,
         focus: day + 1,
@@ -261,7 +263,16 @@ export function usePlanner(
         change(result.plan);
         focus((i) => Math.min(i, result.plan.rows.length - 1));
       }
-      thread([...messages, request, result.answer]);
+      const saved = result.saved;
+      if (saved) {
+        setDraft(saved);
+        edit(saved.plan);
+        client.setQueryData<SavedDays[]>([...root, "day-list"], (old) =>
+          old?.map((item) => (item.id === saved.id && item.revision < saved.revision ? saved : item)),
+        );
+        void list.refetch();
+      }
+      thread(saved?.messages ?? [...messages, request, result.answer]);
     }).then((ok) => {
       setOutgoing("");
       if (!ok) setPrompt(request);

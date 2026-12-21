@@ -12,6 +12,7 @@ import { authorize, membership } from "@/lib/workspaces/access";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 
 import { chooseBatches, configSchema, queueSchema, type Batch, type Inventory, type Source, type Space } from "./plan";
+import { delivered } from "./receipts";
 
 export async function targets(userId: string, workspaceId: string | null) {
   const scope = await workspaceConnections(userId, workspaceId);
@@ -63,52 +64,55 @@ export async function summaries(userId: string, workspaceId: string | null = nul
   });
   // Completing generation does not mean the posts have been published. Use
   // actual deliveries so moving or deleting a scheduled post updates the rail.
-  const ids = plans.filter((p) => p.status === "done").flatMap((p) => p.outputs.map((o) => o.postId));
-  const draftIds = plans
-    .filter((p) => p.status === "done" && configSchema.parse(p.config).action === "draft")
-    .flatMap((p) => p.outputs.map((o) => o.postId));
-  const drafts =
-    draftIds.length === 0
-      ? []
-      : workspaceId
-        ? await prisma.teamPost.findMany({
-            where: { workspaceId, id: { in: draftIds }, state: { kind: "draft" } },
-            select: { id: true },
-          })
-        : await prisma.post.findMany({
-            where: { userId, id: { in: draftIds }, status: "draft" },
-            select: { id: true },
-          });
-  const editable = new Set(drafts.map((d) => d.id));
-  const pending = { in: ["scheduled", "pending"] };
-  const open =
-    ids.length === 0
-      ? []
-      : workspaceId
-        ? await prisma.teamPost.findMany({
-            where: {
-              workspaceId,
-              id: { in: ids },
-              OR: [{ state: { kind: "review" } }, { reviews: { some: { deliveries: { some: { status: pending } } } } }],
-            },
-            select: { id: true },
-          })
-        : await prisma.post.findMany({ where: { userId, id: { in: ids }, status: pending }, select: { id: true } });
-  const inFlight = new Set(open.map((post) => post.id));
+  const ids = plans.flatMap((p) => p.outputs.map((o) => o.postId));
+  const pending = ["scheduled", "pending"];
+  const byId = new Map<string, { draft: boolean; open: boolean }>();
+  if (ids.length > 0 && workspaceId) {
+    const posts = await prisma.teamPost.findMany({
+      where: { workspaceId, id: { in: ids } },
+      select: {
+        id: true,
+        state: { select: { kind: true } },
+        reviews: { where: { deliveries: { some: { status: { in: pending } } } }, select: { id: true }, take: 1 },
+      },
+    });
+    for (const p of posts)
+      byId.set(p.id, { draft: p.state?.kind === "draft", open: p.state?.kind === "review" || p.reviews.length > 0 });
+  } else if (ids.length > 0) {
+    const posts = await prisma.post.findMany({
+      where: { userId, id: { in: ids } },
+      select: { id: true, status: true },
+    });
+    for (const p of posts) byId.set(p.id, { draft: p.status === "draft", open: pending.includes(p.status) });
+  }
   return plans.map(({ config, queue, _count, ...rest }) => {
     const parsed = configSchema.parse(config);
+    const items = queueSchema.parse(queue);
+    const receipts = parsed.albumId?.startsWith("days:") ? delivered(config) : [];
+    const outputs = rest.outputs
+      .map((o) => {
+        const receipt = receipts.find((r) => r.postId === o.postId);
+        return { ...o, day: receipt ? receipt.day + 1 : undefined, missing: !byId.has(o.postId) };
+      })
+      .sort((a, b) => (a.day ?? 0) - (b.day ?? 0));
+    // Updating a day replaces an existing output. Don't count it as a new day.
+    const replacing = receipts.filter((r) => items.some((item) => item.day === r.day)).length;
     return {
       ...rest,
-      hasDrafts: rest.outputs.some((o) => editable.has(o.postId)),
-      inFlight: rest.status === "done" && rest.outputs.some((o) => inFlight.has(o.postId)),
-      pending: queueSchema.parse(queue).map((item) => ({
+      outputs,
+      hasDrafts:
+        rest.status === "done" && parsed.action === "draft" && rest.outputs.some((o) => byId.get(o.postId)?.draft),
+      inFlight: rest.status === "done" && rest.outputs.some((o) => byId.get(o.postId)?.open),
+      pending: items.map((item) => ({
+        prepared: item.prepared,
+        total: item.row.assetIds.length,
         slot: item.row.at,
         error: item.error,
         ...(item.day === undefined ? {} : { day: item.day + 1, video: item.row.format === "video" }),
       })),
       brief: parsed.brief,
       albumId: parsed.albumId,
-      count: _count.outputs,
+      count: _count.outputs - replacing,
       repeat: !!parsed.repeat,
       action: parsed.action,
     };

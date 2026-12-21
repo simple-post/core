@@ -19,12 +19,17 @@ export async function fitSeriesPhoto(
   const meta = await image.metadata();
   if (!["jpeg", "png", "webp"].includes(meta.format)) throw new Error("Choose JPEG, PNG or WebP photos.");
   const size = await stat(path);
+  const instagram = platforms.some((p) => mapPlatformName(p) === "instagram");
+  const edge = video ? 1600 : instagram ? 2160 : 4096;
   const normalize =
-    video || crop !== "original" || size.size > 32 * 1024 * 1024 || meta.width * meta.height > 40_000_000;
+    (instagram && (Math.max(meta.width, meta.height) > edge || size.size > 2_000_000)) ||
+    video ||
+    crop !== "original" ||
+    size.size > 32 * 1024 * 1024 ||
+    meta.width * meta.height > 40_000_000;
   const prepared = normalize ? path + "-" + randomUUID() + ".jpg" : path;
   try {
     if (normalize) {
-      const edge = video ? 1600 : 4096;
       const frame =
         crop === "original" || video
           ? { width: edge, height: edge, fit: "inside" as const, withoutEnlargement: true }

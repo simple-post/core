@@ -64,7 +64,10 @@ export async function scheduleDays(userId: string, workspaceId: string | null, i
     await lockUserForQuota(tx, userId);
     const updated = await tx.seriesAlbum.updateMany({
       where: { albumId: id, ...albumOwner(userId, workspaceId), revision },
-      data: { revision: { increment: 1 }, settings: { plan, runId: target, creator: userId } },
+      data: {
+        revision: { increment: 1 },
+        settings: { plan, runId: target, creator: userId, ...(saved.messages && { messages: saved.messages }) },
+      },
     });
     if (!updated.count) conflict();
     const data = {

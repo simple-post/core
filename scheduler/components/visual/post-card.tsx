@@ -61,6 +61,17 @@ export function PostCardView({
                   className="w-full h-full object-cover"
                   loading="lazy"
                   onError={(event) => {
+                    const file = post.media[0];
+                    if (
+                      file.type === "image" &&
+                      file.thumbnailUrl &&
+                      event.currentTarget.getAttribute("src") === file.thumbnailUrl &&
+                      file.url &&
+                      file.url !== file.thumbnailUrl
+                    ) {
+                      event.currentTarget.src = file.url;
+                      return;
+                    }
                     if (onImageError) onImageError(event);
                     else event.currentTarget.style.visibility = "hidden";
                   }}

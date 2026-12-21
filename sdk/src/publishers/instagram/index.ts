@@ -73,7 +73,7 @@ interface InstagramRefreshResponse {
 function instagramUserTags(options: PostOptions["instagram"], index: number, withPosition: boolean) {
   const tags = options?.instagramTags
     ?.filter((tag) => tag.mediaIndex === index)
-    .map(({ username, x, y }) => (withPosition ? { username, x, y } : { username }));
+    .map(({ username, x, y }) => ({ username: username.replace(/^@/u, ""), ...(withPosition ? { x, y } : {}) }));
   return tags?.length ? { user_tags: tags } : {};
 }
 
@@ -485,7 +485,11 @@ export class InstagramPublisher extends Publisher {
         () =>
           this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
             ...instagramUserTags(settings, mediaIndex, media.type === "image"),
-            ...(!story && !isCarousel && settings?.collaborators?.length && { collaborators: settings.collaborators }),
+            ...(!story &&
+              !isCarousel &&
+              settings?.collaborators?.length && {
+                collaborators: settings.collaborators.map((name) => name.replace(/^@/u, "")),
+              }),
             media_type: mediaType,
             ...(!story && !isCarousel && caption !== undefined ? { caption } : {}),
             ...(!story && media.type === "image" && media.altText ? { alt_text: media.altText } : {}),
@@ -534,7 +538,9 @@ export class InstagramPublisher extends Publisher {
             this.apiRequest<{ id: string }>("post", `/${this.businessAccountId}/media`, {
               media_type: "CAROUSEL",
               caption: content.text,
-              ...(settings?.collaborators?.length && { collaborators: settings.collaborators }),
+              ...(settings?.collaborators?.length && {
+                collaborators: settings.collaborators.map((name) => name.replace(/^@/u, "")),
+              }),
               children: mediaObjectIds.join(","),
               ...instagramPublishingFields("carousel", settings),
             }),

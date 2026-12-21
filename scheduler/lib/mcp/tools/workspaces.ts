@@ -245,7 +245,7 @@ export function registerWorkspaceTools(
     {},
     async ({ workspaceId }) => {
       const scope = await resolveMcpWorkspace(context, workspaceId);
-      const accounts = await listAccounts(scope.userId, workspaceId, scope.canEdit);
+      const accounts = await listAccounts(scope.userId, workspaceId, scope.canEdit, context.userId);
       const query = new URLSearchParams({ workspace: workspaceId, onboarding: "connect" });
       return result({
         workspaceId,

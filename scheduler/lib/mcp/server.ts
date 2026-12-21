@@ -1036,7 +1036,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         try {
           requireScope(context, "accounts:read", workspaceId);
           const scope = await resolveMcpWorkspace(context, workspaceId);
-          const result = await lookupMentionCandidates({ ...input, ...scope });
+          const result = await lookupMentionCandidates({ ...input, ...scope, actorId: context.userId });
           return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
         } catch (error) {
           return errorResult(error, context);
@@ -1222,7 +1222,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     {
       title: mcpText("mcpShowPreview"),
       description: `Use this when the user asks to see a post. It renders a realistic MCP Apps preview with a platform switcher for either a saved postId or supplied unsaved content. It is read-only and also returns a text fallback; use preview_post for a data-only preflight.`,
-      inputSchema: createShowPostPreviewSchema(bigBang),
+      inputSchema: postToolSchema(createShowPostPreviewSchema(bigBang), context),
       outputSchema: createShowPostPreviewOutputSchema(bigBang),
       annotations: MCP_TOOL_ANNOTATIONS.show_post_preview,
       _meta: widgetToolMeta("buildPreviews", "mcpPreviewsReady", POST_PREVIEW_WIDGET_URI),

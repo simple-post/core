@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, { params }: Context) {
     const { workspaceId, query, mode } = input.data;
     const owner = await workspaceConnections(session.user.id, workspaceId ?? null);
     const { id: accountId } = await params;
-    const result = await lookupMentionCandidates({ ...owner, accountId, query, mode });
+    const result = await lookupMentionCandidates({ ...owner, actorId: session.user.id, accountId, query, mode });
     return NextResponse.json(result, { headers: privateHeaders });
   } catch (error) {
     return handleApiError(error, request);
@@ -43,6 +43,7 @@ export async function GET(request: NextRequest, { params }: Context) {
     const { id: accountId } = await params;
     const { candidates } = await lookupMentionCandidates({
       ...owner,
+      actorId: session.user.id,
       accountId,
       query: request.nextUrl.searchParams.get("q") ?? "",
       mode: "search",

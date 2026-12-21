@@ -48,7 +48,7 @@ function composer(platform: string, extra: Partial<ConnectedAccount> = {}, initi
 }
 
 it("only bills X when requested, stores the resolved ID once, and requires a choice for name searches", async () => {
-  const { update } = composer("twitter");
+  const { update } = composer("twitter", { canLookupXUsers: true });
   const field = screen.getByLabelText("X handle or name");
   fireEvent.change(field, { target: { value: "@ash" } });
   expect(fetchMock).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ it.each([
   ["team", "next"],
   ["next-team", "destination"],
 ])("locks paid requests and drops stale results when switching to %s/%s", async (workspaceId, accountId) => {
-  const { update, switchDestination } = composer("x");
+  const { update, switchDestination } = composer("x", { canLookupXUsers: true });
   let finish!: (response: unknown) => void;
   fetchMock.mockImplementationOnce(
     () =>

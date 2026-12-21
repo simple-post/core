@@ -35,7 +35,10 @@ it("blocks ambiguous, overlapping, incomplete and stale selections", () => {
 });
 it("keeps X media tags on the root and blocks invitations on stories before feed delivery", () => {
   expect(buildReplyOverlay("x", { parentPostId: "123" })?.options).toMatchObject({ taggedUserIds: undefined });
-  expect(attributionError("instagram", photo, { instagram: { placement: "both", collaborators: ["sam"] } })).toMatch(
+  expect(
+    attributionError("instagram", photo, { instagram: { placement: "both", collaborators: ["sam"] } }),
+  ).toBeUndefined();
+  expect(attributionError("instagram", photo, { instagram: { placement: "story", collaborators: ["sam"] } })).toMatch(
     /regular post/,
   );
   expect(
@@ -56,4 +59,15 @@ it("returns attribution errors through feed validation and accepts video tags wi
       { instagram: { instagramTags: [{ username: "sam", mediaIndex: 0 }] } },
     ),
   ).toBeUndefined();
+});
+
+it("rejects normalized duplicate handles and conflicting tag formats", () => {
+  expect(attributionError("instagram", photo, { instagram: { collaborators: ["Sam", "@sam"] } })).toMatch(/only once/);
+  const tag = { username: "sam", x: 0.2, y: 0.3, mediaIndex: 0 };
+  expect(
+    attributionError("instagram", photo, { instagram: { instagramTags: [tag, { ...tag, username: "@Sam" }] } }),
+  ).toMatch(/only once/);
+  expect(attributionError("instagram", photo, { instagram: { instagramTags: [tag], userTags: [tag] } })).toMatch(
+    /one Instagram/,
+  );
 });

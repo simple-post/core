@@ -30,7 +30,7 @@ import type {
 
 type Result = CallToolResult | InputRequiredResult;
 type Server = Pick<McpServer, "registerTool">;
-type ToolAccess = { userId: string; readOnly?: boolean };
+type ToolAccess = { teamOnly?: boolean; userId: string; readOnly?: boolean };
 const SAVED_DATA_TOOLS = new Set([
   "list_accounts",
   "inspect_posts",
@@ -91,6 +91,11 @@ export function registerMeasuredTool(
         async () => {
           if (
             context.readOnly &&
+            !(
+              name === "lookup_mention_candidates" &&
+              context.teamOnly &&
+              (input as { workspaceId?: string }).workspaceId
+            ) &&
             !PHOTO_VIDEO_TOOLS.has(name) &&
             (!SAVED_DATA_TOOLS.has(name) || (name === "show_post_preview" && !(input as { postId?: string }).postId))
           ) {

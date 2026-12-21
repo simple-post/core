@@ -269,7 +269,6 @@ export const InstagramOptionsSchema = z.object({
     ),
   collaborators: z
     .array(InstagramUsernameSchema)
-    .min(1)
     .max(3)
     .optional()
     .describe(

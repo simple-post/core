@@ -34,12 +34,19 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
   const facebook = account.platform === "facebook";
   const x = ["twitter", "x"].includes(account.platform);
   if (!linkedin && !instagram && !facebook && !x) return null;
-  const story = options.placement === "story" || options.placement === "both";
+  const story = options.placement === "story" || (facebook && options.placement === "both");
   function rows(key: string): Row[] {
     const value = options[key];
     return Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : [];
   }
   function save(key: string, next: unknown[]) {
+    if (key === "userTags") {
+      // Migrate legacy drafts atomically on the first edit, including the implicit first attachment.
+      next = (next as Row[]).map((tag) => {
+        const mediaIndex = Number(tag.mediaIndex ?? 0);
+        return { ...tag, mediaIndex, mediaId: tag.mediaId ?? media[mediaIndex]?.id };
+      });
+    }
     update(key, next.length > 0 ? next : undefined);
   }
   function change(key: string, index: number, patch: Row) {
@@ -110,11 +117,15 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
   const mentions = rows(mentionKey);
   const selectedIds = new Set(mentions.map((mention) => String(mention[idKey])));
   const nativeId = (id: string) => (linkedin && !id.startsWith("urn:li:") ? `urn:li:person:${id}` : id);
-  const mediaKey = instagram ? "instagramTags" : "facebookTags";
-  const tags = rows(mediaKey);
+  const mediaKey = instagram
+    ? rows("userTags").length > 0 && rows("instagramTags").length === 0
+      ? "userTags"
+      : "instagramTags"
+    : "facebookTags";
+  const tags = rows(mediaKey).map((row) => ({ ...row, mediaIndex: row.mediaIndex ?? 0 }) as Row);
   const eligible = media
     .map((file, index) => ({ file, index }))
-    .filter(({ file }) => instagram || file.type === "image");
+    .filter(({ file }) => (instagram && media.length === 1) || file.type === "image");
   const isFeed = !story && !media.some((file) => file.type === "video");
   const xTags = Array.isArray(options.taggedUserIds) ? (options.taggedUserIds as string[]) : [];
   const MediaTagFields = facebook ? "details" : "div";
@@ -211,7 +222,7 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
           ))}
           {media.length > 0 && xTags.length < 10 && (
             <>
-              {remoteAvailable && account.canLookupXUsers !== false && (
+              {remoteAvailable && account.canLookupXUsers === true && (
                 <MentionLookup
                   {...destination}
                   platform="x"
@@ -290,7 +301,13 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
                       value={stale ? "" : tag.mediaIndex}
                       onChange={(e) => {
                         const i = Number(e.target.value);
-                        change(mediaKey, index, { mediaIndex: i, mediaId: media[i].id });
+                        change(mediaKey, index, {
+                          mediaIndex: i,
+                          mediaId: media[i].id,
+                          ...(media[i].type === "video"
+                            ? { x: undefined, y: undefined }
+                            : { x: tag.x ?? 0.5, y: tag.y ?? 0.5 }),
+                        });
                       }}>
                       <option value="" disabled>
                         {copy("Select attachment")}
@@ -302,7 +319,7 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
                       ))}
                     </select>
                   </label>
-                  {(attachment?.type === "image" || story) &&
+                  {attachment?.type === "image" &&
                     (["x", "y"] as const).map((axis) => (
                       <label key={axis} className="text-sm">
                         {axis === "x" ? copy("From left (%)") : copy("From top (%)")}
@@ -333,8 +350,7 @@ function DestinationPeopleTags({ account, accounts, workspaceId, options, update
                   {
                     mediaIndex: eligible[0].index,
                     mediaId: eligible[0].file.id,
-                    x: 0.5,
-                    y: 0.5,
+                    ...(eligible[0].file.type === "image" ? { x: 0.5, y: 0.5 } : {}),
                     [instagram ? "username" : "userId"]: "",
                   },
                 ])

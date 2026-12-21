@@ -567,7 +567,7 @@ export function AccountOptionsView({
       {selectedAccounts.map((account: OptionsAccount) => {
         const platformId = account.platform.toLowerCase();
         const platformConfig = getPlatformById(platformId);
-        if (!platformConfig || platformId === "facebook") return null;
+        if (!platformConfig || (platformId === "facebook" && !outbound.some((a) => a.id === account.id))) return null;
 
         const accountOptions = (options[account.id] ?? {}) as Record<string, unknown>;
         const thumbnailUrl = asString(accountOptions.thumbnailUrl);
@@ -1216,7 +1216,11 @@ export function AccountOptionsView({
                   workspaceId={workspaceId}
                   options={accountOptions}
                   media={media}
-                  update={(key, value) => updateOption(a.id, key, value)}
+                  update={(key, value) => {
+                    if (key === "userTags") {
+                      updateOptions(a.id, { userTags: undefined, instagramTags: value });
+                    } else updateOption(a.id, key, value);
+                  }}
                 />
               ))}
             {account.platform === "bluesky" && (

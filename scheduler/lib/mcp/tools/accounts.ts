@@ -89,13 +89,14 @@ export async function listAccounts(
   userId: string,
   workspaceId: string | null = null,
   canEdit = workspaceId === null,
+  actorId = userId,
 ): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [connections, billing] = await Promise.all([
     listConnectionSummaries(userId, workspaceId),
     workspaceId ? null : getBillingStatus(userId),
   ]);
 
-  const allowed = await allowedPlatforms(userId);
+  const allowed = await allowedPlatforms(userId, actorId);
   const mappedAccounts = connections.map(({ account, credentialStatus }) => {
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {

@@ -41,8 +41,10 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
     <AccountOptionsView
       {...props}
       workspaceId={workspaceId}
-      outbound={accounts.filter((a) =>
-        hasFeature(("OUTBOUND_MENTIONS_" + (a.platform === "twitter" ? "x" : a.platform).toUpperCase()) as Feature),
+      outbound={accounts.filter(
+        (a) =>
+          (!workspaceId || a.outboundMentionsEnabled) &&
+          hasFeature(("OUTBOUND_MENTIONS_" + (a.platform === "twitter" ? "x" : a.platform).toUpperCase()) as Feature),
       )}
       accounts={accounts}
       loading={isLoading}

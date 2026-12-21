@@ -53,7 +53,7 @@ const publishers: Record<
 function buildContent(message: string, mediaFiles: MediaFile[]): Content {
   const media: Media[] = mediaFiles.map((file) => {
     if (file.type === "image") {
-      return { type: "image", url: file.url, size: file.size, contentType: file.contentType };
+      return { type: "image", id: file.id, url: file.url, size: file.size, contentType: file.contentType };
     }
     if (file.type === "document") {
       return {
@@ -67,6 +67,7 @@ function buildContent(message: string, mediaFiles: MediaFile[]): Content {
     }
     return {
       type: "video",
+      id: file.id,
       url: file.url,
       size: file.size,
       contentType: file.contentType,

@@ -234,6 +234,7 @@ export interface PlatformOptions {
 }
 
 export interface ConnectedAccount {
+  outboundMentionsEnabled?: boolean;
   canLookupXUsers?: boolean;
   canSearchMentionFollowers?: boolean;
   canSearchFacebookPages?: boolean;

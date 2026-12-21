@@ -8,6 +8,7 @@ export function attributionPreview(options: Record<string, unknown> = {}, copy: 
     ["linkedinMentions", mention],
     ["facebookMentions", mention],
     ["instagramTags", tag],
+    ["userTags", tag],
     ["facebookTags", tag],
     ["taggedUserIds", tag],
     ["collaborators", copy("Collaborator invitation")],
@@ -16,7 +17,12 @@ export function attributionPreview(options: Record<string, unknown> = {}, copy: 
     if (!Array.isArray(values)) continue;
     for (const value of values) {
       if (typeof value === "string" && value)
-        lines.push(copy("{{label}} · {{name}}", { label, name: key === "collaborators" ? "@" + value : value }));
+        lines.push(
+          copy("{{label}} · {{name}}", {
+            label,
+            name: key === "collaborators" ? "@" + value.replace(/^@/u, "") : value,
+          }),
+        );
       if (!value || typeof value !== "object") continue;
       if (typeof value.name === "string" && value.name)
         lines.push(
@@ -26,12 +32,12 @@ export function attributionPreview(options: Record<string, unknown> = {}, copy: 
             id: String(value.urn ?? value.pageId ?? ""),
           }),
         );
-      if (Number.isInteger(value.mediaIndex) && (value.username || value.userId))
+      if ((key === "userTags" || Number.isInteger(value.mediaIndex)) && (value.username || value.userId))
         lines.push(
           copy("Attachment {{number}} · {{label}} · {{name}}", {
-            number: value.mediaIndex + 1,
+            number: (value.mediaIndex ?? 0) + 1,
             label,
-            name: value.username ? "@" + value.username : String(value.userId),
+            name: value.username ? "@" + String(value.username).replace(/^@/u, "") : String(value.userId),
           }),
         );
     }

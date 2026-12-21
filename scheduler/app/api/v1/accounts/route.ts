@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
         ...(account.platform === "instagram" &&
           usesInstagramFacebookLogin(tokenMetadata) && { instagramViaFacebook: true }),
         credentialStatus,
+        outboundMentionsEnabled: allowed.includes(account.platform),
         ...(allowed.includes(account.platform) && getMentionLookupCapabilities(account, canEdit)),
       };
     });

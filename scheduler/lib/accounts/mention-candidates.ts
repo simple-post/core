@@ -15,6 +15,7 @@ type Mode = "search" | "exact";
 type Lookup = {
   userId: string;
   workspaceId: string | null;
+  actorId?: string;
   canEdit: boolean;
   accountId: string;
   mode: Mode;
@@ -24,7 +25,7 @@ type Lookup = {
 };
 
 const X_SEARCH_RESULTS = 5;
-const META_GRAPH = "https://graph.facebook.com/v27.0";
+const META_GRAPH = "https://graph.facebook.com/v25.0";
 const numericId = (id: unknown): id is string => typeof id === "string" && /^\d+$/.test(id);
 const xUsername = /^[A-Za-z0-9_]{1,15}$/;
 const instagramUsername = /^[A-Za-z0-9_.]{1,30}$/;
@@ -230,7 +231,7 @@ export async function lookupMentionCandidates(input: Lookup): Promise<{ candidat
     where: { id: accountId, userId, workspaceId, ...(linkedinOnly && { platform: "linkedin" }) },
   });
   if (!stored) throw new NotFoundError("Account not found");
-  if (!(await allowsPlatform(allowedPlatforms, userId, stored.platform)))
+  if (!(await allowsPlatform(allowedPlatforms, userId, stored.platform, input.actorId)))
     throw new ForbiddenError("Mentions are disabled on this platform.");
   const account = decryptConnectedAccountSecrets(stored);
   if (isPreviewOnlyConnectedAccount(account))

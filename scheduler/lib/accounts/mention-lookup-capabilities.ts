@@ -1,4 +1,5 @@
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import type { ConnectedAccount } from "@/types";
 
 type LookupAccount = Pick<ConnectedAccount, "platform" | "platformAccountId" | "scope" | "tokenMetadata">;
@@ -49,10 +50,7 @@ export function getMentionLookupCapabilities(account: LookupAccount, canEdit = t
       return {
         canLookupInstagramHandles:
           live &&
-          !!metadata &&
-          typeof metadata === "object" &&
-          !Array.isArray(metadata) &&
-          metadata.instagramLogin === "unified" &&
+          usesInstagramFacebookLogin(metadata) &&
           scopes.has("instagram_basic") &&
           scopes.has("instagram_manage_insights"),
       };

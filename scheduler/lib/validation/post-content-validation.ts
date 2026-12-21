@@ -42,6 +42,7 @@ const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
       return {
         type: "image",
         altText: file.altText,
+        id: file.id,
         url: file.url,
         size: file.size,
         contentType: file.contentType,
@@ -59,6 +60,7 @@ const buildContent = (message: string, mediaFiles: MediaFile[]): Content => {
     }
     return {
       type: "video",
+      id: file.id,
       url: file.url,
       size: file.size,
       contentType: file.contentType,
@@ -368,7 +370,10 @@ export function validatePostContent<Account extends ValidationAccount>(
 
     for (const { field, content } of segments) {
       const validation = validateContentForPlatform(platform, content, {
-        [platform]: params.accountOptions?.[account.id],
+        [platform]:
+          platform === "x" && field !== "text"
+            ? { ...params.accountOptions?.[account.id], taggedUserIds: undefined }
+            : params.accountOptions?.[account.id],
       } as PostOptions);
       const withMeta = (issue: ValidationIssue) =>
         copyDisplayMessage(issue, {

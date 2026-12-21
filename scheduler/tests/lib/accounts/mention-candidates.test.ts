@@ -1,11 +1,12 @@
 jest.mock("@/lib/outbound-mentions", () => ({
-  allowsPlatform: async () => true,
+  allowsPlatform: jest.fn(),
   allowedPlatforms: async () => ["x", "twitter", "linkedin", "facebook", "instagram"],
 }));
 import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
 import { reserveXMentionLookup } from "@/lib/accounts/x-mention-budget";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
+import { allowsPlatform } from "@/lib/outbound-mentions";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/accounts/x-mention-budget", () => ({ reserveXMentionLookup: jest.fn() }));
@@ -39,6 +40,7 @@ let request: jest.Mock;
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(allowsPlatform).mockResolvedValue(true);
   (refreshConnectedAccountIfNeeded as jest.Mock).mockImplementation(async (account: unknown) => ({ account }));
   request = jest.fn();
   global.fetch = request;
@@ -189,7 +191,7 @@ it("uses the app token and returns only Page IDs and names for public Facebook P
   );
   const search = { ...input, mode: "search" as const, query: "SimplePost" };
   expect(await lookupMentionCandidates(search)).toEqual({ candidates: [{ id: "345", name: "SimplePost" }] });
-  expect(request.mock.calls[0][0].pathname).toBe("/v27.0/pages/search");
+  expect(request.mock.calls[0][0].pathname).toBe("/v25.0/pages/search");
   expect(request.mock.calls[0][1].headers.Authorization).toBe("Bearer app-id|test-secret");
   delete process.env.FACEBOOK_PAGE_SEARCH;
   await expect(lookupMentionCandidates(search)).rejects.toThrow("unavailable");
@@ -201,7 +203,7 @@ it("uses an authorized Unified Login account to verify an exact Instagram profes
     ...account,
     platform: "instagram",
     scope: "instagram_basic,instagram_manage_insights",
-    tokenMetadata: { instagramLogin: "unified" },
+    tokenMetadata: { instagramLogin: "facebook" },
   };
   find.mockResolvedValue(unified);
   request
@@ -210,7 +212,7 @@ it("uses an authorized Unified Login account to verify an exact Instagram profes
   expect(await lookupMentionCandidates(input)).toEqual({
     candidates: [{ id: "123", username: "Ashley", name: "Ashley D." }],
   });
-  expect(request.mock.calls[0][0].pathname).toBe("/v27.0/555");
+  expect(request.mock.calls[0][0].pathname).toBe("/v25.0/555");
   expect(request.mock.calls[0][0].searchParams.get("fields")).toBe(
     "business_discovery.username(ashley){id,username,name}",
   );
@@ -228,7 +230,7 @@ it("treats only the non-transient Meta user-not-found error as an undiscoverable
     ...account,
     platform: "instagram",
     scope: "instagram_basic,instagram_manage_insights",
-    tokenMetadata: { instagramLogin: "unified" },
+    tokenMetadata: { instagramLogin: "facebook" },
   });
   const failure = (code: number, error_subcode?: number, is_transient = false) =>
     Response.json(
@@ -251,4 +253,12 @@ it("treats only the non-transient Meta user-not-found error as an undiscoverable
     });
   }
   await expect(lookupMentionCandidates(input)).rejects.toMatchObject({ statusCode: 503 });
+});
+
+it("checks the workspace actor before reserving paid X lookups", async () => {
+  jest.mocked(allowsPlatform).mockResolvedValueOnce(false);
+  await expect(lookupMentionCandidates({ ...input, actorId: "viewer" })).rejects.toMatchObject({ statusCode: 403 });
+  expect(allowsPlatform).toHaveBeenCalledWith(expect.anything(), "owner", "x", "viewer");
+  expect(reserveXMentionLookup).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
 });

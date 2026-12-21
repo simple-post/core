@@ -16,7 +16,7 @@ export async function allowedPlatforms(owner: string, actor = owner) {
       return p === "x" ? ["x", "twitter"] : [p];
     });
 }
-export async function allowsPlatform(load: typeof allowedPlatforms, userId: string, platform: string) {
-  const grants = await load(userId);
+export async function allowsPlatform(load: typeof allowedPlatforms, userId: string, platform: string, actor = userId) {
+  const grants = await load(userId, actor);
   return grants.includes(platform);
 }

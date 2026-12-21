@@ -1,7 +1,7 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Eye, Film, Images, LoaderCircle, Plus, Undo2, X } from "lucide-react";
+import { ArrowUp, Check, Eye, Film, Images, LoaderCircle, Plus, Trash2, Undo2, X } from "lucide-react";
 
 import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
@@ -16,6 +16,7 @@ import { api, Photo, field, shortDate, soft, Time } from "./series-parts";
 import { PreviewVideo } from "./studio";
 
 import type { Item } from "./client";
+import type { Prompt } from "./controls";
 
 const Video = lazy(() => import("./series-video"));
 const colors = [
@@ -51,6 +52,7 @@ export function usePlanner(
   history: (id: string) => void,
   ai: boolean,
   plans: PlanSummary[],
+  confirm: (prompt: Prompt) => void,
 ) {
   const ctx = useContext(MediaContext);
   const workspaceId = ctx?.workspaceId ?? null;
@@ -142,6 +144,46 @@ export function usePlanner(
     fail("");
     if (next) void list.refetch();
   }
+  function deleteButton(target: SavedDays) {
+    if (target.runId) return null;
+    const { id, revision } = target;
+    return (
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
+        title="Delete draft series"
+        aria-label={"Delete draft series " + target.plan.name}
+        disabled={!!busy}
+        onClick={() =>
+          confirm({
+            title: "Delete draft series?",
+            description:
+              "This permanently deletes “" +
+              target.plan.name +
+              "” and its day selections. Your album and photos will stay unchanged.",
+            label: "Delete draft",
+            save: async () => {
+              const queryKey = [...root, "day-list"];
+              try {
+                await api("dayDelete", { workspaceId, id, revision });
+              } catch (error) {
+                void list.refetch();
+                throw error;
+              }
+              // Close without invoking leave(), which would save outstanding edits.
+              if (draft?.id === id) open();
+              await client.cancelQueries({ queryKey });
+              client.setQueryData<SavedDays[]>(queryKey, (old) => old?.filter((d) => d.id !== id));
+              void list.refetch();
+            },
+          })
+        }>
+        <Trash2 />
+      </Button>
+    );
+  }
   function change(next: DayPlan) {
     if (busy) return;
     remember(plan);
@@ -198,7 +240,8 @@ export function usePlanner(
         files: row.format === "video" ? [] : row.assetIds.flatMap((id) => byId.get(id) ?? []),
       }))
     : undefined;
-  if (!draft || !plan) return { drafts, open, leave, active: false as const, listError: list.error?.message };
+  if (!draft || !plan)
+    return { drafts, deleteButton, open, leave, active: false as const, listError: list.error?.message };
   const current = plan;
   const active = draft;
   const rows = dayRows(plan);
@@ -345,6 +388,7 @@ export function usePlanner(
               {busy}…
             </span>
           )}
+          {deleteButton(draft)}
           {undo && (
             <Button
               aria-label="Undo selection"
@@ -662,6 +706,7 @@ export function usePlanner(
     leave,
     open,
     drafts,
+    deleteButton,
     day,
     busy,
     draft: active,

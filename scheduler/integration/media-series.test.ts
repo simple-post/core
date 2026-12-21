@@ -4,7 +4,7 @@ import { library, seriesRpc } from "@/lib/media-library/service";
 import { mediaUsage } from "@/lib/media-library/usage";
 import { assets } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
-import { saveDays, listDays } from "@/lib/media-series/day-store";
+import { saveDays, listDays, deleteDayDraft } from "@/lib/media-series/day-store";
 import { selectionTool } from "@/lib/media-series/day-tools";
 import { dayPlan, newPlan, togglePhoto, resize } from "@/lib/media-series/days";
 import { startSchema } from "@/lib/media-series/plan";
@@ -394,6 +394,8 @@ test.each([true, false])(
     const original = await saveDays(userId, workspaceId, { id, revision: 0, plan });
     expect(await listDays(userId, workspaceId ? null : "another")).toEqual([]);
     const started = await scheduleDays(userId, workspaceId, id, original.revision);
+    await expect(deleteDayDraft(userId, workspaceId, id, original.revision)).rejects.toThrow("series changed");
+    await expect(deleteDayDraft(userId, workspaceId, id, started.revision)).rejects.toThrow("series changed");
     await runSeries(started.runId);
     const outputs = () =>
       prisma.mediaSeriesOutput.findMany({ where: { seriesId: started.runId }, orderBy: { slot: "asc" } });
@@ -458,3 +460,28 @@ test("seeds unique album photos, supports flexible days and creates a 13-section
   expect(draft).toMatchObject({ days: groups.map((assetIds, i) => ({ day: i + 1, assetIds })) });
   expect(await prisma.mediaSeries.count({ where: { userId } })).toBe(0);
 });
+
+test.each([true, false])(
+  "only the creator can delete an unfinished series at the current revision (team %s)",
+  async (team) => {
+    const {
+      config: { workspaceId },
+    } = await input(team);
+    const id = "days:" + randomUUID();
+    const plan = newPlan("Trip", "album", "UTC", "2030-01-01T10:00:00.000Z", [["a"]], team);
+    (seriesRpc as jest.Mock).mockResolvedValue({ sections: [{ id: "s", photos: [{ id: "a", key: "a" }] }] });
+    const original = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    const updated = await saveDays(userId, workspaceId, original);
+    await expect(deleteDayDraft(userId, workspaceId, id, original.revision)).rejects.toThrow("series changed");
+    await expect(deleteDayDraft("other-user", workspaceId, id, updated.revision)).rejects.toThrow("series changed");
+    await expect(deleteDayDraft(userId, team ? null : "other-workspace", id, updated.revision)).rejects.toThrow(
+      "series changed",
+    );
+    expect(await listDays(userId, workspaceId, id)).toHaveLength(1);
+    (seriesRpc as jest.Mock).mockClear();
+    await deleteDayDraft(userId, workspaceId, id, updated.revision);
+    expect(await listDays(userId, workspaceId, id)).toEqual([]);
+    await expect(saveDays(userId, workspaceId, updated)).rejects.toThrow("series changed");
+    expect(seriesRpc).not.toHaveBeenCalled();
+  },
+);

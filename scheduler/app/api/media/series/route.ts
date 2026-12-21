@@ -6,7 +6,7 @@ import { mediaScope } from "@/lib/media-library/service";
 import { albumRequests, albumCommand } from "@/lib/media-series/albums";
 import { video, videoStages } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
-import { dayRequests, dayAgent, listDays, saveDays } from "@/lib/media-series/day-store";
+import { dayRequests, dayAgent, deleteDayDraft, listDays, saveDays } from "@/lib/media-series/day-store";
 import { batchSchema, rowsSchema, sourceSchema, startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
 import {
@@ -51,6 +51,9 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
   switch (input.action) {
     case "dayList": {
       return videoStages(userId, await listDays(userId, workspaceId));
+    }
+    case "dayDelete": {
+      return deleteDayDraft(userId, workspaceId, input.id, input.revision);
     }
     case "daySave": {
       return saveDays(userId, workspaceId, input);

@@ -556,6 +556,28 @@ describe("Post series", () => {
     expect(groups(saved!)).toEqual([[photos[0]], [photos[2], photos[1]]]);
   });
 
+  it("removes abandoned series from web and MCP without removing source media", async () => {
+    const draft = await mediaTool<Days>("create_post_series", {
+      albumId,
+      name: "Discard me",
+      first: futureAt(3),
+      zone: "UTC",
+      groups: [[photos[0]]],
+    });
+    await webSeries({ action: "dayDelete", id: draft.id, revision: draft.revision });
+    expect(await webDay(draft.id)).toBeUndefined();
+    const listed = await mediaTool<Days[]>("list_post_series");
+    expect(listed.some((d) => d.id === draft.id)).toBe(false);
+    const next = await mediaTool<Days>("create_post_series", {
+      albumId,
+      name: "Keep me",
+      first: futureAt(3),
+      zone: "UTC",
+      groups: [[photos[0]]],
+    });
+    expect(groups((await webDay(next.id))!)).toEqual([[photos[0]]]);
+  });
+
   it("shows a web-saved series in list_post_series and rejects a stale MCP edit", async () => {
     const created = await mediaTool<Days>("create_post_series", {
       albumId,

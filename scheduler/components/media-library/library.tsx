@@ -157,6 +157,7 @@ export function Library({ picker }: { picker?: Picker }) {
     showSeries,
     !!(data?.consent && data.ai.configured),
     history.data ?? [],
+    setPrompt,
   );
   const sections =
     planner.sections ??
@@ -607,23 +608,25 @@ export function Library({ picker }: { picker?: Picker }) {
             {planner.drafts
               .filter((d) => !d.runId || plans.some((p) => p.id === d.runId))
               .map((d) => (
-                <button
-                  type="button"
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted aria-[current=page]:bg-muted"
-                  key={d.id}
-                  aria-current={planner.draft?.id === d.id ? "page" : undefined}
-                  onClick={() => begin(d)}>
-                  <Layers3 className="size-4 shrink-0 text-primary" />
-                  <span className="grid min-w-0 text-left">
-                    <span className="truncate">{d.plan.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {seriesStatus(
-                        d,
-                        plans.find((p) => p.id === d.runId),
-                      )}
+                <div key={d.id} className="flex items-center">
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted aria-[current=page]:bg-muted"
+                    aria-current={planner.draft?.id === d.id ? "page" : undefined}
+                    onClick={() => begin(d)}>
+                    <Layers3 className="size-4 shrink-0 text-primary" />
+                    <span className="grid min-w-0 text-left">
+                      <span className="truncate">{d.plan.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {seriesStatus(
+                          d,
+                          plans.find((p) => p.id === d.runId),
+                        )}
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                  {planner.deleteButton(d)}
+                </div>
               ))}
             {unattached.map((plan) => (
               <button
@@ -860,6 +863,7 @@ export function Library({ picker }: { picker?: Picker }) {
       {series && !picker && (
         <Series
           drafts={planner.drafts}
+          deleteButton={planner.deleteButton}
           begin={begin}
           albums={directories}
           albumId={view.assistant?.albumId ?? (albumId || lastAlbum.current)}

@@ -22,6 +22,7 @@ export const dayRequests = [
     prompt: z.string().trim().min(1).max(2000),
     previous: z.array(z.string().max(2000)).max(6),
   }),
+  z.object({ action: z.literal("dayDelete"), id: key, revision: z.int().positive() }),
 ] as const;
 const stored = z.object({ plan: dayPlan, runId: z.uuid().optional() });
 export function conflict(): never {
@@ -36,6 +37,22 @@ export async function listDays(userId: string, workspaceId: string | null, id?: 
     },
   });
   return records.map((r) => ({ id: r.albumId, revision: r.revision, ...stored.parse(r.settings) }));
+}
+// Only planner drafts can be discarded. Scheduling attaches a run and
+// increments the same revision, so a concurrent save or schedule wins safely.
+export async function deleteDayDraft(userId: string, workspaceId: string | null, id: string, revision: number) {
+  const [draft] = await listDays(userId, workspaceId, id);
+  if (!draft || draft.revision !== revision || draft.runId) conflict();
+  const deleted = await prisma.seriesAlbum.deleteMany({
+    where: {
+      ...albumOwner(userId, workspaceId),
+      albumId: id,
+      revision,
+      settings: { path: ["creator"], equals: userId },
+    },
+  });
+  if (!deleted.count) conflict();
+  return { deleted: true };
 }
 export async function checkDays(userId: string, workspaceId: string | null, plan: DayPlan) {
   const list = await inventory(userId, plan, workspaceId);

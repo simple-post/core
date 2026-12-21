@@ -16,9 +16,12 @@ export interface PlatformSupport {
 export function splitPlatformSupport(
   granted: readonly string[] | undefined,
   isImplemented: (platform: string) => boolean,
+  feature?: SupportFeature,
 ): PlatformSupport {
-  const supported = SUPPORT_PLATFORMS.filter(
+  const platforms: readonly string[] =
+    feature === "analytics" ? [...SUPPORT_PLATFORMS, "pinterest"] : SUPPORT_PLATFORMS;
+  const supported = platforms.filter(
     (platform) => isImplemented(platform) && (granted === undefined || granted.includes(platform)),
   );
-  return { supported, comingSoon: SUPPORT_PLATFORMS.filter((platform) => !supported.includes(platform)) };
+  return { supported, comingSoon: platforms.filter((platform) => !supported.includes(platform)) };
 }

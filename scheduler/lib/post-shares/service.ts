@@ -19,6 +19,7 @@ const requestSchema = z
     workspaceId: workspaceIdSchema.optional(),
     recipient: recipient.optional(),
     revokeId: workspaceIdSchema.optional(),
+    listOnly: z.boolean().optional(),
   })
   .strict();
 
@@ -28,7 +29,7 @@ async function requirePilot(id: string, team: boolean) {
 }
 
 export async function manageShares(creatorId: string, input: unknown) {
-  const { postId, workspaceId, recipient, revokeId } = requestSchema.parse(input);
+  const { postId, workspaceId, recipient, revokeId, listOnly } = requestSchema.parse(input);
   await requirePilot(creatorId, !!workspaceId);
   return prisma.$transaction(async (tx) => {
     const fixedKey = (workspaceId ? "team:" : "personal:") + postId;
@@ -46,17 +47,19 @@ export async function manageShares(creatorId: string, input: unknown) {
     }
     const target = workspaceId ? { teamPostId: postId } : { postId };
     const visible = { ...target, ...(!admin && { OR: [{ fixedKey }, { creatorId, permission: { not: "approve" } }] }) };
-    const token = randomBytes(32).toString("base64url");
-    if (revokeId) {
-      await tx.postShare.deleteMany({ where: { ...visible, id: revokeId } });
-    } else if (recipient) {
-      await tx.postShare.create({ data: { ...target, creatorId, token, ...recipient } });
-    } else {
-      await tx.postShare.upsert({
-        where: { fixedKey },
-        create: { ...target, creatorId, fixedKey, permission: "view", token },
-        update: { creatorId },
-      });
+    if (!listOnly) {
+      const token = randomBytes(32).toString("base64url");
+      if (revokeId) {
+        await tx.postShare.deleteMany({ where: { ...visible, id: revokeId } });
+      } else if (recipient) {
+        await tx.postShare.create({ data: { ...target, creatorId, token, ...recipient } });
+      } else {
+        await tx.postShare.upsert({
+          where: { fixedKey },
+          create: { ...target, creatorId, fixedKey, permission: "view", token },
+          update: { creatorId },
+        });
+      }
     }
     return tx.postShare.findMany({
       where: visible,

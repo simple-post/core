@@ -9,11 +9,24 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { repeatPlan, type RepeatRule, type StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { parseLocalScheduledDateTime } from "@/lib/validations/scheduled-time";
 
+function invalidRule(rule: RepeatRule | null, first: Date | null) {
+  return (
+    !!rule &&
+    (!Number.isInteger(rule.interval) ||
+      rule.interval < 1 ||
+      rule.interval > 365 ||
+      (rule.until === undefined
+        ? rule.count !== null && (!Number.isInteger(rule.count) || rule.count < 1)
+        : !rule.until || (!!first && rule.until < format(first, "yyyy-MM-dd"))))
+  );
+}
+
 export function useRepeatSchedule(previous?: StoredRepeatRule | null) {
   const enabled = useFeatures().hasFeature("BIGBANG");
   const [rule, setRule] = useState<RepeatRule | null>(previous ?? null);
   const { copy } = useUiCopy();
   return {
+    invalid: (date: string, time: string) => enabled && invalidRule(rule, parseLocalScheduledDateTime(date, time)),
     picker: (date: string, time: string) =>
       enabled ? <RepeatPicker first={parseLocalScheduledDateTime(date, time)} rule={rule} change={setRule} /> : null,
     plan: (first: Date) => {
@@ -138,12 +151,7 @@ function RepeatPicker({
               />
             )}
           </div>
-          {(!Number.isInteger(rule.interval) ||
-            rule.interval < 1 ||
-            rule.interval > 365 ||
-            (rule.until === undefined
-              ? rule.count !== null && (!Number.isInteger(rule.count) || rule.count < 1)
-              : !rule.until || (first && rule.until < format(first, "yyyy-MM-dd")))) && (
+          {invalidRule(rule, first) && (
             <p role="alert" className="text-sm text-destructive">
               {copy("Invalid dates.")}
             </p>

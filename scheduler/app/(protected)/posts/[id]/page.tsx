@@ -251,7 +251,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   {isDraft
                     ? copy("Saved {{date}}", {
                         date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
-                          new Date(post.createdAt),
+                          new Date(post.updatedAt ?? post.createdAt),
                         ),
                       })
                     : isScheduled && post.scheduledFor
@@ -478,6 +478,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             <DeliveryReceipts post={post} accounts={accounts} readOnly={readOnly} />
             <PublishedPostLinks post={post} accounts={postAccounts} />
 
+            {(isScheduled || isDraft) && post.repostEnabled && (
+              <p className="text-sm font-medium">
+                {copy("Auto-repost")} · {copy("Delay in hours")} {post.repostDelayHours ?? 12}
+              </p>
+            )}
             {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (
               <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

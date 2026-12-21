@@ -1326,7 +1326,9 @@ it("keeps a single personal preview private to the owner until shared and honors
   await expect(
     manageShares(admin.id, { ...input, recipient: { name: "Guest", permission: "comment" } }),
   ).rejects.toMatchObject({ statusCode: 403 });
+  expect(await manageShares(admin.id, { ...input, listOnly: true })).toEqual([]);
   const [link] = await manageShares(admin.id, input);
+  expect(await manageShares(admin.id, { ...input, listOnly: true })).toEqual([link]);
   expect(await manageShares(admin.id, input)).toEqual([link]);
   const preview = await readPreview(link.token);
   expect(preview.fallback?.message).toBe("Personal");

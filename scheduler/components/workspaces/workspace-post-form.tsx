@@ -212,6 +212,7 @@ function WorkspacePostFormContent({
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
 
   const canSave =
+    !(timed && repeat.invalid(date, time)) &&
     !busy &&
     !composer.uploading &&
     !accountsLoading &&
@@ -302,13 +303,14 @@ function WorkspacePostFormContent({
         post
           ? undefined
           : () => {
+              rememberPostAccountIds([], userId, w.id);
               composer.resetFeedback();
               repeat.reset();
               resetDraft();
               toast.success(copy("Draft cleared"));
             }
       }
-      clearEnabled={hasDraftContent}
+      clearEnabled={hasDraftContent || selectedAccountIds.length > 0}
       quote={
         !locked && (quoteSources.length > 0 || quotePostId) ? (
           <Label className="min-w-0 flex-col items-stretch">

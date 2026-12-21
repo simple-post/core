@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { Feature } from "@prisma/client";
 import { canFitImageIssue } from "@simple-post/sdk/image-fit";
-import { FIRST_COMMENT_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
+import { FIRST_COMMENT_CAPABLE_PLATFORMS, REPOST_CAPABLE_PLATFORMS } from "@simple-post/sdk/platform-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -15,13 +15,14 @@ import { toast } from "sonner";
 import { TrialLimitNotice, useTrialPostAllowance } from "@/components/billing/trial-post-allowance";
 import { DestinationSummary } from "@/components/destination-summary";
 import { HelpLink } from "@/components/help-link";
-import { useRepeatSchedule } from "@/components/repeat-picker";
+import { useComposerSchedule } from "@/components/scheduling/composer-schedule";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { ComposerFirstComment } from "@/components/visual/composer-first-comment";
 import { ComposerLinkUtm } from "@/components/visual/composer-link-utm";
+import { ComposerRepost } from "@/components/visual/composer-repost";
 import { ComposerValidation } from "@/components/visual/composer-validation";
 import { VideoPlacement } from "@/features/platform-options/video-placement";
 import { PlatformPostPreview } from "@/features/platform-preview";
@@ -81,7 +82,6 @@ import { PostLinksModal } from "./post-links-modal";
 import { QuotePostCard } from "./quote-post-card";
 import { SchedulePicker } from "./schedule-picker";
 import { CategoryPicker } from "./scheduling/category-picker";
-import { useSchedulingState } from "./scheduling/use-scheduling-state";
 import { TikTokSettings } from "./tiktok-settings";
 
 interface PostFormProps {
@@ -127,6 +127,8 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     accountOverrides,
     linkUtm,
     setLinkUtm,
+    repostSettings,
+    setRepostSettings,
     firstComment,
     thread,
     quotePostId,
@@ -166,15 +168,13 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const submitPostMutation = useSubmitPost();
-  const repeat = useRepeatSchedule(isDuplicate || isRetry ? null : existingPost.repeatRule);
+  const { repeat, scheduling } = useComposerSchedule();
   const { hasFeature } = useFeatures();
   const imageFittingEnabled = hasFeature(Feature.IMAGE_FITTING);
   const bigBangEnabled = hasFeature(Feature.BIGBANG);
   const linkUtmEnabled = hasFeature(Feature.BIGBANG);
   const firstCommentFeatureEnabled = hasFeature(Feature.BIGBANG);
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
-  // A duplicate keeps the post's category but starts without its (past) times.
-  const scheduling = useSchedulingState({ post: existingPost, prefillSchedule: !isDuplicate });
   const { data: quotePost, isLoading: quotePostLoading, isError: quotePostError } = usePost(quotePostId ?? "");
 
   const selectedAccounts = useMemo(
@@ -219,6 +219,9 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const allowPdf = useMemo(
     () => bigBangEnabled && selectedAccounts.every((account) => account.platform.toLowerCase() === "linkedin"),
     [bigBangEnabled, selectedAccounts],
+  );
+  const hasRepostAccount = selectedAccounts.some(({ platform }) =>
+    [...REPOST_CAPABLE_PLATFORMS, "twitter"].includes(platform.toLowerCase()),
   );
   const hasSelectedFirstCommentCapableAccount = useMemo(() => {
     const capable = new Set<string>([...FIRST_COMMENT_CAPABLE_PLATFORMS, "twitter"]);
@@ -523,6 +526,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         body.thread = thread;
       }
 
+      if (!isRetry) {
+        body.repost = { enabled: repostSettings.enabled, delayHours: normalizeDelayHours(repostSettings.delayHours) };
+      }
+
       if (firstCommentFeatureEnabled) {
         body.firstComment = {
           enabled: firstComment.enabled,
@@ -533,10 +540,6 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
 
       if (isCreating) {
         if (hasFeature("BIGBANG") && existingPost.status === "published") body.recycledFromId = existingPost.id;
-        body.repost = {
-          enabled: existingPost.repostEnabled === true,
-          delayHours: normalizeDelayHours(existingPost.repostDelayHours),
-        };
         if (quotePostId) {
           body.quotePostId = quotePostId;
         }
@@ -650,6 +653,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     ).length > 0;
 
   const isFormValid =
+    !(postingMode === "schedule" && !isRetry && repeat.invalid(scheduledDate, scheduledTime)) &&
     !hasStaggeredTimeErrors &&
     selectedAccountIds.length > 0 &&
     !accountsLoading &&
@@ -659,7 +663,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
     (postingMode === "draft" || !validationLoading) &&
     (!tiktokConsentRequired || tiktokConsent) &&
     !trialAllowance.blocked &&
-    (postingMode !== "schedule" || (scheduledDate && scheduledTime && !scheduleError));
+    (postingMode !== "schedule" || (!!scheduledForPreview && !scheduleError));
   const previewShown = tagPostContent({ message, thread, accountOverrides }, campaign);
 
   return (
@@ -839,6 +843,10 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             accountOptions={accountOptions}
           />
         ) : null}
+
+        {!isRetry && (hasRepostAccount || repostSettings.enabled) && (
+          <ComposerRepost settings={repostSettings} onChange={setRepostSettings} />
+        )}
 
         {hasSelectedTikTok ? (
           <TikTokSettings

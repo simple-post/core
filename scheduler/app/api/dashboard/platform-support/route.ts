@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     if (!(await hasFeature(session.user.id, feature))) throw new ForbiddenError("This feature is not enabled.");
     const { userId } = await workspaceConnections(session.user.id, req.nextUrl.searchParams.get("workspace"));
     const granted = await scopedFeaturePlatforms(feature, session.user.id, userId);
-    return NextResponse.json(splitPlatformSupport(granted?.map(mapPlatformName), implemented), {
+    return NextResponse.json(splitPlatformSupport(granted?.map(mapPlatformName), implemented, name), {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {

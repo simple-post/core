@@ -26,6 +26,7 @@ function formatTimeAgo(date: Date, locale: string, copy: SourceCopy, timeZone?: 
 export function postCardDateLabel(
   post: {
     status: string;
+    updatedAt?: Date | string | null;
     createdAt?: Date | string | null;
     accountSchedules?: Array<{ scheduledFor: Date | string }>;
     scheduledFor?: Date | string | null;
@@ -46,7 +47,7 @@ export function postCardDateLabel(
     return copy("Published") + " · " + formatDate(new Date(post.publishedAt), locale, timeZone);
   const eventTime =
     post.status === "draft"
-      ? post.createdAt
+      ? (post.updatedAt ?? post.createdAt)
       : post.status === "failed"
         ? (post.scheduledFor ?? post.createdAt)
         : (post.publishedAt ?? post.createdAt);

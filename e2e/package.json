@@ -16,7 +16,8 @@
     "mcp-auth": "node --import tsx scripts/mcp-auth.ts",
     "configure": "node --import tsx scripts/setup.ts",
     "setup": "node --import tsx scripts/setup.ts",
-    "report": "node --import tsx scripts/report.ts"
+    "report": "node --import tsx scripts/report.ts",
+    "dev-smoke": "node --import tsx scripts/dev-smoke.ts"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

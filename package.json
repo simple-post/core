@@ -27,6 +27,7 @@
     "e2e:fixtures": "yarn workspace @simple-post/e2e fixtures",
     "e2e:upload-fixtures": "yarn workspace @simple-post/e2e upload-fixtures",
     "e2e:report": "yarn workspace @simple-post/e2e report",
+    "e2e:dev-smoke": "yarn workspace @simple-post/e2e dev-smoke",
     "docs:export": "node scripts/export-docs.mjs",
     "hermes:validate": "node scripts/validate-hermes-submission.mjs",
     "muse:check": "node --test integrations/meta-muse/integration.test.mjs",

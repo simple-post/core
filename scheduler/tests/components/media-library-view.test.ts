@@ -554,3 +554,69 @@ it("does not block a complete album when other albums still need analysis", asyn
   await screen.findByLabelText("Message the assistant");
   expect(screen.queryByText("Continue without analysis")).toBeNull();
 });
+
+async function openSeriesChat() {
+  fireEvent.click(await screen.findByRole("button", { name: /Autumn/ }));
+  await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
+  fireEvent.click(screen.getAllByRole("button", { name: "Create Post Series" })[0]);
+  fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
+  await screen.findByRole("button", { name: /Day 1/ });
+}
+
+it.each(["dayAgent", "sort"])(
+  "shows the outgoing %s message and pending reply before the server responds",
+  async (action) => {
+    mount();
+    await (action === "dayAgent" ? openSeriesChat() : screen.findByText("Try the forest photos first."));
+    const fetcher = globalThis.fetch;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    globalThis.fetch = async (url, options) => {
+      if (options?.body && JSON.parse(String(options.body)).action === action) await wait;
+      return fetcher(url, options);
+    };
+    const input = screen.getByLabelText("Message the assistant") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Show me the coast." } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(input.value).toBe("");
+    expect(screen.getAllByText("Show me the coast.")).toHaveLength(1);
+    expect(screen.getByText("Looking through the album…")).toBeTruthy();
+    expect(
+      screen.getByText("Looking through the album…").closest("li")?.querySelector('[data-slot="avatar"]'),
+    ).toBeTruthy();
+    release();
+    await screen.findByText(action === "dayAgent" ? "Picked the second photo." : "Two likely cave photos.");
+    expect(screen.queryByText("Looking through the album…")).toBeNull();
+  },
+);
+it("restores a failed series request and dismisses its pending reply", async () => {
+  mount();
+  await openSeriesChat();
+  const input = screen.getByLabelText("Message the assistant") as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "Choose scenery" } });
+  const fetcher = globalThis.fetch;
+  globalThis.fetch = async (url, options) =>
+    options?.body && JSON.parse(String(options.body)).action === "dayAgent"
+      ? ({ ok: false, json: async () => ({ error: "Please retry" }) } as Response)
+      : fetcher(url, options);
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  await waitFor(() => expect(input.value).toBe("Choose scenery"));
+  expect(screen.queryByText("Looking through the album…")).toBeNull();
+});
+it("removes whole days from Preview and allows undo without touching the album", async () => {
+  const { actions } = mount();
+  await openSeriesChat();
+  fireEvent.click(screen.getByRole("button", { name: "a.jpg" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  const remove = (day: number) => screen.getByRole("button", { name: "Remove day " + day });
+  fireEvent.click(remove(2));
+  expect(screen.queryByRole("button", { name: "Remove day 3" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Undo selection" }));
+  expect(remove(3)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove empty days" }));
+  expect(screen.queryByRole("button", { name: /^Remove day/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "a.jpg, Day 1, photo 1" })).toBeTruthy();
+  expect(actions()).not.toContain("remove");
+});

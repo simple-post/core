@@ -20,7 +20,8 @@ export const dayRequests = [
     plan: dayPlan,
     focus: z.int().positive().max(maxDays),
     prompt: z.string().trim().min(1).max(2000),
-    previous: z.array(z.string().max(2000)).max(6),
+    previous: z.array(z.string().max(2000)).max(12),
+    allowDayRemoval: z.boolean().optional(),
   }),
   z.object({ action: z.literal("dayDelete"), id: key, revision: z.int().positive() }),
 ] as const;
@@ -133,22 +134,40 @@ export async function saveDays(
 export async function dayAgent(userId: string, workspaceId: string | null, input: z.infer<(typeof dayRequests)[3]>) {
   const { plan, focus, prompt, previous } = input;
   await consumeAssistantQuota(userId, 1);
-  const result = z.object({ answer: z.string(), groups: groupsSchema }).parse(
-    await seriesRpc(
-      userId,
-      {
-        action: "selectDays",
-        albumId: plan.albumId,
-        size: plan.size,
-        groups: plan.rows.map((r) => r.assetIds),
-        focus,
-        prompt,
-        previous,
-      },
-      workspaceId,
-    ),
-  );
-  const next = setGroups(resize(plan, result.groups.length), result.groups);
+  const result = z
+    .object({
+      answer: z.string(),
+      groups: groupsSchema,
+      sourceDays: z.array(z.int().min(1).max(maxDays)).max(maxDays).optional(),
+    })
+    .parse(
+      await seriesRpc(
+        userId,
+        {
+          action: "selectDays",
+          allowDayRemoval: input.allowDayRemoval,
+          albumId: plan.albumId,
+          size: plan.size,
+          groups: plan.rows.map((r) => r.assetIds),
+          focus,
+          prompt,
+          previous,
+        },
+        workspaceId,
+      ),
+    );
+  const { sourceDays, groups } = result;
+  if (input.allowDayRemoval === false && (sourceDays || groups.length < plan.rows.length))
+    throw new LinkError("Existing post days cannot be removed here.");
+  // A deleted middle day must not transfer its date, caption or video to the next day.
+  let base = resize(plan, groups.length);
+  if (sourceDays) {
+    if (sourceDays.length !== groups.length || sourceDays.some((d, i) => i > 0 && d <= sourceDays[i - 1]))
+      throw new LinkError("Check the selected days.");
+    const original = resize(plan, Math.max(...sourceDays));
+    base = { ...plan, rows: sourceDays.map((d) => original.rows[d - 1]) };
+  }
+  const next = setGroups(base, groups);
   await checkDays(userId, workspaceId, next);
   return { answer: result.answer, plan: next };
 }

@@ -1,7 +1,7 @@
 import { seriesRpc, library } from "@/lib/media-library/service";
 import { albumCommand, albumRequests } from "@/lib/media-series/albums";
 import { dayAgent } from "@/lib/media-series/day-store";
-import { dayPlan } from "@/lib/media-series/days";
+import { dayPlan, resize, newPlan } from "@/lib/media-series/days";
 import { filterPhotos } from "@/lib/media-series/sources";
 
 jest.mock("@/lib/prisma", () => ({
@@ -122,4 +122,29 @@ test("linked assistant requests pass only the active album and ordered picks, th
   );
   rpc.mockResolvedValueOnce({ answer: "Selected.", groups: [["photo:other"]] }).mockResolvedValueOnce(source);
   await expect(dayAgent("u", null, request)).rejects.toThrow("Choose visible");
+});
+
+it("removes days 6 through 15 rather than leaving empty rows and keeps settings when deleting the middle", async () => {
+  const plan = resize(newPlan("Trip", "photo:trip", "UTC", "2030-01-02T10:00:00.000Z", [["photo:a"]], false), 15);
+  plan.rows[4].caption = "San Francisco";
+  const request = {
+    action: "dayAgent" as const,
+    plan,
+    prompt: "Delete days 6–15",
+    previous: [],
+    focus: 1,
+    allowDayRemoval: true,
+  };
+  const source = { sections: [{ id: "s", photos: [{ id: "photo:a", key: "k" }] }] };
+  const rpc = seriesRpc as jest.Mock;
+  const groups = [["photo:a"], [], [], [], []];
+  rpc.mockReset().mockResolvedValueOnce({ answer: "Kept five days.", groups }).mockResolvedValueOnce(source);
+  const five = await dayAgent("u", null, request);
+  expect(five.plan.rows).toEqual(plan.rows.slice(0, 5));
+  const deleted = { answer: "Done", groups: [["photo:a"], []], sourceDays: [1, 5] };
+  rpc.mockResolvedValueOnce(deleted).mockResolvedValueOnce(source);
+  const two = await dayAgent("u", null, { ...request, plan: five.plan, prompt: "Remove days 2-4" });
+  expect(two.plan.rows).toEqual([plan.rows[0], plan.rows[4]]);
+  rpc.mockResolvedValueOnce(deleted);
+  await expect(dayAgent("u", null, { ...request, allowDayRemoval: false })).rejects.toThrow("cannot be removed");
 });

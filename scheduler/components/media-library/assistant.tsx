@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowUp,
-  CalendarDays,
-  Ellipsis,
-  Images,
-  LoaderCircle,
-  MapPin,
-  PanelRightClose,
-  ScanSearch,
-  Undo2,
-} from "lucide-react";
+import { ArrowUp, CalendarDays, Ellipsis, Images, MapPin, PanelRightClose, ScanSearch, Undo2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -22,9 +12,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetTitle, SheetContent, SheetDescription } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 
 import { AssistantAnalysis } from "./analysis";
+import { ChatMessage, PendingReply } from "./chat-message";
 import { useMediaRequest, type Album, type Shelf } from "./client";
 
 import type { AssistantFilter } from "./discovery";
@@ -218,6 +208,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
   }
 
   const [draft, setDraft] = useState("");
+  const [outgoing, setOutgoing] = useState("");
   const [sending, setSending] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -273,12 +264,21 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
     else if (answer.matches?.filterView) onFilter({ albumId: album.id, messageId: answer.id });
   }, [thread.data, album.id, onFilter, data.consent, onDraft, openDraft]);
   const empty = album.sections.every((s) => !s._count.sectionAssets);
-  const busy = !!sending || pending;
+  const waiting = pending || (preview.data?.status === "answered" && !!jobId && thread.isFetching);
+  const busy = !!sending || waiting;
+  const last = messages.at(-1);
+  const showOutgoing =
+    outgoing && !(last?.role === "user" && last.content === outgoing && jobId === submitted.current && !!jobId);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [messages.length, jobId, sending, notice, error]);
+  }, [messages.length, jobId, sending, waiting, notice, error]);
   async function run(action: string, prompt = draft.trim()) {
     if (busy) return;
+    const typed = action === "sort" && prompt === draft.trim();
+    if (action === "sort") {
+      setOutgoing(prompt);
+      if (typed) setDraft("");
+    }
     setSending(action);
     setError("");
     setNotice("");
@@ -295,7 +295,6 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
       if (result.status === "conflict") throw new Error("The album changed. Ask for a new arrangement.");
       if (action === "sort") {
         submitted.current = result.jobId ?? null;
-        setDraft("");
       }
       if (action === "analyze")
         setNotice(result.total ? "Analysis queued for " + result.total + " files." : "No new files to analyze.");
@@ -304,8 +303,10 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
       if (action !== "consent") await thread.refetch();
       if (action !== "sort") refresh();
     } catch (error_) {
+      if (typed) setDraft((text) => text || prompt);
       setError((error_ as Error).message);
     } finally {
+      setOutgoing("");
       setSending("");
     }
   }
@@ -345,6 +346,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
             <p className="text-muted-foreground">Upload photos or choose an album with files to start.</p>
           ) : (
             messages.length === 0 &&
+            !outgoing &&
             !jobId && (
               <div className="pt-4">
                 <h3 className="text-xl font-medium tracking-tight">What would you like to do?</h3>
@@ -390,12 +392,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
         )}
         <ol className="space-y-4" aria-live="polite">
           {messages.map((m) => (
-            <li
-              key={m.id}
-              className={cn(
-                "whitespace-pre-wrap break-words leading-relaxed",
-                m.role === "user" && "ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-secondary px-3 py-2",
-              )}>
+            <ChatMessage key={m.id} user={m.role === "user"}>
               {m.content}
               {m.matches && activeFilter?.messageId === m.id && onSeries && (
                 <Button type="button" className="mt-2 flex" size="sm" variant="outline" onClick={onSeries}>
@@ -425,11 +422,12 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
                   {activeFilter?.messageId === m.id ? "Restore previous view" : "Show matches"}
                 </button>
               )}
-            </li>
+            </ChatMessage>
           ))}
-          {sending === "sort" && <li role="status">Sending…</li>}
+          {showOutgoing && <ChatMessage user>{outgoing}</ChatMessage>}
+          {(sending === "sort" || waiting) && <PendingReply />}
         </ol>
-        {jobId && jobId !== dismissed && preview.data?.status !== "answered" && (
+        {jobId && !pending && jobId !== dismissed && preview.data?.status !== "answered" && (
           <div className="space-y-3">
             {preview.isError ? (
               <Button variant="outline" onClick={() => preview.refetch()}>
@@ -524,7 +522,7 @@ function Chat({ data, album, userId, refresh, onFilter, activeFilter, onSeries, 
               size="icon"
               disabled={!canSend || !draft.trim()}
               aria-label="Send message">
-              {busy ? <LoaderCircle className="motion-safe:animate-spin" /> : <ArrowUp />}
+              <ArrowUp />
             </Button>
           </div>
         </div>

@@ -14,7 +14,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 const id = z.string().min(1).max(128),
   assetIds = z.array(id).min(1).max(1000);
 export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
-  if (!ctx.partnerPilot || !configured() || !hasMcpScope(ctx.scope, "media:read")) return;
+  if (!ctx.mediaPilot || !configured() || !hasMcpScope(ctx.scope, "media:read")) return;
   const tool = (
     name: string,
     description: string,

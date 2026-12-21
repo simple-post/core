@@ -229,7 +229,7 @@ export function History({ item }: { item: Item }) {
               (result.data?.history.length
                 ? result.data.history.map((post) => (
                     <a
-                      key={post.id}
+                      key={[post.id, post.status, post.date].join(":")}
                       href={
                         "/posts/" +
                         encodeURIComponent(post.id) +

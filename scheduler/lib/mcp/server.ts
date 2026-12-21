@@ -280,6 +280,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 
 export interface McpToolAuthContext {
   mediaEnabled?: boolean;
+  mediaPilot?: boolean;
   partnerPilot?: boolean;
   uiLocale?: Locale;
   readOnly?: boolean;
@@ -1280,7 +1281,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         context.linkUtmEnabled,
       ).extend(
         context.mediaEnabled &&
-          context.partnerPilot &&
+          context.mediaPilot &&
           configured() &&
           !context.teamOnly &&
           !context.videoOnly &&

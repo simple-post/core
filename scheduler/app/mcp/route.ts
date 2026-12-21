@@ -46,6 +46,7 @@ import {
 import { TIKTOK_INTERACTION_GUIDANCE } from "@/lib/mcp/tiktok-interactions";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
+import { mediaPilot } from "@/lib/media-library/pilot";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
 import { pilot } from "@/lib/partner/protocol";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
@@ -112,6 +113,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
+    mediaPilot: mediaPilot(session.user) && !readOnly,
     partnerPilot: pilot(session.user) && !readOnly,
     workspaceActor: session.user,
     scope,

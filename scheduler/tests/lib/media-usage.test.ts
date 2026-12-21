@@ -75,3 +75,54 @@ it("attributes a rendered video once to every original image", async () => {
   expect(Object.keys(counts)).toEqual(["a", "b", "c"]);
   expect(counts.c.published).toBe(1);
 });
+
+it("shows only pending accounts at their own times on staggered posts and omits failed attempts", async () => {
+  const later = new Date("2031-02-02T12:00:00Z");
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue(
+    media.map(({ url }) => ({ assetId: url, urlHash: createHash("sha256").update(url).digest("hex") })),
+  );
+  (prisma.post.findMany as jest.Mock).mockResolvedValue([
+    {
+      ...base,
+      id: "staggered",
+      status: "scheduled",
+      scheduledFor: new Date("2031-01-01T10:00:00Z"),
+      accountSchedules: [{ accountId: "b", scheduledFor: later }],
+      accountResults: { a: { accountId: "a", platform: "x", success: false } },
+      accountOverrides: { a: { media: [media[0]] }, b: { media: [media[1]] } },
+    },
+  ]);
+  const { counts, history } = await mediaUsage("me");
+  expect(counts).toEqual({ second: { published: 0, scheduled: 1 } });
+  expect(history).toEqual([]);
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue([
+    { assetId: "second", urlHash: createHash("sha256").update("second").digest("hex") },
+  ]);
+  const second = await mediaUsage("me", "second");
+  expect(second.history).toMatchObject([
+    { date: later.toISOString(), platforms: ["threads"] },
+  ]);
+});
+
+it("keeps a shared photo in both usage filters until the last account publishes", async () => {
+  const completedAt = "2030-07-12T10:00:00.000Z";
+  const scheduledFor = new Date("2030-07-13T10:00:00.000Z");
+  (prisma.mediaSource.findMany as jest.Mock).mockResolvedValue([
+    { assetId: "first", urlHash: createHash("sha256").update("first").digest("hex") },
+  ]);
+  (prisma.post.findMany as jest.Mock).mockResolvedValue([
+    {
+      ...base,
+      id: "shared",
+      status: "scheduled",
+      scheduledFor,
+      accountResults: { a: { accountId: "a", platform: "x", success: true, completedAt } },
+    },
+  ]);
+  const { counts, history } = await mediaUsage("me", "first");
+  expect(counts.first).toEqual({ published: 1, scheduled: 1 });
+  expect(history).toMatchObject([
+    { platforms: ["threads"], status: "scheduled", date: scheduledFor.toISOString() },
+    { platforms: ["x"], status: "published", date: completedAt },
+  ]);
+});

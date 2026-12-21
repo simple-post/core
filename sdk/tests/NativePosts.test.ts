@@ -152,3 +152,32 @@ it("reports a rejected 200 response when X returns no resources with an error", 
     status: 200,
   });
 });
+
+it("retains the video id for matching Page deliveries", async () => {
+  jest.spyOn(axios, "get").mockResolvedValue({
+    data: {
+      data: [
+        {
+          id: "123_456",
+          message: "body",
+          created_time: time,
+          attachments: { data: [{ target: { id: "789" }, type: "video_inline" }] },
+        },
+      ],
+    },
+  });
+  const page = await listNativePosts({ ...account, platform: "facebook" }, since, 50, undefined, until);
+  expect(page.posts[0].platformData?.videoId).toBe("789");
+});
+
+it("uses the Facebook graph for Page-linked Instagram imports", async () => {
+  const read = jest.spyOn(axios, "get").mockResolvedValue({ data: { data: [] } });
+  await listNativePosts(
+    { ...account, platform: "instagram", credentials: { graphApi: "facebook" } },
+    since,
+    50,
+    undefined,
+    until,
+  );
+  expect(read).toHaveBeenCalledWith("https://graph.facebook.com/v25.0/123/media", expect.anything());
+});

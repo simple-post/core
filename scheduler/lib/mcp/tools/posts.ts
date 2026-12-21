@@ -1074,6 +1074,8 @@ export async function inspectPosts(
   access: BigBangResultOptions & { teamWorkspacesEnabled?: boolean } = {},
 ) {
   const { teamWorkspacesEnabled } = access;
+  if (input.workspaceId && input.nativeHistory === false)
+    throw new Error("Workspace inspection requires native history.");
   const scope =
     input.nativeHistory || input.workspaceId
       ? await resolveMcpWorkspace({ userId: actorId, teamWorkspacesEnabled }, input.workspaceId)

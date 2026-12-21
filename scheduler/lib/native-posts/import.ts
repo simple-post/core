@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { listNativePosts, NativePostRequestRejectedError, type NativePost } from "@simple-post/sdk";
+import { computeEngagements } from "@simple-post/sdk/analytics";
 
 import { isPreviewOnlyTokenMetadata } from "@/lib/accounts/account-state";
+import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { allowsPlatform, allowedPlatforms } from "@/lib/import-external";
 import { linkedinNativeHistoryEnabled } from "@/lib/native-posts/linkedin";
@@ -201,19 +203,21 @@ export async function saveNativePosts(
   posts: NativePost[],
 ) {
   if (posts.length === 0) return 0;
-  const ids = [...new Set(posts.map((post) => post.id))];
+  const ids = [
+    ...new Set(posts.flatMap((post) => [post.id, ...(post.platformData?.videoId ? [post.platformData.videoId] : [])])),
+  ];
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"native-post:" + accountId},0))`;
   const known = await tx.$queryRaw<{ id: string }[]>`
     SELECT DISTINCT native.id FROM "_ConnectedAccountToPost" AS connection
     JOIN "post" AS p ON p.id=connection."B"
-    CROSS JOIN LATERAL native_delivery_ids(p."accountResults" -> ${accountId},p."threadResults" -> ${accountId}) AS native(id)
+    CROSS JOIN LATERAL native_delivery_ids(p."accountResults" -> ${accountId},p."threadResults" -> ${accountId},p."firstCommentResults" -> ${accountId}) AS native(id)
     WHERE connection."A"=${accountId} AND p."userId"=${userId} AND p."importedNativeAccountId" IS NULL AND native.id=ANY(${ids}::text[])
     UNION SELECT a."platformPostId" FROM "post_analytics" a JOIN "post" p ON p.id=a."postId"
       WHERE a."accountId"=${accountId} AND a."userId"=${userId} AND p."importedNativeAccountId" IS NULL AND a."platformPostId"=ANY(${ids}::text[])`;
   const existing = new Set(known.map((row) => row.id));
   const rows: Prisma.PostCreateManyInput[] = [];
   for (const post of posts) {
-    if (existing.has(post.id)) continue;
+    if (existing.has(post.id) || (post.platformData?.videoId && existing.has(post.platformData.videoId))) continue;
     existing.add(post.id);
     rows.push({
       importedNativeId: post.id,
@@ -260,6 +264,8 @@ export async function saveNativePosts(
               platformPostId: post.id,
               publishedAt: new Date(post.publishedAt),
               ...post.metrics,
+              engagements: post.metrics ? computeEngagements(post.metrics) : null,
+              nextRefreshAt: new Date("9999-01-01T00:00:00Z"),
               status: post.metrics ? "ok" : "unsupported",
               fetchedAt: new Date(),
               message: "Metrics captured during the bounded X timeline import.",
@@ -352,7 +358,11 @@ export async function importNativePosts(
           accountId,
           platformAccountId: account.platformAccountId,
           accessToken: account.accessToken,
-          credentials: meta && typeof meta === "object" && !Array.isArray(meta) ? meta : {},
+          credentials: usesInstagramFacebookLogin(meta)
+            ? { graphApi: "facebook" }
+            : meta && typeof meta === "object" && !Array.isArray(meta)
+              ? meta
+              : {},
         },
         since,
         reservation?.quantity ?? 50,

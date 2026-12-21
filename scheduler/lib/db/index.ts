@@ -4,6 +4,7 @@ import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
+import { personalPostScope } from "@/lib/native-posts/personal";
 import { analyticsPlatforms } from "@/lib/post-analytics/platform-access";
 import { prisma } from "@/lib/prisma";
 import { ConflictError } from "@/lib/utils/errors";
@@ -114,7 +115,13 @@ export class PostsModel {
         where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "scheduled" },
       }),
       prisma.post.count({
-        where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "published" },
+        where: {
+          ...listFilter,
+          AND: [personalPostScope],
+          userId: this.userId,
+          workspaceReviewId: null,
+          status: "published",
+        },
       }),
       prisma.post.count({
         where: { ...listFilter, userId: this.userId, workspaceReviewId: null, status: "failed" },
@@ -196,6 +203,7 @@ export class PostsModel {
         userId: this.userId,
         workspaceReviewId: null,
         status: { not: "draft" },
+        AND: [personalPostScope],
         OR: [{ scheduledFor: range }, { publishedAt: range }, { accountSchedules: { some: { scheduledFor: range } } }],
       },
       include: {
@@ -282,7 +290,7 @@ export class PostsModel {
               userId: this.userId,
             },
           }
-        : { OR: [{ importedNativeAccountId: null }, { importedNativeAccount: { workspaceId: null } }] }),
+        : personalPostScope),
       status: "published",
     };
 
@@ -656,7 +664,7 @@ export class PostsModel {
                 userId: this.userId,
               },
             }
-          : { OR: [{ importedNativeAccountId: null }, { importedNativeAccount: { workspaceId: null } }] }),
+          : personalPostScope),
       },
       include: {
         media: true,

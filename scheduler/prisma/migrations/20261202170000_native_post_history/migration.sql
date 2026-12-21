@@ -14,9 +14,11 @@ CREATE TABLE "native_read_reservation" (
 CREATE INDEX "native_read_reservation_userId_createdAt_idx" ON "native_read_reservation"("userId","createdAt");
 
 -- Both the importer and the publisher reconciliation use these native identifiers.
-CREATE FUNCTION native_delivery_ids(result JSONB, thread JSONB) RETURNS SETOF TEXT
+CREATE FUNCTION native_delivery_ids(result JSONB, thread JSONB, first_comment JSONB DEFAULT NULL) RETURNS SETOF TEXT
 LANGUAGE SQL IMMUTABLE AS $$
   SELECT result ->> 'postId'
+  UNION ALL SELECT first_comment ->> 'postId'
+  UNION ALL SELECT first_comment -> 'platformData' ->> 'uri'
   UNION ALL SELECT result -> 'platformData' ->> 'uri'
   UNION ALL SELECT item ->> 'postId' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(thread)='array' THEN thread ELSE '[]'::jsonb END) AS item
   UNION ALL SELECT item ->> 'postId' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(result -> 'placementResults')='array' THEN result -> 'placementResults' ELSE '[]'::jsonb END) AS item

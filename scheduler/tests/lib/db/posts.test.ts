@@ -246,6 +246,7 @@ describe("category filter and staggered posts", () => {
           userId: "u1",
           workspaceReviewId: null,
           status: { not: "draft" },
+          AND: [{ OR: [{ importedNativeAccountId: null }, { importedNativeAccount: { workspaceId: null } }] }],
           categoryId: "c1",
           OR: [
             { scheduledFor: { gte: start, lt: end } },

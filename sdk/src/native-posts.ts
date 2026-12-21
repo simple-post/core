@@ -147,7 +147,7 @@ export async function listNativePosts(
         facebook: {
           graph: "https://graph.facebook.com/v25.0",
           edge: "published_posts",
-          fields: "id,message,created_time,permalink_url",
+          fields: "id,message,created_time,permalink_url,attachments{target,type}",
         },
         threads: { graph: "https://graph.threads.net/v1.0", edge: "threads", fields: "id,text,timestamp,permalink" },
       }[platform];
@@ -162,8 +162,21 @@ export async function listNativePosts(
       const paging = obj(data.paging);
       return page(
         data.data,
-        (r) =>
-          post(r.id, r.message ?? r.caption ?? r.text, r.timestamp ?? r.created_time, r.permalink ?? r.permalink_url),
+        (r) => {
+          const item = post(
+            r.id,
+            r.message ?? r.caption ?? r.text,
+            r.timestamp ?? r.created_time,
+            r.permalink ?? r.permalink_url,
+          );
+          const attachments = obj(r.attachments).data;
+          if (platform === "facebook" && Array.isArray(attachments) && attachments.length === 1) {
+            const attachment = obj(attachments[0]);
+            const videoId = str(obj(attachment.target).id);
+            if (videoId && str(attachment.type).startsWith("video")) item.platformData = { videoId };
+          }
+          return item;
+        },
         paging.next && obj(paging.cursors).after,
       );
     }

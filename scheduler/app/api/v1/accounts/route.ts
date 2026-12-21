@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
     const locale = localeFromRequestHeaders(req.headers);
     const connections = await listConnectionSummaries(userId, workspaceId, locale, isExternalRestSession(session));
-    const allowed = canManage && !isExternalRestSession(session) ? await allowedPlatforms(userId, session.user.id) : [];
+    const allowed = isExternalRestSession(session) ? [] : await allowedPlatforms(userId, session.user.id);
     const storedAccounts = connections.filter(({ account }) => allowed.includes(account.platform));
     const states =
       storedAccounts.length > 0
@@ -36,13 +36,15 @@ export async function GET(req: NextRequest) {
           })
         : [];
     const [policy, manualClock] =
-      canManage && !req.headers.has("authorization") && storedAccounts.length > 0
+      !req.headers.has("authorization") && storedAccounts.length > 0
         ? await Promise.all([
             getNativeScanPolicy(userId),
-            prisma.nativeScanClock.findUnique({
-              where: { userId_key: { userId, key: "manual" } },
-              select: { attemptedAt: true },
-            }),
+            canManage
+              ? prisma.nativeScanClock.findUnique({
+                  where: { userId_key: { userId, key: "manual" } },
+                  select: { attemptedAt: true },
+                })
+              : null,
           ])
         : [null, null];
     const nativeTrackingPolicy = policy && {
@@ -59,7 +61,7 @@ export async function GET(req: NextRequest) {
           allowed.includes(account.platform) && {
             nativeTrackingPolicy,
             nativeTrackingEnabled: states.some((s) => s.accountId === account.id),
-            nativeTrackingError: states.find((s) => s.accountId === account.id)?.lastError,
+            nativeTrackingError: canManage ? states.find((s) => s.accountId === account.id)?.lastError : undefined,
           }),
         ...(!canManage && { email: null, scope: null }),
         previewOnly: isPreviewOnlyTokenMetadata(tokenMetadata),

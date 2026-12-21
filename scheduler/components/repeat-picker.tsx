@@ -83,6 +83,7 @@ function RepeatPicker({
               <input
                 className={style + " w-16"}
                 type="number"
+                required
                 min={1}
                 max={365}
                 value={rule.interval || ""}
@@ -117,6 +118,7 @@ function RepeatPicker({
               <label>
                 <input
                   type="number"
+                  required
                   min={1}
                   className={style + " w-16"}
                   value={rule.count || ""}
@@ -129,12 +131,23 @@ function RepeatPicker({
                 className={style}
                 aria-label={copy("End date")}
                 type="date"
+                required
                 min={first ? format(first, "yyyy-MM-dd") : undefined}
                 value={rule.until}
                 onChange={(e) => change({ ...rule, until: e.target.value })}
               />
             )}
           </div>
+          {(!Number.isInteger(rule.interval) ||
+            rule.interval < 1 ||
+            rule.interval > 365 ||
+            (rule.until === undefined
+              ? rule.count !== null && (!Number.isInteger(rule.count) || rule.count < 1)
+              : !rule.until || (first && rule.until < format(first, "yyyy-MM-dd")))) && (
+            <p role="alert" className="text-sm text-destructive">
+              {copy("Invalid dates.")}
+            </p>
+          )}
         </>
       )}
     </div>

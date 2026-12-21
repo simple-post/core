@@ -1968,5 +1968,9 @@
   "Reset": "रीसेट करें",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "अगर आप इस अकाउंट का कनेक्शन हटाते हैं, तो शेड्यूल डिलीवरी विफल हो सकती हैं। प्रकाशित पोस्ट लाइव रहेंगी।",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "अपने ऑपरेटिंग सिस्टम का कमांड इस्तेमाल करें। पूरी लाइन कॉपी करें, फिर अपने SimplePost अकाउंट से साइन इन करें।",
-  "Last decision": "आख़िरी फ़ैसला"
+  "Last decision": "आख़िरी फ़ैसला",
+  "A category with this name already exists.": "इस नाम की कैटेगरी पहले से मौजूद है।",
+  "Accounts or category changed. Review the times or select the next slot again.": "खाते या श्रेणी बदल गई है। समय जाँचें या अगला स्लॉट फिर चुनें।",
+  "No shared slot. Choose a custom time for all accounts or schedule each account separately.": "कोई साझा स्लॉट नहीं है। सभी खातों के लिए एक समय चुनें या हर खाते के लिए अलग समय तय करें।",
+  "Select at least one day for each slot.": "हर स्लॉट के लिए कम से कम एक दिन चुनें।"
 }

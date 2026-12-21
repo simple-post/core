@@ -467,6 +467,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               accountOptions={preview.accountOptions}
               accountOverrides={tagged.accountOverrides}
               thread={tagged.thread}
+              accountSchedules={post.status === "scheduled" ? post.accountSchedules : undefined}
+              byAccount={!!post.accountSchedules?.length}
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null
               }

@@ -58,7 +58,9 @@ function CategoryRow({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(category.name);
   const [color, setColor] = useState<CategoryColor>(category.color);
-  const hasOwnSlots = scopes.some((scope) => scope.categoryId === category.id);
+  const hasOwnSlots = scopes.some(
+    (scope) => scope.categoryId === category.id && scope.slots.some((slot) => slot.weekdays.length > 0),
+  );
   const panelId = `category-panel-${category.id}`;
 
   return (
@@ -232,6 +234,7 @@ export function CategoriesSettings({
   const categories = useMemo(() => sortCategories(data ?? []), [data]);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
+  const duplicate = categories.some((category) => category.name.trim().toLowerCase() === newName.trim().toLowerCase());
   const [newColor, setNewColor] = useState<CategoryColor>("blue");
   const [deleting, setDeleting] = useState<PostCategorySummary | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -242,7 +245,7 @@ export function CategoriesSettings({
 
   const addCategory = async () => {
     const name = newName.trim();
-    if (!name) return;
+    if (!name || duplicate) return;
     try {
       await create.mutateAsync({ name, color: newColor });
       setNewName("");
@@ -333,11 +336,20 @@ export function CategoriesSettings({
               onChange={(event) => setNewName(event.target.value)}
               className="h-9"
             />
-            <Button type="submit" size="sm" disabled={busy || atLimit || !newName.trim()} className="shrink-0 gap-1.5">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={busy || atLimit || duplicate || !newName.trim()}
+              className="shrink-0 gap-1.5">
               <Plus className="size-3.5" aria-hidden />
               {copy("Add category")}
             </Button>
           </div>
+          {duplicate && (
+            <p role="alert" className="text-sm text-destructive">
+              {copy("A category with this name already exists.")}
+            </p>
+          )}
           <CategoryColorPicker value={newColor} onChange={setNewColor} disabled={busy || atLimit} />
           <Button
             type="button"

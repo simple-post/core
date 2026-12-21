@@ -27,6 +27,7 @@ export function postCardDateLabel(
   post: {
     status: string;
     createdAt?: Date | string | null;
+    accountSchedules?: Array<{ scheduledFor: Date | string }>;
     scheduledFor?: Date | string | null;
     publishedAt?: Date | string | null;
   },
@@ -34,8 +35,13 @@ export function postCardDateLabel(
   copy: SourceCopy,
   timeZone?: string,
 ) {
-  if (post.status === "scheduled" && post.scheduledFor)
+  if (post.status === "scheduled" && post.scheduledFor) {
+    const dates = [...new Set(post.accountSchedules?.map((row) => new Date(row.scheduledFor).getTime()))].sort(
+      (a, b) => a - b,
+    );
+    if (dates.length > 1) return dates.map((at) => formatDate(new Date(at), locale, timeZone)).join(" · ");
     return formatDate(new Date(post.scheduledFor), locale, timeZone);
+  }
   if (post.status === "published" && post.publishedAt)
     return copy("Published") + " · " + formatDate(new Date(post.publishedAt), locale, timeZone);
   const eventTime =

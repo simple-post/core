@@ -1968,5 +1968,9 @@
   "Reset": "Sıfırla",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Bu hesabın bağlantısını keserseniz planlanmış teslimatlar başarısız olabilir. Yayınlanan gönderiler yayında kalır.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "İşletim sisteminize uygun komutu kullanın. Satırın tamamını kopyalayın, ardından SimplePost hesabınızla oturum açın.",
-  "Last decision": "Son karar"
+  "Last decision": "Son karar",
+  "A category with this name already exists.": "Bu adla bir kategori zaten var.",
+  "Accounts or category changed. Review the times or select the next slot again.": "Hesaplar veya kategori değişti. Saatleri kontrol edin veya sonraki zamanı tekrar seçin.",
+  "No shared slot. Choose a custom time for all accounts or schedule each account separately.": "Ortak zaman yok. Tüm hesaplar için özel bir saat seçin veya her hesabı ayrı planlayın.",
+  "Select at least one day for each slot.": "Her saat için en az bir gün seçin."
 }

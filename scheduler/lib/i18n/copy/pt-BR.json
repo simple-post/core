@@ -2005,5 +2005,9 @@
   "Reset": "Redefinir",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "As entregas agendadas podem falhar se você desconectar esta conta. As publicações já feitas continuarão no ar.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Use o comando do seu sistema operacional. Copie a linha inteira e depois entre na sua conta SimplePost.",
-  "Last decision": "Última decisão"
+  "Last decision": "Última decisão",
+  "A category with this name already exists.": "Já existe uma categoria com este nome.",
+  "Accounts or category changed. Review the times or select the next slot again.": "As contas ou a categoria mudaram. Confira os horários ou selecione o próximo horário novamente.",
+  "No shared slot. Choose a custom time for all accounts or schedule each account separately.": "Não há horário em comum. Escolha um horário para todas as contas ou agende cada conta separadamente.",
+  "Select at least one day for each slot.": "Selecione pelo menos um dia para cada horário."
 }

@@ -1931,5 +1931,9 @@
   "Reset": "リセット",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "このアカウントの接続を解除すると、予約配信に失敗する場合があります。公開済みの投稿は引き続き表示されます。",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "お使いのOSに対応するコマンドを使用してください。行全体をコピーしてから、SimplePostアカウントでサインインしてください。",
-  "Last decision": "最終決定"
+  "Last decision": "最終決定",
+  "A category with this name already exists.": "この名前のカテゴリはすでに存在します。",
+  "Accounts or category changed. Review the times or select the next slot again.": "アカウントまたはカテゴリが変更されました。時刻を確認するか、次の枠を選び直してください。",
+  "No shared slot. Choose a custom time for all accounts or schedule each account separately.": "共通の空き枠がありません。全アカウントに共通の時刻を指定するか、個別に予約してください。",
+  "Select at least one day for each slot.": "各枠に少なくとも1つの曜日を選択してください。"
 }

@@ -27,6 +27,7 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { WEB_UPLOAD_MAX_FILES } from "@/lib/media-limits";
 import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
+import { slotDestinations, type SlotPrefill } from "@/lib/scheduling/slot-link";
 import { getLocalScheduledDateTimeError } from "@/lib/validations/scheduled-time";
 import type { Variant } from "@/lib/workspaces/contracts";
 import type { PostingMode } from "@/types";
@@ -50,7 +51,7 @@ interface WorkspacePostFormProps {
   post?: Item;
   recycle?: Item;
   plannedDay?: Date;
-  fromSlot?: boolean;
+  slot?: SlotPrefill;
   busy: boolean;
   run: Run;
   close: () => void;
@@ -72,7 +73,7 @@ function WorkspacePostFormContent({
   post,
   recycle,
   plannedDay,
-  fromSlot,
+  slot,
   busy,
   run,
   close,
@@ -111,31 +112,44 @@ function WorkspacePostFormContent({
     setScheduledTime,
     setPlanning,
     setQuotePostId,
+    setSelectedAccountIds,
     applyDefaultAccountIds,
     resetDraft,
   } = draft;
 
+  const plannedDayApplied = useRef(false);
   // New posts start from the destinations last used in this workspace, like Personal.
   useEffect(() => {
-    if (post || recycle || !isHydrated || accountsLoading) return;
+    if (post || recycle || plannedDay || plannedDayApplied.current || !isHydrated || accountsLoading) return;
     const defaults = preferredPostAccountIds(accounts, userId, w.id);
     if (defaults?.length) applyDefaultAccountIds(defaults);
-  }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, recycle, userId, w.id]);
+  }, [accounts, accountsLoading, applyDefaultAccountIds, isHydrated, post, recycle, plannedDay, userId, w.id]);
 
   // Calendar click-through: /schedule?day=… plans the new post on that day.
   const [defaultPlan] = useState(() =>
-    fromSlot && plannedDay ? localTime(plannedDay.toISOString()) : defaultPlannedTime(plannedDay),
+    slot && plannedDay ? localTime(plannedDay.toISOString()) : defaultPlannedTime(plannedDay),
   );
-  const plannedDayApplied = useRef(false);
   useEffect(() => {
-    if (post || !plannedDay || !isHydrated || plannedDayApplied.current) return;
+    if (accountsLoading || post || !plannedDay || !isHydrated || plannedDayApplied.current) return;
     plannedDayApplied.current = true;
     const plan = splitLocalTime(defaultPlan);
-    setPlanning({ dueAt: "", ...planning, mode: "schedule" });
+    const destinations = slot && slotDestinations(accounts, slot);
+    if (destinations) setSelectedAccountIds(destinations);
+    else {
+      const defaults = preferredPostAccountIds(accounts, userId, w.id);
+      if (defaults?.length) applyDefaultAccountIds(defaults);
+    }
+    setPlanning({ dueAt: "", ...planning, mode: "schedule", ...(slot && { categoryId: slot.category }) });
     setScheduledDate(plan.scheduledDate);
     setScheduledTime(plan.scheduledTime);
     router.replace(workspaceHref("/schedule", w.id), { scroll: false });
   }, [
+    accounts,
+    accountsLoading,
+    slot,
+    setSelectedAccountIds,
+    userId,
+    applyDefaultAccountIds,
     planning,
     setPlanning,
     defaultPlan,

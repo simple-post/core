@@ -381,3 +381,60 @@ it("lets an approver edit scheduled content or move it back to draft without gra
     }),
   );
 });
+
+it("replaces a hydrated selection with the calendar scope and permits later edits", () => {
+  mockBigBang = true;
+  mockNextSlots.mockReturnValue({ data: undefined });
+  mount(
+    createElement(WorkspacePostForm, {
+      workspace,
+      busy: false,
+      run: jest.fn(),
+      close: jest.fn(),
+      plannedDay: new Date(2031, 3, 7, 9, 30),
+      slot: { category: "news", accountIds: ["x1"], platforms: [] },
+    }),
+  );
+  expect(mockNextSlots).toHaveBeenLastCalledWith(expect.objectContaining({ accountIds: ["x1"], categoryId: "news" }));
+  const linkedin = screen.getByRole("button", { name: "LinkedIn: Company" });
+  expect(linkedin.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(linkedin);
+  expect(linkedin.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("explains disjoint team slots and shows the separate options without changing the review time", () => {
+  mockBigBang = true;
+  mockNextSlots.mockImplementation(({ sharedTime }) => ({
+    data: sharedTime
+      ? { platforms: [] }
+      : {
+          accounts: accounts.map((a, i) => ({
+            accountId: a.id,
+            platform: a.platform,
+            scheduledFor: new Date(2031, 3, 7, 9 + i, 30).toISOString(),
+          })),
+        },
+  }));
+  mount(editForm(jest.fn()));
+  expect(screen.getByText(/No shared slot/)).toBeTruthy();
+  expect(screen.getByText(/LinkedIn · .*9:30/)).toBeTruthy();
+  expect(screen.getByText(/X \(Twitter\) · .*10:30/)).toBeTruthy();
+});
+
+it("flags a previously applied slot when the new category needs another time", () => {
+  mockBigBang = true;
+  mockNextSlots.mockImplementation(({ categoryId }) => ({
+    data: {
+      platforms: accounts.map((a) => ({
+        platform: a.platform,
+        scheduledFor: new Date(2031, 3, 7, categoryId ? 15 : 9, 30).toISOString(),
+      })),
+    },
+  }));
+  mount(editForm(jest.fn()));
+  fireEvent.click(screen.getByRole("button", { name: /Schedule for next slot/ }));
+  fireEvent.click(screen.getByRole("radio", { name: "Team news" }));
+  expect(screen.getByText(/Accounts or category changed/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Schedule for next slot/ }));
+  expect(screen.queryByText(/Accounts or category changed/)).toBeNull();
+});

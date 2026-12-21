@@ -46,7 +46,11 @@ import {
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
-import { resolveScheduleTimes, staggeredScheduleErrors } from "@/lib/scheduling/per-platform-times";
+import {
+  canStaggerPlatforms,
+  resolveScheduleTimes,
+  staggeredScheduleErrors,
+} from "@/lib/scheduling/per-platform-times";
 import { webAccountOptions } from "@/lib/scheduling/web-options";
 import { isScheduledTimeError } from "@/lib/utils/api-response-error";
 import { hasImageContent } from "@/lib/validation/image-content";
@@ -909,6 +913,11 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
           accountOverrides={previewShown.accountOverrides ?? accountOverrides}
           thread={previewShown.thread ?? thread}
           previewDate={scheduledForPreview}
+          platformTimes={
+            postingMode === "schedule" && scheduling.perPlatform && canStaggerPlatforms(selectedAccounts)
+              ? scheduling.platformTimes
+              : undefined
+          }
           pdfPreviewEnabled={bigBangEnabled}
         />
       </div>

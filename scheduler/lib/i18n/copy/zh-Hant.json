@@ -1931,5 +1931,9 @@
   "Reset": "重設",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "中斷此帳號連線後，排程發佈可能會失敗。已發佈的貼文仍會保持上線。",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "使用適用於你作業系統的命令。複製整行，然後登入你的 SimplePost 帳號。",
-  "Last decision": "上次決定"
+  "Last decision": "上次決定",
+  "A category with this name already exists.": "已有相同名稱的類別。",
+  "Accounts or category changed. Review the times or select the next slot again.": "帳號或類別已變更。請檢查時間或重新選取下一個時段。",
+  "No shared slot. Choose a custom time for all accounts or schedule each account separately.": "沒有共同的空閒時段。請為所有帳號指定同一時間，或分別排程。",
+  "Select at least one day for each slot.": "請為每個時段至少選取一天。"
 }

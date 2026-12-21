@@ -28,7 +28,10 @@ it("customizes the end date or repeats indefinitely without listing dates", () =
   expect(screen.queryByText(/posts including the first/)).toBeNull();
   expect(screen.queryByText(/Apr 30, 2030/)).toBeNull();
   fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "date" } });
+  fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2030-01-30" } });
+  expect(screen.getByRole("alert").textContent).toBe("Invalid dates.");
   fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2030-07-31" } });
+  expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.change(screen.getByLabelText("Ends"), { target: { value: "never" } });
   expect(screen.queryByLabelText("End date")).toBeNull();
   expect(screen.queryByLabelText("Posts")).toBeNull();

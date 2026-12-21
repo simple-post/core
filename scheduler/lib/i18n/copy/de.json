@@ -1968,5 +1968,9 @@
   "Reset": "Zurücksetzen",
   "Scheduled deliveries may fail if you disconnect this account. Published posts will remain live.": "Geplante Zustellungen schlagen möglicherweise fehl, wenn du die Verbindung zu diesem Konto trennst. Veröffentlichte Beiträge bleiben online.",
   "Use the command for your operating system. Copy the full line, then sign in with your SimplePost account.": "Verwende den Befehl für dein Betriebssystem. Kopiere die vollständige Zeile und melde dich dann mit deinem SimplePost-Konto an.",
-  "Last decision": "Letzte Entscheidung"
+  "Last decision": "Letzte Entscheidung",
+  "A category with this name already exists.": "Eine Kategorie mit diesem Namen existiert bereits.",
+  "Accounts or category changed. Review the times or select the next slot again.": "Konten oder Kategorie geändert. Prüfe die Zeiten oder wähle den nächsten Termin erneut aus.",
+  "No shared slot. Choose a custom time for all accounts or schedule each account separately.": "Kein gemeinsamer Termin. Wähle eine eigene Uhrzeit für alle Konten oder plane jedes Konto separat.",
+  "Select at least one day for each slot.": "Wähle für jeden Termin mindestens einen Tag aus."
 }

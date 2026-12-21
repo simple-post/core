@@ -40,6 +40,7 @@ CREATE TABLE "social_discovery" (
     "url" TEXT NOT NULL,
     "target" JSONB,
     "publishedAt" TIMESTAMP(3) NOT NULL,
+    "lastSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "seen" BOOLEAN NOT NULL DEFAULT false,
     "dismissed" BOOLEAN NOT NULL DEFAULT false,
     "replyStatus" TEXT,
@@ -64,6 +65,7 @@ CREATE INDEX "social_monitor_paused_nextCheckAt_idx" ON "social_monitor"("paused
 CREATE UNIQUE INDEX "social_monitor_accountId_query_key" ON "social_monitor"("accountId", "query");
 
 -- CreateIndex
+CREATE INDEX "social_discovery_lastSeenAt_idx" ON "social_discovery"("lastSeenAt");
 CREATE INDEX "social_discovery_accountId_publishedAt_idx" ON "social_discovery"("accountId", "publishedAt");
 
 -- CreateIndex

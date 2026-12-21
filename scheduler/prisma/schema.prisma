@@ -1566,12 +1566,14 @@ model SocialDiscovery {
   url String
   target Json?
   publishedAt DateTime
+  lastSeenAt DateTime @default(now())
   seen Boolean @default(false)
   dismissed Boolean @default(false)
   replyStatus String?
   replyBody String?
   @@unique([accountId,nativeId])
   @@index([accountId,publishedAt])
+  @@index([lastSeenAt])
   @@map("social_discovery")
 }
 

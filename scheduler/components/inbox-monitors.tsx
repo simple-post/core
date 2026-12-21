@@ -79,11 +79,12 @@ export function InboxMonitors({
         body: JSON.stringify({ ...input, accountId: account?.id }),
       });
       const data = await response.json();
+      if (response.status === 409 && input.action === "reply") setReply("");
       if (!response.ok)
         throw new Error(typeof data.error === "string" ? data.error : "Check the connection and permissions.");
       return data;
     },
-    onSuccess: async (data, input) => {
+    onSuccess: (data, input) => {
       if (input.action === "save" || input.action === "search") {
         const query = String(input.query).trim();
         filter(tag ? query.replace(/^#/u, "").toLowerCase() : query);
@@ -96,9 +97,19 @@ export function InboxMonitors({
         setBody("");
         setReply("");
       }
+      if (input.action === "delete" && input.id === edit) cancelEdit();
+    },
+    onSettled: async () => {
       await feed.refetch();
     },
   });
+  function cancelEdit() {
+    setEdit("");
+    setName("");
+    setTerm("");
+    setTop(false);
+    setIntervalMinutes(60);
+  }
   if (!account || !feed.data) return null;
   const matches = feed.data.items.filter((i) => i.accountId === account.id && (!active || i.queries.includes(active)));
   const saved = feed.data.monitors.filter((m) => m.accountId === account.id);
@@ -221,6 +232,11 @@ export function InboxMonitors({
                   }>
                   {edit ? copy("Update monitor") : copy("Save monitor")}
                 </Button>
+                {edit && (
+                  <Button type="button" disabled={busy} variant="ghost" onClick={cancelEdit}>
+                    {copy("Cancel")}
+                  </Button>
+                )}
               </div>
             )}
           </form>
@@ -323,7 +339,7 @@ export function InboxMonitors({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
-                    if (canManage && !busy) action.mutate({ action: "seen", id: i.id });
+                    if (!i.seen && canManage && !busy) action.mutate({ action: "seen", id: i.id });
                   }}>
                   {copy("Open original")}
                 </a>
@@ -360,7 +376,7 @@ export function InboxMonitors({
                   </p>
                 </div>
               )}
-              {reply === i.id && (
+              {reply === i.id && !i.replyStatus && (
                 <form
                   className="flex flex-col items-end gap-2"
                   onSubmit={(e) => {
@@ -371,7 +387,7 @@ export function InboxMonitors({
                     autoResize
                     rows={2}
                     dir="auto"
-                    maxLength={5000}
+                    maxLength={platform === "threads" ? 500 : platform === "bluesky" ? 300 : 5000}
                     required
                     value={body}
                     onChange={(e) => setBody(e.target.value)}

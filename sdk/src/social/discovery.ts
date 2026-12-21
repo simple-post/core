@@ -104,7 +104,11 @@ export async function searchSocialPosts(
       return data.posts.map((p) => ({
         nativeId: p.uri,
         body: p.record.text,
-        url: "https://bsky.app/profile/" + p.author.handle + "/post/" + p.uri.split("/").at(-1),
+        url:
+          "https://bsky.app/profile/" +
+          encodeURIComponent(p.author.handle) +
+          "/post/" +
+          encodeURIComponent(p.uri.split("/").at(-1) ?? ""),
         author: p.author.handle,
         publishedAt: p.record.createdAt,
         target: {
@@ -127,7 +131,7 @@ export async function searchSocialPosts(
         );
       return data.items.map((v) => ({
         nativeId: v.id.videoId,
-        url: "https://www.youtube.com/watch?v=" + v.id.videoId,
+        url: "https://www.youtube.com/watch?v=" + encodeURIComponent(v.id.videoId),
         body: v.snippet.title,
         author: v.snippet.channelTitle,
         publishedAt: v.snippet.publishedAt,
@@ -166,7 +170,7 @@ export async function searchSocialPosts(
         );
       return (rows.data ?? []).map((a) => ({
         nativeId: a.id,
-        url: "https://x.com/i/status/" + a.id,
+        url: "https://x.com/i/status/" + encodeURIComponent(a.id),
         body: a.text,
         author: a.author_id,
         publishedAt: a.created_at,

@@ -64,17 +64,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
     const inboxAccountId = request.nextUrl.searchParams.get("inboxAccountId");
     const inboxScopes = enabledInboxScopes(platform);
-    if (inboxAccountId) {
-      if (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)))
-        throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
-      const account = await prisma.connectedAccount.findFirst({
-        where: { id: inboxAccountId, userId, workspaceId, platform },
-        select: { id: true, ...(platform === "instagram" && { tokenMetadata: true }) },
-      });
-      if (!account || inboxScopes.length === 0)
-        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
-    }
-
+    if (
+      inboxAccountId &&
+      (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)) ||
+        (userId !== session.user.id && !(await hasPlatformFeature(userId, "SOCIAL_INBOX", platform))))
+    )
+      throw new ForbiddenError("Inbox permissions are unavailable for this connection.");
     const instagramReconnect =
       platform === "instagram" && requestedReconnectId
         ? await prisma.connectedAccount.findFirst({
@@ -82,6 +77,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             select: { id: true, tokenMetadata: true },
           })
         : null;
+    if (inboxAccountId) {
+      const account =
+        platform === "instagram"
+          ? instagramReconnect
+          : await prisma.connectedAccount.findFirst({
+              where: { id: inboxAccountId, userId, workspaceId, platform },
+              select: { id: true },
+            });
+      if (!account || !inboxScopes.length)
+        throw new BadRequestError("Inbox permissions are unavailable for this connection.");
+    }
     const alreadyUsesFacebook = usesInstagramFacebookLogin(
       decryptTokenMetadata(instagramReconnect?.tokenMetadata ?? null),
     );

@@ -149,3 +149,23 @@ it.each([
     permission,
   ]);
 });
+
+it.each([false, true])("checks both workspace grants before Page inbox reconnect (owner %s)", async (enabled) => {
+  mockPlatform.mockImplementation(async (u, f) => f === "SOCIAL_INBOX" && (u !== "owner" || enabled));
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ id: "a", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  const res = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?workspace=team&inboxAccountId=a"),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  if (enabled) {
+    expect(new URL(res.headers.get("location")!).searchParams.get("scope")?.split(",")).toContain(
+      "instagram_manage_comments",
+    );
+    expect(prisma.connectedAccount.findFirst).toHaveBeenCalledTimes(1);
+  } else {
+    expect(res.status).toBe(403);
+    expect(prisma.connectedAccount.findFirst).not.toHaveBeenCalled();
+  }
+});

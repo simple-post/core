@@ -473,9 +473,15 @@ export function SocialInbox({
         ...(mentions && { mentions }),
         ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}),
       };
-      await (transport
+      const result = await (transport
         ? transport.refresh(input)
         : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
+      if (mentions) {
+        const failures = (result as { accounts?: { error?: string }[] })?.accounts?.flatMap((a) =>
+          a.error ? [a.error] : [],
+        );
+        if (failures?.length) setSyncError([...new Set(failures)].join(" "));
+      }
       await refresh();
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : copy("Could not refresh the inbox."));
@@ -560,7 +566,11 @@ export function SocialInbox({
             {accounts
               .filter(
                 (account) =>
-                  account.error || account.permissionUrl || account.needsLikePermission || account.noTrackedPosts,
+                  account.error ||
+                  account.needsMentionPermission ||
+                  account.permissionUrl ||
+                  account.needsLikePermission ||
+                  account.noTrackedPosts,
               )
               .map((account) => (
                 <div
@@ -569,7 +579,10 @@ export function SocialInbox({
                   <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
                   <PlatformIconBadge platform={account.platform} className="size-5" />
                   <span className="min-w-48 flex-1">
-                    {(account.error || account.permissionUrl || account.needsLikePermission) && (
+                    {(account.error ||
+                      account.needsMentionPermission ||
+                      account.permissionUrl ||
+                      account.needsLikePermission) && (
                       <>
                         <bdi>
                           {workspaceName || (workspaceId ? "" : copy("Personal Workspace"))} ·{" "}
@@ -579,7 +592,7 @@ export function SocialInbox({
                       </>
                     )}
                     {account.error ??
-                      (account.permissionUrl
+                      (account.permissionUrl || account.needsMentionPermission
                         ? copy("Reconnect to enable inbox activity.")
                         : account.needsLikePermission
                           ? copy("Reconnect to sync likes from X.")
@@ -587,17 +600,18 @@ export function SocialInbox({
                             ? copy("Activity is available for tweets published through SimplePost.")
                             : copy("Activity is available for posts published through SimplePost."))}
                   </span>
-                  {(account.permissionUrl || account.needsLikePermission) && canManage && (
-                    <Button asChild variant="outline" size="sm">
-                      <Link
-                        href={
-                          (transport && account.permissionUrl) ||
-                          reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)
-                        }>
-                        {copy("Reconnect")}
-                      </Link>
-                    </Button>
-                  )}
+                  {(account.permissionUrl || account.needsMentionPermission || account.needsLikePermission) &&
+                    canManage && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link
+                          href={
+                            (transport && account.permissionUrl) ||
+                            reconnectHref(account.id, workspaceHref("/inbox", workspaceId), workspaceId)
+                          }>
+                          {copy("Reconnect")}
+                        </Link>
+                      </Button>
+                    )}
                 </div>
               ))}
           </div>

@@ -126,6 +126,7 @@ export function registerInboxTools(
       if (platforms?.length === 0) return { accounts: [], hasMore: false };
       return refreshSocialInbox(userId, {
         ...input,
+        hideLinkedInMentions: true,
         platforms,
         excludeYouTube: true,
         workspaceId,

@@ -1007,3 +1007,27 @@ it("promotes a mention to an owned reply when the same native item is subsequent
     postId,
   });
 });
+
+it("does not fetch LinkedIn mentions for external or non-owner refreshes", async () => {
+  const original = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "linkedin";
+  try {
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: {
+        platform: "linkedin",
+        platformAccountId: "urn:li:organization:123",
+        scope: "rw_organization_admin w_organization_social_feed",
+      },
+    });
+    const web = await getSocialInbox(userId);
+    expect(web.accounts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: accountId, mentionStreams: ["linkedin"] })]),
+    );
+    await refreshSocialInbox(userId, { mentions: true, hideLinkedInMentions: true });
+    expect(listAccountMentions).not.toHaveBeenCalled();
+  } finally {
+    if (original === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = original;
+  }
+});

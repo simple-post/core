@@ -10,7 +10,7 @@ import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { getUserFeatures, requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
-import { allowedPlatforms } from "@/lib/inbound-mentions";
+import { oauthMentionPlatforms } from "@/lib/inbound-mentions";
 import { authLogger } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
@@ -70,7 +70,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           })
         : undefined;
     const nativeId = nativeAccount?.platformAccountId;
-    const inboxScopes = enabledInboxScopes(platform, nativeId, await allowedPlatforms(userId, session.user.id));
+    const inboxScopes = enabledInboxScopes(platform, nativeId, await oauthMentionPlatforms(userId, session.user.id));
     if (inboxAccountId) {
       if (!(await hasPlatformFeature(session.user.id, "SOCIAL_INBOX", platform)))
         throw new ForbiddenError("Inbox permissions are unavailable for this connection.");

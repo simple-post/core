@@ -1,5 +1,6 @@
 import { Feature } from "@prisma/client";
 
+import { scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { getUserFeatures } from "@/lib/features";
 
 export function tagFor(platform: string) {
@@ -19,4 +20,11 @@ export async function allowedPlatforms(owner: string, actor = owner) {
 export async function allowsPlatform(load: typeof allowedPlatforms, userId: string, platform: string, actor = userId) {
   const grants = await load(userId, actor);
   return grants.includes(platform);
+}
+
+export async function oauthMentionPlatforms(owner: string, actor: string) {
+  const grants = await allowedPlatforms(owner, actor);
+  if (grants.length === 0) return [];
+  const inbox = await scopedFeaturePlatforms("SOCIAL_INBOX", actor, owner);
+  return grants.filter((p) => !inbox || inbox.includes(p));
 }

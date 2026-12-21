@@ -14,7 +14,12 @@ import {
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import { appSettings } from "@/lib/config/runtime";
-import { intersectPlatforms, platformGrantWhere, scopedFeaturePlatforms } from "@/lib/feature-platforms";
+import {
+  hasPlatformFeature,
+  intersectPlatforms,
+  platformGrantWhere,
+  scopedFeaturePlatforms,
+} from "@/lib/feature-platforms";
 import { requireSocialInbox, usersWithFeature } from "@/lib/features";
 import { allowsPlatform, allowedPlatforms as mentionGrants } from "@/lib/inbound-mentions";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
@@ -706,7 +711,9 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
   );
   const platforms = intersectPlatforms(allowedPlatforms, selected);
   const ownerGrants = await mentionGrants(userId, actorId);
-  const grants = ownerGrants.filter((s) => !allowedPlatforms || allowedPlatforms.includes(s));
+  const grants = ownerGrants.filter(
+    (s) => (!options.hideLinkedInMentions || s !== "linkedin") && (!allowedPlatforms || allowedPlatforms.includes(s)),
+  );
   const streams = (p: string, id: string) => enabledMentionStreams(p, id).filter((s) => grants.includes(s));
   const limit = Math.max(1, Math.min(options.limit ?? 30, 100));
   const cursor = decodePostCursor(options.cursor);
@@ -814,7 +821,10 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
     }),
     accounts: accounts
       .filter(
-        (account) => supportsInbox(account.platform) || (account.platform === "telegram" && telegramMentionsEnabled()),
+        (account) =>
+          supportsInbox(account.platform) ||
+          streams(account.platform, account.platformAccountId).length > 0 ||
+          (account.platform === "telegram" && grants.includes("telegram") && telegramMentionsEnabled()),
       )
       .map((account) => ({
         id: account.id,
@@ -990,6 +1000,7 @@ export async function refreshSocialInbox(
     reset?: boolean;
     excludeYouTube?: boolean;
     actorId?: string;
+    hideLinkedInMentions?: boolean;
     mentions?: boolean;
     platform?: string;
     platforms?: string[];
@@ -1011,7 +1022,13 @@ export async function refreshSocialInbox(
       (options.excludeYouTube ? PlatformSchema.options.filter((platform) => platform !== "youtube") : undefined),
   );
   const ownerGrants = options.mentions ? await mentionGrants(userId, actorId) : [];
-  const streams = options.mentions ? ownerGrants.filter((s) => !platforms || platforms.includes(s)) : [];
+  const streams = options.mentions
+    ? ownerGrants.filter(
+        (s) =>
+          (s !== "linkedin" || (!options.hideLinkedInMentions && actorId === userId && !options.excludeYouTube)) &&
+          (!platforms || platforms.includes(s)),
+      )
+    : [];
   if (options.mentions && streams.length === 0) return { accounts: [], hasMore: false };
   const connected = await prisma.connectedAccount.findMany({
     where: {
@@ -1098,7 +1115,12 @@ export async function receiveTelegramMention(accountId: string, update: unknown)
     },
     select: { ...syncAccountSelect, username: true },
   });
-  if (!account?.username || !(await allowsPlatform(mentionGrants, account.userId, "telegram"))) return;
+  if (
+    !account?.username ||
+    !(await hasPlatformFeature(account.userId, "SOCIAL_INBOX", "telegram")) ||
+    !(await allowsPlatform(mentionGrants, account.userId, "telegram"))
+  )
+    return;
   const message = object(object(update).channel_post ?? object(update).message);
   const chat = object(message.chat);
   // Only public posts with a Telegram entity naming the connected channel are eligible.
@@ -1290,7 +1312,12 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
       const now = new Date();
       const claim = randomUUID();
       const scope = { account: { userId: account.userId, workspaceId: account.workspaceId } };
-      await prisma.socialMentionSync.createMany({ data: key, skipDuplicates: true });
+      try {
+        await prisma.socialMentionSync.createMany({ data: key, skipDuplicates: true });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") continue;
+        throw error;
+      }
       // Concurrent, failed and manually reset refreshes share the same spend limit.
       const cooldown = stream === "x" ? 6 * 60 * 60_000 : automatic ? 15 * 60_000 : 60_000;
       const owned = await prisma.socialMentionSync.updateMany({
@@ -1311,8 +1338,6 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
       statuses.push(status);
       try {
         const credentials = await refreshedAccount(account.userId, account.id, account.workspaceId);
-        if (stream === "instagram" && !state.managedInstagramId && process.env.INSTAGRAM_MENTIONS_VERIFY_TOKEN)
-          await subscribePageFeed(credentials.accessToken);
         const result = await listAccountMentions(socialAccount(credentials), {
           cursor: state.cursor ?? undefined,
           sinceId: stream === "x" ? (state.head ?? undefined) : undefined,
@@ -1333,6 +1358,22 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
           });
           continue;
         }
+        let subscribedId = state.managedInstagramId;
+        if (
+          stream === "instagram" &&
+          result.data.managedInstagramId &&
+          result.data.managedInstagramId !== state.managedInstagramId
+        ) {
+          subscribedId = result.data.managedInstagramId;
+          if (process.env.INSTAGRAM_MENTIONS_VERIFY_TOKEN) {
+            try {
+              await subscribePageFeed(credentials.accessToken);
+            } catch {
+              subscribedId = null;
+              status.error = "Could not subscribe to Instagram mentions. Check the connection and permissions.";
+            }
+          }
+        }
         const items = result.data.data;
         const previous = items.findIndex((item) => item.nativeId === state.head);
         // Initial sync bootstraps the newest page. Later refreshes drain the interval to the previous head.
@@ -1347,17 +1388,20 @@ async function refreshMentionAccounts(accounts: SyncAccount[], platforms: string
             data: {
               cursor: cursor ?? null,
               drainPages: cursor ? state.drainPages + 1 : 0,
+              ...(cursor && stream !== "x" && !automatic ? { nextAttemptAt: null } : {}),
               pendingHead: cursor ? head : null,
               head: cursor ? state.head : head,
               claim: null,
-              ...(stream === "instagram" ? { managedInstagramId: result.data.managedInstagramId ?? null } : {}),
+              ...(stream === "instagram"
+                ? { managedInstagramId: result.data.managedInstagramId ? subscribedId : null }
+                : {}),
             },
           });
           if (!locked.count) return;
           const received = previous < 0 ? items : items.slice(0, previous);
           await insertMentions(tx, account, stream, received);
           status.processed = received.length;
-          status.hasMore = Boolean(cursor);
+          status.hasMore = Boolean(cursor) && stream !== "x" && !automatic;
         });
       } catch {
         status.error = "Could not refresh account mentions. Check the connection and permissions.";

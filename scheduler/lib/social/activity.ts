@@ -23,7 +23,7 @@ import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
 import { enabledInboxScopes, hasInboxScopes } from "./permissions";
-import { checkStoryReply, sendStoryReply, storyOpen } from "./story-replies";
+import { validateStoryTarget, checkStoryReply, sendStoryReply, storiesEnabled, storyOpen } from "./story-replies";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
 
@@ -694,7 +694,16 @@ export async function getSocialInbox(userId: string, options: SocialInboxQuery =
         kind: options.kind,
         platform: { in: platforms },
         accountId: options.accountId,
-        ...(options.needsReply ? { canReply: true, replies: { none: { status: "sent" } } } : {}),
+        ...(options.needsReply
+          ? {
+              canReply: true,
+              NOT: {
+                kind: "story_reply",
+                ...(storiesEnabled() ? { eventAt: { lte: new Date(Date.now() - 86_400_000) } } : {}),
+              },
+              replies: { none: { status: "sent" } },
+            }
+          : {}),
         ...(cursor
           ? { OR: [{ eventAt: { lt: cursor.createdAt } }, { eventAt: cursor.createdAt, id: { lt: cursor.id } }] }
           : {}),
@@ -1381,6 +1390,7 @@ export async function sendSocialReply(
   if (!item.canReply) throw new BadRequestError("Replies are unavailable for this item.");
   const account = await refreshedAccount(userId, item.accountId, workspaceId);
   await requireSocialInbox(userId);
+  if (item.kind === "story_reply") validateStoryTarget(account, object(item.providerData).recipient);
   if (item.platform === "threads") {
     await checkThreadsReply(account, item);
     // A competing delivery can finish during a paginated read. The pending

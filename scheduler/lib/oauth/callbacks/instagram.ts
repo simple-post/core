@@ -130,8 +130,6 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
       return NextResponse.redirect(`${ctx.baseURL}/inbox?connection=account`);
     if (!ctx.reconnectAccountId) platformAccountId = ctx.inboxIdentity;
   }
-  if (ctx.scope?.split(/[,\s]+/u).includes("instagram_business_manage_messages"))
-    await subscribeStories(platformAccountId, longLivedToken, false);
   await upsertConnectedAccount({
     userId: ctx.userId,
     ...(ctx.workspaceId && { workspaceId: ctx.workspaceId, initiatorId: ctx.initiatorId }),
@@ -149,5 +147,6 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
     profilePicture: profile.profile_picture_url || null,
   });
 
+  await subscribeStories(platformAccountId, longLivedToken, false, ctx.userId, ctx.scope);
   return NextResponse.redirect(`${ctx.baseURL}/accounts?success=true&platform=instagram`);
 }

@@ -5,7 +5,6 @@ import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-
 import { getReconnectImpact } from "@/lib/accounts/reconnect-impact";
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
-import { hasPlatformFeature } from "@/lib/feature-platforms";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireAuth } from "@/lib/middleware/auth";
 import { upsertConnectedAccount } from "@/lib/oauth";
@@ -183,20 +182,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const scope = data.scope || null;
-    if (
-      data.instagramViaFacebook &&
-      scope?.split(/[,\s]+/u).includes("instagram_manage_messages") &&
-      (await hasPlatformFeature(owner.userId, "SOCIAL_INBOX", "instagram"))
-    ) {
-      for (const a of selectedAccounts)
-        await subscribeStories(
-          a.id,
-          decryptConnectedAccountSecrets({ accessToken: a.accessToken, refreshToken: null, tokenMetadata: null })
-            .accessToken,
-          true,
-        );
-    }
-
     await prisma.$transaction(async (tx) => {
       for (const account of selectedAccounts) {
         const displayName = account.name || account.username || account.id;
@@ -240,6 +225,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await tx.pendingOAuthConnection.delete({ where: { id: pending.id } });
     }, CONNECTED_ACCOUNT_CREDENTIAL_TRANSACTION_OPTIONS);
 
+    if (data.instagramViaFacebook && scope?.split(/[,\s]+/u).includes("instagram_manage_messages"))
+      for (const a of selectedAccounts)
+        await subscribeStories(
+          a.id,
+          decryptConnectedAccountSecrets({ accessToken: a.accessToken, refreshToken: null, tokenMetadata: null })
+            .accessToken,
+          true,
+          owner.userId,
+          scope,
+        );
     await recordFunnelEvent(session.user.id, "social_connection_completed", {
       key: `pending:${pending.id}`,
       properties: { platform: pending.platform, source: data.source },

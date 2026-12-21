@@ -255,7 +255,7 @@ function InboxRow({
                 aria-label={copy("Write a reply")}
                 placeholder={copy("Write a reply…")}
                 autoFocus
-                maxLength={5000}
+                maxLength={item.kind === "story_reply" ? 1000 : 5000}
                 value={body}
                 disabled={replying}
                 onChange={(event) => {

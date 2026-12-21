@@ -2,8 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { z } from "zod";
 
-import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
+import { getVerifiedInstagramProfileIds, usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
+import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
@@ -50,23 +51,48 @@ export async function receiveStories(raw: Buffer, signature: string) {
   const direct = validSignature(raw, signature, getPlatformOAuthConfig("instagram")?.clientSecret);
   const page = validSignature(raw, signature, getPlatformOAuthConfig("facebook")?.clientSecret);
   if (!storiesEnabled() || (!direct && !page)) return 403;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw.toString("utf8"));
+  } catch {
+    return 400;
+  }
   const parsed = z
     .object({
       object: z.literal("instagram"),
       entry: z.array(z.object({ messaging: z.array(z.unknown()).optional() })),
     })
-    .safeParse(JSON.parse(raw.toString("utf8")));
+    .safeParse(payload);
   if (!parsed.success) return 200;
   for (const entry of parsed.data.entry)
     for (const value of entry.messaging ?? []) {
       const event = parseStoryEvent(value);
       if (!event) continue;
+      // Legacy recipient IDs are encrypted. Narrow possible aliases by the Story ID
+      // before decrypting, then verify both the recipient and exact placement below.
+      const aliases = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT DISTINCT rel."A" AS id
+        FROM "post" p JOIN "_ConnectedAccountToPost" rel ON rel."B" = p.id
+        WHERE p."publishedAt" >= ${new Date(event.eventAt.getTime() - 2 * day)}
+          AND (p."accountResults" -> rel."A" ->> 'postId' = ${event.story}
+            OR p."accountResults" -> rel."A" -> 'placementResults'
+              @> jsonb_build_array(jsonb_build_object('postId', ${event.story}::text)))
+      `;
       const accounts = await prisma.connectedAccount.findMany({
-        where: { platform: "instagram", platformAccountId: event.recipient },
-        select: { id: true, scope: true, userId: true, tokenMetadata: true },
+        where: {
+          platform: "instagram",
+          OR: [{ platformAccountId: event.recipient }, { id: { in: aliases.map(({ id }) => id) } }],
+        },
+        select: { id: true, scope: true, userId: true, tokenMetadata: true, platformAccountId: true },
       });
       for (const account of accounts) {
-        const viaPage = usesInstagramFacebookLogin(decryptTokenMetadata(account.tokenMetadata));
+        const metadata = decryptTokenMetadata(account.tokenMetadata);
+        if (
+          account.platformAccountId !== event.recipient &&
+          !getVerifiedInstagramProfileIds(metadata).includes(event.recipient)
+        )
+          continue;
+        const viaPage = usesInstagramFacebookLogin(metadata);
         if (
           !(viaPage ? page : direct) ||
           !account.scope
@@ -99,10 +125,9 @@ export async function receiveStories(raw: Buffer, signature: string) {
         });
         if (!post) continue;
         const nativeId = "story:" + event.mid;
-        await prisma.socialActivityItem.upsert({
-          where: { accountId_nativeId: { accountId: account.id, nativeId } },
-          update: {},
-          create: {
+        await prisma.socialActivityItem.createMany({
+          skipDuplicates: true,
+          data: {
             userId: account.userId,
             accountId: account.id,
             platform: "instagram",
@@ -131,17 +156,41 @@ export function checkStoryReply(eventAt: Date, text: string) {
 function graph(viaPage: boolean, profile: string) {
   return viaPage ? "https://graph.facebook.com/v25.0/me" : "https://graph.instagram.com/v25.0/" + id.parse(profile);
 }
-export async function subscribeStories(profile: string, token: string, viaPage: boolean) {
+export async function subscribeStories(
+  profile: string,
+  token: string,
+  viaPage: boolean,
+  userId: string,
+  scope?: string | null,
+) {
+  if (!storiesEnabled()) return;
+  const granted = new Set(scope?.split(/[,\s]+/u));
+  if (
+    viaPage
+      ? !granted.has("instagram_manage_messages") || !granted.has("pages_manage_metadata")
+      : !granted.has("instagram_business_manage_messages")
+  )
+    return;
+  try {
+    if (await hasPlatformFeature(userId, "SOCIAL_INBOX", "instagram")) await subscribe(profile, token, viaPage);
+  } catch {
+    authLogger.warn({ viaPage }, "Instagram Story subscription failed. Reconnect to retry.");
+  }
+}
+async function subscribe(profile: string, token: string, viaPage: boolean) {
   if (!storiesEnabled()) return;
   const url = graph(viaPage, profile) + "/subscribed_apps";
   const headers = { Authorization: "Bearer " + token };
-  const current = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+  const current = await fetch(url + "?fields=id,subscribed_fields", { headers, signal: AbortSignal.timeout(8000) });
   if (!current.ok) throw new BadRequestError("Could not check Instagram webhook subscriptions.");
   const apps = z
     .object({ data: z.array(z.object({ id: z.string(), subscribed_fields: z.array(z.string()).optional() })) })
     .parse(await current.json());
-  const client = getPlatformOAuthConfig(viaPage ? "facebook" : "instagram")?.clientId;
-  const fields = new Set(apps.data.find((app) => app.id === client)?.subscribed_fields);
+  const clients = new Set(["facebook", "instagram"].map((p) => getPlatformOAuthConfig(p)?.clientId).filter(Boolean));
+  const existing = apps.data.filter((a) => clients.has(a.id));
+  if (existing.some((a) => !a.subscribed_fields))
+    throw new BadRequestError("Could not verify existing webhook fields.");
+  const fields = new Set(existing.flatMap((a) => a.subscribed_fields ?? []));
   if (fields.has("messages")) return;
   fields.add("messages");
   const response = await fetch(url, {
@@ -150,25 +199,50 @@ export async function subscribeStories(profile: string, token: string, viaPage: 
     body: new URLSearchParams({ subscribed_fields: [...fields].join(",") }),
     signal: AbortSignal.timeout(8000),
   });
+  if (!response.ok) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
   const result = await response.json();
-  if (!response.ok || !result.success) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
+  if (!result.success) throw new BadRequestError("Could not subscribe to Instagram Story replies.");
 }
-export async function sendStoryReply(
+export function validateStoryTarget(
   account: { platformAccountId: string; tokenMetadata?: unknown; accessToken: string; scope?: string | null },
   recipient: unknown,
-  body: string,
 ) {
   const page = usesInstagramFacebookLogin(account.tokenMetadata);
   if (
     !account.scope?.split(/[,\s]+/u).includes(page ? "instagram_manage_messages" : "instagram_business_manage_messages")
   )
     throw new BadRequestError("Reconnect Instagram to reply privately.");
-  const response = await fetch(graph(page, account.platformAccountId) + "/messages", {
+  if (!id.safeParse(recipient).success) throw new BadRequestError("Invalid Instagram reply recipient.");
+  return graph(page, account.platformAccountId) + "/messages";
+}
+export async function sendStoryReply(
+  account: Parameters<typeof validateStoryTarget>[0],
+  recipient: unknown,
+  body: string,
+) {
+  const response = await fetch(validateStoryTarget(account, recipient), {
+    redirect: "error",
+    cache: "no-store",
     method: "POST",
     headers: { Authorization: "Bearer " + account.accessToken, "Content-Type": "application/json" },
     body: JSON.stringify({ recipient: { id: id.parse(recipient) }, message: { text: body } }),
     signal: AbortSignal.timeout(12_000),
   });
+  if ([400, 401, 403, 404, 422, 429].includes(response.status))
+    return {
+      ok: false,
+      error: {
+        code:
+          response.status === 429
+            ? "rate_limited"
+            : response.status === 401
+              ? "authentication"
+              : response.status === 403
+                ? "permission_required"
+                : "invalid_request",
+        message: "Instagram rejected the reply. Check messaging access and the reply window.",
+      },
+    } as const;
   if (!response.ok) throw new Error("Check Instagram for delivery.");
   const result = z.object({ message_id: z.string().min(1) }).parse(await response.json());
   return { ok: true as const, data: { nativeId: result.message_id, nativeUrl: undefined } };

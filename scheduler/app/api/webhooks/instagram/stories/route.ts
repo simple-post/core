@@ -1,10 +1,16 @@
+import { timingSafeEqual } from "node:crypto";
+
 import { receiveStories } from "@/lib/social/story-replies";
 export function GET(req: Request) {
   const query = new URL(req.url).searchParams;
+  const token = Buffer.from(query.get("hub.verify_token") ?? "");
+  const expected = Buffer.from(process.env.INSTAGRAM_STORY_VERIFY_TOKEN ?? "");
   if (
     !process.env.INSTAGRAM_STORY_VERIFY_TOKEN ||
     query.get("hub.mode") !== "subscribe" ||
-    query.get("hub.verify_token") !== process.env.INSTAGRAM_STORY_VERIFY_TOKEN
+    !query.get("hub.challenge") ||
+    token.length !== expected.length ||
+    !timingSafeEqual(token, expected)
   )
     return new Response(null, { status: 403 });
   return new Response(query.get("hub.challenge"), { headers: { "Content-Type": "text/plain" } });

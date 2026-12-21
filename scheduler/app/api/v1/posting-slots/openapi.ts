@@ -17,14 +17,11 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "Get posting time slots",
       description:
-        "Lists the user's recurring weekly posting time slots (local wall-clock times). `scopes` (platform and category specific slots) and the `workspace` parameter require the advanced scheduling feature; `workspace` returns 403 otherwise.",
+        "Lists weekly posting times in local time. Each scope applies to an account, a category, both or the whole workspace.",
       security: userAuthSecurity,
       requestParams: {
         query: z.object({
-          workspace: z
-            .string()
-            .optional()
-            .describe("Team workspace id. Requires the advanced scheduling feature; returns 403 otherwise."),
+          workspace: z.string().optional().describe("Team workspace id."),
         }),
       },
       responses: {
@@ -38,14 +35,11 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "Replace posting time slots",
       description:
-        "Replaces the general recurring weekly posting time slots only; platform and category specific slots are left untouched. Replacing a single platform and/or category scope, or a team workspace's slots (workspace Admin) with `workspace`, requires the advanced scheduling feature; returns 403 otherwise.",
+        "Replaces only the specified weekly slots. Omit accountId and categoryId to replace general slots. Only admins can change slots in a team workspace.",
       security: userAuthSecurity,
       requestParams: {
         query: z.object({
-          workspace: z
-            .string()
-            .optional()
-            .describe("Team workspace id. Requires the advanced scheduling feature; returns 403 otherwise."),
+          workspace: z.string().optional().describe("Team workspace id."),
         }),
       },
       requestBody: {

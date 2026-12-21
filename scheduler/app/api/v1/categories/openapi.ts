@@ -18,8 +18,7 @@ export default defineRoute({
       operationId: "listPostCategories",
       tags: ["Posts"],
       summary: "List post categories",
-      description:
-        "Requires the advanced scheduling feature; returns 403 otherwise. Lists the categories of the Personal workspace, or of a team workspace the user belongs to.",
+      description: "Lists the categories of the Personal workspace, or of a team workspace the user belongs to.",
       security: userAuthSecurity,
       requestParams: { query: workspaceQuery },
       responses: {
@@ -33,7 +32,7 @@ export default defineRoute({
       tags: ["Posts"],
       summary: "Create a post category",
       description:
-        "Requires the advanced scheduling feature; returns 403 otherwise. Names are unique per workspace (case-insensitive), at most 40 characters; at most 20 categories per workspace. Team workspaces require an Admin.",
+        "Names are unique per workspace (case-insensitive), at most 40 characters; at most 20 categories per workspace. Team workspaces require an Admin.",
       security: userAuthSecurity,
       requestParams: { query: workspaceQuery },
       requestBody: {

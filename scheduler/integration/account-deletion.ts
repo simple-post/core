@@ -61,7 +61,7 @@ async function main() {
         ? Response.json({ name: "validation_error", message: "Fixture failure" }, { status: 422 })
         : Response.json({ id: "local-completion" });
     }
-    code = message.subject.match(/^\d{6}/)[0];
+    code = message.subject.match(/: (\d{6})$/)[1];
     return Response.json({ id: "local-code" });
   };
 

@@ -342,18 +342,6 @@ const CASES: Case[] = [
   { label: "discard_scheduled_post", tool: "discard_scheduled_post", args: () => ({ postId: DISCARD }) },
 ];
 
-/** Cases whose output breaks the declared schema; they run as it.failing. */
-const SCHEMA_BUGS: Record<string, string> = {
-  // KNOWN BUG: inspect_posts adds disconnectedPublications, which its closed output schema does not declare (lib/mcp/tools/posts.ts:778)
-  inspect_posts: "disconnectedPublications is undeclared",
-  "inspect_posts (published post)": "disconnectedPublications is undeclared",
-  "inspect_posts (posted)": "disconnectedPublications is undeclared",
-  // KNOWN BUG: post categories now include paused (lib/db/index.ts:46), which the post category schema does not declare (lib/mcp/tools/scheduling.ts:66)
-  "create_post (scheduled, category, first comment, UTM)": "category.paused is undeclared",
-  "inspect_posts (scheduled post)": "category.paused is undeclared",
-  update_scheduled_post: "category.paused is undeclared",
-};
-
 const outputSchemaOf = (name: string) => tools.find((tool) => tool.name === name)?.outputSchema;
 
 it("covers every tool that declares an output schema", () => {
@@ -377,11 +365,5 @@ describe("structuredContent matches the declared output schema", () => {
     }
     expect(strictSchemaErrors(schema!, structured)).toEqual([]);
   };
-  it.each(CASES.filter((entry) => !SCHEMA_BUGS[entry.label]).map((entry) => [entry.label, entry] as const))(
-    "%s",
-    async (_label, entry) => run(entry),
-  );
-  const failing = CASES.filter((entry) => SCHEMA_BUGS[entry.label]);
-  if (failing.length > 0)
-    it.failing.each(failing.map((entry) => [entry.label, entry] as const))("%s", async (_label, entry) => run(entry));
+  it.each(CASES.map((entry) => [entry.label, entry] as const))("%s", async (_label, entry) => run(entry));
 });

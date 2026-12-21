@@ -434,8 +434,7 @@ describe("LinkedIn PDF documents", () => {
     expect(await storedPost(post.id)).toMatchObject({ media: [] });
   });
 
-  // KNOWN BUG: updateScheduledPost never checks document media against BIGBANG; only the MCP schema does (lib/mcp/tools/posts.ts:1129).
-  it.failing("refuses document media in the update_scheduled_post handler itself without BIGBANG", async () => {
+  it("refuses document media in the update_scheduled_post handler itself without BIGBANG", async () => {
     const post = await draft({ message: "Plain", accountIds: [PLAIN_LI] }, plain);
 
     // The MCP schema strips documents first, so call the registered handler's implementation directly.
@@ -445,8 +444,7 @@ describe("LinkedIn PDF documents", () => {
     expect(await storedPost(post.id)).toMatchObject({ media: [] });
   });
 
-  // KNOWN BUG: a stored PDF draft is scheduled without a BIGBANG check, then output validation fails after the commit (lib/mcp/tools/posts.ts:1129, lib/mcp/server.ts:1630).
-  it.failing("refuses to schedule a previously saved PDF draft without BIGBANG and leaves it unchanged", async () => {
+  it("refuses to schedule a previously saved PDF draft without BIGBANG and leaves it unchanged", async () => {
     await insertPost(
       "tp-pdf-legacy",
       {

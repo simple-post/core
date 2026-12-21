@@ -468,8 +468,7 @@ describe("team-only member", () => {
     expect(categories.categories).toContainEqual(expect.objectContaining({ id: categoryId }));
   });
 
-  // KNOWN BUG: web slot/category reads bill the member instead of the workspace (app/api/v1/posting-slots/route.ts:28, app/api/v1/categories/route.ts:17)
-  it.failing("reads workspace slots and categories through the web", async () => {
+  it("reads workspace slots and categories through the web", async () => {
     const session = web(user);
     expect((await session.request("GET", `/api/v1/posting-slots?workspace=${wid}`)).status).toBe(200);
     expect((await session.request("GET", `/api/v1/categories?workspace=${wid}`)).status).toBe(200);
@@ -487,8 +486,7 @@ describe("team-only member", () => {
     await web(admin).post(`/api/v1/categories?workspace=${wid}`, { name: "PW admin via web" });
   });
 
-  // KNOWN BUG: scheduling tools keep the team-only read-only flag, so workspace writes report "trial ended" (lib/mcp/tools/scheduling-tools.ts:244, lib/mcp/registration.ts:85)
-  it.failing("changes workspace slots and categories through MCP", async () => {
+  it("changes workspace slots and categories through MCP", async () => {
     const client = mcp(tokens[user]);
     await expect(client.call("update_posting_slots", { workspaceId: wid, slots })).resolves.toMatchObject({
       workspaceId: wid,
@@ -498,13 +496,46 @@ describe("team-only member", () => {
     ).resolves.toMatchObject({ category: { name: "PW team-only MCP" } });
   });
 
-  // KNOWN BUG: web slot/category writes require the member's own plan (app/api/v1/posting-slots/route.ts:49, app/api/v1/categories/route.ts:29)
-  it.failing("changes workspace slots and categories through the web", async () => {
+  it("changes workspace slots and categories through the web", async () => {
     const session = web(user);
     expect((await session.request("PUT", `/api/v1/posting-slots?workspace=${wid}`, { slots })).status).toBe(200);
     expect(
       (await session.request("POST", `/api/v1/categories?workspace=${wid}`, { name: "PW team-only web" })).status,
     ).toBe(201);
+  });
+
+  it("finds the next workspace slot on both clients without a personal plan", async () => {
+    const session = web(user);
+    await session.put(`/api/v1/posting-slots?workspace=${wid}`, { slots });
+    const result = await mcp(tokens[user]).call<{ accounts: { accountId: string; scheduledFor: string }[] }>(
+      "get_next_posting_slots",
+      { workspaceId: wid, accountIds: [accountId], timeZone: "UTC" },
+    );
+    const webResult = await session.get<{ accounts: { accountId: string; scheduledFor: string }[] }>(
+      `/api/v1/posting-slots/next?workspace=${wid}&accountIds=${accountId}&timeZone=UTC`,
+    );
+    expect(result.accounts).toEqual([expect.objectContaining({ accountId, scheduledFor: expect.any(String) })]);
+    // MCP also supplies a formatted localTime. Compare the actual destination and instant.
+    expect(webResult.accounts).toMatchObject([{ accountId, scheduledFor: result.accounts[0].scheduledFor }]);
+  });
+
+  it("keeps personal scheduling behind billing and workspace changes behind the Admin role", async () => {
+    const session = web(user);
+    expect((await session.request("PUT", "/api/v1/posting-slots", { slots })).status).toBe(402);
+    expect((await session.request("POST", "/api/v1/categories", { name: "Personal" })).status).toBe(402);
+    expect((await web(ids.editor).request("PUT", `/api/v1/posting-slots?workspace=${wid}`, { slots })).status).toBe(
+      403,
+    );
+    const { category } = await session.post<{ category: { id: string } }>(`/api/v1/categories?workspace=${wid}`, {
+      name: "Team category",
+    });
+    const personal = await createCategory(user, null, { name: "Private" });
+    const disguised = `/api/v1/categories/${personal.id}?workspace=${wid}`;
+    expect((await session.request("DELETE", disguised)).status).toBe(402);
+    const url = `/api/v1/categories/${category.id}`;
+    expect((await web(ids.editor).request("PATCH", url, { name: "Denied" })).status).toBe(403);
+    expect((await session.request("PATCH", url, { name: "Updated category" })).status).toBe(200);
+    expect((await session.request("DELETE", url)).status).toBe(200);
   });
 
   // CURRENT BEHAVIOR (decision pending): should a team-only member read a workspace inbox? Both clients refuse today.

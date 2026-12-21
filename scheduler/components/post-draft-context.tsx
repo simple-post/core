@@ -45,6 +45,8 @@ export interface WorkspacePlanning {
 }
 
 export interface PostDraftState {
+  /** Keep the version loaded with the draft across background refetches and customize pages. */
+  expectedUpdatedAt?: string;
   preview?: { id: string; platform: string };
   message: string;
   media: MediaFile[];
@@ -264,6 +266,7 @@ function normalizeStoredDraft(value: unknown): PostDraftState | null {
   }
 
   return {
+    expectedUpdatedAt: typeof candidate.expectedUpdatedAt === "string" ? candidate.expectedUpdatedAt : undefined,
     preview:
       isRecord(candidate.preview) &&
       typeof candidate.preview.id === "string" &&
@@ -399,6 +402,7 @@ export function PostDraftProvider({
   const [isHydrated, setIsHydrated] = useState(initialDraft !== undefined);
   const [storageError, setStorageError] = useState<string | null>(null);
   const recoveryStorageKey = session?.user?.id ? `simplepost:recovery-draft:v1:${session.user.id}` : null;
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState(initial.expectedUpdatedAt);
   const [message, setMessageState] = useState(initial.message);
   const [media, setMediaState] = useState<MediaFile[]>(initial.media);
   const [selectedAccountIds, setSelectedAccountIdsState] = useState<string[]>(initial.selectedAccountIds);
@@ -419,6 +423,7 @@ export function PostDraftProvider({
 
   const setDraftState = useCallback((draft: PostDraftState) => {
     draftRef.current = draft;
+    setExpectedUpdatedAt(draft.expectedUpdatedAt);
     setMessageState(draft.message);
     setMediaState(draft.media);
     setSelectedAccountIdsState(draft.selectedAccountIds);
@@ -644,7 +649,10 @@ export function PostDraftProvider({
       if (recovery.path !== window.location.pathname) return;
       const recoveredDraft = normalizeStoredDraft(recovery.draft);
       if (recoveredDraft) {
-        setDraftState(recoveredDraft);
+        setDraftState({
+          ...recoveredDraft,
+          expectedUpdatedAt: recoveredDraft.expectedUpdatedAt ?? initial.expectedUpdatedAt,
+        });
         persistDraft(recoveredDraft);
       }
       window.sessionStorage.removeItem(recoveryStorageKey);
@@ -652,7 +660,7 @@ export function PostDraftProvider({
     } catch {
       setStorageError("Draft could not be restored from this browser.");
     }
-  }, [isHydrated, persistDraft, recoveryStorageKey, setDraftState]);
+  }, [initial.expectedUpdatedAt, isHydrated, persistDraft, recoveryStorageKey, setDraftState]);
 
   const updateAccountOverride = useCallback(
     (accountId: string, updates: Partial<DraftAccountOverride>) => {
@@ -771,6 +779,7 @@ export function PostDraftProvider({
   const value = useMemo<PostDraftContextValue>(
     () => ({
       workspaceId,
+      expectedUpdatedAt,
       hasDraftContent,
       isHydrated,
       storageError: storageErrorCopy(storageError, copy),
@@ -821,6 +830,7 @@ export function PostDraftProvider({
     }),
     [
       workspaceId,
+      expectedUpdatedAt,
       copy,
       accountOptions,
       accountOverrides,

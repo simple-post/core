@@ -43,7 +43,7 @@ it("still authenticates an allowed read without changing the browser/API/CLI pat
   expect(auth.api.getSession).not.toHaveBeenCalled();
 });
 
-it.each([false, undefined])("preserves existing non-Muse REST access (%s)", async (enforceRestScopes) => {
+it.each([false, undefined])("enforces narrow scopes for existing non-Muse tokens (%s)", async (enforceRestScopes) => {
   jest.mocked(authenticateMcpToken).mockResolvedValue({
     user: { id: "existing-client" },
     session: { scope: "accounts:read", enforceRestScopes },
@@ -52,7 +52,7 @@ it.each([false, undefined])("preserves existing non-Muse REST access (%s)", asyn
     method: "POST",
     headers: { authorization: "Bearer sp_mcp_existing" },
   });
-  await expect(requireAuth(req)).resolves.toMatchObject({ user: { id: "existing-client" } });
+  await expect(requireAuth(req)).rejects.toMatchObject({ statusCode: 403 });
   expect(auth.api.getSession).not.toHaveBeenCalled();
 });
 

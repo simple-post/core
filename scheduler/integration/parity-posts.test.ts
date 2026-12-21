@@ -613,8 +613,7 @@ describe("concurrent edits", () => {
     return mcpCreate(u, { message, accountIds: [u.accounts.x], postingMode: "schedule", scheduledFor: futureAt(3) });
   }
 
-  // KNOWN BUG: the web edit form sends no expectedUpdatedAt, so a stale save silently overwrites an MCP edit (components/post-form.tsx:426, hooks/use-mutations.ts:265)
-  it.failing("rejects a web form save loaded before an MCP update instead of overwriting it", async () => {
+  it("rejects a web form save loaded before an MCP update instead of overwriting it", async () => {
     const created = await scheduledPost("Before");
     const loaded = await getWebPost(u.web, created.id);
     await waitPast(loaded.updatedAt);

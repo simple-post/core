@@ -647,8 +647,7 @@ describe("timezone", () => {
     expect(after.web.accounts[0].scheduledFor).toBe(at("2030-04-01", "00:30"));
   });
 
-  // KNOWN BUG: get_schedule lists an open slot for a wall-clock time skipped by the DST gap, which next-slot never picks (lib/mcp/tools/schedule.ts:614)
-  it.failing("does not list an open slot inside the spring-forward gap in get_schedule", async () => {
+  it("does not list an open slot inside the spring-forward gap in get_schedule", async () => {
     jest.setSystemTime(new Date("2030-03-30T06:00:00.000Z"));
     const s = await setup("tz-dst-schedule");
     await s.w.put("/api/v1/posting-slots", { slots: [{ time: "02:30", weekdays: ALL_DAYS }] });
@@ -666,8 +665,7 @@ describe("editor slot picker", () => {
   const picker = async (s: Setup) =>
     s.m.call<Picker>("read_post_editor_options", { operation: { kind: "schedule", timeZone: "UTC" } });
 
-  // KNOWN BUG: the editor picker marks slots booked from Post.scheduledFor only and ignores per-account schedule rows (lib/mcp/tools/schedule.ts:421)
-  it.failing("marks a slot booked when a staggered post occupies it for any account", async () => {
+  it("marks a slot booked when a staggered post occupies it for any account", async () => {
     const s = await setup("picker-staggered", ["BIGBANG", "PLUGIN_EXTENSIONS"]);
     await s.w.put("/api/v1/posting-slots", { slots: [{ time: "09:00", weekdays: ALL_DAYS }] });
     await webPost(s, {

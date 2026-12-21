@@ -37,8 +37,7 @@ afterEach(() => {
 });
 
 /** A web post with every field the editor does not show. */
-async function richWebPost(day: number) {
-  const early = futureAt(day, 9);
+async function richWebPost(day: number, early = futureAt(day, 9)) {
   const late = futureAt(day, 11);
   const { post } = await u.web.post<{ post: WebPost }>("/api/v1/posts", {
     message: "Web text https://example.com",
@@ -92,8 +91,7 @@ describe("committing a web post from the MCP editor", () => {
     });
   });
 
-  // KNOWN BUG: the editor commit sends one scheduledFor, which collapses every per-account time to it (lib/mcp/extensions/workspace.ts:367, lib/posting/update-post.ts:255)
-  it.failing("keeps per-account times when scheduling a message edit at the time the editor shows", async () => {
+  it("keeps per-account times when scheduling a message edit at the time the editor shows", async () => {
     const { post, early, late } = await richWebPost(4);
     const { started, updated } = await editMessage(post.id, "Editor text");
     expect(started.scheduledFor).toBe(early);
@@ -110,6 +108,36 @@ describe("committing a web post from the MCP editor", () => {
       { accountId: u.accounts.x, scheduledFor: early },
       { accountId: u.accounts.linkedin, scheduledFor: late },
     ]);
+  });
+
+  it("preserves seconds when the widget echoes the original local minute", async () => {
+    const early = futureAt(8, 9).replace(":00.000Z", ":25.000Z");
+    const { post, late } = await richWebPost(8, early);
+    const { updated } = await editMessage(post.id, "Local time edit");
+    await u.mcp.call("commit_post_editor_session", {
+      sessionId: updated.sessionId,
+      expectedRevision: updated.revision,
+      mode: "schedule",
+      scheduledLocal: early.slice(0, 16),
+      timeZone: "UTC",
+    });
+    const saved = await getWebPost(u.web, post.id);
+    expect(saved.accountSchedules?.map((row) => row.scheduledFor)).toEqual([early, late]);
+  });
+
+  it("uses a new shared time when the editor explicitly changes the schedule", async () => {
+    const { post } = await richWebPost(6);
+    const { updated } = await editMessage(post.id, "Rescheduled");
+    const scheduledFor = futureAt(7, 12);
+    await u.mcp.call("commit_post_editor_session", {
+      sessionId: updated.sessionId,
+      expectedRevision: updated.revision,
+      mode: "schedule",
+      scheduledFor,
+    });
+    const saved = await getWebPost(u.web, post.id);
+    expect(saved.scheduledFor).toBe(scheduledFor);
+    expect(saved.accountSchedules ?? []).toEqual([]);
   });
 
   // CURRENT BEHAVIOR (decision pending): a draft commit drops the repeat rule (lib/posting/update-post.ts:413), as the web form does, while update_scheduled_post keeps it. Which is intended?

@@ -65,6 +65,7 @@ export function buildExistingPostDraft(post: SocialPost, mode: ExistingPostMode)
   );
 
   return {
+    expectedUpdatedAt: !isCreating && post.updatedAt ? new Date(post.updatedAt).toISOString() : undefined,
     message: post.message || "",
     media: post.media || [],
     selectedAccountIds: mode === "retry" ? getFailedRetryAccountIds(post) : post.accountIds || [],

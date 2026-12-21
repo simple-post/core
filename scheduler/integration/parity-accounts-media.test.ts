@@ -349,8 +349,7 @@ describe("Accounts", () => {
     });
   });
 
-  // KNOWN BUG: inspect_posts returns disconnectedPublications but its output schema does not declare it (lib/mcp/tools/posts.ts:448)
-  it.failing("declares disconnectedPublications in the inspect_posts output schema", async () => {
+  it("declares disconnectedPublications in the inspect_posts output schema", async () => {
     const tools = await client(ACCOUNTS).listTools();
     const output = tools.find((tool) => tool.name === "inspect_posts")?.outputSchema as SchemaNode | undefined;
     expect(Object.keys(output?.properties?.posts?.items?.properties ?? {})).toContain("disconnectedPublications");

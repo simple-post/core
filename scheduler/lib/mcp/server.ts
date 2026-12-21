@@ -940,9 +940,11 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     );
   }
   if (context.bigBangEnabled) {
+    // Team planning uses workspace roles. The original scope guard below
+    // still rejects Personal targets for team-only connections.
     registerSchedulingTools(
       server,
-      context,
+      context.teamOnly ? { ...context, readOnly: false } : context,
       (scope, workspaceId) => requireScope(context, scope, workspaceId),
       (error) => errorResult(error, context),
     );

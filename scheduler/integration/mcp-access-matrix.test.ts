@@ -269,13 +269,12 @@ const READ_ONLY_HINT_BUT_BLOCKED = [
   "get_tiktok_creator_info",
 ];
 
-/** Read tools whose own code expects read-only callers, but which an expired trial cannot call. See the KNOWN BUG tests. */
-const EXPIRED_TRIAL_READ_BUGS = [
+const EXPIRED_TRIAL_READS = new Set([
   "open_simplepost_workspace",
   "get_simplepost_workspace",
   "list_inbox_items",
   "get_feed_status",
-];
+]);
 
 const isReadOnly = (s: Scenario) => s.billing !== "trial";
 const hasScope = (s: Scenario, scope: Scope) => s.scope.split(" ").includes(scope);
@@ -283,7 +282,12 @@ const hasScope = (s: Scenario, scope: Scope) => s.scope.split(" ").includes(scop
 function expectedOutcome(s: Scenario, tool: string): Outcome {
   const toolRule = TOOL_RULES[tool];
   if (!toolRule) throw new Error(`No expectation for ${tool}`);
-  if (isReadOnly(s) && !READABLE_WHEN_READ_ONLY.has(tool)) return "read_only_error";
+  if (s.billing === "teamOnly" && tool === "get_next_posting_slots") return "not_found"; // The fixture requests its Personal account in a workspace.
+  const teamScheduling =
+    s.billing === "teamOnly" &&
+    ["update_posting_slots", "create_post_category", "update_post_category", "delete_post_category"].includes(tool);
+  const trialRead = s.billing === "expired" && EXPIRED_TRIAL_READS.has(tool);
+  if (isReadOnly(s) && !READABLE_WHEN_READ_ONLY.has(tool) && !trialRead && !teamScheduling) return "read_only_error";
   // Team-only connections must name a workspace; tools without a workspace ID ask for a plan before checking scopes.
   if (s.billing === "teamOnly" && toolRule.team === "personal") return "billing_error";
   if (!toolRule.scopes.every((scope) => hasScope(s, scope))) return "scope_error";
@@ -491,11 +495,6 @@ describe("tools/call", () => {
     const s = scenario(id);
     const actual = await callAll(s);
     const expected = Object.fromEntries(Object.keys(actual).map((tool) => [tool, expectedOutcome(s, tool)]));
-    if (id === "expired-all-full")
-      for (const tool of EXPIRED_TRIAL_READ_BUGS) {
-        delete actual[tool];
-        delete expected[tool];
-      }
     expect(actual).toEqual(expected);
   });
 
@@ -506,14 +505,12 @@ describe("tools/call", () => {
     expect(new Set(Object.values(outcomes))).toEqual(new Set(["read_only_error"]));
   });
 
-  it("reports a team-only connection's blocked writes as an ended trial", async () => {
-    // CURRENT BEHAVIOR (decision pending): team-only members never had a trial; is "Your trial has ended" the right message?
+  it("denies Personal slot writes to a team-only connection", async () => {
     const f = fixtures.get("teamonly-all-full")!;
     const result = await rawToolCall(f.token, "update_posting_slots", {
-      workspaceId: f.workspaceId,
       slots: [{ time: "09:00", weekdays: [1] }],
     });
-    expect(classify(result)).toBe("read_only_error");
+    expect(classify(result)).toBe("billing_error");
   });
 
   it("drops BIGBANG fields from unentitled callers instead of rejecting them", async () => {
@@ -531,8 +528,7 @@ describe("tools/call", () => {
     expect(post).toMatchObject({ firstCommentEnabled: false, firstCommentText: null });
   });
 
-  // KNOWN BUG: the workspace payload branches on readOnly, but registration blocks it after a trial ends (lib/mcp/registration.ts:33)
-  it.failing("lets an expired trial open the SimplePost workspace", async () => {
+  it("lets an expired trial open the SimplePost workspace", async () => {
     const outcomes = await callAll(scenario("expired-all-full"), [
       "open_simplepost_workspace",
       "get_simplepost_workspace",
@@ -540,13 +536,11 @@ describe("tools/call", () => {
     expect(outcomes).toEqual({ open_simplepost_workspace: "ok", get_simplepost_workspace: "ok" });
   });
 
-  // KNOWN BUG: list_inbox_items computes canManage for readOnly callers, but registration blocks it (lib/mcp/registration.ts:33)
-  it.failing("lets an expired trial list Inbox items", async () => {
+  it("lets an expired trial list Inbox items", async () => {
     expect(await callAll(scenario("expired-all-full"), ["list_inbox_items"])).toEqual({ list_inbox_items: "ok" });
   });
 
-  // KNOWN BUG: the Feed registers only get_feed_status for readOnly callers, then registration blocks it (lib/mcp/registration.ts:33)
-  it.failing("lets an expired trial read the Feed status", async () => {
+  it("lets an expired trial read the Feed status", async () => {
     expect(await callAll(scenario("expired-all-full"), ["get_feed_status"])).toEqual({ get_feed_status: "ok" });
   });
 });
@@ -622,16 +616,13 @@ type RestRow = {
   bearer: Outcome;
   /** Explains an allow/deny disagreement between MCP and either REST session. */
   note?: string;
-  /** The row states the correct behaviour and fails today. */
-  knownBug?: string;
 };
 
 const NO_FLAG_SLOTS =
   "CURRENT BEHAVIOR (decision pending): REST keeps Personal posting slots without BIGBANG; MCP offers them only with BIGBANG";
 const EXPIRED_BEARER =
   "CURRENT BEHAVIOR (decision pending): REST allows expired-trial reads only for browser sessions (lib/middleware/auth.ts:181); MCP allows them for the same token";
-const TEAM_ONLY_MCP =
-  "CURRENT BEHAVIOR (decision pending): team-only access to a member's workspace exists only on MCP; REST asks for a plan";
+const TEAM_ONLY_MCP = "Team-only workspace access does not grant bearer REST access";
 
 const ROWS: RestRow[] = [
   ...(
@@ -687,8 +678,6 @@ const ROWS: RestRow[] = [
       // The browser session is the user, not the narrowed grant.
       ...(mcp === "scope_error" && {
         note: "Browser sessions are not limited by OAuth scopes",
-        // KNOWN BUG: a posts:read token without enforceRestScopes writes over REST (lib/middleware/auth.ts:79, lib/mcp/rest-scopes.ts:46)
-        knownBug: "posts:read bearer token can write over REST",
       }),
     }),
   ),
@@ -724,16 +713,14 @@ const ROWS: RestRow[] = [
     browser: "ok",
     bearer: "billing_error",
     note: EXPIRED_BEARER,
-    // KNOWN BUG: the browser reads the Inbox after a trial ends, MCP blocks list_inbox_items (lib/mcp/registration.ts:33)
-    knownBug: "expired trial cannot list Inbox items over MCP",
   },
   ...(
     [
       ["list posts", "billing_error", "billing_error", "billing_error"],
       ["create draft", "read_only_error", "billing_error", "billing_error"],
-      ["list categories", "ok", "billing_error", "billing_error", TEAM_ONLY_MCP],
-      ["update posting slots", "read_only_error", "billing_error", "billing_error"],
-      ["next posting slots", "read_only_error", "billing_error", "billing_error"],
+      ["list categories", "ok", "ok", "billing_error", TEAM_ONLY_MCP],
+      ["update posting slots", "ok", "ok", "billing_error", TEAM_ONLY_MCP],
+      ["next posting slots", "not_found", "not_found", "billing_error"],
       ["list inbox", "read_only_error", "billing_error", "billing_error"],
       ["analytics summary", "ok", "billing_error", "billing_error", TEAM_ONLY_MCP],
     ] as const
@@ -778,18 +765,13 @@ describe("REST parity", () => {
   const title = "%s: %s agrees with MCP or is explained";
   const cases = (rows: RestRow[]) => rows.map((row) => [row.scenario, row.endpoint, row] as const);
 
-  it.each(cases(ROWS.filter((row) => !row.knownBug)))(title, async (_scenario, _endpoint, row) => {
+  it.each(cases(ROWS))(title, async (_scenario, _endpoint, row) => {
     expect(await observe(row)).toEqual({ mcp: row.mcp, browser: row.browser, bearer: row.bearer });
     const disagrees = allows(row.mcp) !== allows(row.browser) || allows(row.mcp) !== allows(row.bearer);
     expect({ disagrees, explained: Boolean(row.note) }).toEqual({ disagrees, explained: disagrees });
   });
 
-  // KNOWN BUG rows: see `knownBug` on each row in ROWS.
-  it.failing.each(cases(ROWS.filter((row) => row.knownBug)))(title, async (_scenario, _endpoint, row) => {
-    expect(await observe(row)).toEqual({ mcp: row.mcp, browser: row.browser, bearer: row.bearer });
-  });
-
-  it("applies OAuth scopes to REST writes once REST scope enforcement is on", async () => {
+  it("also enforces OAuth scopes for tokens issued with explicit REST enforcement", async () => {
     const f = fixtures.get("trial-all-read")!;
     await prisma.mcpAccessToken.updateMany({ where: { userId: f.userId }, data: { enforceRestScopes: true } });
     try {

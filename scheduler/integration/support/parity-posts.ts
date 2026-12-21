@@ -69,12 +69,13 @@ export async function getWebPost(client: ReturnType<typeof web>, id: string) {
 /**
  * The PATCH body the web edit form (components/post-form.tsx, EditPostForm)
  * sends for a BIGBANG user who loaded `post` and changed only the given
- * fields. Like the form, it sends no expectedUpdatedAt.
+ * fields. The version belongs to the draft as originally loaded.
  */
 export function webFormEditBody(post: WebPost, edits: { message?: string } = {}) {
   const schedule = post.status !== "draft";
   const times = new Set((post.accountSchedules ?? []).map((row) => row.scheduledFor));
   const body: Record<string, unknown> = {
+    expectedUpdatedAt: post.updatedAt,
     message: (edits.message ?? post.message).trim(),
     accountIds: post.accountIds,
     postingMode: schedule ? "schedule" : "draft",

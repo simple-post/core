@@ -116,6 +116,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
   const router = useRouter();
   const queryClient = useQueryClient();
   const {
+    expectedUpdatedAt,
     message,
     media,
     selectedAccountIds,
@@ -462,9 +463,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
         message: message.trim(),
         accountIds: selectedAccountIds,
         postingMode,
-        ...(!isCreating && existingPost.updatedAt
-          ? { expectedUpdatedAt: new Date(existingPost.updatedAt).toISOString() }
-          : {}),
+        ...(!isCreating && { expectedUpdatedAt }),
         media, // Already contains R2 URLs
       };
 

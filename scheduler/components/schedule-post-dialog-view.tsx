@@ -22,6 +22,7 @@ export function SchedulePostDialogView({
   isRescheduling = false,
   busy,
   onSchedule,
+  invalidRepeat,
   renderPicker,
   warning,
 }: {
@@ -32,6 +33,7 @@ export function SchedulePostDialogView({
   isRescheduling?: boolean;
   busy: boolean;
   onSchedule: (date: Date) => Promise<boolean>;
+  invalidRepeat?: (date: string, time: string) => boolean;
   renderPicker?: (
     props: Pick<
       React.ComponentProps<typeof SchedulePickerView>,
@@ -106,7 +108,10 @@ export function SchedulePostDialogView({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             {copy("Cancel")}{" "}
           </Button>
-          <Button type="button" onClick={handleSchedule} disabled={busy}>
+          <Button
+            type="button"
+            onClick={handleSchedule}
+            disabled={busy || invalidRepeat?.(scheduledDate, scheduledTime)}>
             {busy
               ? isRescheduling
                 ? copy("Rescheduling...")

@@ -51,10 +51,9 @@ export function ComposerFirstComment({
   );
 
   const timing = settings.delayMinutes > 0 ? "delayed" : "immediate";
-  const displayValue =
-    unit === "hours" ? Math.max(1, Math.round(settings.delayMinutes / 60)) : Math.max(1, settings.delayMinutes);
-  const maxForUnit = unit === "hours" ? Math.floor(MAX_DELAY_MINUTES / 60) : MAX_DELAY_MINUTES;
-
+  const hours = Math.floor(settings.delayMinutes / 60);
+  const minutes = settings.delayMinutes % 60;
+  const split = unit === "hours";
   const { maxLength, skippedPlatforms, eligibleCount } = useMemo(() => {
     let tightest: number | undefined;
     const skipped = new Set<string>();
@@ -99,21 +98,9 @@ export function ComposerFirstComment({
     }
   };
 
-  const handleDelayValueChange = (value: number) => {
-    const minutes = unit === "hours" ? value * 60 : value;
-    const clamped = Math.min(MAX_DELAY_MINUTES, Math.max(1, Math.round(minutes)));
-    setLastDelayMinutes(clamped);
-    onChange({ ...settings, delayMinutes: clamped });
-  };
-
-  const handleUnitChange = (nextUnit: DelayUnit) => {
-    setUnit(nextUnit);
-    const nextMinutes =
-      nextUnit === "hours"
-        ? Math.min(MAX_DELAY_MINUTES, Math.max(60, Math.round(settings.delayMinutes / 60) * 60 || 60))
-        : Math.min(MAX_DELAY_MINUTES, Math.max(1, settings.delayMinutes || DEFAULT_DELAY_MINUTES));
-    setLastDelayMinutes(nextMinutes);
-    onChange({ ...settings, delayMinutes: nextMinutes });
+  const handleDelayValueChange = (delayMinutes: number) => {
+    setLastDelayMinutes(delayMinutes);
+    onChange({ ...settings, delayMinutes });
   };
 
   return (
@@ -194,25 +181,38 @@ export function ComposerFirstComment({
             </RadioGroup>
 
             {timing === "delayed" ? (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <NumberInput
                   id={`${id}-delay-value`}
                   aria-label={copy("First comment delay")}
-                  min={1}
-                  max={maxForUnit}
-                  value={displayValue}
-                  onChange={handleDelayValueChange}
+                  key={unit}
+                  min={split && minutes ? 0 : 1}
+                  max={split ? Math.floor((MAX_DELAY_MINUTES - minutes) / 60) : MAX_DELAY_MINUTES}
+                  value={split ? hours : settings.delayMinutes}
+                  onChange={(value) => handleDelayValueChange(split ? value * 60 + minutes : value)}
                   className="h-8 w-16 px-2"
                 />
                 <NativeSelect
                   id={`${id}-delay-unit`}
                   aria-label={copy("Delay unit")}
                   value={unit}
-                  onChange={(event) => handleUnitChange(event.target.value as DelayUnit)}
+                  onChange={(event) => setUnit(event.target.value as DelayUnit)}
                   className="h-8 px-2 text-xs">
                   <option value="minutes">{copy("Minutes")}</option>
                   <option value="hours">{copy("Hours")}</option>
                 </NativeSelect>
+                {split && (
+                  <label className="flex items-center gap-1 text-xs">
+                    <NumberInput
+                      min={hours ? 0 : 1}
+                      max={Math.min(59, MAX_DELAY_MINUTES - hours * 60)}
+                      value={minutes}
+                      onChange={(value) => handleDelayValueChange(hours * 60 + value)}
+                      className="h-8 w-14 px-2"
+                    />
+                    {copy("Minutes")}
+                  </label>
+                )}
               </div>
             ) : null}
           </div>

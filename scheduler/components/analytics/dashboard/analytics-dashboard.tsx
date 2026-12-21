@@ -133,7 +133,8 @@ export function AnalyticsDashboard({
   const [timeZone] = useState(browserTimeZone);
   const [chartMetric, setChartMetric] = useState<TimelineMetric>("engagements");
 
-  const customIncomplete = filters.period === "custom" && (!filters.from || !filters.to);
+  const reversed = filters.period === "custom" && !!filters.from && !!filters.to && filters.from > filters.to;
+  const customIncomplete = filters.period === "custom" && (!filters.from || !filters.to || reversed);
   const queryFilters: AnalyticsFilters = {
     workspace: workspaceId,
     period: customIncomplete ? "last_30d" : filters.period,
@@ -318,7 +319,13 @@ export function AnalyticsDashboard({
 
           {customIncomplete ? (
             <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              {copy("Pick a start and end date for the custom range.")}
+              {reversed ? (
+                <span role="alert">
+                  {copy("Invalid dates.")} {copy("From")} ≤ {copy("To")}
+                </span>
+              ) : (
+                copy("Pick a start and end date for the custom range.")
+              )}
             </div>
           ) : null}
 

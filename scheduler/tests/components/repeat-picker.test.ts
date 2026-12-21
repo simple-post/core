@@ -12,7 +12,13 @@ jest.mock("@/hooks/use-features", () => ({
 }));
 
 function Picker() {
-  return useRepeatSchedule().picker("2030-01-31", "10:30");
+  const repeat = useRepeatSchedule();
+  return createElement(
+    "div",
+    null,
+    repeat.picker("2030-01-31", "10:30"),
+    createElement("button", { disabled: repeat.invalid("2030-01-31", "10:30") }, "Schedule"),
+  );
 }
 afterEach(cleanup);
 it("leaves scheduling unchanged outside the pilot", () => {
@@ -37,4 +43,15 @@ it("customizes the end date or repeats indefinitely without listing dates", () =
   expect(screen.queryByLabelText("Posts")).toBeNull();
   fireEvent.change(preset, { target: { value: "none" } });
   expect(screen.queryByLabelText("End date")).toBeNull();
+});
+
+it("blocks an invalid interval and re-enables scheduling after correction", () => {
+  mockEnabled = true;
+  render(createElement(Picker));
+  fireEvent.change(screen.getByLabelText("Repeat"), { target: { value: "custom" } });
+  const submit = screen.getByRole("button") as HTMLButtonElement;
+  fireEvent.change(screen.getByLabelText("Every"), { target: { value: "0" } });
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Every"), { target: { value: "3" } });
+  expect(submit.disabled).toBe(false);
 });

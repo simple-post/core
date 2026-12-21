@@ -48,6 +48,7 @@ it("covers TikTok analytics when the account is not restricted", async () => {
   jest.mocked(scopedFeaturePlatforms).mockResolvedValue(undefined);
   const body = await GET(request("feature=analytics&workspace=team")).then((response) => response.json());
   expect(body.comingSoon).toEqual([]);
+  expect(body.supported).toContain("pinterest");
   expect(workspaceConnections).toHaveBeenCalledWith("user", "team");
 });
 

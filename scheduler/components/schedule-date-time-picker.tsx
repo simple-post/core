@@ -129,7 +129,10 @@ export function DateTimeField({
   const timeZoneLabel = timeZone ?? getTimeZoneLabel(copy);
 
   const isPastSelection = !allowPast && selectedDateTime ? selectedDateTime <= now : false;
-  const triggerLabel = getTriggerLabel(scheduledDate, scheduledTime, selectedDateTime, locale, copy);
+  const skipped = !timeZone && !!selectedDateTime && formatTimeValue(selectedDateTime) !== scheduledTime;
+  const triggerLabel = skipped
+    ? scheduledDate + " · " + scheduledTime
+    : getTriggerLabel(scheduledDate, scheduledTime, selectedDateTime, locale, copy);
 
   const changeOpen = (next: boolean) => {
     if (next) setInstant(new Date());
@@ -142,7 +145,7 @@ export function DateTimeField({
       aria-label={label ? label + " · " + triggerLabel : undefined}
       label={triggerLabel}
       timeZoneLabel={timeZoneLabel}
-      isPastSelection={isPastSelection}
+      isPastSelection={isPastSelection || skipped}
     />
   );
   const content = (
@@ -165,6 +168,11 @@ export function DateTimeField({
         </Label>
       )}
 
+      {skipped && (
+        <p role="alert" className="text-xs text-destructive">
+          {copy("This local time does not exist because the clocks change. Choose another time.")}
+        </p>
+      )}
       <div className="flex min-w-0 items-center gap-1">
         {isMobile ? (
           <Drawer open={open} onOpenChange={changeOpen}>
@@ -173,7 +181,7 @@ export function DateTimeField({
               <DrawerHeader className="text-start">
                 <DrawerTitle>{label ?? copy("Schedule")}</DrawerTitle>
                 <DrawerDescription>
-                  {selectedDateTime && !isPastSelection
+                  {selectedDateTime && !skipped && !isPastSelection
                     ? `${new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "short" }).format(selectedDateTime)} · ${timeZoneLabel}`
                     : copy("Pick a publishing date and time.")}
                 </DrawerDescription>

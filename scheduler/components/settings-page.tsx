@@ -130,19 +130,25 @@ export default function SettingsPage() {
 
         <PartnerSettingsLink />
         <HelpLink path="/scheduling#automatic-reposts">{t("automaticRepostHelp")}</HelpLink>
-        <RepostDefaultsSection
-          enabled={enabled}
-          setEnabled={setEnabled}
-          delayHours={delayHours}
-          setDelayHours={setDelayHours}
-          disabled={disabled}
-        />
-
+        <form
+          id="repost-defaults"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleSave();
+          }}>
+          <RepostDefaultsSection
+            enabled={enabled}
+            setEnabled={setEnabled}
+            delayHours={delayHours}
+            setDelayHours={setDelayHours}
+            disabled={disabled}
+          />
+        </form>
         {!readOnly && (
           <>
             <SetupReminderPreference />
             <div className="flex justify-center">
-              <Button onClick={handleSave} disabled={disabled}>
+              <Button type="submit" form="repost-defaults" disabled={disabled}>
                 {saving ? t("saving") : t("saveSettings")}
               </Button>
             </div>

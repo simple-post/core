@@ -5,6 +5,7 @@ import { use } from "react";
 
 import { buildExistingPostDraft } from "@/components/edit-post-draft";
 import { PostDraftProvider } from "@/components/post-draft-context";
+import { ComposerScheduleProvider } from "@/components/scheduling/composer-schedule";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useTeamWorkspace } from "@/components/workspaces/use-team-workspace";
@@ -72,7 +73,9 @@ function PersonalCopy({ id, children }: { id: string; children: React.ReactNode 
 
   return (
     <PostDraftProvider key={post.id} initialDraft={draft}>
-      {children}
+      <ComposerScheduleProvider post={post} duplicate>
+        {children}
+      </ComposerScheduleProvider>
     </PostDraftProvider>
   );
 }

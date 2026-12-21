@@ -85,7 +85,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               where: { id: inboxAccountId, userId, workspaceId, platform },
               select: { id: true },
             });
-      if (!account || !inboxScopes.length)
+      if (!account || inboxScopes.length === 0)
         throw new BadRequestError("Inbox permissions are unavailable for this connection.");
     }
     const alreadyUsesFacebook = usesInstagramFacebookLogin(

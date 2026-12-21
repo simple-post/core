@@ -515,7 +515,8 @@ describe("team-only member", () => {
       `/api/v1/posting-slots/next?workspace=${wid}&accountIds=${accountId}&timeZone=UTC`,
     );
     expect(result.accounts).toEqual([expect.objectContaining({ accountId, scheduledFor: expect.any(String) })]);
-    expect(webResult.accounts).toEqual(result.accounts);
+    // MCP also supplies a formatted localTime. Compare the actual destination and instant.
+    expect(webResult.accounts).toMatchObject([{ accountId, scheduledFor: result.accounts[0].scheduledFor }]);
   });
 
   it("keeps personal scheduling behind billing and workspace changes behind the Admin role", async () => {

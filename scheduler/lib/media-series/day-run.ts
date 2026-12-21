@@ -84,7 +84,9 @@ export async function scheduleDays(userId: string, workspaceId: string | null, i
       });
       if (!changed.count) conflict();
     } else {
-      if ((await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done"] } } })) >= 20)
+      if (
+        (await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done", "discarded"] } } })) >= 20
+      )
         throw new LinkError("Finish another series first.", 429);
       await tx.mediaSeries.create({ data: { ...data, id: target, userId, workspaceId, requestKey: randomUUID() } });
     }

@@ -7,7 +7,7 @@ import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { dayRows, resize, setGroups, togglePhoto, type DayPlan, type SavedDays } from "@/lib/media-series/days";
-import { maxDays, type PlanSummary, type Setup } from "@/lib/media-series/plan";
+import { draftsReady, maxDays, type PlanSummary, type Setup } from "@/lib/media-series/plan";
 import { videoLabel } from "@/lib/media-series/video";
 import { photoLimit } from "@/lib/photo-video/project";
 import { cn } from "@/lib/utils";
@@ -144,46 +144,6 @@ export function usePlanner(
     fail("");
     if (next) void list.refetch();
   }
-  function deleteButton(target: SavedDays) {
-    if (target.runId) return null;
-    const { id, revision } = target;
-    return (
-      <Button
-        type="button"
-        size="icon"
-        variant="ghost"
-        className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
-        title="Delete draft series"
-        aria-label={"Delete draft series " + target.plan.name}
-        disabled={!!busy}
-        onClick={() =>
-          confirm({
-            title: "Delete draft series?",
-            description:
-              "This permanently deletes “" +
-              target.plan.name +
-              "” and its day selections. Your album and photos will stay unchanged.",
-            label: "Delete draft",
-            save: async () => {
-              const queryKey = [...root, "day-list"];
-              try {
-                await api("dayDelete", { workspaceId, id, revision });
-              } catch (error) {
-                void list.refetch();
-                throw error;
-              }
-              // Close without invoking leave(), which would save outstanding edits.
-              if (draft?.id === id) open();
-              await client.cancelQueries({ queryKey });
-              client.setQueryData<SavedDays[]>(queryKey, (old) => old?.filter((d) => d.id !== id));
-              void list.refetch();
-            },
-          })
-        }>
-        <Trash2 />
-      </Button>
-    );
-  }
   function change(next: DayPlan) {
     if (busy) return;
     remember(plan);
@@ -240,8 +200,7 @@ export function usePlanner(
         files: row.format === "video" ? [] : row.assetIds.flatMap((id) => byId.get(id) ?? []),
       }))
     : undefined;
-  if (!draft || !plan)
-    return { drafts, deleteButton, open, leave, active: false as const, listError: list.error?.message };
+  if (!draft || !plan) return { drafts, open, leave, active: false as const, listError: list.error?.message };
   const current = plan;
   const active = draft;
   const rows = dayRows(plan);
@@ -371,24 +330,70 @@ export function usePlanner(
       history(queued.runId!);
     });
   }
+  function confirmDelete() {
+    const { id, revision, runId } = active;
+    confirm({
+      title: "Delete series?",
+      description:
+        "This permanently deletes “" +
+        current.name +
+        "” and its day selections. " +
+        (runId ? "The individual draft posts will stay in Drafts. " : "") +
+        "Your album and photos will stay unchanged.",
+      label: "Delete series",
+      save: async () => {
+        const queryKey = [...root, "day-list"];
+        const statusKey = [...root, "series-notice"];
+        try {
+          await api("dayDelete", { workspaceId, id, revision });
+        } catch (error) {
+          void list.refetch();
+          void client.invalidateQueries({ queryKey: statusKey });
+          throw error;
+        }
+        // Leave without autosaving the abandoned selections.
+        open();
+        await Promise.all([client.cancelQueries({ queryKey }), client.cancelQueries({ queryKey: statusKey })]);
+        client.setQueryData<SavedDays[]>(queryKey, (old) => old?.filter((d) => d.id !== id));
+        if (runId) client.setQueryData<PlanSummary[]>(statusKey, (old) => old?.filter((s) => s.id !== runId));
+        void list.refetch();
+        void client.invalidateQueries({ queryKey: statusKey });
+      },
+    });
+  }
   const blocked = plan.accountIds.length === 0 || empty !== -1 || waiting || stale || processing;
   const bar = (
     <>
       <div ref={top} className="scroll-mt-24" />
       <div className="sticky top-16 z-10 -mx-1 mb-3 border-b bg-card px-1 pb-2">
-        <div className="flex items-center gap-1 py-1">
-          <strong className="mr-auto min-w-0 truncate">{plan.name}</strong>
-          {status && (
-            <button type="button" className="cursor-pointer text-xs underline" onClick={() => history(status.id)}>
-              {seriesStatus(draft, status)}
-            </button>
+        <div className="flex flex-wrap items-center gap-1 py-1">
+          <div className="mr-auto flex min-w-0 items-center gap-2 max-sm:basis-full">
+            <strong className="min-w-0 truncate">{plan.name}</strong>
+            {status && (
+              <button type="button" className="cursor-pointer text-xs underline" onClick={() => history(status.id)}>
+                {seriesStatus(draft, status)}
+              </button>
+            )}
+            {busy && (
+              <span role="status" className={soft}>
+                {busy}…
+              </span>
+            )}
+          </div>
+          {(!draft.runId || draftsReady(status)) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Delete series"
+              title="Delete series"
+              disabled={!!busy || stale}
+              className="mr-auto border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:size-9 max-sm:px-0 sm:mr-1"
+              onClick={confirmDelete}>
+              <Trash2 />
+              <span className="hidden sm:inline">Delete</span>
+            </Button>
           )}
-          {busy && (
-            <span role="status" className={soft}>
-              {busy}…
-            </span>
-          )}
-          {deleteButton(draft)}
           {undo && (
             <Button
               aria-label="Undo selection"
@@ -706,7 +711,6 @@ export function usePlanner(
     leave,
     open,
     drafts,
-    deleteButton,
     day,
     busy,
     draft: active,

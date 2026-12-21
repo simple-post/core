@@ -80,7 +80,6 @@ export function Series({
   close,
   open,
   drafts,
-  deleteButton,
   begin,
 }: {
   activity?: string;
@@ -90,7 +89,6 @@ export function Series({
   close: () => void;
   open: (id: string) => void;
   drafts: SavedDays[];
-  deleteButton: (draft: SavedDays) => React.ReactNode;
   begin: (d: SavedDays) => Promise<void>;
 }) {
   const ctx = useContext(MediaContext);
@@ -173,12 +171,9 @@ export function Series({
               drafts
                 .filter((d) => !d.runId)
                 .map((d) => (
-                  <div key={d.id} className="flex min-w-0 items-center gap-1">
-                    <Button variant="outline" className="min-w-0 flex-1 justify-between" onClick={() => begin(d)}>
-                      <span className="truncate">{d.plan.name} · Draft</span> <ArrowRight />
-                    </Button>
-                    {deleteButton(d)}
-                  </div>
+                  <Button key={d.id} variant="outline" className="min-w-0 justify-between" onClick={() => begin(d)}>
+                    <span className="truncate">{d.plan.name} · Draft</span> <ArrowRight />
+                  </Button>
                 ))}
             {status.error ? (
               status.error.message

@@ -133,6 +133,9 @@ export type PlanSummary = {
   pending?: { day?: number; video?: boolean; slot: string; error?: string }[];
   outputs?: { postId: string; slot: string }[];
 };
+export function draftsReady(status?: Pick<PlanSummary, "action" | "status" | "hasDrafts" | "inFlight">) {
+  return status?.status === "done" && status.action === "draft" && !!status.hasDrafts && !status.inFlight;
+}
 export type Setup = { spaces: Space[]; series: PlanSummary[]; video: boolean; fitting: boolean };
 export type Inventory = {
   series?: boolean;

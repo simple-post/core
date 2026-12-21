@@ -6,8 +6,8 @@ import { prisma } from "@/lib/prisma";
 
 import { albumOwner } from "./albums";
 import { resize, distribute, dayPlan, groupsSchema, setGroups, type DayPlan, type SavedDays } from "./days";
-import { maxDays } from "./plan";
-import { consumeAssistantQuota, inventory } from "./sources";
+import { draftsReady, maxDays } from "./plan";
+import { consumeAssistantQuota, inventory, summaries } from "./sources";
 
 const key = z.string().regex(/^days:[0-9a-f-]{36}$/);
 const ref = { id: key, revision: z.int().nonnegative() };
@@ -38,21 +38,49 @@ export async function listDays(userId: string, workspaceId: string | null, id?: 
   });
   return records.map((r) => ({ id: r.albumId, revision: r.revision, ...stored.parse(r.settings) }));
 }
-// Only planner drafts can be discarded. Scheduling attaches a run and
-// increments the same revision, so a concurrent save or schedule wins safely.
 export async function deleteDayDraft(userId: string, workspaceId: string | null, id: string, revision: number) {
   const [draft] = await listDays(userId, workspaceId, id);
-  if (!draft || draft.revision !== revision || draft.runId) conflict();
-  const deleted = await prisma.seriesAlbum.deleteMany({
-    where: {
-      ...albumOwner(userId, workspaceId),
-      albumId: id,
-      revision,
-      settings: { path: ["creator"], equals: userId },
-    },
+  if (!draft || draft.revision !== revision) conflict();
+  const { runId } = draft;
+  if (runId) {
+    const [run] = await summaries(userId, workspaceId, runId);
+    if (run?.albumId !== id || !draftsReady(run)) conflict();
+  }
+  return prisma.$transaction(async (tx) => {
+    // A competing edit or schedule increments this revision in its own transaction.
+    const deleted = await tx.seriesAlbum.deleteMany({
+      where: {
+        ...albumOwner(userId, workspaceId),
+        albumId: id,
+        revision,
+        settings: { path: ["creator"], equals: userId },
+      },
+    });
+    if (!deleted.count) conflict();
+    if (runId) {
+      // Keep output-to-file links for media usage if the standalone drafts
+      // are later published. Discard captions, settings and reservations.
+      const retired = await tx.mediaSeries.updateMany({
+        where: {
+          id: runId,
+          userId,
+          workspaceId,
+          status: "done",
+          claim: null,
+          AND: [{ config: { path: ["albumId"], equals: id } }, { config: { path: ["action"], equals: "draft" } }],
+        },
+        data: {
+          status: "discarded",
+          name: "",
+          used: [],
+          queue: [],
+          config: { workspaceId, scoped: true, action: "draft", repeat: null },
+        },
+      });
+      if (!retired.count) conflict();
+    }
+    return { deleted: true };
   });
-  if (!deleted.count) conflict();
-  return { deleted: true };
 }
 export async function checkDays(userId: string, workspaceId: string | null, plan: DayPlan) {
   const list = await inventory(userId, plan, workspaceId);

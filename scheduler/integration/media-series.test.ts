@@ -9,6 +9,7 @@ import { selectionTool } from "@/lib/media-series/day-tools";
 import { dayPlan, newPlan, togglePhoto, resize } from "@/lib/media-series/days";
 import { startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
+import { summaries } from "@/lib/media-series/sources";
 import { prisma } from "@/lib/prisma";
 import { createWorkspace } from "@/lib/workspaces/access";
 import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
@@ -483,5 +484,41 @@ test.each([true, false])(
     expect(await listDays(userId, workspaceId, id)).toEqual([]);
     await expect(saveDays(userId, workspaceId, updated)).rejects.toThrow("series changed");
     expect(seriesRpc).not.toHaveBeenCalled();
+  },
+);
+
+test.each([true, false])(
+  "deleting a ready series preserves the individual posts and media links (team %s)",
+  async (team) => {
+    const source = await input(team);
+    const { workspaceId } = source.config;
+    const id = "days:" + randomUUID();
+    const plan = dayPlan.parse({
+      name: "Japan",
+      albumId: "album",
+      zone: "UTC",
+      size: 3,
+      accountIds: [source.rows[0].accountId],
+      action: "draft",
+      rows: [source.rows[0]],
+    });
+    (seriesRpc as jest.Mock).mockResolvedValue({ sections: [{ id: "s", photos: [{ id: "a", key: "a" }] }] });
+    const saved = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    const started = await scheduleDays(userId, workspaceId, id, saved.revision);
+    await expect(deleteDayDraft(userId, workspaceId, id, started.revision)).rejects.toThrow("series changed");
+    await runSeries(started.runId);
+    const [run] = await summaries(userId, workspaceId);
+    expect(run).toMatchObject({ status: "done", action: "draft", hasDrafts: true });
+    const output = await prisma.mediaSeriesOutput.findFirstOrThrow({ where: { seriesId: started.runId } });
+    await expect(deleteDayDraft(userId, workspaceId, id, saved.revision)).rejects.toThrow("series changed");
+    await deleteDayDraft(userId, workspaceId, id, started.revision);
+    expect(await listDays(userId, workspaceId)).toEqual([]);
+    expect(await summaries(userId, workspaceId)).toEqual([]);
+    expect(await prisma.mediaSeriesOutput.findUnique({ where: { id: output.id } })).toEqual(output);
+    if (team)
+      expect(
+        await prisma.teamPost.findUnique({ where: { id: output.postId }, include: { state: true } }),
+      ).toMatchObject({ state: { kind: "draft" } });
+    else expect(await prisma.post.findUnique({ where: { id: output.postId } })).toMatchObject({ status: "draft" });
   },
 );

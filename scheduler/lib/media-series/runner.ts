@@ -108,7 +108,9 @@ export async function start(userId: string, input: z.infer<typeof startSchema>) 
     await lockUserForQuota(tx, userId);
     const previous = await tx.mediaSeries.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
     if (previous) return previous.id;
-    if ((await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done"] } } })) >= 20)
+    if (
+      (await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done", "discarded"] } } })) >= 20
+    )
       throw new LinkError("Finish or stop a series first.", 429);
     const used = list
       ? reserve(list, ids, new Set([...skip, ...(await reservations(userId, tx, scope))]))

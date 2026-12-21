@@ -43,9 +43,9 @@ export async function setup(userId: string, workspaceId: string | null = null) {
     series: await summaries(userId, workspaceId),
   };
 }
-export async function summaries(userId: string, workspaceId: string | null = null) {
+export async function summaries(userId: string, workspaceId: string | null = null, runId?: string) {
   const plans = await prisma.mediaSeries.findMany({
-    where: { userId, workspaceId },
+    where: { userId, workspaceId, id: runId, status: { not: "discarded" } },
     orderBy: { updatedAt: "desc" },
     select: {
       id: true,

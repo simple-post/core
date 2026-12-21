@@ -439,13 +439,13 @@ it("can cancel deletion or abandon an open draft without autosaving edits or rem
   await waitFor(() => expect(screen.queryByLabelText("Assistant album")).toBeNull());
   fireEvent.click(screen.getAllByRole("button", { name: "Create Post Series" })[0]);
   fireEvent.click(await screen.findByRole("button", { name: "Choose photos" }));
-  const remove = await screen.findByRole("button", { name: "Delete draft series Autumn" });
+  const remove = await screen.findByRole("button", { name: "Delete series" });
   fireEvent.click(screen.getByRole("button", { name: "a.jpg" }));
   fireEvent.click(remove);
   fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   expect(actions()).not.toContain("dayDelete");
   fireEvent.click(remove);
-  fireEvent.click(await screen.findByRole("button", { name: "Delete draft" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete series" }));
   await screen.findByRole("button", { name: "a.jpg" });
   expect(screen.queryByRole("button", { name: "Save and close series" })).toBeNull();
   expect(actions().filter((a) => a === "dayDelete")).toHaveLength(1);

@@ -281,6 +281,26 @@ export function InstagramOptions({
                 )
               : copy("Connect through a Facebook Page to use polls and brand partners.")}
         </p>
+        {(!discovery || !viaFacebook || storyOnly) && products.length > 0 && (
+          <div className="space-y-2">
+            {products.map((product, index) => (
+              <div key={index} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>
+                  {copy("Product ID")} <bdi>{product.productId}</bdi>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    onChange({ productTags: products.length > 1 ? products.filter((_, i) => i !== index) : undefined })
+                  }>
+                  {copy("Remove")}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         {discovery && viaFacebook && !storyOnly && (
           <>
             {products.map((product, index) => (

@@ -34,7 +34,13 @@ async function featuresForRequest(req: NextRequest) {
     // Planning is available to the private pilot even without personal publishing access.
     const session = await requireBrowserSession(req);
     if (await hasFeature(session.user.id, "TEAM_WORKSPACES"))
-      return (await hasFeature(session.user.id, "BIGBANG")) ? ["TEAM_WORKSPACES", "BIGBANG"] : ["TEAM_WORKSPACES"];
+      return (await hasFeature(session.user.id, "BIGBANG"))
+        ? [
+            "TEAM_WORKSPACES",
+            "BIGBANG",
+            ...((await hasFeature(session.user.id, "INSTAGRAM_DISCOVERY")) ? ["INSTAGRAM_DISCOVERY"] : []),
+          ]
+        : ["TEAM_WORKSPACES"];
     throw error;
   }
 }

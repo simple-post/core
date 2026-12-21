@@ -13,6 +13,7 @@ import { measureMcpTool } from "@/lib/analytics/tool-measurement";
 import { withErrorContext } from "@/lib/error-reporting";
 import { createServerCopy, serverMessage } from "@/lib/i18n/server";
 import { localizeStandardSchema } from "@/lib/i18n/standard-schema";
+import { filterToolFields } from "@/lib/mcp/filter-tool-fields";
 import { mcpUiTranslation, withMcpUiTranslation } from "@/lib/mcp/locale";
 import { toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
 import { PHOTO_VIDEO_TOOLS } from "@/lib/photo-video/access";
@@ -30,7 +31,7 @@ import type {
 
 type Result = CallToolResult | InputRequiredResult;
 type Server = Pick<McpServer, "registerTool">;
-type ToolAccess = { userId: string; readOnly?: boolean };
+type ToolAccess = { instagramDiscovery?: boolean; bigBangEnabled?: boolean; userId: string; readOnly?: boolean };
 const SAVED_DATA_TOOLS = new Set([
   "list_accounts",
   "inspect_posts",
@@ -76,6 +77,7 @@ export function registerMeasuredTool(
   config: McpUiAppToolConfig,
   callback: (input: never, ctx: ServerContext) => Result | Promise<Result>,
 ): RegisteredTool {
+  const hidden = context.instagramDiscovery && context.bigBangEnabled ? undefined : new Set(["productTags"]);
   const locale = mcpUiTranslation().locale;
   const copy = createServerCopy(locale);
   // Preserve schema inference and SDK validation while measuring calls and
@@ -119,9 +121,12 @@ export function registerMeasuredTool(
               _meta: { "simplepost/retryable": false, "simplepost/error": diagnostic },
             };
           }
-          return withErrorContext({ toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" }, () =>
-            callback(input, ctx),
+          const result = await withErrorContext(
+            { toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" },
+            () => callback(input, ctx),
           );
+          if (!hidden || !result.structuredContent || typeof result.structuredContent !== "object") return result;
+          return { ...result, structuredContent: filterToolFields(result.structuredContent, hidden) };
         },
         locale,
       ),
@@ -138,6 +143,7 @@ export function registerMeasuredTool(
           ? (config.inputSchema as StandardSchemaWithJSON)
           : z.object((config.inputSchema ?? {}) as z.ZodRawShape),
         copy,
+        hidden,
       ),
       ...(config.outputSchema
         ? {
@@ -146,6 +152,7 @@ export function registerMeasuredTool(
                 ? (config.outputSchema as StandardSchemaWithJSON)
                 : z.object(config.outputSchema as z.ZodRawShape),
               copy,
+              hidden,
             ),
           }
         : {}),

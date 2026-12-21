@@ -24,6 +24,7 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.TEAM_WORKSPACES,
     Feature.VIDEO_EDITOR,
     Feature.BIGBANG,
+    Feature.INSTAGRAM_DISCOVERY,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set(
@@ -85,5 +86,5 @@ export async function requireBigBang(userId: string): Promise<void> {
 
 export async function requireInstagramDiscovery(userId: string) {
   if (!(await hasFeature(userId, Feature.INSTAGRAM_DISCOVERY)))
-    throw new ForbiddenError("Instagram discovery is disabled.");
+    throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
 }

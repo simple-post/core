@@ -1,4 +1,3 @@
-import { appSettings } from "@/lib/config/runtime";
 import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
@@ -6,6 +5,7 @@ import { Feature } from "@prisma/client";
 import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { appSettings } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
@@ -132,6 +132,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     teamWorkspacesEnabled: Boolean(context.teamWorkspacesEnabled && context.workspaceActor),
     canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
+    instagramDiscovery: Boolean(context.instagramDiscovery && context.bigBangEnabled),
     instagramPublishingEnabled: await hasFeature(context.userId, Feature.BIGBANG),
     ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
     ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),

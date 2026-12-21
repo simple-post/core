@@ -1,13 +1,13 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature } from "@/lib/features";
+import { requireInstagramDiscovery, hasFeature } from "@/lib/features";
 import {
   assertInstagramPublishingAccess,
   instagramPublishingRequiresBigBang,
 } from "@/lib/posting/instagram-publishing-access";
 import type { MediaFile } from "@/types";
 
-jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
+jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireInstagramDiscovery: jest.fn() }));
 
 const photo = { id: "photo", type: "image", url: "https://example.com/photo.jpg" } as MediaFile;
 const video = { id: "video", type: "video", url: "https://example.com/video.mp4" } as MediaFile;
@@ -41,4 +41,18 @@ it("rejects the gated Instagram options unless the account has BIGBANG", async (
   await expect(
     assertInstagramPublishingAccess("user", [instagram], { ig: { placement: "story" } }, [photo]),
   ).resolves.toBeUndefined();
+});
+
+it("permits clearing tags but requires discovery for a populated product list", async () => {
+  await assertInstagramPublishingAccess("user", [instagram], { ig: { productTags: [] } }, [photo]);
+  expect(requireInstagramDiscovery).not.toHaveBeenCalled();
+  jest.mocked(requireInstagramDiscovery).mockRejectedValueOnce(new Error("disabled"));
+  await expect(
+    assertInstagramPublishingAccess(
+      "user",
+      [{ ...instagram, platform: "Instagram" }],
+      { ig: { productTags: [{ productId: "123" }] } },
+      [photo],
+    ),
+  ).rejects.toThrow("disabled");
 });

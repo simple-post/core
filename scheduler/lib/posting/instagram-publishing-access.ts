@@ -53,7 +53,12 @@ export async function assertInstagramPublishingAccess(
   media: MediaFile[] | undefined,
   accountOverrides?: AccountOverridesMap,
 ): Promise<void> {
-  if (accounts.some((a) => a.platform === "instagram" && Array.isArray(accountOptions?.[a.id]?.productTags)))
+  if (
+    accounts.some(
+      (a) =>
+        a.platform.toLowerCase() === "instagram" && optionIsSet("productTags", accountOptions?.[a.id]?.productTags),
+    )
+  )
     await requireInstagramDiscovery(userId);
   if (!instagramPublishingRequiresBigBang(accounts, accountOptions, media, accountOverrides)) return;
   if (await hasFeature(userId, Feature.BIGBANG)) return;

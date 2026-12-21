@@ -2,7 +2,7 @@ import type { SourceCopy } from "./source-copy";
 import type { z } from "zod";
 
 /** Localize only JSON Schema prose; property names, enums and constraints stay canonical. */
-export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
+export function schemaDisplay<T>(value: T, copy: SourceCopy, hidden?: ReadonlySet<string>): T {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const maps = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"]);
   const schemas = new Set([
@@ -23,17 +23,25 @@ export function schemaDisplay<T>(value: T, copy: SourceCopy): T {
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) => {
       if ((key === "description" || key === "title") && typeof child === "string") return [key, copy(child)];
+      if (key === "required" && hidden && Array.isArray(child)) return [key, child.filter((name) => !hidden.has(name))];
       if (maps.has(key) && child && typeof child === "object" && !Array.isArray(child)) {
         return [
           key,
-          Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, schemaDisplay(schema, copy)])),
+          Object.fromEntries(
+            Object.entries(child)
+              .filter(([name]) => key !== "properties" || !hidden?.has(name))
+              .map(([name, schema]) => [name, schemaDisplay(schema, copy, hidden)]),
+          ),
         ];
       }
-      if (arrays.has(key) && Array.isArray(child)) return [key, child.map((schema) => schemaDisplay(schema, copy))];
+      if (arrays.has(key) && Array.isArray(child))
+        return [key, child.map((schema) => schemaDisplay(schema, copy, hidden))];
       if (schemas.has(key))
         return [
           key,
-          Array.isArray(child) ? child.map((schema) => schemaDisplay(schema, copy)) : schemaDisplay(child, copy),
+          Array.isArray(child)
+            ? child.map((schema) => schemaDisplay(schema, copy, hidden))
+            : schemaDisplay(child, copy, hidden),
         ];
       // const, enum, default and examples can contain arbitrary user/machine objects.
       return [key, child];

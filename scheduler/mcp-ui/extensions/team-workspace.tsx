@@ -37,6 +37,7 @@ export function WidgetTeamWorkspace({
   workspaceId,
   appOrigin,
   canCollaborate,
+  instagramDiscovery = false,
   instagramPublishing = false,
   view,
   onChange,
@@ -45,6 +46,7 @@ export function WidgetTeamWorkspace({
   workspaceId: string;
   appOrigin: string;
   canCollaborate: boolean;
+  instagramDiscovery?: boolean;
   instagramPublishing?: boolean;
   view: TeamView | null;
   onChange: (view: TeamView | null) => void;
@@ -170,6 +172,7 @@ export function WidgetTeamWorkspace({
               close={() => onChange(post ? { kind: "post", id: post.id } : null)}
               renderAccountOptions={(props) => (
                 <AccountOptionsView
+                  instagramDiscovery={instagramDiscovery}
                   {...props}
                   accounts={accounts}
                   loadBoards={loadBoards}

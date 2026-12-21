@@ -120,6 +120,7 @@ export function Editor({
   canValidate,
   canWrite,
   imageFittingEnabled,
+  instagramDiscovery = false,
   instagramPublishing = false,
   videoEditorEnabled = false,
   startVideo = false,
@@ -139,6 +140,7 @@ export function Editor({
   canValidate: boolean;
   canWrite: boolean;
   imageFittingEnabled: boolean;
+  instagramDiscovery?: boolean;
   instagramPublishing?: boolean;
   videoEditorEnabled?: boolean;
   startVideo?: boolean;
@@ -971,6 +973,7 @@ export function Editor({
             />
             {selectedAccount && (
               <AccountOptionsView
+                instagramDiscovery={instagramDiscovery}
                 accounts={optionAccounts}
                 selectedAccountIds={selectedOptionIds}
                 media={displayedMedia}

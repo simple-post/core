@@ -72,10 +72,12 @@ it("preserves billing requirements for bearer credentials", async () => {
   expect(requireBrowserSession).not.toHaveBeenCalled();
 });
 
-it("includes BIGBANG for workspace-only sessions with both grants", async () => {
+it.each([true, false])("limits workspace-only shopping to discovery grants (%s)", async (discovery) => {
   jest.mocked(requireReadAuth).mockRejectedValue(new PaymentRequiredError());
   jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "signed-in" } } as never);
-  jest.mocked(hasFeature).mockResolvedValue(true);
+  jest.mocked(hasFeature).mockImplementation(async (_, feature) => feature !== "INSTAGRAM_DISCOVERY" || discovery);
   const response = await GET(new NextRequest("https://app.test/api/v1/features"));
-  expect(await response.json()).toEqual({ features: ["TEAM_WORKSPACES", "BIGBANG"] });
+  expect(await response.json()).toEqual({
+    features: ["TEAM_WORKSPACES", "BIGBANG", ...(discovery ? ["INSTAGRAM_DISCOVERY"] : [])],
+  });
 });

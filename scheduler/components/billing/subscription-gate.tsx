@@ -47,6 +47,9 @@ export function SubscriptionGate({ children }: { children: ReactNode }) {
     current &&
     (pathname === "/" ||
       pathname === "/schedule" ||
+      pathname === "/media" ||
+      pathname === "/analytics" ||
+      pathname === "/inbox" ||
       pathname === "/accounts" ||
       /^\/posts\/[^/]+(?:\/edit)?$/.test(pathname));
   // Shared with the trial banner and compose-form allowance, so

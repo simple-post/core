@@ -1,11 +1,9 @@
-import { appSettings } from "@/lib/config/runtime";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { Feature } from "@prisma/client";
-
-import { hasFeature } from "@/lib/features";
-import { requireAuth } from "@/lib/middleware/auth";
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { appSettings } from "@/lib/config/runtime";
 import { hasAllowedOrigin } from "@/lib/middleware/origin";
+import { videoPayer } from "@/lib/photo-video/browser-access";
 import { ForbiddenError, handleApiError } from "@/lib/utils/errors";
 
 const types = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
@@ -14,8 +12,11 @@ const maximumBytes = 16 * 1024 * 1024;
 export async function POST(request: NextRequest) {
   try {
     if (!hasAllowedOrigin(request)) throw new ForbiddenError();
-    const { user } = await requireAuth(request);
-    if (!(await hasFeature(user.id, Feature.VIDEO_EDITOR))) throw new ForbiddenError();
+    const payer = await videoPayer(request);
+    await recordFunnelEvent(payer, "usage_recorded", {
+      planAtTime: true,
+      properties: { resource: "depth_attempt", used: 1 },
+    });
     const endpoint = appSettings.VIDEO_DEPTH_URL;
     const token = appSettings.VIDEO_DEPTH_TOKEN;
     if (!endpoint || !token)

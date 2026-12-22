@@ -438,7 +438,7 @@
   "claudeCodeInstructions": "ターミナルでこのコマンドを一度実行します。次に Claude Code で /mcp を実行し、ブラウザーでログインを完了してください。",
   "openClawInstructions": "これらのコマンドを実行し、ログインの案内に従ってください。",
   "mcpSetupInstructions": "リモートサーバーの URL を求められた場合は、MCP 対応クライアントにこの URL を入力してください。",
-  "cliSetupInstructions": "CLI をインストールし、シークレットの保存方法を設定してからアカウントを接続します。ホスティング版で CLI を使うには、Advanced、Pro、または有効なトライアルが必要です。",
+  "cliSetupInstructions": "CLI をインストールし、シークレットの保存方法を設定してからアカウントを接続します。",
   "command": "コマンド",
   "addServer": "サーバーを追加",
   "finishLogin": "ログインを完了",

@@ -1,3 +1,7 @@
+export function videoEndpoint(name: "depth" | "voiceover") {
+  const workspace = new URLSearchParams(window.location.search).get("workspace");
+  return "/api/v1/video/" + name + (workspace ? "?workspace=" + encodeURIComponent(workspace) : "");
+}
 import type { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import type { VideoHost } from "@simple-post/video-editor";
@@ -15,11 +19,11 @@ export function depthPreview(
     const source = await fetch(sourceUrl(assetId), { signal });
     if (!source.ok) throw new Error(copy("Could not read the selected photo."));
     const photo = await source.blob();
-    let depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
+    let depth = await fetch(videoEndpoint("depth"), { method: "POST", body: photo, signal });
     for (let retry = 0; depth.status === 429 && retry < 10; retry += 1) {
       await depth.body?.cancel();
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      depth = await fetch("/api/v1/video/depth", { method: "POST", body: photo, signal });
+      depth = await fetch(videoEndpoint("depth"), { method: "POST", body: photo, signal });
     }
     if (!depth.ok) {
       const problem = await depth.json().catch(() => null);

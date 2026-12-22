@@ -438,7 +438,7 @@
   "claudeCodeInstructions": "터미널에서 이 명령을 한 번 실행하세요. 그런 다음 Claude Code에서 /mcp를 실행하고 브라우저에서 로그인을 완료하세요.",
   "openClawInstructions": "이 명령들을 실행한 후 로그인 안내를 따르세요.",
   "mcpSetupInstructions": "원격 서버 URL을 요청하는 MCP 호환 클라이언트에서 이 주소를 사용하세요.",
-  "cliSetupInstructions": "CLI를 설치하고 비밀 정보 저장소를 설정한 다음 계정을 연결하세요. 호스팅 서비스의 CLI를 사용하려면 Advanced, Pro 또는 활성 체험판이 필요합니다.",
+  "cliSetupInstructions": "CLI를 설치하고 비밀 정보 저장소를 설정한 다음 계정을 연결하세요.",
   "command": "명령",
   "addServer": "서버 추가",
   "finishLogin": "로그인 완료",

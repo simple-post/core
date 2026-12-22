@@ -7,6 +7,7 @@ type PublicProfiles = Record<Profile, Record<string, string>>;
 const web: PublicProfiles = {
   dev: {
     ...storage.dev,
+    PRICING_V2_ENABLED: "false",
     NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS: "*",
     TIKTOK_CLIENT_KEY: "sbawif7b013dnnr3a5",
     YOUTUBE_CLIENT_ID: "991924206143-kt38lnkbepcv109nhjf9brvunta4is3g.apps.googleusercontent.com",
@@ -31,6 +32,7 @@ const web: PublicProfiles = {
   },
   prod: {
     ...storage.prod,
+    PRICING_V2_ENABLED: "false",
     NEXT_PUBLIC_INSTAGRAM_FACEBOOK_LOGIN: "true",
     NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS:
       "x,youtube,instagram,facebook,tiktok,bluesky,threads,linkedin,pinterest,telegram",

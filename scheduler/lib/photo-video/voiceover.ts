@@ -1,12 +1,11 @@
-import { appSettings } from "@/lib/config/runtime";
 import { speechSchema, type Speech } from "@simple-post/video-core";
 
-import { type PlanKey, isPlanKey } from "@/lib/billing/plans";
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { allowances, isPlanKey } from "@/lib/billing/plans";
 import { type BillingStatus, getBillingStatus, lockUserForQuota } from "@/lib/billing/subscriptions";
+import { appSettings } from "@/lib/config/runtime";
 import { prisma } from "@/lib/prisma";
 import { ApiError, BadRequestError, PaymentRequiredError } from "@/lib/utils/errors";
-
-const monthlyMinutes = { basic: 30, advanced: 90, pro: 180 } satisfies Record<PlanKey, number>;
 
 export type VoiceoverAccess = { monthlyMinutes: number };
 
@@ -17,7 +16,7 @@ const wavHeaderBytes = 44;
 function planMinutes(billing: BillingStatus) {
   const plan = billing.plan?.key;
   return billing.accessType === "stripe" && billing.subscription?.status === "active" && isPlanKey(plan)
-    ? monthlyMinutes[plan]
+    ? allowances[plan].minutes
     : 0;
 }
 
@@ -104,5 +103,10 @@ export async function generateVideoVoiceover(userId: string, input: Speech, proj
     throw new ApiError("Could not generate the voiceover. Try again shortly.", 502);
   }
   await prisma.videoVoiceoverGeneration.update({ where: { id: reservation.id }, data: { seconds } });
+  await recordFunnelEvent(userId, "usage_recorded", {
+    key: reservation.id,
+    planAtTime: true,
+    properties: { resource: "voiceover_seconds", used: seconds },
+  });
   return { id: reservation.id, wav };
 }

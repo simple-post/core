@@ -3,6 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { Prisma, type TeamPost, type TeamReview } from "@prisma/client";
 
 import { normalizePlatformId } from "@/components/visual/platforms";
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { pricingEnabled } from "@/lib/billing/plans";
 import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { requireBigBang } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
@@ -45,13 +47,21 @@ export async function runCommand(
       cmd.action === "remove" ? await prepareOwnerRemoval(tx, workspaceId, actor.id, cmd.userId) : undefined;
     let lockedOwner: string | undefined;
     if (
+      (pricingEnabled() && (cmd.action === "member" || cmd.action === "invite")) ||
       cmd.action === "deleteWorkspace" ||
       cmd.action === "deletePost" ||
       cmd.action === "move" ||
       cmd.action === "edit"
     ) {
       const caller = await membership(tx, workspaceId, actor.id);
-      authorize(caller, cmd.action === "deleteWorkspace" ? "admin" : cmd.action === "deletePost" ? "edit" : "editPost");
+      authorize(
+        caller,
+        cmd.action === "member" || cmd.action === "invite" || cmd.action === "deleteWorkspace"
+          ? "admin"
+          : cmd.action === "deletePost"
+            ? "edit"
+            : "editPost",
+      );
       const owner = await tx.teamWorkspace.findUniqueOrThrow({
         where: { id: workspaceId },
         select: { creatorId: true },
@@ -228,7 +238,19 @@ export async function runCommand(
       },
     });
   };
-  return options ? execute(options.transaction) : prisma.$transaction(execute);
+  if (options) return execute(options.transaction);
+  const result = await prisma.$transaction(execute);
+  if (pricingEnabled() && ["approve", "decide", "invite", "submit", "member", "createPost"].includes(cmd.action)) {
+    const owner = await prisma.teamWorkspace
+      .findUnique({ where: { id: workspaceId }, select: { creatorId: true } })
+      .catch(() => null);
+    if (owner)
+      await recordFunnelEvent(owner.creatorId, "usage_recorded", {
+        planAtTime: true,
+        properties: { resource: "team_" + cmd.action, used: 1 },
+      });
+  }
+  return result;
 }
 
 // Caller holds the workspace lock and has authorized this specific action.

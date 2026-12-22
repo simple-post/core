@@ -3,9 +3,12 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
-import { canRecoverSubscriptionPayment, getPlanByKey, requireStripePriceId } from "@/lib/billing/plans";
+import { assertCheckoutFits } from "@/lib/billing/capacity";
+import { getBillingDisplayCurrencyFromHeaders } from "@/lib/billing/display-currency";
+import { PLAN_KEYS, INTERVALS, isOffer, canRecoverSubscriptionPayment, getPlanByKey } from "@/lib/billing/plans";
 import { getAppUrl, getOrCreateStripeCustomer, getStripe } from "@/lib/billing/stripe";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
+import { verifiedPrice } from "@/lib/billing/verify-price";
 import { env } from "@/lib/env";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireBrowserSession } from "@/lib/middleware/auth";
@@ -15,7 +18,8 @@ import { BadRequestError, NotFoundError, handleApiError } from "@/lib/utils/erro
 export const dynamic = "force-dynamic";
 
 const checkoutSchema = z.object({
-  planKey: z.enum(["basic", "advanced", "pro"]),
+  planKey: z.enum(PLAN_KEYS),
+  interval: z.enum(INTERVALS).default("monthly"),
 });
 
 async function readJsonBody(req: NextRequest) {
@@ -27,6 +31,7 @@ async function readJsonBody(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  let offer: { plan: string; interval: string } | undefined;
   let measurementUserId: string | null = null;
   try {
     if (env.SELF_HOSTED) {
@@ -37,10 +42,12 @@ export async function POST(req: NextRequest) {
     measurementUserId = session.user.id;
     const body = checkoutSchema.parse(await readJsonBody(req));
     const plan = getPlanByKey(body.planKey);
-    if (!plan) {
+    const interval = body.interval;
+    if (!plan || !isOffer(plan.key, interval)) {
       throw new BadRequestError(serverMessage("Unknown plan"));
     }
 
+    offer = { plan: plan.key, interval };
     const billing = await getBillingStatus(session.user.id);
     const appUrl = getAppUrl();
     if (canRecoverSubscriptionPayment(billing.subscription)) {
@@ -65,16 +72,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ url: `${appUrl}/billing/plans` });
     }
 
+    await assertCheckoutFits(user.id, billing, plan);
     const stripe = getStripe();
+    const price = await verifiedPrice(stripe, plan, interval);
     const customerId = await getOrCreateStripeCustomer(user);
 
     const checkoutSession = await stripe.checkout.sessions.create({
       mode: "subscription",
+      integration_identifier: "simplepost_jphtznym",
+      ...(plan.stripePriceEnv.includes("_MONTHLY_")
+        ? { currency: getBillingDisplayCurrencyFromHeaders(req.headers) }
+        : {}),
       customer: customerId,
       client_reference_id: user.id,
       line_items: [
         {
-          price: requireStripePriceId(plan.key),
+          price,
           quantity: 1,
         },
       ],
@@ -87,15 +100,17 @@ export async function POST(req: NextRequest) {
       metadata: {
         userId: user.id,
         planKey: plan.key,
+        interval,
       },
       subscription_data: {
         metadata: {
           userId: user.id,
           planKey: plan.key,
+          interval,
         },
       },
       success_url: `${appUrl}/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${appUrl}/subscribe?checkout=cancelled&plan=${encodeURIComponent(plan.key)}`,
+      cancel_url: `${appUrl}/subscribe?checkout=cancelled&plan=${encodeURIComponent(plan.key)}&interval=${interval}`,
     });
 
     if (!checkoutSession.url) {
@@ -105,14 +120,14 @@ export async function POST(req: NextRequest) {
     await recordFunnelEvent(session.user.id, "checkout_created", {
       key: checkoutSession.id,
       channel: "billing",
-      properties: { plan: plan.key },
+      properties: { plan: plan.key, interval },
     });
     return NextResponse.json({ url: checkoutSession.url, checkoutStarted: true });
   } catch (error) {
     if (measurementUserId)
       await recordFunnelEvent(measurementUserId, "checkout_failed", {
         channel: "billing",
-        properties: { reason: measurementFailure(error) },
+        properties: { ...offer, reason: measurementFailure(error) },
       });
     return handleApiError(error, req);
   }

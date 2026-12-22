@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { recordFunnelEvent } from "@/lib/analytics/events";
+import { PLAN_KEYS } from "@/lib/billing/plans";
 import { env } from "@/lib/env";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { handleApiError } from "@/lib/utils/errors";
@@ -27,11 +28,12 @@ export async function POST(req: NextRequest) {
     if (!["plan_viewed", "assistant_authorization_cancelled"].includes(String(body.kind)))
       return new NextResponse(null, { status: 400 });
     const kind = body.kind as "plan_viewed" | "assistant_authorization_cancelled";
-    const plan = ["basic", "advanced", "pro"].includes(String(body.plan)) ? String(body.plan) : "none";
+    const plan = (PLAN_KEYS as readonly string[]).includes(String(body.plan)) ? String(body.plan) : "none";
+    const interval = body.interval === "yearly" ? "yearly" : "monthly";
     // These are unique user/plan/day observations, deliberately bounded against retries and spam.
     await recordFunnelEvent(session.user.id, kind, {
-      key: `${session.user.id}:${kind}:${plan}:${new Date().toISOString().slice(0, 10)}`,
-      properties: { plan },
+      key: `${session.user.id}:${kind}:${plan}:${interval}:${new Date().toISOString().slice(0, 10)}`,
+      properties: { plan, ...(body.interval ? { interval } : {}) },
     });
     return NextResponse.json({ recorded: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

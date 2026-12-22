@@ -438,7 +438,7 @@
   "claudeCodeInstructions": "Run this once in your terminal. Then use /mcp in Claude Code and finish the browser login.",
   "openClawInstructions": "Run these commands, then follow the login instructions.",
   "mcpSetupInstructions": "Use this for any MCP-compatible client that asks for a remote server URL.",
-  "cliSetupInstructions": "Install the CLI, configure secret storage, then connect your accounts. Hosted CLI access requires Advanced, Pro, or an active trial.",
+  "cliSetupInstructions": "Install the CLI, configure secret storage, then connect your accounts.",
   "command": "Command",
   "addServer": "Add server",
   "finishLogin": "Finish login",

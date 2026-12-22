@@ -45,6 +45,37 @@ describe("support-managed paid post allowance", () => {
     mockPrisma.post.count.mockResolvedValue(500);
   });
 
+  it("keeps yearly renewal separate from the monthly post allowance and prefers the Stripe price", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2028-03-30T00:00:00Z"));
+    process.env.STRIPE_AGENCY_YEARLY_PRICE_ID = "price_year";
+    try {
+      const user = paidUser();
+      mockPrisma.user.findUnique.mockResolvedValue({
+        ...user,
+        subscription: {
+          ...user.subscription,
+          stripePriceId: "price_year",
+          currentPeriodStart: new Date("2028-01-31T12:00Z"),
+          currentPeriodEnd: new Date("2029-01-31T12:00Z"),
+        },
+      });
+      const status = await getBillingStatus("owner");
+      expect(status.plan?.key).toBe("agency");
+      expect(status.subscription?.interval).toBe("yearly");
+      expect(status.subscription?.currentPeriodEnd).toBe("2029-01-31T12:00:00.000Z");
+      expect(status.usage.resetsAt).toBe("2028-03-31T12:00:00.000Z");
+      expect(mockPrisma.post.count).toHaveBeenCalledWith({
+        where: {
+          userId: "owner",
+          createdAt: { gte: new Date("2028-02-29T12:00Z"), lt: new Date("2028-03-31T12:00Z") },
+        },
+      });
+    } finally {
+      jest.useRealTimers();
+      delete process.env.STRIPE_AGENCY_YEARLY_PRICE_ID;
+    }
+  });
+
   it("uses the override for display and enforcement while preserving the plan and other users", async () => {
     mockPrisma.user.findUnique.mockResolvedValue(paidUser(1000));
     const status = await getBillingStatus("supported-user");

@@ -438,7 +438,7 @@
   "claudeCodeInstructions": "在終端機執行此指令一次。接著在 Claude Code 使用 /mcp，並在瀏覽器完成登入。",
   "openClawInstructions": "執行這些指令，再依提示登入。",
   "mcpSetupInstructions": "若相容 MCP 的用戶端要求提供遠端伺服器網址，請使用此網址。",
-  "cliSetupInstructions": "安裝 CLI，設定憑證儲存方式，再連結帳號。透過 CLI 存取託管服務須使用 Advanced、Pro 或有效的試用資格。",
+  "cliSetupInstructions": "安裝 CLI，設定憑證儲存方式，再連結帳號。",
   "command": "指令",
   "addServer": "新增伺服器",
   "finishLogin": "完成登入",

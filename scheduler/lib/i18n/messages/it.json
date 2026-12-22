@@ -438,7 +438,7 @@
   "claudeCodeInstructions": "Esegui questo comando una volta nel terminale. Usa poi /mcp in Claude Code e completa l’accesso nel browser.",
   "openClawInstructions": "Esegui questi comandi e segui le istruzioni per accedere.",
   "mcpSetupInstructions": "Usa questo URL in qualsiasi client compatibile con MCP che richieda l’indirizzo di un server remoto.",
-  "cliSetupInstructions": "Installa la CLI, configura l’archiviazione delle credenziali e collega i tuoi account. L’accesso alla CLI per il servizio ospitato richiede Advanced, Pro o una prova in corso.",
+  "cliSetupInstructions": "Installa la CLI, configura l’archiviazione delle credenziali e collega i tuoi account.",
   "command": "Comando",
   "addServer": "Aggiungi server",
   "finishLogin": "Completa l’accesso",

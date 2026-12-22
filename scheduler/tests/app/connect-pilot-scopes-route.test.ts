@@ -120,7 +120,7 @@ describe("default pilot OAuth scopes", () => {
   });
 
   it.each([false, true])(
-    "requests only regular TikTok scopes on hosted production (reconnect=%s)",
+    "requests only regular TikTok scopes without the production setting (reconnect=%s)",
     async (reconnect) => {
       process.env.NEXT_PUBLIC_APP_URL = "https://app.simplepost.social";
       jest.mocked(hasFeature).mockResolvedValue(true);
@@ -141,6 +141,38 @@ describe("default pilot OAuth scopes", () => {
       });
     },
   );
+
+  it.each([false, true])("gates hosted TikTok analytics by platform (reconnect=%s)", async (reconnect) => {
+    process.env.APP_ENV = "prod";
+    jest.isolateModules(() => jest.requireActual("@/lib/config/hosted-production.cjs"));
+    expect(process.env.OAUTH_ANALYTICS_SCOPES).toBe("facebook,instagram,threads,tiktok");
+
+    const url = new URL("https://app.simplepost.social/api/connect/tiktok");
+    if (reconnect) url.searchParams.set("reconnectAccountId", "account-1");
+    jest.mocked(prisma.connectedAccount.findFirst).mockResolvedValue({ id: "account-1" } as never);
+    const base = getPlatformOAuthConfig("tiktok")!.scope;
+    for (const [granted, platforms, allowed] of [
+      [false, [], false],
+      [true, ["threads"], false],
+      [true, ["tiktok"], true],
+      [true, null, true],
+    ] as const) {
+      jest.mocked(hasFeature).mockImplementation(async (_, feature) => granted && feature === "POST_ANALYTICS");
+      jest.mocked(getUserFeatures).mockResolvedValue(granted ? ["POST_ANALYTICS"] : []);
+      if (granted) {
+        jest.mocked(prisma.userFeature.findUnique).mockResolvedValueOnce({
+          restrictPlatforms: platforms !== null,
+          platforms: platforms ?? [],
+        } as never);
+      }
+
+      const response = await GET(new NextRequest(url), { params: Promise.resolve({ platform: "tiktok" }) });
+      expect(response.status).toBe(307);
+      const scope = new URL(response.headers.get("location")!).searchParams.get("scope");
+      expect(scope).toBe(allowed ? base + ",video.list,user.info.stats" : base);
+      expect(jest.mocked(createOAuthState).mock.lastCall?.[4]?.analytics ?? false).toBe(allowed);
+    }
+  });
 
   it("requests only the extra scopes allowed for each feature and platform", async () => {
     jest.mocked(hasFeature).mockResolvedValue(true);

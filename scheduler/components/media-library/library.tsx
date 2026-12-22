@@ -236,6 +236,7 @@ export function Library({ picker }: { picker?: Picker }) {
         workspaceId: workspaceId ?? null,
         id,
         revision: 0,
+        originJob: job,
         plan: newPlan(source.name, source.id, start.zone, start.first, groups, !!workspaceId),
       }));
     await begin(draft);

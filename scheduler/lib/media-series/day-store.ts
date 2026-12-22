@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { seriesRpc } from "@/lib/media-library/service";
+import { library, seriesRpc } from "@/lib/media-library/service";
 import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 
@@ -13,7 +13,13 @@ const key = z.string().regex(/^days:[0-9a-f-]{36}$/);
 const ref = { id: key, revision: z.int().nonnegative() };
 export const dayRequests = [
   z.object({ action: z.literal("dayList") }),
-  z.object({ action: z.literal("daySave"), ...ref, seed: z.boolean().optional(), plan: dayPlan }),
+  z.object({
+    action: z.literal("daySave"),
+    ...ref,
+    originJob: z.string().min(1).max(128).optional(),
+    seed: z.boolean().optional(),
+    plan: dayPlan,
+  }),
   z.object({ action: z.literal("daySchedule"), ...ref }),
   z.object({
     action: z.literal("dayAgent"),
@@ -97,10 +103,41 @@ export async function checkDays(userId: string, workspaceId: string | null, plan
   }
   return list;
 }
+// Import only the authenticated album turn that generated these exact groups.
+// A browser cannot inject messages or attach another album's chat.
+async function originatingTurn(
+  userId: string,
+  workspaceId: string | null,
+  plan: DayPlan,
+  job: string,
+): Promise<[string, string]> {
+  const { messages } = z
+    .object({
+      messages: z.array(
+        z.object({
+          role: z.string(),
+          content: z.string(),
+          matches: z.object({ jobId: z.string().nullable(), groups: groupsSchema.optional() }).optional(),
+        }),
+      ),
+    })
+    .parse(await library(userId, { action: "conversation", albumId: plan.albumId }, workspaceId));
+  const index = messages.findIndex((m) => m.role === "assistant" && m.matches?.jobId === job);
+  const reply = messages[index],
+    request = messages[index - 1];
+  if (
+    !reply ||
+    request?.role !== "user" ||
+    JSON.stringify(reply.matches?.groups) !== JSON.stringify(plan.rows.map((r) => r.assetIds))
+  )
+    throw new LinkError("The original selection has changed. Open the latest reply in this album.", 409);
+  return [request.content, reply.content];
+}
+
 export async function saveDays(
   userId: string,
   workspaceId: string | null,
-  { id, revision, plan, seed }: SavedDays & { seed?: boolean },
+  { id, revision, plan, seed, originJob }: SavedDays & { seed?: boolean; originJob?: string },
   turn?: [string, string],
 ) {
   key.parse(id);
@@ -119,6 +156,10 @@ export async function saveDays(
       if (picks.length === 9) break;
     }
     plan = setGroups(plan, distribute(picks));
+  }
+  if (originJob) {
+    if (prior || seed || turn) conflict();
+    turn = await originatingTurn(userId, workspaceId, plan, originJob);
   }
   const messages = turn ? [...(prior?.messages ?? []), ...turn] : prior?.messages;
   const settings = {

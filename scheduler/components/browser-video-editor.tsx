@@ -33,7 +33,7 @@ export function BrowserVideoEditor({
   ...props
 }: Omit<VideoEditorProps, "renderMode"> & {
   renderRef?: Ref<RenderVideo>;
-  playbackUrl?: (file: Blob) => Promise<string>;
+  playbackUrl?: (file: Blob, signal: AbortSignal) => Promise<string>;
 }) {
   const [audio, setAudio] = useState<Record<string, EditorAsset>>({});
   const [narrationLimit, setNarrationLimit] = useState(0);
@@ -90,7 +90,8 @@ export function BrowserVideoEditor({
       const video = await renderInBrowser(project, profile, signal, progress, sources, host.prepareDepth);
       if (!playbackUrl) return video;
       try {
-        const url = await playbackUrl(video.file);
+        signal.throwIfAborted();
+        const url = await playbackUrl(video.file, signal);
         signal.throwIfAborted();
         return { ...video, url, dispose: undefined };
       } finally {

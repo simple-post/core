@@ -665,6 +665,15 @@ export function Editor({
       if (mounted.current) setCommitting(false);
     }
   }
+  // Stable across autosave renders so refreshing the session cannot restart a cut in progress.
+  const prepareVideoUpload = useCallback(async () => {
+    let uploadUrl: string | undefined;
+    await flush((url) => {
+      uploadUrl = url;
+    });
+    return uploadUrl;
+  }, [flush]);
+
   if (videoOpen && canMakeVideo) {
     return (
       <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
@@ -673,13 +682,7 @@ export function Editor({
           photos={displayedMedia}
           sessionId={session.sessionId}
           webUrl={videoEditorUrl}
-          prepareUpload={async () => {
-            let uploadUrl: string | undefined;
-            await flush((url) => {
-              uploadUrl = url;
-            });
-            return uploadUrl;
-          }}
+          prepareUpload={prepareVideoUpload}
           onClose={() => setVideoOpen(false)}
           onSave={(video) => {
             changeVariant({ media: [video] });

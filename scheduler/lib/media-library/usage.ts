@@ -34,6 +34,7 @@ const fields = {
   publishedAt: true,
   scheduledFor: true,
   updatedAt: true,
+  accountSchedules: { select: { accountId: true, scheduledFor: true } },
   accounts: { select: { id: true, platform: true } },
   media: { select: { url: true } },
   workspaceReview: { select: { postId: true, post: { select: { workspaceId: true } } } },
@@ -124,7 +125,9 @@ export async function mediaUsage(userId: string, assetId?: string, workspaceId?:
       // A disconnected account can still have successful past deliveries.
       for (const result of Object.values(outcomes ?? {})) accounts.set(result.accountId, result.platform);
       if (accounts.size === 0) accounts.set("", "");
-      const uses = new Map<string, UsageEntry>();
+      // Count a post once per state, but keep distinct delivery times in its history.
+      const schedule = new Map(post.accountSchedules?.map((row) => [row.accountId, row.scheduledFor]));
+      const uses = new Map<string, Map<string, UsageEntry>>();
       for (const [id, platform] of accounts) {
         const outcome = outcomes?.[id];
         const override = overrides?.[id];
@@ -137,39 +140,43 @@ export async function mediaUsage(userId: string, assetId?: string, workspaceId?:
           const success = results?.length
             ? results.some((r) => r.index === index && r.success)
             : (outcome?.success ?? post.status === "published") || !!outcome?.placementResults?.some((r) => r.success);
-          if (!success && !queued) continue;
+          // A recorded attempt is no longer waiting for the dispatcher.
+          if (!success && (!queued || outcome)) continue;
+          const status = success ? "published" : "scheduled";
+          const date = success
+            ? (outcome?.completedAt ?? post.publishedAt?.toISOString() ?? post.updatedAt.toISOString())
+            : (schedule.get(id) ?? post.scheduledFor ?? post.updatedAt).toISOString();
+          const key = assetId ? status + ":" + date : status;
           for (const file of segment.media ?? []) {
             if (!file?.url) continue;
             const matches = post.workspaceReview
               ? team.get(post.workspaceReview.postId)?.get("id" in file ? String(file.id) : "")
               : sources.get(hash(file.url));
             for (const source of matches ?? []) {
-              const existing = uses.get(source);
-              if (existing?.status === "published" && !success) continue;
-              const status = success ? "published" : "scheduled";
-              const entry: UsageEntry =
-                existing?.status === status
-                  ? existing
-                  : {
-                      id: post.workspaceReview?.postId ?? post.id,
-                      workspaceId: post.workspaceReview?.post.workspaceId,
-                      status,
-                      message: (override?.message ?? post.message).slice(0, 200),
-                      date: success
-                        ? (post.publishedAt?.toISOString() ?? outcome?.completedAt ?? post.updatedAt.toISOString())
-                        : (post.scheduledFor ?? post.updatedAt).toISOString(),
-                      platforms: [],
-                    };
+              const entries = uses.get(source) ?? new Map<string, UsageEntry>();
+              const entry: UsageEntry = entries.get(key) ?? {
+                id: post.workspaceReview?.postId ?? post.id,
+                workspaceId: post.workspaceReview?.post.workspaceId,
+                status,
+                message: (override?.message ?? post.message).slice(0, 200),
+                date,
+                platforms: [],
+              };
               if (platform && !entry.platforms.includes(platform)) entry.platforms.push(platform);
-              uses.set(source, entry);
+              entries.set(key, entry);
+              uses.set(source, entries);
             }
           }
         }
       }
-      for (const [source, entry] of uses) {
+      for (const [source, entries] of uses) {
         const count = (counts[source] ??= { published: 0, scheduled: 0 });
-        count[entry.status]++;
-        if (assetId) history.push(entry);
+        const states = new Set<keyof Counts>();
+        for (const entry of entries.values()) {
+          states.add(entry.status);
+          if (assetId) history.push(entry);
+        }
+        for (const status of states) count[status]++;
       }
     }
     if (posts.length < 200) break;

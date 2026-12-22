@@ -248,6 +248,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - Override privacy using \`accountOptions[accountId].privacyLevel\` on \`create_post\`, \`preview_post\`, \`validate_post\`, and \`update_scheduled_post\`. The map is keyed by account ID, not platform name. Everyone/public = \`PUBLIC_TO_EVERYONE\`, mutual friends = \`MUTUAL_FOLLOW_FRIENDS\`, followers = \`FOLLOWER_OF_CREATOR\`, only me/private = \`SELF_ONLY\`.
 - Preserve explicit privacy choices and existing saved settings when editing posts. Creation and inspection results include \`accountOptions\` so you can see the effective audience. Public defaults are saved for scheduled posts as well as immediate posts.
 - TikTok still verifies the audience against the creator's allowed settings when publishing. If the requested or default public audience is unavailable, surface the error and use \`get_tiktok_creator_info\` to inspect allowed choices and posting restrictions. Ask for another audience rather than silently choosing a fallback.
+- Before scheduling or publishing a TikTok Direct Post, explicitly ask which available unchecked interactions to enable or whether to keep them all off, and wait for the user's answer. Preserve choices already made for this post. Only comments apply to photo posts.
 - Keep comments, Duet and Stitch disabled unless the user explicitly enables them and creator info allows them. Pass those choices as \`allowComment\`, \`allowDuet\`, and \`allowStitch\` in the same account options. Respect commercial disclosure choices and creator duration limits.
 - \`postingMode: "draft"\` saves a SimplePost draft without publishing. This differs from TikTok's \`accountOptions[accountId].publishMode: "draft"\`, which uploads to the TikTok inbox for completion there and does not receive a direct-post privacy default.
 
@@ -280,6 +281,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 
 export interface McpToolAuthContext {
   mediaEnabled?: boolean;
+  mediaPilot?: boolean;
   partnerPilot?: boolean;
   uiLocale?: Locale;
   readOnly?: boolean;
@@ -1280,7 +1282,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         context.linkUtmEnabled,
       ).extend(
         context.mediaEnabled &&
-          context.partnerPilot &&
+          context.mediaPilot &&
           configured() &&
           !context.teamOnly &&
           !context.videoOnly &&
@@ -1624,7 +1626,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "update_scheduled_post",
     {
       title: mcpText("mcpUpdateScheduled"),
-      description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm tags links in the saved post when publishing." : ""}`,
+      description: `Edits an existing draft or future scheduled post. Draft mode does not publish. Scheduling authorizes future publication. For a recoverable TikTok or confirmed Meta video failure reported by inspect_posts, retry inputs are the original postId, expectedUpdatedAt, postingMode='schedule' and scheduledFor at the user's confirmed time and timezone. Successful placements are skipped. ${TIKTOK_INTERACTION_GUIDANCE}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm tags links in the saved post when publishing." : ""}`,
       inputSchema: linkUtmSchema(
         postToolSchema(bigBangUpdateScheduledPostSchema, context, updateScheduledPostSchema),
         context.linkUtmEnabled,

@@ -6,13 +6,14 @@ import { z } from "zod";
 import { assertActiveSubscription, assertPlanFeature } from "@/lib/billing/subscriptions";
 import { appSettings } from "@/lib/config/runtime";
 import { hasFeature } from "@/lib/features";
-import { outboundKey, pilotAccount } from "@/lib/partner/connection";
+import { outboundKey } from "@/lib/partner/connection";
 import { copyMedia } from "@/lib/partner/library";
 import { LinkError, peerOrigin } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 import { authorize, membership } from "@/lib/workspaces/access";
 
 import { photoCommand, photoResult } from "./connected";
+import { mediaPilot } from "./pilot";
 import { recordSource } from "./usage";
 
 const actions = [
@@ -87,7 +88,11 @@ export const removeLibrary = (subject: string) => rpc(subject, "trial", { action
 
 export async function mediaAccess(userId: string) {
   if (!configured() || !(await hasFeature(userId, "MEDIA"))) throw new LinkError("Media is unavailable.", 404);
-  await pilotAccount(userId);
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, emailVerified: true },
+  });
+  if (!mediaPilot(user)) throw new LinkError("Media is unavailable.", 404);
   const billing = await assertActiveSubscription(userId);
   if (!billing.plan) throw new LinkError("A SimplePost plan is required.", 403);
   return billing.plan.key;

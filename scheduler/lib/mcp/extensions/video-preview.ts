@@ -29,7 +29,7 @@ function signature(params: z.infer<typeof previewRequest>) {
     .digest("base64url");
 }
 
-function draftPhotos(content: EditorContent, userId: string) {
+export function draftPhotos(content: EditorContent, userId: string) {
   const urls = new Set<string>();
   for (const { media } of [content, ...Object.values(content.accountOverrides)]) {
     if (!media || media.length < 2 || media.length > 12 || !media.every((asset) => asset.type === "image")) continue;

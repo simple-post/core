@@ -6,7 +6,9 @@ The optional depth service uses the private worker in `workers/video-depth`. Con
 
 The ChatGPT post editor uses the existing post permissions for video. With `posts:read`, the editor receives five-minute photo and depth links in the working copy's widget metadata. Links are limited to owned attachments in the current revision of an active session. They expire when the working copy changes. The editor can also use direct image reads and the app-only photo tool where supported.
 
-**Use video in draft** uses the existing host attachment flow with `upload_media` and `posts:write`. Hosts without file uploads use signed R2 uploads. Neither path requires access to the private Media library. The production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
+Full-cut playback and MP4 encoding run locally. **Use video in draft** refreshes the working copy using `posts:write` and receives a single-use SimplePost upload URL for that revision in widget metadata. The endpoint accepts MP4s up to the web upload limit, queues unused uploads for cleanup and expires after five minutes. Hosts without this metadata can still use the app-only upload tool. Neither path requires private Media library access.
+
+For the app-only tool's direct uploads, the production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
 
 ## Enable the personal-account pilot
 

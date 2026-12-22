@@ -5,7 +5,7 @@ import type { EditorAsset } from "@simple-post/video-editor";
 
 export type PreviewMedia = Pick<EditorAsset, "url" | "file">;
 
-export async function inlineMediaUrl(blob: Blob) {
+async function inlineMediaUrl(blob: Blob) {
   // The host can allow data: images while blocking blob: in img-src.
   // Inline photo and depth textures work without expanding the host's CSP.
   return new Promise<string>((resolve, reject) => {
@@ -105,4 +105,43 @@ async function inlineTexture(link: string, signal: AbortSignal) {
   if (!context) throw new Error("Could not read the selected photo.");
   context.drawImage(image, 0, 0);
   return canvas.toDataURL();
+}
+
+// Use the same write-authorized working-copy upload for full previews and exports.
+// The server schedules unused objects for cleanup. Only the chosen export is attached.
+export async function storeDraftVideo(
+  app: App,
+  sessionId: string,
+  prepareUpload: () => Promise<string | undefined>,
+  file: Blob,
+  signal: AbortSignal,
+): Promise<string> {
+  signal.throwIfAborted();
+  const destination = await prepareUpload();
+  signal.throwIfAborted();
+  const options: RequestInit = {
+    headers: { "Content-Type": "video/mp4" },
+    credentials: "omit",
+    redirect: "error",
+    body: file,
+    signal,
+  };
+  if (destination) {
+    const response = await fetch(destination, { ...options, method: "POST" });
+    if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
+    const uploaded = await response.json();
+    if (typeof uploaded.url !== "string") throw new Error("The video upload could not be prepared.");
+    return uploaded.url;
+  }
+  const result = await app.callServerTool({
+    name: "prepare_post_video_upload",
+    arguments: { sessionId, size: file.size },
+  });
+  signal.throwIfAborted();
+  const upload = result._meta;
+  if (result.isError || typeof upload?.uploadUrl !== "string" || typeof upload.publicUrl !== "string")
+    throw new Error("The video upload could not be prepared.");
+  const response = await fetch(upload.uploadUrl, { ...options, method: "PUT" });
+  if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
+  return upload.publicUrl;
 }

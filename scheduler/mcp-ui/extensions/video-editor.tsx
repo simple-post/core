@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { type App } from "@modelcontextprotocol/ext-apps";
 import { createShot, FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
@@ -7,7 +7,7 @@ import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from 
 import { BrowserVideoEditor } from "../../components/browser-video-editor";
 import { Button } from "../../components/ui/button";
 
-import { downloadPreviewAsset, draftTextures, inlineMediaUrl } from "./preview-asset";
+import { downloadPreviewAsset, draftTextures, storeDraftVideo } from "./preview-asset";
 
 import type { EditorContent } from "./types";
 
@@ -35,8 +35,6 @@ export function PostVideoEditor({
     shots: photos.map((_, index) => createShot(`shot-${index}`, `photo-${index}`)),
   }));
   const [video, setVideo] = useState<VideoResult>();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const [sources, setSources] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState(false);
@@ -118,75 +116,44 @@ export function PostVideoEditor({
     [app, originalUrls, texture],
   );
 
-  async function save() {
-    if (!video?.file || saving) return;
-    try {
-      setError("");
-      setSaving(true);
-      const filename = "photo-video.mp4";
-      const durationSec = totalFrames(cut) / FPS;
-      const destination = await prepareUpload();
-      let publicUrl: string;
-      if (destination) {
-        const response = await fetch(destination, {
-          method: "POST",
-          headers: { "Content-Type": "video/mp4" },
-          credentials: "omit",
-          redirect: "error",
-          body: video.file,
-        });
-        if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
-        const uploaded = await response.json();
-        if (typeof uploaded.url !== "string") throw new Error("The video upload could not be prepared.");
-        publicUrl = uploaded.url;
-      } else {
-        const result = await app.callServerTool({
-          name: "prepare_post_video_upload",
-          arguments: { sessionId, size: video.file.size },
-        });
-        const upload = result._meta;
-        if (result.isError || typeof upload?.uploadUrl !== "string" || typeof upload.publicUrl !== "string")
-          throw new Error("The video upload could not be prepared.");
-        const response = await fetch(upload.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "video/mp4" },
-          body: video.file,
-        });
-        if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
-        publicUrl = upload.publicUrl;
-      }
-      onSave({
-        id: crypto.randomUUID(),
-        type: "video",
-        url: publicUrl,
-        filename,
-        size: video.file.size,
-        contentType: "video/mp4",
-        durationSec,
-      });
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Could not save this video.");
-    } finally {
-      setSaving(false);
-    }
+  // ChatGPT accepts managed HTTPS media for playback, but can reject both blob: and data: MP4s.
+  const playbackUrl = useCallback(
+    (file: Blob, signal: AbortSignal) => storeDraftVideo(app, sessionId, prepareUpload, file, signal),
+    [app, sessionId, prepareUpload],
+  );
+
+  function save() {
+    if (!video?.file) return;
+    onSave({
+      id: crypto.randomUUID(),
+      type: "video",
+      url: video.url,
+      filename: "photo-video.mp4",
+      size: video.file.size,
+      contentType: "video/mp4",
+      durationSec: totalFrames(cut) / FPS,
+    });
   }
 
   return (
     <section className="sp-editor" aria-label="Photo video">
       <header className="sticky top-0 z-10 flex flex-wrap items-center gap-1.5 border-b bg-background p-2">
-        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onClose}>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Back to draft
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => void app.openLink({ url: webUrl })}>
           Open draft in browser
         </Button>
         {video && (
-          <Button type="button" size="sm" className="ms-auto" disabled={saving} onClick={() => void save()}>
-            {saving ? "Uploading video…" : "Use video in draft"}
+          <Button type="button" size="sm" className="ms-auto" onClick={save}>
+            Use video in draft
           </Button>
         )}
       </header>
-      {error && <p role="alert">{error}</p>}
+      <p className="px-3 py-1 text-xs text-muted-foreground">
+        SimplePost temporarily stores full previews and exports for playback. Choose Use video in draft to replace the
+        photos.
+      </p>
       {typeof VideoEncoder === "undefined" ? (
         <p role="status">Video encoding is unavailable in this chat. Open the draft in your browser to continue.</p>
       ) : failed ? (
@@ -201,7 +168,7 @@ export function PostVideoEditor({
       ) : (
         <>
           <BrowserVideoEditor
-            playbackUrl={inlineMediaUrl}
+            playbackUrl={playbackUrl}
             theme="simple-post"
             value={cut}
             assets={assets}

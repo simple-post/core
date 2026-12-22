@@ -1,4 +1,3 @@
-import { appSettings } from "@/lib/config/runtime";
 import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
@@ -6,6 +5,7 @@ import { Feature } from "@prisma/client";
 import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { appSettings } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
@@ -18,6 +18,8 @@ import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources"
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { readPreviewChunk } from "@/lib/photo-video/preview-chunk";
+import { photoBytes } from "@/lib/photo-video/project";
 import { listPinterestBoards } from "@/lib/pinterest/boards";
 import {
   publishingSettingsSchema,
@@ -42,7 +44,12 @@ import {
   workspaceInputSchema,
 } from "./workspace";
 
-const videoTools = new Set(["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]);
+const videoTools = new Set([
+  "open_video_editor",
+  "read_post_video_photo",
+  "prepare_post_video_depth",
+  "prepare_post_video_upload",
+]);
 
 type ErrorResult = (
   error: unknown,
@@ -197,6 +204,30 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
       kind: "editor_launch",
     }),
     openerMeta(EDITOR_WIDGET_URI, "thread"),
+  );
+  tool(
+    "read_post_video_photo",
+    "Read draft photo for video preview",
+    z.object({
+      sessionId: z.string().uuid(),
+      url: z.string().url().max(2048),
+      offset: z.number().int().min(0).lt(photoBytes),
+    }),
+    ["posts:read"],
+    async ({ sessionId, url, offset }) => {
+      if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
+      const { content } = await readEditor(context.userId, sessionId);
+      const attached = [content, ...Object.values(content.accountOverrides)].some((variant) =>
+        variant.media?.some((item) => item.type === "image" && item.url === url),
+      );
+      if (!attached) throw new ForbiddenError();
+      return readPreviewChunk(url, offset, photoBytes, (type) =>
+        ["image/jpeg", "image/png", "image/webp"].includes(type),
+      );
+    },
+    { ui: { visibility: ["app"] } },
+    undefined,
+    true,
   );
   tool(
     "prepare_post_video_depth",

@@ -1,3 +1,5 @@
+import { parseTikTokStatus } from "./status";
+
 import {
   AnalyticsError,
   classifyAnalyticsError,
@@ -71,7 +73,11 @@ async function resolvePublicId(
     publicaly_available_post_id?: Array<string | number>;
     publicly_available_post_id?: Array<string | number>;
   }>(() =>
-    client.post("/v2/post/publish/status/fetch/", { publish_id: publishId }, { timeout: REQUEST_TIMEOUT_MS, signal }),
+    client.post(
+      "/v2/post/publish/status/fetch/",
+      { publish_id: publishId },
+      { timeout: REQUEST_TIMEOUT_MS, signal, transformResponse: parseTikTokStatus },
+    ),
   );
   const ids = data?.publicaly_available_post_id ?? data?.publicly_available_post_id;
   const id = ids?.[0];
@@ -84,7 +90,7 @@ export async function fetchTikTokPostAnalytics(
   signal?: AbortSignal,
 ): Promise<PostAnalytics[]> {
   const videoIds = new Map<string, string>(); // target post id → public video id
-  const unresolved = new Map<string, { status: AnalyticsStatus; message: string }>();
+  const unresolved = new Map<string, { status: AnalyticsStatus; message: string; deferred?: boolean }>();
   let lookups = 0;
 
   for (const target of targets) {
@@ -96,6 +102,7 @@ export async function fetchTikTokPostAnalytics(
     if (lookups >= MAX_PUBLISH_LOOKUPS) {
       unresolved.set(target.postId, {
         status: "pending",
+        deferred: true,
         message: "Waiting to look up the public TikTok video for this upload.",
       });
       continue;
@@ -136,13 +143,12 @@ export async function fetchTikTokPostAnalytics(
 
   return targets.map((target) => {
     const reason = unresolved.get(target.postId);
-    if (reason) return postAnalyticsResult("tiktok", target.postId, reason.status, { message: reason.message });
+    if (reason) return postAnalyticsResult("tiktok", target.postId, reason.status, reason);
     const videoId = videoIds.get(target.postId)!;
     const video = videos.get(videoId);
     const resolvedPostId = videoId === target.postId ? undefined : videoId;
     if (!video) {
       return postAnalyticsResult("tiktok", target.postId, "not_found", {
-        resolvedPostId,
         message: "TikTok did not return this video. It may be private, deleted, or still under review.",
       });
     }

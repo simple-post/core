@@ -6137,6 +6137,7 @@ __metadata:
     googleapis: "npm:^150.0.1"
     ipaddr.js: "npm:^2.5.0"
     jest: "npm:^30.0.0"
+    lossless-json: "npm:^4"
     prettier: "npm:^3.4.2"
     sharp: "npm:^0.35.6"
     ts-jest: "npm:^29.4.0"
@@ -12836,6 +12837,13 @@ __metadata:
   bin:
     loose-envify: cli.js
   checksum: 10c0/655d110220983c1a4b9c0c679a2e8016d4b67f6e9c7b5435ff5979ecdb20d0813f4dec0a08674fcbdd4846a3f07edbb50a36811fd37930b94aaa0d9daceb017e
+  languageName: node
+  linkType: hard
+
+"lossless-json@npm:^4":
+  version: 4.3.4
+  resolution: "lossless-json@npm:4.3.4"
+  checksum: 10c0/067149de7203d69a9009b8fe04445d516173ad69a1b731ec3f6e96ed3fd41fab68dfe7beb7dd9c1f15d733462c16ac2efff7bb99c2c8702da34a89e12666ec8c
   languageName: node
   linkType: hard
 

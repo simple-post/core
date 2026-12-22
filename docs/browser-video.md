@@ -2,7 +2,7 @@
 
 Attach two to twelve photos to an editable post, choose **Create video**, export an MP4 and select **Use video in draft**. The browser renders and encodes the file. The draft's attachment changes only after the user selects that action and the existing media upload succeeds.
 
-The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The default parallax effect requests depth for each photo as needed. The editor can read photo URLs from the app or CORS-enabled media storage.
+The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The default parallax effect requests depth for each photo as needed. Browser previews and MP4 exports use orthographic projection to reduce stretching along foreground edges. The editor can read photo URLs from the app or CORS-enabled media storage.
 
 The ChatGPT post editor uses the existing post permissions for video. With `posts:read`, the editor receives five-minute photo and depth links in the working copy's widget metadata. Links are limited to owned attachments in the current revision of an active session. They expire when the working copy changes. The editor can also use direct image reads and the app-only photo tool where supported.
 

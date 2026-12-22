@@ -291,6 +291,24 @@ export interface PostAnalyticsView {
   notPublished: boolean;
 }
 
+/** Permission failures can stay cached for a day while the installation's OAuth settings change. */
+function analyticsNotice(
+  account: AnalyticsAccountInfo | undefined,
+  row?: Pick<RowLike, "platform" | "status" | "message">,
+) {
+  if (row && threadsAppAccessDenied(row.platform, row.message)) {
+    return { message: THREADS_ANALYTICS_APP_NOTICE, reconnectRecommended: false };
+  }
+  if (row?.status === "missing_permission" && account && !account.postAnalytics && account.missingScopes.length > 0) {
+    return { message: account.notice, reconnectRecommended: account.reconnectRecommended };
+  }
+  return {
+    message: row?.message ?? (!row || row.status === "ok" ? (account?.notice ?? null) : null),
+    reconnectRecommended:
+      account?.reconnectRecommended || row?.status === "missing_permission" || row?.status === "credentials_error",
+  };
+}
+
 export async function getPostAnalyticsView(
   userId: string,
   postId: string,
@@ -327,7 +345,7 @@ export async function getPostAnalyticsView(
 
   const accountViews = rows.map((row): PostAnalyticsAccountView => {
     const account = accounts.get(row.accountId);
-    const appAccessDenied = threadsAppAccessDenied(row.platform, row.message);
+    const notice = analyticsNotice(account, row);
     const accumulator = new Accumulator();
     accumulator.add(rowColumns(row));
     const totals = accumulator.totals();
@@ -341,15 +359,13 @@ export async function getPostAnalyticsView(
       platformPostId: row.platformPostId,
       postUrl: results[row.accountId]?.postUrl ?? null,
       status: row.status,
-      message: appAccessDenied
-        ? THREADS_ANALYTICS_APP_NOTICE
-        : (row.message ?? (row.status === "ok" ? account?.notice || null : null)),
+      message: notice.message,
       platformMetrics: (row.platformMetrics as Record<string, number> | null) ?? {},
       supportedMetrics: [...getAnalyticsCapability(mapPlatformName(row.platform)).postMetrics],
       fetchedAt: row.fetchedAt?.toISOString() ?? null,
       nextRefreshAt: row.status === "unsupported" ? null : row.nextRefreshAt.toISOString(),
       isStale: row.status !== "unsupported" && isStale(row, row.account, now),
-      reconnectRecommended: !appAccessDenied && (account?.reconnectRecommended ?? false),
+      reconnectRecommended: notice.reconnectRecommended,
     };
   });
 
@@ -826,19 +842,14 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
     const failing = publishedRows.find(
       (row) => row.accountId === account.accountId && ["missing_permission", "credentials_error"].includes(row.status),
     );
-    const appAccessDenied = threadsAppAccessDenied(account.platform, failing?.message);
-    const message = appAccessDenied ? THREADS_ANALYTICS_APP_NOTICE : (failing?.message ?? account.notice);
+    const { message, reconnectRecommended } = analyticsNotice(account, failing);
     if (message && (account.reconnectRecommended || failing || !account.postAnalytics))
       notices.push({
         accountId: account.accountId,
         platform: account.platform,
         username: account.username,
         message,
-        reconnectRecommended:
-          !appAccessDenied &&
-          (account.reconnectRecommended ||
-            failing?.status === "missing_permission" ||
-            failing?.status === "credentials_error"),
+        reconnectRecommended,
       });
   }
 

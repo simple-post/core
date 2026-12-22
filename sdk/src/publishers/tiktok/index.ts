@@ -7,6 +7,7 @@ import axios from "axios";
 
 import { fetchTikTokAccountAnalytics, fetchTikTokPostAnalytics } from "./analytics";
 import { uploadInitError } from "./errors";
+import { parseTikTokStatus } from "./status";
 import { TIKTOK_MAX_PHOTO_SIZE, TIKTOK_MAX_VIDEO_SIZE, TIKTOK_VALIDATION_RULES, getTikTokPostText } from "./validation";
 
 import { PostError, PostErrorType } from "../../types";
@@ -531,9 +532,11 @@ export class TikTokPublisher extends Publisher {
   ): Promise<string | undefined> {
     for (let attempt = 0; attempt < PUBLISH_STATUS_MAX_ATTEMPTS; attempt += 1) {
       try {
-        const response = await this.client.post<TikTokPublishStatusResponse>("/v2/post/publish/status/fetch/", {
-          publish_id: publishId,
-        });
+        const response = await this.client.post<TikTokPublishStatusResponse>(
+          "/v2/post/publish/status/fetch/",
+          { publish_id: publishId },
+          { transformResponse: parseTikTokStatus },
+        );
 
         if (response.data?.error?.code && response.data.error.code !== "ok") {
           throw new Error("TikTok status request rejected.");

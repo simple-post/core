@@ -102,3 +102,20 @@ it("deduplicates paid members and lets viewers join at the seat cap", async () =
   await expect(checkTeam(one, "owner", { member: "v", role: "Viewer", approver: true })).rejects.toThrow("seats");
   await expect(checkTeam(one, "owner", { workspace: true })).rejects.toThrow("workspaces");
 });
+
+it.each(["dev", "prod"])("keeps the existing %s catalog even with a stray environment override", (profile) => {
+  const saved = process.env.APP_ENV;
+  try {
+    process.env.APP_ENV = profile;
+    for (const key of ["basic", "advanced", "pro"] as const) {
+      expect(isOffer(key, "monthly")).toBe(true);
+      expect(isOffer(key, "yearly")).toBe(false);
+    }
+    for (const plan of current) {
+      for (const interval of INTERVALS) expect(isOffer(plan.key, interval)).toBe(false);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = saved;
+  }
+});

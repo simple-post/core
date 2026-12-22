@@ -20,7 +20,7 @@ export function canRecoverSubscriptionPayment(
 
 export function pricingEnabled() {
   return typeof document === "undefined" || document.documentElement.dataset.pricingV2 === undefined
-    ? process.env.PRICING_V2_ENABLED === "true"
+    ? appSettings.PRICING_V2_ENABLED === "true"
     : document.documentElement.dataset.pricingV2 === "true";
 }
 export const INTERVALS = ["monthly", "yearly"] as const;

@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
+import { assertCheckoutFits } from "@/lib/billing/capacity";
 import { getBillingDisplayCurrencyFromHeaders } from "@/lib/billing/display-currency";
 import { PLAN_KEYS, INTERVALS, isOffer, canRecoverSubscriptionPayment, getPlanByKey } from "@/lib/billing/plans";
 import { getAppUrl, getOrCreateStripeCustomer, getStripe } from "@/lib/billing/stripe";
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ url: `${appUrl}/billing/plans` });
     }
 
+    await assertCheckoutFits(user.id, billing, plan);
     const stripe = getStripe();
     const price = await verifiedPrice(stripe, plan, interval);
     const customerId = await getOrCreateStripeCustomer(user);

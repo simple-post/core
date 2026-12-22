@@ -76,6 +76,30 @@ export async function ownerUsage(owner: string, plan: AccessPlan, tx: Tx = prism
     scheduled,
   };
 }
+
+async function checkPersistentLimits(
+  owner: string,
+  billing: BillingStatus,
+  target: AccessPlan,
+  usage: { seats: number; workspaces: number },
+) {
+  const limits = allowances[target.key];
+  const resources: [string, number, number | null][] = [
+    ["accounts", billing.usage.connectedAccounts, target.limits.socialAccounts],
+    ["workspaces", usage.workspaces, limits.workspaces],
+    ["seats", usage.seats, limits.seats],
+  ];
+  for (const [name, used, limit] of resources) if (limit !== null && used > limit) await deny(owner, name, used, limit);
+}
+
+// A trial or returning customer may already own teams and connections. Keep recovery
+// independent of Gallery availability. Gallery blocks additional storage at the cap.
+export async function assertCheckoutFits(owner: string, billing: BillingStatus, target: AccessPlan) {
+  if (!pricingEnabled()) return;
+  const { workspaces, users } = await roster(prisma, owner);
+  await checkPersistentLimits(owner, billing, target, { workspaces, seats: users.size });
+}
+
 export async function assertFits(
   owner: string,
   billing: BillingStatus,
@@ -85,16 +109,8 @@ export async function assertFits(
 ) {
   if (!pricingEnabled()) return;
   const usage = await ownerUsage(owner, target, tx, transfer);
-  const limits = allowances[target.key];
-  const resources: [string, number, number | null][] = [
-    ["accounts", billing.usage.connectedAccounts, target.limits.socialAccounts],
-    ["workspaces", usage.workspaces, limits.workspaces],
-    ["seats", usage.seats, limits.seats],
-    [
-      "storageMiB",
-      Math.ceil(((usage.media?.storageBytes ?? 0) + (usage.media?.pendingBytes ?? 0)) / 1_048_576),
-      limits.storageGB * 1024,
-    ],
-  ];
-  for (const [name, used, limit] of resources) if (limit !== null && used > limit) await deny(owner, name, used, limit);
+  await checkPersistentLimits(owner, billing, target, usage);
+  const limit = allowances[target.key].storageGB * 1024;
+  const used = Math.ceil(((usage.media?.storageBytes ?? 0) + (usage.media?.pendingBytes ?? 0)) / 1_048_576);
+  if (used > limit) await deny(owner, "storageMiB", used, limit);
 }

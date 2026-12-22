@@ -19,7 +19,9 @@ jest.mock("@/lib/billing/stripe", () => ({
 }));
 jest.mock("@/lib/billing/subscriptions", () => ({ getBillingStatus: jest.fn(), syncStripeSubscription: jest.fn() }));
 jest.mock("@/lib/middleware/auth", () => ({ requireBrowserSession: jest.fn() }));
-jest.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: jest.fn() } } }));
+jest.mock("@/lib/prisma", () => ({
+  prisma: { user: { findUnique: jest.fn() }, teamWorkspace: { findMany: jest.fn() } },
+}));
 
 const appBilling = "https://app.example.invalid/billing";
 const invoiceUrl = "https://invoice.stripe.com/i/fixture";
@@ -198,8 +200,26 @@ describe("new price catalog", () => {
     delete process.env.PRICING_V2_ENABLED;
     delete process.env.STRIPE_STARTER_YEARLY_PRICE_ID;
   });
+  it.each([
+    { accountCount: 6, teams: [], expected: "accounts" },
+    { accountCount: 1, teams: [{ id: "team", members: [] }], expected: "workspaces" },
+  ])("blocks over-cap $expected before starting Stripe checkout", async ({ accountCount, teams, expected }) => {
+    jest.mocked(prisma.teamWorkspace.findMany).mockResolvedValue(teams as never);
+    jest
+      .mocked(getBillingStatus)
+      .mockResolvedValue({ active: true, accessType: "trial", usage: { connectedAccounts: accountCount } } as never);
+    const response = await checkout(request("checkout", { planKey: "starter", interval: "yearly" }));
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error).toContain(expected);
+    expect(getOrCreateStripeCustomer).not.toHaveBeenCalled();
+    expect(createCheckout).not.toHaveBeenCalled();
+  });
   it("carries a yearly selection to both checkout and subscription metadata", async () => {
-    jest.mocked(getBillingStatus).mockResolvedValue({ active: true, accessType: "trial" } as never);
+    jest.mocked(prisma.teamWorkspace.findMany).mockResolvedValue([]);
+    jest
+      .mocked(getBillingStatus)
+      .mockResolvedValue({ active: true, accessType: "trial", usage: { connectedAccounts: 5 } } as never);
     createCheckout.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.com/fixture" });
     const response = await checkout(request("checkout", { planKey: "starter", interval: "yearly", price: 1 }));
     expect(response.status).toBe(200);

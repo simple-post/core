@@ -48,3 +48,61 @@ export async function downloadPreviewAsset(
     offset = chunk.next;
   }
 }
+
+type DraftTexture = { url: string; photo: string; depth: string };
+
+// Share one session read across the shots. Editors can stay open beyond the lifetime of a link.
+export function draftTextures(app: App, sessionId: string) {
+  let pending: Promise<DraftTexture[]> | undefined;
+  let refreshAt = 0;
+  const depthMaps = new Map<string, string>();
+  async function links(url: string) {
+    if (!pending || Date.now() >= refreshAt) {
+      refreshAt = Date.now() + 4 * 60_000;
+      pending = callTool<{ draftVideoPhotos?: DraftTexture[] }>(app, "read_post_editor_session", { sessionId }, "_meta")
+        .then((meta) => meta.draftVideoPhotos ?? [])
+        .catch(() => []);
+    }
+    const entries = await pending;
+    return entries.find((link) => link.url === url);
+  }
+
+  return async (url: string, kind: "photo" | "depth", signal: AbortSignal) => {
+    const cached = kind === "depth" && depthMaps.get(url);
+    if (cached) return cached;
+    const entry = await links(url);
+    const link = entry?.[kind];
+    signal.throwIfAborted();
+    if (!link) {
+      pending = undefined;
+      return;
+    }
+    const response = await fetch(link, { credentials: "omit", redirect: "error", signal }).catch(() => undefined);
+    signal.throwIfAborted();
+    if (response && !response.ok) {
+      pending = undefined;
+      throw new Error(kind === "depth" ? "Could not prepare depth." : "Could not read the selected photo.");
+    }
+    const source = response ? await inlinePhotoUrl(await response.blob()) : await inlineTexture(link, signal);
+    signal.throwIfAborted();
+    if (kind === "depth") depthMaps.set(url, source);
+    return source;
+  };
+}
+
+// Some embedded browsers permit images from the app origin but restrict fetch.
+// Keep a local copy so a later export never depends on an expired URL.
+async function inlineTexture(link: string, signal: AbortSignal) {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.src = link;
+  await image.decode();
+  signal.throwIfAborted();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not read the selected photo.");
+  context.drawImage(image, 0, 0);
+  return canvas.toDataURL();
+}

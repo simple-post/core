@@ -324,6 +324,33 @@ describe("access", () => {
   });
 });
 
+it("only returns owned, attached draft bytes to the editor widget", async () => {
+  const url = `${STORAGE}/uploads/${OWNER}/preview.png`;
+  objects.set(url, { bytes: png, type: "image/png" });
+  const client = mcp(owner);
+  const started = await client.call<{ sessionId: string; revision: number; content: Record<string, unknown> }>(
+    "start_post_editor_session",
+    {},
+  );
+  const input = { sessionId: started.sessionId, url, offset: 0 };
+  const unattached = await client.raw("read_post_video_photo", input);
+  expect(unattached.isError).toBe(true);
+  expect(fetchCalls).toEqual([]);
+  await client.call("update_post_editor_session", {
+    sessionId: started.sessionId,
+    expectedRevision: started.revision,
+    content: {
+      ...started.content,
+      media: [{ id: "file", type: "image", url, filename: "preview.png", size: png.length }],
+    },
+  });
+  const result = await client.raw("read_post_video_photo", input);
+  expect(appMeta(result)).toEqual({ type: "image/png", base64: png.toString("base64"), next: null });
+  expect(result.structuredContent).toMatchObject({ ready: true });
+  expect(result.structuredContent).not.toHaveProperty("base64");
+  expect(fetchCalls).toEqual([`GET ${url}`]);
+});
+
 describe("prepare_post_video_depth", () => {
   const draftPhoto = `${STORAGE}/uploads/${OWNER}/draft.jpg`;
 

@@ -162,6 +162,7 @@ const TOOL_RULES: Record<string, Rule> = {
   get_simplepost_workspace: rule([R, A], "none", "ok"),
   open_post_editor: rule([R, A], "none", "ok"),
   open_video_editor: rule([R, A, W], "none", "ok"),
+  read_post_video_photo: rule([R], "none", "forbidden"),
   prepare_post_video_depth: rule([R], "none", "forbidden"),
   prepare_post_video_upload: rule([W], "none", "not_found"),
   start_post_editor_session: rule([R, A, W], "none", "ok"),
@@ -265,6 +266,7 @@ const READ_ONLY_HINT_BUT_BLOCKED = [
   "read_post_editor_session",
   "open_post_editor",
   "open_video_editor",
+  "read_post_video_photo",
   "prepare_post_video_depth",
   "get_tiktok_creator_info",
 ];
@@ -353,6 +355,7 @@ function argsFor(tool: string, f: Fixture): Record<string, unknown> {
     get_simplepost_workspace: {},
     open_post_editor: {},
     open_video_editor: { postId: f.draftId },
+    read_post_video_photo: { url: "https://example.invalid/a.png", sessionId: UUID, offset: 0 },
     prepare_post_video_depth: { url: "https://example.invalid/a.png" },
     prepare_post_video_upload: { sessionId: UUID, size: 1 },
     start_post_editor_session: {},

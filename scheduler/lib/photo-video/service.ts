@@ -260,14 +260,14 @@ export async function readPhotoVideoAsset(userId: string, id: string, assetId: s
   );
 }
 
-export async function preparePhotoVideoDepth(userId: string, id: string, assetId: string) {
+export async function preparePhotoVideoDepth(userId: string, id: string, assetId: string, lama = false) {
   const { assets } = await readPhotoVideo(userId, id);
   const asset = assets.find((photo) => photo.id === assetId && !photo.kind);
   if (!asset) throw new NotFoundError("Photo unavailable.");
   const photo = await loadPhoto(userId, asset.url);
-  const signal = AbortSignal.timeout(25_000);
+  const signal = AbortSignal.timeout(lama ? 180_000 : 25_000);
   for (;;) {
-    const response = await fetch(new URL("/v1/depth", appSettings.VIDEO_DEPTH_URL), {
+    const response = await fetch(new URL(lama ? "/v1/layers" : "/v1/depth", appSettings.VIDEO_DEPTH_URL), {
       method: "POST",
       headers: { authorization: `Bearer ${appSettings.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
       body: new Uint8Array(photo),
@@ -281,7 +281,7 @@ export async function preparePhotoVideoDepth(userId: string, id: string, assetId
     }
     if (!response.ok || response.headers.get("content-type") !== "image/png")
       throw new ApiError("Could not prepare depth for this photo.", 503);
-    const bytes = await readBounded(response, 2 * 1024 * 1024);
+    const bytes = await readBounded(response, lama ? photoBytes : 2 * 1024 * 1024);
     return bytes.toString("base64");
   }
 }

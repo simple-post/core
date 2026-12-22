@@ -718,25 +718,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@simple-post/video-core@npm:1.4.1":
-  version: 1.4.1
-  resolution: "@simple-post/video-core@npm:1.4.1"
+"@simple-post/video-core@npm:1.5.0":
+  version: 1.5.0
+  resolution: "@simple-post/video-core@npm:1.5.0"
   dependencies:
     zod: "npm:4.6.7"
-  checksum: 10c0/277222c8a4a79586e2f2ad74b4b70df23bfc8b6c92a6c33c5136a3d2e5aa0575cdf4b2b0ac2edc0385d813f06a44f0f36eb9ee59e641d008982abaec8a82d8cc
+  checksum: 10c0/ba87c8fd09d33a0c5f8596b7bcedd734d622b021fe4a82e9386aaf2dc045af83f64b6353b01dd7909d814881ccd86723007f50eb216269dade771f9389b7ef22
   languageName: node
   linkType: hard
 
-"@simple-post/video@npm:1.4.1":
-  version: 1.4.1
-  resolution: "@simple-post/video@npm:1.4.1"
+"@simple-post/video@npm:1.5.0":
+  version: 1.5.0
+  resolution: "@simple-post/video@npm:1.5.0"
   dependencies:
     "@huggingface/transformers": "npm:4.3.0"
     "@napi-rs/keyring": "npm:2.1.2"
-    "@simple-post/video-core": "npm:1.4.1"
+    "@simple-post/video-core": "npm:1.5.0"
     "@types/ws": "npm:^8.18.1"
     commander: "npm:15.0.0"
     dotenv: "npm:18.0.5"
+    onnxruntime-node: "npm:1.30.0"
     sharp: "npm:0.35.5"
     ws: "npm:^8.18.3"
     zod: "npm:4.6.7"
@@ -745,7 +746,7 @@ __metadata:
       optional: true
   bin:
     simple-video: bin/run.js
-  checksum: 10c0/337486b776cee5a6abc447e9861bd508143b8313f62904385527d46017d59941c310d5c208690faf963ec9f8a593526292a5489f7197a6ef6bb0a0e41c92cc49
+  checksum: 10c0/b91c3ffe516ad83ca190b085a4d88a2ef7b597e64633e8979b374bdf76a93c286c03dacc9adc8abc7c8cf49bb9fb370690fe659e6ccb0761d6d87f3bd1f6d86f
   languageName: node
   linkType: hard
 
@@ -1183,8 +1184,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "simple-post-video-depth-worker@workspace:."
   dependencies:
-    "@simple-post/video": "npm:1.4.1"
-    "@simple-post/video-core": "npm:1.4.1"
+    "@simple-post/video": "npm:1.5.0"
+    "@simple-post/video-core": "npm:1.5.0"
   languageName: unknown
   linkType: soft
 

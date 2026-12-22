@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { speechSchema } from "@simple-post/video-core";
 import { generateNarration } from "@simple-post/video/narration";
-import { DEPTH_VERSION, preparePhotoDepth } from "@simple-post/video/renderer";
+import { DEPTH_VERSION, LAMA_VERSION, installLama, preparePhotoDepth } from "@simple-post/video/renderer";
 
 import { createRenderHandler } from "./render.mjs";
 
@@ -81,6 +81,7 @@ export async function createDepthWorker({
   token,
   directory,
   estimate = preparePhotoDepth,
+  provision = installLama,
   render,
   narrate = process.env.OPENAI_API_KEY?.trim()
     ? (speech, maxSeconds) => generateNarration(speech, undefined, maxSeconds)
@@ -91,16 +92,24 @@ export async function createDepthWorker({
   const cache = join(directory, "maps");
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const active = new Map();
-  const renderVideo = createRenderHandler(directory, render);
+  let installing;
+  const ensureLama = () =>
+    (installing ??= provision().catch((error) => {
+      installing = undefined;
+      throw error;
+    }));
+  let exporting = false;
+  const renderVideo = createRenderHandler(directory, render, ensureLama);
 
-  async function cacheResult(key, photo) {
+  async function cacheResult(key, photo, lama) {
     const work = await mkdtemp(join(directory, "depth-"));
     try {
       const file = join(work, "photo");
       await writeFile(file, photo, { mode: 0o600 });
       let png;
       try {
-        png = await estimate(file, work);
+        if (lama) await ensureLama();
+        png = await estimate(file, work, undefined, lama);
       } catch {
         throw new RequestError(422, "Could not prepare depth for this photo.");
       }
@@ -166,12 +175,22 @@ export async function createDepthWorker({
         return;
       }
       if (request.method === "POST" && request.url === "/v1/render") {
-        await renderVideo(request, response);
+        if (exporting || active.size) throw new RequestError(429, "Depth worker is busy.");
+        exporting = true;
+        try {
+          await renderVideo(request, response);
+        } finally {
+          exporting = false;
+        }
         return;
       }
-      if (request.method !== "POST" || request.url !== "/v1/depth") throw new RequestError(404, "Unknown route.");
+      const lama = request.url === "/v1/layers";
+      if (request.method !== "POST" || (!lama && request.url !== "/v1/depth")) throw new RequestError(404, "Unknown route.");
       const photo = await photoBytes(request);
-      const key = createHash("sha256").update(DEPTH_VERSION).update(photo).digest("hex");
+      const key = createHash("sha256")
+        .update(lama ? DEPTH_VERSION + LAMA_VERSION : DEPTH_VERSION)
+        .update(photo)
+        .digest("hex");
       const path = join(cache, key + ".png");
       let png;
       try {
@@ -182,8 +201,8 @@ export async function createDepthWorker({
       if (!png) {
         let pending = active.get(key);
         if (!pending) {
-          if (active.size) throw new RequestError(429, "Depth worker is busy.");
-          pending = cacheResult(key, photo).finally(() => active.delete(key));
+          if (exporting || active.size) throw new RequestError(429, "Depth worker is busy.");
+          pending = cacheResult(key, photo, lama).finally(() => active.delete(key));
           active.set(key, pending);
         }
         png = await pending;

@@ -49,7 +49,7 @@ export async function downloadPreviewAsset(
   }
 }
 
-type DraftTexture = { url: string; photo: string; depth: string };
+type DraftTexture = { url: string; photo: string; depth: string; layers?: string };
 
 // Share one session read across the shots. Editors can stay open beyond the lifetime of a link.
 export function draftTextures(app: App, sessionId: string) {
@@ -67,8 +67,9 @@ export function draftTextures(app: App, sessionId: string) {
     return entries.find((link) => link.url === url);
   }
 
-  return async (url: string, kind: "photo" | "depth", signal: AbortSignal) => {
-    const cached = kind === "depth" && depthMaps.get(url);
+  return async (url: string, kind: "photo" | "depth" | "layers", signal: AbortSignal) => {
+    const key = JSON.stringify([kind, url]);
+    const cached = kind !== "photo" && depthMaps.get(key);
     if (cached) return cached;
     const entry = await links(url);
     const link = entry?.[kind];
@@ -81,11 +82,11 @@ export function draftTextures(app: App, sessionId: string) {
     signal.throwIfAborted();
     if (response && !response.ok) {
       pending = undefined;
-      throw new Error(kind === "depth" ? "Could not prepare depth." : "Could not read the selected photo.");
+      throw new Error(kind === "photo" ? "Could not read the selected photo." : "Could not prepare depth.");
     }
     const source = response ? await inlineMediaUrl(await response.blob()) : await inlineTexture(link, signal);
     signal.throwIfAborted();
-    if (kind === "depth") depthMaps.set(url, source);
+    if (kind !== "photo") depthMaps.set(key, source);
     return source;
   };
 }

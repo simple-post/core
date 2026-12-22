@@ -96,15 +96,16 @@ export function PostVideoEditor({
   const originalUrls = useMemo(() => new Map(photos.map((photo, index) => [`photo-${index}`, photo.url])), [photos]);
   const host = useMemo<VideoHost>(
     () => ({
-      async prepareDepth(assetId, signal, progress) {
-        progress("Estimating depth");
+      supportsLama: true,
+      async prepareDepth(assetId, signal, progress, lama) {
+        progress(lama ? "Refining edges with LaMa" : "Estimating depth");
         const url = originalUrls.get(assetId);
         if (!url) throw new Error("Could not read the selected photo.");
-        const source = await texture(url, "depth", signal);
+        const source = await texture(url, lama ? "layers" : "depth", signal);
         if (source) return source;
         const result = await app.callServerTool({
           name: "prepare_post_video_depth",
-          arguments: { url },
+          arguments: { url, lama },
         });
         signal.throwIfAborted();
         const depth = result._meta?.depthPng;

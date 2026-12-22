@@ -234,11 +234,11 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
   tool(
     "prepare_post_video_depth",
     "Prepare depth for a draft photo",
-    z.object({ url: z.string().url().max(2048) }),
+    z.object({ url: z.string().url().max(2048), lama: z.boolean().optional() }),
     ["posts:read"],
-    async ({ url }) => {
+    async ({ url, lama }) => {
       if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
-      const { bytes } = await readDraftTexture(url, "depth");
+      const { bytes } = await readDraftTexture(url, lama ? "layers" : "depth");
       return { depthPng: bytes.toString("base64") };
     },
     { ui: { visibility: ["app"] } },

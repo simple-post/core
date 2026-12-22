@@ -59,7 +59,7 @@ export default function SeriesVideo({
     [depth],
   );
   const host = useMemo(
-    () => ({ prepareDepth: depthPreview((id) => assets[id].url, depth, copy) }),
+    () => ({ supportsLama: true, prepareDepth: depthPreview((id) => assets[id].url, depth, copy) }),
     [assets, depth, copy],
   );
   async function apply() {

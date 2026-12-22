@@ -28,3 +28,7 @@ Use dedicated accounts for the two review paths.
 4. Sign in as a different user and try to open the result through the composer handoff. Confirm that the project lookup fails and that an account without the grant sees neither the web editor nor the photo video tools. Photo and MP4 media links currently use the managed media CDN and are accessible to anyone with the URL. Scratch projects expire after 24 hours. Media attached to an existing post follows that post's retention.
 
 Hosted renders support 2–12 source photos, up to 30 seconds, and still, zoom or pan motion. The initial limits are five projects and twenty render requests per account in 24 hours. The browser editor retains its existing audio and parallax controls.
+
+## Refined parallax
+
+Choose **Camera motion → Parallax rendering → LaMa · Refined edges** on a moving shot. Standard remains selected for existing projects. LaMa reconstructs hidden background details on the private depth worker. Initial preparation can take several seconds per tile. Check thin edges before exporting. Use `lama: true` in photo-video settings for the whole project or in a shot edit for one photo. Still frames skip reconstruction.

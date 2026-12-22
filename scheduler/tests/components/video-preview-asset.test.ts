@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { callTool } from "@/mcp-ui/extensions/host";
-import { downloadPreviewAsset, draftTextures } from "@/mcp-ui/extensions/preview-asset";
+import { downloadPreviewAsset, draftTextures, inlineMediaUrl } from "@/mcp-ui/extensions/preview-asset";
 
 import type { App } from "@modelcontextprotocol/ext-apps";
 
@@ -72,4 +72,9 @@ it("shares the existing editor read across photos and caches depth without new t
   } finally {
     globalThis.fetch = savedFetch;
   }
+});
+
+it("keeps local MP4 playback independent of blob URL access", async () => {
+  const file = new Blob(["mp4"], { type: "video/mp4" });
+  await expect(inlineMediaUrl(file)).resolves.toBe("data:video/mp4;base64,bXA0");
 });

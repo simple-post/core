@@ -24,12 +24,14 @@ import type { MediaFile } from "@/types";
 
 import { dayRows, type SavedDays } from "./days";
 import { fitSeriesPhoto } from "./fit";
+import { localSeriesStorage } from "./local-storage";
 import { cutFor } from "./video";
 
 import type { Batch } from "./plan";
 
 type PhotoJob = { originals: Item[]; progress?: (done: number) => Promise<void> };
 async function preparePhotos(userId: string, row: Batch, platforms: string[], scope?: string | null, job?: PhotoJob) {
+  const local = localSeriesStorage(userId);
   const result: MediaFile[] = [];
   // Bound memory for large originals while overlapping export and upload.
   async function prepare(assetId: string): Promise<MediaFile> {
@@ -40,11 +42,18 @@ async function preparePhotos(userId: string, row: Batch, platforms: string[], sc
       ? { type: "image", url: item.url, altText: item.description || undefined }
       : MediaFileSchema.parse(await seriesRpc(userId, { action: "export", assetId }, scope));
     if (file.type !== "image") throw new LinkError("Choose photos for this post.");
-    const { bytes, filename, contentType } = await temporary(file, (path) =>
-      fitSeriesPhoto(path, platforms, row.crop, row.assetIds.length, row.format === "video"),
-    );
+    const fit = (path: string) =>
+      fitSeriesPhoto(path, platforms, row.crop, row.assetIds.length, row.format === "video");
+    const fitted = local && item?.url ? local.withSource(item.url, fit) : temporary(file, fit);
+    const { bytes, filename, contentType } = await fitted.catch((error: unknown) => {
+      if (error instanceof LinkError) throw error;
+      throw new LinkError("Could not read or convert a photo. Check the source album and retry.");
+    });
     async function upload(data: Buffer, name: string, mime: string) {
-      const url = await uploadFromBuffer(data, generateFileKey(userId, name), mime);
+      const key = generateFileKey(userId, name);
+      const url = await (local ? local.save(data, key) : uploadFromBuffer(data, key, mime)).catch(() => {
+        throw new LinkError("Could not save the prepared photo. Check media storage and retry.");
+      });
       await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
       return url;
     }

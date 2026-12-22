@@ -36,7 +36,7 @@ export async function readPreviewChunk(
   return { type, base64: bytes.toString("base64"), next: next < size ? next : null };
 }
 
-export async function readBounded(response: Response, maxBytes: number) {
+export async function readBounded(response: Request | Response, maxBytes: number) {
   if (!response.body) throw new Error("Response has no media");
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

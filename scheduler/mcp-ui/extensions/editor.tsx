@@ -469,32 +469,44 @@ export function Editor({
     },
     [activeAccount, selectedAccount?.platform, timeZone, localTime],
   );
-  const flush = useCallback((): Promise<EditorData> => {
-    const next = queue.current
-      .catch(() => liveSession.current)
-      .then(async () => {
-        if (conflictRef.current) throw new EditorNoticeError("editorConflictSave");
-        const snapshot = liveContent.current;
-        if (fingerprint(snapshot) === stored.current) return liveSession.current;
-        if (mounted.current) setSyncing(true);
-        try {
-          const editor = await callTool<EditorData>(app, "update_post_editor_session", {
-            sessionId: liveSession.current.sessionId,
-            expectedRevision: liveSession.current.revision,
-            content: snapshot,
-          });
-          stored.current = fingerprint(snapshot);
-          liveSession.current = editor;
-          if (mounted.current) setSession(editor);
-          keepEditorHint({ sessionId: editor.sessionId, content: liveContent.current, revision: editor.revision });
-          return editor;
-        } finally {
-          if (mounted.current) setSyncing(false);
-        }
-      });
-    queue.current = next;
-    return next;
-  }, [app]);
+  const flush = useCallback(
+    (captureUpload?: (url: string) => void): Promise<EditorData> => {
+      const next = queue.current
+        .catch(() => liveSession.current)
+        .then(async () => {
+          if (conflictRef.current) throw new EditorNoticeError("editorConflictSave");
+          const snapshot = liveContent.current;
+          if (!captureUpload && fingerprint(snapshot) === stored.current) return liveSession.current;
+          if (mounted.current) setSyncing(true);
+          try {
+            const editor = await callTool<EditorData>(
+              app,
+              "update_post_editor_session",
+              {
+                sessionId: liveSession.current.sessionId,
+                expectedRevision: liveSession.current.revision,
+                content: snapshot,
+              },
+              "structuredContent",
+              undefined,
+              (meta) => {
+                if (typeof meta.draftVideoUpload === "string") captureUpload?.(meta.draftVideoUpload);
+              },
+            );
+            stored.current = fingerprint(snapshot);
+            liveSession.current = editor;
+            if (mounted.current) setSession(editor);
+            keepEditorHint({ sessionId: editor.sessionId, content: liveContent.current, revision: editor.revision });
+            return editor;
+          } finally {
+            if (mounted.current) setSyncing(false);
+          }
+        });
+      queue.current = next;
+      return next;
+    },
+    [app],
+  );
   useEffect(() => {
     if (!shouldPreflight) return;
     let cancelled = false;
@@ -661,7 +673,13 @@ export function Editor({
           photos={displayedMedia}
           sessionId={session.sessionId}
           webUrl={videoEditorUrl}
-          uploadFile={uploadFile}
+          prepareUpload={async () => {
+            let uploadUrl: string | undefined;
+            await flush((url) => {
+              uploadUrl = url;
+            });
+            return uploadUrl;
+          }}
           onClose={() => setVideoOpen(false)}
           onSave={(video) => {
             changeVariant({ media: [video] });

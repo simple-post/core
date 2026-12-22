@@ -33,6 +33,7 @@ import { getExtensionEditorSchemas, sessionCommitSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
 import { draftVideoMeta, readDraftTexture } from "./video-preview";
+import { draftUploadMeta } from "./video-upload";
 import {
   commitEditor,
   loadWorkspace,
@@ -285,8 +286,15 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
   const { sessionUpdateSchema, sessionValidationSchema, proposalSchema } = getExtensionEditorSchemas(
     Boolean(context.bigBangEnabled),
   );
-  tool("update_post_editor_session", "Keep editor changes", sessionUpdateSchema, ["posts:write"], (input) =>
-    updateEditor(context.userId, input),
+  tool(
+    "update_post_editor_session",
+    "Keep editor changes",
+    sessionUpdateSchema,
+    ["posts:write"],
+    (input) => updateEditor(context.userId, input),
+    {},
+    undefined,
+    context.videoEditorEnabled && !context.readOnly ? (editor) => draftUploadMeta(context.userId, editor) : false,
   );
   tool(
     "propose_post_edit",

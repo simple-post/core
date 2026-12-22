@@ -6,6 +6,7 @@ jest.mock("next/server", () => jest.requireActual("./support/mocks").nextServerM
 import { after } from "next/server";
 
 import { GET as draftPhoto } from "@/app/mcp-ui/draft-photo/route";
+import { POST as saveMp4, OPTIONS as videoOptions } from "@/app/mcp-ui/draft-video/route";
 import { editorContentSchema } from "@/lib/mcp/extensions/contracts";
 import { draftVideoMeta } from "@/lib/mcp/extensions/video-preview";
 import { runPhotoVideoQueue } from "@/lib/photo-video/service";
@@ -13,7 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { POST as mcpRoute, modernRequest } from "@/tests/mcp-request";
 
 import { createUser, errorText, mcp, mintMcpToken, removeUsers, type ToolResult } from "./support/harness";
-import { STORAGE, WAV, WORKER, fetchCalls, installMediaFakes, objects, png } from "./support/media";
+import { MP4, STORAGE, WAV, WORKER, fetchCalls, installMediaFakes, objects, png } from "./support/media";
 
 import type { Feature } from "@prisma/client";
 
@@ -424,6 +425,48 @@ it("loads session-bound photos and depth with the installed editor's post scopes
   });
   await expect(read(links[0].depth)).resolves.toHaveProperty("status", 404);
   expect(appMeta(await client.raw("read_post_editor_session", { sessionId }))).not.toHaveProperty("draftVideoPhotos");
+});
+
+it("permits one MP4 per editor write and never issues upload tickets from reads", async () => {
+  const client = mcp(owner);
+  const started = await client.call<{ sessionId: string; revision: number; content: Record<string, unknown> }>(
+    "start_post_editor_session",
+    {},
+  );
+  const { sessionId } = started;
+  const media = ["first", "second"].map((id) => ({
+    id,
+    type: "image",
+    url: `${STORAGE}/uploads/${OWNER}/${id}.png`,
+    filename: id + ".png",
+    size: png.length,
+  }));
+  const input = { sessionId, expectedRevision: started.revision, content: { ...started.content, media } };
+  const update = await client.raw("update_post_editor_session", input);
+  const upload = appMeta(update).draftVideoUpload as string;
+  expect(upload).toContain("/mcp-ui/draft-video?");
+  expect(JSON.stringify([update.content, update.structuredContent])).not.toContain("draftVideoUpload");
+  expect(appMeta(await client.raw("read_post_editor_session", { sessionId }))).not.toHaveProperty("draftVideoUpload");
+  const reader = mcp(await mintMcpToken(OWNER, "accounts:read posts:read"));
+  const refused = await reader.raw("update_post_editor_session", { ...input, expectedRevision: started.revision + 1 });
+  expect(appMeta(refused)).not.toHaveProperty("draftVideoUpload");
+  expect(videoOptions().headers.get("access-control-allow-methods")).toContain("POST");
+  const send = (url: string, body: Buffer) =>
+    saveMp4(new Request(url, { method: "POST", headers: { "content-type": "video/mp4" }, body: new Uint8Array(body) }));
+  await expect(send(upload + "x", MP4)).resolves.toHaveProperty("status", 400);
+  await expect(send(upload, png)).resolves.toHaveProperty("status", 400);
+  const saved = await send(upload, MP4);
+  expect(saved.status).toBe(200);
+  const { url } = await saved.json();
+  expect(objects.get(url)).toEqual({ bytes: MP4, type: "video/mp4" });
+  await expect(send(upload, MP4)).resolves.toHaveProperty("status", 400);
+  const next = await client.raw("update_post_editor_session", { ...input, expectedRevision: started.revision + 1 });
+  await client.call("update_post_editor_session", {
+    sessionId,
+    expectedRevision: started.revision + 2,
+    content: started.content,
+  });
+  await expect(send(appMeta(next).draftVideoUpload as string, MP4)).resolves.toHaveProperty("status", 400);
 });
 
 describe("prepare_post_video_depth", () => {

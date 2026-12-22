@@ -7,7 +7,7 @@ import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from 
 import { BrowserVideoEditor } from "../../components/browser-video-editor";
 import { Button } from "../../components/ui/button";
 
-import { downloadPreviewAsset, draftTextures } from "./preview-asset";
+import { downloadPreviewAsset, draftTextures, inlineMediaUrl } from "./preview-asset";
 
 import type { EditorContent } from "./types";
 
@@ -16,7 +16,7 @@ export function PostVideoEditor({
   photos,
   sessionId,
   webUrl,
-  uploadFile,
+  prepareUpload,
   onSave,
   onClose,
 }: {
@@ -24,7 +24,7 @@ export function PostVideoEditor({
   photos: EditorContent["media"];
   sessionId: string;
   webUrl: string;
-  uploadFile?: (file: File) => Promise<EditorContent["media"][number]>;
+  prepareUpload: () => Promise<string | undefined>;
   onSave: (video: EditorContent["media"][number]) => void;
   onClose: () => void;
 }) {
@@ -72,7 +72,8 @@ export function PostVideoEditor({
       () => {
         if (signal.aborted) return;
         controller.abort();
-        setFailed(true);
+        if (attempt === 0) retry(1);
+        else setFailed(true);
       },
     );
     return () => controller.abort();
@@ -124,27 +125,36 @@ export function PostVideoEditor({
       setSaving(true);
       const filename = "photo-video.mp4";
       const durationSec = totalFrames(cut) / FPS;
-      // Use the host’s existing post attachment flow when available.
-      if (uploadFile) {
-        const media = await uploadFile(new File([video.file], filename, { type: "video/mp4" }));
-        if (media.type !== "video")
-          throw new Error("Video upload failed. Try again or open the editor in your browser.");
-        onSave({ ...media, durationSec });
-        return;
+      const destination = await prepareUpload();
+      let publicUrl: string;
+      if (destination) {
+        const response = await fetch(destination, {
+          method: "POST",
+          headers: { "Content-Type": "video/mp4" },
+          credentials: "omit",
+          redirect: "error",
+          body: video.file,
+        });
+        if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
+        const uploaded = await response.json();
+        if (typeof uploaded.url !== "string") throw new Error("The video upload could not be prepared.");
+        publicUrl = uploaded.url;
+      } else {
+        const result = await app.callServerTool({
+          name: "prepare_post_video_upload",
+          arguments: { sessionId, size: video.file.size },
+        });
+        const upload = result._meta;
+        if (result.isError || typeof upload?.uploadUrl !== "string" || typeof upload.publicUrl !== "string")
+          throw new Error("The video upload could not be prepared.");
+        const response = await fetch(upload.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": "video/mp4" },
+          body: video.file,
+        });
+        if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
+        publicUrl = upload.publicUrl;
       }
-      const result = await app.callServerTool({
-        name: "prepare_post_video_upload",
-        arguments: { sessionId, size: video.file.size },
-      });
-      const { uploadUrl, publicUrl } = result._meta ?? {};
-      if (result.isError || typeof uploadUrl !== "string" || typeof publicUrl !== "string")
-        throw new Error("The video upload could not be prepared.");
-      const response = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": "video/mp4" },
-        body: video.file,
-      });
-      if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
       onSave({
         id: crypto.randomUUID(),
         type: "video",
@@ -191,6 +201,7 @@ export function PostVideoEditor({
       ) : (
         <>
           <BrowserVideoEditor
+            playbackUrl={inlineMediaUrl}
             theme="simple-post"
             value={cut}
             assets={assets}

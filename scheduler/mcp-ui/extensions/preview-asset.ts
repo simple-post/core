@@ -5,7 +5,7 @@ import type { EditorAsset } from "@simple-post/video-editor";
 
 export type PreviewMedia = Pick<EditorAsset, "url" | "file">;
 
-async function inlinePhotoUrl(blob: Blob) {
+export async function inlineMediaUrl(blob: Blob) {
   // The host can allow data: images while blocking blob: in img-src.
   // Inline photo and depth textures work without expanding the host's CSP.
   return new Promise<string>((resolve, reject) => {
@@ -37,7 +37,7 @@ export async function downloadPreviewAsset(
     chunks.push(bytes);
     if (chunk.next === null) {
       const file = new Blob(chunks, { type: chunk.type });
-      if (chunk.type.startsWith("image/")) return { url: await inlinePhotoUrl(file) };
+      if (chunk.type.startsWith("image/")) return { url: await inlineMediaUrl(file) };
       // The audio element can play the managed HTTPS source. The mixer uses
       // the authenticated bytes directly, so it does not depend on frame CORS.
       return { url: asset.url, file };
@@ -83,7 +83,7 @@ export function draftTextures(app: App, sessionId: string) {
       pending = undefined;
       throw new Error(kind === "depth" ? "Could not prepare depth." : "Could not read the selected photo.");
     }
-    const source = response ? await inlinePhotoUrl(await response.blob()) : await inlineTexture(link, signal);
+    const source = response ? await inlineMediaUrl(await response.blob()) : await inlineTexture(link, signal);
     signal.throwIfAborted();
     if (kind === "depth") depthMaps.set(url, source);
     return source;

@@ -71,6 +71,14 @@ function read(key: string) {
     const profile = web[name];
     if (Object.hasOwn(profile, key)) return profile[key];
   }
+  // Next.js only inlines static public variable references in the local browser bundle.
+  if (
+    typeof window !== "undefined" &&
+    process.env.NODE_ENV === "development" &&
+    key === "NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS"
+  ) {
+    return process.env.NEXT_PUBLIC_ENABLED_SOCIAL_PROVIDERS;
+  }
   if (typeof window !== "undefined" && process.env.NODE_ENV === "production") return undefined;
   return process.env[key];
 }

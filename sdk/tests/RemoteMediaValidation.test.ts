@@ -1,4 +1,4 @@
-import { inspectRemoteMedia } from "../src/utils/media-inspection";
+import { inspectLocalMedia, inspectRemoteMedia } from "../src/utils/media-inspection";
 import { hydrateRemoteMediaSizesForAccounts } from "../src/utils/remote-media-validation";
 import { getValidationRulesForPlatform, validateContentForPlatform } from "../src/validation";
 
@@ -8,6 +8,7 @@ import type { Content } from "../src/types/post";
 jest.mock("../src/utils/media-inspection", () => ({
   ...jest.requireActual("../src/utils/media-inspection"),
   inspectRemoteMedia: jest.fn(),
+  inspectLocalMedia: jest.fn(),
 }));
 
 const inspectRemoteMediaMock = inspectRemoteMedia as jest.MockedFunction<typeof inspectRemoteMedia>;
@@ -243,4 +244,20 @@ it("reports bad thread images with their account and segment", async () => {
     thread: [{ message: "reply", media: [mediaFile("image")] }],
   });
   expect(failures).toEqual([expect.objectContaining({ field: "thread[0].media[0]", meta: { accountId: "x" } })]);
+});
+
+it("checks stored files and still inspects unrecognized URLs remotely", async () => {
+  const local = mediaFile("image", "http://127.0.0.1:3218/uploads/test/file.jpg", 1);
+  const remote = mediaFile("image", "https://cdn.example.com/photo.jpg", 2);
+  jest
+    .mocked(inspectLocalMedia)
+    .mockResolvedValueOnce({ size: 512, contentType: "image/jpeg", width: 800, height: 600 });
+  await hydrateRemoteMediaSizesForAccounts(
+    { media: [local, remote], accounts: [{ id: "a", platform: "threads" }] },
+    (url) => (url === local.url ? "/storage/verified.jpg" : undefined),
+  );
+  expect(inspectLocalMedia).toHaveBeenCalledWith("/storage/verified.jpg");
+  expect(inspectRemoteMedia).toHaveBeenCalledTimes(1);
+  expect(local.size).toBe(512);
+  expect(remote.size).toBe(1024);
 });

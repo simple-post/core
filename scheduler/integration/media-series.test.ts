@@ -398,7 +398,20 @@ test.each([true, false])(
     (seriesRpc as jest.Mock).mockResolvedValue({
       sections: [{ id: "s", photos: ["a", "b", "c"].map((id) => ({ id, key: id })) }],
     });
-    const original = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    const opening = ["Choose two days of scenery", "I picked one photo per day."];
+    const conversation = (groups: string[][]) => ({
+      messages: [
+        { role: "user", content: opening[0] },
+        { role: "assistant", content: opening[1], matches: { jobId: "origin", groups } },
+      ],
+    });
+    const saveFromAlbum = () => saveDays(userId, workspaceId, { id, revision: 0, plan, originJob: "origin" });
+    (library as jest.Mock).mockResolvedValueOnce(conversation([["c"]]));
+    await expect(saveFromAlbum()).rejects.toThrow("original selection has changed");
+    (library as jest.Mock).mockResolvedValueOnce(conversation(plan.rows.map((r) => r.assetIds)));
+    const original = await saveFromAlbum();
+    expect(original.messages).toEqual(opening);
+    expect(library).toHaveBeenCalledWith(userId, { action: "conversation", albumId: plan.albumId }, workspaceId);
     expect(await listDays(userId, workspaceId ? null : "another")).toEqual([]);
     const request = {
       action: "dayAgent" as const,
@@ -412,7 +425,7 @@ test.each([true, false])(
     const result = await dayAgent(userId, workspaceId, request);
     expect(seriesRpc).toHaveBeenCalledWith(
       userId,
-      expect.objectContaining({ action: "selectDays", previous: [] }),
+      expect.objectContaining({ action: "selectDays", previous: opening }),
       workspaceId,
     );
     await expect(dayAgent(userId, workspaceId, request)).rejects.toThrow("series changed");
@@ -448,7 +461,7 @@ test.each([true, false])(
     await expect(change(["a"])).rejects.toThrow();
     await expect(scheduleDays(userId, workspaceId, id, started.revision)).rejects.toThrow();
     const [updated] = await listDays(userId, workspaceId, id);
-    expect(updated.messages).toEqual(["Keep these photos", "Kept."]);
+    expect(updated.messages).toEqual([...opening, "Keep these photos", "Kept."]);
     expect(await outputs()).toEqual(before);
     const next = await scheduleDays(userId, workspaceId, id, updated.revision);
     const [revising] = await summaries(userId, workspaceId, next.runId);

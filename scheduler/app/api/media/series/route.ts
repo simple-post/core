@@ -21,6 +21,7 @@ import {
   summaries,
 } from "@/lib/media-series/sources";
 import { requireBrowserSession } from "@/lib/middleware/auth";
+import { localReviewUser } from "@/lib/middleware/origin";
 import { ownOrigin } from "@/lib/partner/local";
 import { LinkError } from "@/lib/partner/protocol";
 import { runPhotoVideoQueue } from "@/lib/photo-video/service";
@@ -135,8 +136,10 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
 
 export async function POST(req: NextRequest) {
   try {
-    if (req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
+    const reviewer = localReviewUser(req.headers);
+    if (!reviewer && req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
     const session = await requireBrowserSession(req);
+    if (reviewer && session.user.id !== reviewer) return new Response(null, { status: 403 });
     const userId = session.user.id;
     const body = await req.json();
     const workspaceId = await mediaScope(userId, body.workspaceId);

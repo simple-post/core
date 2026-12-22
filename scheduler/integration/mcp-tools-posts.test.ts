@@ -263,6 +263,15 @@ describe("show_post_preview", () => {
     expect(preview.summary).toMatchObject({ accountCount: 2, platformCount: 2 });
   });
 
+  it("passes alt text to the ChatGPT preview widget", async () => {
+    const preview = await client.call<Preview>("show_post_preview", {
+      message: "Mountain",
+      accountIds: [X],
+      media: [{ type: "image", url: owned(U, "mountain.jpg"), altText: "Mountain lake" }],
+    });
+    expect(preview.previews[0].data).toMatchObject({ media: [{ alt: "Mountain lake" }] });
+  });
+
   it("previews unsaved inline content without creating a post", async () => {
     const before = await prisma.post.count({ where: { userId: U } });
 

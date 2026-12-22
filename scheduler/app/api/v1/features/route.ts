@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { allowsNewInstagramFacebookConnections } from "@/lib/accounts/instagram-facebook-config";
 import { appSettings } from "@/lib/config/runtime";
 import { getUserFeatures, hasFeature } from "@/lib/features";
+import { mediaPilot } from "@/lib/media-library/pilot";
 import { requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { pilot } from "@/lib/partner/protocol";
 import { handleApiError, PaymentRequiredError } from "@/lib/utils/errors";
@@ -17,7 +18,7 @@ async function featuresForRequest(req: NextRequest) {
       (f) =>
         f !== "MEDIA" ||
         ((appSettings.POST_MEDIA_SECRET?.length ?? 0) >= 32 &&
-          pilot({
+          mediaPilot({
             email: session.user.email,
             emailVerified: "emailVerified" in session.user && session.user.emailVerified === true,
           })),

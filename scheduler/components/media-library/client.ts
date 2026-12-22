@@ -73,7 +73,7 @@ export function libraryMimeType(file: Pick<File, "type" | "name">) {
   const type =
     normalizeContentType(reported === "application/octet-stream" ? "" : reported, file.name) ??
     libraryFormats.get(file.name.split(".").pop()?.toLowerCase() ?? "");
-  if (!type || !supported.has(type))
+  if (!type || type === "application/pdf" || !supported.has(type))
     throw new Error("Unsupported file format. Choose a photo or video supported by Media.");
   return type;
 }
@@ -86,6 +86,7 @@ export async function saveToMedia(
   sourceUrl?: string,
   workspaceId?: string | null,
 ) {
+  if (file.size === 0) throw new Error("This file is empty. Choose another photo or video.");
   if (file.size > 100 * 1024 * 1024) throw new Error("Choose a file up to 100 MiB.");
   const mimeType = libraryMimeType(file);
   const ticket = await mediaRequest<{ url: string | null; uploadId: string; received?: boolean }>({

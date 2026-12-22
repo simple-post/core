@@ -698,6 +698,16 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
       };
       expect(await list("posts:write media:read media:write", false)).not.toContain("list_media");
       expect(await list("posts:write", true)).not.toContain("list_media");
+      check.mockReturnValue(false);
+      expect(await list("posts:read media:read", true)).not.toContain("list_media");
+      const mediaOnly = jest.spyOn(await import("@/lib/media-library/pilot"), "mediaPilot").mockReturnValue(true);
+      try {
+        expect(await list("posts:read media:read", true)).toContain("list_media");
+        expect(await list("posts:write", true)).not.toContain("list_media");
+      } finally {
+        mediaOnly.mockRestore();
+        check.mockReturnValue(true);
+      }
       const read = await list("posts:read media:read", true);
       expect(read).toContain("list_media");
       expect(read).toContain("list_post_series");

@@ -844,7 +844,7 @@ export const MediaUpload = forwardRef<MediaUploadHandle, MediaUploadProps>(funct
                 {file.type === "image" ? (
                   <img
                     src={file.thumbnailUrl || file.url || "/placeholder.svg"}
-                    alt={file.filename}
+                    alt={file.altText?.trim() || file.filename}
                     className="w-full h-full object-cover"
                     onError={(e) => {
                       const target = e.target as HTMLImageElement;

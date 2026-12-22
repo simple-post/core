@@ -61,6 +61,15 @@ describe("scheduler post preview content", () => {
     expect(markup).toContain('alt="reply-photo.jpg"');
   });
 
+  it("passes image descriptions to previews for root and reply images", () => {
+    const preview = renderPreview({
+      media: [{ ...image("lake"), altText: "Mountain lake" }],
+      thread: [{ message: "Second", media: [{ ...image("trees"), altText: "Pines" }] }],
+    });
+    expect(preview?.media?.[0]).toMatchObject({ filename: "lake.jpg", alt: "Mountain lake" });
+    expect(preview?.thread?.[0]?.media?.[0].alt).toBe("Pines");
+  });
+
   it("sends every root image and every reply image to an expanded preview", () => {
     const thread: ThreadSegment[] = Array.from({ length: 12 }, (_, index) => ({
       message: `Reply ${index + 1}`,

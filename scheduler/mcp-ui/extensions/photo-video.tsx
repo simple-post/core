@@ -282,29 +282,31 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   const runtime = useRef({ generate, stored, assets });
   runtime.current = { generate, stored, assets };
   const host = useMemo<VideoHost>(() => {
-    const prepareDepth: NonNullable<VideoHost["prepareDepth"]> = async (assetId, signal, progress) => {
+    const prepareDepth: NonNullable<VideoHost["prepareDepth"]> = async (assetId, signal, progress, lama) => {
+      const key = JSON.stringify([assetId, !!lama]);
       signal.throwIfAborted();
-      let pending = depths.get(assetId);
+      let pending = depths.get(key);
       if (!pending) {
-        progress("Preparing depth map on SimplePost");
+        progress(lama ? "Refining edges with LaMa" : "Preparing depth map on SimplePost");
         pending = callTool<{ depthPng: string }>(
           app,
           "prepare_photo_video_depth",
-          { videoId: initial.id, assetId },
+          { videoId: initial.id, assetId, lama },
           "_meta",
         )
           .then(({ depthPng }) => `data:image/png;base64,${depthPng}`)
           .catch((error: unknown) => {
-            depths.delete(assetId);
+            depths.delete(key);
             throw error;
           });
-        depths.set(assetId, pending);
+        depths.set(key, pending);
       }
       const url = await pending;
       signal.throwIfAborted();
       return url;
     };
     return {
+      supportsLama: true,
       prepareDepth,
       async uploadAudio(file) {
         const uploadToHost = hostFileUpload();

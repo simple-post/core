@@ -1,4 +1,5 @@
 /** @jest-environment jsdom */
+import { depthPreview } from "@/components/video-depth-preview";
 import { callTool } from "@/mcp-ui/extensions/host";
 import { downloadPreviewAsset, draftTextures, storeDraftVideo } from "@/mcp-ui/extensions/preview-asset";
 
@@ -50,7 +51,7 @@ it("shares the existing editor read across photos and caches depth without new t
   globalThis.fetch = request;
   const meta = {
     draftVideoPhotos: [
-      { url, photo: "/a", depth: "/d" },
+      { url, photo: "/a", depth: "/d", layers: "/l" },
       { url: url + "2", photo: "/b" },
     ],
   };
@@ -64,10 +65,12 @@ it("shares the existing editor read across photos and caches depth without new t
     ]);
     expect(await load(url, "depth", signal)).toBe("data:image/png;base64,YWJj");
     await load(url, "depth", signal);
+    await load(url, "layers", signal);
+    await load(url, "layers", signal);
     expect(await load(url + "missing", "photo", signal)).toBeUndefined();
     expect(call).toHaveBeenCalledTimes(1);
     expect(call).toHaveBeenCalledWith(app, "read_post_editor_session", { sessionId: "draft" }, "_meta");
-    expect(request.mock.calls.map(([link]) => link)).toEqual(["/a", "/b", "/d"]);
+    expect(request.mock.calls.map(([link]) => link)).toEqual(["/a", "/b", "/d", "/l"]);
     expect(request).toHaveBeenCalledWith("/a", { credentials: "omit", redirect: "error", signal });
   } finally {
     globalThis.fetch = savedFetch;
@@ -101,5 +104,35 @@ it("plays rendered cuts from the managed file without touching the saved draft",
     expect(request).toHaveBeenCalledTimes(1);
   } finally {
     globalThis.fetch = savedFetch;
+  }
+});
+
+it("keeps LaMa and ordinary depth separate for the same workspace photo", async () => {
+  const savedFetch = globalThis.fetch;
+  const savedUrl = URL.createObjectURL;
+  const request = jest
+    .fn()
+    .mockImplementation(async () => ({ ok: true, status: 200, blob: async () => new Blob(["image"]) }));
+  globalThis.fetch = request;
+  URL.createObjectURL = jest.fn().mockReturnValueOnce("blob:regular").mockReturnValueOnce("blob:layers");
+  const old = location.href;
+  try {
+    history.replaceState(null, "", "/?workspace=mine");
+    const load = depthPreview(() => "/photo", new Map(), ((s: string) => s) as Parameters<typeof depthPreview>[2]);
+    const signal = new AbortController().signal;
+    expect(await load("one", signal, jest.fn())).toBe("blob:regular");
+    expect(await load("one", signal, jest.fn(), true)).toBe("blob:layers");
+    expect(await load("one", signal, jest.fn(), false)).toBe("blob:regular");
+    expect(await load("one", signal, jest.fn(), true)).toBe("blob:layers");
+    expect(request.mock.calls.map(([url]) => String(url))).toEqual([
+      "/photo",
+      location.origin + "/api/v1/video/depth?workspace=mine",
+      "/photo",
+      location.origin + "/api/v1/video/depth?workspace=mine&lama=1",
+    ]);
+  } finally {
+    globalThis.fetch = savedFetch;
+    URL.createObjectURL = savedUrl;
+    history.replaceState(null, "", old);
   }
 });

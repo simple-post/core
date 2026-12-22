@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { Feature } from "@prisma/client";
 import { getOwnedStorageKeyFromUrl } from "@simple-post/sdk";
@@ -19,7 +20,7 @@ const previewRequest = z.object({
   revision: z.coerce.number().int().nonnegative(),
   expires: z.coerce.number().int().positive(),
   index: z.coerce.number().int().nonnegative(),
-  kind: z.enum(["photo", "depth"]),
+  kind: z.enum(["photo", "depth", "layers"]),
 });
 
 function signature(params: z.infer<typeof previewRequest>) {
@@ -46,7 +47,7 @@ export function draftVideoMeta(
 ) {
   const { sessionId, revision, content } = editor;
   const expires = Date.now() + 5 * 60_000;
-  const link = (index: number, kind: "photo" | "depth") => {
+  const link = (index: number, kind: "photo" | "depth" | "layers") => {
     const sig = signature({ sessionId, revision, expires, index, kind });
     const params = new URLSearchParams({
       sessionId,
@@ -61,12 +62,17 @@ export function draftVideoMeta(
   const photos = draftPhotos(content, userId);
   if (photos.length === 0) return;
   return {
-    draftVideoPhotos: photos.map((url, index) => ({ url, photo: link(index, "photo"), depth: link(index, "depth") })),
+    draftVideoPhotos: photos.map((url, index) => ({
+      url,
+      photo: link(index, "photo"),
+      depth: link(index, "depth"),
+      layers: link(index, "layers"),
+    })),
   };
 }
 
-export async function readDraftTexture(url: string, kind: "photo" | "depth") {
-  const signal = AbortSignal.timeout(25_000);
+export async function readDraftTexture(url: string, kind: "photo" | "depth" | "layers") {
+  const signal = AbortSignal.timeout(kind === "layers" ? 180_000 : 25_000);
   const photo = await fetch(url, { redirect: "error", signal });
   const type = photo.headers.get("content-type")?.split(";")[0];
   if (!photo.ok || !type || !["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"].includes(type)) {
@@ -78,15 +84,23 @@ export async function readDraftTexture(url: string, kind: "photo" | "depth") {
   const endpoint = appSettings.VIDEO_DEPTH_URL;
   const token = appSettings.VIDEO_DEPTH_TOKEN;
   if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
-  const response = await fetch(new URL("/v1/depth", endpoint), {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": type },
-    body: bytes,
-    redirect: "error",
-    signal,
-  });
-  if (!response.ok || response.headers.get("content-type") !== "image/png") throw new Error("Could not prepare depth.");
-  return { type: "image/png", bytes: await readBounded(response, photoBytes) };
+  for (;;) {
+    const response = await fetch(new URL(kind === "layers" ? "/v1/layers" : "/v1/depth", endpoint), {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": type },
+      body: bytes,
+      redirect: "error",
+      signal,
+    });
+    if (response.status === 429) {
+      await response.body?.cancel();
+      await wait(1000, undefined, { signal });
+      continue;
+    }
+    if (!response.ok || response.headers.get("content-type") !== "image/png")
+      throw new Error("Could not prepare depth.");
+    return { type: "image/png", bytes: await readBounded(response, photoBytes) };
+  }
 }
 
 export async function resolveDraftTexture(query: URLSearchParams) {

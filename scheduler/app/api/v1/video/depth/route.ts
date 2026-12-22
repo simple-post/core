@@ -27,15 +27,16 @@ export async function POST(request: NextRequest) {
     if (Number(request.headers.get("content-length")) > maximumBytes)
       return NextResponse.json({ error: "Photos for parallax must be under 16 MiB." }, { status: 413 });
 
+    const lama = request.nextUrl.searchParams.get("lama") === "1";
     const options: RequestInit & { duplex: "half" } = {
       method: "POST",
       body: request.body,
       headers: { authorization: `Bearer ${token}`, "content-type": type },
       duplex: "half",
       redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(lama ? 180_000 : 30_000)]),
     };
-    const result = await fetch(new URL("/v1/depth", endpoint), options).catch(() => undefined);
+    const result = await fetch(new URL(lama ? "/v1/layers" : "/v1/depth", endpoint), options).catch(() => undefined);
     if (!result?.ok || result.headers.get("content-type") !== "image/png") {
       const status = result && [413, 415, 422, 429].includes(result.status) ? result.status : 503;
       return NextResponse.json(

@@ -21,6 +21,15 @@ function compedInvoice(invoice: Stripe.Invoice) {
   return amountDiscount > 0 ? { amountDiscount, planKey: details.metadata?.planKey } : null;
 }
 
+async function* chargeRefunds(charge: Stripe.Charge) {
+  if (charge.refunds && !charge.refunds.has_more) {
+    yield* charge.refunds.data;
+    return;
+  }
+  const { getStripe } = await import("@/lib/billing/stripe");
+  yield* getStripe().refunds.list({ charge: charge.id, limit: 100 });
+}
+
 /** Signed webhook facts only. Renewals, failed attempts and zero-value invoices stay distinct. */
 export async function recordBillingWebhook(event: Stripe.Event, userId: string | undefined, canonicalStatus?: string) {
   if (!event.livemode || !userId) return;
@@ -72,17 +81,21 @@ export async function recordBillingWebhook(event: Stripe.Event, userId: string |
     }
   } else
     switch (event.type) {
+      case "refund.updated":
       case "charge.refunded": {
-        const charge = event.data.object as Stripe.Charge;
-        if (!charge.refunded) return;
-        await recordFunnelEvent(userId, "refund_recorded", {
-          key: charge.id,
-          channel: "billing",
-          at,
-          planAtTime: true,
-          properties: { amountRefunded: charge.amount_refunded, currency: charge.currency },
-        });
-
+        // The charge total is cumulative. Deduplicate individual successful refunds across
+        // repeated notifications, pending settlement, and a final refund of the balance.
+        const refunds = event.type === "refund.updated" ? [event.data.object] : chargeRefunds(event.data.object);
+        for await (const refund of refunds) {
+          if (refund.status !== "succeeded" || refund.amount <= 0) continue;
+          await recordFunnelEvent(userId, "refund_recorded", {
+            key: refund.id,
+            channel: "billing",
+            at: new Date(refund.created * 1000),
+            planAtTime: true,
+            properties: { amountRefunded: refund.amount, currency: refund.currency },
+          });
+        }
         break;
       }
       case "checkout.session.async_payment_failed":

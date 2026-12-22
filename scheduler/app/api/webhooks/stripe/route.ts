@@ -158,11 +158,14 @@ export async function POST(req: NextRequest) {
         await recordBillingWebhook(event, synced?.userId, synced?.status);
         break;
       }
+      case "refund.updated":
       case "charge.refunded": {
-        const charge = event.data.object as Stripe.Charge;
-        if (!event.livemode || !charge.refunded) break;
-        const customerId = typeof charge.customer === "string" ? charge.customer : charge.customer?.id;
+        if (!event.livemode) break;
+        const source = event.type === "refund.updated" ? event.data.object.charge : event.data.object;
+        if (!source) break;
         try {
+          const charge = typeof source === "string" ? await getStripe().charges.retrieve(source) : source;
+          const customerId = typeof charge.customer === "string" ? charge.customer : charge.customer?.id;
           const owner = customerId
             ? await prisma.user.findFirst({ where: { stripeCustomerId: customerId }, select: { id: true } })
             : null;

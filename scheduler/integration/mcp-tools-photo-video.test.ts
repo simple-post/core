@@ -5,6 +5,9 @@ jest.mock("next/server", () => jest.requireActual("./support/mocks").nextServerM
 
 import { after } from "next/server";
 
+import { GET as draftPhoto } from "@/app/mcp-ui/draft-photo/route";
+import { editorContentSchema } from "@/lib/mcp/extensions/contracts";
+import { draftVideoMeta } from "@/lib/mcp/extensions/video-preview";
 import { runPhotoVideoQueue } from "@/lib/photo-video/service";
 import { prisma } from "@/lib/prisma";
 import { POST as mcpRoute, modernRequest } from "@/tests/mcp-request";
@@ -349,6 +352,78 @@ it("only returns owned, attached draft bytes to the editor widget", async () => 
   expect(result.structuredContent).toMatchObject({ ready: true });
   expect(result.structuredContent).not.toHaveProperty("base64");
   expect(fetchCalls).toEqual([`GET ${url}`]);
+});
+
+it("limits widget links to owned images across account overrides", () => {
+  const owned = `${STORAGE}/uploads/${OWNER}/override.png`;
+  const image = (url: string) => ({
+    id: url.split("/").at(-1),
+    type: "image",
+    url,
+    filename: "photo.png",
+    size: png.length,
+  });
+  const content = editorContentSchema.parse({
+    message: "",
+    accountIds: ["x"],
+    accountOverrides: {
+      x: { media: [image(owned), image(`${STORAGE}/uploads/${OTHER}/private.png`), image(PHOTOS[0])] },
+    },
+  });
+  const result = draftVideoMeta(OWNER, { sessionId: "36eb779b-a2f4-4bd3-8484-ff040e2779e3", revision: 1, content });
+  expect(result?.draftVideoPhotos.map((item) => item.url)).toEqual([owned]);
+});
+
+it("loads session-bound photos and depth with the installed editor's post scopes only", async () => {
+  const client = mcp(owner);
+  const started = await client.call<{ sessionId: string; revision: number; content: Record<string, unknown> }>(
+    "start_post_editor_session",
+    {},
+  );
+  const { sessionId } = started;
+  const url = `${STORAGE}/uploads/${OWNER}/one.png`;
+  objects.set(url, { bytes: png, type: "image/png" });
+  const media = [url, `${STORAGE}/uploads/${OWNER}/two.png`].map((src, i) => ({
+    id: "photo-" + i,
+    type: "image",
+    url: src,
+    filename: i + ".png",
+    size: png.length,
+  }));
+  const updated = await client.call<{ revision: number }>("update_post_editor_session", {
+    sessionId,
+    expectedRevision: started.revision,
+    content: { ...started.content, media },
+  });
+  const result = await client.raw("read_post_editor_session", { sessionId });
+  const links = appMeta(result).draftVideoPhotos as { url: string; photo: string; depth: string }[];
+  expect(links.map((link) => link.url)).toEqual(media.map((item) => item.url));
+  expect(JSON.stringify([result.content, result.structuredContent])).not.toContain("/mcp-ui/draft-photo");
+  const read = (link: string) => draftPhoto(new Request(link));
+  const invalid = new URL(links[0].photo);
+  invalid.searchParams.set("index", "1");
+  await expect(read(invalid.href)).resolves.toHaveProperty("status", 404);
+  expect(fetchCalls).toEqual([]);
+  const photo = await read(links[0].photo);
+  expect(photo.headers.get("cache-control")).toContain("no-store");
+  expect(photo.headers.get("access-control-allow-origin")).toBe("*");
+  expect(Buffer.from(await photo.arrayBuffer())).toEqual(png);
+  const depth = await read(links[0].depth);
+  expect(Buffer.from(await depth.arrayBuffer())).toEqual(png);
+  expect(fetchCalls).toEqual([`GET ${url}`, `GET ${url}`, `POST ${WORKER}/v1/depth`]);
+  const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 301_000);
+  try {
+    await expect(read(links[0].photo)).resolves.toHaveProperty("status", 404);
+  } finally {
+    clock.mockRestore();
+  }
+  await client.call("update_post_editor_session", {
+    sessionId,
+    expectedRevision: updated.revision,
+    content: started.content,
+  });
+  await expect(read(links[0].depth)).resolves.toHaveProperty("status", 404);
+  expect(appMeta(await client.raw("read_post_editor_session", { sessionId }))).not.toHaveProperty("draftVideoPhotos");
 });
 
 describe("prepare_post_video_depth", () => {

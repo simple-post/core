@@ -7,7 +7,7 @@ import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from 
 import { BrowserVideoEditor } from "../../components/browser-video-editor";
 import { Button } from "../../components/ui/button";
 
-import { downloadPreviewAsset } from "./preview-asset";
+import { downloadPreviewAsset, draftTextures } from "./preview-asset";
 
 import type { EditorContent } from "./types";
 
@@ -16,6 +16,7 @@ export function PostVideoEditor({
   photos,
   sessionId,
   webUrl,
+  uploadFile,
   onSave,
   onClose,
 }: {
@@ -23,6 +24,7 @@ export function PostVideoEditor({
   photos: EditorContent["media"];
   sessionId: string;
   webUrl: string;
+  uploadFile?: (file: File) => Promise<EditorContent["media"][number]>;
   onSave: (video: EditorContent["media"][number]) => void;
   onClose: () => void;
 }) {
@@ -40,6 +42,7 @@ export function PostVideoEditor({
   const [failed, setFailed] = useState(false);
   // Keep the transfer alive when the parent rebuilds equivalent media during autosave.
   const photoUrls = JSON.stringify(photos.map((photo) => photo.url));
+  const texture = useMemo(() => draftTextures(app, sessionId), [app, sessionId]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -57,6 +60,8 @@ export function PostVideoEditor({
         } catch {
           signal.throwIfAborted();
         }
+        const source = await texture(url, "photo", signal);
+        if (source) return [url, source] as const;
         const media = await downloadPreviewAsset(app, { sessionId }, { url }, signal);
         return [url, media.url] as const;
       }),
@@ -71,7 +76,7 @@ export function PostVideoEditor({
       },
     );
     return () => controller.abort();
-  }, [app, attempt, photoUrls, sessionId]);
+  }, [app, attempt, photoUrls, sessionId, texture]);
 
   const assets = useMemo(
     () =>
@@ -96,6 +101,8 @@ export function PostVideoEditor({
         progress("Estimating depth");
         const url = originalUrls.get(assetId);
         if (!url) throw new Error("Could not read the selected photo.");
+        const source = await texture(url, "depth", signal);
+        if (source) return source;
         const result = await app.callServerTool({
           name: "prepare_post_video_depth",
           arguments: { url },
@@ -107,7 +114,7 @@ export function PostVideoEditor({
         return `data:image/png;base64,${depth}`;
       },
     }),
-    [app, originalUrls],
+    [app, originalUrls, texture],
   );
 
   async function save() {
@@ -116,6 +123,15 @@ export function PostVideoEditor({
       setError("");
       setSaving(true);
       const filename = "photo-video.mp4";
+      const durationSec = totalFrames(cut) / FPS;
+      // Use the host’s existing post attachment flow when available.
+      if (uploadFile) {
+        const media = await uploadFile(new File([video.file], filename, { type: "video/mp4" }));
+        if (media.type !== "video")
+          throw new Error("Video upload failed. Try again or open the editor in your browser.");
+        onSave({ ...media, durationSec });
+        return;
+      }
       const result = await app.callServerTool({
         name: "prepare_post_video_upload",
         arguments: { sessionId, size: video.file.size },
@@ -136,7 +152,7 @@ export function PostVideoEditor({
         filename,
         size: video.file.size,
         contentType: "video/mp4",
-        durationSec: totalFrames(cut) / FPS,
+        durationSec,
       });
     } catch (error_) {
       setError(error_ instanceof Error ? error_.message : "Could not save this video.");

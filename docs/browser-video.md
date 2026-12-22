@@ -2,9 +2,11 @@
 
 Attach two to twelve photos to an editable post, choose **Create video**, export an MP4 and select **Use video in draft**. The browser renders and encodes the file. The draft's attachment changes only after the user selects that action and the existing media upload succeeds.
 
-The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The editor starts with pan and zoom. Changing the parallax direction requests depth for that photo. The editor can read photo URLs from the app or CORS-enabled media storage.
+The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The default parallax effect requests depth for each photo as needed. The editor can read photo URLs from the app or CORS-enabled media storage.
 
-The ChatGPT video editor uploads to signed R2 URLs. The production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
+The ChatGPT post editor uses the existing post permissions for video. With `posts:read`, the editor receives five-minute photo and depth links in the working copy's widget metadata. Links are limited to owned attachments in the current revision of an active session. They expire when the working copy changes. The editor can also use direct image reads and the app-only photo tool where supported.
+
+**Use video in draft** uses the existing host attachment flow with `upload_media` and `posts:write`. Hosts without file uploads use signed R2 uploads. Neither path requires access to the private Media library. The production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
 
 ## Enable the personal-account pilot
 

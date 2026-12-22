@@ -5,7 +5,6 @@ import { Feature } from "@prisma/client";
 import { generateFileKey, getOwnedStorageKeyFromUrl, getPresignedUploadUrl } from "@simple-post/sdk";
 import { z } from "zod";
 
-import { appSettings } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
@@ -33,6 +32,7 @@ import { ForbiddenError } from "@/lib/utils/errors";
 import { getExtensionEditorSchemas, sessionCommitSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
+import { draftVideoMeta, readDraftTexture } from "./video-preview";
 import {
   commitEditor,
   loadWorkspace,
@@ -76,15 +76,15 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
           serverMessage("Reconnect SimplePost to approve the required access ({{scope}}).", { scope: String(scope) }),
         );
   }
-  function tool<S extends z.ZodObject>(
+  function tool<S extends z.ZodObject, Result>(
     name: keyof typeof EXTENSION_TOOL_ANNOTATIONS,
     title: string,
     schema: S,
     scopes: McpScope[],
-    handler: (input: z.infer<S>) => Promise<unknown>,
+    handler: (input: z.infer<S>) => Promise<Result>,
     extraMeta: Record<string, unknown> = {},
     outputSchema?: z.ZodObject,
-    appPayload = false,
+    appPayload: boolean | ((result: Result) => Record<string, unknown> | undefined) = false,
   ) {
     const requiresVideoEditor = videoTools.has(name);
     if (requiresVideoEditor && !context.videoEditorEnabled) return;
@@ -108,13 +108,14 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
             throw new ForbiddenError();
           const result = await handler(schema.parse(input));
 
-          if (appPayload)
+          if (appPayload === true)
             return {
               structuredContent: { ready: true },
               content: [{ type: "text" as const, text: title }],
               _meta: result as Record<string, unknown>,
             };
           return {
+            ...(appPayload && { _meta: appPayload(result) }),
             // eslint-disable-next-line unicorn/prefer-structured-clone -- Normalize Dates and undefined for MCP JSON.
             structuredContent: JSON.parse(JSON.stringify(result)) as Record<string, unknown>,
             content: [{ type: "text" as const, text: `${title}: ${JSON.stringify(result)}` }],
@@ -236,25 +237,8 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     ["posts:read"],
     async ({ url }) => {
       if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
-      const endpoint = appSettings.VIDEO_DEPTH_URL;
-      const token = appSettings.VIDEO_DEPTH_TOKEN;
-      if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
-      const signal = AbortSignal.timeout(25_000);
-      const photo = await fetch(url, { redirect: "error", signal });
-      const type = photo.headers.get("content-type")?.split(";")[0];
-      if (!photo.ok || !photo.body || !type) throw new Error("Could not read the selected photo.");
-      const options: RequestInit & { duplex: "half" } = {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": type },
-        body: photo.body,
-        duplex: "half",
-        redirect: "error",
-        signal,
-      };
-      const response = await fetch(new URL("/v1/depth", endpoint), options);
-      if (!response.ok || response.headers.get("content-type") !== "image/png")
-        throw new Error("Could not prepare depth.");
-      return { depthPng: Buffer.from(await response.arrayBuffer()).toString("base64") };
+      const { bytes } = await readDraftTexture(url, "depth");
+      return { depthPng: bytes.toString("base64") };
     },
     { ui: { visibility: ["app"] } },
     undefined,
@@ -294,6 +278,9 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     z.object({ sessionId: z.string().uuid() }),
     ["posts:read"],
     ({ sessionId }) => readEditor(context.userId, sessionId),
+    {},
+    undefined,
+    context.videoEditorEnabled ? (editor) => draftVideoMeta(context.userId, editor) : false,
   );
   const { sessionUpdateSchema, sessionValidationSchema, proposalSchema } = getExtensionEditorSchemas(
     Boolean(context.bigBangEnabled),

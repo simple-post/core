@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { callTool } from "@/mcp-ui/extensions/host";
-import { downloadPreviewAsset } from "@/mcp-ui/extensions/preview-asset";
+import { downloadPreviewAsset, draftTextures } from "@/mcp-ui/extensions/preview-asset";
 
 import type { App } from "@modelcontextprotocol/ext-apps";
 
@@ -42,4 +42,34 @@ it("keeps the separate project reader and rejects non-contiguous preview chunks"
     { videoId: "project", assetId: "shot", offset: 0 },
     "_meta",
   );
+});
+
+it("shares the existing editor read across photos and caches depth without new tools or credentials", async () => {
+  const savedFetch = globalThis.fetch;
+  const request = jest.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["abc"], { type: "image/png" }) });
+  globalThis.fetch = request;
+  const meta = {
+    draftVideoPhotos: [
+      { url, photo: "/a", depth: "/d" },
+      { url: url + "2", photo: "/b" },
+    ],
+  };
+  call.mockClear().mockResolvedValue(meta);
+  try {
+    const load = draftTextures(app, "draft");
+    const signal = new AbortController().signal;
+    expect(await Promise.all([load(url, "photo", signal), load(url + "2", "photo", signal)])).toEqual([
+      "data:image/png;base64,YWJj",
+      "data:image/png;base64,YWJj",
+    ]);
+    expect(await load(url, "depth", signal)).toBe("data:image/png;base64,YWJj");
+    await load(url, "depth", signal);
+    expect(await load(url + "missing", "photo", signal)).toBeUndefined();
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call).toHaveBeenCalledWith(app, "read_post_editor_session", { sessionId: "draft" }, "_meta");
+    expect(request.mock.calls.map(([link]) => link)).toEqual(["/a", "/b", "/d"]);
+    expect(request).toHaveBeenCalledWith("/a", { credentials: "omit", redirect: "error", signal });
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
 });

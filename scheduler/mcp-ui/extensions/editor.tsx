@@ -661,6 +661,7 @@ export function Editor({
           photos={displayedMedia}
           sessionId={session.sessionId}
           webUrl={videoEditorUrl}
+          uploadFile={uploadFile}
           onClose={() => setVideoOpen(false)}
           onSave={(video) => {
             changeVariant({ media: [video] });
@@ -686,7 +687,17 @@ export function Editor({
       </header>
       {canMakeVideo && (
         <div>
-          <Button type="button" variant="outline" size="sm" disabled={working} onClick={() => setVideoOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={working}
+            onClick={() =>
+              void act(async () => {
+                await flush();
+                setVideoOpen(true);
+              })
+            }>
             <Film size={14} /> {copy("Create video")}
           </Button>
         </div>

@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { callTool } from "@/mcp-ui/extensions/host";
-import { downloadPreviewAsset, draftTextures, inlineMediaUrl } from "@/mcp-ui/extensions/preview-asset";
+import { downloadPreviewAsset, draftTextures, storeDraftVideo } from "@/mcp-ui/extensions/preview-asset";
 
 import type { App } from "@modelcontextprotocol/ext-apps";
 
@@ -74,7 +74,32 @@ it("shares the existing editor read across photos and caches depth without new t
   }
 });
 
-it("keeps local MP4 playback independent of blob URL access", async () => {
+it("plays rendered cuts from the managed file without touching the saved draft", async () => {
+  const savedFetch = globalThis.fetch;
+  const url = "https://files.example.org/export.mp4";
+  const request = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ url }) });
+  globalThis.fetch = request;
   const file = new Blob(["mp4"], { type: "video/mp4" });
-  await expect(inlineMediaUrl(file)).resolves.toBe("data:video/mp4;base64,bXA0");
+  const controller = new AbortController();
+  try {
+    const prepare = jest.fn().mockResolvedValue("/upload");
+    await expect(storeDraftVideo(app, "draft", prepare, file, controller.signal)).resolves.toBe(url);
+    expect(request).toHaveBeenCalledWith("/upload", {
+      method: "POST",
+      body: file,
+      signal: controller.signal,
+      headers: { "Content-Type": "video/mp4" },
+      credentials: "omit",
+      redirect: "error",
+    });
+    controller.abort();
+    await expect(storeDraftVideo(app, "draft", prepare, file, controller.signal)).rejects.toHaveProperty(
+      "name",
+      "AbortError",
+    );
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    globalThis.fetch = savedFetch;
+  }
 });

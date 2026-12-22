@@ -93,6 +93,7 @@ function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
       url: file.url,
       thumbnailUrl: file.thumbnailUrl,
       filename: file.filename,
+      alt: file.altText?.trim() || undefined,
     }));
 }
 
@@ -145,7 +146,7 @@ function SavedPostSegment({ message, media }: { message: string; media?: MediaFi
             key={file.id}
             className="max-h-96 max-w-full rounded-lg object-contain"
             src={file.url}
-            alt={file.filename}
+            alt={file.altText?.trim() || file.filename}
             loading="lazy"
           />
         );

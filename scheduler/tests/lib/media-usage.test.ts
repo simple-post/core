@@ -99,9 +99,7 @@ it("shows only pending accounts at their own times on staggered posts and omits 
     { assetId: "second", urlHash: createHash("sha256").update("second").digest("hex") },
   ]);
   const second = await mediaUsage("me", "second");
-  expect(second.history).toMatchObject([
-    { date: later.toISOString(), platforms: ["threads"] },
-  ]);
+  expect(second.history).toMatchObject([{ date: later.toISOString(), platforms: ["threads"] }]);
 });
 
 it("keeps a shared photo in both usage filters until the last account publishes", async () => {

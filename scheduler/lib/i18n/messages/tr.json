@@ -438,7 +438,7 @@
   "claudeCodeInstructions": "Bu komutu terminalde bir kez çalıştırın. Ardından Claude Code’da /mcp komutunu kullanıp tarayıcıda oturum açmayı tamamlayın.",
   "openClawInstructions": "Bu komutları çalıştırın, ardından oturum açma talimatlarını izleyin.",
   "mcpSetupInstructions": "Uzak sunucu URL’si isteyen, MCP uyumlu herhangi bir istemcide bu adresi kullanın.",
-  "cliSetupInstructions": "CLI’yi yükleyin, gizli bilgilerin depolanmasını yapılandırın ve hesaplarınızı bağlayın. Barındırılan hizmete CLI ile erişmek için Advanced, Pro veya etkin bir deneme gerekir.",
+  "cliSetupInstructions": "CLI’yi yükleyin, gizli bilgilerin depolanmasını yapılandırın ve hesaplarınızı bağlayın.",
   "command": "Komut",
   "addServer": "Sunucu ekle",
   "finishLogin": "Oturum açmayı tamamla",

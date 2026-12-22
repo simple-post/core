@@ -15,6 +15,8 @@ import "./browser-video-editor.css";
 
 import type { VoiceoverAccess } from "@/lib/photo-video/voiceover";
 
+import { videoEndpoint } from "./video-depth-preview";
+
 export function SimplePostVideoEditor(props: VideoEditorProps) {
   return (
     <div className="post-video-editor">
@@ -33,13 +35,13 @@ export function BrowserVideoEditor({
   ...props
 }: Omit<VideoEditorProps, "renderMode"> & {
   renderRef?: Ref<RenderVideo>;
-  playbackUrl?: (file: Blob) => Promise<string>;
+  playbackUrl?: (file: Blob, signal: AbortSignal) => Promise<string>;
 }) {
   const [audio, setAudio] = useState<Record<string, EditorAsset>>({});
   const [narrationLimit, setNarrationLimit] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/v1/video/voiceover", { signal: controller.signal })
+    void fetch(videoEndpoint("voiceover"), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
         const access: VoiceoverAccess = await response.json();
@@ -68,7 +70,7 @@ export function BrowserVideoEditor({
       },
       ...(narrationLimit > 0 && {
         async narrate(speech) {
-          const response = await fetch("/api/v1/video/voiceover", {
+          const response = await fetch(videoEndpoint("voiceover"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(speech),
@@ -90,7 +92,8 @@ export function BrowserVideoEditor({
       const video = await renderInBrowser(project, profile, signal, progress, sources, host.prepareDepth);
       if (!playbackUrl) return video;
       try {
-        const url = await playbackUrl(video.file);
+        signal.throwIfAborted();
+        const url = await playbackUrl(video.file, signal);
         signal.throwIfAborted();
         return { ...video, url, dispose: undefined };
       } finally {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { hasFeature } from "@/lib/features";
+import { usersWithFeature, hasFeature } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 import type { AccountResultsMap, AccountOverridesMap, ThreadSegment, ThreadSegmentResult } from "@/types";
 
@@ -21,7 +21,7 @@ export async function recordSource(userId: string, url: string, assetId: string)
 
 export async function recordFittedSource(userId: string, original: string, fitted: string) {
   const source = await prisma.mediaSource.findFirst({
-    where: { userId, urlHash: hash(original), user: { features: { some: { feature: "MEDIA" } } } },
+    where: { userId, urlHash: hash(original), user: usersWithFeature("MEDIA") },
     select: { assetId: true },
   });
   if (source) await recordSource(userId, fitted, source.assetId);

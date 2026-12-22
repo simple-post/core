@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
+import { pricingEnabled } from "@/lib/billing/plans";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -903,7 +904,11 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
  * The userId is bound to tool handlers so they operate on the authenticated user's data.
  */
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
-  if (context.mediaEnabled && !context.teamOnly && !context.videoOnly) registerMediaTools(server, context);
+  if (context.mediaEnabled && !context.videoOnly && (!context.teamOnly || pricingEnabled()))
+    registerMediaTools(
+      server,
+      pricingEnabled() && context.readOnly ? { ...context, teamOnly: true, readOnly: false } : context,
+    );
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
   const photoVideo = canCreatePhotoVideo(context.scope, context.videoEditorEnabled);

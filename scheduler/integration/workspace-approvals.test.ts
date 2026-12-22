@@ -1504,3 +1504,34 @@ it("requires a fresh approval on the next occurrence of an editor's evergreen se
   expect(next.outcome).toBeNull();
   expect(await prisma.post.count({ where: { workspaceReviewId: next.id } })).toBe(0);
 });
+
+it("serializes concurrent acceptances for the last Creator seat and allows read-only guests", async () => {
+  process.env.PRICING_V2_ENABLED = "true";
+  try {
+    await prisma.complimentaryAccess.update({ where: { userId: admin.id }, data: { planKey: "creator" } });
+    wid = (await createWorkspace(admin, newTeam)).id;
+    await expect(createWorkspace(admin, newTeam)).rejects.toThrow("workspaces");
+    const invites = [];
+    for (const user of [editor, viewer, other]) {
+      await send(admin, {
+        action: "invite",
+        email: user.email,
+        role: user === other ? "Viewer" : "Editor",
+        approver: false,
+      });
+      invites.push(await prisma.teamInvite.findFirstOrThrow({ where: { workspaceId: wid, email: user.email } }));
+    }
+    const results = await Promise.allSettled([
+      acceptInvite(editor, wid, invites[0].id),
+      acceptInvite(viewer, wid, invites[1].id),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")?.reason.message).toMatch(/seats/);
+    await acceptInvite(other, wid, invites[2].id);
+    await expect(send(admin, { action: "member", userId: other.id, role: "Viewer", approver: true })).rejects.toThrow(
+      "seats",
+    );
+  } finally {
+    delete process.env.PRICING_V2_ENABLED;
+  }
+});

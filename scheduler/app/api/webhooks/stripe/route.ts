@@ -132,6 +132,8 @@ export async function POST(req: NextRequest) {
         }
         break;
       }
+      case "checkout.session.async_payment_failed":
+      case "checkout.session.async_payment_succeeded":
       case "checkout.session.completed": {
         const synced = await syncCheckoutSession(event.data.object as Stripe.Checkout.Session);
         await recordBillingWebhook(event, synced?.userId, synced?.status);

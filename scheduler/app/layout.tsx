@@ -46,6 +46,7 @@ export default async function RootLayout({
   return (
     <html
       data-app-env={selectedProfile()}
+      data-pricing-v2={process.env.PRICING_V2_ENABLED === "true" ? "true" : "false"}
       data-self-hosted={env.SELF_HOSTED ? "true" : "false"}
       lang={locale}
       dir={direction(locale)}

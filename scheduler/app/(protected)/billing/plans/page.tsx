@@ -12,13 +12,17 @@ import { ChangePlanSelection } from "@/components/billing/change-plan-selection"
 import { PlanSelection } from "@/components/billing/plan-selection";
 import { Navbar } from "@/components/navbar";
 import { Button } from "@/components/ui/button";
+import type { ownerUsage } from "@/lib/billing/capacity";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { type PlanKey } from "@/lib/billing/plans";
+import { pricingEnabled, type PlanKey } from "@/lib/billing/plans";
 import { planName } from "@/lib/i18n/billing-display";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 interface BillingStatus {
+  capacity?: Awaited<ReturnType<typeof ownerUsage>> | null;
+  usage: { connectedAccounts: number; postsThisPeriod: number };
+  subscription?: { interval?: "monthly" | "yearly" } | null;
   active: boolean;
   accessType: "stripe" | "complimentary" | "trial" | "self_hosted" | null;
   displayCurrency: BillingDisplayCurrency;
@@ -79,7 +83,10 @@ export default function BillingPlansPage() {
   const fetchBilling = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/billing/subscription", { cache: "no-store" });
+      const response = await fetch(
+        pricingEnabled() ? "/api/billing/subscription?usage=1" : "/api/billing/subscription",
+        { cache: "no-store" },
+      );
       if (!response.ok) {
         throw new Error(await parseApiError(response, copy));
       }
@@ -179,6 +186,9 @@ export default function BillingPlansPage() {
           </section>
         ) : (
           <ChangePlanSelection
+            usage={billing.usage}
+            capacity={billing.capacity}
+            currentInterval={billing.subscription?.interval}
             currentPlanKey={billing.plan.key}
             displayCurrency={displayCurrency}
             onPlanChanged={() => void fetchBilling()}

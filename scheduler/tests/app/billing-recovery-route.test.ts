@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 
+import { POST as changePlan } from "@/app/api/billing/change-plan/route";
 import { POST as checkout } from "@/app/api/billing/checkout/route";
 import { POST as portal } from "@/app/api/billing/portal/route";
 import { getStripe, getOrCreateStripeCustomer } from "@/lib/billing/stripe";
@@ -16,7 +17,7 @@ jest.mock("@/lib/billing/stripe", () => ({
   getStripe: jest.fn(),
   getOrCreateStripeCustomer: jest.fn(),
 }));
-jest.mock("@/lib/billing/subscriptions", () => ({ getBillingStatus: jest.fn() }));
+jest.mock("@/lib/billing/subscriptions", () => ({ getBillingStatus: jest.fn(), syncStripeSubscription: jest.fn() }));
 jest.mock("@/lib/middleware/auth", () => ({ requireBrowserSession: jest.fn() }));
 jest.mock("@/lib/prisma", () => ({ prisma: { user: { findUnique: jest.fn() } } }));
 
@@ -171,4 +172,71 @@ it("keeps the existing invoices portal return URL", async () => {
   expect(await response.json()).toEqual({ url: portalUrl });
   expect(retrieve).not.toHaveBeenCalled();
   expect(createPortal).toHaveBeenCalledWith(expect.objectContaining({ return_url: `${appBilling}?portal=invoices` }));
+});
+
+describe("new price catalog", () => {
+  const update = jest.fn();
+  beforeEach(() => {
+    process.env.PRICING_V2_ENABLED = "true";
+    process.env.STRIPE_STARTER_YEARLY_PRICE_ID = "price_starter_year";
+    jest.mocked(getStripe).mockReturnValue({
+      prices: {
+        retrieve: async () => ({
+          active: true,
+          unit_amount: 9000,
+          currency: "usd",
+          currency_options: { eur: { unit_amount: 9000 } },
+          billing_scheme: "per_unit",
+          recurring: { interval: "year", interval_count: 1, usage_type: "licensed" },
+        }),
+      },
+      subscriptions: { retrieve, update },
+      checkout: { sessions: { create: createCheckout } },
+    } as never);
+  });
+  afterEach(() => {
+    delete process.env.PRICING_V2_ENABLED;
+    delete process.env.STRIPE_STARTER_YEARLY_PRICE_ID;
+  });
+  it("carries a yearly selection to both checkout and subscription metadata", async () => {
+    jest.mocked(getBillingStatus).mockResolvedValue({ active: true, accessType: "trial" } as never);
+    createCheckout.mockResolvedValue({ id: "cs_fixture", url: "https://checkout.stripe.com/fixture" });
+    const response = await checkout(request("checkout", { planKey: "starter", interval: "yearly", price: 1 }));
+    expect(response.status).toBe(200);
+    const metadata = { userId: "fixture", planKey: "starter", interval: "yearly" };
+    expect(createCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currency: "usd",
+        line_items: [{ price: "price_starter_year", quantity: 1 }],
+        metadata,
+        subscription_data: { metadata },
+        cancel_url: expect.stringContaining("plan=starter&interval=yearly"),
+      }),
+    );
+  });
+  it("updates the existing item for a cadence-only change", async () => {
+    jest.mocked(getBillingStatus).mockResolvedValue({
+      active: true,
+      accessType: "stripe",
+      plan: { key: "starter" },
+      subscription: { ...subscription, status: "active", interval: "monthly", currency: "eur" },
+    } as never);
+    retrieve.mockResolvedValue({ id: "sub_fixture", items: { data: [{ id: "si_1" }] } });
+    update.mockResolvedValue({ id: "sub_fixture" });
+    const response = await changePlan(request("change-plan", { planKey: "starter", interval: "yearly" }));
+    expect(response.status).toBe(200);
+    expect(update).toHaveBeenCalledWith(
+      "sub_fixture",
+      expect.objectContaining({
+        items: [{ id: "si_1", price: "price_starter_year" }],
+        payment_behavior: "error_if_incomplete",
+        metadata: expect.objectContaining({ interval: "yearly" }),
+      }),
+    );
+  });
+  it("does not accept a discontinued offer", async () => {
+    const response = await checkout(request("checkout", { planKey: "basic" }));
+    expect(response.status).toBe(400);
+    expect(createCheckout).not.toHaveBeenCalled();
+  });
 });

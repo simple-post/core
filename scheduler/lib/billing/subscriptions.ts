@@ -2,6 +2,9 @@ import { Prisma } from "@prisma/client";
 
 import { recordFunnelEvent } from "@/lib/analytics/events";
 import {
+  monthlyWindow,
+  resolvePrice,
+  type Interval,
   ACTIVE_SUBSCRIPTION_STATUSES,
   getPlanByKey,
   getPlanByStripePriceId,
@@ -41,6 +44,7 @@ export type SubscriptionFeature = "apiAccess" | "cliAccess";
 export interface BillingUsage {
   connectedAccounts: number;
   postsThisPeriod: number;
+  resetsAt?: string;
 }
 
 export interface BillingTrialStatus {
@@ -64,6 +68,8 @@ export interface BillingStatus {
     stripeCustomerId: string | null;
     stripeSubscriptionId: string | null;
     stripePriceId: string | null;
+    interval?: Interval;
+    currency?: string | null;
     currentPeriodStart: string | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
@@ -263,7 +269,7 @@ function getSubscriptionPeriod(subscription: Stripe.Subscription): {
 
 function resolvePlanForSubscription(subscription: UserSubscription | null): BillingPlan | null {
   if (!subscription) return null;
-  return getPlanByKey(subscription.planKey) ?? getPlanByStripePriceId(subscription.stripePriceId);
+  return getPlanByStripePriceId(subscription.stripePriceId) ?? getPlanByKey(subscription.planKey);
 }
 
 function resolvePlanForComplimentaryAccess(access: ComplimentaryAccess | null): BillingPlan | null {
@@ -386,6 +392,11 @@ async function persistStripeSubscription(subscription: Stripe.Subscription, fall
         stripeCustomerId: customerId,
         stripeSubscriptionId: selected.id,
         stripePriceId: priceId,
+        billingInterval:
+          getSubscriptionItem(selected)?.price?.recurring?.interval === "year"
+            ? "yearly"
+            : (resolvePrice(priceId)?.interval ?? "monthly"),
+        billingCurrency: selected.currency,
         stripeProductId: productId,
         planKey: plan?.key ?? selected.metadata.planKey ?? null,
         status: selected.status,
@@ -519,12 +530,20 @@ async function getBillingEvaluation(userId: string, client: BillingClient = pris
   const complimentaryPeriod = complimentaryActive
     ? getComplimentaryUsagePeriod(complimentaryAccess as ComplimentaryAccess, now)
     : null;
+  const interval =
+    subscription?.billingInterval === "yearly"
+      ? "yearly"
+      : (resolvePrice(subscription?.stripePriceId)?.interval ?? "monthly");
+  const window =
+    stripeActive && interval === "yearly" && subscription?.currentPeriodStart && subscription.currentPeriodEnd
+      ? monthlyWindow(subscription.currentPeriodStart, subscription.currentPeriodEnd, now)
+      : null;
   const start = stripeActive
-    ? (subscription?.currentPeriodStart ?? new Date(0))
+    ? (window?.start ?? subscription?.currentPeriodStart ?? new Date(0))
     : trialActive && freeTrial
       ? freeTrial.startsAt
       : (complimentaryPeriod?.start ?? new Date(0));
-  const end = stripeActive ? (subscription?.currentPeriodEnd ?? undefined) : complimentaryPeriod?.end;
+  const end = stripeActive ? (window?.end ?? subscription?.currentPeriodEnd ?? undefined) : complimentaryPeriod?.end;
   const postWhere = {
     userId,
     createdAt: {
@@ -551,10 +570,12 @@ async function getBillingEvaluation(userId: string, client: BillingClient = pris
       subscription: subscription
         ? {
             status: subscription.status,
-            planKey: subscription.planKey,
+            planKey: subscribedPlan?.key ?? subscription.planKey,
             stripeCustomerId: subscription.stripeCustomerId,
             stripeSubscriptionId: subscription.stripeSubscriptionId,
             stripePriceId: subscription.stripePriceId,
+            interval,
+            currency: subscription.billingCurrency,
             currentPeriodStart: toISOString(subscription.currentPeriodStart),
             currentPeriodEnd: toISOString(subscription.currentPeriodEnd),
             cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
@@ -574,6 +595,7 @@ async function getBillingEvaluation(userId: string, client: BillingClient = pris
       usage: {
         connectedAccounts,
         postsThisPeriod,
+        resetsAt: end?.toISOString(),
       },
     },
   };
@@ -776,6 +798,10 @@ export async function assertCanCreatePost(
   const limit = status.plan?.limits.postsPerMonth;
 
   if (limit && status.usage.postsThisPeriod >= limit) {
+    void recordFunnelEvent(userId, "quota_denied", {
+      planAtTime: true,
+      properties: { resource: "posts", limit, used: status.usage.postsThisPeriod },
+    });
     throw new ForbiddenError(
       status.plan?.name
         ? serverMessage("Your {{plan}} plan includes {{count, number}} posts per month", {
@@ -834,6 +860,10 @@ export async function assertCanConnectAccount(
 
   const accountLimit = status.plan.limits.socialAccounts;
   if (accountLimit !== null && status.usage.connectedAccounts + 1 > accountLimit) {
+    void recordFunnelEvent(params.userId, "quota_denied", {
+      planAtTime: true,
+      properties: { resource: "accounts", limit: accountLimit, used: status.usage.connectedAccounts },
+    });
     throw new ForbiddenError(
       serverMessage("Your {{plan}} plan includes {{count, number}} social accounts", {
         plan: status.plan.name,

@@ -55,6 +55,7 @@ export async function analyticsSummary(req: NextRequest, web: boolean) {
 
     const summary = await getAnalyticsSummary(userId, {
       ...query,
+      splitTimeline: web,
       workspaceId,
       platforms: query.platform,
       allowedPlatforms,

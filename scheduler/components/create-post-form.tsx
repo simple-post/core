@@ -51,6 +51,7 @@ import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { parseSlotOccurrenceKey } from "@/lib/posting-slots/occurrences";
+import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import {
   canStaggerPlatforms,
   resolveScheduleTimes,
@@ -628,6 +629,7 @@ export function CreatePostForm() {
             isLoading={quotePostLoading}
             isError={quotePostError}
             selectedPlatforms={selectedAccounts.map((account) => account.platform)}
+            missingPlatforms={quotePost ? platformsMissingQuoteSource(quotePost, selectedAccounts, accounts) : []}
             onRemove={() => setQuotePostId(null)}
           />
         ) : null

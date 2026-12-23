@@ -1,6 +1,6 @@
 import { displayMessage, withDisplayMessage, type DisplayMessage } from "./display-message";
 import { describeDisplayMessage, getDisplayMessage, copyDisplayMessage } from "./display-message";
-import { telegramText } from "./telegram-text";
+import { telegramDefaultHtml, telegramText } from "./telegram-text";
 
 import type { Content, Platform, PostOptions } from "../types/post";
 import type { ValidationIssue } from "../types/validation";
@@ -106,8 +106,10 @@ export function validateFinalOptions(platform: Platform, content: Content, optio
   }
   if (platform === "telegram") {
     // The publisher defaults text-only messages to HTML; media captions default to plain text.
-    const mode = options?.telegram?.parseMode ?? (content.media?.length ? undefined : "HTML");
-    const parsed = telegramText(content.text ?? "", mode);
+    const mode = options?.telegram?.parseMode;
+    const text = content.text ?? "";
+    const parsed =
+      mode || content.media?.length ? telegramText(text, mode) : telegramText(telegramDefaultHtml(text), "HTML");
     if (parsed.error) add("telegram_entities_invalid", "text", getDisplayMessage(parsed) ?? parsed.error);
     if (parsed.warning)
       issues.push(

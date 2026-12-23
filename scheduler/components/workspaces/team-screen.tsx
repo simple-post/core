@@ -226,7 +226,7 @@ export function TeamScreen({
           <p>{copy("Post unavailable.")}</p>
         ) : view === "detail" && item ? (
           <fieldset disabled={busy}>
-            {bigBang && canEdit && deliveryStatus(item) === "published" && (
+            {bigBang && canEdit && ["published", "failed"].includes(deliveryStatus(item)) && (
               <Button
                 variant="outline"
                 size="sm"

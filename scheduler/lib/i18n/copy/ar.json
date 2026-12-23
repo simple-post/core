@@ -2072,7 +2072,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "قد يكون للمنشور الواحد عدة عمليات تسليم. تحسب صفوف الحسابات عمليات التسليم.",
   "Only admins can manage members. Keep at least one admin.": "يمكن للمشرفين فقط إدارة الأعضاء. أبقِ مشرفًا واحدًا على الأقل.",
   "Options set": "تم ضبط الخيارات",
-  "Overdue posts may publish as soon as you resume this category.": "قد تُنشر المنشورات المتأخرة فور استئناف هذه الفئة.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "تنتقل المنشورات المتأخرة إلى مواعيد النشر المتاحة التالية. أما المنشورات التي لا يتوفر لها موعد فتُنشر فورًا.",
   "Peer approval": "موافقة الزملاء",
   "Permission required": "الإذن مطلوب",
   "Planned draft · Not queued": "مسودة مخططة · غير مدرجة في قائمة الانتظار",
@@ -2135,5 +2135,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "المقاعد",
   "CLI, MCP and API keys": "CLI · MCP · مفاتيح API",
-  "Shared workspaces": "مساحات العمل المشتركة"
+  "Shared workspaces": "مساحات العمل المشتركة",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "المنشور المقتبس غير موجود على {{platforms}}. سيُنشر هناك منشور عادي بدون الاقتباس.",
+  "Only accounts that failed are tried again.": "تُعاد المحاولة للحسابات التي فشلت فقط.",
+  "retried publishing": "أعاد محاولة النشر",
+  "This account was disconnected, so nothing was sent to it.": "تم فصل هذا الحساب، لذلك لم يُرسَل إليه أي شيء."
 }

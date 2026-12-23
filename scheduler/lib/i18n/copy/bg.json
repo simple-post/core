@@ -1924,7 +1924,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "Една публикация може да има няколко доставки. Редовете за акаунти отчитат доставките.",
   "Only admins can manage members. Keep at least one admin.": "Само администратори могат да управляват членове. Оставете поне един администратор.",
   "Options set": "Опциите са зададени",
-  "Overdue posts may publish as soon as you resume this category.": "Просрочените публикации може да бъдат публикувани веднага след подновяване на тази категория.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "Просрочените публикации се преместват в следващите си свободни часове. Публикациите без свободен час излизат веднага.",
   "Peer approval": "Одобрение от колега",
   "Permission required": "Необходимо е разрешение",
   "Planned draft · Not queued": "Планирана чернова · Не е в опашката",
@@ -1987,5 +1987,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "Места",
   "CLI, MCP and API keys": "CLI · MCP · API ключове",
-  "Shared workspaces": "Споделени работни пространства"
+  "Shared workspaces": "Споделени работни пространства",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Цитираната публикация не е в {{platforms}}. Там ще излезе обикновена публикация без цитата.",
+  "Only accounts that failed are tried again.": "Нов опит се прави само за неуспешните акаунти.",
+  "retried publishing": "опита отново да публикува",
+  "This account was disconnected, so nothing was sent to it.": "Връзката с този акаунт беше прекъсната, затова нищо не беше изпратено към него."
 }

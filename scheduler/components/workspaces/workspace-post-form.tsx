@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { normalizeDelayHours } from "@/components/edit-post-draft";
 import { HelpLink } from "@/components/help-link";
 import { usePostDraft, useOptionalPostDraft } from "@/components/post-draft-context";
+import { QuoteCoverageNotice } from "@/components/quote-coverage-notice";
 import { useRepeatSchedule } from "@/components/repeat-picker";
 import { SchedulePickerView } from "@/components/schedule-picker-view";
 import { BigBangSchedulePicker } from "@/components/scheduling/bigbang-schedule-picker";
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useSharedComposer } from "@/components/use-shared-composer";
-import { normalizePlatformId } from "@/components/visual/platforms";
+import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
 import { ComposerDestinationNotice, PostComposer } from "@/components/visual/post-composer";
 import { useFeatures } from "@/hooks/use-features";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
@@ -78,7 +79,7 @@ function WorkspacePostFormContent({
   run,
   close,
 }: WorkspacePostFormProps) {
-  const { copy } = useUiCopy();
+  const { copy, locale } = useUiCopy();
   const { hasFeature } = useFeatures();
   const router = useRouter();
   const userId = w.member.userId;
@@ -208,6 +209,18 @@ function WorkspacePostFormContent({
         )
         .map((delivery) => ({ id: delivery.id, title: item.title })) ?? [],
   );
+  const quotedDelivery = w.posts
+    .flatMap((item) => item.reviews.flatMap((review) => review.deliveries))
+    .find((delivery) => delivery.id === quotePostId);
+  const quotedPlatforms = new Set(
+    quotedDelivery?.accounts
+      .filter((account) => quotedDelivery.status === "scheduled" || account.success)
+      .map((account) => normalizePlatformId(account.platform)),
+  );
+  const missingQuotePlatforms = quotedDelivery
+    ? [...selectedPlatforms].filter((platform) => isQuoteCapablePlatform(platform) && !quotedPlatforms.has(platform))
+    : [];
+  const unquotablePlatforms = [...selectedPlatforms].filter((platform) => !isQuoteCapablePlatform(platform));
   const libraryFiles = w.files.filter((file) => !media.some((item) => item.id === file.id));
   const currentReview = post?.reviews.find((review) => review.id === post.currentReviewId);
 
@@ -326,6 +339,17 @@ function WorkspacePostFormContent({
                 </option>
               ))}
             </NativeSelect>
+            <QuoteCoverageNotice missingPlatforms={missingQuotePlatforms} />
+            {quotedDelivery && unquotablePlatforms.length > 0 && (
+              <p className="text-xs font-normal text-muted-foreground">
+                {copy("{{platforms}} do not support quotes, so those destinations receive a regular post.", {
+                  count: unquotablePlatforms.length,
+                  platforms: new Intl.ListFormat(locale, { type: "conjunction" }).format(
+                    unquotablePlatforms.map((platform) => getPlatformName(platform)),
+                  ),
+                })}
+              </p>
+            )}
           </Label>
         ) : null
       }

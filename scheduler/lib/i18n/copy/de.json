@@ -1924,7 +1924,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "Ein Beitrag kann mehrfach zugestellt werden. Kontenzeilen zählen Zustellungen.",
   "Only admins can manage members. Keep at least one admin.": "Nur Admins können Mitglieder verwalten. Mindestens einen Admin behalten.",
   "Options set": "Optionen festgelegt",
-  "Overdue posts may publish as soon as you resume this category.": "Überfällige Beiträge werden möglicherweise veröffentlicht, sobald du diese Kategorie fortsetzt.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "Überfällige Beiträge rücken auf ihre nächsten freien Zeitfenster. Beiträge ohne freies Zeitfenster werden sofort veröffentlicht.",
   "Peer approval": "Genehmigung durch andere",
   "Permission required": "Berechtigung erforderlich",
   "Planned draft · Not queued": "Geplanter Entwurf · Nicht eingereiht",
@@ -1987,5 +1987,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "Plätze",
   "CLI, MCP and API keys": "CLI · MCP · API-Schlüssel",
-  "Shared workspaces": "Gemeinsame Arbeitsbereiche"
+  "Shared workspaces": "Gemeinsame Arbeitsbereiche",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Der zitierte Beitrag ist nicht auf {{platforms}}. Dort wird ein normaler Beitrag ohne Zitat veröffentlicht.",
+  "Only accounts that failed are tried again.": "Nur fehlgeschlagene Konten werden erneut versucht.",
+  "retried publishing": "hat die Veröffentlichung erneut versucht",
+  "This account was disconnected, so nothing was sent to it.": "Dieses Konto wurde getrennt, daher wurde nichts dorthin gesendet."
 }

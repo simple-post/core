@@ -718,22 +718,22 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@simple-post/video-core@npm:1.5.0":
-  version: 1.5.0
-  resolution: "@simple-post/video-core@npm:1.5.0"
+"@simple-post/video-core@npm:1.5.1":
+  version: 1.5.1
+  resolution: "@simple-post/video-core@npm:1.5.1"
   dependencies:
     zod: "npm:4.6.7"
-  checksum: 10c0/ba87c8fd09d33a0c5f8596b7bcedd734d622b021fe4a82e9386aaf2dc045af83f64b6353b01dd7909d814881ccd86723007f50eb216269dade771f9389b7ef22
+  checksum: 10c0/cae791a4be477a8d6fef2f03a8e66cbaace670c948fa552b5185ac191383c786b552302a3585e1ddb5121783b1cd4665277fff2fb85a00681eef6880bd5f8786
   languageName: node
   linkType: hard
 
-"@simple-post/video@npm:1.5.0":
-  version: 1.5.0
-  resolution: "@simple-post/video@npm:1.5.0"
+"@simple-post/video@npm:1.5.1":
+  version: 1.5.1
+  resolution: "@simple-post/video@npm:1.5.1"
   dependencies:
     "@huggingface/transformers": "npm:4.3.0"
     "@napi-rs/keyring": "npm:2.1.2"
-    "@simple-post/video-core": "npm:1.5.0"
+    "@simple-post/video-core": "npm:1.5.1"
     "@types/ws": "npm:^8.18.1"
     commander: "npm:15.0.0"
     dotenv: "npm:18.0.5"
@@ -746,7 +746,7 @@ __metadata:
       optional: true
   bin:
     simple-video: bin/run.js
-  checksum: 10c0/b91c3ffe516ad83ca190b085a4d88a2ef7b597e64633e8979b374bdf76a93c286c03dacc9adc8abc7c8cf49bb9fb370690fe659e6ccb0761d6d87f3bd1f6d86f
+  checksum: 10c0/e3c7071e12caf0e497401747af00e864a54a3544eb66e5a87226e1cb824b04c6e8ee5384a67d2af1b2866def525c6f353a48e81461dca58238bed9eaffd9b049
   languageName: node
   linkType: hard
 
@@ -1184,8 +1184,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "simple-post-video-depth-worker@workspace:."
   dependencies:
-    "@simple-post/video": "npm:1.5.0"
-    "@simple-post/video-core": "npm:1.5.0"
+    "@simple-post/video": "npm:1.5.1"
+    "@simple-post/video-core": "npm:1.5.1"
   languageName: unknown
   linkType: soft
 

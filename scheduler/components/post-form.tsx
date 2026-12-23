@@ -47,6 +47,7 @@ import {
 import type { PostingProgressResult } from "@/lib/posting/progress-client";
 import type { StoredRepeatRule } from "@/lib/posting/repeat-dates";
 import { longestThreadLength } from "@/lib/posting/thread-length";
+import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import {
   canStaggerPlatforms,
   resolveScheduleTimes,
@@ -695,6 +696,7 @@ function EditPostForm({ existingPost, mode }: { existingPost: SocialPost; mode: 
             isLoading={quotePostLoading}
             isError={quotePostError}
             selectedPlatforms={selectedAccounts.map((account) => account.platform)}
+            missingPlatforms={quotePost ? platformsMissingQuoteSource(quotePost, selectedAccounts, accounts) : []}
             onRemove={() => setQuotePostId(null)}
           />
         ) : null}

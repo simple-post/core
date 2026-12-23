@@ -37,7 +37,7 @@ export function stale(): never {
 export async function runCommand(
   actor: Actor,
   workspaceId: string,
-  cmd: Exclude<WorkspaceCommand, { action: "release" }>,
+  cmd: Exclude<WorkspaceCommand, { action: "release" | "retry" }>,
   options?: { transaction: Tx; newPostId?: string; directPublish?: boolean },
 ) {
   const execute = async (
@@ -156,7 +156,9 @@ export async function runCommand(
           : cmd.variants
               .find((v) => v.caption.trim())
               ?.caption.trim()
-              .slice(0, 80) || "Untitled post",
+              .slice(0, 80)
+              // The title limit counts UTF-16 units. Drop a high surrogate split by the cut.
+              .replace(/[\uD800-\uDBFF]$/u, "") || "Untitled post",
       categoryId: cmd.categoryId === undefined ? current?.categoryId : cmd.categoryId,
       quotePostId: cmd.quotePostId === undefined ? (current?.quotePostId ?? null) : cmd.quotePostId,
       repeatRule: cmd.repeatRule === undefined ? (current?.repeatRule ?? null) : cmd.repeatRule,

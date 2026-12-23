@@ -1887,7 +1887,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "一个帖子可能有多次发布。账号行统计的是发布次数。",
   "Only admins can manage members. Keep at least one admin.": "只有管理员可以管理成员。请至少保留一名管理员。",
   "Options set": "选项已设置",
-  "Overdue posts may publish as soon as you resume this category.": "恢复此类别后，逾期帖子可能会立即发布。",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "逾期的帖子会移到下一个空闲的发布时段。没有空闲时段的帖子会立即发布。",
   "Peer approval": "同伴批准",
   "Permission required": "需要权限",
   "Planned draft · Not queued": "计划草稿 · 未入队",
@@ -1950,5 +1950,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "席位",
   "CLI, MCP and API keys": "CLI · MCP · API 密钥",
-  "Shared workspaces": "共享工作区"
+  "Shared workspaces": "共享工作区",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "被引用的帖子不在 {{platforms}} 上。那里将发布不带引用的普通帖子。",
+  "Only accounts that failed are tried again.": "只会重试失败的账号。",
+  "retried publishing": "重试了发布",
+  "This account was disconnected, so nothing was sent to it.": "此账号已断开连接，因此未向其发送任何内容。"
 }

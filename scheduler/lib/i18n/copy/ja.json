@@ -1887,7 +1887,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "1つの投稿に複数の配信が設定される場合があります。アカウント行は配信数を示します。",
   "Only admins can manage members. Keep at least one admin.": "メンバーを管理できるのは管理者のみです。管理者を1人以上残してください。",
   "Options set": "オプション設定済み",
-  "Overdue posts may publish as soon as you resume this category.": "このカテゴリを再開すると、期限超過の投稿がすぐに公開される場合があります。",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "期限を過ぎた投稿は、次に空いている投稿枠に移動します。空き枠がない投稿はすぐに公開されます。",
   "Peer approval": "相互承認",
   "Permission required": "権限が必要です",
   "Planned draft · Not queued": "予定された下書き · キュー未登録",
@@ -1950,5 +1950,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "席数",
   "CLI, MCP and API keys": "CLI · MCP · APIキー",
-  "Shared workspaces": "共有ワークスペース"
+  "Shared workspaces": "共有ワークスペース",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "引用元の投稿は{{platforms}}にありません。そこには引用なしの通常の投稿が公開されます。",
+  "Only accounts that failed are tried again.": "失敗したアカウントのみ再試行されます。",
+  "retried publishing": "が公開を再試行しました",
+  "This account was disconnected, so nothing was sent to it.": "このアカウントは接続が解除されたため、何も送信されませんでした。"
 }

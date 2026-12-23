@@ -1961,7 +1961,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "Un post può avere più consegne. Le righe degli account contano le consegne.",
   "Only admins can manage members. Keep at least one admin.": "Solo gli amministratori possono gestire i membri. Mantieni almeno un amministratore.",
   "Options set": "Opzioni impostate",
-  "Overdue posts may publish as soon as you resume this category.": "I post in ritardo potrebbero essere pubblicati appena riprendi questa categoria.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "I post in ritardo passano ai prossimi orari liberi. Quelli senza un orario libero vengono pubblicati subito.",
   "Peer approval": "Approvazione tra pari",
   "Permission required": "Autorizzazione richiesta",
   "Planned draft · Not queued": "Bozza pianificata · Non in coda",
@@ -2024,5 +2024,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "Posti",
   "CLI, MCP and API keys": "CLI · MCP · Chiavi API",
-  "Shared workspaces": "Spazi condivisi"
+  "Shared workspaces": "Spazi condivisi",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Il post citato non è su {{platforms}}. Lì verrà pubblicato un post normale, senza la citazione.",
+  "Only accounts that failed are tried again.": "Vengono ritentati solo gli account non riusciti.",
+  "retried publishing": "ha ritentato la pubblicazione",
+  "This account was disconnected, so nothing was sent to it.": "Questo account è stato disconnesso, quindi non è stato inviato nulla."
 }

@@ -15,6 +15,7 @@ import { PostError, PostErrorType } from "../../types";
 import { resolveMediaPath, TempFileManager } from "../../utils";
 import { withTransientRetry } from "../../utils/transient-retry";
 import { validateContentForPlatform } from "../../validation";
+import { telegramDefaultHtml } from "../../validation/telegram-text";
 import { Publisher } from "../base";
 
 import type { AccountAnalytics } from "../../analytics";
@@ -311,7 +312,7 @@ export class TelegramPublisher extends Publisher {
   private async sendMessage(chatId: string, text: string, parseMode?: string, replyTo?: string): Promise<string> {
     const payload: Record<string, unknown> = {
       chat_id: chatId,
-      text: text,
+      text: parseMode ? text : telegramDefaultHtml(text),
       parse_mode: parseMode || "HTML",
     };
 

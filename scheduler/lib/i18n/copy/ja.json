@@ -1953,5 +1953,6 @@
   "Shared workspaces": "共有ワークスペース",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "引用元の投稿は{{platforms}}にありません。そこには引用なしの通常の投稿が公開されます。",
   "Only accounts that failed are tried again.": "失敗したアカウントのみ再試行されます。",
-  "retried publishing": "が公開を再試行しました"
+  "retried publishing": "が公開を再試行しました",
+  "This account was disconnected, so nothing was sent to it.": "このアカウントは接続が解除されたため、何も送信されませんでした。"
 }

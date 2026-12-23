@@ -1990,5 +1990,6 @@
   "Shared workspaces": "Paylaşılan çalışma alanları",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Alıntılanan gönderi {{platforms}} üzerinde yok. Orada alıntı içermeyen normal bir gönderi yayınlanacak.",
   "Only accounts that failed are tried again.": "Yalnızca başarısız olan hesaplar yeniden denenir.",
-  "retried publishing": "yayınlamayı yeniden denedi"
+  "retried publishing": "yayınlamayı yeniden denedi",
+  "This account was disconnected, so nothing was sent to it.": "Bu hesabın bağlantısı kesildiği için buraya hiçbir şey gönderilmedi."
 }

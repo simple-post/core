@@ -65,6 +65,8 @@ export type Item = Snapshot & {
         reconnect?: boolean;
         /** The platform may already have the post, so it is never sent again automatically. */
         unknown?: boolean;
+        /** The account is no longer in the workspace, so a retry cannot reach it. */
+        disconnected?: boolean;
         postUrl?: string;
         analytics?: PostAnalyticsBadge;
         platform: string;
@@ -170,7 +172,6 @@ export function canChangeDelivery(post: Item) {
   );
 }
 /** Guests who act through a share link are not members; their name is only on the events they caused. */
-export const isGuest = (id: string | null) => !!id?.startsWith("guest:");
 export function reviewActorLabel(workspace: Pick<Workspace, "members">, post: Item, id: string, copy: SourceCopy) {
   const member = workspace.members.some((m) => m.userId === id);
   const name = member ? undefined : post.events.find((event) => event.actorId === id)?.actorName.trim();

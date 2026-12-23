@@ -2027,5 +2027,6 @@
   "Shared workspaces": "Spazi condivisi",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Il post citato non è su {{platforms}}. Lì verrà pubblicato un post normale, senza la citazione.",
   "Only accounts that failed are tried again.": "Vengono ritentati solo gli account non riusciti.",
-  "retried publishing": "ha ritentato la pubblicazione"
+  "retried publishing": "ha ritentato la pubblicazione",
+  "This account was disconnected, so nothing was sent to it.": "Questo account è stato disconnesso, quindi non è stato inviato nulla."
 }

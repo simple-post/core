@@ -11,17 +11,10 @@ import { PostCardView } from "@/components/visual/post-card";
 import { PostListFooter } from "@/components/visual/posts-pagination";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { isGuest } from "@/lib/workspaces/guests";
 
 import { variantMedia } from "./preview";
-import {
-  memberLabel,
-  deliveryStatus,
-  displayDate,
-  isGuest,
-  workspacePostStatus,
-  type Item,
-  type Workspace,
-} from "./types";
+import { memberLabel, deliveryStatus, displayDate, workspacePostStatus, type Item, type Workspace } from "./types";
 import { workspaceHref } from "./workspace-href";
 
 export function TeamPosts({

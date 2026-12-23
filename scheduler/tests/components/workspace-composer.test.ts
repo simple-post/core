@@ -525,6 +525,30 @@ describe("team delivery problems and guest reviews", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
+  it("names a disconnected account and retries only for the others", () => {
+    const text = "This account was disconnected, so nothing was sent to it.";
+    const gone = { id: "gone", platform: "linkedin", displayName: "Acme", username: null, success: false };
+    const failedX = { ...accounts[1], success: false, message: "Unauthorized" };
+    const show = (list: Item["reviews"][number]["deliveries"][number]["accounts"]) =>
+      mount(
+        createElement(PostDetail, {
+          workspace: team,
+          post: delivered({ accounts: list, errorMessage: "One or more accounts no longer exist." }),
+          run: jest.fn(),
+          edit: jest.fn(),
+        }),
+      );
+    const disconnected = { ...gone, message: "One or more accounts no longer exist.", disconnected: true };
+    const { unmount } = show([{ ...accounts[1], success: true }, disconnected]);
+    expect(screen.getByText(/LinkedIn · Acme/)).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("One or more accounts no longer exist.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    unmount();
+    show([failedX, disconnected]);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
   it("shows a delivery that is being sent as publishing", () => {
     mount(
       createElement(PostDetail, {
@@ -562,8 +586,5 @@ describe("team delivery problems and guest reviews", () => {
     expect(screen.queryByText(/Former member/)).toBeNull();
     expect(screen.queryByText(/Submitted ·/)).toBeNull();
     expect(screen.getByText(/Last decision · Carla \(guest\)/)).toBeTruthy();
-    // The approval alone does not schedule the post. That is a next step, not a failure.
-    expect(screen.queryByText("Failed to schedule post.")).toBeNull();
-    expect(screen.getByRole("button", { name: "Schedule" })).toBeTruthy();
   });
 });

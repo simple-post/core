@@ -11,7 +11,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors
 import type { AccountResultsMap } from "@/types";
 
 import { workspaceFields, type Actor } from "./contracts";
-import { reachedNoPlatform } from "./delivery-outcome";
+import { disconnectedDestinations, reachedNoPlatform } from "./delivery-outcome";
 
 import type { Prisma } from "@prisma/client";
 
@@ -238,35 +238,40 @@ export async function readWorkspace(
                   checkpoints.filter((checkpoint) => checkpoint.postId === delivery.id),
                 ),
               }),
-            accounts: delivery.accounts.map((account) => {
-              if (!web)
-                return { platform: account.platform, displayName: account.displayName, username: account.username };
-              const result = (accountResults as AccountResultsMap | null)?.[account.id];
-              const row = lookup.get(delivery.id + "/" + account.id);
-              return {
-                ...account,
-                success: result?.platformData?.status === "FAILED" ? false : result?.success,
-                publicationConfirmed: result?.platformData?.status === "PUBLISH_COMPLETE",
-                completedAt: result?.completedAt,
-                ...(result?.success === false && {
-                  message: result.message,
-                  reconnect: result.error === "CREDENTIALS_ERROR",
-                  unknown: result.error === "PUBLISH_OUTCOME_UNKNOWN",
-                }),
-                postUrl: result?.postUrl && /^https?:\/\//i.test(result.postUrl) ? result.postUrl : undefined,
-                analytics: row?.fetchedAt
-                  ? {
-                      views: row.views,
-                      likes: row.likes,
-                      comments: row.comments,
-                      shares: row.shares,
-                      engagements: row.engagements,
-                      updatedAt: row.fetchedAt.toISOString(),
-                      hasData: [row.views, row.likes, row.comments, row.shares].some((v) => v !== null),
-                    }
-                  : undefined,
-              };
-            }),
+            accounts: [
+              ...delivery.accounts.map((account) => {
+                if (!web)
+                  return { platform: account.platform, displayName: account.displayName, username: account.username };
+                const result = (accountResults as AccountResultsMap | null)?.[account.id];
+                const row = lookup.get(delivery.id + "/" + account.id);
+                return {
+                  ...account,
+                  success: result?.platformData?.status === "FAILED" ? false : result?.success,
+                  publicationConfirmed: result?.platformData?.status === "PUBLISH_COMPLETE",
+                  completedAt: result?.completedAt,
+                  ...(result?.success === false && {
+                    message: result.message,
+                    reconnect: result.error === "CREDENTIALS_ERROR",
+                    unknown: result.error === "PUBLISH_OUTCOME_UNKNOWN",
+                  }),
+                  postUrl: result?.postUrl && /^https?:\/\//i.test(result.postUrl) ? result.postUrl : undefined,
+                  analytics: row?.fetchedAt
+                    ? {
+                        views: row.views,
+                        likes: row.likes,
+                        comments: row.comments,
+                        shares: row.shares,
+                        engagements: row.engagements,
+                        updatedAt: row.fetchedAt.toISOString(),
+                        hasData: [row.views, row.likes, row.comments, row.shares].some((v) => v !== null),
+                      }
+                    : undefined,
+                };
+              }),
+              ...(web && delivery.status === "failed"
+                ? disconnectedDestinations(review.snapshot, delivery.accounts, accountResults)
+                : []),
+            ],
           })),
         })),
       }));

@@ -1953,5 +1953,6 @@
   "Shared workspaces": "Ruang kerja bersama",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Postingan yang dikutip tidak ada di {{platforms}}. Postingan biasa tanpa kutipan akan diterbitkan di sana.",
   "Only accounts that failed are tried again.": "Hanya akun yang gagal yang dicoba lagi.",
-  "retried publishing": "mencoba menerbitkan lagi"
+  "retried publishing": "mencoba menerbitkan lagi",
+  "This account was disconnected, so nothing was sent to it.": "Akun ini sudah diputuskan, jadi tidak ada yang dikirim ke sana."
 }

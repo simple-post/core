@@ -1990,5 +1990,6 @@
   "Shared workspaces": "साझा कार्यस्थान",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "कोट की गई पोस्ट {{platforms}} पर नहीं है। वहाँ कोट के बिना सामान्य पोस्ट प्रकाशित होगी।",
   "Only accounts that failed are tried again.": "केवल विफल हुए अकाउंट पर फिर से कोशिश की जाती है।",
-  "retried publishing": "ने प्रकाशन की फिर से कोशिश की"
+  "retried publishing": "ने प्रकाशन की फिर से कोशिश की",
+  "This account was disconnected, so nothing was sent to it.": "यह खाता डिस्कनेक्ट कर दिया गया था, इसलिए इस पर कुछ नहीं भेजा गया।"
 }

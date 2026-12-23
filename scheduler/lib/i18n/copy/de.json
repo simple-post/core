@@ -1990,5 +1990,6 @@
   "Shared workspaces": "Gemeinsame Arbeitsbereiche",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Der zitierte Beitrag ist nicht auf {{platforms}}. Dort wird ein normaler Beitrag ohne Zitat veröffentlicht.",
   "Only accounts that failed are tried again.": "Nur fehlgeschlagene Konten werden erneut versucht.",
-  "retried publishing": "hat die Veröffentlichung erneut versucht"
+  "retried publishing": "hat die Veröffentlichung erneut versucht",
+  "This account was disconnected, so nothing was sent to it.": "Dieses Konto wurde getrennt, daher wurde nichts dorthin gesendet."
 }

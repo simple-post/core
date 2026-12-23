@@ -1990,5 +1990,6 @@
   "Shared workspaces": "Споделени работни пространства",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Цитираната публикация не е в {{platforms}}. Там ще излезе обикновена публикация без цитата.",
   "Only accounts that failed are tried again.": "Нов опит се прави само за неуспешните акаунти.",
-  "retried publishing": "опита отново да публикува"
+  "retried publishing": "опита отново да публикува",
+  "This account was disconnected, so nothing was sent to it.": "Връзката с този акаунт беше прекъсната, затова нищо не беше изпратено към него."
 }

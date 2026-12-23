@@ -438,6 +438,28 @@ describe("a failed team delivery", () => {
     await expect(send(admin, { action: "retry", postId, reviewId })).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it("publishes to connected accounts and names the one that was disconnected", async () => {
+    const { postId, first, second, deliveryId } = await failedDelivery({}, false);
+    await prisma.post.update({
+      where: { id: deliveryId },
+      data: { status: "scheduled", scheduledFor: new Date(0), accountResults: {}, errorMessage: null },
+    });
+    await prisma.connectedAccount.delete({ where: { id: second.id } });
+    jest
+      .mocked(postToAccounts)
+      .mockImplementation(async (_user, _message, _media, ids) =>
+        ids.map((accountId) => ({ accountId, platform: "linkedin", success: true, postId: "live" })),
+      );
+    await dispatchDueScheduledPosts();
+    expect(jest.mocked(postToAccounts).mock.calls.map((call) => call[3])).toEqual([[first.id]]);
+    const delivery = await deliveryView(postId);
+    expect(delivery).toMatchObject({ status: "failed", unsent: false });
+    expect(delivery.accounts).toEqual([
+      expect.objectContaining({ id: first.id, success: true }),
+      expect.objectContaining({ id: second.id, platform: "x", success: false, disconnected: true }),
+    ]);
+  });
+
   it("can go back to draft or be deleted when it reached no platform", async () => {
     const { postId, deliveryId } = await failedDelivery({}, false);
     expect(await deliveryView(postId)).toMatchObject({ unsent: true });
@@ -1623,6 +1645,33 @@ it("requires a fresh approval on the next occurrence of an editor's evergreen se
   });
   expect(next.requestedBy).toBe(editor.id);
   expect(next.outcome).toBeNull();
+  expect(await prisma.post.count({ where: { workspaceReviewId: next.id } })).toBe(0);
+});
+
+it("schedules a repeating draft a guest approved and asks for a decision on the next occurrence", async () => {
+  const source = await setup(true);
+  await prisma.userFeature.create({ data: { userId: admin.id, feature: "BIGBANG" } });
+  const repeatRule = { unit: "weeks", interval: 1, anchorDay: 1, count: null, timeZone: "UTC" };
+  await send(admin, { action: "createPost", ...fields, variants: source.variants, repeatRule });
+  const post = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId: wid, id: { not: source.id } } });
+  const [link] = await manageShares(admin.id, {
+    postId: post.id,
+    workspaceId: wid,
+    recipient: { name: "Sam", permission: "approve" },
+  });
+  await respond(link.token, { kind: "approve", revision: post.revision });
+  const delivery = await prisma.post.findFirstOrThrow({ where: { workspaceReview: { postId: post.id } } });
+  expect(delivery).toMatchObject({ status: "scheduled", repeatRule });
+  await prisma.post.update({ where: { id: delivery.id }, data: { status: "published", publishedAt: new Date() } });
+
+  await continueRepeats();
+
+  const next = await prisma.teamReview.findFirstOrThrow({
+    where: { post: { workspaceId: wid }, postId: { not: post.id } },
+    include: { post: true },
+  });
+  expect(next).toMatchObject({ requestedBy: admin.id, outcome: null, post: { repeatRule } });
+  expect(next.post.plannedAt).toEqual(new Date("2035-01-08T12:00:00Z"));
   expect(await prisma.post.count({ where: { workspaceReviewId: next.id } })).toBe(0);
 });
 

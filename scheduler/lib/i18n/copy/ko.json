@@ -1953,5 +1953,6 @@
   "Shared workspaces": "공유 작업 공간",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "인용한 게시물이 {{platforms}}에 없습니다. 그곳에는 인용 없이 일반 게시물이 게시됩니다.",
   "Only accounts that failed are tried again.": "실패한 계정만 다시 시도합니다.",
-  "retried publishing": "게시를 다시 시도함"
+  "retried publishing": "게시를 다시 시도함",
+  "This account was disconnected, so nothing was sent to it.": "이 계정의 연결이 해제되어 아무것도 전송되지 않았습니다."
 }

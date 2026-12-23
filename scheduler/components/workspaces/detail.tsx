@@ -17,12 +17,12 @@ import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Snapshot } from "@/lib/workspaces/contracts";
+import { isGuest } from "@/lib/workspaces/guests";
 
 import { WorkspacePreview } from "./preview";
 import {
   memberLabel,
   canChangeDelivery,
-  isGuest,
   reviewActorLabel,
   displayDate,
   platformName,
@@ -165,17 +165,15 @@ export function PostDetail({
   const canSchedule = editor || (!readOnly && w.member.approver);
   const deliveries = review?.deliveries ?? [];
   const failed = state.kind === "approved" && deliveries.some((delivery) => delivery.status === "failed");
-  // An account whose result is unknown is never sent again, so a retry must have another failed account.
+  // A retry never reaches an account whose result is unknown or that was disconnected.
   const retryable =
     failed &&
     deliveries.some(
       (delivery) =>
         delivery.status === "failed" &&
-        (!delivery.accounts.some((account) => account.unknown) ||
-          delivery.accounts.some((account) => !account.success && !account.unknown)),
+        (!delivery.accounts.some((account) => account.unknown || account.disconnected) ||
+          delivery.accounts.some((account) => !account.success && !account.unknown && !account.disconnected)),
     );
-  // A guest's approval never schedules the post, so nothing has failed yet.
-  const awaitsScheduling = isGuest(review?.decidedBy ?? null);
   const canReset = canChangeDelivery(p);
   const approver = !readOnly && w.member.approver;
   const draft = w.states.find((s) => s.kind === "draft");
@@ -395,16 +393,12 @@ export function PostDetail({
       {!p.deliveredAt && state.kind === "approved" && review && publishable && (
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-4">
           <h3 className="text-sm font-semibold">
-            {p.plannedAt
-              ? awaitsScheduling
-                ? copy("Schedule approved post")
-                : copy("Failed to schedule post.")
-              : copy("Choose a future publication time to continue.")}
+            {p.plannedAt ? copy("Failed to schedule post.") : copy("Choose a future publication time to continue.")}
           </h3>
           {canSchedule &&
             (p.plannedAt ? (
               <Button size="sm" onClick={() => void run({ action: "release", postId: p.id, reviewId: review.id })}>
-                {awaitsScheduling ? copy("Schedule") : copy("Retry")}
+                {copy("Retry")}
               </Button>
             ) : (
               <>
@@ -485,7 +479,11 @@ export function PostDetail({
                           </span>
                         ))}
                       {account.message && (
-                        <p className="basis-full text-destructive wrap-anywhere">{account.message}</p>
+                        <p className="basis-full text-destructive wrap-anywhere">
+                          {account.disconnected
+                            ? copy("This account was disconnected, so nothing was sent to it.")
+                            : account.message}
+                        </p>
                       )}
                       {account.reconnect && account.id && ownsConnections && !readOnly && (
                         <Button size="sm" variant="outline" asChild>

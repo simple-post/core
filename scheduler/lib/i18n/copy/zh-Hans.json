@@ -1953,5 +1953,6 @@
   "Shared workspaces": "共享工作区",
   "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "被引用的帖子不在 {{platforms}} 上。那里将发布不带引用的普通帖子。",
   "Only accounts that failed are tried again.": "只会重试失败的账号。",
-  "retried publishing": "重试了发布"
+  "retried publishing": "重试了发布",
+  "This account was disconnected, so nothing was sent to it.": "此账号已断开连接，因此未向其发送任何内容。"
 }

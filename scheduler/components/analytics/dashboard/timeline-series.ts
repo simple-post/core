@@ -29,13 +29,17 @@ function metricValue(metric: Exclude<TimelineMetric, "followers">, totals?: Metr
   return totals?.metrics[metric] ?? null;
 }
 
-function followerData(accounts: AnalyticsSummary["followers"], startDate: string) {
+function followerDays(accounts: AnalyticsSummary["followers"], startDate: string) {
   const days = new Set<string>();
   for (const account of accounts) {
     if (account.baseline) days.add(startDate);
     for (const point of account.series) days.add(point.day);
   }
-  return [...days].sort().map((day) => {
+  return [...days].sort();
+}
+
+function followerData(accounts: AnalyticsSummary["followers"], days: string[]) {
+  return days.map((day) => {
     const counts = accounts.map(
       (account) => account.series.findLast((point) => point.day <= day)?.followers ?? account.baseline?.followers,
     );
@@ -80,7 +84,20 @@ function timelineGroups(summary: AnalyticsSummary, view: TimelineView): Timeline
 }
 
 export function timelineSeries(summary: AnalyticsSummary, metric: TimelineMetric, view: TimelineView) {
-  return timelineGroups(summary, view).map(({ key, platform, title, totals }) => {
+  // All lines share a date axis, even when accounts report followers on different days.
+  const days = metric === "followers" ? followerDays(summary.followers, summary.period.start.slice(0, 10)) : [];
+  const groups = timelineGroups(summary, view);
+  // Assign styles by stable ID, regardless of the account ranking for this period.
+  const counts = new Map<string, number>();
+  const variants = new Map<string, number>();
+  for (const { key, platform } of [...groups].sort((a, b) => a.key.localeCompare(b.key))) {
+    if (!platform) continue;
+    const variant = counts.get(platform) ?? 0;
+    variants.set(key, variant);
+    counts.set(platform, variant + 1);
+  }
+  return groups.map(({ key, platform, title, totals }, index) => {
+    const variant = variants.get(key) ?? 0;
     const data: Array<{ start: string | number; value: number | null }> =
       metric === "followers"
         ? followerData(
@@ -88,7 +105,7 @@ export function timelineSeries(summary: AnalyticsSummary, metric: TimelineMetric
               (entry) =>
                 view === "total" || (view === "byAccount" ? entry.accountId === key : entry.platform === platform),
             ),
-            summary.period.start.slice(0, 10),
+            days,
           )
         : summary.timeline.map((bucket) => ({
             start: bucket.start,
@@ -98,6 +115,9 @@ export function timelineSeries(summary: AnalyticsSummary, metric: TimelineMetric
       key,
       platform,
       title,
+      // Keep account IDs out of Recharts paths and CSS variables.
+      dataKey: view === "total" ? "value" : `series${index}`,
+      dash: variant === 0 ? undefined : `${variant * 3 + 1} 3`,
       color: platform ? (PLATFORM_COLORS[platform] ?? SERIES_COLOR.dark) : undefined,
       total: metric === "followers" ? (data.at(-1)?.value ?? null) : metricValue(metric, totals),
       data,
@@ -105,4 +125,13 @@ export function timelineSeries(summary: AnalyticsSummary, metric: TimelineMetric
   });
 }
 
-export type TimelineSeries = ReturnType<typeof timelineSeries>[number];
+type TimelineSeries = ReturnType<typeof timelineSeries>[number];
+
+export function timelineRows(series: TimelineSeries[]) {
+  return (
+    series[0]?.data.map(({ start }, index) => ({
+      start,
+      ...Object.fromEntries(series.map((line) => [line.dataKey, line.data[index].value])),
+    })) ?? []
+  );
+}

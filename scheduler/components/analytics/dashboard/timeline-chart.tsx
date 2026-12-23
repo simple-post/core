@@ -1,8 +1,9 @@
 "use client";
 
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { useState } from "react";
 
-import { PlatformIconBadge } from "@/components/platform-icons";
+import { Area, Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { AnalyticsSummary } from "@/hooks/use-analytics";
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { formatMetricValue, formatNumber, formatPercent, SERIES_COLOR } from "../format";
 import { useAnalyticsLabels } from "../labels";
 
-import { timelineSeries, type TimelineMetric, type TimelineSeries, type TimelineView } from "./timeline-series";
+import { timelineRows, timelineSeries, type TimelineMetric, type TimelineView } from "./timeline-series";
 
 export function TimelineViewPicker({
   view,
@@ -71,44 +72,25 @@ export function TimelineChart({
   metric: TimelineMetric;
   view: TimelineView;
 }) {
-  const { copy } = useUiCopy();
-  const series = timelineSeries(summary, metric, view);
-  if (series.length === 0) return <p className="py-3 text-sm text-muted-foreground">{copy("No data yet")}</p>;
-  return (
-    <div className={cn("grid gap-x-6 gap-y-5", series.length > 1 && "md:grid-cols-2")}>
-      {series.map((item) => (
-        <TimelinePlot
-          key={item.key}
-          series={item}
-          period={summary.period}
-          metric={metric}
-          compact={series.length > 1}
-        />
-      ))}
-    </div>
-  );
-}
-
-/** Posts are counts per bucket (bars), other metrics are areas. */
-function TimelinePlot({
-  series,
-  period,
-  metric,
-  compact,
-}: {
-  series: TimelineSeries;
-  period: AnalyticsSummary["period"];
-  metric: TimelineMetric;
-  compact: boolean;
-}) {
   const { copy, locale } = useUiCopy();
   const labels = useAnalyticsLabels();
-  const { granularity, timeZone } = period;
+  const { granularity, timeZone } = summary.period;
   const followerMetric = metric === "followers";
   const label = followerMetric ? labels.accountMetric.followers : labels.metric[metric];
-  const { data, color } = series;
-  const hasValues = data.some((point) => (metric === "posts" ? Boolean(point.value) : point.value !== null));
-  const config: ChartConfig = { value: color ? { label, color } : { label, theme: SERIES_COLOR } };
+  const split = view !== "total";
+  const bars = !split && metric === "posts";
+  const [hiddenKeys, setHidden] = useState<string[]>([]);
+  const series = timelineSeries(summary, metric, view).filter((line) => line.total !== null);
+  // A filter or refresh may remove the only visible line.
+  const hidden = series.every((line) => hiddenKeys.includes(line.key)) ? [] : hiddenKeys;
+  const visibleCount = series.filter((line) => !hidden.includes(line.key)).length;
+  const data = timelineRows(series);
+  const hasValues = series.some((line) =>
+    line.data.some((point) => (metric === "posts" ? Boolean(point.value) : point.value !== null)),
+  );
+  const config: ChartConfig = split
+    ? Object.fromEntries(series.map((line) => [line.dataKey, { label: line.title, color: line.color }]))
+    : { value: { label, theme: SERIES_COLOR } };
   const format = (value: number | null) =>
     metric === "engagementRate"
       ? formatPercent(value, locale, 2)
@@ -145,13 +127,16 @@ function TimelinePlot({
       />
       <ChartTooltip
         isAnimationActive={false}
-        cursor={metric === "posts" ? { fillOpacity: 0.4 } : true}
+        cursor={bars ? { fillOpacity: 0.4 } : true}
         content={
           <ChartTooltipContent
             labelFormatter={(_, payload) => (payload?.[0]?.payload ? dateLabel(payload[0].payload.start) : "")}
-            formatter={(value) => (
+            formatter={(value, name, item) => (
               <div className="flex w-full items-center justify-between gap-4">
-                <span className="text-muted-foreground">{label}</span>
+                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                  {split && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />}
+                  <span className="max-w-[40vw] truncate">{name}</span>
+                </span>
                 <span className="font-mono font-medium tabular-nums">
                   {followerMetric ? formatNumber(Number(value), locale) : format(Number(value))}
                 </span>
@@ -163,59 +148,103 @@ function TimelinePlot({
     </>
   );
 
+  if (!hasValues) {
+    return (
+      <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-border px-3 text-center text-sm text-muted-foreground">
+        {copy("No data for this metric in the selected period yet.")}
+      </div>
+    );
+  }
+
   return (
     <figure className="min-w-0">
-      {series.platform && (
-        <figcaption className="mb-2 flex items-center gap-2 border-t border-border pt-3 text-sm font-medium">
-          <PlatformIconBadge platform={series.platform} className="size-6" iconClassName="text-xs" />
-          <span className="truncate" title={series.title}>
-            {series.title}
-          </span>
-          <span className="ms-auto shrink-0 font-semibold tabular-nums" style={{ color }}>
-            {format(series.total)}
-          </span>
+      {split && (
+        <figcaption className="mb-4 flex flex-wrap gap-x-5 gap-y-1">
+          {series.map((line) => {
+            const visible = !hidden.includes(line.key);
+            return (
+              <button
+                type="button"
+                key={line.key}
+                aria-pressed={visible}
+                disabled={visible && visibleCount === 1}
+                className={cn(
+                  "flex max-w-full items-center gap-2 rounded py-1 text-xs enabled:cursor-pointer focus-visible:outline-ring",
+                  visible ? "text-foreground" : "text-muted-foreground line-through",
+                )}
+                onClick={() => setHidden(visible ? [...hidden, line.key] : hidden.filter((key) => key !== line.key))}>
+                <svg width="24" height="10" className="shrink-0" aria-hidden>
+                  <line
+                    x1="0"
+                    x2="24"
+                    y1="5"
+                    y2="5"
+                    stroke={visible ? line.color : "currentColor"}
+                    strokeWidth="2.5"
+                    strokeDasharray={line.dash}
+                  />
+                </svg>
+                <span className="truncate" title={line.title}>
+                  {line.title}
+                </span>
+                <span className="tabular-nums text-muted-foreground">{format(line.total)}</span>
+              </button>
+            );
+          })}
         </figcaption>
       )}
-      {hasValues ? (
-        <ChartContainer config={config} className={cn("aspect-auto w-full", compact ? "h-44" : "h-64")}>
-          {metric === "posts" ? (
-            <BarChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-              {axes}
-              <Bar
-                dataKey="value"
-                fill="var(--color-value)"
-                radius={[4, 4, 0, 0]}
-                maxBarSize={28}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          ) : (
-            <AreaChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-              {axes}
-              <Area
-                dataKey="value"
+      <ChartContainer config={config} className="aspect-auto h-64 w-full">
+        <ComposedChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
+          {axes}
+          {split ? (
+            series.map((line) => (
+              <Line
+                key={line.key}
+                dataKey={line.dataKey}
+                name={line.title}
+                hide={hidden.includes(line.key)}
                 type={followerMetric ? "stepAfter" : "monotone"}
-                stroke="var(--color-value)"
+                stroke={line.color}
                 strokeWidth={2}
-                fill="var(--color-value)"
-                fillOpacity={0.12}
+                strokeDasharray={line.dash}
                 connectNulls
-                dot={data.length <= 31 || data.filter((point) => point.value !== null).length === 1 ? { r: 2 } : false}
+                dot={
+                  line.data.filter((point) => point.value !== null).length === 1 ? { r: 3, fill: line.color } : false
+                }
                 activeDot={{ r: 4 }}
                 isAnimationActive={false}
               />
-            </AreaChart>
+            ))
+          ) : bars ? (
+            <Bar
+              name={label}
+              dataKey="value"
+              fill="var(--color-value)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={28}
+              isAnimationActive={false}
+            />
+          ) : (
+            <Area
+              name={label}
+              dataKey="value"
+              type={followerMetric ? "stepAfter" : "monotone"}
+              stroke="var(--color-value)"
+              strokeWidth={2}
+              fill="var(--color-value)"
+              fillOpacity={0.12}
+              connectNulls
+              dot={
+                data.length <= 31 || series[0].data.filter((point) => point.value !== null).length === 1
+                  ? { r: 2 }
+                  : false
+              }
+              activeDot={{ r: 4 }}
+              isAnimationActive={false}
+            />
           )}
-        </ChartContainer>
-      ) : (
-        <div
-          className={cn(
-            "flex items-center justify-center rounded-xl border border-dashed border-border px-3 text-center text-sm text-muted-foreground",
-            compact ? "h-44" : "h-64",
-          )}>
-          {copy("No data for this metric in the selected period yet.")}
-        </div>
-      )}
+        </ComposedChart>
+      </ChartContainer>
     </figure>
   );
 }

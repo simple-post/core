@@ -13,6 +13,7 @@ import {
   type BillingPlan,
 } from "@/lib/billing/plans";
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
+import { cancelsAtPeriodEnd } from "@/lib/billing/scheduled-cancellation";
 import { getStripe } from "@/lib/billing/stripe";
 import { getTrialDaysRemaining, getTrialPlatformUsage, isTrialActive } from "@/lib/billing/trial";
 import { countAccountsByPlatform, getPlatformName } from "@/lib/config";
@@ -402,7 +403,7 @@ async function persistStripeSubscription(subscription: Stripe.Subscription, fall
         status: selected.status,
         currentPeriodStart,
         currentPeriodEnd,
-        cancelAtPeriodEnd: selected.cancel_at_period_end,
+        cancelAtPeriodEnd: cancelsAtPeriodEnd(selected),
         canceledAt: toDate(selected.canceled_at),
         trialEndsAt: toDate(selected.trial_end),
       };

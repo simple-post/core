@@ -29,6 +29,22 @@ import { cutFor } from "./video";
 
 import type { Batch } from "./plan";
 
+// Browser textures need readable pixels. Resolve the original under the caller's
+// library scope and return the same upright, bounded JPEG as the hosted render.
+export async function videoPreviewPhoto(userId: string, assetId: string, workspaceId: string | null) {
+  if (!(await hasPhotoVideoAccess(userId))) throw new LinkError("Video creation is unavailable.", 403);
+  const file = MediaFileSchema.parse(await seriesRpc(userId, { action: "export", assetId }, workspaceId));
+  if (file.type !== "image") throw new LinkError("Choose a photo for this video.");
+  const local = localSeriesStorage(userId);
+  const fit = (path: string) => fitSeriesPhoto(path, [], "original", 1, true);
+  try {
+    const { bytes } = await (local ? local.withSource(file.url, fit) : temporary(file, fit));
+    return bytes;
+  } catch {
+    throw new LinkError("Could not prepare this photo. Try again or choose a different photo.", 422);
+  }
+}
+
 type PhotoJob = { originals: Item[]; progress?: (done: number) => Promise<void> };
 async function preparePhotos(userId: string, row: Batch, platforms: string[], scope?: string | null, job?: PhotoJob) {
   const local = localSeriesStorage(userId);

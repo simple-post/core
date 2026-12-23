@@ -22,6 +22,7 @@ import { fitCut, videoLabel } from "@/lib/media-series/video";
 import { PhotoPicker, sameLibrary } from "./photo-picker";
 import { Amount, Cadence, defaults } from "./series";
 import { api, field, soft, Time, Strip, shortDate } from "./series-parts";
+import { VideoProgress } from "./video-progress";
 
 import type { Album, Item } from "./client";
 
@@ -549,16 +550,7 @@ export function PreviewVideo({
       </span>
     );
   if (!requested && !render.data?.url && stage && ["importing", "queued", "rendering"].includes(stage))
-    return (
-      <div role="status" className={soft}>
-        {stage === "rendering"
-          ? "Rendering video…"
-          : stage === "queued"
-            ? "Waiting for renderer…"
-            : "Preparing photos…"}
-        <progress className="block h-1 w-full accent-primary" />
-      </div>
-    );
+    return <VideoProgress stage={stage} />;
   if (render.data?.url) return <video controls className="max-h-64 max-w-full" src={render.data.url} />;
   return (
     <>
@@ -567,21 +559,7 @@ export function PreviewVideo({
           {render.error.message}
         </p>
       )}
-      {requested && !render.isError && (
-        <div role="status" className="min-w-40 space-y-1 text-xs text-muted-foreground">
-          {render.data?.stage === "rendering"
-            ? "Rendering video…"
-            : render.data?.stage === "queued"
-              ? "Waiting for renderer…"
-              : "Preparing photos…"}
-          <progress
-            aria-label="Video preview progress"
-            className="block h-1.5 w-full accent-primary"
-            max={3}
-            value={render.data?.stage === "rendering" ? 2 : render.data?.stage === "queued" ? 1 : undefined}
-          />
-        </div>
-      )}
+      {requested && !render.isError && <VideoProgress stage={render.data?.stage ?? stage} />}
       {(!requested || render.isError) && (
         <Button
           disabled={busy || render.isFetching}

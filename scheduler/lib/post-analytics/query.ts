@@ -441,6 +441,8 @@ export interface SummaryFilters {
   accountIds?: string[];
   /** published: lifetime metrics of posts published in the period. activity: metrics gained during the period. */
   mode?: SummaryMode;
+  /** Include sparse breakdowns for the web dashboard only. */
+  splitTimeline?: boolean;
   compare?: boolean;
   topLimit?: number;
   topSortBy?: SortableMetric;
@@ -463,6 +465,8 @@ export interface PostSummaryItem extends MetricTotals {
   thumbnailUrl: string | null;
   mediaType: "image" | "video" | "document" | null;
 }
+
+type TimelineTotals = MetricTotals & { posts: number };
 
 export interface AnalyticsSummary {
   period: {
@@ -499,7 +503,13 @@ export interface AnalyticsSummary {
       followersChange: number | null;
     }
   >;
-  timeline: Array<{ start: string; posts: number } & MetricTotals>;
+  timeline: Array<
+    TimelineTotals & {
+      start: string;
+      byAccount?: Record<string, TimelineTotals>;
+      byPlatform?: Record<string, TimelineTotals>;
+    }
+  >;
   topPosts: PostSummaryItem[];
   platforms: Platform[];
   bestTimes: {
@@ -637,6 +647,38 @@ async function valuesForPeriod(
     buckets.set(id, rowBuckets);
   }
   return { values, buckets };
+}
+
+class TimelineBucket {
+  private accumulator = new Accumulator();
+  private posts = new Set<string>();
+
+  add(postId: string, columns: ColumnValues | undefined, mode: SummaryMode) {
+    if (columns) this.accumulator.add(columns);
+    // Published posts count even before their first read. Activity needs a positive gain.
+    if (
+      mode === "published" ||
+      (columns && Object.values(columns).some((value) => typeof value === "number" && value > 0))
+    )
+      this.posts.add(postId);
+  }
+
+  totals(): TimelineTotals {
+    return { posts: this.posts.size, ...this.accumulator.totals() };
+  }
+}
+
+function groupBucket(groups: Map<string, TimelineBucket>, id: string) {
+  let group = groups.get(id);
+  if (!group) {
+    group = new TimelineBucket();
+    groups.set(id, group);
+  }
+  return group;
+}
+
+function groupTotals(groups: Map<string, TimelineBucket>) {
+  return Object.fromEntries([...groups].map(([id, group]) => [id, group.totals()]));
 }
 
 async function totalsForPeriod(
@@ -783,26 +825,40 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
   // Timeline
   const bucketKeys = bucketStarts(start, end, granularity, timeZone);
   const timelineMap = new Map(
-    bucketKeys.map((key) => [key.getTime(), { accumulator: new Accumulator(), posts: new Set<string>() }]),
+    bucketKeys.map((key) => [
+      key.getTime(),
+      {
+        total: new TimelineBucket(),
+        groups: filters.splitTimeline
+          ? {
+              byAccount: new Map<string, TimelineBucket>(),
+              byPlatform: new Map<string, TimelineBucket>(),
+            }
+          : undefined,
+      },
+    ]),
   );
-  for (const row of included) {
-    for (const [key, columns] of buckets.get(row.id) ?? []) {
+  for (const row of publishedRows) {
+    const rowBuckets = buckets.get(row.id);
+    // Pending publications have no metrics yet, but still contribute to the post counts.
+    const entries = rowBuckets ?? [[bucketStart(row.publishedAt, granularity, timeZone).getTime(), undefined] as const];
+    for (const [key, columns] of entries) {
       const bucket = timelineMap.get(key);
       if (!bucket) continue;
-      bucket.accumulator.add(columns);
-      // Activity counts the posts that gained anything in the bucket.
-      if (mode === "published" || Object.values(columns).some((value) => typeof value === "number" && value > 0))
-        bucket.posts.add(row.postId);
+      bucket.total.add(row.postId, columns, mode);
+      if (bucket.groups) {
+        groupBucket(bucket.groups.byAccount, row.accountId).add(row.postId, columns, mode);
+        groupBucket(bucket.groups.byPlatform, mapPlatformName(row.platform)).add(row.postId, columns, mode);
+      }
     }
   }
-  if (mode === "published") {
-    // Posts without data yet still count as published in their bucket.
-    for (const row of rows)
-      timelineMap.get(bucketStart(row.publishedAt, granularity, timeZone).getTime())?.posts.add(row.postId);
-  }
   const timeline = bucketKeys.map((key) => {
-    const bucket = timelineMap.get(key.getTime())!;
-    return { start: key.toISOString(), posts: bucket.posts.size, ...bucket.accumulator.totals() };
+    const { total, groups } = timelineMap.get(key.getTime())!;
+    return {
+      start: key.toISOString(),
+      ...total.totals(),
+      ...(groups && { byAccount: groupTotals(groups.byAccount), byPlatform: groupTotals(groups.byPlatform) }),
+    };
   });
 
   // Top posts

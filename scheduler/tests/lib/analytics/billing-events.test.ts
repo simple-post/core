@@ -134,3 +134,23 @@ it("counts pending refunds only after confirmation", async () => {
   await recordBillingWebhook(event("refund.updated", refund), "u");
   expect(recordFunnelEvent).toHaveBeenCalledWith("u", "refund_recorded", expect.objectContaining({ key: "re_1" }));
 });
+
+it("records a cancellation request that Stripe stores only as an end date", async () => {
+  const items = { data: [{ current_period_end: 1_795_000_000 }] };
+  await recordBillingWebhook(
+    event("customer.subscription.updated", {
+      id: "sub_1",
+      canceled_at: 1_790_000_000,
+      cancel_at: 1_795_000_000,
+      cancel_at_period_end: false,
+      items,
+    }),
+    "user-1",
+    "active",
+  );
+  expect(recordFunnelEvent).toHaveBeenCalledWith(
+    "user-1",
+    "subscription_cancel_requested",
+    expect.objectContaining({ key: "sub_1:1790000000" }),
+  );
+});

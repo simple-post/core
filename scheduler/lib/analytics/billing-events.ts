@@ -1,3 +1,5 @@
+import { cancelsAtPeriodEnd } from "@/lib/billing/scheduled-cancellation";
+
 import { recordFunnelEvent } from "./events";
 import { invoiceOffer, subscriptionPayment } from "./first-payment";
 
@@ -158,7 +160,7 @@ export async function recordBillingWebhook(event: Stripe.Event, userId: string |
                 interval: subscription.metadata?.interval,
               },
             });
-          } else if (subscription.cancel_at_period_end) {
+          } else if (cancelsAtPeriodEnd(subscription)) {
             await recordFunnelEvent(userId, "subscription_cancel_requested", {
               key: `${subscription.id}:${subscription.canceled_at ?? event.created}`,
               channel: "billing",

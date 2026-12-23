@@ -81,7 +81,13 @@ it("resets exactly at the clamped anchor in non-leap years", () => {
 });
 it("keeps the platform defaults separate from explicit exceptions", async () => {
   const client = (grant: unknown) => ({ userFeature: { findUnique: async () => grant } }) as never;
-  expect(await featurePlatforms("u", "POST_ANALYTICS", client(null))).toEqual(["x", "twitter", "bluesky", "pinterest"]);
+  expect(await featurePlatforms("u", "POST_ANALYTICS", client(null))).toEqual([
+    "x",
+    "twitter",
+    "bluesky",
+    "pinterest",
+    "tiktok",
+  ]);
   expect(await featurePlatforms("u", "SOCIAL_INBOX", client(null))).toEqual(["x", "twitter", "bluesky"]);
   expect(await featurePlatforms("u", "SOCIAL_INBOX", client({ restrictPlatforms: true, platforms: [] }))).toEqual([]);
   expect(await featurePlatforms("u", "SOCIAL_INBOX", client({ restrictPlatforms: false }))).toBeUndefined();

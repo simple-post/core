@@ -6031,8 +6031,8 @@ __metadata:
     "@simple-post/preview": "npm:0.5.0"
     "@simple-post/preview-react": "npm:0.5.0"
     "@simple-post/sdk": "workspace:*"
-    "@simple-post/video-core": "npm:1.5.0"
-    "@simple-post/video-editor": "npm:1.5.0"
+    "@simple-post/video-core": "npm:1.5.1"
+    "@simple-post/video-editor": "npm:1.5.1"
     "@tailwindcss/postcss": "npm:^4.1.9"
     "@tanstack/react-query": "npm:^5.90.19"
     "@testing-library/dom": "npm:^10.4.2"
@@ -6181,27 +6181,27 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@simple-post/video-core@npm:1.5.0":
-  version: 1.5.0
-  resolution: "@simple-post/video-core@npm:1.5.0"
+"@simple-post/video-core@npm:1.5.1":
+  version: 1.5.1
+  resolution: "@simple-post/video-core@npm:1.5.1"
   dependencies:
     zod: "npm:4.6.7"
-  checksum: 10c0/ba87c8fd09d33a0c5f8596b7bcedd734d622b021fe4a82e9386aaf2dc045af83f64b6353b01dd7909d814881ccd86723007f50eb216269dade771f9389b7ef22
+  checksum: 10c0/cae791a4be477a8d6fef2f03a8e66cbaace670c948fa552b5185ac191383c786b552302a3585e1ddb5121783b1cd4665277fff2fb85a00681eef6880bd5f8786
   languageName: node
   linkType: hard
 
-"@simple-post/video-editor@npm:1.5.0":
-  version: 1.5.0
-  resolution: "@simple-post/video-editor@npm:1.5.0"
+"@simple-post/video-editor@npm:1.5.1":
+  version: 1.5.1
+  resolution: "@simple-post/video-editor@npm:1.5.1"
   dependencies:
     "@mediabunny/aac-encoder": "npm:1.66.5"
-    "@simple-post/video-core": "npm:1.5.0"
+    "@simple-post/video-core": "npm:1.5.1"
     lucide-react: "npm:0.454.0"
     mediabunny: "npm:1.66.5"
   peerDependencies:
     react: ">=18 <20"
     react-dom: ">=18 <20"
-  checksum: 10c0/3d522d937958a1ae1155ed36131f793f125e44b80fa056cfa4c459862c0354857d2a47c08aa663f006025c3ca18e11907c85f35eff21937b9a03570fa1ac1a52
+  checksum: 10c0/c4cfe945c483732c21394b6fa8d29fc4d1aec5ed3da7e8ae4a891eb780706ff2e48d7e7c80907f412f9d7fa695a0f65699dd13cbfba262aba7039b395cb6188d
   languageName: node
   linkType: hard
 

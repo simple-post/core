@@ -40,10 +40,11 @@ function jsonPost(body: unknown): RequestInit {
 type Receipt = { status: string; errorMessage?: string };
 type InboxFilters = { platforms: string[]; needsReply: boolean; cursor?: string };
 type InboxRefresh = { automatic?: boolean; reset?: boolean; platforms?: string[] };
+type InboxRefreshResult = { newItems?: number };
 
 export const InboxTransport = createContext<{
   list: (filters: InboxFilters) => Promise<InboxPage & { canManage?: boolean }>;
-  refresh: (input: InboxRefresh) => Promise<unknown>;
+  refresh: (input: InboxRefresh) => Promise<InboxRefreshResult>;
   reply: (itemId: string, input: { body: string; idempotencyKey: string }) => Promise<Receipt>;
   like: (itemId: string) => Promise<Receipt>;
 } | null>(null);
@@ -352,6 +353,7 @@ export function SocialInbox({
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
+  const [olderCheck, setOlderCheck] = useState<InboxRefreshResult>();
   const queryClient = useQueryClient();
   const queryKey = ["social-inbox", viewerId, workspaceId];
   const feed = useInfiniteQuery({
@@ -434,12 +436,14 @@ export function SocialInbox({
   async function sync(reset: boolean) {
     setSyncing(true);
     setSyncError(undefined);
+    setOlderCheck(undefined);
     try {
       const input = { reset, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) };
-      await (transport
+      const result = await (transport
         ? transport.refresh(input)
-        : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
+        : inboxRequest<InboxRefreshResult>(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
       await refresh();
+      if (!reset) setOlderCheck(result);
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : copy("Could not refresh the inbox."));
     } finally {
@@ -637,11 +641,20 @@ export function SocialInbox({
               {copy("No older posts are available for these accounts.")}
             </p>
           )}
-          {showSyncMore && (
-            <div className="mt-2 flex justify-end">
-              <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
-                {copy("Check older posts")}
-              </Button>
+          {(showSyncMore || olderCheck) && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <span className="text-sm text-muted-foreground" role="status">
+                {olderCheck?.newItems === undefined
+                  ? null
+                  : olderCheck.newItems > 0
+                    ? copy("New activity on older posts: {{count}}", { count: olderCheck.newItems })
+                    : copy("No new activity in the posts just checked.")}
+              </span>
+              {showSyncMore && (
+                <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
+                  {copy("Check older posts")}
+                </Button>
+              )}
             </div>
           )}
         </>

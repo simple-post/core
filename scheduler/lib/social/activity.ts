@@ -26,7 +26,12 @@ import { enabledInboxScopes, hasInboxScopes } from "./permissions";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
 
-const MAX_REQUESTS = 8;
+const MAX_REQUESTS = 24;
+const MAX_AUTOMATIC_REQUESTS = 8;
+const MIN_READS_PER_ACCOUNT = 3;
+const MAX_MANUAL_READS_PER_ACCOUNT = 10;
+// X bills for reads, so one manual check covers fewer posts there.
+const MAX_MANUAL_X_READS = 5;
 const RECENT_SYNC_INTERVAL_MS = 2 * 60_000;
 const AUTH_RETRY_INTERVAL_MS = 30 * 60_000;
 const X_SYNC_INTERVAL_MS = 5 * 60_000;
@@ -39,6 +44,7 @@ const DEFAULT_X_BACKGROUND_INTERVAL_MINUTES = 360;
 const X_RECENT_PAGE_SIZE = 10;
 const POSTS_PER_SNAPSHOT = 25;
 const RECENT_POSTS_PER_SNAPSHOT = 5;
+const AUTOMATIC_OLDER_POSTS_MS = 30 * 24 * 60 * 60_000;
 const MAX_CURSOR_LENGTH = 2048;
 const LEASE_MS = 8 * 60 * 1000;
 const ACTION_TIMEOUT_MS = 90_000;
@@ -186,8 +192,8 @@ function targetsFromPosts(
   }
   if (!prioritizeRootReplies) return targets;
 
-  // A Bluesky root read already includes replies in its thread. Give all
-  // recent roots a turn before quote lookups and the separate segment reads.
+  // A Bluesky or X root read already includes replies in its thread. Give all
+  // roots a turn before quote lookups and the separate segment reads.
   return [
     ...targets.map((target): OwnedTarget => ({ ...target, readPhase: "comments" })),
     ...targets.map((target): OwnedTarget => ({ ...target, readPhase: "quotes" })),
@@ -216,10 +222,12 @@ async function ownedTargetPage(
   accountId: string,
   workspaceId: string | null,
   after: string | undefined,
-  recent: boolean,
+  scan: "all" | "recent" | "recent-older",
   prioritizeRootReplies: boolean,
 ) {
-  const limit = recent ? RECENT_POSTS_PER_SNAPSHOT : POSTS_PER_SNAPSHOT;
+  const recent = scan === "recent";
+  const limit = scan === "all" ? POSTS_PER_SNAPSHOT : RECENT_POSTS_PER_SNAPSHOT;
+  const publishedSince = scan === "recent-older" ? new Date(Date.now() - AUTOMATIC_OLDER_POSTS_MS) : undefined;
   const cursor = decodePostCursor(after);
   const posts = await prisma.post.findMany({
     where: {
@@ -227,6 +235,12 @@ async function ownedTargetPage(
       accounts: { some: { id: accountId, userId, workspaceId } },
       status: { in: ["published", "failed"] },
       accountResults: { path: [accountId, "success"], equals: true },
+      // A post that failed on another network can lack a publish date.
+      ...(publishedSince && {
+        AND: [
+          { OR: [{ publishedAt: { gte: publishedSince } }, { publishedAt: null, updatedAt: { gte: publishedSince } }] },
+        ],
+      }),
       ...(cursor
         ? { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] }
         : {}),
@@ -986,12 +1000,23 @@ export async function refreshSocialInbox(
         (a.socialActivitySync?.lastAttemptAt?.getTime() ?? 0) - (b.socialActivitySync?.lastAttemptAt?.getTime() ?? 0) ||
         a.id.localeCompare(b.id),
     );
-  const result = await refreshInboxAccounts(accounts.slice(0, MAX_ACCOUNTS), {
+  const batch = accounts.slice(0, MAX_ACCOUNTS);
+  // Items can be older than the first inbox page, so tell a person who asked for the check what it found.
+  const countItems = () =>
+    prisma.socialActivityItem.count({
+      where: { userId, accountId: { in: batch.map((account) => account.id) }, isOwnActivity: false },
+    });
+  const itemsBefore = options.automatic ? undefined : await countItems();
+  const result = await refreshInboxAccounts(batch, {
     automatic: options.automatic,
     reset: options.reset,
     focusedPlatform: selected?.length === 1,
   });
-  return { ...result, hasMore: result.hasMore || accounts.length > MAX_ACCOUNTS };
+  return {
+    ...result,
+    hasMore: result.hasMore || accounts.length > MAX_ACCOUNTS,
+    ...(itemsBefore !== undefined && { newItems: Math.max(0, (await countItems()) - itemsBefore) }),
+  };
 }
 
 async function refreshInboxAccounts(
@@ -1004,7 +1029,11 @@ async function refreshInboxAccounts(
     focusedPlatform?: boolean;
   },
 ) {
-  let remaining = options.background ? MAX_BACKGROUND_READS : MAX_REQUESTS;
+  let remaining = options.background ? MAX_BACKGROUND_READS : options.automatic ? MAX_AUTOMATIC_REQUESTS : MAX_REQUESTS;
+  const manualReadLimit = Math.min(
+    MAX_MANUAL_READS_PER_ACCOUNT,
+    Math.max(MIN_READS_PER_ACCOUNT, Math.floor(MAX_REQUESTS / Math.max(1, accounts.length))),
+  );
   const deadline = Date.now() + SYNC_BUDGET_MS;
   const statuses: { accountId: string; platform: string; processed: number; hasMore: boolean; error?: string }[] = [];
   for (const account of accounts) {
@@ -1039,6 +1068,9 @@ async function refreshInboxAccounts(
       ? safeProviderCursor(typeof recent.cursor === "string" ? recent.cursor : undefined)
       : (sync.providerCursor ?? undefined);
     let phase: InboxReadPhase = (options.automatic ? recent.phase : sync.phase) === "quotes" ? "quotes" : "comments";
+    // Automatic checks alternate between the newest posts and a batch of older ones.
+    let older = recent.older === true;
+    let olderPostCursor = typeof recent.olderPostCursor === "string" ? recent.olderPostCursor : undefined;
     let processed = 0;
     let attempted = 0;
     let failure: string | undefined;
@@ -1050,7 +1082,7 @@ async function refreshInboxAccounts(
         return {
           targetSnapshot: {
             ...persistedSnapshot,
-            recent: { snapshot: stored, index, cursor: cursor ?? null, phase },
+            recent: { snapshot: stored, index, cursor: cursor ?? null, phase, older, olderPostCursor },
           } as unknown as Prisma.InputJsonValue,
         };
       }
@@ -1063,36 +1095,52 @@ async function refreshInboxAccounts(
     }
 
     try {
-      const prioritizeRootReplies = mapPlatformName(account.platform) === "bluesky";
-      // Replace older automatic Bluesky plans once so requests already in the
-      // queue do not keep the old order until a whole pass completes.
+      const capabilities = getSocialActivityCapabilities(account.platform);
+      const isX = mapPlatformName(account.platform) === "x";
+      // Bluesky and X look up quotes separately from replies.
+      const prioritizeRootReplies = capabilities.has("comments") && capabilities.has("quotes");
+      // Replace automatic plans saved in the old order once so requests already
+      // in the queue do not keep it until a whole pass completes.
       const startRecent =
         options.reset ||
         (options.automatic && (index >= stored.targets.length || (prioritizeRootReplies && !stored.rootRepliesFirst)));
       if (startRecent || !hasSnapshot || index >= stored.targets.length) {
         const after = startRecent ? undefined : stored.nextPostCursor;
         if (startRecent || !hasSnapshot || after) {
-          const page = await ownedTargetPage(
-            userId,
-            accountId,
-            workspaceId,
-            after,
-            options.automatic === true,
-            prioritizeRootReplies,
-          );
-          stored = serializeTargetSnapshot(
-            page.targets,
-            options.automatic ? undefined : page.nextPostCursor,
-            prioritizeRootReplies,
-          );
+          const readPage = (scan: "all" | "recent" | "recent-older", postCursor?: string) =>
+            ownedTargetPage(userId, accountId, workspaceId, postCursor, scan, prioritizeRootReplies);
+          if (options.automatic) {
+            const finishedNewest =
+              !options.reset && hasSnapshot && !older && stored.targets.length > 0 && index >= stored.targets.length;
+            const newestKeys = new Set(stored.targets.map((target) => target.key));
+            older = false;
+            // X bills for reads, so its older posts wait for a manual check.
+            if (finishedNewest && !isX) {
+              const page = await readPage("recent-older", olderPostCursor);
+              olderPostCursor = page.nextPostCursor;
+              // Replies are the common case. Quotes stay with the newest posts and manual checks.
+              const targets = page.targets.filter(
+                (target) => !newestKeys.has(target.key) && (!prioritizeRootReplies || target.readPhase === "comments"),
+              );
+              if (targets.length > 0) {
+                older = true;
+                stored = serializeTargetSnapshot(targets, undefined, prioritizeRootReplies);
+              }
+            }
+            if (!older) {
+              const page = await readPage("recent");
+              stored = serializeTargetSnapshot(page.targets, undefined, prioritizeRootReplies);
+            }
+          } else {
+            const page = await readPage("all", after);
+            stored = serializeTargetSnapshot(page.targets, page.nextPostCursor, prioritizeRootReplies);
+          }
           index = 0;
           cursor = undefined;
           phase = "comments";
         }
       }
-      const capabilities = getSocialActivityCapabilities(account.platform);
       const hasTargets = index < stored.targets.length;
-      const isX = mapPlatformName(account.platform) === "x";
       const canReadLikes = isX && hasInboxScopes(account.scope, ["like.read"]);
       const syncLikes =
         canReadLikes &&
@@ -1109,7 +1157,15 @@ async function refreshInboxAccounts(
           ? await refreshedAccount(userId, accountId, workspaceId, options.background ? "background" : "manual")
           : undefined;
       // Keep one account from monopolizing the sweep, and cap billed reads on X.
-      const accountReadLimit = options.background ? (isX ? 1 : MAX_BACKGROUND_READS_PER_ACCOUNT) : 3;
+      const accountReadLimit = options.background
+        ? isX
+          ? 1
+          : MAX_BACKGROUND_READS_PER_ACCOUNT
+        : options.automatic
+          ? MIN_READS_PER_ACCOUNT
+          : isX
+            ? Math.min(MAX_MANUAL_X_READS, manualReadLimit)
+            : manualReadLimit;
       // Browser and worker resume the same recent cursor with the same page size.
       const pageSize = options.automatic && isX ? X_RECENT_PAGE_SIZE : 50;
       while (

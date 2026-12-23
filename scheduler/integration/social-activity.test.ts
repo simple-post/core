@@ -386,7 +386,11 @@ it("resumes automatic reads without disturbing manual pagination or prompting re
   });
   expect(listSocialPostQuotes).toHaveBeenCalled();
   const stored = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
-  expect(stored).toMatchObject({ providerCursor: "manual-page-next-next", targetIndex: 0, phase: "comments" });
+  expect(stored).toMatchObject({
+    providerCursor: "manual-page-next-next-next-next",
+    targetIndex: 0,
+    phase: "comments",
+  });
   const inbox = await getSocialInbox(userId);
   expect(inbox.accounts[0]).toMatchObject({ hasMore: true });
   expect(inbox.accounts[0].permissionUrl).toBeUndefined();
@@ -499,6 +503,102 @@ it("reads the newest Bluesky roots first, then resumes paginated quotes and thre
     targetIndex: 0,
     phase: "comments",
   });
+});
+
+async function addPosts(targetAccountId: string, days: number[]) {
+  for (const [index, daysAgo] of days.entries()) {
+    const at = new Date(Date.now() - daysAgo * 24 * 60 * 60_000 - index * 60_000);
+    const nativeId = String(9000 + index);
+    await prisma.post.create({
+      data: {
+        userId,
+        message: nativeId,
+        status: "published",
+        createdAt: at,
+        publishedAt: at,
+        accounts: { connect: { id: targetAccountId } },
+        accountResults: { [targetAccountId]: { accountId: targetAccountId, success: true, postId: nativeId } },
+      },
+    });
+  }
+}
+
+function recordReads(commentedPostId?: string) {
+  const reads: string[] = [];
+  jest.mocked(listSocialPostComments).mockImplementation(async (_, { nativePostId }) => {
+    reads.push(`comments ${nativePostId}`);
+    return {
+      ok: true,
+      data: {
+        data:
+          nativePostId === commentedPostId
+            ? [{ nativeId: "late-comment", nativePostId, body: "Comment on an older post", canReply: true }]
+            : [],
+      },
+    };
+  });
+  jest.mocked(listSocialPostQuotes).mockImplementation(async (_, { nativePostId }) => {
+    reads.push(`quotes ${nativePostId}`);
+    return { ok: true, data: { data: [] } };
+  });
+  return reads;
+}
+
+const makeDue = (id: string) =>
+  prisma.socialActivitySync.update({ where: { accountId: id }, data: { lastAttemptAt: new Date(0) } });
+
+it("alternates automatic checks between the newest posts and older ones from the last 30 days", async () => {
+  await prisma.post.deleteMany({ where: { userId } });
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "youtube" } });
+  await addPosts(accountId, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 45]);
+  // A post that failed on another network has no publish date.
+  await prisma.post.updateMany({ where: { userId, message: "9011" }, data: { status: "failed", publishedAt: null } });
+  const reads = recordReads("9009");
+  const pass = async () => {
+    reads.length = 0;
+    await runBackgroundInboxRefresh();
+    await makeDue(accountId);
+    return reads.map((read) => read.replace("comments ", ""));
+  };
+  const newest = ["9000", "9001", "9002", "9003", "9004"];
+
+  expect(await pass()).toEqual(newest);
+  // The first older batch only holds posts that were just read.
+  expect(await pass()).toEqual(newest);
+  expect(await pass()).toEqual(["9005", "9006", "9007", "9008", "9009"]);
+  const inbox = await getSocialInbox(userId, { platform: "youtube" });
+  expect(inbox.items).toMatchObject([{ body: "Comment on an older post" }]);
+  expect(await pass()).toEqual(newest);
+  expect(await pass()).toEqual(["9010", "9011"]);
+  expect(await pass()).toEqual(newest);
+});
+
+it("keeps automatic X checks on the newest posts and reads replies before quotes", async () => {
+  await prisma.post.deleteMany({ where: { userId } });
+  await addPosts(accountId, [0, 1, 2, 3, 4, 5, 6]);
+  const reads = recordReads();
+  const newest = ["9000", "9001", "9002", "9003", "9004"];
+  for (let tick = 0; tick < 12; tick += 1) {
+    await runBackgroundInboxRefresh();
+    await makeDue(accountId);
+  }
+  expect(reads).toEqual([
+    ...newest.map((id) => `comments ${id}`),
+    ...newest.map((id) => `quotes ${id}`),
+    "comments 9000",
+    "comments 9001",
+  ]);
+});
+
+it("reaches the tenth newest X post on the second manual check and reports what it found", async () => {
+  await prisma.post.deleteMany({ where: { userId } });
+  await addPosts(accountId, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const reads = recordReads("9009");
+  await expect(refreshSocialInbox(userId, { reset: true })).resolves.toMatchObject({ newItems: 0, hasMore: true });
+  expect(reads).toHaveLength(5);
+  await expect(refreshSocialInbox(userId)).resolves.toMatchObject({ newItems: 1, hasMore: true });
+  expect(reads).toEqual(Array.from({ length: 10 }, (_, index) => `comments ${9000 + index}`));
+  expect(await refreshSocialInbox(userId, { automatic: true })).not.toHaveProperty("newItems");
 });
 
 it("reports provider restrictions and missing X like permissions alongside a connection with no tracked posts", async () => {

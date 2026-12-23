@@ -1479,6 +1479,8 @@
   "Analytics is coming soon": "Анализите скоро ще са налични",
   "Analytics works with these platforms": "Анализите работят с тези платформи",
   "Check older posts": "Провери по-старите публикации",
+  "New activity on older posts: {{count}}": "Нова активност по по-стари публикации: {{count}}",
+  "No new activity in the posts just checked.": "Няма нова активност в току-що проверените публикации.",
   "Checking for new activity…": "Проверка за нова активност…",
   "Go back": "Назад",
   "Higher": "По-високо",

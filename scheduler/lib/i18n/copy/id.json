@@ -1442,6 +1442,8 @@
   "Analytics is coming soon": "Analitik segera hadir",
   "Analytics works with these platforms": "Analitik berfungsi dengan platform berikut",
   "Check older posts": "Periksa postingan lama",
+  "New activity on older posts: {{count}}": "Aktivitas baru di postingan lama: {{count}}",
+  "No new activity in the posts just checked.": "Tidak ada aktivitas baru di postingan yang baru saja diperiksa.",
   "Checking for new activity…": "Memeriksa aktivitas baru…",
   "Go back": "Kembali",
   "Higher": "Lebih tinggi",

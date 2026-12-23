@@ -18,6 +18,7 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Changed
 
+- TikTok joins X, Bluesky and Pinterest in the platforms that Analytics covers by default. Accounts with an explicit platform list keep that list, and TikTok accounts connected earlier need to reconnect to share their metrics.
 - Sign-in and verification OTP emails now put the code after a colon in the subject, keep it as one contiguous digit run in HTML, pair it with the word “code”, and spell out the expiry without digits so Gmail is more likely to show a Copy code card.
 - TikTok video uploads automatically retry transient failures before the final chunk is sent, with at most two restarts. Final-chunk uncertainty still requires reconciliation. Recovery logs include the failed chunk and HTTP status without credentials or signed URLs.
 - Instagram's Paid Partnership label (`accountOptions[accountId].paidPartnership`, Facebook Login connections only) now applies to photos, carousels and Reels, not just single Reels. A carousel is labeled on its parent container. With placement `both`, the Reel carries the label and the Story is published without it; a Story-only placement still rejects the label.

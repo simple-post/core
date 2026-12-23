@@ -130,7 +130,8 @@ across scheduler replicas.
 | `X_ANALYTICS_DAILY_POST_READS`        | `300`                               | Distinct X posts read per user per day; `0` disables X analytics.                                |
 
 Hosted production requests `video.list` and `user.info.stats` only when
-the connecting user has `POST_ANALYTICS` access to TikTok. Existing
+the connecting user has `POST_ANALYTICS` access to TikTok, which the default platform list
+(X, Bluesky, Pinterest and TikTok) includes. An explicit platform list overrides it. Existing
 connections need to reconnect to grant these permissions.
 
 Expired trials keep read access to cached analytics; refreshing requires an

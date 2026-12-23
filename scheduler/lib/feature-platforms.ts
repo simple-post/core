@@ -20,7 +20,7 @@ export function storedPlatformNames(platforms: readonly string[]): string[] {
 }
 
 function releasePlatforms(feature: PlatformFeature) {
-  return storedPlatformNames(feature === "POST_ANALYTICS" ? ["x", "bluesky", "pinterest"] : ["x", "bluesky"]);
+  return storedPlatformNames(feature === "POST_ANALYTICS" ? ["x", "bluesky", "pinterest", "tiktok"] : ["x", "bluesky"]);
 }
 /** No list means inherited access. An empty list grants no platforms. */
 export async function featurePlatforms(

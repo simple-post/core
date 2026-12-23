@@ -157,6 +157,28 @@ async function setup(connected = false) {
   });
   return prisma.teamPost.findFirstOrThrow({ where: { workspaceId: wid } });
 }
+it("keeps complete emoji at the workspace title limit without truncating captions", async () => {
+  wid = (await createWorkspace(admin, newTeam)).id;
+  const prefix = "a".repeat(79);
+  const caption = prefix + "🚀 launch";
+  await send(admin, { ...fields, action: "createPost", variants: [{ ...fields.variants[0], caption }] });
+  const post = await prisma.teamPost.findFirstOrThrow({ where: { workspaceId: wid } });
+  expect(post).toMatchObject({ title: prefix, variants: [{ caption }] });
+
+  const title = "a".repeat(78) + "🚀";
+  const edited = title + " launch";
+  await send(admin, {
+    ...fields,
+    action: "edit",
+    postId: post.id,
+    revision: post.revision,
+    variants: [{ ...fields.variants[0], caption: edited }],
+  });
+  await expect(prisma.teamPost.findUniqueOrThrow({ where: { id: post.id } })).resolves.toMatchObject({
+    title,
+    variants: [{ caption: edited }],
+  });
+});
 it("allows only the pilot to create workspaces, independently of billing and invitations", async () => {
   await prisma.complimentaryAccess.delete({ where: { userId: admin.id } });
   const workspace = await createWorkspace(admin, newTeam);

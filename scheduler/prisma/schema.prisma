@@ -20,6 +20,7 @@ enum Feature {
   VIDEO_EDITOR
   FEED
   BIGBANG
+  INSTAGRAM_ADVANCED
 }
 
 model UserFeature {

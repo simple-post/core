@@ -39,8 +39,8 @@ export interface AccountOptionsProps {
   onOptionsChange: (options: AccountOptionsMap) => void;
   media?: MediaFile[];
   onBlockingChange?: (blocked: boolean) => void;
-  /** Shows Instagram photo tags, collaborators, locations, and the other container options. */
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
 }
 
 export interface PinterestBoard {
@@ -217,6 +217,7 @@ export function AccountOptionsView({
   media = [],
   onBlockingChange,
   instagramPublishing = false,
+  instagramAdvanced = false,
 }: AccountOptionsProps & {
   accounts: OptionsAccount[];
   loading?: boolean;
@@ -1193,6 +1194,7 @@ export function AccountOptionsView({
 
             {account.platform === "instagram" && instagramPublishing && (
               <InstagramOptions
+                advanced={instagramAdvanced}
                 accountId={account.id}
                 media={media ?? []}
                 options={accountOptions}

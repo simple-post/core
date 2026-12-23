@@ -38,6 +38,7 @@ export function WidgetTeamWorkspace({
   appOrigin,
   canCollaborate,
   instagramPublishing = false,
+  instagramAdvanced = false,
   view,
   onChange,
 }: {
@@ -46,6 +47,7 @@ export function WidgetTeamWorkspace({
   appOrigin: string;
   canCollaborate: boolean;
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
   view: TeamView | null;
   onChange: (view: TeamView | null) => void;
 }) {
@@ -175,6 +177,7 @@ export function WidgetTeamWorkspace({
                   loadBoards={loadBoards}
                   loadTikTokCreator={loadTikTokCreator}
                   allowThumbnailUpload={!!upload}
+                  instagramAdvanced={instagramAdvanced}
                   instagramPublishing={instagramPublishing}
                 />
               )}

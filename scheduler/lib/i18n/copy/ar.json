@@ -1627,6 +1627,8 @@
   "Analytics is coming soon": "التحليلات قادمة قريبًا",
   "Analytics works with these platforms": "تعمل التحليلات مع هذه المنصات",
   "Check older posts": "التحقق من المنشورات الأقدم",
+  "New activity on older posts: {{count}}": "نشاط جديد على المنشورات الأقدم: {{count}}",
+  "No new activity in the posts just checked.": "لا يوجد نشاط جديد في المنشورات التي تم التحقق منها للتو.",
   "Checking for new activity…": "جارٍ التحقق من النشاط الجديد…",
   "Go back": "رجوع",
   "Higher": "أعلى",

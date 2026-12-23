@@ -1442,6 +1442,8 @@
   "Analytics is coming soon": "数据分析即将推出",
   "Analytics works with these platforms": "数据分析支持以下平台",
   "Check older posts": "检查较早的帖子",
+  "New activity on older posts: {{count}}": "较早帖子的新动态：{{count}}",
+  "No new activity in the posts just checked.": "刚刚检查的帖子没有新动态。",
   "Checking for new activity…": "正在检查新动态…",
   "Go back": "返回",
   "Higher": "较高",

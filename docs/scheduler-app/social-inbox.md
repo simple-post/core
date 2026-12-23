@@ -2,7 +2,7 @@
 
 Inbox combines comments, replies, and quotes on posts that SimplePost published for a connected account. Use **All platforms** to filter the feed. **Needs reply** shows items that support replies and have no confirmed reply from the connected account. **Reply and next** sends the text for the current item and moves focus to the next available reply. Actions use the receiving account. The feed shows the account name when a platform has multiple connections, and the reply composer always shows who will send the reply.
 
-Select the refresh icon to check newer posts. The inbox **…** menu contains **Sync more**, which continues through additional posts and provider pages, and **Connections**, which shows sync status and permission errors. Each item has its own **…** menu with links to both posts and access to a sent reply. The feed keeps the last available results if a provider refresh fails. Provider access and history determine which items can be retrieved, and some providers return a limited view of nested replies.
+Select the refresh icon to check from the newest posts. **Check older posts** below the feed continues through additional posts and provider pages. Sync status and permission errors appear above the feed. Each item has its own **…** menu with links to both posts and access to a sent reply. The feed keeps the last available results if a provider refresh fails. Provider access and history determine which items can be retrieved, and some providers return a limited view of nested replies.
 
 ## Provider coverage
 
@@ -50,7 +50,7 @@ Register the Scheduler's HTTPS callback for each provider, using `/api/connect/c
 | YouTube        | The channel granted `youtube.force-ssl`, published an unlisted video, and successfully listed its comment threads. The inbox had no incoming comment to reply to.                                                                     | Add a comment from a second channel, refresh, and verify the Scheduler reply on the video.                                                                                                  |
 | LinkedIn       | The member sign-in screen was reached. Provider grants, comment reads, and writes are unverified.                                                                                                                                     | Confirm both member Social Feed permissions in the developer portal, connect the test member, and test a comment, reply, and reaction on a SimplePost-published member post.                |
 
-Live pagination still needs a thread with enough activity to return a continuation cursor. Use **Sync more** and verify that the next page adds distinct items. For a confirmed reply, check that it appears once on the provider and the item leaves **Needs reply**.
+Live pagination still needs a thread with enough activity to return a continuation cursor. Use **Check older posts** and verify that the next page adds distinct items. For a confirmed reply, check that it appears once on the provider and the item leaves **Needs reply**.
 
 ### Platforms that need a different integration
 
@@ -71,7 +71,9 @@ The scheduler checks for recent Inbox activity after scheduled dispatch, includi
 
 Set `SOCIAL_INBOX_BACKGROUND_REFRESH=false` to pause the job. For X, the job defaults to one check per account every six hours, with one reply or quote scan and one recent-likes page of up to 10 entries each. Set `SOCIAL_INBOX_BACKGROUND_X_INTERVAL_MINUTES` to 60–1440 to change the interval, or to 0 to disable background X checks.
 
-Inbox also checks for recent activity while it is open. Use **Refresh inbox** to check again or **Check older posts** to continue the scan. Open a comment on its platform or use **Preview original post** to see what the person replied to. A reconnect must return the same account. During provider review, the tester needs an account that can authorize the new scopes on that developer app.
+Automatic checks read the newest five posts of each account. Except on X, they alternate with batches of five earlier posts published in the last 30 days, and start over once they reach the end. For Bluesky, these older batches read replies only. X bills for reads, so its automatic checks stay on the newest five posts. For Bluesky and X, every scan reads the replies on all posts in a batch before it looks up quotes.
+
+Inbox also checks for recent activity while it is open. Use **Refresh inbox** to check again from the newest post or **Check older posts** to continue the scan and see how many new items it found. A manual check makes up to 24 reads in total, with up to ten per account and five on X. Open a comment on its platform or use **Preview original post** to see what the person replied to. A reconnect must return the same account. During provider review, the tester needs an account that can authorize the new scopes on that developer app.
 
 ## SDK and clients
 

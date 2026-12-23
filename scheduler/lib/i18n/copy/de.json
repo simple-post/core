@@ -1479,6 +1479,8 @@
   "Analytics is coming soon": "Analytics kommt bald",
   "Analytics works with these platforms": "Analytics funktioniert mit diesen Plattformen",
   "Check older posts": "Ältere Beiträge prüfen",
+  "New activity on older posts: {{count}}": "Neue Aktivitäten zu älteren Beiträgen: {{count}}",
+  "No new activity in the posts just checked.": "Keine neuen Aktivitäten in den gerade geprüften Beiträgen.",
   "Checking for new activity…": "Neue Aktivitäten werden geprüft…",
   "Go back": "Zurück",
   "Higher": "Höher",

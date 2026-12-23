@@ -1479,6 +1479,8 @@
   "Analytics is coming soon": "एनालिटिक्स जल्द आ रहा है",
   "Analytics works with these platforms": "एनालिटिक्स इन प्लेटफ़ॉर्म के साथ काम करता है",
   "Check older posts": "पुरानी पोस्ट देखें",
+  "New activity on older posts: {{count}}": "पुरानी पोस्ट पर नई गतिविधि: {{count}}",
+  "No new activity in the posts just checked.": "अभी देखी गई पोस्ट में कोई नई गतिविधि नहीं है।",
   "Checking for new activity…": "नई गतिविधि देखी जा रही है…",
   "Go back": "वापस जाएँ",
   "Higher": "ज़्यादा",

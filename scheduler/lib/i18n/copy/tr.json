@@ -1479,6 +1479,8 @@
   "Analytics is coming soon": "Analizler yakında geliyor",
   "Analytics works with these platforms": "Analizler şu platformlarla çalışır",
   "Check older posts": "Eski gönderileri kontrol et",
+  "New activity on older posts: {{count}}": "Eski gönderilerdeki yeni etkinlikler: {{count}}",
+  "No new activity in the posts just checked.": "Az önce kontrol edilen gönderilerde yeni etkinlik yok.",
   "Checking for new activity…": "Yeni etkinlikler kontrol ediliyor…",
   "Go back": "Geri dön",
   "Higher": "Daha yüksek",

@@ -1442,6 +1442,8 @@
   "Analytics is coming soon": "分析機能は近日公開予定です",
   "Analytics works with these platforms": "分析機能は次のプラットフォームで利用できます",
   "Check older posts": "過去の投稿を確認",
+  "New activity on older posts: {{count}}": "過去の投稿の新しいアクティビティ: {{count}}",
+  "No new activity in the posts just checked.": "確認した投稿に新しいアクティビティはありません。",
   "Checking for new activity…": "新しいアクティビティを確認中…",
   "Go back": "戻る",
   "Higher": "多い",

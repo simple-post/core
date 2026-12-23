@@ -116,6 +116,7 @@ export const inboxRefreshResultSchema = z.object({
     }),
   ),
   hasMore: z.boolean(),
+  newItems: z.number().optional(),
 });
 
 export const inboxReplyReceiptSchema = z.object({

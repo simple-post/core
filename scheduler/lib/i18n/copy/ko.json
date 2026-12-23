@@ -1442,6 +1442,8 @@
   "Analytics is coming soon": "분석 기능이 곧 제공됩니다",
   "Analytics works with these platforms": "분석은 다음 플랫폼에서 사용할 수 있습니다",
   "Check older posts": "이전 게시물 확인",
+  "New activity on older posts: {{count}}": "이전 게시물의 새 활동: {{count}}",
+  "No new activity in the posts just checked.": "방금 확인한 게시물에 새 활동이 없습니다.",
   "Checking for new activity…": "새 활동 확인 중…",
   "Go back": "뒤로",
   "Higher": "높음",

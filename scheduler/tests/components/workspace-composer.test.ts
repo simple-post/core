@@ -438,3 +438,153 @@ it("flags a previously applied slot when the new category needs another time", (
   fireEvent.click(screen.getByRole("button", { name: /Schedule for next slot/ }));
   expect(screen.queryByText(/Accounts or category changed/)).toBeNull();
 });
+
+describe("team delivery problems and guest reviews", () => {
+  const review = {
+    id: "rev",
+    snapshot: post,
+    requestedAt: "2030-01-02T09:00:00Z",
+    requestedBy: "member",
+    outcome: "approved",
+    decidedAt: "2030-01-02T09:30:00Z",
+    decidedBy: "member",
+    deliveries: [] as Item["reviews"][number]["deliveries"],
+  };
+  const states = [
+    { kind: "approved", id: "approved", name: "Approved", position: 2 },
+    { kind: "draft", id: "draft", name: "Draft", position: 0 },
+  ];
+  const team = { ...workspace, states, member: { ...workspace.member, role: "Admin", approver: true } };
+  const delivered = (delivery: Partial<Item["reviews"][number]["deliveries"][number]>, status = "failed"): Item => ({
+    ...post,
+    stateId: "approved",
+    currentReviewId: "rev",
+    deliveredAt: "2030-01-02T10:00:00Z",
+    reviews: [
+      {
+        ...review,
+        deliveries: [
+          {
+            id: "d1",
+            status,
+            errorMessage: "Unauthorized",
+            accounts: [{ ...accounts[1], success: false, message: "Unauthorized", reconnect: true }],
+            ...delivery,
+          },
+        ],
+      },
+    ],
+  });
+
+  it("lets an approver retry, reconnect, edit and delete a delivery that reached no platform", async () => {
+    const run = jest.fn(async () => true);
+    mount(createElement(PostDetail, { workspace: team, post: delivered({ unsent: true }), run, edit: jest.fn() }));
+    for (const name of ["Edit post", "Move back to draft"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Reconnect X (Twitter)" }).getAttribute("href")).toBe(
+      "/accounts?reconnect=x1&returnTo=%2Fposts%2Fpost1%3Fworkspace%3Dws1&workspace=ws1",
+    );
+    expect(screen.getAllByText("Unauthorized")).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    });
+    expect(run).toHaveBeenCalledWith({ action: "retry", postId: "post1", reviewId: "rev" });
+  });
+
+  it("only offers a retry once part of the delivery is public", () => {
+    mount(
+      createElement(PostDetail, {
+        workspace: team,
+        post: delivered({ unsent: false }),
+        run: jest.fn(),
+        edit: jest.fn(),
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit post" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move back to draft" })).toBeNull();
+  });
+
+  it("keeps retry and reconnect from editors who cannot approve or connect", () => {
+    const editor = { ...team, member: workspace.member };
+    mount(createElement(PostDetail, { workspace: editor, post: delivered({}), run: jest.fn(), edit: jest.fn() }));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Reconnect X (Twitter)" })).toBeNull();
+  });
+
+  it("offers no retry when the platform may already have the post", () => {
+    const unknown = { ...accounts[1], success: false, message: "Check the account", unknown: true };
+    mount(
+      createElement(PostDetail, {
+        workspace: team,
+        post: delivered({ accounts: [unknown] }),
+        run: jest.fn(),
+        edit: jest.fn(),
+      }),
+    );
+    expect(screen.getByText("Check the account")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("names a disconnected account and retries only for the others", () => {
+    const text = "This account was disconnected, so nothing was sent to it.";
+    const gone = { id: "gone", platform: "linkedin", displayName: "Acme", username: null, success: false };
+    const failedX = { ...accounts[1], success: false, message: "Unauthorized" };
+    const show = (list: Item["reviews"][number]["deliveries"][number]["accounts"]) =>
+      mount(
+        createElement(PostDetail, {
+          workspace: team,
+          post: delivered({ accounts: list, errorMessage: "One or more accounts no longer exist." }),
+          run: jest.fn(),
+          edit: jest.fn(),
+        }),
+      );
+    const disconnected = { ...gone, message: "One or more accounts no longer exist.", disconnected: true };
+    const { unmount } = show([{ ...accounts[1], success: true }, disconnected]);
+    expect(screen.getByText(/LinkedIn · Acme/)).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("One or more accounts no longer exist.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    unmount();
+    show([failedX, disconnected]);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("shows a delivery that is being sent as publishing", () => {
+    mount(
+      createElement(PostDetail, {
+        workspace: team,
+        post: delivered({ errorMessage: null, accounts: [accounts[1]] }, "pending"),
+        run: jest.fn(),
+        edit: jest.fn(),
+      }),
+    );
+    expect(screen.getAllByText("Publishing")).toHaveLength(2);
+    expect(screen.queryByText("Scheduled")).toBeNull();
+  });
+
+  it("names the guest who approved and does not call it a self-approval", () => {
+    const guest = "guest:share1";
+    const approved: Item = {
+      ...post,
+      stateId: "approved",
+      currentReviewId: "rev",
+      reviews: [{ ...review, requestedBy: guest, decidedBy: guest }],
+      events: [
+        {
+          id: "e1",
+          kind: "approved",
+          body: "",
+          actorId: guest,
+          actorName: "Carla (guest)",
+          createdAt: "2030-01-02T09:30:00Z",
+          reviewId: "rev",
+        },
+      ],
+    };
+    mount(createElement(PostDetail, { workspace: team, post: approved, run: jest.fn(), edit: jest.fn() }));
+    expect(screen.queryByText("Self-approved")).toBeNull();
+    expect(screen.queryByText(/Former member/)).toBeNull();
+    expect(screen.queryByText(/Submitted ·/)).toBeNull();
+    expect(screen.getByText(/Last decision · Carla \(guest\)/)).toBeTruthy();
+  });
+});

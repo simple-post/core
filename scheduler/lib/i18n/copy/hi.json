@@ -1924,7 +1924,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "एक पोस्ट की कई डिलीवरी हो सकती हैं। अकाउंट पंक्तियाँ डिलीवरी गिनती हैं।",
   "Only admins can manage members. Keep at least one admin.": "सिर्फ़ एडमिन सदस्य प्रबंधित कर सकते हैं। कम से कम एक एडमिन रखें।",
   "Options set": "विकल्प सेट हैं",
-  "Overdue posts may publish as soon as you resume this category.": "इस श्रेणी को फिर शुरू करते ही देर से चल रही पोस्ट प्रकाशित हो सकती हैं।",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "समय निकल चुकी पोस्ट अपने अगले खाली पोस्टिंग स्लॉट में चली जाती हैं। जिनके लिए कोई खाली स्लॉट नहीं है, वे तुरंत प्रकाशित हो जाती हैं।",
   "Peer approval": "सहकर्मी की मंज़ूरी",
   "Permission required": "अनुमति ज़रूरी है",
   "Planned draft · Not queued": "नियोजित ड्राफ़्ट · कतार में नहीं",
@@ -1987,5 +1987,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "सीटें",
   "CLI, MCP and API keys": "CLI · MCP · API कुंजियाँ",
-  "Shared workspaces": "साझा कार्यस्थान"
+  "Shared workspaces": "साझा कार्यस्थान",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "कोट की गई पोस्ट {{platforms}} पर नहीं है। वहाँ कोट के बिना सामान्य पोस्ट प्रकाशित होगी।",
+  "Only accounts that failed are tried again.": "केवल विफल हुए अकाउंट पर फिर से कोशिश की जाती है।",
+  "retried publishing": "ने प्रकाशन की फिर से कोशिश की",
+  "This account was disconnected, so nothing was sent to it.": "यह खाता डिस्कनेक्ट कर दिया गया था, इसलिए इस पर कुछ नहीं भेजा गया।"
 }

@@ -229,6 +229,7 @@ const cases = [
     accountIds: ["telegram"],
     message: "valid root",
     accountOverrides: { telegram: { message: "<b>broken" } },
+    accountOptions: { telegram: { parseMode: "HTML" } },
     code: "telegram_entities_invalid",
   },
   {
@@ -236,6 +237,7 @@ const cases = [
     accountIds: ["telegram"],
     message: "valid root",
     thread: [{ message: "<b>broken" }],
+    accountOptions: { telegram: { parseMode: "HTML" } },
     code: "telegram_entities_invalid",
   },
 ];

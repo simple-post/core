@@ -1924,7 +1924,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "Bir gönderinin birden fazla teslimatı olabilir. Hesap satırları teslimatları sayar.",
   "Only admins can manage members. Keep at least one admin.": "Üyeleri yalnızca yöneticiler yönetebilir. En az bir yönetici bırakın.",
   "Options set": "Seçenekler ayarlandı",
-  "Overdue posts may publish as soon as you resume this category.": "Bu kategoriyi sürdürdüğünüzde gecikmiş gönderiler hemen yayınlanabilir.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "Zamanı geçmiş gönderiler bir sonraki boş paylaşım saatlerine taşınır. Boş saati olmayan gönderiler hemen yayınlanır.",
   "Peer approval": "Eş onayı",
   "Permission required": "İzin gerekli",
   "Planned draft · Not queued": "Planlanmış taslak · Kuyruğa alınmadı",
@@ -1987,5 +1987,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "Koltuk",
   "CLI, MCP and API keys": "CLI · MCP · API anahtarları",
-  "Shared workspaces": "Paylaşılan çalışma alanları"
+  "Shared workspaces": "Paylaşılan çalışma alanları",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Alıntılanan gönderi {{platforms}} üzerinde yok. Orada alıntı içermeyen normal bir gönderi yayınlanacak.",
+  "Only accounts that failed are tried again.": "Yalnızca başarısız olan hesaplar yeniden denenir.",
+  "retried publishing": "yayınlamayı yeniden denedi",
+  "This account was disconnected, so nothing was sent to it.": "Bu hesabın bağlantısı kesildiği için buraya hiçbir şey gönderilmedi."
 }

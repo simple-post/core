@@ -182,11 +182,26 @@ export function useCalendarPosts(from: Date, to: Date, category?: string | null)
   });
 }
 
-export function usePost(id: string) {
+/** How long after its time a scheduled post is still expected to start any moment. */
+const DUE_WINDOW_MS = 15 * 60_000;
+
+/** Poll while a post is publishing, and wake up when a scheduled one becomes due. */
+export function livePostInterval(post: SocialPost | null | undefined, now = Date.now()): number | false {
+  if (post?.status === "pending") return 3000;
+  if (post?.status !== "scheduled" || !post.scheduledFor || post.category?.paused) return false;
+  const wait = post.scheduledFor.getTime() - now;
+  if (wait <= -DUE_WINDOW_MS) return false;
+  // Long timers overflow in browsers; an hourly check is enough for far-off posts.
+  return Math.min(Math.max(wait, 5000), 60 * 60_000);
+}
+
+/** `live` keeps a post page current while it publishes. Editors leave it off so typing is not interrupted. */
+export function usePost(id: string, { live = false }: { live?: boolean } = {}) {
   const { copy } = useUiCopy();
   return useQuery({
     queryKey: queryKeys.post(id),
     queryFn: () => fetchPost(id, copy),
     enabled: !!id,
+    refetchInterval: live ? (query) => livePostInterval(query.state.data) : false,
   });
 }

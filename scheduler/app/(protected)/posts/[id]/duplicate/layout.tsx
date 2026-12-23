@@ -43,7 +43,8 @@ function TeamCopy({ workspace, id, children }: { workspace: string; id: string; 
   const { data, isLoading } = useTeamWorkspace(workspace).query;
   const post = data?.posts.find((p) => p.id === id);
   if (isLoading || isPending) return <p role="status">{copy("Loading workspace…")}</p>;
-  if (!hasFeature("BIGBANG") || !data || !post || deliveryStatus(post) !== "published" || data.member.role === "Viewer")
+  const recyclable = !!post && ["published", "failed"].includes(deliveryStatus(post));
+  if (!hasFeature("BIGBANG") || !data || !recyclable || data.member.role === "Viewer")
     return <p>{copy("Post unavailable.")}</p>;
   const draft = workspaceDraftFromPost(workspace, data.files, post);
   return (

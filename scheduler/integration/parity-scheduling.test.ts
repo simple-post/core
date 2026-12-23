@@ -495,6 +495,41 @@ describe("categories", () => {
     expect((await listWeb(s)).map((category) => category.id)).toEqual([first.id]);
   });
 
+  it("moves overdue posts to slots in the timezone sent when a category resumes", async () => {
+    const s = await setup("cat-resume");
+    await s.w.put("/api/v1/posting-slots", { slots: [{ time: "09:00", weekdays: ALL_DAYS }] });
+    const resume = async (body: Record<string, unknown>) => {
+      const category = await webCategory(s, { name: `Paused ${JSON.stringify(body)}`, paused: true });
+      const post = await prisma.post.create({
+        data: {
+          userId: s.id,
+          message: "Overdue",
+          status: "scheduled",
+          scheduledFor: new Date(NOW.getTime() - 60_000),
+          categoryId: category.id,
+          accounts: { connect: { id: s.x } },
+        },
+      });
+      await s.w.patch(`/api/v1/categories/${category.id}`, { paused: false, ...body });
+      const { scheduledFor } = await prisma.post.findUniqueOrThrow({ where: { id: post.id } });
+      await prisma.post.delete({ where: { id: post.id } });
+      return scheduledFor?.toISOString();
+    };
+    // 09:00 in Sofia (UTC+2 before the March change) is 07:00 UTC.
+    await expect(resume({ timeZone: "Europe/Sofia" })).resolves.toBe(at("2030-03-25", "07:00"));
+    // Without a timezone and without a stored preference, slots stay in UTC.
+    await expect(resume({})).resolves.toBe(at("2030-03-25", "09:00"));
+  });
+
+  it("rejects an unusable timezone and keeps the category paused", async () => {
+    const s = await setup("cat-resume-zone");
+    const category = await webCategory(s, { name: "Held", paused: true });
+    await expect(
+      s.w.patch(`/api/v1/categories/${category.id}`, { paused: false, timeZone: "Mars/Base" }),
+    ).rejects.toThrow();
+    expect((await listWeb(s))[0].paused).toBe(true);
+  });
+
   it("rejects case-insensitive duplicate names on both clients", async () => {
     const s = await setup("cat-dupe");
     const launch = await webCategory(s, { name: "Launch" });

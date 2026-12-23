@@ -8,6 +8,7 @@ import { ArrowLeft, Film, Settings } from "lucide-react";
 
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
+import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostContent } from "@/lib/validation/post-content-validation";
 
@@ -386,13 +387,17 @@ export function Editor({
     queryFn: async () => {
       const result = await callTool<{
         posts: Array<
-          Pick<SocialPost, "id" | "message"> & { status: SocialPost["status"] | "posted"; scheduledFor: string | null }
+          Pick<SocialPost, "id" | "message" | "accountIds"> & {
+            status: SocialPost["status"] | "posted";
+            scheduledFor: string | null;
+          }
         >;
       }>(app, "inspect_posts", { postId: content.quotePostId });
       const post = result.posts.find((item) => item.id === content.quotePostId);
       return post
         ? {
             message: post.message,
+            accountIds: post.accountIds,
             status: post.status === "posted" ? ("published" as const) : post.status,
             scheduledFor: post.scheduledFor ? new Date(post.scheduledFor) : null,
           }
@@ -930,6 +935,16 @@ export function Editor({
               isLoading={quotePost.isPending}
               isError={quotePost.isError}
               selectedPlatforms={variants.map((account) => account.platform)}
+              // This tool returns the accounts a post targets, not its per-account results.
+              missingPlatforms={
+                quotePost.data
+                  ? platformsMissingQuoteSource(
+                      { accountIds: quotePost.data.accountIds, status: "scheduled" },
+                      variants.map((account) => ({ id: account.accountId, platform: account.platform })),
+                      accounts.map((account) => ({ id: account.accountId, platform: account.platform })),
+                    )
+                  : []
+              }
               removeDisabled={working || !statusEditable}
               onRemove={() => change({ ...liveContent.current, quotePostId: null })}
             />

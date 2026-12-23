@@ -9,6 +9,7 @@ jest.mock("@/lib/resend/notification-email", () => ({ sendNotificationEmail: jes
 import { deliveryStatus } from "@/components/workspaces/types";
 import { createCategory } from "@/lib/categories/service";
 import { prisma } from "@/lib/prisma";
+import * as sdkValidation from "@/lib/validation/sdk-validation";
 import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
 import { commandSchema, type Actor } from "@/lib/workspaces/contracts";
 
@@ -585,26 +586,50 @@ describe("guest approval", () => {
     expect(webPost.events).toContainEqual(expect.objectContaining(guestComment));
 
     expect((await preview({ token: share.token, action: { kind: "approve", revision: 2 } })).status).toBe(204);
-    const seen = await expectAgreement(ids.editor, postId, { state: "Approved", outcomes: ["approved"], revision: 3 });
+    const seen = await expectAgreement(ids.editor, postId, { state: "Approved", outcomes: ["approved"], revision: 4 });
     const approved = await mcp(tokens[ids.editor]).call<Workspace>("get_team_workspace", { workspaceId: wid, postId });
     expect(approved.posts[0].reviews[0]).toMatchObject({ outcome: "approved", decidedBy: `guest:${share.id}` });
     expect(seen.calendar).toMatchObject({ workflowState: "Approved" });
   });
 
-  // CURRENT BEHAVIOR (decision pending): should a guest approval schedule a timed post like a member approval does?
-  it("leaves a guest-approved timed post unscheduled, unlike a member approval", async () => {
+  it("schedules a guest-approved timed post, like a member approval does", async () => {
     const plannedAt = futureAt(8, 16);
     const postId = await preparePost(plannedAt);
+    await ownerSend({ action: "submit", postId, revision: 1 });
+    const [share] = await web(ids.owner).post<{ id: string; token: string }[]>("/api/v1/post-shares", {
+      postId,
+      workspaceId: wid,
+      recipient: { name: "Client", permission: "approve" },
+    });
+    expect((await preview({ token: share.token, action: { kind: "approve", revision: 2 } })).status).toBe(204);
+    const seen = await expectAgreement(ids.editor, postId, { state: "Approved", delivery: "scheduled" });
+    expect(seen.calendar).toMatchObject({ workflowState: "Approved" });
+    expect(await deliveryOf(postId)).toMatchObject({ status: "scheduled", scheduledFor: new Date(plannedAt) });
+    expect(await prisma.teamEvent.findFirst({ where: { postId, kind: "scheduled" } })).toMatchObject({
+      actorId: `guest:${share.id}`,
+      actorName: "Client (guest)",
+    });
+    // Approving again must not create a second delivery.
+    expect((await preview({ token: share.token, action: { kind: "approve", revision: 2 } })).status).toBe(409);
+    expect(await prisma.post.count({ where: { workspaceReview: { postId } } })).toBe(1);
+  });
+
+  it("keeps a guest approval when the post cannot be scheduled", async () => {
+    const postId = await preparePost(futureAt(9, 16));
     await ownerSend({ action: "submit", postId, revision: 1 });
     const [share] = await web(ids.owner).post<{ token: string }[]>("/api/v1/post-shares", {
       postId,
       workspaceId: wid,
       recipient: { name: "Client", permission: "approve" },
     });
+    // The provider checks run only when the approved version is scheduled.
+    const failing = jest.spyOn(sdkValidation, "validatePostForAccounts").mockRejectedValueOnce(new Error("offline"));
     expect((await preview({ token: share.token, action: { kind: "approve", revision: 2 } })).status).toBe(204);
-    const seen = await expectAgreement(ids.editor, postId, { state: "Approved", delivery: "draft" });
-    expect(seen.calendar).toMatchObject({ status: "draft", workflowState: "Approved" });
+    failing.mockRestore();
+    await expectAgreement(ids.editor, postId, { state: "Approved", delivery: "draft" });
     expect(await deliveryOf(postId)).toBeNull();
+    await ownerSend({ action: "release", postId, reviewId: await currentReviewId(postId) });
+    expect(await deliveryOf(postId)).toMatchObject({ status: "scheduled" });
   });
 });
 

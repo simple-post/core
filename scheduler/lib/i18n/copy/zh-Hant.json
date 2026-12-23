@@ -1887,7 +1887,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "一則貼文可能有多次發佈。帳號列統計的是發佈次數。",
   "Only admins can manage members. Keep at least one admin.": "只有管理員可以管理成員。請至少保留一位管理員。",
   "Options set": "選項已設定",
-  "Overdue posts may publish as soon as you resume this category.": "恢復此類別後，逾期貼文可能會立即發佈。",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "逾期的貼文會移到下一個空閒的發佈時段。沒有空閒時段的貼文會立即發佈。",
   "Peer approval": "同儕核准",
   "Permission required": "需要權限",
   "Planned draft · Not queued": "計畫草稿 · 未排入佇列",
@@ -1950,5 +1950,9 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "席位",
   "CLI, MCP and API keys": "CLI · MCP · API 金鑰",
-  "Shared workspaces": "共用工作區"
+  "Shared workspaces": "共用工作區",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "被引用的貼文不在 {{platforms}} 上。那裡將發佈不含引用的一般貼文。",
+  "Only accounts that failed are tried again.": "只會重試失敗的帳號。",
+  "retried publishing": "重試了發佈",
+  "This account was disconnected, so nothing was sent to it.": "此帳號已中斷連結，因此未向其傳送任何內容。"
 }

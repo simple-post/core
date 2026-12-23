@@ -122,6 +122,7 @@ export function Editor({
   canWrite,
   imageFittingEnabled,
   instagramPublishing = false,
+  instagramAdvanced = false,
   videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
@@ -141,6 +142,7 @@ export function Editor({
   canWrite: boolean;
   imageFittingEnabled: boolean;
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
   videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
@@ -1029,6 +1031,7 @@ export function Editor({
                 loadBoards={loadBoards}
                 loadTikTokCreator={loadCreatorInfo}
                 allowThumbnailUpload={!!uploadFile}
+                instagramAdvanced={instagramAdvanced}
                 instagramPublishing={instagramPublishing}
                 storeThumbnail={
                   uploadFile

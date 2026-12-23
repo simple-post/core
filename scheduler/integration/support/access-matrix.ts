@@ -12,6 +12,7 @@ import type { Feature } from "@prisma/client";
 
 export const ALL_FEATURES: Feature[] = [
   "BIGBANG",
+  "INSTAGRAM_ADVANCED",
   "PLUGIN_EXTENSIONS",
   "FEED",
   "SOCIAL_INBOX",

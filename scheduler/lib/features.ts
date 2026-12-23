@@ -35,6 +35,7 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.TEAM_WORKSPACES,
     Feature.VIDEO_EDITOR,
     Feature.BIGBANG,
+    Feature.INSTAGRAM_ADVANCED,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
   return new Set([
@@ -86,6 +87,13 @@ export async function requireSocialInbox(userId: string): Promise<void> {
 export async function requireFeed(userId: string): Promise<void> {
   if (!(await hasFeature(userId, Feature.FEED))) {
     throw new ForbiddenError(serverMessage("The Feed is not enabled for this account."));
+  }
+}
+
+export async function requireInstagramAdvanced(userId: string): Promise<void> {
+  await requireBigBang(userId);
+  if (!(await hasFeature(userId, Feature.INSTAGRAM_ADVANCED))) {
+    throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
   }
 }
 

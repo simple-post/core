@@ -1886,7 +1886,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "게시물 하나에 여러 전송이 연결될 수 있습니다. 계정 행은 전송 수를 집계합니다.",
   "Only admins can manage members. Keep at least one admin.": "관리자만 멤버를 관리할 수 있습니다. 관리자를 한 명 이상 유지하세요.",
   "Options set": "옵션 설정됨",
-  "Overdue posts may publish as soon as you resume this category.": "이 카테고리를 재개하면 기한이 지난 게시물이 바로 게시될 수 있습니다.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "기한이 지난 게시물은 다음 빈 게시 시간대로 이동합니다. 빈 시간대가 없는 게시물은 바로 게시됩니다.",
   "Peer approval": "동료 승인",
   "Permission required": "권한 필요",
   "Planned draft · Not queued": "예정된 초안 · 대기열에 없음",
@@ -1949,5 +1949,8 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "좌석",
   "CLI, MCP and API keys": "CLI · MCP · API 키",
-  "Shared workspaces": "공유 작업 공간"
+  "Shared workspaces": "공유 작업 공간",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "인용한 게시물이 {{platforms}}에 없습니다. 그곳에는 인용 없이 일반 게시물이 게시됩니다.",
+  "Only accounts that failed are tried again.": "실패한 계정만 다시 시도합니다.",
+  "retried publishing": "게시를 다시 시도함"
 }

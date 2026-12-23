@@ -1886,7 +1886,7 @@
   "One post can have multiple deliveries. Account rows count deliveries.": "Satu postingan dapat memiliki beberapa pengiriman. Baris akun menghitung pengiriman.",
   "Only admins can manage members. Keep at least one admin.": "Hanya admin yang dapat mengelola anggota. Sisakan setidaknya satu admin.",
   "Options set": "Opsi ditetapkan",
-  "Overdue posts may publish as soon as you resume this category.": "Postingan yang terlambat mungkin terbit segera setelah Anda melanjutkan kategori ini.",
+  "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.": "Postingan yang terlewat dipindahkan ke slot posting kosong berikutnya. Postingan tanpa slot kosong langsung diterbitkan.",
   "Peer approval": "Persetujuan rekan",
   "Permission required": "Izin diperlukan",
   "Planned draft · Not queued": "Draf terencana · Belum masuk antrean",
@@ -1949,5 +1949,8 @@
   "{{storageGB}} GB Media": "{{storageGB}} GB Media",
   "Seats": "Kursi",
   "CLI, MCP and API keys": "CLI · MCP · Kunci API",
-  "Shared workspaces": "Ruang kerja bersama"
+  "Shared workspaces": "Ruang kerja bersama",
+  "The quoted post is not on {{platforms}}. A regular post without the quote will be published there.": "Postingan yang dikutip tidak ada di {{platforms}}. Postingan biasa tanpa kutipan akan diterbitkan di sana.",
+  "Only accounts that failed are tried again.": "Hanya akun yang gagal yang dicoba lagi.",
+  "retried publishing": "mencoba menerbitkan lagi"
 }

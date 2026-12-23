@@ -37,7 +37,7 @@ export function stale(): never {
 export async function runCommand(
   actor: Actor,
   workspaceId: string,
-  cmd: Exclude<WorkspaceCommand, { action: "release" }>,
+  cmd: Exclude<WorkspaceCommand, { action: "release" | "retry" }>,
   options?: { transaction: Tx; newPostId?: string; directPublish?: boolean },
 ) {
   const execute = async (

@@ -11,6 +11,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors
 import type { AccountResultsMap } from "@/types";
 
 import { workspaceFields, type Actor } from "./contracts";
+import { reachedNoPlatform } from "./delivery-outcome";
 
 import type { Prisma } from "@prisma/client";
 
@@ -215,6 +216,14 @@ export async function readWorkspace(
               },
             })
           : [];
+      const failedIds = web ? deliveries.filter((d) => d.status === "failed").map((d) => d.id) : [];
+      const checkpoints =
+        failedIds.length > 0
+          ? await tx.publishCheckpoint.findMany({
+              where: { postId: { in: failedIds } },
+              select: { postId: true, state: true },
+            })
+          : [];
       const lookup = new Map(metrics.map((row) => [row.postId + "/" + row.accountId, row]));
       const posts = workspace.posts.map((post) => ({
         ...post,
@@ -222,6 +231,13 @@ export async function readWorkspace(
           ...review,
           deliveries: review.deliveries.map(({ accountResults, ...delivery }) => ({
             ...delivery,
+            ...(web &&
+              delivery.status === "failed" && {
+                unsent: reachedNoPlatform(
+                  accountResults,
+                  checkpoints.filter((checkpoint) => checkpoint.postId === delivery.id),
+                ),
+              }),
             accounts: delivery.accounts.map((account) => {
               if (!web)
                 return { platform: account.platform, displayName: account.displayName, username: account.username };
@@ -232,6 +248,11 @@ export async function readWorkspace(
                 success: result?.platformData?.status === "FAILED" ? false : result?.success,
                 publicationConfirmed: result?.platformData?.status === "PUBLISH_COMPLETE",
                 completedAt: result?.completedAt,
+                ...(result?.success === false && {
+                  message: result.message,
+                  reconnect: result.error === "CREDENTIALS_ERROR",
+                  unknown: result.error === "PUBLISH_OUTCOME_UNKNOWN",
+                }),
                 postUrl: result?.postUrl && /^https?:\/\//i.test(result.postUrl) ? result.postUrl : undefined,
                 analytics: row?.fetchedAt
                   ? {

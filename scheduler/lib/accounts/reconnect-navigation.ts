@@ -11,7 +11,7 @@ export function recoveryReturnPath(value: string | null | undefined): string | n
     path === "/analytics" ||
     path === "/inbox" ||
     path === "/schedule" ||
-    /^\/posts\/[^/?#]+\/edit$/.test(path)
+    /^\/posts\/[^/?#]+(\/edit)?$/.test(path)
     ? value
     : null;
 }

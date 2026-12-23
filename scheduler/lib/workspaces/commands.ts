@@ -8,6 +8,7 @@ import { deliverWorkspaceInvitation } from "./invitations";
 import { normalizeWorkspaceLogo } from "./logo";
 import { runCommand } from "./posts";
 import { release } from "./release";
+import { retryDelivery } from "./retry-delivery";
 
 import type { Actor, personalWorkspaceFields, WorkspaceCommand } from "./contracts";
 import type { z } from "zod";
@@ -104,6 +105,10 @@ export async function applyWorkspaceCommand(actor: Actor, id: string, command: W
         }
     }
     return { id: saved[0].postId, ...(deliveryError ? { deliveryError } : {}) };
+  }
+  if (command.action === "retry") {
+    await retryDelivery(actor, id, command.postId, command.reviewId);
+    return { id: command.postId };
   }
   const result =
     command.action === "release"

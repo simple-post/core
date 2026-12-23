@@ -13,7 +13,15 @@ import { SectionLink as Link } from "@/components/visual/section-link";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { variantMedia } from "./preview";
-import { memberLabel, deliveryStatus, displayDate, workspacePostStatus, type Item, type Workspace } from "./types";
+import {
+  memberLabel,
+  deliveryStatus,
+  displayDate,
+  isGuest,
+  workspacePostStatus,
+  type Item,
+  type Workspace,
+} from "./types";
 import { workspaceHref } from "./workspace-href";
 
 export function TeamPosts({
@@ -32,7 +40,7 @@ export function TeamPosts({
     const review = post.reviews?.find((r) => r.id === post.currentReviewId);
     if (!review) return "";
     if (post.events.some((e) => e.reviewId === review.id && e.kind === "direct publish")) return "direct";
-    return review.decidedBy === review.requestedBy ? "self" : "peer";
+    return review.decidedBy === review.requestedBy && !isGuest(review.decidedBy) ? "self" : "peer";
   };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);

@@ -189,7 +189,9 @@ function CategoryRow({
                     !window.confirm(
                       [
                         copy("Scheduled posts on hold") + " · " + (category.postCounts?.scheduled ?? 0),
-                        copy("Overdue posts may publish as soon as you resume this category."),
+                        copy(
+                          "Overdue posts move to their next free posting slots. Posts without a free slot publish right away.",
+                        ),
                       ].join("\n"),
                     )
                   )

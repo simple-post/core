@@ -1,4 +1,4 @@
-import { timelineSeries } from "@/components/analytics/dashboard/timeline-series";
+import { timelineRows, timelineSeries } from "@/components/analytics/dashboard/timeline-series";
 import { getAnalyticsSummary } from "@/lib/post-analytics/query";
 import { prisma } from "@/lib/prisma";
 
@@ -119,4 +119,35 @@ it("keeps the original summary shape outside the web dashboard", async () => {
   expect(summary.timeline[0]).not.toHaveProperty("byAccount");
   expect(summary.timeline[0]).not.toHaveProperty("byPlatform");
   expect(timelineSeries(summary, "views", "total")[0].data.map((point) => point.value)).toEqual([400, null]);
+});
+
+it("aligns all lines on one axis with distinct strokes for accounts on the same platform", async () => {
+  const summary = await getAnalyticsSummary("user", filters);
+  const lines = timelineSeries(summary, "views", "byAccount");
+  const first = lines.find((line) => line.key === "0")!;
+  const second = lines.find((line) => line.key === "1")!;
+  expect(first.color).toEqual(second.color);
+  expect(first.dash).not.toEqual(second.dash);
+  expect(timelineRows(lines)[0]).toMatchObject({
+    start: summary.timeline[0].start,
+    [first.dataKey]: 100,
+    [second.dataKey]: 300,
+  });
+  const reordered = timelineSeries({ ...summary, byAccount: [...summary.byAccount].reverse() }, "views", "byAccount");
+  expect(reordered.find((line) => line.key === "1")?.dash).toBe(second.dash);
+});
+
+it("uses the union of follower dates without backfilling before the first reading", async () => {
+  jest.mocked(prisma.accountAnalyticsSnapshot.findMany).mockResolvedValueOnce([
+    { accountId: "0", day: new Date("2026-03-01"), followers: 21 },
+    { accountId: "2", day: new Date("2026-03-02"), followers: 35 },
+  ] as never);
+  const summary = await getAnalyticsSummary("user", filters);
+  const lines = timelineSeries(summary, "followers", "byPlatform");
+  const instagram = lines.find((line) => line.key === "instagram")!.dataKey;
+  const youtube = lines.find((line) => line.key === "youtube")!.dataKey;
+  expect(timelineRows(lines)).toEqual([
+    { start: Date.parse("2026-03-01"), [instagram]: 21, [youtube]: null },
+    { start: Date.parse("2026-03-02"), [instagram]: 21, [youtube]: 35 },
+  ]);
 });

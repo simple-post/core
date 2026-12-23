@@ -410,7 +410,12 @@ export function AnalyticsDashboard({
                     : copy("{{period}} · by publish date", { period: periodLabel })
                 }>
                 {summary ? (
-                  <TimelineChart summary={summary} metric={chartMetric} view={chartView} />
+                  <TimelineChart
+                    key={JSON.stringify([chartView, filters.platforms])}
+                    summary={summary}
+                    metric={chartMetric}
+                    view={chartView}
+                  />
                 ) : (
                   <div className="h-64 animate-pulse rounded-xl bg-secondary" />
                 )}

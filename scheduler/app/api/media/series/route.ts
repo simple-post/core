@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { mediaScope } from "@/lib/media-library/service";
 import { albumRequests, albumCommand } from "@/lib/media-series/albums";
-import { video, videoStages } from "@/lib/media-series/assets";
+import { video, videoPreviewPhoto, videoStages } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
 import { dayRequests, dayAgent, deleteDayDraft, listDays, saveDays } from "@/lib/media-series/day-store";
 import { batchSchema, rowsSchema, sourceSchema, startSchema } from "@/lib/media-series/plan";
@@ -143,6 +143,18 @@ export async function POST(req: NextRequest) {
     const userId = session.user.id;
     const body = await req.json();
     const workspaceId = await mediaScope(userId, body.workspaceId);
+    if (body.action === "previewPhoto") {
+      const assetId = z.string().min(1).max(128).parse(body.assetId);
+      const photo = await videoPreviewPhoto(userId, assetId, workspaceId);
+      return new Response(new Uint8Array(photo), {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, no-store",
+          "Cross-Origin-Resource-Policy": "same-origin",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     const input = requests.safeParse(body);
     if (!input.success) throw new LinkError("Check your selection, workspace and series settings.");
     return Response.json(await execute(userId, input.data, workspaceId), {

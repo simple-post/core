@@ -226,7 +226,7 @@ function ScopedAccountsPage({
       void confirmConnection();
       return;
     }
-    // A first connection continues to the dashboard checklist. Confirm the account there first.
+    // Confirm a first connection, then let the user choose the composer or the setup guide on the dashboard.
     const returnedFrom = connectionReturnPlatform("/accounts", searchParams);
     if (destination === "/" && returnedFrom) {
       setConnectionDone({ platform: returnedFrom, href: resumeRecoveryHref(destination) });
@@ -538,15 +538,6 @@ function ScopedAccountsPage({
     router.replace(params.size > 0 ? `/accounts?${params}` : "/accounts", { scroll: false });
   }
 
-  const continueAfterConnection = useCallback(() => {
-    if (connectionDone) router.replace(connectionDone.href, { scroll: false });
-  }, [connectionDone, router]);
-  useEffect(() => {
-    if (!connectionDone) return;
-    const timer = window.setTimeout(continueAfterConnection, 3500);
-    return () => window.clearTimeout(timer);
-  }, [connectionDone, continueAfterConnection]);
-
   if (connectionDone) {
     const connected = accounts
       .filter((account) => normalizePlatformId(account.platform) === connectionDone.platform)
@@ -558,7 +549,8 @@ function ScopedAccountsPage({
         accountLabel={
           connected ? getAccountDisplayName({ ...connected, platform: normalizePlatformId(connected.platform) }) : null
         }
-        onContinue={continueAfterConnection}
+        onWritePost={() => router.replace("/schedule")}
+        onContinueSetup={() => router.replace(connectionDone.href, { scroll: false })}
       />
     );
   }

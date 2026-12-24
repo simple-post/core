@@ -73,7 +73,11 @@ export function EditorMedia({
                       PDF
                     </div>
                   ) : (
-                    <img src={file.thumbnailUrl || file.url} alt={file.filename} className="size-full object-cover" />
+                    <img
+                      src={file.thumbnailUrl || file.url}
+                      alt={file.altText?.trim() || file.filename}
+                      className="size-full object-cover"
+                    />
                   )}
                 </div>
                 <Button

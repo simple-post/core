@@ -1,4 +1,4 @@
-import { accountIdsForPlatforms, parseSlotPrefill, slotCreateHref } from "@/lib/scheduling/slot-link";
+import { accountIdsForPlatforms, parseSlotPrefill, slotDestinations, slotCreateHref } from "@/lib/scheduling/slot-link";
 
 describe("slotCreateHref", () => {
   const slotId = "2026-09-07T14:00";
@@ -48,4 +48,25 @@ describe("slot prefill", () => {
     expect(accountIdsForPlatforms(accounts, ["x", "linkedin"])).toEqual(["a", "c", "d"]);
     expect(accountIdsForPlatforms(accounts, ["mastodon"])).toEqual([]);
   });
+});
+
+it("round-trips an explicit destination without broadening to other accounts on its platform", () => {
+  const accounts = [
+    { id: "first", platform: "x" },
+    { id: "second", platform: "x" },
+  ];
+  const url = new URL(
+    slotCreateHref({ slotId: "1", bigbang: true, accountIds: ["second"], category: "news" }),
+    "https://example.test",
+  );
+  const prefill = parseSlotPrefill((key) => url.searchParams.get(key));
+  expect(prefill.category).toBe("news");
+  expect(slotDestinations(accounts, prefill)).toEqual(["second"]);
+  expect(slotDestinations(accounts.slice(0, 1), { ...prefill, platforms: ["x"] })).toEqual([]);
+  expect(
+    slotDestinations(
+      accounts,
+      parseSlotPrefill(() => null),
+    ),
+  ).toBeUndefined();
 });

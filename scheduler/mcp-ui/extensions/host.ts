@@ -41,6 +41,7 @@ export async function callTool<T>(
   arguments_: Record<string, unknown> = {},
   payload: "structuredContent" | "_meta" = "structuredContent",
   timeout?: number,
+  onMeta?: (meta: Record<string, unknown>) => void,
 ): Promise<T> {
   const copy = widgetCopy(app);
   const request = { name, arguments: arguments_, _meta: { "openai/locale": widgetLocale(app) } };
@@ -51,6 +52,7 @@ export async function callTool<T>(
       item?.type === "text" ? item.text.split("\nSIMPLEPOST_ERROR")[0] : copy("The action could not be completed."),
     );
   }
+  onMeta?.(result._meta ?? {});
   return result[payload] as T;
 }
 

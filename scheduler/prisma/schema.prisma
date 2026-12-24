@@ -20,6 +20,7 @@ enum Feature {
   VIDEO_EDITOR
   FEED
   BIGBANG
+  INSTAGRAM_ADVANCED
 }
 
 model UserFeature {
@@ -202,6 +203,8 @@ model UserSubscription {
   stripeCustomerId     String
   stripeSubscriptionId String?   @unique
   stripePriceId        String?
+  billingInterval      String?
+  billingCurrency      String?
   stripeProductId      String?
   planKey              String?
   // Support-managed monthly allowance; null retains the subscribed plan's limit.

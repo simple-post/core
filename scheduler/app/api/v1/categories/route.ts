@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { createCategory, listCategories } from "@/lib/categories/service";
-import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { requireSchedulingSession } from "@/lib/scheduling/request-auth";
 import { handleApiError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +14,10 @@ function workspaceParam(req: NextRequest): string | null {
 // GET /api/v1/categories[?workspace=<id>] - Post categories of the Personal or a team workspace (BIGBANG).
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireReadAuth(req);
+    const workspaceId = workspaceParam(req);
+    const session = await requireSchedulingSession(req, workspaceId);
     await requireBigBangScheduling(session.user.id);
-    const categories = await listCategories(session.user.id, workspaceParam(req), { includePostCounts: true });
+    const categories = await listCategories(session.user.id, workspaceId, { includePostCounts: true });
     return NextResponse.json({ categories });
   } catch (error) {
     return handleApiError(error, req);
@@ -26,9 +27,10 @@ export async function GET(req: NextRequest) {
 // POST /api/v1/categories[?workspace=<id>] - Create a category (workspace Admin for team workspaces).
 export async function POST(req: NextRequest) {
   try {
-    const session = await requireAuth(req);
+    const workspaceId = workspaceParam(req);
+    const session = await requireSchedulingSession(req, workspaceId);
     await requireBigBangScheduling(session.user.id);
-    const category = await createCategory(session.user.id, workspaceParam(req), await req.json());
+    const category = await createCategory(session.user.id, workspaceId, await req.json());
     return NextResponse.json({ category }, { status: 201 });
   } catch (error) {
     return handleApiError(error, req);

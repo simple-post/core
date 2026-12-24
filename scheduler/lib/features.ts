@@ -1,5 +1,6 @@
 import { Feature } from "@prisma/client";
 
+import { pricingEnabled } from "@/lib/billing/plans";
 import { appSettings } from "@/lib/config/runtime";
 import { serverMessage } from "@/lib/i18n/server";
 import { prisma } from "@/lib/prisma";
@@ -13,8 +14,18 @@ import { ForbiddenError } from "@/lib/utils/errors";
  * are ignored so a typo cannot switch something unintended on.
  */
 function globallyEnabledFeatures(): Set<Feature> {
-  const configured = appSettings.GLOBAL_FEATURES;
-  if (!configured) return new Set();
+  const configured = appSettings.GLOBAL_FEATURES ?? "";
+  const launch: Feature[] = pricingEnabled()
+    ? [
+        Feature.BIGBANG,
+        Feature.VIDEO_EDITOR,
+        Feature.MEDIA,
+        Feature.TEAM_WORKSPACES,
+        Feature.POST_ANALYTICS,
+        Feature.SOCIAL_INBOX,
+      ]
+    : [];
+  if (!configured) return new Set(launch);
 
   // Private pilots require a user_feature row even if listed in GLOBAL_FEATURES.
   const privatePilots = new Set<Feature>([
@@ -24,14 +35,16 @@ function globallyEnabledFeatures(): Set<Feature> {
     Feature.TEAM_WORKSPACES,
     Feature.VIDEO_EDITOR,
     Feature.BIGBANG,
+    Feature.INSTAGRAM_ADVANCED,
   ]);
   const known = new Set<string>(Object.values(Feature).filter((feature) => !privatePilots.has(feature)));
-  return new Set(
-    configured
+  return new Set([
+    ...launch,
+    ...configured
       .split(",")
       .map((name) => name.trim().toUpperCase())
       .filter((name): name is Feature => known.has(name)),
-  );
+  ]);
 }
 
 /** User relation predicate for background jobs that run without an authenticated session. */
@@ -74,6 +87,13 @@ export async function requireSocialInbox(userId: string): Promise<void> {
 export async function requireFeed(userId: string): Promise<void> {
   if (!(await hasFeature(userId, Feature.FEED))) {
     throw new ForbiddenError(serverMessage("The Feed is not enabled for this account."));
+  }
+}
+
+export async function requireInstagramAdvanced(userId: string): Promise<void> {
+  await requireBigBang(userId);
+  if (!(await hasFeature(userId, Feature.INSTAGRAM_ADVANCED))) {
+    throw new ForbiddenError(serverMessage("This feature is not enabled for this account."));
   }
 }
 

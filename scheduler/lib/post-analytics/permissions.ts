@@ -1,7 +1,7 @@
-import { appSettings } from "@/lib/config/runtime";
 import { supportsAccountAnalytics, supportsPostAnalytics, type AnalyticsStatus } from "@simple-post/sdk/analytics";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { appSettings } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 
 /**
@@ -36,7 +36,7 @@ function enabledPlatforms(): Set<string> {
   const configured = appSettings.OAUTH_ANALYTICS_SCOPES;
   if (configured === undefined) {
     const defaults = new Set(["facebook", "instagram", "threads", "tiktok"]);
-    // TikTok's extended scopes are pending approval for the hosted production app.
+    // The hosted production image opts into TikTok explicitly in hosted-production.cjs.
     if (env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, "") === "https://app.simplepost.social") defaults.delete("tiktok");
     return defaults;
   }

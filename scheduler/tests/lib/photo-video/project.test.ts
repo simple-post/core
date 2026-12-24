@@ -31,3 +31,11 @@ it("defaults hosted videos to parallax and edits the motion and depth intensity 
   const still = changeVideoProject(zoom, { motion: "still" });
   expect(still.shots[0].zoom).toBeUndefined();
 });
+
+it("preserves the LaMa selection across edits and supports per-shot overrides", () => {
+  const project = makeVideoProject(assets, {});
+  expect(project.shots[0].lama).toBeUndefined();
+  const next = changeVideoProject(project, { lama: true, shots: [{ id: project.shots[1].id, lama: false }] });
+  const edited = changeVideoProject(next, { parallaxIntensity: 0.22 });
+  expect(edited.shots.map((s) => s.lama)).toEqual([true, false, true, true, true, true]);
+});

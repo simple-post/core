@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { Check, Loader2, Zap } from "lucide-react";
 
@@ -16,6 +16,7 @@ import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { useNextSlots } from "@/hooks/use-scheduling";
 import { scheduledTimeMessage } from "@/lib/i18n/scheduled-time-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { slotOccurrenceKey } from "@/lib/posting-slots/occurrences";
 import {
   canStaggerPlatforms,
   distinctPlatforms,
@@ -80,26 +81,36 @@ export function BigBangSchedulePicker({
   const times = effectivePlatformTimes(platforms, staggering ? stagger.platformTimes : {}, singleWall);
   const errors = staggering ? platformTimeErrors(platforms, times, singleWall) : {};
 
-  const next = useNextSlots({
-    ...(!stagger && { sharedTime: true }),
+  const request = {
     accountIds: accounts.map((account) => account.id),
     categoryId: scheduling.categoryId,
     workspaceId,
     excludePostId,
     after: after?.toISOString(),
-  });
+  };
+  const next = useNextSlots({ ...request, ...(!stagger && { sharedTime: true }) });
+  const noShared = !stagger && accounts.length > 1 && next.data?.platforms.length === 0;
+  const scope = JSON.stringify([workspaceId, scheduling.categoryId, [...request.accountIds].sort()]);
+  const [appliedScope, setAppliedScope] = useState<string | null>(null);
   const nextSchedule = useMemo(() => (next.data ? scheduleFromNextSlots(next.data.platforms) : null), [next.data]);
 
-  const formatTime = (value: string) =>
-    new Intl.DateTimeFormat(locale, {
+  const formatTime = (value: string) => {
+    const date = new Date(value);
+    // Keep an invalid local wall time visible instead of displaying the next hour.
+    if (value.length === 16 && Number.isFinite(date.getTime()) && slotOccurrenceKey(date) !== value)
+      return value.replace("T", " · ");
+    return new Intl.DateTimeFormat(locale, {
       weekday: "short",
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
-    }).format(new Date(value));
+    }).format(date);
+  };
   const nextSummary = (() => {
     const platformSlots = next.data?.platforms ?? [];
+    if (noShared)
+      return copy("No shared slot. Choose a custom time for all accounts or schedule each account separately.");
     if (next.data && platformSlots.length === 0) return copy("Pick a custom time below or free up a slot.");
     if (platformSlots.length === 0) return "";
     if (new Set(platformSlots.map((slot) => slot.scheduledFor)).size === 1)
@@ -117,6 +128,7 @@ export function BigBangSchedulePicker({
     if (!nextSchedule) return;
     if (staggering && !nextIsSelected && !window.confirm(copy("This will replace the individual times for this post.")))
       return;
+    setAppliedScope(scope);
     const { date, time } = splitWallTime(nextSchedule.earliest);
     stagger?.setPlatformTimes(nextSchedule.platformTimes);
     stagger?.setPerPlatform(nextSchedule.perPlatform && canStagger);
@@ -135,6 +147,7 @@ export function BigBangSchedulePicker({
       )
     )
       return;
+    setAppliedScope(null);
     stagger?.setPerPlatform(on);
     if (!on) return;
     // Start from the time already chosen, or from the suggested next slots.
@@ -149,6 +162,7 @@ export function BigBangSchedulePicker({
   };
 
   const setPlatformTime = (platform: string, value: string) => {
+    setAppliedScope(null);
     const updated = { ...times, [platform]: value };
     stagger?.setPlatformTimes(updated);
     // The single time follows the earliest platform, so validation and previews have one representative time.
@@ -214,6 +228,12 @@ export function BigBangSchedulePicker({
           </span>
           {nextIsSelected ? <Check className="ml-auto h-4 w-4 shrink-0 text-primary" aria-hidden /> : null}
         </button>
+        {noShared && <IndividualSuggestions request={request} formatTime={formatTime} />}
+        {appliedScope && appliedScope !== scope && !nextIsSelected && (
+          <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+            {copy("Accounts or category changed. Review the times or select the next slot again.")}
+          </p>
+        )}
 
         <div className="flex items-center gap-3">
           <span className="h-px flex-1 bg-border" />
@@ -248,8 +268,14 @@ export function BigBangSchedulePicker({
           hideLabel
           scheduledDate={scheduledDate}
           scheduledTime={scheduledTime}
-          onScheduledDateChange={onScheduledDateChange}
-          onScheduledTimeChange={onScheduledTimeChange}
+          onScheduledDateChange={(value) => {
+            setAppliedScope(null);
+            onScheduledDateChange(value);
+          }}
+          onScheduledTimeChange={(value) => {
+            setAppliedScope(null);
+            onScheduledTimeChange(value);
+          }}
         />
       )}
 
@@ -307,5 +333,25 @@ export function BigBangSchedulePicker({
         />
       </p>
     </div>
+  );
+}
+
+function IndividualSuggestions({
+  request,
+  formatTime,
+}: {
+  request: Parameters<typeof useNextSlots>[0];
+  formatTime: (value: string) => string;
+}) {
+  const { data } = useNextSlots(request);
+  if (!data?.accounts.length) return null;
+  return (
+    <ul className="text-sm text-muted-foreground">
+      {data.accounts.map((row) => (
+        <li key={row.accountId}>
+          {getPlatformName(row.platform)} · {formatTime(row.scheduledFor)}
+        </li>
+      ))}
+    </ul>
   );
 }

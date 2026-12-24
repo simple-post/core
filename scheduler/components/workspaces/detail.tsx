@@ -9,17 +9,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { UiCopy } from "@/components/ui-copy";
 import { getPlatformName, normalizePlatformId } from "@/components/visual/platforms";
 import { ScheduleButton, DeletePostAction } from "@/components/visual/post-actions";
 import { SectionLink as Link } from "@/components/visual/section-link";
+import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Snapshot } from "@/lib/workspaces/contracts";
+import { isGuest } from "@/lib/workspaces/guests";
 
 import { WorkspacePreview } from "./preview";
 import {
   memberLabel,
   canChangeDelivery,
+  reviewActorLabel,
   displayDate,
   platformName,
   variantKey,
@@ -44,6 +48,7 @@ const activity = (copy: SourceCopy): Record<string, string> => ({
   "delivery removed": copy("removed a SimplePost delivery"),
   comment: copy("commented"),
   scheduled: copy("scheduled the approved version"),
+  retried: copy("retried publishing"),
   "published natively": copy("recorded a previously published post"),
 });
 
@@ -159,8 +164,18 @@ export function PostDetail({
     publishable;
   const canSchedule = editor || (!readOnly && w.member.approver);
   const deliveries = review?.deliveries ?? [];
+  const failed = state.kind === "approved" && deliveries.some((delivery) => delivery.status === "failed");
+  // A retry never reaches an account whose result is unknown or that was disconnected.
+  const retryable =
+    failed &&
+    deliveries.some(
+      (delivery) =>
+        delivery.status === "failed" &&
+        (!delivery.accounts.some((account) => account.unknown || account.disconnected) ||
+          delivery.accounts.some((account) => !account.success && !account.unknown && !account.disconnected)),
+    );
   const canReset = canChangeDelivery(p);
-  const approver = !readOnly && w.member.approver && canReset;
+  const approver = !readOnly && w.member.approver;
   const draft = w.states.find((s) => s.kind === "draft");
   return (
     <article className="@container min-w-0 space-y-5 rounded-2xl border border-border bg-card p-4 sm:p-6">
@@ -169,7 +184,7 @@ export function PostDetail({
           <div className="min-w-0 space-y-2">
             <Badge variant="secondary">{label}</Badge>
           </div>
-          {(editor || approver) && (
+          {(editor || (approver && canReset)) && (
             <div className="flex flex-wrap gap-1">
               {editor && shareAction}
               {canReset && (
@@ -186,7 +201,7 @@ export function PostDetail({
                   <Pencil aria-hidden /> {copy("Edit post")}
                 </Button>
               )}
-              {approver && draft && state.kind !== "draft" && (
+              {approver && canReset && draft && state.kind !== "draft" && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -463,15 +478,54 @@ export function PostDetail({
                             {copy("Analytics")} · {copy("No data yet")}
                           </span>
                         ))}
+                      {account.message && (
+                        <p className="basis-full text-destructive wrap-anywhere">
+                          {account.disconnected
+                            ? copy("This account was disconnected, so nothing was sent to it.")
+                            : account.message}
+                        </p>
+                      )}
+                      {account.reconnect && account.id && ownsConnections && !readOnly && (
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={reconnectHref(account.id, workspaceHref("/posts/" + p.id, w.id), w.id)}>
+                            <UiCopy
+                              source="Reconnect <part1></part1>"
+                              components={{ part1: <>{getPlatformName(account.platform)}</> }}
+                            />
+                          </Link>
+                        </Button>
+                      )}
                     </div>
                   );
                 })}
-                {delivery.status === "failed" && delivery.errorMessage && (
-                  <p className="basis-full text-sm text-destructive wrap-anywhere">{delivery.errorMessage}</p>
-                )}
+                {delivery.status === "failed" &&
+                  delivery.errorMessage &&
+                  !delivery.accounts.some((account) => account.message) && (
+                    <p className="basis-full text-sm text-destructive wrap-anywhere">{delivery.errorMessage}</p>
+                  )}
               </li>
             );
           })}
+          {retryable && approver && review && (
+            <li className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                {copy("Only accounts that failed are tried again.")}
+              </p>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await run({ action: "retry", postId: p.id, reviewId: review.id });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}>
+                {busy ? copy("Publishing") : copy("Retry")}
+              </Button>
+            </li>
+          )}
         </ul>
       )}
       <div className="grid items-start gap-5 @min-[52rem]:grid-cols-[minmax(0,1fr)_20rem]">
@@ -497,17 +551,20 @@ export function PostDetail({
                     <Badge variant="secondary">
                       {p.events.some((event) => event.reviewId === r.id && event.kind === "direct publish")
                         ? copy("Direct publishing")
-                        : r.outcome === "approved" && r.decidedBy === r.requestedBy
+                        : r.outcome === "approved" && r.decidedBy === r.requestedBy && !isGuest(r.decidedBy)
                           ? copy("Self-approved")
                           : (r.outcome && reviewOutcomes(copy)[r.outcome]) || copy("Awaiting decision")}
                     </Badge>
-                    <span className="text-xs text-muted-foreground wrap-anywhere">
-                      {copy("Submitted")} · {memberLabel(w.members, r.requestedBy, copy)} ·{" "}
-                      <time dateTime={r.requestedAt}>{displayDate(r.requestedAt, locale)}</time>
-                    </span>
+                    {/* A guest who approves a draft directly never submitted it. */}
+                    {!isGuest(r.requestedBy) && (
+                      <span className="text-xs text-muted-foreground wrap-anywhere">
+                        {copy("Submitted")} · {reviewActorLabel(w, p, r.requestedBy, copy)} ·{" "}
+                        <time dateTime={r.requestedAt}>{displayDate(r.requestedAt, locale)}</time>
+                      </span>
+                    )}
                     {r.decidedBy && (
                       <span className="text-xs text-muted-foreground wrap-anywhere">
-                        {copy("Last decision")} · {memberLabel(w.members, r.decidedBy, copy)}{" "}
+                        {copy("Last decision")} · {reviewActorLabel(w, p, r.decidedBy, copy)}{" "}
                         {r.decidedAt && <time dateTime={r.decidedAt}> · {displayDate(r.decidedAt, locale)}</time>}
                       </span>
                     )}

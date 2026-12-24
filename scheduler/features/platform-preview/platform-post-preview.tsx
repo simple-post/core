@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { type PostPreviewData, type PreviewMedia } from "@simple-post/preview-react";
 import { FileText } from "lucide-react";
 
-import { getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
+import { normalizePlatformId, getAccountDisplayName, getPlatformById } from "@/components/visual/platforms";
 import { PreviewSwitcher } from "@/components/visual/preview-switcher";
 import { LinkedInPdfCarouselPreview } from "@/features/platform-preview/linkedin-pdf-carousel-preview";
 import { useUiTranslation } from "@/lib/i18n/client";
@@ -35,6 +35,8 @@ interface PlatformPostPreviewProps {
   thread?: ThreadSegment[];
   /** When the post goes out, shown as the post's timestamp. Defaults to now. */
   previewDate?: Date | null;
+  accountSchedules?: { accountId: string; scheduledFor: Date | string }[];
+  platformTimes?: Record<string, string>;
   /** Whether the user has the BIGBANG feature for LinkedIn PDF carousel previews. */
   pdfPreviewEnabled?: boolean;
 }
@@ -91,6 +93,7 @@ function toPreviewMedia(media: MediaFile[]): PreviewMedia[] {
       url: file.url,
       thumbnailUrl: file.thumbnailUrl,
       filename: file.filename,
+      alt: file.altText?.trim() || undefined,
     }));
 }
 
@@ -143,7 +146,7 @@ function SavedPostSegment({ message, media }: { message: string; media?: MediaFi
             key={file.id}
             className="max-h-96 max-w-full rounded-lg object-contain"
             src={file.url}
-            alt={file.filename}
+            alt={file.altText?.trim() || file.filename}
             loading="lazy"
           />
         );
@@ -172,6 +175,8 @@ export function PlatformPostPreview({
   accountOverrides = {},
   thread = [],
   previewDate: publishDate,
+  accountSchedules,
+  platformTimes,
   pdfPreviewEnabled = false,
 }: PlatformPostPreviewProps) {
   const { copy } = useUiCopy();
@@ -192,7 +197,6 @@ export function PlatformPostPreview({
   const [selectedPlatform, setSelectedPlatform] = useState<PreviewPlatform | null>(null);
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [now] = useState(() => new Date());
-  const previewDate = publishDate ?? now;
 
   const active =
     platformAccounts.find((entry) =>
@@ -202,6 +206,14 @@ export function PlatformPostPreview({
     ) ?? platformAccounts[0];
   const platform = active?.platform;
   const activeAccount = active?.account;
+  const scheduled =
+    activeAccount &&
+    (accountSchedules?.find((row) => row.accountId === activeAccount.id)?.scheduledFor ??
+      platformTimes?.[normalizePlatformId(activeAccount.platform)]);
+  const previewDate = useMemo(() => {
+    const date = scheduled ? new Date(scheduled) : null;
+    return date && Number.isFinite(date.getTime()) ? date : (publishDate ?? now);
+  }, [scheduled, publishDate, now]);
   const profilePicture = usePreviewPhoto(activeAccount, platform);
   const platformConfig = platform ? getPlatformById(platform) : undefined;
 

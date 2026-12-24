@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useWorkspaceReadOnly } from "@/hooks/use-billing";
+import { useBillingStatus, useWorkspaceReadOnly } from "@/hooks/use-billing";
 import { appSettings } from "@/lib/config/runtime";
 import { useUiTranslation } from "@/lib/i18n/client";
 import type { createTranslator, MessageKey } from "@/lib/i18n/translate";
@@ -81,7 +81,8 @@ function describeKeyError(error: unknown, fallback: MessageKey, t: ReturnType<ty
 export default function ApiKeysPage() {
   const { copy } = useUiCopy();
   const { locale, t } = useUiTranslation();
-  const readOnly = useWorkspaceReadOnly();
+  const { data: billing } = useBillingStatus();
+  const readOnly = useWorkspaceReadOnly() || billing?.plan?.limits.apiAccess === false;
   const [keys, setKeys] = useState<ApiKeyRecord[]>([]);
   const [name, setName] = useState<string>();
   const [loading, setLoading] = useState(true);
@@ -377,7 +378,7 @@ export default function ApiKeysPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => deactivateKey(key)}
-                        disabled={readOnly || !key.active || busyKeyId === key.id}
+                        disabled={!key.active || busyKeyId === key.id}
                         className="gap-1.5 text-destructive hover:border-destructive/40 hover:text-destructive">
                         <Ban className="h-3.5 w-3.5" />
                         {t("deactivateKey")}

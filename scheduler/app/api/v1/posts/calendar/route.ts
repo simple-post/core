@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { PostsModel } from "@/lib/db";
+import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireReadAuth } from "@/lib/middleware/auth";
+import { prisma } from "@/lib/prisma";
 import { categoryFilterFromSearchParams } from "@/lib/scheduling/access";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
@@ -46,16 +48,31 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const external = isExternalRestSession(session);
     const repository = new PostsModel(
       session.user.id,
-      isExternalRestSession(session) ? await externalPostListFilter(session.user.id) : undefined,
+      external ? await externalPostListFilter(session.user.id) : undefined,
     );
     const category = await categoryFilterFromSearchParams(session.user.id, searchParams);
     const [posts, threadsSchedules] = await Promise.all([
       repository.getPostsBetween(from, to, category ? { category } : {}),
       listThreadsScheduleMarkers(session.user.id, from, to),
     ]);
-    return NextResponse.json({ posts, threadsSchedules });
+    // Series names are private calendar labels. Keep the published caption untouched.
+    const captionlessIds = external ? [] : posts.filter((post) => !post.message.trim()).map((post) => post.id);
+    if (captionlessIds.length === 0 || !(await hasFeature(session.user.id, "MEDIA"))) {
+      return NextResponse.json({ posts, threadsSchedules });
+    }
+
+    const outputs = await prisma.mediaSeriesOutput.findMany({
+      where: { postId: { in: captionlessIds }, series: { userId: session.user.id, workspaceId: null } },
+      select: { postId: true, series: { select: { name: true } } },
+    });
+    const names = new Map(outputs.map(({ postId, series }) => [postId, series.name]));
+    return NextResponse.json({
+      posts: posts.map((post) => (names.has(post.id) ? { ...post, seriesName: names.get(post.id) } : post)),
+      threadsSchedules,
+    });
   } catch (error) {
     return handleApiError(error, req);
   }

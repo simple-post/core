@@ -14,6 +14,7 @@ import { useTrialPostAllowance } from "@/components/billing/trial-post-allowance
 import { Navbar } from "@/components/navbar";
 import { PostContentEditor } from "@/components/post-content-editor";
 import { useOptionalPostDraft, usePostDraft } from "@/components/post-draft-context";
+import { useOptionalComposerSchedule } from "@/components/scheduling/composer-schedule";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -25,7 +26,10 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { useFeatures } from "@/hooks/use-features";
 import { getAccountDisplayName, getPlatformById } from "@/lib/config";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { tagPostContent } from "@/lib/link-utm/apply";
+import { normalizeLinkUtm } from "@/lib/link-utm/schema";
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
+import { canStaggerPlatforms } from "@/lib/scheduling/per-platform-times";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import { getDraftScheduledFor } from "@/lib/validations/scheduled-time";
 import type { MediaFile, ThreadSegment } from "@/types";
@@ -68,6 +72,8 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
 
   const {
     workspaceId,
+    linkUtm,
+    planning,
     message,
     media,
     thread,
@@ -105,6 +111,16 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
   const effectiveMessage = overrideEnabled ? overrideMessage : message;
   const effectiveMedia = overrideEnabled ? overrideMedia : media;
   const effectiveThread = overrideEnabled ? overrideThread : thread;
+  const scheduling = useOptionalComposerSchedule()?.scheduling;
+  const showTimes =
+    scheduling?.enabled &&
+    scheduling.perPlatform &&
+    postingMode === "schedule" &&
+    canStaggerPlatforms(accounts.filter((entry) => selectedAccountIds.includes(entry.id)));
+  const shown = tagPostContent(
+    { message: effectiveMessage, thread: effectiveThread },
+    bigBangEnabled ? normalizeLinkUtm(linkUtm) : null,
+  );
   const trialAllowance = useTrialPostAllowance({
     platforms: account ? [account.platform] : [],
     threadSegments: effectiveThread.length + 1,
@@ -292,10 +308,11 @@ function AccountCustomizeContent({ backHref, backLabel }: AccountCustomizePagePr
 
           <div className="lg:sticky lg:top-24 self-start">
             <PlatformPostPreview
-              message={effectiveMessage}
+              message={shown.message}
               media={effectiveMedia}
-              thread={effectiveThread}
-              previewDate={getDraftScheduledFor(postingMode, scheduledDate, scheduledTime)}
+              thread={shown.thread}
+              platformTimes={showTimes ? scheduling.platformTimes : undefined}
+              previewDate={getDraftScheduledFor(planning?.mode ?? postingMode, scheduledDate, scheduledTime)}
               selectedAccounts={[account]}
               accountOptions={accountOptions}
               pdfPreviewEnabled={bigBangEnabled}

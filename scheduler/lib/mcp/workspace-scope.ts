@@ -1,5 +1,7 @@
 import { reconnectHref } from "@/lib/accounts/reconnect-navigation";
+import { pricingEnabled } from "@/lib/billing/plans";
 import { hasFeature } from "@/lib/features";
+import { prisma } from "@/lib/prisma";
 import { NotFoundError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
 import { workspaceIdSchema } from "@/lib/workspaces/contracts";
@@ -14,7 +16,9 @@ export const mcpWorkspaceId = workspaceIdSchema.optional().describe("Team worksp
 
 export async function hasTeamWorkspaceMcpAccess(userId: string, scope: string | null | undefined) {
   return (
-    (hasMcpScope(scope, "posts:read") || hasMcpScope(scope, "posts:write")) && hasFeature(userId, "TEAM_WORKSPACES")
+    (hasMcpScope(scope, "posts:read") || hasMcpScope(scope, "posts:write")) &&
+    (await hasFeature(userId, "TEAM_WORKSPACES")) &&
+    (!pricingEnabled() || !!(await prisma.teamMember.findFirst({ where: { userId }, select: { workspaceId: true } })))
   );
 }
 

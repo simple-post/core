@@ -3,11 +3,16 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import { hasFeature } from "@/lib/features";
+import { createLogger, serializeError } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { ApiError, ForbiddenError, NotFoundError } from "@/lib/utils/errors";
 import { authorize, membership, lockWorkspace, type Tx } from "@/lib/workspaces/access";
 import { workspaceIdSchema } from "@/lib/workspaces/contracts";
+import { guestActorId } from "@/lib/workspaces/guests";
 import { applyReviewAction, stale } from "@/lib/workspaces/posts";
+import { releasePlanned } from "@/lib/workspaces/release";
+
+const log = createLogger("post-shares");
 
 const recipient = z.object({
   name: z.string().trim().min(1).max(80),
@@ -19,6 +24,7 @@ const requestSchema = z
     workspaceId: workspaceIdSchema.optional(),
     recipient: recipient.optional(),
     revokeId: workspaceIdSchema.optional(),
+    listOnly: z.boolean().optional(),
   })
   .strict();
 
@@ -28,7 +34,7 @@ async function requirePilot(id: string, team: boolean) {
 }
 
 export async function manageShares(creatorId: string, input: unknown) {
-  const { postId, workspaceId, recipient, revokeId } = requestSchema.parse(input);
+  const { postId, workspaceId, recipient, revokeId, listOnly } = requestSchema.parse(input);
   await requirePilot(creatorId, !!workspaceId);
   return prisma.$transaction(async (tx) => {
     const fixedKey = (workspaceId ? "team:" : "personal:") + postId;
@@ -46,17 +52,19 @@ export async function manageShares(creatorId: string, input: unknown) {
     }
     const target = workspaceId ? { teamPostId: postId } : { postId };
     const visible = { ...target, ...(!admin && { OR: [{ fixedKey }, { creatorId, permission: { not: "approve" } }] }) };
-    const token = randomBytes(32).toString("base64url");
-    if (revokeId) {
-      await tx.postShare.deleteMany({ where: { ...visible, id: revokeId } });
-    } else if (recipient) {
-      await tx.postShare.create({ data: { ...target, creatorId, token, ...recipient } });
-    } else {
-      await tx.postShare.upsert({
-        where: { fixedKey },
-        create: { ...target, creatorId, fixedKey, permission: "view", token },
-        update: { creatorId },
-      });
+    if (!listOnly) {
+      const token = randomBytes(32).toString("base64url");
+      if (revokeId) {
+        await tx.postShare.deleteMany({ where: { ...visible, id: revokeId } });
+      } else if (recipient) {
+        await tx.postShare.create({ data: { ...target, creatorId, token, ...recipient } });
+      } else {
+        await tx.postShare.upsert({
+          where: { fixedKey },
+          create: { ...target, creatorId, fixedKey, permission: "view", token },
+          update: { creatorId },
+        });
+      }
     }
     return tx.postShare.findMany({
       where: visible,
@@ -88,7 +96,7 @@ export const publicRequest = z.object({
 });
 
 export async function respond(token: string, action: NonNullable<z.infer<typeof publicRequest>["action"]>) {
-  return prisma.$transaction(async (tx) => {
+  const approval = await prisma.$transaction(async (tx) => {
     const link = await tx.postShare.findUnique({
       where: { token },
       select: { teamPost: { select: { workspaceId: true } } },
@@ -106,7 +114,7 @@ export async function respond(token: string, action: NonNullable<z.infer<typeof 
       where: { id: share.teamPostId },
       include: { state: true, workspace: { select: { creatorId: true } } },
     });
-    const actor = { id: "guest:" + share.id, name: share.name + " (guest)" };
+    const actor = { id: guestActorId(share.id), name: share.name + " (guest)" };
     const postId = post.id;
     if (action.kind === "comment") {
       // Serialize this check with the event insert under the existing workspace lock.
@@ -118,13 +126,31 @@ export async function respond(token: string, action: NonNullable<z.infer<typeof 
       return;
     }
     if (action.revision !== post.revision) stale();
-    await applyReviewAction(
+    const pendingId = post.state.kind === "review" ? post.currentReviewId : null;
+    const result = await applyReviewAction(
       tx,
       post,
       actor,
-      post.state.kind === "review" && post.currentReviewId
-        ? { action: "decide", postId, reviewId: post.currentReviewId, outcome: "approved", body: "" }
+      pendingId
+        ? { action: "decide", postId, reviewId: pendingId, outcome: "approved", body: "" }
         : { action: "approve", postId, revision: action.revision },
     );
+    const reviewId = pendingId ?? result?.id;
+    if (!reviewId) return;
+    return { guest: actor, postId, reviewId, workspaceId: post.workspaceId, creatorId: share.creatorId };
   });
+  if (!approval) return;
+  const { guest, postId, reviewId, workspaceId, creatorId } = approval;
+  try {
+    // resolveShare confirmed that the admin who made this link may still approve,
+    // so their membership authorizes the release. The activity names the guest.
+    const admin = await prisma.user.findUniqueOrThrow({
+      where: { id: creatorId },
+      select: { id: true, email: true, emailVerified: true, name: true },
+    });
+    await releasePlanned(admin, workspaceId, postId, reviewId, guest);
+  } catch (error) {
+    // The approval is saved and the guest cannot fix this. The post page offers the team a retry.
+    log.error({ err: serializeError(error), postId }, "Could not schedule a post approved by a guest");
+  }
 }

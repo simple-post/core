@@ -72,6 +72,8 @@ export function getSlotOccurrencesInRange(slots: PostingSlotConfig[], rangeStart
       if (!time) continue;
 
       const occurrence = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), time.hour, time.minute);
+      // A spring-forward gap has no such wall time. Do not invent a later slot.
+      if (occurrence.getHours() !== time.hour || occurrence.getMinutes() !== time.minute) continue;
       if (occurrence >= rangeStart && occurrence < rangeEnd) {
         occurrences.set(slotOccurrenceKey(occurrence), occurrence);
       }

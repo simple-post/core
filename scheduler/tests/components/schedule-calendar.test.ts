@@ -5,8 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ScheduleCalendar } from "@/components/schedule-calendar";
 import { ScheduleCalendarProvider } from "@/components/schedule-calendar-context";
 import { PlannerCalendar } from "@/components/workspaces/calendar";
-import { WorkspaceCalendar } from "@/components/workspaces/workspace-calendar";
 import type { Workspace } from "@/components/workspaces/types";
+import { WorkspaceCalendar } from "@/components/workspaces/workspace-calendar";
 import { usePostingSlots } from "@/hooks/use-posting-slots";
 import { useCalendarPosts } from "@/hooks/use-posts";
 import { useScopedPostingSlots } from "@/hooks/use-scheduling";
@@ -81,6 +81,31 @@ it("renders a separate post link for every post at the same time in compact and 
   // One badge per platform per post, in both agenda and compact views.
   expect(html.match(/title="LinkedIn"/g)).toHaveLength(6);
   expect(html.match(/title="Instagram"/g)).toHaveLength(6);
+});
+
+it("uses the series name only for captionless posts in the agenda and compact calendar", () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 8, 7, 9));
+  const posts = [
+    { message: " ", seriesName: "USA 2019" },
+    { message: "My caption", seriesName: "Hidden series name" },
+    { message: "" },
+  ].map((post, index) => ({
+    ...post,
+    id: String(index),
+    status: "scheduled",
+    scheduledFor: new Date(2026, 8, 7, 12),
+    accountIds: ["one"],
+    media: [],
+  }));
+  jest.mocked(usePostingSlots).mockReturnValue({ data: [], isLoading: false } as never);
+  jest.mocked(useCalendarPosts).mockReturnValue({ data: posts, isLoading: false } as never);
+  const html = renderToStaticMarkup(
+    createElement(ScheduleCalendarProvider, { children: createElement(ScheduleCalendar) }),
+  );
+  for (const label of ["USA 2019", "My caption", "Untitled post"]) {
+    expect(html.split(`>${label}<`)).toHaveLength(3);
+  }
+  expect(html).not.toContain("Hidden series name");
 });
 
 it("opens a Threads placeholder in place with a link to the native schedule", () => {

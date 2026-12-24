@@ -59,10 +59,7 @@ export function Thumbnail({ item }: { item: Item }) {
             remember(undefined);
             reject(src);
           }}
-          className={
-            "pointer-events-none relative size-full object-contain transition-opacity " +
-            (state ? "opacity-100" : "opacity-0")
-          }
+          className={"pointer-events-none relative size-full object-contain " + (state ? "opacity-100" : "opacity-0")}
         />
       )}
     </>

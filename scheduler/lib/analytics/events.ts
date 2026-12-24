@@ -24,6 +24,13 @@ export const FUNNEL_KINDS = [
   "invoice_comped",
   "refund_recorded",
   "plan_viewed",
+  "plan_changed",
+  "usage_recorded",
+  "checkout_payment_succeeded",
+  "checkout_payment_failed",
+  "quota_denied",
+  "workspace_created",
+  "invite_accepted",
   "checkout_created",
   "checkout_failed",
   "checkout_completed",
@@ -43,6 +50,12 @@ const KEYS = new Set([
   "tool",
   "reason",
   "plan",
+  "interval",
+  "previousPlan",
+  "previousInterval",
+  "used",
+  "limit",
+  "resource",
   "status",
   "entrypoint",
   "durationMs",
@@ -126,7 +139,9 @@ export async function recordFunnelEvent(
             CASE WHEN EXISTS (
               SELECT 1 FROM "free_trial" t WHERE t."userId"=u.id AND t."startsAt"<=${at.toISOString()}::timestamp AND t."expiresAt">${at.toISOString()}::timestamp
             ) THEN 'trial' ELSE 'none' END
-          ) END AS plan
+          ) END AS plan,
+          CASE WHEN ${planAtTime} THEN (SELECT s."billingInterval" FROM "user_subscription" s
+          WHERE s."userId"=u.id AND s.status IN ('active','trialing','past_due')) END AS cadence
         FROM "user" u
         WHERE u.id=${userId}::text AND (${flagInternal} OR NOT (u."isAdmin" OR u."analyticsExcluded"))
       ), captured AS (
@@ -134,7 +149,7 @@ export async function recordFunnelEvent(
       SELECT ${id}, a.id, ${kind}, ${options.channel ?? "web"}, ${at.toISOString()}::timestamp,
         ${properties}::jsonb
           || CASE WHEN ${flagInternal} THEN jsonb_build_object('internal', a.internal) ELSE '{}'::jsonb END
-          || CASE WHEN ${planAtTime} THEN jsonb_build_object('planAtTime', a.plan) ELSE '{}'::jsonb END
+          || CASE WHEN ${planAtTime} THEN jsonb_strip_nulls(jsonb_build_object('planAtTime', a.plan,'intervalAtTime',a.cadence)) ELSE '{}'::jsonb END
       FROM account a
       ON CONFLICT (id) DO UPDATE SET
         "properties" = EXCLUDED."properties" || jsonb_build_object(

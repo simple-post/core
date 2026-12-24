@@ -122,6 +122,7 @@ export function ComposerVideo({
           return asset;
         },
       }),
+      supportsLama: true,
       prepareDepth: depthPreview((id) => latestAssets.current[id].url, depthUrls, copy),
     }),
     [copy, depthUrls, localUrls, standalone],

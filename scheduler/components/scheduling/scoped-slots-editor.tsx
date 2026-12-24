@@ -53,6 +53,7 @@ export function ScopedSlotsEditor({
     ),
   );
   const changes = changedScopes(scopes, rows);
+  const emptyDays = rows.some((row) => row.weekdays.length === 0);
   const disabled = !canEdit || update.isPending;
   const save = async () => {
     try {
@@ -67,6 +68,23 @@ export function ScopedSlotsEditor({
     <div>
       <SlotEditor
         slots={rows}
+        scopeLabel={
+          advanced
+            ? (row) => {
+                const account = accounts.find((a) => a.id === row.accountId);
+                return [
+                  account
+                    ? [account.displayName || account.username, getPlatformName(account.platform)]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : row.accountId
+                      ? copy("Disconnected account")
+                      : copy("All accounts"),
+                  categories.find((c) => c.id === row.categoryId)?.name ?? copy("All categories"),
+                ].join(" · ");
+              }
+            : undefined
+        }
         onChange={setRows}
         disabled={disabled}
         scope={
@@ -121,12 +139,17 @@ export function ScopedSlotsEditor({
             : undefined
         }
       />
+      {emptyDays && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {copy("Select at least one day for each slot.")}
+        </p>
+      )}
       {canEdit && (
         <Button
           className="ms-2 mt-3"
           type="button"
           size="sm"
-          disabled={disabled || changes.length === 0}
+          disabled={disabled || emptyDays || changes.length === 0}
           onClick={() => void save()}>
           {update.isPending ? copy("Saving...") : copy("Save slots")}
         </Button>

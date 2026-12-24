@@ -39,6 +39,7 @@ export const queueSchema = z.array(
       .min(0)
       .max(maxDays - 1)
       .optional(),
+    prepared: z.int().nonnegative().optional(),
     generate: z.boolean(),
     error: z.string().optional(),
     retryAt: z.number().optional(),
@@ -130,9 +131,12 @@ export type PlanSummary = {
   action: Config["action"];
   workspaceId: string | null;
   lastSlot: string | null;
-  pending?: { day?: number; video?: boolean; slot: string; error?: string }[];
-  outputs?: { postId: string; slot: string }[];
+  pending?: { prepared?: number; total?: number; day?: number; video?: boolean; slot: string; error?: string }[];
+  outputs?: { postId: string; slot: string; day?: number; missing?: boolean }[];
 };
+export function draftsReady(status?: Pick<PlanSummary, "action" | "status" | "hasDrafts" | "inFlight">) {
+  return status?.status === "done" && status.action === "draft" && !!status.hasDrafts && !status.inFlight;
+}
 export type Setup = { spaces: Space[]; series: PlanSummary[]; video: boolean; fitting: boolean };
 export type Inventory = {
   series?: boolean;

@@ -2,10 +2,13 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
 
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { assertFits } from "@/lib/billing/capacity";
 import { getBillingDisplayCurrencyFromHeaders } from "@/lib/billing/display-currency";
-import { getPlanByKey, requireStripePriceId } from "@/lib/billing/plans";
+import { PLAN_KEYS, INTERVALS, isOffer, getPlanByKey } from "@/lib/billing/plans";
 import { getStripe } from "@/lib/billing/stripe";
 import { getBillingErrorLogContext, getBillingStatus, syncStripeSubscription } from "@/lib/billing/subscriptions";
+import { verifiedPrice } from "@/lib/billing/verify-price";
 import { env } from "@/lib/env";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireBrowserSession } from "@/lib/middleware/auth";
@@ -14,7 +17,8 @@ import { BadRequestError, NotFoundError, PaymentRequiredError, handleApiError } 
 export const dynamic = "force-dynamic";
 
 const changePlanSchema = z.object({
-  planKey: z.enum(["basic", "advanced", "pro"]),
+  planKey: z.enum(PLAN_KEYS),
+  interval: z.enum(INTERVALS).default("monthly"),
 });
 
 async function readJsonBody(req: NextRequest) {
@@ -38,21 +42,26 @@ export async function POST(req: NextRequest) {
     }
 
     const plan = getPlanByKey(parsed.data.planKey);
-    if (!plan) {
+    const interval = parsed.data.interval;
+    if (!plan || !isOffer(plan.key, interval)) {
       throw new BadRequestError(serverMessage("Unknown plan"));
     }
 
     const billing = await getBillingStatus(session.user.id);
     const subscriptionId = billing.subscription?.stripeSubscriptionId;
-    if (!billing.active || !subscriptionId) {
+    if (billing.accessType !== "stripe" || !billing.active || !subscriptionId) {
       throw new PaymentRequiredError(
         serverMessage("An active subscription is required to change plans"),
         await getBillingErrorLogContext(session.user.id, { action: "change_paid_plan" }),
       );
     }
 
-    const displayCurrency = getBillingDisplayCurrencyFromHeaders(req.headers);
-    const targetPriceId = requireStripePriceId(plan.key);
+    const currency = billing.subscription?.currency;
+    const displayCurrency =
+      billing.accessType === "stripe" && (currency === "eur" || currency === "usd")
+        ? currency
+        : getBillingDisplayCurrencyFromHeaders(req.headers);
+    const targetPriceId = await verifiedPrice(getStripe(), plan, interval);
 
     if (billing.subscription?.stripePriceId === targetPriceId && billing.plan?.key === plan.key) {
       return NextResponse.json(
@@ -65,12 +74,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (billing.plan?.key !== plan.key) await assertFits(session.user.id, billing, plan);
     const stripe = getStripe();
     const stripeSubscription = await stripe.subscriptions.retrieve(subscriptionId, {
       expand: ["items.data.price.product"],
     });
     const subscriptionItem = stripeSubscription.items.data[0];
-    if (!subscriptionItem) {
+    if (!subscriptionItem || stripeSubscription.items.data.length !== 1) {
       throw new BadRequestError(serverMessage("Subscription has no billable item"));
     }
 
@@ -87,6 +97,7 @@ export async function POST(req: NextRequest) {
         ...stripeSubscription.metadata,
         userId: session.user.id,
         planKey: plan.key,
+        interval,
       },
       payment_behavior: "error_if_incomplete",
       proration_behavior: "create_prorations",
@@ -94,6 +105,15 @@ export async function POST(req: NextRequest) {
 
     await syncStripeSubscription(updatedSubscription, session.user.id);
 
+    await recordFunnelEvent(session.user.id, "plan_changed", {
+      channel: "billing",
+      properties: {
+        plan: plan.key,
+        interval,
+        previousPlan: billing.plan?.key,
+        previousInterval: billing.subscription?.interval,
+      },
+    });
     const updatedBilling = await getBillingStatus(session.user.id);
     return NextResponse.json(
       { ...updatedBilling, displayCurrency },

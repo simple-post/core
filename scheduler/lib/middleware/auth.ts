@@ -6,9 +6,8 @@ import { hashCliCredential, isCliToken } from "@/lib/cli/tokens";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { rememberRequestUser } from "@/lib/logger/request-context";
-import { isRetiredMcpScope } from "@/lib/mcp/config";
 import { authenticateMcpToken, isMcpToken } from "@/lib/mcp/oauth";
-import { allowsMcpRestRequest, enforcesMcpRestScopes } from "@/lib/mcp/rest-scopes";
+import { allowsMcpRestRequest } from "@/lib/mcp/rest-scopes";
 import { prisma } from "@/lib/prisma";
 import { hashApiKey, isApiKey } from "@/lib/security/api-keys";
 import { ForbiddenError, UnauthorizedError } from "@/lib/utils/errors";
@@ -74,11 +73,7 @@ async function authenticateMcpBearerToken(req: NextRequest) {
   const session = await authenticateMcpToken(token);
   if (!session) return null;
   const { scope } = session.session;
-  const legacyWorkspaceGrant = scope.split(/\s+/).some((permission) => isRetiredMcpScope(permission));
-  if (
-    (session.session.enforceRestScopes || legacyWorkspaceGrant || enforcesMcpRestScopes(req)) &&
-    !(await allowsMcpRestRequest(req, scope))
-  ) {
+  if (!(await allowsMcpRestRequest(req, scope))) {
     // A valid restricted bearer must never fall through to a broader browser session.
     throw new ForbiddenError(serverMessage("The connected app does not have permission for this request"));
   }

@@ -64,7 +64,10 @@ export async function scheduleDays(userId: string, workspaceId: string | null, i
     await lockUserForQuota(tx, userId);
     const updated = await tx.seriesAlbum.updateMany({
       where: { albumId: id, ...albumOwner(userId, workspaceId), revision },
-      data: { revision: { increment: 1 }, settings: { plan, runId: target, creator: userId } },
+      data: {
+        revision: { increment: 1 },
+        settings: { plan, runId: target, creator: userId, ...(saved.messages && { messages: saved.messages }) },
+      },
     });
     if (!updated.count) conflict();
     const data = {
@@ -84,7 +87,9 @@ export async function scheduleDays(userId: string, workspaceId: string | null, i
       });
       if (!changed.count) conflict();
     } else {
-      if ((await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done"] } } })) >= 20)
+      if (
+        (await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done", "discarded"] } } })) >= 20
+      )
         throw new LinkError("Finish another series first.", 429);
       await tx.mediaSeries.create({ data: { ...data, id: target, userId, workspaceId, requestKey: randomUUID() } });
     }

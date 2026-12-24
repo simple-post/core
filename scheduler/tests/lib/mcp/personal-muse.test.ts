@@ -56,7 +56,12 @@ function jsonSchema(schema: unknown, io: "input" | "output") {
 it("keeps video tools out of ordinary workspaces and rechecks the grant before execution", async () => {
   const ordinaryNames = register(DEFAULT_MCP_SCOPE, true, true, true, false).map((entry) => entry[1]);
   expect(ordinaryNames).toContain("open_post_editor");
-  for (const name of ["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]) {
+  for (const name of [
+    "open_video_editor",
+    "read_post_video_photo",
+    "prepare_post_video_depth",
+    "prepare_post_video_upload",
+  ]) {
     expect(ordinaryNames).not.toContain(name);
   }
   const enabled = register().find((entry) => entry[1] === "open_video_editor")!;
@@ -143,7 +148,7 @@ it("exports the actual registered schemas for every entitlement profile without 
     }));
   for (const profile of profiles) {
     expect(profile.tools).toHaveLength(
-      16 + (profile.profile.startsWith("extensions") ? 14 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
+      16 + (profile.profile.startsWith("extensions") ? 15 : 0) + (profile.profile.includes("analytics") ? 5 : 0),
     );
     const validation = profile.tools.find((tool) => tool.name === "validate_post")!;
     if (profile.profile.includes("fitting")) expect(validation.inputSchema).toHaveProperty("properties.imageFit");

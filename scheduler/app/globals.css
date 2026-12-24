@@ -147,3 +147,12 @@ html:is(:lang(ja), :lang(ko), :lang(zh-Hans), :lang(zh-Hant), :lang(ar), :lang(h
     padding: 0.125rem;
   }
 }
+
+@keyframes series-render {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}

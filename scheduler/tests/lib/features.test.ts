@@ -1,6 +1,13 @@
 import { Feature } from "@prisma/client";
 
-import { hasFeature, getUserFeatures, requireBigBang, requireFeed, requireImageFitting } from "@/lib/features";
+import {
+  hasFeature,
+  getUserFeatures,
+  requireBigBang,
+  requireFeed,
+  requireImageFitting,
+  requireInstagramAdvanced,
+} from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
 jest.mock("@/lib/prisma", () => ({
@@ -44,6 +51,17 @@ it("lists only grants belonging to the authenticated user", async () => {
 describe("GLOBAL_FEATURES", () => {
   afterEach(() => {
     delete process.env.GLOBAL_FEATURES;
+  });
+
+  it("requires both Instagram grants for search and shopping even if configured globally", async () => {
+    process.env.GLOBAL_FEATURES = "INSTAGRAM_ADVANCED";
+    jest.mocked(prisma.userFeature.findUnique).mockImplementation(({ where }) => {
+      const { userId, feature } = where.userId_feature!;
+      const granted = userId === "pilot" || (userId === "basic" && feature === Feature.BIGBANG);
+      return Promise.resolve(granted ? { userId } : null) as never;
+    });
+    await expect(requireInstagramAdvanced("basic")).rejects.toMatchObject({ statusCode: 403 });
+    await expect(requireInstagramAdvanced("pilot")).resolves.toBeUndefined();
   });
 
   it("requires an individual BIGBANG grant even if configured globally", async () => {

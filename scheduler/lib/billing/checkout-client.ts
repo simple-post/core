@@ -1,5 +1,5 @@
 import { trackEvent } from "@/lib/analytics/plausible";
-import type { PlanKey } from "@/lib/billing/plans";
+import type { Interval, PlanKey } from "@/lib/billing/plans";
 import { sourceCopy, type SourceCopy } from "@/lib/i18n/source-copy";
 
 async function parseApiError(response: Response, copy: SourceCopy): Promise<string> {
@@ -12,11 +12,15 @@ async function parseApiError(response: Response, copy: SourceCopy): Promise<stri
  * need to handle the throw. Shared by every upgrade entry point (plan grid,
  * trial-expired dialog) so they cannot drift apart.
  */
-export async function startPlanCheckout(planKey: PlanKey, copy: SourceCopy = sourceCopy): Promise<never> {
+export async function startPlanCheckout(
+  planKey: PlanKey,
+  copy: SourceCopy = sourceCopy,
+  interval: Interval = "monthly",
+): Promise<never> {
   const response = await fetch("/api/billing/checkout", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ planKey }),
+    body: JSON.stringify({ planKey, interval }),
   });
 
   if (!response.ok) {
@@ -30,7 +34,7 @@ export async function startPlanCheckout(planKey: PlanKey, copy: SourceCopy = sou
 
   if (data.checkoutStarted) {
     await Promise.race([
-      new Promise<void>((resolve) => trackEvent("Checkout Started", { plan: planKey }, () => resolve())),
+      new Promise<void>((resolve) => trackEvent("Checkout Started", { plan: planKey, interval }, () => resolve())),
       new Promise<void>((resolve) => setTimeout(resolve, 250)),
     ]);
   }

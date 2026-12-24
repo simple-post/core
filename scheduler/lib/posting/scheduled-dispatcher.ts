@@ -50,6 +50,7 @@ import { apiErrorLogPayload, PaymentRequiredError, ValidationError, sanitizeForJ
 import { collectUnusedStorage } from "@/lib/utils/storage-lifecycle";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
 import { dispatchPostWebhooks } from "@/lib/webhooks";
+import type { Snapshot } from "@/lib/workspaces/contracts";
 import type { AccountOptionsMap, AccountOverridesMap, AccountResultsMap, MediaFile } from "@/types";
 
 import type { ThreadSegment } from "@simple-post/sdk";
@@ -132,7 +133,7 @@ interface DuePost {
   quotePost: { status: string } | null;
   // Team deliveries are linked to their workspace only through the approved
   // review; Personal posts have no review and validate in the Personal scope.
-  workspaceReview?: { post: { workspaceId: string } } | null;
+  workspaceReview?: { snapshot?: unknown; post: { workspaceId: string } } | null;
   user?: { email: string; name: string };
   media: MediaFile[];
   accounts: Array<{
@@ -472,11 +473,28 @@ async function claimFirstComments(posts: DueFirstCommentPost[]): Promise<DueFirs
  * legacy split deliveries, all keys for aggregated ones), so compare against
  * those IDs. A destination that already published no longer needs its link.
  */
-function hasMissingTeamDestination(post: DuePost, succeededAccountIds: Set<string>): boolean {
+function missingTeamDestinations(post: DuePost, succeededAccountIds: Set<string>): string[] {
   const overrides = post.accountOverrides;
-  if (!post.workspaceReview || !overrides || typeof overrides !== "object" || Array.isArray(overrides)) return false;
+  if (!post.workspaceReview || !overrides || typeof overrides !== "object" || Array.isArray(overrides)) return [];
   const linkedIds = new Set(post.accounts.map((account) => account.id));
-  return Object.keys(overrides).some((id) => !linkedIds.has(id) && !succeededAccountIds.has(id));
+  return Object.keys(overrides).filter((id) => !linkedIds.has(id) && !succeededAccountIds.has(id));
+}
+
+/** Failures for disconnected destinations, so the accounts that remain can still publish. */
+function missingDestinationFailures(post: DuePost, accountIds: string[]): PostingResult[] {
+  const previous = (post.errorDetails as { failedPlatforms?: Array<{ accountId?: string; platform?: string }> } | null)
+    ?.failedPlatforms;
+  const variants = (post.workspaceReview?.snapshot as Partial<Snapshot> | null | undefined)?.variants ?? [];
+  return accountIds.map((accountId) => ({
+    accountId,
+    platform:
+      variants.find((variant) => variant.accountId === accountId)?.platform ??
+      (Array.isArray(previous) ? previous.find((failure) => failure.accountId === accountId)?.platform : undefined) ??
+      "",
+    success: false,
+    error: "ACCOUNT_NOT_FOUND",
+    message: ACCOUNTS_NO_LONGER_EXIST,
+  }));
 }
 
 /**
@@ -683,9 +701,11 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
   const previousResults = (post.accountResults as AccountResultsMap | null) ?? undefined;
   const succeededAccountIds = getSucceededAccountIds(previousResults);
   const deferredAccountIds = getDeferredAccountIds(post.errorDetails);
-  const missingAccount =
-    hasMissingTeamDestination(post, succeededAccountIds) ||
-    [...(deferredAccountIds ?? [])].some((id) => !post.accounts.some((account) => account.id === id));
+  const missingIds = new Set([
+    ...missingTeamDestinations(post, succeededAccountIds),
+    ...[...(deferredAccountIds ?? [])].filter((id) => !post.accounts.some((account) => account.id === id)),
+  ]);
+  const missingAccount = missingIds.size > 0;
 
   // A retried post (rescheduled after a partial failure) only publishes to
   // the accounts that have no recorded success — never double-post.
@@ -823,8 +843,9 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
 
   let preflightValidationFailed = false;
   try {
-    // Fail before any platform attempt rather than publishing a partial delivery.
-    if (missingAccount) throw new Error(ACCOUNTS_NO_LONGER_EXIST);
+    // Connected accounts still publish when another one was disconnected. The
+    // missing one is recorded as failed, so the post never looks complete.
+    if (missingAccount && accountIds.length === 0) throw new Error(ACCOUNTS_NO_LONGER_EXIST);
     if (post.tiktokRetryApproved)
       await prisma.post.update({ where: { id: post.id }, data: { tiktokRetryApproved: false } });
     await assertActiveSubscription(post.userId, {
@@ -941,7 +962,8 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     const failedResults = deferredAccountIds
       ? mergeDeferredFailures(post.errorDetails, postingResults)
       : postingResults.filter((result) => !result.success);
-    const accountResults = mergeAccountResults(previousResults, postingResults);
+    const missingFailures = missingDestinationFailures(post, [...missingIds]);
+    const accountResults = mergeAccountResults(previousResults, [...postingResults, ...missingFailures]);
     const sanitizedAccountResults = sanitizeForJson(accountResults) as Prisma.InputJsonValue;
 
     // Build accountId → ThreadSegmentResult[] map for accounts that posted as a thread.
@@ -974,7 +996,12 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
     const onlyCarriedFailures = failedResults.every((failure) => carried.has(failure.accountId));
     if (summary.overallSuccess && onlyCarriedFailures && nextAt) return keepWaiting(false);
 
-    if (summary.overallSuccess && failedResults.length === 0 && priorFailures.length === 0) {
+    if (
+      summary.overallSuccess &&
+      failedResults.length === 0 &&
+      priorFailures.length === 0 &&
+      missingFailures.length === 0
+    ) {
       const publishedAt = new Date();
       const repostState = buildPublishedRepostState({
         enabled: post.repostEnabled,
@@ -1129,12 +1156,14 @@ async function publishScheduledPost(post: DuePost): Promise<DispatchPostResult> 
 
     if (nextAt) return keepWaiting(currentFailures.length > 0);
 
-    const finalFailures = staggered
-      ? [
-          ...failedResults,
-          ...priorFailures.filter((prior) => !failedResults.some((result) => result.accountId === prior.accountId)),
-        ]
-      : failedResults;
+    const currentAndMissing = [
+      ...failedResults.filter((result) => !missingIds.has(result.accountId)),
+      ...missingFailures,
+    ];
+    const finalFailures = [
+      ...currentAndMissing,
+      ...priorFailures.filter((prior) => !currentAndMissing.some((result) => result.accountId === prior.accountId)),
+    ];
     return failPostWithResults(
       post,
       finalFailures,
@@ -1486,6 +1515,7 @@ const duePostInclude = {
   },
   workspaceReview: {
     select: {
+      snapshot: true,
       post: { select: { workspaceId: true } },
     },
   },

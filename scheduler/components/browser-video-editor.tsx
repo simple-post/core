@@ -15,6 +15,8 @@ import "./browser-video-editor.css";
 
 import type { VoiceoverAccess } from "@/lib/photo-video/voiceover";
 
+import { videoEndpoint } from "./video-depth-preview";
+
 export function SimplePostVideoEditor(props: VideoEditorProps) {
   return (
     <div className="post-video-editor">
@@ -28,14 +30,18 @@ export function BrowserVideoEditor({
   assets,
   onChange,
   renderRef,
+  playbackUrl,
   host,
   ...props
-}: Omit<VideoEditorProps, "renderMode"> & { renderRef?: Ref<RenderVideo> }) {
+}: Omit<VideoEditorProps, "renderMode"> & {
+  renderRef?: Ref<RenderVideo>;
+  playbackUrl?: (file: Blob, signal: AbortSignal) => Promise<string>;
+}) {
   const [audio, setAudio] = useState<Record<string, EditorAsset>>({});
   const [narrationLimit, setNarrationLimit] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/v1/video/voiceover", { signal: controller.signal })
+    void fetch(videoEndpoint("voiceover"), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) return;
         const access: VoiceoverAccess = await response.json();
@@ -51,7 +57,7 @@ export function BrowserVideoEditor({
     function addAudio(file: Blob, name: string) {
       const id = "audio-" + crypto.randomUUID();
       const url = URL.createObjectURL(file);
-      const asset = { id, name, url };
+      const asset = { id, name, url, file };
       audioUrls.add(url);
       setAudio((current) => ({ ...current, [id]: asset }));
       return asset;
@@ -64,7 +70,7 @@ export function BrowserVideoEditor({
       },
       ...(narrationLimit > 0 && {
         async narrate(speech) {
-          const response = await fetch("/api/v1/video/voiceover", {
+          const response = await fetch(videoEndpoint("voiceover"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(speech),
@@ -79,12 +85,28 @@ export function BrowserVideoEditor({
     };
   }, [host, audioUrls, narrationLimit]);
 
-  useImperativeHandle(
-    renderRef,
-    () => (project, profile, signal, progress) =>
-      renderInBrowser(project, profile, signal, progress, sources, host.prepareDepth),
-    [sources, host.prepareDepth],
+  // The host renderer hook lets the embedded editor choose a compatible playback URL.
+  // Both preview and export still run in this browser.
+  const render = useMemo<RenderVideo>(
+    () => async (project, profile, signal, progress) => {
+      const video = await renderInBrowser(project, profile, signal, progress, sources, host.prepareDepth);
+      if (!playbackUrl) return video;
+      try {
+        signal.throwIfAborted();
+        const url = await playbackUrl(video.file, signal);
+        signal.throwIfAborted();
+        return { ...video, url, dispose: undefined };
+      } finally {
+        video.dispose();
+      }
+    },
+    [playbackUrl, sources, host.prepareDepth],
   );
+  const editorHost = useMemo(
+    () => (playbackUrl ? { ...browserHost, render } : browserHost),
+    [browserHost, playbackUrl, render],
+  );
+  useImperativeHandle(renderRef, () => render, [render]);
 
   useEffect(() => {
     return () => {
@@ -96,9 +118,9 @@ export function BrowserVideoEditor({
   return (
     <SimplePostVideoEditor
       {...props}
-      host={browserHost}
+      host={editorHost}
       narrationLimit={narrationLimit || undefined}
-      renderMode="browser"
+      renderMode={playbackUrl ? "backend" : "browser"}
       value={value}
       assets={sources}
       onChange={onChange}

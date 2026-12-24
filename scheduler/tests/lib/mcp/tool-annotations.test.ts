@@ -56,6 +56,7 @@ describe("ChatGPT app submission metadata", () => {
       "reply_to_post",
       "refresh_analytics",
       "open_video_editor",
+      "read_post_video_photo",
       "prepare_post_video_depth",
       "prepare_post_video_upload",
       "whats_new",

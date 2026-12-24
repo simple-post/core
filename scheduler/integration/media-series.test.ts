@@ -4,11 +4,12 @@ import { library, seriesRpc } from "@/lib/media-library/service";
 import { mediaUsage } from "@/lib/media-library/usage";
 import { assets } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
-import { saveDays, listDays } from "@/lib/media-series/day-store";
+import { dayAgent, saveDays, listDays, deleteDayDraft } from "@/lib/media-series/day-store";
 import { selectionTool } from "@/lib/media-series/day-tools";
 import { dayPlan, newPlan, togglePhoto, resize } from "@/lib/media-series/days";
 import { startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
+import { summaries } from "@/lib/media-series/sources";
 import { prisma } from "@/lib/prisma";
 import { createWorkspace } from "@/lib/workspaces/access";
 import { applyWorkspaceCommand } from "@/lib/workspaces/commands";
@@ -361,7 +362,13 @@ test("a workspace album is version checked, delivered to multiple destinations a
   await expect(start(userId, { ...plan, requestKey: randomUUID() })).rejects.toThrow("series changed");
   await expect(control(userId, id, "pause", null)).rejects.toThrow();
   await runSeries(id);
-  expect(assets).toHaveBeenCalledWith(userId, expect.anything(), ["linkedin", "x"], workspaceId);
+  expect(assets).toHaveBeenCalledWith(
+    userId,
+    expect.anything(),
+    ["linkedin", "x"],
+    workspaceId,
+    expect.objectContaining({ originals: expect.arrayContaining([expect.objectContaining({ id: "a" })]) }),
+  );
   const run = await prisma.mediaSeries.findUniqueOrThrow({ where: { id } });
   expect(run.error).toBeNull();
   expect(run.status).toBe("done");
@@ -391,9 +398,51 @@ test.each([true, false])(
     (seriesRpc as jest.Mock).mockResolvedValue({
       sections: [{ id: "s", photos: ["a", "b", "c"].map((id) => ({ id, key: id })) }],
     });
-    const original = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    const opening = ["Choose two days of scenery", "I picked one photo per day."];
+    const conversation = (groups: string[][]) => ({
+      messages: [
+        { role: "user", content: opening[0] },
+        { role: "assistant", content: opening[1], matches: { jobId: "origin", groups } },
+      ],
+    });
+    const saveFromAlbum = () => saveDays(userId, workspaceId, { id, revision: 0, plan, originJob: "origin" });
+    (library as jest.Mock).mockResolvedValueOnce(conversation([["c"]]));
+    await expect(saveFromAlbum()).rejects.toThrow("original selection has changed");
+    (library as jest.Mock).mockResolvedValueOnce(conversation(plan.rows.map((r) => r.assetIds)));
+    const original = await saveFromAlbum();
+    expect(original.messages).toEqual(opening);
+    expect(library).toHaveBeenCalledWith(userId, { action: "conversation", albumId: plan.albumId }, workspaceId);
     expect(await listDays(userId, workspaceId ? null : "another")).toEqual([]);
-    const started = await scheduleDays(userId, workspaceId, id, original.revision);
+    const request = {
+      action: "dayAgent" as const,
+      draft: { id, revision: original.revision },
+      plan,
+      prompt: "Keep these photos",
+      focus: 1,
+      previous: ["foreign"],
+    };
+    (seriesRpc as jest.Mock).mockResolvedValueOnce({ answer: "Kept.", groups: plan.rows.map((r) => r.assetIds) });
+    const result = await dayAgent(userId, workspaceId, request);
+    expect(seriesRpc).toHaveBeenCalledWith(
+      userId,
+      expect.objectContaining({ action: "selectDays", previous: opening }),
+      workspaceId,
+    );
+    await expect(dayAgent(userId, workspaceId, request)).rejects.toThrow("series changed");
+    const started = await scheduleDays(userId, workspaceId, id, result.saved!.revision);
+    await expect(deleteDayDraft(userId, workspaceId, id, original.revision)).rejects.toThrow("series changed");
+    await expect(deleteDayDraft(userId, workspaceId, id, started.revision)).rejects.toThrow("series changed");
+    const prepare = jest.mocked(assets);
+    const mocked = prepare.getMockImplementation()!;
+    prepare.mockImplementationOnce(async (...args) => {
+      await args[4]?.progress?.(1);
+      const [inProgress] = await summaries(userId, workspaceId, started.runId);
+      expect(inProgress.pending).toMatchObject([
+        { day: 1, prepared: 1, total: 1 },
+        { day: 2, total: 1 },
+      ]);
+      return mocked(...args);
+    });
     await runSeries(started.runId);
     const outputs = () =>
       prisma.mediaSeriesOutput.findMany({ where: { seriesId: started.runId }, orderBy: { slot: "asc" } });
@@ -412,8 +461,12 @@ test.each([true, false])(
     await expect(change(["a"])).rejects.toThrow();
     await expect(scheduleDays(userId, workspaceId, id, started.revision)).rejects.toThrow();
     const [updated] = await listDays(userId, workspaceId, id);
+    expect(updated.messages).toEqual([...opening, "Keep these photos", "Kept."]);
     expect(await outputs()).toEqual(before);
     const next = await scheduleDays(userId, workspaceId, id, updated.revision);
+    const [revising] = await summaries(userId, workspaceId, next.runId);
+    expect(revising.count).toBe(1);
+    expect(revising.pending).toHaveLength(1);
     await runSeries(next.runId);
     const after = await outputs();
     expect(after.map((o) => o.postId)).toEqual(before.map((o) => o.postId));
@@ -431,6 +484,12 @@ test.each([true, false])(
       const changed = await prisma.post.findUnique({ where: { id: after[0].postId } });
       expect(changed?.message).toBe("External edit");
       expect(await outputs()).toEqual(after);
+      await prisma.post.delete({ where: { id: after[0].postId } });
+      const [history] = await summaries(userId, workspaceId, next.runId);
+      expect(history.outputs).toMatchObject([
+        { day: 1, missing: true },
+        { day: 2, missing: false },
+      ]);
     }
   },
 );
@@ -458,3 +517,64 @@ test("seeds unique album photos, supports flexible days and creates a 13-section
   expect(draft).toMatchObject({ days: groups.map((assetIds, i) => ({ day: i + 1, assetIds })) });
   expect(await prisma.mediaSeries.count({ where: { userId } })).toBe(0);
 });
+
+test.each([true, false])(
+  "only the creator can delete an unfinished series at the current revision (team %s)",
+  async (team) => {
+    const {
+      config: { workspaceId },
+    } = await input(team);
+    const id = "days:" + randomUUID();
+    const plan = newPlan("Trip", "album", "UTC", "2030-01-01T10:00:00.000Z", [["a"]], team);
+    (seriesRpc as jest.Mock).mockResolvedValue({ sections: [{ id: "s", photos: [{ id: "a", key: "a" }] }] });
+    const original = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    const updated = await saveDays(userId, workspaceId, original);
+    await expect(deleteDayDraft(userId, workspaceId, id, original.revision)).rejects.toThrow("series changed");
+    await expect(deleteDayDraft("other-user", workspaceId, id, updated.revision)).rejects.toThrow("series changed");
+    await expect(deleteDayDraft(userId, team ? null : "other-workspace", id, updated.revision)).rejects.toThrow(
+      "series changed",
+    );
+    expect(await listDays(userId, workspaceId, id)).toHaveLength(1);
+    (seriesRpc as jest.Mock).mockClear();
+    await deleteDayDraft(userId, workspaceId, id, updated.revision);
+    expect(await listDays(userId, workspaceId, id)).toEqual([]);
+    await expect(saveDays(userId, workspaceId, updated)).rejects.toThrow("series changed");
+    expect(seriesRpc).not.toHaveBeenCalled();
+  },
+);
+
+test.each([true, false])(
+  "deleting a ready series preserves the individual posts and media links (team %s)",
+  async (team) => {
+    const source = await input(team);
+    const { workspaceId } = source.config;
+    const id = "days:" + randomUUID();
+    const plan = dayPlan.parse({
+      name: "Japan",
+      albumId: "album",
+      zone: "UTC",
+      size: 3,
+      accountIds: [source.rows[0].accountId],
+      action: "draft",
+      rows: [source.rows[0]],
+    });
+    (seriesRpc as jest.Mock).mockResolvedValue({ sections: [{ id: "s", photos: [{ id: "a", key: "a" }] }] });
+    const saved = await saveDays(userId, workspaceId, { id, revision: 0, plan });
+    const started = await scheduleDays(userId, workspaceId, id, saved.revision);
+    await expect(deleteDayDraft(userId, workspaceId, id, started.revision)).rejects.toThrow("series changed");
+    await runSeries(started.runId);
+    const [run] = await summaries(userId, workspaceId);
+    expect(run).toMatchObject({ status: "done", action: "draft", hasDrafts: true });
+    const output = await prisma.mediaSeriesOutput.findFirstOrThrow({ where: { seriesId: started.runId } });
+    await expect(deleteDayDraft(userId, workspaceId, id, saved.revision)).rejects.toThrow("series changed");
+    await deleteDayDraft(userId, workspaceId, id, started.revision);
+    expect(await listDays(userId, workspaceId)).toEqual([]);
+    expect(await summaries(userId, workspaceId)).toEqual([]);
+    expect(await prisma.mediaSeriesOutput.findUnique({ where: { id: output.id } })).toEqual(output);
+    if (team)
+      expect(
+        await prisma.teamPost.findUnique({ where: { id: output.postId }, include: { state: true } }),
+      ).toMatchObject({ state: { kind: "draft" } });
+    else expect(await prisma.post.findUnique({ where: { id: output.postId } })).toMatchObject({ status: "draft" });
+  },
+);

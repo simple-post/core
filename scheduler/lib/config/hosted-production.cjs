@@ -1,5 +1,6 @@
 // Only the hosted-prod image loads these server settings before startup.
 if (process.env.APP_ENV !== "prod") throw new Error("Expected APP_ENV=prod");
+process.env.OAUTH_ANALYTICS_SCOPES ??= "facebook,instagram,threads,tiktok";
 Object.assign(process.env, {
   OTEL_LOG_LEVEL: "error",
   EXPERIMENT_INGEST_ENABLED: "true",

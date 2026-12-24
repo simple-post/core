@@ -30,7 +30,13 @@ import type {
 
 type Result = CallToolResult | InputRequiredResult;
 type Server = Pick<McpServer, "registerTool">;
-type ToolAccess = { userId: string; readOnly?: boolean };
+type ToolAccess = { userId: string; readOnly?: boolean; teamOnly?: boolean; videoOnly?: boolean };
+const PERSONAL_TRIAL_READS = new Set([
+  "open_simplepost_workspace",
+  "get_simplepost_workspace",
+  "list_inbox_items",
+  "get_feed_status",
+]);
 const SAVED_DATA_TOOLS = new Set([
   "list_accounts",
   "inspect_posts",
@@ -92,6 +98,7 @@ export function registerMeasuredTool(
           if (
             context.readOnly &&
             !PHOTO_VIDEO_TOOLS.has(name) &&
+            (context.teamOnly || context.videoOnly || !PERSONAL_TRIAL_READS.has(name)) &&
             (!SAVED_DATA_TOOLS.has(name) || (name === "show_post_preview" && !(input as { postId?: string }).postId))
           ) {
             await recordFunnelEvent(context.userId, "billing_denied", {

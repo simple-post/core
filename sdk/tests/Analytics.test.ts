@@ -292,6 +292,33 @@ describe("TikTok analytics", () => {
     expect(results[1]).toEqual(expect.objectContaining({ status: "ok", metrics: { views: 5 } }));
   });
 
+  it.each(["publicaly_available_post_id", "publicly_available_post_id"])(
+    "preserves unquoted 64-bit IDs from %s before querying videos",
+    async (field) => {
+      const api = client();
+      const id = "7298765432109876543";
+      api.post
+        .mockImplementationOnce(async (_url, _body, config) => ({
+          data: config.transformResponse(`{"data":{"status":"PUBLISH_COMPLETE","${field}":[${id}]}}`),
+        }))
+        .mockResolvedValueOnce({ data: { data: { videos: [{ id, view_count: 248 }] } } });
+
+      const { results } = await new TikTokPublisher(options).getPostAnalytics([{ postId: "v_pub_123" }]);
+      expect(api.post.mock.calls[1][1]).toEqual({ filters: { video_ids: [id] } });
+      expect(results[0]).toMatchObject({ status: "ok", resolvedPostId: id, metrics: { views: 248 } });
+    },
+  );
+
+  it("does not cache a resolved ID if the video query did not match it", async () => {
+    const api = client();
+    api.post
+      .mockResolvedValueOnce({ data: { data: { publicaly_available_post_id: ["7298765432109876543"] } } })
+      .mockResolvedValueOnce({ data: { data: { videos: [] } } });
+    const { results } = await new TikTokPublisher(options).getPostAnalytics([{ postId: "v_pub_123" }]);
+    expect(results[0].status).toBe("not_found");
+    expect(results[0].resolvedPostId).toBeUndefined();
+  });
+
   it("explains inbox uploads that are not public yet", async () => {
     const api = client();
     api.post.mockResolvedValue({ data: { data: { status: "SEND_TO_USER_INBOX" } } });
@@ -320,6 +347,7 @@ describe("TikTok analytics", () => {
     expect(results[0].status).toBe("error");
     expect(results[1]).toEqual(expect.objectContaining({ status: "ok", metrics: { views: 3 } }));
     expect(results.slice(2).every((result) => result.status === "pending")).toBe(true);
+    expect(results.filter((result) => result.deferred).map((result) => result.postId)).toEqual(["v_pub_4", "v_pub_5"]);
     expect(api.post.mock.calls.filter(([url]) => url === "/v2/post/publish/status/fetch/")).toHaveLength(5);
   });
 

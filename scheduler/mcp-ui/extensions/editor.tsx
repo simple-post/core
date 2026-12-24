@@ -8,6 +8,7 @@ import { ArrowLeft, Film, Settings } from "lucide-react";
 
 import { getMainFieldCharCounterState, getMaxTextLength } from "@/lib/message-length-ui";
 import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
+import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import { hasImageContent } from "@/lib/validation/image-content";
 import { validatePostContent } from "@/lib/validation/post-content-validation";
 
@@ -121,6 +122,7 @@ export function Editor({
   canWrite,
   imageFittingEnabled,
   instagramPublishing = false,
+  instagramAdvanced = false,
   videoEditorEnabled = false,
   startVideo = false,
   videoEditorUrl,
@@ -140,6 +142,7 @@ export function Editor({
   canWrite: boolean;
   imageFittingEnabled: boolean;
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
   videoEditorEnabled?: boolean;
   startVideo?: boolean;
   videoEditorUrl: string;
@@ -386,13 +389,17 @@ export function Editor({
     queryFn: async () => {
       const result = await callTool<{
         posts: Array<
-          Pick<SocialPost, "id" | "message"> & { status: SocialPost["status"] | "posted"; scheduledFor: string | null }
+          Pick<SocialPost, "id" | "message" | "accountIds"> & {
+            status: SocialPost["status"] | "posted";
+            scheduledFor: string | null;
+          }
         >;
       }>(app, "inspect_posts", { postId: content.quotePostId });
       const post = result.posts.find((item) => item.id === content.quotePostId);
       return post
         ? {
             message: post.message,
+            accountIds: post.accountIds,
             status: post.status === "posted" ? ("published" as const) : post.status,
             scheduledFor: post.scheduledFor ? new Date(post.scheduledFor) : null,
           }
@@ -469,32 +476,44 @@ export function Editor({
     },
     [activeAccount, selectedAccount?.platform, timeZone, localTime],
   );
-  const flush = useCallback((): Promise<EditorData> => {
-    const next = queue.current
-      .catch(() => liveSession.current)
-      .then(async () => {
-        if (conflictRef.current) throw new EditorNoticeError("editorConflictSave");
-        const snapshot = liveContent.current;
-        if (fingerprint(snapshot) === stored.current) return liveSession.current;
-        if (mounted.current) setSyncing(true);
-        try {
-          const editor = await callTool<EditorData>(app, "update_post_editor_session", {
-            sessionId: liveSession.current.sessionId,
-            expectedRevision: liveSession.current.revision,
-            content: snapshot,
-          });
-          stored.current = fingerprint(snapshot);
-          liveSession.current = editor;
-          if (mounted.current) setSession(editor);
-          keepEditorHint({ sessionId: editor.sessionId, content: liveContent.current, revision: editor.revision });
-          return editor;
-        } finally {
-          if (mounted.current) setSyncing(false);
-        }
-      });
-    queue.current = next;
-    return next;
-  }, [app]);
+  const flush = useCallback(
+    (captureUpload?: (url: string) => void): Promise<EditorData> => {
+      const next = queue.current
+        .catch(() => liveSession.current)
+        .then(async () => {
+          if (conflictRef.current) throw new EditorNoticeError("editorConflictSave");
+          const snapshot = liveContent.current;
+          if (!captureUpload && fingerprint(snapshot) === stored.current) return liveSession.current;
+          if (mounted.current) setSyncing(true);
+          try {
+            const editor = await callTool<EditorData>(
+              app,
+              "update_post_editor_session",
+              {
+                sessionId: liveSession.current.sessionId,
+                expectedRevision: liveSession.current.revision,
+                content: snapshot,
+              },
+              "structuredContent",
+              undefined,
+              (meta) => {
+                if (typeof meta.draftVideoUpload === "string") captureUpload?.(meta.draftVideoUpload);
+              },
+            );
+            stored.current = fingerprint(snapshot);
+            liveSession.current = editor;
+            if (mounted.current) setSession(editor);
+            keepEditorHint({ sessionId: editor.sessionId, content: liveContent.current, revision: editor.revision });
+            return editor;
+          } finally {
+            if (mounted.current) setSyncing(false);
+          }
+        });
+      queue.current = next;
+      return next;
+    },
+    [app],
+  );
   useEffect(() => {
     if (!shouldPreflight) return;
     let cancelled = false;
@@ -653,6 +672,15 @@ export function Editor({
       if (mounted.current) setCommitting(false);
     }
   }
+  // Stable across autosave renders so refreshing the session cannot restart a cut in progress.
+  const prepareVideoUpload = useCallback(async () => {
+    let uploadUrl: string | undefined;
+    await flush((url) => {
+      uploadUrl = url;
+    });
+    return uploadUrl;
+  }, [flush]);
+
   if (videoOpen && canMakeVideo) {
     return (
       <Suspense fallback={<p role="status">{copy("Opening video editor…")}</p>}>
@@ -661,6 +689,7 @@ export function Editor({
           photos={displayedMedia}
           sessionId={session.sessionId}
           webUrl={videoEditorUrl}
+          prepareUpload={prepareVideoUpload}
           onClose={() => setVideoOpen(false)}
           onSave={(video) => {
             changeVariant({ media: [video] });
@@ -686,7 +715,17 @@ export function Editor({
       </header>
       {canMakeVideo && (
         <div>
-          <Button type="button" variant="outline" size="sm" disabled={working} onClick={() => setVideoOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={working}
+            onClick={() =>
+              void act(async () => {
+                await flush();
+                setVideoOpen(true);
+              })
+            }>
             <Film size={14} /> {copy("Create video")}
           </Button>
         </div>
@@ -898,6 +937,16 @@ export function Editor({
               isLoading={quotePost.isPending}
               isError={quotePost.isError}
               selectedPlatforms={variants.map((account) => account.platform)}
+              // This tool returns the accounts a post targets, not its per-account results.
+              missingPlatforms={
+                quotePost.data
+                  ? platformsMissingQuoteSource(
+                      { accountIds: quotePost.data.accountIds, status: "scheduled" },
+                      variants.map((account) => ({ id: account.accountId, platform: account.platform })),
+                      accounts.map((account) => ({ id: account.accountId, platform: account.platform })),
+                    )
+                  : []
+              }
               removeDisabled={working || !statusEditable}
               onRemove={() => change({ ...liveContent.current, quotePostId: null })}
             />
@@ -982,6 +1031,7 @@ export function Editor({
                 loadBoards={loadBoards}
                 loadTikTokCreator={loadCreatorInfo}
                 allowThumbnailUpload={!!uploadFile}
+                instagramAdvanced={instagramAdvanced}
                 instagramPublishing={instagramPublishing}
                 storeThumbnail={
                   uploadFile

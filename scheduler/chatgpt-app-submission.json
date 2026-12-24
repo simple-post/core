@@ -4,7 +4,7 @@
   "app_info": {
     "display_name": "SimplePost for Social Media",
     "subtitle": "Schedule & publish your posts",
-    "description": "Schedule, publish and manage your social media posts. Save drafts, preview posts for each platform, and organize your publishing calendar across connected social accounts.\n\nSchedule and publish to X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, Pinterest, and Telegram. Supported workflows include Instagram photo carousels, TikTok and YouTube videos, X, Threads and Bluesky threads, LinkedIn updates, Facebook Page posts, Pinterest Pins with a supplied board ID, and Telegram channel announcements. Platform account and media requirements vary.\n\nUse personal and team calendars to see upcoming posts and their status. Use the editor to prepare shared content or different versions for each account and preview how they will look. Editor working copies autosave, and proposed writing changes stay separate until applied. Use analytics to see available engagement metrics and the social inbox to read and respond to supported comments or replies.\n\nWhen a Threads post requires the native Paid Partnership label, the skill guides ChatGPT through the signed-in Threads composer if browser access and the profile's controls are available. Connect your social accounts in the SimplePost web app and authorize the plugin with the same login.",
+    "description": "Schedule, publish and manage your social media posts. Save drafts, preview posts for each platform, and organize your publishing calendar across connected social accounts.\n\nSchedule and publish to X (Twitter), LinkedIn, Instagram, Facebook, Threads, Bluesky, TikTok, Pinterest, and Telegram. Supported workflows include Instagram photo carousels, TikTok videos, X, Threads and Bluesky threads, LinkedIn updates, Facebook Page posts, Pinterest Pins with a supplied board ID, and Telegram channel announcements. Platform account and media requirements vary.\n\nUse personal and team calendars to see upcoming posts and their status. Use the editor to prepare shared content or different versions for each account and preview how they will look. Editor working copies autosave, and proposed writing changes stay separate until applied. Use analytics to see available engagement metrics and the social inbox to read and respond to supported comments or replies.\n\nWhen a Threads post requires the native Paid Partnership label, the skill guides ChatGPT through the signed-in Threads composer if browser access and the profile's controls are available. Connect your social accounts in the SimplePost web app and authorize the plugin with the same login.",
     "category": "BUSINESS"
   },
   "tools": {
@@ -129,7 +129,7 @@
       },
       "justifications": {
         "read_only_justification": "Only reads performance analytics of the user's published SimplePost posts for a period. It may refresh cached numbers from the connected social platforms' analytics APIs, which never changes any post or account.",
-        "open_world_justification": "Reads analytics from external social platforms (X, Instagram, YouTube and others) for the user's connected accounts.",
+        "open_world_justification": "Reads analytics from external social platforms (X, Instagram and others) for the user's connected accounts.",
         "destructive_justification": "Does not create, delete, overwrite, publish, or revoke anything.",
         "idempotent_justification": "Repeated calls return the same or newer numbers and have no side effects beyond refreshing SimplePost's analytics cache."
       }
@@ -143,7 +143,7 @@
       },
       "justifications": {
         "read_only_justification": "Only reads the user's published SimplePost posts ranked by performance metrics. It may refresh cached numbers from the connected social platforms' analytics APIs, which never changes any post or account.",
-        "open_world_justification": "Reads analytics from external social platforms (X, Instagram, YouTube and others) for the user's connected accounts.",
+        "open_world_justification": "Reads analytics from external social platforms (X, Instagram and others) for the user's connected accounts.",
         "destructive_justification": "Does not create, delete, overwrite, publish, or revoke anything.",
         "idempotent_justification": "Repeated calls return the same or newer numbers and have no side effects beyond refreshing SimplePost's analytics cache."
       }
@@ -157,7 +157,7 @@
       },
       "justifications": {
         "read_only_justification": "Only reads analytics for specific published SimplePost posts. It may refresh cached numbers from the connected social platforms' analytics APIs, which never changes any post or account.",
-        "open_world_justification": "Reads analytics from external social platforms (X, Instagram, YouTube and others) for the user's connected accounts.",
+        "open_world_justification": "Reads analytics from external social platforms (X, Instagram and others) for the user's connected accounts.",
         "destructive_justification": "Does not create, delete, overwrite, publish, or revoke anything.",
         "idempotent_justification": "Repeated calls return the same or newer numbers and have no side effects beyond refreshing SimplePost's analytics cache."
       }
@@ -171,7 +171,7 @@
       },
       "justifications": {
         "read_only_justification": "Only reads follower counts and analytics availability for the user's connected accounts. It may refresh cached numbers from the connected social platforms' analytics APIs, which never changes any post or account.",
-        "open_world_justification": "Reads analytics from external social platforms (X, Instagram, YouTube and others) for the user's connected accounts.",
+        "open_world_justification": "Reads analytics from external social platforms (X, Instagram and others) for the user's connected accounts.",
         "destructive_justification": "Does not create, delete, overwrite, publish, or revoke anything.",
         "idempotent_justification": "Repeated calls return the same or newer numbers and have no side effects beyond refreshing SimplePost's analytics cache."
       }

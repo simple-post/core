@@ -30,6 +30,7 @@ import { prisma } from "@/lib/prisma";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { resolveSchedulingWorkspace } from "@/lib/scheduling/workspace-scope";
 import { listThreadsScheduleMarkers } from "@/lib/threads-schedule-markers";
+import { externalPostListFilter } from "@/lib/youtube/api-access";
 import type { AccountResultsMap } from "@/types";
 
 import { loadTeamCalendar, scheduleWorkspaceChoices } from "./schedule-workspaces";
@@ -219,10 +220,10 @@ async function loadPersonalCalendar(
   rangeEnd: Date,
   options: { bigBang: boolean; category?: string },
 ) {
-  const repository = new PostsModel(userId);
+  const repository = new PostsModel(userId, await externalPostListFilter(userId));
   const [slots, scopes, posts, allPosts, connected, markers] = await Promise.all([
     options.bigBang ? [] : getUserPostingSlots(userId),
-    options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }) : undefined,
+    options.bigBang ? loadWorkspaceSlotScopes({ workspaceId: null, ownerId: userId }, true) : undefined,
     options.category
       ? repository.getPostsBetween(rangeStart, rangeEnd, { category: options.category })
       : repository.getPostsBetween(rangeStart, rangeEnd),
@@ -461,7 +462,7 @@ export async function getSchedule(
   const scopes = personal
     ? personal.scopes
     : bigBang && input.workspaceId
-      ? await loadWorkspaceSlotScopes(await resolveSchedulingWorkspace(userId, input.workspaceId, "read"))
+      ? await loadWorkspaceSlotScopes(await resolveSchedulingWorkspace(userId, input.workspaceId, "read"), true)
       : undefined;
   const platformByAccount = new Map(personal?.platformByAccount ?? []);
   if (scopes?.some((scope) => scope.accountId && !platformByAccount.has(scope.accountId))) {
@@ -469,7 +470,8 @@ export async function getSchedule(
       where: input.workspaceId ? { workspaceId: input.workspaceId } : { userId, workspaceId: null },
       select: { id: true, platform: true },
     });
-    for (const account of slotAccounts) platformByAccount.set(account.id, account.platform);
+    for (const account of slotAccounts)
+      if (account.platform !== "youtube") platformByAccount.set(account.id, account.platform);
   }
   const slotSources: SlotSource[] = scopes
     ? scopedSlotSources(scopes, categoryFilter, platformByAccount)

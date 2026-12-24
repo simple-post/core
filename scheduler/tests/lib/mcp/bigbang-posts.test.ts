@@ -1,3 +1,9 @@
+jest.mock("@/lib/youtube/api-access", () => ({
+  ...jest.requireActual("@/lib/youtube/api-access"),
+  externalPostListFilter: jest.fn(async () => ({})),
+  assertSupportedAccounts: jest.fn(),
+  assertSupportedPost: jest.fn(),
+}));
 import { PostsModel } from "@/lib/db";
 import { listAccounts } from "@/lib/mcp/tools/accounts";
 import {

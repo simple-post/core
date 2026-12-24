@@ -9,12 +9,20 @@ export function isExternalRestSession(session: { session?: { token?: string | nu
   return ["api_key", "cli", "mcp"].includes(session.session?.token ?? "");
 }
 
+export const YOUTUBE_WEB_ONLY_GUIDE_URL = "https://docs.simplepost.social/youtube-web-app";
+// Keep this sentence identical to the docs, website, CLI, standalone server and
+// integration READMEs. Its translations are keyed by the English text.
+export const YOUTUBE_WEB_ONLY_NOTICE =
+  "Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data.";
+export const YOUTUBE_WEB_ONLY_MESSAGE = `${YOUTUBE_WEB_ONLY_NOTICE} Add YouTube in the web app: ${YOUTUBE_WEB_ONLY_GUIDE_URL}`;
+
 export function youtubeUnsupported(): never {
-  throw new ApiError("YouTube is unavailable through the SimplePost API and CLI.", 403, "YOUTUBE_NOT_SUPPORTED");
+  throw new ApiError(YOUTUBE_WEB_ONLY_MESSAGE, 403, "YOUTUBE_NOT_SUPPORTED");
 }
 
 export async function assertSupportedAccounts(userId: string, ids: string[]) {
   if (ids.length === 0) return;
+  if (ids.some((id) => id.toLowerCase() === "youtube")) youtubeUnsupported();
   const youtube = await prisma.connectedAccount.findFirst({
     where: { userId, platform: "youtube", id: { in: ids } },
     select: { id: true },
@@ -29,6 +37,7 @@ async function historicalYouTubePosts(userId: string, id?: string) {
     SELECT id FROM post WHERE "userId" = ${userId}
     ${id === undefined ? Prisma.empty : Prisma.sql`AND id = ${id}`}
     AND ("accountResults" @? '$.* ? (@.platform == "youtube")'
+      OR "firstCommentResults" @? '$.* ? (@.platform == "youtube")'
       OR "repostResults" @? '$.* ? (@.platform == "youtube")')
   `;
 }
@@ -50,3 +59,12 @@ export async function assertSupportedPost(userId: string, id: string) {
   const historical = await historicalYouTubePosts(userId, id);
   if (historical.length > 0) youtubeUnsupported();
 }
+
+// A previous review can still be approved, retried or returned in history after
+// the draft changes. Protect the whole team record, including those snapshots.
+export const youtubeTeamPost = {
+  OR: [
+    { variants: { array_contains: [{ platform: "youtube" }] } },
+    { reviews: { some: { snapshot: { path: ["variants"], array_contains: [{ platform: "youtube" }] } } } },
+  ],
+} satisfies Prisma.TeamPostWhereInput;

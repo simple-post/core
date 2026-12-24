@@ -1,5 +1,7 @@
 # Scheduler App
 
+Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. [Add YouTube to a scheduled post](https://docs.simplepost.social/youtube-web-app).
+
 Use the Scheduler app when humans need a web UI to connect social accounts, compose posts, preview how they will look, publish immediately, or schedule for later.
 
 The app is also the account hub for integrations. The MCP server, scheduler-connected CLI, API clients, and n8n node use the accounts stored in the Scheduler app.

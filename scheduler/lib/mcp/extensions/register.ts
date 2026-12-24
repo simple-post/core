@@ -364,7 +364,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     z.object({}),
     ["posts:read"],
     async () => {
-      const preferences = await readPublishingPreferences(context.userId);
+      const preferences = await readPublishingPreferences(context.userId, true);
       return {
         schema: {
           type: "object",
@@ -388,7 +388,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     "Update publishing preferences",
     z.object({ set: publishingSettingsSchema }),
     ["posts:write"],
-    async ({ set }) => ({ values: await updatePublishingPreferences(context.userId, set) }),
+    async ({ set }) => ({ values: await updatePublishingPreferences(context.userId, set, true) }),
     { ui: { visibility: ["model", "app"] } },
   );
   server.server.registerCapabilities({

@@ -6,7 +6,7 @@ import { getSocialInbox } from "@/lib/social/activity";
 import { inboxQuerySchema } from "@/lib/social/schemas";
 import { handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
-import { assertSupportedAccounts, isExternalRestSession } from "@/lib/youtube/api-access";
+import { assertSupportedAccounts, isExternalRestSession, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 export async function GET(req: NextRequest) {
   try {
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       limit: query.has("limit") ? Number(query.get("limit")) : undefined,
     });
     if (options.accountId && isExternalRestSession(session)) await assertSupportedAccounts(userId, [options.accountId]);
+    if (isExternalRestSession(session) && options.platforms?.includes("youtube")) youtubeUnsupported();
     return NextResponse.json(
       await getSocialInbox(userId, {
         ...options,

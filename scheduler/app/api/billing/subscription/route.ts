@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { ownerUsage } from "@/lib/billing/capacity";
 import { getBillingDisplayCurrencyFromHeaders } from "@/lib/billing/display-currency";
+import { pricingEnabled } from "@/lib/billing/plans";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
 import { env } from "@/lib/env";
@@ -19,7 +21,11 @@ export async function GET(req: NextRequest) {
     // is idempotent and this route is already force-dynamic + no-store.
     await ensureTrialStarted(session.user.id);
     const billing = await getBillingStatus(session.user.id);
-    const displayCurrency = getBillingDisplayCurrencyFromHeaders(req.headers);
+    const currency = billing.subscription?.currency;
+    const displayCurrency =
+      billing.accessType === "stripe" && (currency === "eur" || currency === "usd")
+        ? currency
+        : getBillingDisplayCurrencyFromHeaders(req.headers);
     const subscription = billing.subscription;
     const cancellation =
       subscription?.canceledAt && subscription.stripeSubscriptionId
@@ -35,6 +41,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         ...billing,
+        capacity:
+          pricingEnabled() && billing.plan && req.nextUrl.searchParams.has("usage")
+            ? await ownerUsage(session.user.id, billing.plan).catch(() => null)
+            : undefined,
         displayCurrency,
         selfHosted: env.SELF_HOSTED,
         cancellationFeedbackAvailable: Boolean(cancellation),

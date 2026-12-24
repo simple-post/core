@@ -19,6 +19,7 @@ export type CalendarView = "month" | "week" | "day";
 export type CalendarPostData = {
   id: string;
   message: string;
+  seriesName?: string;
   status: string;
   platforms?: string[];
   accountIds?: string[];
@@ -844,7 +845,7 @@ function CalendarPost({
   const isInactive = isPublished || post.status === "canceled" || post.status === "draft";
   const message = [
     post.categoryPaused && post.status === "scheduled" && copy("Paused"),
-    post.message.trim() || t("untitledPost"),
+    post.message.trim() || post.seriesName?.trim() || t("untitledPost"),
   ]
     .filter(Boolean)
     .join(" · ");

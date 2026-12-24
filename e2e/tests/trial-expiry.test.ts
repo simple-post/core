@@ -210,7 +210,7 @@ test("an expired user can recover from a checkout error and subscribe to the sel
   await page.route("**/api/v1/posts?type=counts", (route) => route.fulfill({ json: counts }));
   let checkoutRequests = 0;
   await page.route("**/api/billing/checkout", (route) => {
-    expect(route.request().postDataJSON()).toEqual({ planKey: "basic" });
+    expect(route.request().postDataJSON()).toEqual({ planKey: "basic", interval: "monthly" });
     checkoutRequests++;
     return checkoutRequests === 1
       ? route.fulfill({ status: 503, json: { error: "Checkout is temporarily unavailable. Please try again." } })

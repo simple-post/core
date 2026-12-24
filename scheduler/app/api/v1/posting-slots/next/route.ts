@@ -2,9 +2,9 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { z } from "zod";
 
-import { requireReadAuth } from "@/lib/middleware/auth";
 import { computeNextSlotTimes, resolveSchedulingTimeZone } from "@/lib/posting-slots/next-slot";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { requireSchedulingSession } from "@/lib/scheduling/request-auth";
 import { handleApiError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
@@ -23,12 +23,12 @@ const querySchema = z.object({
 // The next free posting slot per platform for the selected accounts (BIGBANG).
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireReadAuth(req);
+    const { searchParams } = new URL(req.url);
+    const query = querySchema.parse(Object.fromEntries(searchParams));
+    const session = await requireSchedulingSession(req, query.workspace || null);
     const userId = session.user.id;
     await requireBigBangScheduling(userId);
 
-    const { searchParams } = new URL(req.url);
-    const query = querySchema.parse(Object.fromEntries(searchParams));
     const accountIds = searchParams
       .getAll("accountIds")
       .flatMap((value) => value.split(","))

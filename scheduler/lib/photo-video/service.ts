@@ -25,6 +25,7 @@ import { ApiError, BadRequestError, ConflictError, ForbiddenError, NotFoundError
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 
 import { photoVideoEnabled } from "./access";
+import { readBounded, readPreviewChunk } from "./preview-chunk";
 import {
   assetsSchema,
   type assetSchema,
@@ -241,8 +242,6 @@ async function loadPhoto(userId: string, url: string) {
   return readBounded(source, normalizedPhotoBytes);
 }
 
-const previewChunkBytes = 256 * 1024;
-
 export async function readPhotoVideoAsset(userId: string, id: string, assetId: string, offset: number) {
   const { assets } = await readPhotoVideo(userId, id);
   let asset = assets.find((item) => item.id === assetId);
@@ -256,41 +255,19 @@ export async function readPhotoVideoAsset(userId: string, id: string, assetId: s
   }
   if (!asset || !getOwnedStorageKeyFromUrl(asset.url, userId)) throw new NotFoundError("Media unavailable.");
   const maxBytes = asset.kind === "audio" ? photoBytes : normalizedPhotoBytes;
-  const response = await fetch(asset.url, {
-    headers: { Range: `bytes=${offset}-${offset + previewChunkBytes - 1}` },
-    redirect: "error",
-    signal: AbortSignal.timeout(8000),
-  });
-  const type = response.headers.get("content-type");
-  const range = response.headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
-  const size = Number(range?.[3]);
-  if (
-    response.status !== 206 ||
-    !type ||
-    (asset.kind === "audio" ? !Object.hasOwn(soundTypes, type) : type !== "image/jpeg") ||
-    Number(range?.[1]) !== offset ||
-    !Number.isSafeInteger(size) ||
-    size > maxBytes
-  ) {
-    await response.body?.cancel();
-    throw new NotFoundError("Media unavailable.");
-  }
-  const bytes = await readBounded(response, previewChunkBytes);
-  const next = offset + bytes.length;
-  if (bytes.length === 0 || next > size || Number(range?.[2]) !== next - 1) {
-    throw new NotFoundError("Media unavailable.");
-  }
-  return { type, base64: bytes.toString("base64"), next: next < size ? next : null };
+  return readPreviewChunk(asset.url, offset, maxBytes, (type) =>
+    asset.kind === "audio" ? Object.hasOwn(soundTypes, type) : type === "image/jpeg",
+  );
 }
 
-export async function preparePhotoVideoDepth(userId: string, id: string, assetId: string) {
+export async function preparePhotoVideoDepth(userId: string, id: string, assetId: string, lama = false) {
   const { assets } = await readPhotoVideo(userId, id);
   const asset = assets.find((photo) => photo.id === assetId && !photo.kind);
   if (!asset) throw new NotFoundError("Photo unavailable.");
   const photo = await loadPhoto(userId, asset.url);
-  const signal = AbortSignal.timeout(25_000);
+  const signal = AbortSignal.timeout(lama ? 180_000 : 25_000);
   for (;;) {
-    const response = await fetch(new URL("/v1/depth", appSettings.VIDEO_DEPTH_URL), {
+    const response = await fetch(new URL(lama ? "/v1/layers" : "/v1/depth", appSettings.VIDEO_DEPTH_URL), {
       method: "POST",
       headers: { authorization: `Bearer ${appSettings.VIDEO_DEPTH_TOKEN}`, "content-type": "image/jpeg" },
       body: new Uint8Array(photo),
@@ -304,7 +281,7 @@ export async function preparePhotoVideoDepth(userId: string, id: string, assetId
     }
     if (!response.ok || response.headers.get("content-type") !== "image/png")
       throw new ApiError("Could not prepare depth for this photo.", 503);
-    const bytes = await readBounded(response, 2 * 1024 * 1024);
+    const bytes = await readBounded(response, lama ? photoBytes : 2 * 1024 * 1024);
     return bytes.toString("base64");
   }
 }
@@ -464,27 +441,6 @@ async function renderProject(record: PhotoVideoProject, claim: Date) {
   } catch {
     log.warn({ projectId: id }, "Photo video render failed");
     await finish({ renderState: "failed" });
-  }
-}
-
-async function readBounded(response: Response, maxBytes: number) {
-  if (!response.body) throw new Error("Response has no media");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) return Buffer.concat(chunks, size);
-      size += value.byteLength;
-      if (size > maxBytes) {
-        await reader.cancel();
-        throw new Error("Response exceeds media size limit");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
   }
 }
 

@@ -99,24 +99,58 @@ it("records a fully discounted plan invoice as a comp, not revenue", async () =>
   );
 });
 
-it("records a full refund once per charge with the plan at the time", async () => {
+const refund = { id: "re_1", status: "succeeded", amount: 100, currency: "usd", created: 1_790_000_000 };
+it("counts a partial refund and a final balance by refund ID without summing the cumulative charge", async () => {
+  const charge = { id: "ch_1", refunded: false, amount_refunded: 100, refunds: { has_more: false, data: [refund] } };
+  await recordBillingWebhook(event("charge.refunded", charge), "u");
   await recordBillingWebhook(
-    event("charge.refunded", { id: "ch_1", refunded: true, amount_refunded: 450, currency: "usd" }),
+    event("charge.refunded", {
+      ...charge,
+      refunded: true,
+      amount_refunded: 450,
+      refunds: { has_more: false, data: [refund, { ...refund, id: "re_2", amount: 350 }] },
+    }),
     "u",
   );
-  expect(recordFunnelEvent).toHaveBeenCalledWith("u", "refund_recorded", {
-    key: "ch_1",
-    channel: "billing",
-    at: expect.any(Date),
-    planAtTime: true,
-    properties: { amountRefunded: 450, currency: "usd" },
-  });
+  expect(recordFunnelEvent).toHaveBeenCalledTimes(3);
+  for (const [i, key, amount] of [
+    [1, "re_1", 100],
+    [2, "re_1", 100],
+    [3, "re_2", 350],
+  ] as const) {
+    expect(recordFunnelEvent).toHaveBeenNthCalledWith(i, "u", "refund_recorded", {
+      key,
+      channel: "billing",
+      at: new Date(refund.created * 1000),
+      planAtTime: true,
+      properties: { amountRefunded: amount, currency: "usd" },
+    });
+  }
+});
+it("counts pending refunds only after confirmation", async () => {
+  await recordBillingWebhook(event("refund.updated", { ...refund, status: "pending" }), "u");
+  await recordBillingWebhook(event("refund.updated", { ...refund, status: "failed" }), "u");
+  expect(recordFunnelEvent).not.toHaveBeenCalled();
+  await recordBillingWebhook(event("refund.updated", refund), "u");
+  expect(recordFunnelEvent).toHaveBeenCalledWith("u", "refund_recorded", expect.objectContaining({ key: "re_1" }));
 });
 
-it("ignores charge refund events unless the charge was fully refunded", async () => {
+it("records a cancellation request that Stripe stores only as an end date", async () => {
+  const items = { data: [{ current_period_end: 1_795_000_000 }] };
   await recordBillingWebhook(
-    event("charge.refunded", { id: "ch_1", refunded: false, amount_refunded: 100, currency: "usd" }),
-    "u",
+    event("customer.subscription.updated", {
+      id: "sub_1",
+      canceled_at: 1_790_000_000,
+      cancel_at: 1_795_000_000,
+      cancel_at_period_end: false,
+      items,
+    }),
+    "user-1",
+    "active",
   );
-  expect(recordFunnelEvent).not.toHaveBeenCalled();
+  expect(recordFunnelEvent).toHaveBeenCalledWith(
+    "user-1",
+    "subscription_cancel_requested",
+    expect.objectContaining({ key: "sub_1:1790000000" }),
+  );
 });

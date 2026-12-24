@@ -28,7 +28,9 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
   const [copied, setCopied] = useState("");
   if (!hasFeature("BIGBANG")) return null;
   const labels = { view: copy("Read only"), comment: copy("Comment"), approve: copy("Comment and approve") };
-  async function update(change?: { recipient: { name: string; permission: string } } | { revokeId: string }) {
+  async function update(
+    change?: { listOnly: true } | { recipient: { name: string; permission: string } } | { revokeId: string },
+  ) {
     setBusy(true);
     setFailed(false);
     setCopied("");
@@ -53,7 +55,7 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
       onOpenChange={(open) => {
         if (open) {
           setLinks([]);
-          void update();
+          void update({ listOnly: true });
         }
       }}>
       <DialogTrigger asChild>
@@ -123,7 +125,7 @@ export function SharePost({ postId, workspaceId, admin }: { postId: string; work
             </div>
           );
         })}
-        {!busy && !links.some((link) => !link.name) && (
+        {!busy && !failed && !links.some((link) => !link.name) && (
           <Button variant="outline" onClick={() => void update()}>
             {copy("Create link")}
           </Button>

@@ -6,7 +6,7 @@ import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
 import { useWorkspaceIndex } from "./switcher";
-import { request, type Workspace } from "./types";
+import { request, teamPollInterval, type Workspace } from "./types";
 
 export function teamWorkspacePath(id: string) {
   return "/api/v1/workspaces/" + encodeURIComponent(id);
@@ -21,7 +21,7 @@ export function useTeamWorkspace(id: string) {
     queryKey: ["team-workspace", session?.user.id, id],
     enabled: !!index.current,
     staleTime: 0,
-    refetchInterval: 30_000,
+    refetchInterval: (query) => teamPollInterval(query.state.data?.posts),
     queryFn: () => request<Workspace>(copy, teamWorkspacePath(id)),
   });
   return { ...index, query };

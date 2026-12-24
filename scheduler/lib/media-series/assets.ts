@@ -2,7 +2,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import { unlink } from "node:fs/promises";
 
 import { MediaFileSchema, downloadToTempFile, generateFileKey, uploadFromBuffer } from "@simple-post/sdk";
+import sharp from "sharp";
 
+import type { Item } from "@/components/media-library/client";
 import { appSettings } from "@/lib/config/runtime";
 import { requireImageFitting } from "@/lib/features";
 import { seriesRpc } from "@/lib/media-library/service";
@@ -22,34 +24,102 @@ import type { MediaFile } from "@/types";
 
 import { dayRows, type SavedDays } from "./days";
 import { fitSeriesPhoto } from "./fit";
+import { localSeriesStorage } from "./local-storage";
 import { cutFor } from "./video";
 
 import type { Batch } from "./plan";
 
-async function preparePhotos(userId: string, row: Batch, platforms: string[], scope?: string | null) {
+// Browser textures need readable pixels. Resolve the original under the caller's
+// library scope and return the same upright, bounded JPEG as the hosted render.
+export async function videoPreviewPhoto(userId: string, assetId: string, workspaceId: string | null) {
+  if (!(await hasPhotoVideoAccess(userId))) throw new LinkError("Video creation is unavailable.", 403);
+  const file = MediaFileSchema.parse(await seriesRpc(userId, { action: "export", assetId }, workspaceId));
+  if (file.type !== "image") throw new LinkError("Choose a photo for this video.");
+  const local = localSeriesStorage(userId);
+  const fit = (path: string) => fitSeriesPhoto(path, [], "original", 1, true);
+  try {
+    const { bytes } = await (local ? local.withSource(file.url, fit) : temporary(file, fit));
+    return bytes;
+  } catch {
+    throw new LinkError("Could not prepare this photo. Try again or choose a different photo.", 422);
+  }
+}
+
+type PhotoJob = { originals: Item[]; progress?: (done: number) => Promise<void> };
+async function preparePhotos(userId: string, row: Batch, platforms: string[], scope?: string | null, job?: PhotoJob) {
+  const local = localSeriesStorage(userId);
   const result: MediaFile[] = [];
   // Bound memory for large originals while overlapping export and upload.
   async function prepare(assetId: string): Promise<MediaFile> {
-    const file = MediaFileSchema.parse(await seriesRpc(userId, { action: "export", assetId }, scope));
+    // The scoped list already contains the same signed original and caption as export.
+    // These are server-fetched records only, never URLs from the saved plan.
+    const item = job?.originals.find((i) => i.id === assetId);
+    const file = item?.url
+      ? { type: "image", url: item.url, altText: item.description || undefined }
+      : MediaFileSchema.parse(await seriesRpc(userId, { action: "export", assetId }, scope));
     if (file.type !== "image") throw new LinkError("Choose photos for this post.");
-    const { bytes, filename, contentType } = await temporary(file, (path) =>
-      fitSeriesPhoto(path, platforms, row.crop, row.assetIds.length, row.format === "video"),
-    );
-    const url = await uploadFromBuffer(bytes, generateFileKey(userId, filename), contentType);
-    await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
+    const fit = (path: string) =>
+      fitSeriesPhoto(path, platforms, row.crop, row.assetIds.length, row.format === "video");
+    const fitted = local && item?.url ? local.withSource(item.url, fit) : temporary(file, fit);
+    const { bytes, filename, contentType } = await fitted.catch((error: unknown) => {
+      if (error instanceof LinkError) throw error;
+      throw new LinkError("Could not read or convert a photo. Check the source album and retry.");
+    });
+    async function upload(data: Buffer, name: string, mime: string) {
+      const key = generateFileKey(userId, name);
+      const url = await (local ? local.save(data, key) : uploadFromBuffer(data, key, mime)).catch(() => {
+        throw new LinkError("Could not save the prepared photo. Check media storage and retry.");
+      });
+      await prisma.$transaction((tx) => queueStorageDeletion(tx, userId, url));
+      return url;
+    }
+    const [url, thumbnailUrl] = await Promise.all([
+      upload(bytes, filename, contentType),
+      row.format === "photos" && !scope && bytes.length > 128 * 1024
+        ? sharp(bytes)
+            .rotate()
+            .resize(480, 480, { fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 80 })
+            .toBuffer()
+            .then((data) => upload(data, "preview.jpg", "image/jpeg"))
+            .catch(() => undefined)
+        : undefined,
+    ]);
     return {
       id: randomUUID(),
       type: "image",
       url,
+      thumbnailUrl,
       filename,
       size: bytes.length,
       contentType,
       altText: file.altText,
     };
   }
-  for (let i = 0; i < row.assetIds.length; i += 3) {
-    result.push(...(await Promise.all(row.assetIds.slice(i, i + 3).map((id) => prepare(id)))));
+  // Keep the workers busy across slow downloads, preserving the selected order.
+  let cursor = 0,
+    done = 0;
+  let stopped = false;
+  let reporting = Promise.resolve();
+  async function worker() {
+    while (!stopped && cursor < row.assetIds.length) {
+      const index = cursor++;
+      try {
+        result[index] = await prepare(row.assetIds[index]);
+        const complete = ++done;
+        const report = job?.progress;
+        if (!stopped && report) {
+          reporting = reporting.then(() => report(complete));
+          await reporting;
+        }
+      } catch (error) {
+        stopped = true;
+        throw error;
+      }
+    }
   }
+  const workers = await Promise.allSettled(Array.from({ length: Math.min(3, row.assetIds.length) }, worker));
+  for (const w of workers) if (w.status === "rejected") throw w.reason;
   return result;
 }
 
@@ -143,6 +213,7 @@ export async function assets(
   row: Batch,
   platforms: string[],
   scope?: string | null,
+  job?: PhotoJob,
 ): Promise<MediaFile[] | null> {
   if (row.format === "video") {
     const { file, stage, id } = await video(userId, row, scope);
@@ -155,5 +226,5 @@ export async function assets(
     return file ? [file] : null;
   }
   if (row.crop !== "original") await requireImageFitting(userId);
-  return preparePhotos(userId, row, platforms, scope);
+  return preparePhotos(userId, row, platforms, scope, job);
 }

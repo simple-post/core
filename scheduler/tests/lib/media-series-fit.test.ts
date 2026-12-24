@@ -19,6 +19,10 @@ test("fits an oversized photo for X, honors a second platform's crop and never e
     const x = await fitSeriesPhoto(path, ["twitter"], "original", 1);
     expect(x.bytes.length).toBeLessThan(5 * 1024 * 1024);
     expect(x.contentType).toBe("image/jpeg");
+    const ig = await fitSeriesPhoto(path, ["instagram"], "original", 5);
+    const igMeta = await sharp(ig.bytes).metadata();
+    expect(Math.max(igMeta.width, igMeta.height)).toBeLessThanOrEqual(2160);
+    expect(ig.bytes.length).toBeLessThan(original.length);
     const together = await fitSeriesPhoto(path, ["x", "instagram", "bluesky"], "original", 3);
     const meta = await sharp(together.bytes).metadata();
     expect(meta.width / meta.height).toBeGreaterThanOrEqual(0.8);

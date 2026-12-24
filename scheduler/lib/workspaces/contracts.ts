@@ -115,6 +115,7 @@ const postCommands = [
       immediate: z.boolean().optional(),
     })
     .refine((request) => !(request.immediate && request.plannedAt)),
+  z.object({ action: z.literal("retry"), postId: id, reviewId: id }),
 ] as const;
 
 export const workspaceSettingsCommandSchema = z.discriminatedUnion("action", settingsCommands);

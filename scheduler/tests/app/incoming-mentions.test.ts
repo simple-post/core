@@ -1,30 +1,38 @@
 /** @jest-environment node */
 import { createHmac } from "node:crypto";
 
-import { GET, POST } from "@/app/api/webhooks/instagram/mentions/route";
+import { GET, POST } from "@/app/api/webhooks/instagram/route";
 import { POST as telegram } from "@/app/api/webhooks/telegram/mentions/[accountId]/route";
 import { receiveInstagramMention, receiveTelegramMention } from "@/lib/social/activity";
+import { receiveStories } from "@/lib/social/story-replies";
 
 jest.mock("@/lib/social/activity", () => ({ receiveInstagramMention: jest.fn(), receiveTelegramMention: jest.fn() }));
+jest.mock("@/lib/oauth/config", () => ({
+  getPlatformOAuthConfig: (platform: string) => ({
+    clientId: platform,
+    clientSecret: platform === "facebook" ? "test-app-secret" : "test-instagram-secret",
+  }),
+}));
+jest.mock("@/lib/social/story-replies", () => ({
+  ...jest.requireActual("@/lib/social/story-replies"),
+  receiveStories: jest.fn(),
+}));
 
 const base = "https://example.test/mentions";
 const previous = {
-  fb: process.env.FACEBOOK_CLIENT_SECRET,
-  verify: process.env.INSTAGRAM_MENTIONS_VERIFY_TOKEN,
+  verify: process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN,
   telegram: process.env.TELEGRAM_MENTION_WEBHOOK_SECRET,
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  process.env.FACEBOOK_CLIENT_SECRET = "test-app-secret";
-  process.env.INSTAGRAM_MENTIONS_VERIFY_TOKEN = "test-verify";
+  process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN = "test-verify";
   process.env.TELEGRAM_MENTION_WEBHOOK_SECRET = "test-relay-secret";
 });
 
 afterAll(() => {
   for (const [key, value] of Object.entries({
-    FACEBOOK_CLIENT_SECRET: previous.fb,
-    INSTAGRAM_MENTIONS_VERIFY_TOKEN: previous.verify,
+    INSTAGRAM_WEBHOOK_VERIFY_TOKEN: previous.verify,
     TELEGRAM_MENTION_WEBHOOK_SECRET: previous.telegram,
   })) {
     if (value === undefined) delete process.env[key];
@@ -59,6 +67,33 @@ it("validates the callback challenge and authenticates the unchanged Meta payloa
   await expect(POST(new Request(base, { method: "POST", headers, body }))).resolves.toMatchObject({ status: 200 });
   expect(receiveInstagramMention).toHaveBeenCalledTimes(1);
   expect(receiveInstagramMention).toHaveBeenCalledWith("123", "500", "501");
+});
+
+it("delivers one signed payload to both features and trusts mentions only from the Facebook app", async () => {
+  const payload = {
+    object: "instagram",
+    entry: [
+      { id: "bad id", changes: [{ field: "mentions", value: { media_id: "1" } }] },
+      { id: "123", changes: [{ field: "mentions", value: { media_id: "500" } }] },
+      { id: "123", messaging: [{ message: { mid: "m" } }] },
+    ],
+  };
+  const body = JSON.stringify(payload);
+  const send = (secret: string) =>
+    POST(
+      new Request(base, {
+        method: "POST",
+        headers: { "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") },
+        body,
+      }),
+    );
+  await expect(send("test-instagram-secret")).resolves.toMatchObject({ status: 200 });
+  expect(receiveStories).toHaveBeenLastCalledWith(payload, { direct: true, page: false });
+  expect(receiveInstagramMention).not.toHaveBeenCalled();
+  await expect(send("test-app-secret")).resolves.toMatchObject({ status: 200 });
+  expect(receiveStories).toHaveBeenLastCalledWith(payload, { direct: false, page: true });
+  expect(receiveInstagramMention).toHaveBeenCalledTimes(1);
+  expect(receiveInstagramMention).toHaveBeenCalledWith("123", "500", undefined);
 });
 
 it("rejects a Telegram relay token when reused for another connection", async () => {

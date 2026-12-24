@@ -136,6 +136,8 @@ export interface PostAnalytics {
   publishedAt?: string;
   /** A replacement post id discovered while reading (e.g. TikTok publish id → public video id). */
   resolvedPostId?: string;
+  /** A batch limit deferred this lookup. Retry without counting it as a provider failure. */
+  deferred?: boolean;
   /** Human-readable explanation when status is not "ok" or some metrics were unavailable. */
   message?: string;
   fetchedAt: string;

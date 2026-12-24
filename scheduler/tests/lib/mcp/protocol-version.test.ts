@@ -39,7 +39,11 @@ const TOOL_NAMES = [
   "discard_scheduled_post",
 ];
 
-jest.mock("@/lib/features", () => ({ hasFeature: jest.fn(), requireSocialInbox: jest.fn() }));
+jest.mock("@/lib/features", () => ({
+  getUserFeatures: async () => [],
+  hasFeature: jest.fn(),
+  requireSocialInbox: jest.fn(),
+}));
 jest.mock("@/lib/post-analytics/access", () => ({
   ...jest.requireActual("@/lib/post-analytics/access"),
   canRefreshAnalytics: jest.fn(),
@@ -243,7 +247,7 @@ it.each([modernRequest, legacyRequest])(
     const toolBody = await toolResponse.json();
     const tools = toolBody.result.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining(TOOL_NAMES));
-    expect(tools).toHaveLength(TOOL_NAMES.length + 15);
+    expect(tools).toHaveLength(TOOL_NAMES.length + 16);
     expect(tools).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -252,7 +256,12 @@ it.each([modernRequest, legacyRequest])(
             ui: expect.objectContaining({ resourceUri: "ui://simplepost/post-editor-v1.html" }),
           }),
         }),
-        ...["prepare_post_video_depth", "prepare_post_video_upload", "read_post_editor_options"].map((name) =>
+        ...[
+          "read_post_video_photo",
+          "prepare_post_video_depth",
+          "prepare_post_video_upload",
+          "read_post_editor_options",
+        ].map((name) =>
           expect.objectContaining({
             name,
             _meta: expect.objectContaining({
@@ -704,6 +713,16 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
       };
       expect(await list("posts:write media:read media:write", false)).not.toContain("list_media");
       expect(await list("posts:write", true)).not.toContain("list_media");
+      check.mockReturnValue(false);
+      expect(await list("posts:read media:read", true)).not.toContain("list_media");
+      const mediaOnly = jest.spyOn(await import("@/lib/media-library/pilot"), "mediaPilot").mockReturnValue(true);
+      try {
+        expect(await list("posts:read media:read", true)).toContain("list_media");
+        expect(await list("posts:write", true)).not.toContain("list_media");
+      } finally {
+        mediaOnly.mockRestore();
+        check.mockReturnValue(true);
+      }
       const read = await list("posts:read media:read", true);
       expect(read).toContain("list_media");
       expect(read).toContain("list_post_series");

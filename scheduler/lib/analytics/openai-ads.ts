@@ -1,6 +1,7 @@
-import { appSettings } from "@/lib/config/runtime";
 import { createHash, randomUUID } from "node:crypto";
 
+import { PLAN_KEYS } from "@/lib/billing/plans";
+import { appSettings } from "@/lib/config/runtime";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 
@@ -101,7 +102,7 @@ export function openAiMilestoneEvents(row: MeasurementRow, now = new Date()) {
     payment &&
     Number.isSafeInteger(payment.amountPaid) &&
     payment.amountPaid > 0 &&
-    ["basic", "advanced", "pro"].includes(payment.planKey || "") &&
+    (PLAN_KEYS as readonly string[]).includes(payment.planKey || "") &&
     /^[a-z]{3}$/i.test(payment.currency)
   ) {
     milestones.push({

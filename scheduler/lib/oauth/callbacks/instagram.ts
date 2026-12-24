@@ -8,6 +8,7 @@ import type { CallbackContext } from "@/lib/oauth/types";
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
+import { subscribeStories } from "@/lib/social/story-replies";
 
 async function exchangeForLongLivedToken(shortLivedToken: string): Promise<{ accessToken: string; expiresIn: number }> {
   const config = getPlatformOAuthConfig("instagram")!;
@@ -146,5 +147,6 @@ export async function handleInstagramCallback(ctx: CallbackContext): Promise<Nex
     profilePicture: profile.profile_picture_url || null,
   });
 
+  await subscribeStories(platformAccountId, longLivedToken, false, ctx.userId, ctx.scope);
   return NextResponse.redirect(`${ctx.baseURL}/accounts?success=true&platform=instagram`);
 }

@@ -17,15 +17,15 @@ const mentionScopes: Record<string, readonly string[]> = {
 
 export function telegramMentionsEnabled(): boolean {
   return Boolean(
-    process.env.TELEGRAM_MENTION_WEBHOOK_SECRET &&
-    process.env.SOCIAL_MENTION_PLATFORMS?.toLowerCase()
+    appSettings.TELEGRAM_MENTION_WEBHOOK_SECRET &&
+    appSettings.SOCIAL_MENTION_PLATFORMS?.toLowerCase()
       .split(/[\s,]+/u)
       .includes("telegram"),
   );
 }
 
 export function enabledMentionStreams(platform: string, nativeId: string): string[] {
-  const configured = new Set((process.env.SOCIAL_MENTION_PLATFORMS ?? "bluesky").toLowerCase().split(/[\s,]+/u));
+  const configured = new Set((appSettings.SOCIAL_MENTION_PLATFORMS ?? "bluesky").toLowerCase().split(/[\s,]+/u));
   const key = platform.toLowerCase() === "twitter" ? "x" : platform.toLowerCase();
   if (key === "linkedin" && !/^urn:li:organization:\d+$/u.test(nativeId)) return [];
   const streams =
@@ -47,10 +47,17 @@ export function canViewLinkedInMentions(
   );
 }
 
+/** Story replies need a private messaging permission, so the shared webhook alone does not enable them. */
+export function storiesEnabled(): boolean {
+  return appSettings.INSTAGRAM_STORY_REPLIES === "true" && Boolean(appSettings.INSTAGRAM_WEBHOOK_VERIFY_TOKEN);
+}
+
 export function enabledCommentScopes(platform: string, nativeId = ""): readonly string[] {
   const configured = appSettings.SOCIAL_INBOX_OAUTH_PLATFORMS ?? "facebook,instagram,threads,x,youtube";
   const platforms = new Set(configured.toLowerCase().split(/[\s,]+/u));
   const page = platform === "linkedin" && nativeId.startsWith("urn:li:organization:");
+  if (platform === "instagram" && platforms.has(platform) && storiesEnabled())
+    return [...permissions.instagram, "instagram_business_manage_messages"];
   return !page && platforms.has(platform) ? (permissions[platform] ?? []) : [];
 }
 
@@ -73,5 +80,10 @@ export function enabledInboxScopes(platform: string, nativeId = "", allowed: str
 
 export function hasInboxScopes(scope: string | undefined | null, required: readonly string[]): boolean {
   const granted = new Set(scope?.split(/[\s,]+/u));
-  return required.every((permission) => granted.has(permission));
+  return required.every(
+    (permission) =>
+      granted.has(permission) ||
+      (permission === "instagram_business_manage_messages" && granted.has("instagram_manage_messages")) ||
+      (permission === "instagram_business_manage_comments" && granted.has("instagram_manage_comments")),
+  );
 }

@@ -15,7 +15,10 @@ import { computeSlotMarkerSet, scopesWithGeneral } from "@/lib/calendar-entries"
  * Kept out of calendar.tsx because the embedded schedule widget renders
  * PlannerCalendar and must not import application hooks.
  */
-export function WorkspaceCalendar(props: ComponentProps<typeof PlannerCalendar>) {
+export function WorkspaceCalendar({
+  categoryFilter = null,
+  ...props
+}: ComponentProps<typeof PlannerCalendar> & { categoryFilter?: string | null }) {
   const { hasFeature } = useFeatures();
   const bigbang = hasFeature(Feature.BIGBANG);
   const { data } = useScopedPostingSlots(props.workspace.id, bigbang);
@@ -25,11 +28,11 @@ export function WorkspaceCalendar(props: ComponentProps<typeof PlannerCalendar>)
       bigbang && data && props.create
         ? computeSlotMarkerSet({
             scopes: scopesWithGeneral(data.slots, data.scopes),
-            categoryFilter: null,
+            categoryFilter,
             accounts: accounts.map((account) => ({ id: account.id, platform: account.platform })),
           })
         : undefined,
-    [accounts, bigbang, data, props.create],
+    [accounts, bigbang, categoryFilter, data, props.create],
   );
   return <PlannerCalendar {...props} slots={slots} />;
 }

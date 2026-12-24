@@ -69,6 +69,9 @@ export function Cadence({ settings, change }: { settings: Settings; change: (val
     </div>
   );
 }
+export function progressInterval(plans?: PlanSummary[]) {
+  return plans?.some((s) => s.status === "active" && s.pending?.length) ? 1000 : 120_000;
+}
 export function currentSeries(s: PlanSummary) {
   return s.status === "active" || !!s.hasDrafts || !!s.inFlight || s.status === "failed" || s.status === "waiting";
 }
@@ -98,7 +101,7 @@ export function Series({
     queryKey: ["media-library", ctx?.userId, ctx?.workspaceId, "series-notice"],
     queryFn: () => api<PlanSummary[]>("status", { workspaceId }),
     enabled: history,
-    refetchInterval: history ? 8000 : false,
+    refetchInterval: (q) => (history ? progressInterval(q.state.data) : false),
   });
   const [past, toggle] = useState(false);
   const [busy, work] = useState(false),
@@ -171,8 +174,8 @@ export function Series({
               drafts
                 .filter((d) => !d.runId)
                 .map((d) => (
-                  <Button variant="outline" key={d.id} className="justify-between" onClick={() => begin(d)}>
-                    {d.plan.name} · Draft <ArrowRight />
+                  <Button key={d.id} variant="outline" className="min-w-0 justify-between" onClick={() => begin(d)}>
+                    <span className="truncate">{d.plan.name} · Draft</span> <ArrowRight />
                   </Button>
                 ))}
             {status.error ? (

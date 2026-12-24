@@ -3,16 +3,19 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { MediaFileSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { pricingEnabled } from "@/lib/billing/plans";
 import { assertActiveSubscription, assertPlanFeature } from "@/lib/billing/subscriptions";
 import { appSettings } from "@/lib/config/runtime";
 import { hasFeature } from "@/lib/features";
-import { outboundKey, pilotAccount } from "@/lib/partner/connection";
+import { outboundKey } from "@/lib/partner/connection";
 import { copyMedia } from "@/lib/partner/library";
 import { LinkError, peerOrigin } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
 import { authorize, membership } from "@/lib/workspaces/access";
 
 import { photoCommand, photoResult } from "./connected";
+import { mediaPilot } from "./pilot";
 import { recordSource } from "./usage";
 
 const actions = [
@@ -44,10 +47,50 @@ export const command = z.object({ action: z.enum(actions) }).passthrough();
 export function configured() {
   return (appSettings.POST_MEDIA_SECRET?.length ?? 0) >= 32;
 }
-async function rpc(subject: string, tier: string, input: Record<string, unknown>, partnerKey?: string) {
+const opaque = (subject: string) =>
+  "post_" +
+  createHash("sha256")
+    .update("media/v1/" + subject)
+    .digest("hex")
+    .slice(0, 40);
+export async function mediaPool(payerId: string, extra?: string) {
+  const workspaces = await prisma.teamWorkspace.findMany({ where: { creatorId: payerId }, select: { id: true } });
+  const payer = opaque(payerId);
+  return {
+    payer,
+    libraries: [
+      payer,
+      ...workspaces.map((w) => opaque("workspace:" + w.id)),
+      ...(extra ? [opaque("workspace:" + extra)] : []),
+    ],
+  };
+}
+async function payer(subject: string) {
+  if (!subject.startsWith("workspace:")) return subject;
+  const workspace = await prisma.teamWorkspace.findUniqueOrThrow({
+    where: { id: subject.slice(10) },
+    select: { creatorId: true },
+  });
+  return workspace.creatorId;
+}
+export async function mediaTotals(userId: string, tier: string, extra?: string) {
+  if (!configured()) return null;
+  return z
+    .object({
+      storageBytes: z.number().nonnegative(),
+      pendingBytes: z.number().nonnegative(),
+      analyses: z.number().nonnegative(),
+    })
+    .parse(await rpc(userId, tier, { action: "usage" }, undefined, extra));
+}
+async function rpc(subject: string, tier: string, input: Record<string, unknown>, partnerKey?: string, extra?: string) {
   const secret = appSettings.POST_MEDIA_SECRET;
   if (!secret || !configured()) throw new LinkError("Media is unavailable.", 503);
-  const body = JSON.stringify({ subject, tier, time: Date.now(), nonce: randomUUID(), input });
+  const ownerId = pricingEnabled() && input.action !== "cleanup" ? await payer(subject) : null;
+  const pool = ownerId ? await mediaPool(ownerId, extra) : undefined;
+  const metered =
+    ownerId && ["prepare", "complete", "analyze", "deleteFiles", "importItem", "apply"].includes(String(input.action));
+  const body = JSON.stringify({ subject, pool, tier, time: Date.now(), nonce: randomUUID(), input });
   const signature = createHmac("sha256", secret)
     .update("simplephoto/media/v1/" + body)
     .digest("hex");
@@ -62,11 +105,23 @@ async function rpc(subject: string, tier: string, input: Record<string, unknown>
     redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(
-      input.action === "selectDays" || (input.command as { action?: string } | undefined)?.action === "selectDays"
-        ? 250_000
-        : 60_000,
+      input.action === "usage"
+        ? 3000
+        : input.action === "selectDays" || (input.command as { action?: string } | undefined)?.action === "selectDays"
+          ? 250_000
+          : 60_000,
     ),
   });
+  if (ownerId && metered)
+    await recordFunnelEvent(ownerId, "usage_recorded", {
+      planAtTime: true,
+      properties: {
+        resource: "media_" + String(input.action),
+        outcome: response.ok ? "ok" : "failed",
+        status: response.status,
+        used: 1,
+      },
+    });
   if (!response.ok) {
     const data = await response.json().catch(() => null);
     throw new LinkError(data?.error || "Media is unavailable.", response.status);
@@ -87,17 +142,22 @@ export const removeLibrary = (subject: string) => rpc(subject, "trial", { action
 
 export async function mediaAccess(userId: string) {
   if (!configured() || !(await hasFeature(userId, "MEDIA"))) throw new LinkError("Media is unavailable.", 404);
-  await pilotAccount(userId);
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, emailVerified: true },
+  });
+  if (!mediaPilot(user)) throw new LinkError("Media is unavailable.", 404);
   const billing = await assertActiveSubscription(userId);
   if (!billing.plan) throw new LinkError("A SimplePost plan is required.", 403);
   return billing.plan.key;
 }
 export async function mediaScope(userId: string, raw: unknown) {
   const workspaceId = z.string().min(1).max(100).nullish().parse(raw) ?? null;
-  await mediaAccess(userId);
+  if (!workspaceId || !pricingEnabled()) await mediaAccess(userId);
   if (workspaceId) {
     if (!(await hasFeature(userId, "TEAM_WORKSPACES"))) throw new LinkError("Workspace unavailable.", 403);
     authorize(await membership(prisma, workspaceId, userId), "edit");
+    if (pricingEnabled()) await mediaAccess(await payer("workspace:" + workspaceId));
   }
   return workspaceId;
 }
@@ -137,13 +197,14 @@ export async function seriesRpc(
   } & Record<string, unknown>,
   workspaceId?: string | null,
 ) {
-  return dispatch(await owner(userId, workspaceId), await mediaAccess(userId), input, workspaceId);
+  const subject = await owner(userId, workspaceId);
+  return dispatch(subject, await mediaAccess(pricingEnabled() ? await payer(subject) : userId), input, workspaceId);
 }
 
 export async function library(userId: string, raw: unknown, workspaceId?: string | null) {
   const input = command.parse(raw);
-  const tier = await mediaAccess(userId);
   const subject = await owner(userId, workspaceId);
+  const tier = await mediaAccess(pricingEnabled() ? await payer(subject) : userId);
   // Keep cleanup discoverable even when the response to a provisioning request is lost.
   const mediaOwnerId =
     "post_" +

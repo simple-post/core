@@ -5,6 +5,7 @@ import { use } from "react";
 
 import { buildExistingPostDraft, getExistingPostMode } from "@/components/edit-post-draft";
 import { PostDraftProvider } from "@/components/post-draft-context";
+import { ComposerScheduleProvider } from "@/components/scheduling/composer-schedule";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
 import { useTeamWorkspace } from "@/components/workspaces/use-team-workspace";
 import { usePost } from "@/hooks/use-posts";
@@ -39,7 +40,7 @@ function PersonalEditLayout({ children, id }: { children: React.ReactNode; id: s
 
   return (
     <PostDraftProvider key={post.id} initialDraft={buildExistingPostDraft(post, getExistingPostMode(post))}>
-      {children}
+      <ComposerScheduleProvider post={post}>{children}</ComposerScheduleProvider>
     </PostDraftProvider>
   );
 }

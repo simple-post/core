@@ -55,6 +55,7 @@ const basePreviewMediaShape = {
   url: z.string(),
   thumbnailUrl: z.string().nullable(),
   filename: z.string().nullable(),
+  alt: z.string().optional(),
 };
 
 const previewMediaSchema = z.object({
@@ -171,6 +172,7 @@ function toPreviewMedia(media: MediaFile[]) {
     url: file.url,
     thumbnailUrl: file.thumbnailUrl ?? null,
     filename: file.filename || null,
+    ...(file.altText?.trim() ? { alt: file.altText.trim() } : {}),
     ...(file.type === "document" ? { title: file.title ?? null } : {}),
   }));
 }

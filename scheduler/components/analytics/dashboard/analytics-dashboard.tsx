@@ -26,8 +26,9 @@ import { BreakdownTable } from "./breakdown-table";
 import { FiltersBar, type DashboardFilters } from "./filters-bar";
 import { PostsTable } from "./posts-table";
 import { useAnalyticsSummary, useRefreshAnalytics, type AnalyticsFilters } from "./queries";
-import { TimelineChart, type TimelineMetric } from "./timeline-chart";
+import { TimelineChart, TimelineViewPicker } from "./timeline-chart";
 
+import type { TimelineMetric, TimelineView } from "./timeline-series";
 import type { PostMetric } from "@simple-post/sdk/analytics";
 
 const METRIC_TILES: TimelineMetric[] = [
@@ -131,9 +132,11 @@ export function AnalyticsDashboard({
   const { copy, locale } = useUiCopy();
   const labels = useAnalyticsLabels();
   const [timeZone] = useState(browserTimeZone);
+  const [chartView, setChartView] = useState<TimelineView>("total");
   const [chartMetric, setChartMetric] = useState<TimelineMetric>("engagements");
 
-  const customIncomplete = filters.period === "custom" && (!filters.from || !filters.to);
+  const reversed = filters.period === "custom" && !!filters.from && !!filters.to && filters.from > filters.to;
+  const customIncomplete = filters.period === "custom" && (!filters.from || !filters.to || reversed);
   const queryFilters: AnalyticsFilters = {
     workspace: workspaceId,
     period: customIncomplete ? "last_30d" : filters.period,
@@ -318,7 +321,13 @@ export function AnalyticsDashboard({
 
           {customIncomplete ? (
             <div className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              {copy("Pick a start and end date for the custom range.")}
+              {reversed ? (
+                <span role="alert">
+                  {copy("Invalid dates.")} {copy("From")} ≤ {copy("To")}
+                </span>
+              ) : (
+                copy("Pick a start and end date for the custom range.")
+              )}
             </div>
           ) : null}
 
@@ -390,13 +399,23 @@ export function AnalyticsDashboard({
 
               <Section
                 title={metricLabel(chartMetric)}
+                action={
+                  summary?.timeline[0]?.byPlatform && (
+                    <TimelineViewPicker view={chartView} onChange={setChartView} label={metricLabel(chartMetric)} />
+                  )
+                }
                 description={
                   chartMetric === "followers"
                     ? periodLabel
                     : copy("{{period}} · by publish date", { period: periodLabel })
                 }>
                 {summary ? (
-                  <TimelineChart summary={summary} metric={chartMetric} />
+                  <TimelineChart
+                    key={JSON.stringify([chartView, filters.platforms])}
+                    summary={summary}
+                    metric={chartMetric}
+                    view={chartView}
+                  />
                 ) : (
                   <div className="h-64 animate-pulse rounded-xl bg-secondary" />
                 )}

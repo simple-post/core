@@ -111,7 +111,15 @@ const media = {
   },
 };
 
-function PartnerAccess({ userId, children }: { userId: string; children: React.ReactNode }) {
+function PartnerAccess({
+  userId,
+  avatar,
+  children,
+}: {
+  userId: string;
+  avatar?: string | null;
+  children: React.ReactNode;
+}) {
   const { hasFeature } = useFeatures();
   const { id: workspaceId } = useWorkspaceScope();
   const cache = workspaceId ? userId + "/team/" + workspaceId : userId;
@@ -120,7 +128,7 @@ function PartnerAccess({ userId, children }: { userId: string; children: React.R
       <MediaContext.Provider
         value={
           hasFeature("MEDIA")
-            ? { Picker: media.Picker, save: media.save(workspaceId), userId: cache, workspaceId }
+            ? { Picker: media.Picker, save: media.save(workspaceId), userId: cache, workspaceId, avatar }
             : null
         }>
         {hasFeature("MEDIA") ? (
@@ -167,7 +175,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
       <ActivationAnalytics />
       <WebMcpProvider key={session.user.id}>
         <ScheduleCalendarProvider>
-          <PartnerAccess userId={session.user.id}>
+          <PartnerAccess userId={session.user.id} avatar={session.user.image}>
             <SubscriptionGate>
               <SectionLinkComponent.Provider value={Link}>{children}</SectionLinkComponent.Provider>
             </SubscriptionGate>

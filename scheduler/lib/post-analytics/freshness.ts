@@ -46,9 +46,11 @@ export function nextRefreshAt(params: {
   publishedAt: Date;
   status: AnalyticsStatus | "pending";
   failureCount: number;
+  deferred?: boolean;
   now?: Date;
 }): Date {
   const now = params.now ?? new Date();
+  if (params.deferred) return new Date(now.getTime() + FORCED_REFRESH_MIN_INTERVAL_MS);
   const delay =
     params.status === "ok"
       ? freshnessWindowMs(params.publishedAt, now)

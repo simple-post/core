@@ -15,7 +15,7 @@ export default class InboxListCommand extends Command {
   public static override flags = {
     platform: Flags.string({ options: getAccountPlatformValues(), description: "Filter by platform." }),
     kind: Flags.string({
-      options: ["comment", "reply", "quote", "mention", "tag"],
+      options: ["comment", "reply", "quote", "story_reply", "mention", "tag"],
       description: "Filter by activity type.",
     }),
     "needs-reply": Flags.boolean({ description: "Show items awaiting a reply." }),

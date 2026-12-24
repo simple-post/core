@@ -21,6 +21,8 @@ import type { PlatformSupport } from "@/lib/platform-support";
 import type { SocialInbox as InboxPage, SocialInboxItem } from "@/lib/social/activity";
 import { cn } from "@/lib/utils";
 
+import { InboxMonitors } from "./inbox-monitors";
+
 const base = "/api/v1/social";
 
 async function inboxRequest<T>(path: string, options?: RequestInit): Promise<T> {
@@ -41,10 +43,11 @@ function jsonPost(body: unknown): RequestInit {
 type Receipt = { status: string; errorMessage?: string };
 type InboxFilters = { platforms: string[]; needsReply: boolean; cursor?: string };
 type InboxRefresh = { automatic?: boolean; reset?: boolean; platforms?: string[] };
+type InboxRefreshResult = { newItems?: number };
 
 export const InboxTransport = createContext<{
   list: (filters: InboxFilters) => Promise<InboxPage & { canManage?: boolean }>;
-  refresh: (input: InboxRefresh) => Promise<unknown>;
+  refresh: (input: InboxRefresh) => Promise<InboxRefreshResult>;
   reply: (itemId: string, input: { body: string; idempotencyKey: string }) => Promise<Receipt>;
   like: (itemId: string) => Promise<Receipt>;
 } | null>(null);
@@ -81,15 +84,17 @@ function InboxRow({
   const [showSentReply, setShowSentReply] = useState(false);
   const author = item.author?.name || item.author?.username || copy("Unknown author");
   const kind =
-    item.kind === "mention"
-      ? copy("Account mention")
-      : item.kind === "tag"
-        ? copy("Account tag")
-        : item.kind === "quote"
-          ? copy("Quote post")
-          : item.kind === "reply"
-            ? copy("Reply")
-            : copy("Comment");
+    item.kind === "story_reply"
+      ? copy("Story reply")
+      : item.kind === "mention"
+        ? copy("Account mention")
+        : item.kind === "tag"
+          ? copy("Account tag")
+          : item.kind === "quote"
+            ? copy("Quote post")
+            : item.kind === "reply"
+              ? copy("Reply")
+              : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
   const isLiked = item.liked || liking;
   const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
@@ -153,7 +158,7 @@ function InboxRow({
             <span className="max-w-full truncate text-sm font-semibold text-foreground" title={item.author?.username}>
               <bdi>{author}</bdi>
             </span>
-            {item.kind === "tag" || item.kind === "mention" ? (
+            {item.kind === "story_reply" || item.kind === "tag" || item.kind === "mention" ? (
               <Badge variant="secondary" className="max-w-full whitespace-normal wrap-anywhere">
                 {kind}
               </Badge>
@@ -205,7 +210,7 @@ function InboxRow({
                   data-inbox-reply
                   className="gap-1.5 px-2">
                   <MessageSquare className="size-4" aria-hidden />
-                  {copy("Reply")}
+                  {item.kind === "story_reply" ? copy("Reply privately") : copy("Reply")}
                 </Button>
               )}
               {replyState === "sent" && (
@@ -257,7 +262,7 @@ function InboxRow({
                 aria-label={copy("Write a reply")}
                 placeholder={copy("Write a reply…")}
                 autoFocus
-                maxLength={5000}
+                maxLength={item.kind === "story_reply" ? 1000 : 5000}
                 value={body}
                 disabled={replying}
                 onChange={(event) => {
@@ -373,6 +378,7 @@ export function SocialInbox({
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
+  const [olderCheck, setOlderCheck] = useState<InboxRefreshResult>();
   const queryClient = useQueryClient();
   const queryKey = ["social-inbox", viewerId, workspaceId];
   const feed = useInfiniteQuery({
@@ -467,6 +473,7 @@ export function SocialInbox({
   async function sync(reset: boolean, mentions = false) {
     setSyncing(true);
     setSyncError(undefined);
+    setOlderCheck(undefined);
     try {
       const input = {
         reset,
@@ -475,7 +482,7 @@ export function SocialInbox({
       };
       const result = await (transport
         ? transport.refresh(input)
-        : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
+        : inboxRequest<InboxRefreshResult>(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
       if (mentions) {
         const failures = (result as { accounts?: { error?: string }[] })?.accounts?.flatMap((a) =>
           a.error ? [a.error] : [],
@@ -483,6 +490,7 @@ export function SocialInbox({
         if (failures?.length) setSyncError([...new Set(failures)].join(" "));
       }
       await refresh();
+      if (!reset) setOlderCheck(result);
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : copy("Could not refresh the inbox."));
     } finally {
@@ -553,6 +561,14 @@ export function SocialInbox({
           </>
         )}
       </header>
+      {!transport && !embedded && (
+        <InboxMonitors
+          key={workspaceId ?? viewerId}
+          workspaceId={workspaceId}
+          viewerId={viewerId}
+          canManage={canManage}
+        />
+      )}
       {unsupported && platformSupport ? (
         <PlatformSupportPanel feature="inbox" support={platformSupport} workspaceId={workspaceId} />
       ) : (
@@ -714,11 +730,20 @@ export function SocialInbox({
               {copy("No older posts are available for these accounts.")}
             </p>
           )}
-          {showSyncMore && (
-            <div className="mt-2 flex justify-end">
-              <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
-                {copy("Check older posts")}
-              </Button>
+          {(showSyncMore || olderCheck) && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <span className="text-sm text-muted-foreground" role="status">
+                {olderCheck?.newItems === undefined
+                  ? null
+                  : olderCheck.newItems > 0
+                    ? copy("New activity on older posts: {{count}}", { count: olderCheck.newItems })
+                    : copy("No new activity in the posts just checked.")}
+              </span>
+              {showSyncMore && (
+                <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
+                  {copy("Check older posts")}
+                </Button>
+              )}
             </div>
           )}
         </>

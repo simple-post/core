@@ -17,7 +17,7 @@ export const inboxPlatformSchema = z.enum([
 export const inboxQuerySchema = z.object({
   platform: inboxPlatformSchema.optional(),
   platforms: z.array(inboxPlatformSchema).max(11).optional(),
-  kind: z.enum(["comment", "reply", "quote", "mention", "tag"]).optional(),
+  kind: z.enum(["comment", "reply", "quote", "story_reply", "mention", "tag"]).optional(),
   accountId: z.string().min(1).max(100).optional(),
   needsReply: z.boolean().optional(),
   cursor: z.string().min(1).max(500).optional(),
@@ -64,7 +64,7 @@ export const inboxAccountSchema = z.object({
 
 export const inboxItemSchema = z.object({
   id: z.string(),
-  kind: z.enum(["comment", "reply", "quote", "mention", "tag"]),
+  kind: z.enum(["comment", "reply", "quote", "story_reply", "mention", "tag"]),
   platform: z.string(),
   accountId: z.string(),
   accountName: z.string(),
@@ -122,6 +122,7 @@ export const inboxRefreshResultSchema = z.object({
     }),
   ),
   hasMore: z.boolean(),
+  newItems: z.number().optional(),
 });
 
 export const inboxReplyReceiptSchema = z.object({

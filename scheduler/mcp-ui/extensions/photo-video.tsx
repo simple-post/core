@@ -12,6 +12,7 @@ import { VideoProgressDialog } from "../../components/video-progress-dialog";
 import { useMcpToolData } from "../use-mcp-tool-data";
 
 import { attachSelection, callTool, hostFileUpload } from "./host";
+import { downloadPreviewAsset, type PreviewMedia } from "./preview-asset";
 
 import type { PhotoVideoView } from "../../lib/photo-video/service";
 import type { VoiceoverAccess } from "../../lib/photo-video/voiceover";
@@ -47,52 +48,6 @@ async function uploadMedia(app: App, file: File) {
   });
   if (!response.ok) throw new Error("Could not upload " + file.name + ".");
   return publicUrl;
-}
-
-type PreviewMedia = Pick<EditorAsset, "url" | "file">;
-
-async function inlinePhotoUrl(blob: Blob) {
-  // The host can allow data: images while blocking blob: in img-src.
-  // Inline photo and depth textures work without expanding the host's CSP.
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(reader.result as string), { once: true });
-    reader.addEventListener("error", () => reject(new Error("Could not read the preview photo.")), { once: true });
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function downloadPreviewAsset(
-  app: App,
-  videoId: string,
-  asset: Pick<EditorAsset, "id" | "url">,
-  signal: AbortSignal,
-): Promise<PreviewMedia> {
-  const chunks: BlobPart[] = [];
-  let offset = 0;
-  for (;;) {
-    signal.throwIfAborted();
-    const chunk = await callTool<{ type: string; base64: string; next: number | null }>(
-      app,
-      "read_photo_video_asset",
-      { videoId, assetId: asset.id, offset },
-      "_meta",
-    );
-    signal.throwIfAborted();
-    const bytes = Uint8Array.from(atob(chunk.base64), (character) => character.codePointAt(0)!);
-    chunks.push(bytes);
-    if (chunk.next === null) {
-      const file = new Blob(chunks, { type: chunk.type });
-      if (chunk.type.startsWith("image/")) return { url: await inlinePhotoUrl(file) };
-      // The audio element can play the managed HTTPS source. The mixer uses
-      // the authenticated bytes directly, so it does not depend on frame CORS.
-      return { url: asset.url, file };
-    }
-    if (chunk.next !== offset + bytes.length || bytes.length === 0 || chunk.next >= 8 * 1024 * 1024) {
-      throw new Error("Could not load preview media.");
-    }
-    offset = chunk.next;
-  }
 }
 
 function PhotoVideoStart({ app, onOpen }: { app: App; onOpen: (video: PhotoVideoView) => void }) {
@@ -203,7 +158,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
     if (!signal) return;
     for (const asset of stored.assets) {
       if (previews.has(asset.url)) continue;
-      const preview = downloadPreviewAsset(app, initial.id, asset, signal);
+      const preview = downloadPreviewAsset(app, { videoId: initial.id, assetId: asset.id }, asset, signal);
       previews.set(asset.url, preview);
       void preview.then(
         (media) => {
@@ -327,29 +282,31 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
   const runtime = useRef({ generate, stored, assets });
   runtime.current = { generate, stored, assets };
   const host = useMemo<VideoHost>(() => {
-    const prepareDepth: NonNullable<VideoHost["prepareDepth"]> = async (assetId, signal, progress) => {
+    const prepareDepth: NonNullable<VideoHost["prepareDepth"]> = async (assetId, signal, progress, lama) => {
+      const key = JSON.stringify([assetId, !!lama]);
       signal.throwIfAborted();
-      let pending = depths.get(assetId);
+      let pending = depths.get(key);
       if (!pending) {
-        progress("Preparing depth map on SimplePost");
+        progress(lama ? "Refining edges with LaMa" : "Preparing depth map on SimplePost");
         pending = callTool<{ depthPng: string }>(
           app,
           "prepare_photo_video_depth",
-          { videoId: initial.id, assetId },
+          { videoId: initial.id, assetId, lama },
           "_meta",
         )
           .then(({ depthPng }) => `data:image/png;base64,${depthPng}`)
           .catch((error: unknown) => {
-            depths.delete(assetId);
+            depths.delete(key);
             throw error;
           });
-        depths.set(assetId, pending);
+        depths.set(key, pending);
       }
       const url = await pending;
       signal.throwIfAborted();
       return url;
     };
     return {
+      supportsLama: true,
       prepareDepth,
       async uploadAudio(file) {
         const uploadToHost = hostFileUpload();
@@ -388,7 +345,7 @@ function PhotoVideoEditor({ app, initial }: { app: App; initial: PhotoVideoView 
             150_000,
           );
           signal.throwIfAborted();
-          const preview = downloadPreviewAsset(app, initial.id, asset, signal);
+          const preview = downloadPreviewAsset(app, { videoId: initial.id, assetId: asset.id }, asset, signal);
           previews.set(asset.url, preview);
           const media = await preview;
           signal.throwIfAborted();

@@ -104,8 +104,9 @@ export class MetaProvider implements SocialActivityProvider {
     return new Set(["comments", "replies"]);
   }
 
-  private url(path: string, params: Record<string, string> = {}): URL {
-    const url = new URL(path, this.base);
+  private url(path: string, params: Record<string, string> = {}, account?: SocialActivityAccount): URL {
+    const page = this.kind === "instagram" && account?.credentials?.instagramLogin === "facebook";
+    const url = new URL(path, page ? "https://graph.facebook.com/v25.0/" : this.base);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     return url;
   }
@@ -255,12 +256,16 @@ export class MetaProvider implements SocialActivityProvider {
     const path = this.kind === "threads" ? `${post.nativePostId}/conversation` : `${post.nativePostId}/comments`;
     const response = await requestJson(
       this.platform,
-      this.url(path, {
-        fields,
-        limit: String(pageLimit(options.limit)),
-        ...(this.kind === "facebook" ? { filter: "stream" } : {}),
-        ...(cursor ? { after: cursor } : {}),
-      }),
+      this.url(
+        path,
+        {
+          fields,
+          limit: String(pageLimit(options.limit)),
+          ...(this.kind === "facebook" ? { filter: "stream" } : {}),
+          ...(cursor ? { after: cursor } : {}),
+        },
+        account,
+      ),
       { headers: bearer(account.accessToken) },
     );
     if (!response.result.ok) return response.result;
@@ -429,7 +434,7 @@ export class MetaProvider implements SocialActivityProvider {
     const parentId = string(request.target.replyTarget?.instagramParentId) ?? request.target.nativeId;
     if (!this.validId(parentId)) return invalidRequest(this.platform, "the Instagram reply parent is invalid.");
     const path = this.kind === "instagram" ? `${parentId}/replies` : `${request.target.nativeId}/comments`;
-    const response = await requestJson(this.platform, this.url(path), {
+    const response = await requestJson(this.platform, this.url(path, {}, request.account), {
       method: "POST",
       headers: { ...bearer(request.account.accessToken), "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ message: text }),

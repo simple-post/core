@@ -12,6 +12,7 @@ import { Navbar } from "@/components/navbar";
 import { PostInspiration } from "@/components/post-inspiration";
 import { PostsDashboard } from "@/components/posts-dashboard";
 import { BigBangSchedulePicker } from "@/components/scheduling/bigbang-schedule-picker";
+import { CategoryFilterChips } from "@/components/scheduling/category-filter-chips";
 import { PostCategoryBadge } from "@/components/scheduling/post-category-badge";
 import { SchedulingSettings } from "@/components/scheduling/scheduling-settings";
 import { SharePost } from "@/components/share-post";
@@ -20,7 +21,9 @@ import { deliveryStatus } from "@/components/workspaces/types";
 import { useFeatures } from "@/hooks/use-features";
 import { useCategories } from "@/hooks/use-scheduling";
 import { useSession } from "@/lib/auth/auth-client";
+import { buildDashboardHref, resolveCategoryFilter } from "@/lib/category-filter";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { parseSlotPrefill, slotCreateHref } from "@/lib/scheduling/slot-link";
 
 import { PostDetail } from "./detail";
 import { TeamSettings } from "./settings";
@@ -50,7 +53,8 @@ export function TeamScreen({
   const router = useRouter();
   const params = useSearchParams();
   const { data: session } = useSession();
-  const bigBang = useFeatures().hasFeature(Feature.BIGBANG);
+  const features = useFeatures();
+  const bigBang = features.hasFeature(Feature.BIGBANG);
   const { current, refresh, pending, indexError, query } = useTeamWorkspace(id);
   const path = teamWorkspacePath(id);
   const [busy, setBusy] = useState(false);
@@ -109,7 +113,7 @@ export function TeamScreen({
     </p>
   );
   const item = w?.posts.find((p) => p.id === postId);
-  const categories = useCategories(id, bigBang && view === "detail" && !!item?.categoryId);
+  const categories = useCategories(id, bigBang && (view === "dashboard" || (view === "detail" && !!item?.categoryId)));
   const canEdit = w?.member.role !== "Viewer";
   if (view === "dashboard" && !w)
     return (
@@ -123,19 +127,43 @@ export function TeamScreen({
       </PostsDashboard>
     );
   if (view === "dashboard" && w) {
+    const filter = bigBang ? resolveCategoryFilter(params.get("category"), categories.data) : null;
+    const filtered = filter
+      ? {
+          ...w,
+          posts: w.posts.filter((post) => (post.categoryId ?? "none") === filter),
+          threadsScheduleMarkers: filter === "none" ? w.threadsScheduleMarkers : [],
+        }
+      : w;
     return (
       <PostsDashboard
         calendar={
           <>
+            {bigBang && !!categories.data?.length && (
+              <CategoryFilterChips
+                categories={categories.data}
+                value={filter}
+                onChange={(category) => router.replace(buildDashboardHref(params, { category }), { scroll: false })}
+              />
+            )}
             <WorkspaceCalendar
-              workspace={w}
+              categoryFilter={filter}
+              workspace={filtered}
               open={(key) => router.push(postHref(key))}
               create={
                 canEdit
-                  ? (day, fromSlot) =>
-                      router.push(
-                        href("/schedule?day=" + encodeURIComponent(day.toISOString()) + (fromSlot ? "&slot=1" : "")),
-                      )
+                  ? (day, slot) => {
+                      const route = slot
+                        ? slotCreateHref({
+                            slotId: "1",
+                            bigbang: bigBang,
+                            category: filter,
+                            accountIds: slot.accountIds,
+                            platforms: slot.platforms,
+                          }) + "&"
+                        : "/schedule?";
+                      router.push(href(route + "day=" + encodeURIComponent(day.toISOString())));
+                    }
                   : undefined
               }
             />
@@ -144,9 +172,10 @@ export function TeamScreen({
         }>
         {notice}
         <TeamPosts
-          workspace={w}
+          key={filter}
+          workspace={filtered}
           selectedTab={params.get("tab")}
-          setTab={(tab) => router.replace(href("/?tab=" + tab), { scroll: false })}
+          setTab={(tab) => router.replace(buildDashboardHref(params, { tab }), { scroll: false })}
         />
       </PostsDashboard>
     );
@@ -197,7 +226,7 @@ export function TeamScreen({
           <p>{copy("Post unavailable.")}</p>
         ) : view === "detail" && item ? (
           <fieldset disabled={busy}>
-            {bigBang && canEdit && deliveryStatus(item) === "published" && (
+            {bigBang && canEdit && ["published", "failed"].includes(deliveryStatus(item)) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -234,17 +263,21 @@ export function TeamScreen({
             />
           </fieldset>
         ) : (canEdit && view === "compose") || (view === "edit" && item && (canEdit || w.member.approver)) ? (
-          <WorkspacePostForm
-            key={`${item?.id ?? "draft"}:${reload}`}
-            workspace={w}
-            post={item}
-            recycle={w.posts.find((p) => p.id === recycleId)}
-            plannedDay={plannedDay}
-            fromSlot={bigBang && params.get("slot") === "1"}
-            busy={busy}
-            run={run}
-            close={() => router.push(item ? postHref(item.id) : href("/"))}
-          />
+          features.isPending && params.has("slot") ? (
+            <p role="status">{copy("Loading workspace…")}</p>
+          ) : (
+            <WorkspacePostForm
+              key={`${item?.id ?? "draft"}:${reload}`}
+              workspace={w}
+              post={item}
+              recycle={w.posts.find((p) => p.id === recycleId)}
+              plannedDay={plannedDay}
+              slot={bigBang && params.get("slot") === "1" ? parseSlotPrefill((name) => params.get(name)) : undefined}
+              busy={busy}
+              run={run}
+              close={() => router.push(item ? postHref(item.id) : href("/"))}
+            />
+          )
         ) : (
           <p>{copy("Workspace unavailable.")}</p>
         )

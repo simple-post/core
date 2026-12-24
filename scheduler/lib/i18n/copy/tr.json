@@ -1993,5 +1993,14 @@
   "Last updated: December 24, 2026": "Son güncelleme: 24 Aralık 2026",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "Hesap kimliğine göre eşlenen platform ayarları; örneğin Pinterest boardId veya Forem title. TikTok; autoAddMusic (yalnızca fotoğraflı Direct Post), photoCoverIndex, title, description ve müzik ekleme, düzenleme ve yayımlamayı elle yapmak üzere TikTok gelen kutusuna yüklemek için publishMode: draft destekler. Gelen kutusuna yüklemeyi çalıştırmak için postingMode: now kullan; postingMode: draft yalnızca SimplePost’ta kaydeder. validate_post eksik gereksinimleri bildirir.",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "Bir yüklemeyi onayladığında veya web uygulamasında planladığında videonu ve yayımlama ayarlarını YouTube’a göndeririz.",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost’ta bir YouTube kanalının bağlantısını kestiğinde veya veri ya da hesap silme talebinde bulunduğunda, saklanan tüm yetkilendirilmiş YouTube verilerini en kısa sürede ve en geç 7 takvim günü içinde sileriz. Buna belirteçler, kanal bilgileri, yükleme sonuçları, analizler ve gelen kutusu verileri dahildir."
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost’ta bir YouTube kanalının bağlantısını kestiğinde veya veri ya da hesap silme talebinde bulunduğunda, saklanan tüm yetkilendirilmiş YouTube verilerini en kısa sürede ve en geç 7 takvim günü içinde sileriz. Buna belirteçler, kanal bilgileri, yükleme sonuçları, analizler ve gelen kutusu verileri dahildir.",
+  "How did you hear about SimplePost? (optional)": "SimplePost'u nereden duydun? (isteğe bağlı)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "Yapay zekâ asistanı (ChatGPT, Claude, Perplexity…)",
+  "Google or another search engine": "Google veya başka bir arama motoru",
+  "Social media": "Sosyal medya",
+  "Friend or colleague": "Arkadaş veya iş arkadaşı",
+  "Article, newsletter or video": "Makale, bülten veya video",
+  "Ad": "Reklam",
+  "Skip question": "Soruyu atla",
+  "Could not save your answer. You can continue without it.": "Yanıtın kaydedilemedi. Yanıt vermeden devam edebilirsin."
 }

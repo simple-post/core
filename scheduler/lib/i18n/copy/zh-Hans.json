@@ -1956,5 +1956,14 @@
   "Last updated: December 24, 2026": "最后更新：2026 年 12 月 24 日",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "以账号 ID 为键的平台设置，例如 Pinterest boardId 或 Forem title。TikTok 支持 autoAddMusic（仅限图片 Direct Post）、photoCoverIndex、title、description，以及 publishMode: draft，用于上传到 TikTok 收件箱，再手动添加音乐、编辑和发布。使用 postingMode: now 执行收件箱上传；postingMode: draft 仅在 SimplePost 中保存。validate_post 会报告缺少的必填项。",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "当你在网页应用中批准上传或安排上传时，我们会将你的视频和发布设置发送给 YouTube。",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "当你在 SimplePost 中断开 YouTube 频道，或申请删除数据或账号时，我们会尽快删除所有已存储的 YouTube 授权数据，最迟不超过 7 个自然日。其中包括令牌、频道详情、上传结果、分析数据和收件箱数据。"
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "当你在 SimplePost 中断开 YouTube 频道，或申请删除数据或账号时，我们会尽快删除所有已存储的 YouTube 授权数据，最迟不超过 7 个自然日。其中包括令牌、频道详情、上传结果、分析数据和收件箱数据。",
+  "How did you hear about SimplePost? (optional)": "你是如何得知 SimplePost 的？（选填）",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "AI 助手（ChatGPT、Claude、Perplexity 等）",
+  "Google or another search engine": "Google 或其他搜索引擎",
+  "Social media": "社交媒体",
+  "Friend or colleague": "朋友或同事",
+  "Article, newsletter or video": "文章、简报或视频",
+  "Ad": "广告",
+  "Skip question": "跳过此问题",
+  "Could not save your answer. You can continue without it.": "无法保存你的回答。你可以直接继续。"
 }

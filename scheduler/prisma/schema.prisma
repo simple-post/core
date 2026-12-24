@@ -71,6 +71,7 @@ model User {
   analyticsExcluded            Boolean                     @default(false)
   funnelEvents                 FunnelEvent[]
   acquisition                  String?
+  signupSource                 String? // Optional answer to "How did you hear about SimplePost?"; see lib/analytics/signup-source.ts.
   experimentAttribution        String?
   firstPayment                 FirstPayment?
   createdAt                    DateTime                    @default(now())

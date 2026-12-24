@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
-import { GET, POST } from "@/app/api/webhooks/instagram/stories/route";
+import { GET, POST } from "@/app/api/webhooks/instagram/route";
+import { enabledInboxScopes } from "@/lib/social/permissions";
 import {
   sendStoryReply,
   validateStoryTarget,
@@ -64,7 +65,11 @@ it("treats a definitive rejection differently from unknown delivery", async () =
 
 describe("enabled Story webhooks", () => {
   beforeEach(() => {
-    jest.replaceProperty(process, "env", { ...process.env, INSTAGRAM_STORY_VERIFY_TOKEN: "verify" });
+    jest.replaceProperty(process, "env", {
+      ...process.env,
+      INSTAGRAM_STORY_REPLIES: "true",
+      INSTAGRAM_WEBHOOK_VERIFY_TOKEN: "verify",
+    });
   });
   afterEach(() => jest.restoreAllMocks());
   it("requires a challenge and authenticates before parsing the payload", async () => {
@@ -78,6 +83,18 @@ describe("enabled Story webhooks", () => {
     expect(invalid.status).toBe(403);
     const malformed = await post(signature);
     expect(malformed.status).toBe(400);
+  });
+  it("stops reading oversized payloads", async () => {
+    const response = await POST(new Request("https://app.test/", { method: "POST", body: "x".repeat(1_000_001) }));
+    expect(response.status).toBe(413);
+  });
+  it("keeps Story replies off when only the shared webhook is configured", async () => {
+    expect(enabledInboxScopes("instagram")).toContain("instagram_business_manage_messages");
+    delete process.env.INSTAGRAM_STORY_REPLIES;
+    expect(enabledInboxScopes("instagram")).not.toContain("instagram_business_manage_messages");
+    const request = jest.spyOn(globalThis, "fetch");
+    await subscribeStories("123", "fixture", true, "user", "instagram_manage_messages pages_manage_metadata");
+    expect(request).not.toHaveBeenCalled();
   });
   it("requires metadata access and retains other Page subscriptions", async () => {
     const request = jest

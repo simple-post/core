@@ -8,12 +8,10 @@ import { authLogger } from "@/lib/logger";
 import { getPlatformOAuthConfig } from "@/lib/oauth/config";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
+import { storiesEnabled } from "@/lib/social/permissions";
 import { BadRequestError } from "@/lib/utils/errors";
 
 const day = 86_400_000;
-export function storiesEnabled() {
-  return Boolean(process.env.INSTAGRAM_STORY_VERIFY_TOKEN);
-}
 export function validSignature(raw: Buffer, signature: string, secret?: string) {
   if (!secret || !/^sha256=[a-f0-9]{64}$/u.test(signature)) return false;
   return timingSafeEqual(createHmac("sha256", secret).update(raw).digest(), Buffer.from(signature.slice(7), "hex"));
@@ -47,23 +45,23 @@ export function parseStoryEvent(value: unknown, now = Date.now()) {
   };
 }
 
-export async function receiveStories(raw: Buffer, signature: string) {
-  const direct = validSignature(raw, signature, getPlatformOAuthConfig("instagram")?.clientSecret);
-  const page = validSignature(raw, signature, getPlatformOAuthConfig("facebook")?.clientSecret);
-  if (!storiesEnabled() || (!direct && !page)) return 403;
-  let payload: unknown;
-  try {
-    payload = JSON.parse(raw.toString("utf8"));
-  } catch {
-    return 400;
-  }
+/** Instagram Login and Facebook Login sign their webhooks with different app secrets. */
+export function webhookApps(raw: Buffer, signature: string) {
+  return {
+    direct: validSignature(raw, signature, getPlatformOAuthConfig("instagram")?.clientSecret),
+    page: validSignature(raw, signature, getPlatformOAuthConfig("facebook")?.clientSecret),
+  };
+}
+
+export async function receiveStories(payload: unknown, { direct, page }: ReturnType<typeof webhookApps>) {
+  if (!storiesEnabled() || (!direct && !page)) return;
   const parsed = z
     .object({
       object: z.literal("instagram"),
       entry: z.array(z.object({ messaging: z.array(z.unknown()).optional() })),
     })
     .safeParse(payload);
-  if (!parsed.success) return 200;
+  if (!parsed.success) return;
   for (const entry of parsed.data.entry)
     for (const value of entry.messaging ?? []) {
       const event = parseStoryEvent(value);
@@ -144,7 +142,6 @@ export async function receiveStories(raw: Buffer, signature: string) {
         });
       }
     }
-  return 200;
 }
 export function storyOpen(eventAt: Date) {
   return storiesEnabled() && Date.now() < eventAt.getTime() + day;

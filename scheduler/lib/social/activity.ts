@@ -22,8 +22,8 @@ import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/error
 import { youtubeUnsupported } from "@/lib/youtube/api-access";
 import type { AccountPublishResult, ConnectedAccount, MediaFile } from "@/types";
 
-import { enabledInboxScopes, hasInboxScopes } from "./permissions";
-import { validateStoryTarget, checkStoryReply, sendStoryReply, storiesEnabled, storyOpen } from "./story-replies";
+import { enabledInboxScopes, hasInboxScopes, storiesEnabled } from "./permissions";
+import { validateStoryTarget, checkStoryReply, sendStoryReply, storyOpen } from "./story-replies";
 
 import type { SocialActivityAccount, SocialActivityError, SocialComment } from "@simple-post/sdk";
 

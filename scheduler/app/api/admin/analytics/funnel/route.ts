@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
       select: {
         createdAt: true,
         acquisition: true,
+        signupSource: true,
         freeTrial: { select: { startsAt: true, expiresAt: true } },
         firstPayment: { select: { paidAt: true } },
         activationMilestone: true,

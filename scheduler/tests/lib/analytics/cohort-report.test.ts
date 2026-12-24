@@ -142,3 +142,21 @@ it("re-cuts signups by week, source and campaign so an ad spike stays separate",
     ]),
   );
 });
+it("groups the funnel by the optional signup answer and keeps missing answers apart from skips", () => {
+  const report = buildCohortReport(
+    [
+      user({ signupSource: "ai_assistant" }),
+      user({ signupSource: "skipped" }),
+      user({ signupSource: null }),
+      user({ signupSource: "not an option" }),
+      user(),
+    ],
+    { now: date(29), groupBy: "signup_answer" },
+  );
+  const signups = Object.fromEntries(report.rows.map((row) => [row.dimensions.signupAnswer, row.signups]));
+  expect(signups).toEqual({ ai_assistant: 1, skipped: 1, unanswered: 3 });
+  expect(report.rows.find((row) => row.dimensions.signupAnswer === "ai_assistant")).toMatchObject({
+    socialConnected: 1,
+    published: 1,
+  });
+});

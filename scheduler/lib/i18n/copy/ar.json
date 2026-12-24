@@ -663,7 +663,8 @@
   "Next page": "الصفحة التالية",
   "Next slide": "الشريحة التالية",
   "Next weekday": "يوم العمل التالي",
-  "Next: connect your AI assistant so it can draft and schedule posts for you.": "التالي: اربط مساعد الذكاء الاصطناعي ليتمكن من صياغة المنشورات وجدولتها لك.",
+  "Next: write your first post, or continue with setup.": "الخطوة التالية: اكتب منشورك الأول، أو تابع الإعداد.",
+  "Continue setup": "متابعة الإعداد",
   "No": "لا",
   "No accounts connected yet": "لا توجد حسابات مرتبطة بعد",
   "No active plan": "لا توجد خطة نشطة",
@@ -2140,5 +2141,14 @@
   "Last updated: December 24, 2026": "آخر تحديث: 24 ديسمبر 2026",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "إعدادات المنصة مفهرسة بمعرّف الحساب، مثل boardId في Pinterest أو title في Forem. يدعم TikTok الحقول autoAddMusic (لمنشورات Direct Post المصوّرة فقط) وphotoCoverIndex وtitle وdescription، وpublishMode: draft للرفع إلى صندوق الوارد في TikTok لإضافة الموسيقى والتعديل والنشر يدويًا. استخدم postingMode: now لتنفيذ الرفع إلى صندوق الوارد؛ أما postingMode: draft فيحفظ في SimplePost فقط. يُبلغ validate_post عن المتطلبات الناقصة.",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "نرسل الفيديو وإعدادات النشر إلى YouTube عندما توافق على عملية رفع أو تجدولها في تطبيق الويب.",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "عند فصل قناة YouTube في SimplePost أو طلب حذف البيانات أو الحساب، نحذف جميع بيانات YouTube المخزّنة التي أذنت بالوصول إليها في أسرع وقت ممكن وفي غضون 7 أيام تقويمية. ويشمل ذلك الرموز المميزة وتفاصيل القناة ونتائج الرفع والإحصاءات وبيانات صندوق الوارد."
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "عند فصل قناة YouTube في SimplePost أو طلب حذف البيانات أو الحساب، نحذف جميع بيانات YouTube المخزّنة التي أذنت بالوصول إليها في أسرع وقت ممكن وفي غضون 7 أيام تقويمية. ويشمل ذلك الرموز المميزة وتفاصيل القناة ونتائج الرفع والإحصاءات وبيانات صندوق الوارد.",
+  "How did you hear about SimplePost? (optional)": "كيف سمعت عن SimplePost؟ (اختياري)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "مساعد ذكاء اصطناعي (ChatGPT أو Claude أو Perplexity…)",
+  "Google or another search engine": "Google أو محرك بحث آخر",
+  "Social media": "وسائل التواصل الاجتماعي",
+  "Friend or colleague": "صديق أو زميل",
+  "Article, newsletter or video": "مقال أو نشرة بريدية أو فيديو",
+  "Ad": "إعلان",
+  "Skip question": "تخطّي السؤال",
+  "Could not save your answer. You can continue without it.": "تعذّر حفظ إجابتك. يمكنك المتابعة بدونها."
 }

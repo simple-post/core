@@ -22,6 +22,8 @@ Referrers are consumed only on the initial document, not reused on SPA navigatio
 
 Account creation freezes first touch, last identifiable touch, entry, the existing trial offer and a single app-side `measurementVersion`. Signup date/release annotations distinguish product changes. Later visits do not rewrite acquisition. No payment-touch attribution subsystem is introduced.
 
+The setup guide also asks one optional question, "How did you hear about SimplePost?". The answer is one of the fixed options in `scheduler/lib/analytics/signup-source.ts`, stored in `user.signupSource`: null means not answered, `skipped` an explicit skip. It is self-reported and never changes first or last touch. Accounts older than 30 days and self-hosted instances are not asked. People who sign up while connecting an assistant and never open the dashboard do not see it, so report answers as a share of people who answered. It is deleted with the account.
+
 Direct means no identifiable referral on the observed visit; unknown means no valid stored first touch. Neither is retroactively assigned to ChatGPT from later use. Referrer-only app landings through assistant authorization are labelled as authorization traffic in source breakdowns, separate from identified marketing visits. The authorization label depends on the entry hint surviving in the same browser; other-device/webview entry can remain ambiguous. The September featuring explanation remains unverified.
 
 ## Small durable observation ledger
@@ -49,7 +51,7 @@ Verified analytics admins can GET:
 This private/no-store endpoint returns aggregates, not account identity, and introduces no operator screen. Dates select an inclusive UTC signup cohort (default last 90 days; maximum 366 days and 10,000 accounts). Fixed windows: 1/7/14/30 days. Trial grace: 0/7/14 days. Attribution: first or last identifiable touch frozen at signup.
 
 - `totals` provides the complete denominator, immature count, no-trial count and milestone/payment counts. Counts are parallel milestones; web users need not use an assistant.
-- `rows` uses one grouping selector: source (also separating entry), campaign, entrypoint, landing_page, trial_days or signup_week. Query matched signup periods when comparing releases; don't mix signup-age windows with cumulative conversion.
+- `rows` uses one grouping selector: source (also separating entry), campaign, entrypoint, landing_page, trial_days, signup_week or signup_answer (the optional signup question). Query matched signup periods when comparing releases; don't mix signup-age windows with cumulative conversion.
 - `eligible` requires the full fixed window. Tool/attempt/repeat counts additionally require v2 measurement coverage (`newStageEligible`). Existing milestones remain historical retained-data lower bounds.
 - `expiredTrialEligible` requires actual expiry plus grace. `trialPaid` means payment by that deadline; the unpaid segments reflect social/publishing stage at expiry.
 - `quality` exposes direct/unknown/tagged-source, version and missing-milestone coverage. `breakdown` contains lifetime observed attempts for this signup cohort, grouped by kind/channel/outcome/reason/platform/tool/plan, capped at 2,000 combinations with an explicit truncation flag. It is not a fixed-window unique-account denominator.

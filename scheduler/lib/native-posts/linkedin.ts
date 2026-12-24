@@ -1,3 +1,5 @@
+import { appSettings } from "@/lib/config/runtime";
+
 export function linkedinNativeHistoryEnabled(): boolean {
-  return process.env.NATIVE_POST_HISTORY_LINKEDIN_ENABLED === "true";
+  return appSettings.NATIVE_POST_HISTORY_LINKEDIN_ENABLED === "true";
 }

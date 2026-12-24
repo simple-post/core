@@ -63,7 +63,12 @@ export const BIGBANG_POSTING_MODE_DESCRIPTION =
 
 export const nextSlotSourceSchema = z.enum(["category_account", "category", "account", "general"]);
 
-const categoryRefSchema = z.object({ id: z.string(), name: z.string(), color: z.string() });
+const categoryRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string(),
+  paused: z.boolean().optional(),
+});
 const accountScheduleOutputSchema = z.object({
   accountId: z.string(),
   platform: z.string().optional(),
@@ -97,7 +102,7 @@ export const nextSlotOutputSchema = z.object({
 
 export type BigBangPostOutput = {
   categoryId?: string | null;
-  category?: { id: string; name: string; color: string } | null;
+  category?: z.infer<typeof categoryRefSchema> | null;
   accountSchedules?: Array<{ accountId: string; platform?: string; scheduledFor: string }>;
 };
 
@@ -105,7 +110,7 @@ export type BigBangPostOutput = {
 export function bigBangPostOutput(
   post: {
     categoryId?: string | null;
-    category?: { id: string; name: string; color: string } | null;
+    category?: z.infer<typeof categoryRefSchema> | null;
     accountSchedules?: AccountScheduleRow[];
   },
   platformByAccount: ReadonlyMap<string, string>,

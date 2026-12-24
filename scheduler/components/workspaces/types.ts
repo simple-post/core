@@ -54,11 +54,19 @@ export type Item = Snapshot & {
       id: string;
       status: string;
       errorMessage?: string | null;
+      /** A failed delivery that certainly reached no platform, so its post can still change. */
+      unsent?: boolean;
       accounts: {
         id?: string;
         publicationConfirmed?: boolean;
         success?: boolean;
         completedAt?: string;
+        message?: string;
+        reconnect?: boolean;
+        /** The platform may already have the post, so it is never sent again automatically. */
+        unknown?: boolean;
+        /** The account is no longer in the workspace, so a retry cannot reach it. */
+        disconnected?: boolean;
         postUrl?: string;
         analytics?: PostAnalyticsBadge;
         platform: string;
@@ -159,7 +167,20 @@ export function memberLabel(members: Member[], id: string | null, copy: SourceCo
 export function canChangeDelivery(post: Item) {
   if (!post.deliveredAt) return true;
   const deliveries = post.reviews.find((review) => review.id === post.currentReviewId)?.deliveries;
-  return !!deliveries?.length && deliveries.every((d) => d.status === "scheduled");
+  return (
+    !!deliveries?.length && deliveries.every((d) => d.status === "scheduled" || (d.status === "failed" && d.unsent))
+  );
+}
+/** Guests who act through a share link are not members; their name is only on the events they caused. */
+export function reviewActorLabel(workspace: Pick<Workspace, "members">, post: Item, id: string, copy: SourceCopy) {
+  const member = workspace.members.some((m) => m.userId === id);
+  const name = member ? undefined : post.events.find((event) => event.actorId === id)?.actorName.trim();
+  return name || memberLabel(workspace.members, id, copy);
+}
+export function isPublishing(post: Item) {
+  return !!post.reviews
+    ?.find((review) => review.id === post.currentReviewId)
+    ?.deliveries.some((delivery) => delivery.status === "pending");
 }
 export function deliveryStatus(post: Item) {
   if (!post.deliveredAt) return "draft";
@@ -168,6 +189,17 @@ export function deliveryStatus(post: Item) {
   if (statuses.length === 0) return "canceled";
   if (statuses.some((s) => s === "failed" || s === "partial")) return "failed";
   return statuses.every((s) => s === "published") ? "published" : "scheduled";
+}
+/** Refresh quickly while a post is publishing or has just become due, so its page never lags behind. */
+export function teamPollInterval(posts: Item[] | undefined, now = Date.now()) {
+  let interval = 30_000;
+  for (const post of posts ?? []) {
+    if (isPublishing(post)) return 5000;
+    if (!post.plannedAt || deliveryStatus(post) !== "scheduled") continue;
+    const wait = Date.parse(post.plannedAt) - now;
+    if (wait > -15 * 60_000) interval = Math.min(interval, Math.max(wait, 5000));
+  }
+  return interval;
 }
 
 const deliveryLabels = (copy: SourceCopy) => ({
@@ -199,6 +231,8 @@ export function workspacePostStatus(
   if (post.deliveredAt)
     label = post.variants.every((variant) => !variant.accountId)
       ? copy("Published outside SimplePost")
-      : deliveryLabels(copy)[delivery];
+      : isPublishing(post)
+        ? copy("Publishing")
+        : deliveryLabels(copy)[delivery];
   return { label, missingPlatforms, timePassed: !!snapshot.plannedAt && Date.parse(snapshot.plannedAt) <= Date.now() };
 }

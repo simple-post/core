@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { requireAuth } from "@/lib/middleware/auth";
 import { sendSocialReply } from "@/lib/social/activity";
+import { canViewLinkedInMentions } from "@/lib/social/permissions";
 import { inboxItemIdSchema, inboxReplySchema } from "@/lib/social/schemas";
 import { BadRequestError, handleApiError } from "@/lib/utils/errors";
 import { workspaceConnections } from "@/lib/workspaces/connections";
@@ -23,7 +24,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }),
     );
     return NextResponse.json(
-      await sendSocialReply(userId, { itemId, ...body, excludeYouTube: isExternalRestSession(session), workspaceId }),
+      await sendSocialReply(userId, {
+        itemId,
+        ...body,
+        actorId: session.user.id,
+        hideLinkedInMentions: !canViewLinkedInMentions(session, userId, req),
+        excludeYouTube: isExternalRestSession(session),
+        workspaceId,
+      }),
     );
   } catch (error) {
     return handleApiError(error, req);

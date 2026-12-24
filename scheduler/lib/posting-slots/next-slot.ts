@@ -94,7 +94,7 @@ export function expandSlotOccurrences(
 }
 
 /** Local minutes already taken per account by scheduled/pending posts of the workspace. */
-async function loadOccupiedMinutes(
+export async function loadOccupiedMinutes(
   workspace: SchedulingWorkspace,
   timeZone: string,
   now: Date,

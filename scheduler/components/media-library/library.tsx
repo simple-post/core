@@ -24,7 +24,7 @@ import { usePlanner, seriesStatus } from "./day-planner";
 import { DiscoverBar, useDiscovery, initial, type View } from "./discovery";
 import { gallerySections, selectRange } from "./gallery";
 import { GalleryView, Lightbox } from "./gallery-view";
-import { Series, currentSeries, defaults } from "./series";
+import { Series, currentSeries, defaults, progressInterval } from "./series";
 import { api as seriesRequest } from "./series-parts";
 import { Studio } from "./studio";
 import { useUploads } from "./uploads";
@@ -79,9 +79,16 @@ export function Library({ picker }: { picker?: Picker }) {
     queryFn: () => seriesRequest<PlanSummary[]>("status", { workspaceId }),
     enabled: !!userId && !series,
     retry: false,
-    refetchInterval: (state) =>
-      state.state.data?.some((s) => s.status === "active" && s.pending?.length) ? 8000 : 120_000,
+    refetchInterval: (state) => progressInterval(state.state.data),
   });
+  const previousRuns = useRef<PlanSummary[]>([]);
+  useEffect(() => {
+    if (!history.data) return;
+    if (history.data.some((s) => previousRuns.current.some((old) => old.id === s.id && s.count > old.count))) {
+      void client.invalidateQueries({ queryKey: ["posts"] });
+    }
+    previousRuns.current = history.data;
+  }, [history.data, client]);
   const plans = (history.data ?? []).filter((s) => currentSeries(s));
   const attention = history.data?.some((p) => p.status === "waiting" || p.status === "failed");
   const [switching, setSwitching] = useState(false);
@@ -157,6 +164,7 @@ export function Library({ picker }: { picker?: Picker }) {
     showSeries,
     !!(data?.consent && data.ai.configured),
     history.data ?? [],
+    setPrompt,
   );
   const sections =
     planner.sections ??
@@ -228,6 +236,7 @@ export function Library({ picker }: { picker?: Picker }) {
         workspaceId: workspaceId ?? null,
         id,
         revision: 0,
+        originJob: job,
         plan: newPlan(source.name, source.id, start.zone, start.first, groups, !!workspaceId),
       }));
     await begin(draft);
@@ -608,9 +617,9 @@ export function Library({ picker }: { picker?: Picker }) {
               .filter((d) => !d.runId || plans.some((p) => p.id === d.runId))
               .map((d) => (
                 <button
-                  type="button"
-                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted aria-[current=page]:bg-muted"
                   key={d.id}
+                  type="button"
+                  className="flex min-w-0 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted aria-[current=page]:bg-muted"
                   aria-current={planner.draft?.id === d.id ? "page" : undefined}
                   onClick={() => begin(d)}>
                   <Layers3 className="size-4 shrink-0 text-primary" />
@@ -675,15 +684,18 @@ export function Library({ picker }: { picker?: Picker }) {
                 postText={picker?.postText}
               />
             )}
-            {!planner.active && !picker && !discovery.active && (!live || data.consent) && (
-              <AnalysisNotice
-                key={albumId}
-                data={data}
-                albumId={albumId}
-                settings={() => setSettings(true)}
-                refresh={refresh}
-              />
-            )}
+            {!picker &&
+              (!assistant || !albumId) &&
+              ((!planner.active && !discovery.active) || !!data.coverage?.pending) &&
+              (!live || data.consent) && (
+                <AnalysisNotice
+                  key={albumId}
+                  data={data}
+                  albumId={albumId}
+                  settings={() => setSettings(true)}
+                  refresh={refresh}
+                />
+              )}
             {discovery.error && (
               <p className="mb-2 text-sm text-destructive" role="alert">
                 {discovery.error.message}{" "}

@@ -16,6 +16,7 @@ import { PublishFailedReport } from "@/components/feedback/publish-failed-report
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
 import { PlatformIconBadge } from "@/components/platform-icons";
+import { QuoteCoverageNotice } from "@/components/quote-coverage-notice";
 import { SchedulePostDialog } from "@/components/schedule-post-dialog";
 import { CategoryBadge } from "@/components/scheduling/category-dot";
 import { SharePost } from "@/components/share-post";
@@ -42,6 +43,7 @@ import { logClientError } from "@/lib/logger/client";
 import { isInstagramPhoto } from "@/lib/posting/progress-client";
 import { publishedDestinations } from "@/lib/posting/published-destinations";
 import { disconnectedPublications } from "@/lib/posting/published-links";
+import { platformsMissingQuoteSource } from "@/lib/quote/targets";
 import { webAccountOptions } from "@/lib/scheduling/web-options";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
 import type { ConnectedAccount } from "@/types";
@@ -68,7 +70,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const { hasFeature } = useFeatures();
   const readOnly = useWorkspaceReadOnly();
   const router = useRouter();
-  const { data: post, isLoading: postLoading } = usePost(id);
+  const { data: post, isLoading: postLoading } = usePost(id, { live: true });
   const { data: quotePost } = usePost(post?.quotePostId ?? "");
   const { data: accounts = [], isLoading: accountsLoading } = useAccounts();
   const moveToDraft = useMoveToDraft(post);
@@ -185,6 +187,7 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
   const isScheduled = post.status === "scheduled";
   const isFailed = post.status === "failed";
   const isPublished = post.status === "published";
+  const isPublishing = post.status === "pending";
   const results = Object.values(post.accountResults ?? {});
   const processingFailed = results.some((r) => r.platform === "tiktok" && r.platformData?.status === "FAILED");
   const awaitingConfirmation = results.some(
@@ -227,13 +230,15 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                       ? copy("Scheduled")
                       : isFailed
                         ? copy("Failed")
-                        : processingFailed
-                          ? results.length > 1
-                            ? copy("Some accounts failed to publish.")
-                            : copy("Failed")
-                          : awaitingConfirmation
-                            ? copy("Submitted")
-                            : copy("Published")}
+                        : isPublishing
+                          ? copy("Publishing")
+                          : processingFailed
+                            ? results.length > 1
+                              ? copy("Some accounts failed to publish.")
+                              : copy("Failed")
+                            : awaitingConfirmation
+                              ? copy("Submitted")
+                              : copy("Published")}
                 </span>
               </div>
               <span className="h-3 w-px bg-border" />
@@ -251,10 +256,10 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                   {isDraft
                     ? copy("Saved {{date}}", {
                         date: new Intl.DateTimeFormat(locale, { dateStyle: "long", timeStyle: "short" }).format(
-                          new Date(post.createdAt),
+                          new Date(post.updatedAt ?? post.createdAt),
                         ),
                       })
-                    : isScheduled && post.scheduledFor
+                    : (isScheduled || isPublishing) && post.scheduledFor
                       ? new Intl.DateTimeFormat(locale, {
                           weekday: "long",
                           year: "numeric",
@@ -325,14 +330,17 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                     </Link>
                   </Button>
                 )}
-                <DeletePostAction
-                  open={showDeleteDialog}
-                  onOpenChange={setShowDeleteDialog}
-                  isDraft={isDraft}
-                  hasMedia={post.media.length > 0}
-                  busy={deletePostMutation.isPending}
-                  onDelete={handleDelete}
-                />
+                {/* The server refuses to delete a post while it is being sent. */}
+                {!isPublishing && (
+                  <DeletePostAction
+                    open={showDeleteDialog}
+                    onOpenChange={setShowDeleteDialog}
+                    isDraft={isDraft}
+                    hasMedia={post.media.length > 0}
+                    busy={deletePostMutation.isPending}
+                    onDelete={handleDelete}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -347,6 +355,13 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
                       <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">
                         {quotePost?.message || copy("Open the source post")}
                       </p>
+                      {(isDraft || isScheduled) && quotePost && (
+                        <div className="mt-2">
+                          <QuoteCoverageNotice
+                            missingPlatforms={platformsMissingQuoteSource(quotePost, postAccounts, accounts)}
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -467,6 +482,8 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
               accountOptions={preview.accountOptions}
               accountOverrides={tagged.accountOverrides}
               thread={tagged.thread}
+              accountSchedules={post.status === "scheduled" ? post.accountSchedules : undefined}
+              byAccount={!!post.accountSchedules?.length}
               previewDate={
                 post.status === "published" ? post.publishedAt : post.status === "scheduled" ? post.scheduledFor : null
               }
@@ -476,6 +493,11 @@ function PersonalPostPage({ params }: { params: Promise<{ id: string }> }) {
             <DeliveryReceipts post={post} accounts={accounts} readOnly={readOnly} />
             <PublishedPostLinks post={post} accounts={postAccounts} />
 
+            {(isScheduled || isDraft) && post.repostEnabled && (
+              <p className="text-sm font-medium">
+                {copy("Auto-repost")} · {copy("Delay in hours")} {post.repostDelayHours ?? 12}
+              </p>
+            )}
             {hasFeature("BIGBANG") && post.firstCommentEnabled && post.firstCommentText ? (
               <div className="rounded-2xl border border-border bg-card p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -532,7 +532,7 @@ export function useSharedComposer({
       failed={!!validationError}
     />
   );
-  const preview = (previewDate: Date | null | undefined) => {
+  const preview = (previewDate: Date | null | undefined, platformTimes?: Record<string, string>) => {
     const shown = tagPostContent({ message, thread, accountOverrides }, campaign);
     return (
       <PlatformPostPreview
@@ -543,6 +543,7 @@ export function useSharedComposer({
         accountOverrides={shown.accountOverrides ?? accountOverrides}
         thread={shown.thread ?? thread}
         previewDate={previewDate}
+        platformTimes={platformTimes}
         pdfPreviewEnabled={bigBangEnabled}
       />
     );

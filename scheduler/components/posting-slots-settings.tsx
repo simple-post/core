@@ -48,7 +48,9 @@ export function SlotEditor({
   onChange,
   disabled,
   scope,
+  scopeLabel,
 }: {
+  scopeLabel?: (row: PostingSlotRow) => string;
   scope?: (row: PostingSlotRow, update: (changes: Partial<PostingSlotRow>) => void) => ReactNode;
   slots: PostingSlotRow[];
   onChange: (slots: PostingSlotRow[]) => void;
@@ -143,7 +145,9 @@ export function SlotEditor({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      aria-label={t("removeSlotAtTime", { time: formatTime(slot.time) })}
+                      aria-label={[t("removeSlotAtTime", { time: formatTime(slot.time) }), scopeLabel?.(slot)]
+                        .filter(Boolean)
+                        .join(" · ")}
                       disabled={disabled}
                       className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                       onClick={() => removeSlot(slot.clientId)}>

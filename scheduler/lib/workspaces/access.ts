@@ -1,3 +1,7 @@
+import { recordFunnelEvent } from "@/lib/analytics/events";
+import { checkTeam } from "@/lib/billing/capacity";
+import { pricingEnabled } from "@/lib/billing/plans";
+import { lockUserForQuota } from "@/lib/billing/subscriptions";
 import { scopedFeaturePlatforms } from "@/lib/feature-platforms";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
@@ -7,6 +11,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "@/lib/utils/errors
 import type { AccountResultsMap } from "@/types";
 
 import { workspaceFields, type Actor } from "./contracts";
+import { disconnectedDestinations, reachedNoPlatform } from "./delivery-outcome";
 
 import type { Prisma } from "@prisma/client";
 
@@ -69,24 +74,37 @@ export async function listWorkspaces(actor: Actor) {
 export async function createWorkspace(actor: Actor, input: unknown) {
   if (!(await hasFeature(actor.id, "TEAM_WORKSPACES"))) throw new NotFoundError();
   const fields = workspaceFields.parse(input);
-  return prisma.teamWorkspace.create({
-    data: {
-      ...fields,
-      creatorId: actor.id,
-      members: { create: { userId: actor.id, role: "Admin", approver: true } },
-      states: {
-        create: [
-          { kind: "draft", name: "Draft", position: 0 },
-          { kind: "review", name: "In review", position: 1000 },
-          { kind: "approved", name: "Approved", position: 1001 },
-        ],
+  const create = (tx: Tx) =>
+    tx.teamWorkspace.create({
+      data: {
+        ...fields,
+        creatorId: actor.id,
+        members: { create: { userId: actor.id, role: "Admin", approver: true } },
+        states: {
+          create: [
+            { kind: "draft", name: "Draft", position: 0 },
+            { kind: "review", name: "In review", position: 1000 },
+            { kind: "approved", name: "Approved", position: 1001 },
+          ],
+        },
       },
-    },
-    select: { id: true },
+      select: { id: true },
+    });
+  if (!pricingEnabled()) return create(prisma);
+  const workspace = await prisma.$transaction(async (tx) => {
+    await lockUserForQuota(tx, actor.id);
+    await checkTeam(tx, actor.id, { workspace: true });
+    return create(tx);
   });
+  await recordFunnelEvent(actor.id, "workspace_created", { key: workspace.id, planAtTime: true });
+  return workspace;
 }
 export async function acceptInvite(actor: Actor, workspaceId: string, inviteId: string) {
-  return prisma.$transaction(async (tx) => {
+  const accepted = await prisma.$transaction(async (tx) => {
+    const owner = pricingEnabled()
+      ? await tx.teamWorkspace.findUnique({ where: { id: workspaceId }, select: { creatorId: true } })
+      : null;
+    if (owner) await lockUserForQuota(tx, owner.creatorId);
     await lockWorkspace(tx, workspaceId);
     const invite = await tx.teamInvite.findFirst({
       where: { id: inviteId, workspaceId, email: actor.email.toLowerCase(), expiresAt: { gt: new Date() } },
@@ -95,12 +113,19 @@ export async function acceptInvite(actor: Actor, workspaceId: string, inviteId: 
       throw new NotFoundError(serverMessage("Invitation expired or unavailable for this email"));
     if (await tx.teamMember.findUnique({ where: { workspaceId_userId: { workspaceId, userId: actor.id } } }))
       throw new ConflictError(serverMessage("Already a member"));
+    if (pricingEnabled()) {
+      if (!owner || !(await tx.teamWorkspace.findFirst({ where: { id: workspaceId, creatorId: owner.creatorId } })))
+        throw new ConflictError("Workspace changed. Try again.");
+      await checkTeam(tx, owner.creatorId, { member: actor.id, role: invite.role, approver: invite.approver });
+    }
     await tx.teamMember.create({
       data: { workspaceId, userId: actor.id, role: invite.role, approver: invite.approver },
     });
     await tx.teamInvite.delete({ where: { id: invite.id } });
-    return { id: workspaceId };
+    return { id: workspaceId, owner: owner?.creatorId };
   });
+  if (accepted.owner) await recordFunnelEvent(accepted.owner, "invite_accepted", { key: inviteId, planAtTime: true });
+  return { id: accepted.id };
 }
 export async function readWorkspace(
   actor: Actor,
@@ -191,6 +216,14 @@ export async function readWorkspace(
               },
             })
           : [];
+      const failedIds = web ? deliveries.filter((d) => d.status === "failed").map((d) => d.id) : [];
+      const checkpoints =
+        failedIds.length > 0
+          ? await tx.publishCheckpoint.findMany({
+              where: { postId: { in: failedIds } },
+              select: { postId: true, state: true },
+            })
+          : [];
       const lookup = new Map(metrics.map((row) => [row.postId + "/" + row.accountId, row]));
       const posts = workspace.posts.map((post) => ({
         ...post,
@@ -198,30 +231,47 @@ export async function readWorkspace(
           ...review,
           deliveries: review.deliveries.map(({ accountResults, ...delivery }) => ({
             ...delivery,
-            accounts: delivery.accounts.map((account) => {
-              if (!web)
-                return { platform: account.platform, displayName: account.displayName, username: account.username };
-              const result = (accountResults as AccountResultsMap | null)?.[account.id];
-              const row = lookup.get(delivery.id + "/" + account.id);
-              return {
-                ...account,
-                success: result?.platformData?.status === "FAILED" ? false : result?.success,
-                publicationConfirmed: result?.platformData?.status === "PUBLISH_COMPLETE",
-                completedAt: result?.completedAt,
-                postUrl: result?.postUrl && /^https?:\/\//i.test(result.postUrl) ? result.postUrl : undefined,
-                analytics: row?.fetchedAt
-                  ? {
-                      views: row.views,
-                      likes: row.likes,
-                      comments: row.comments,
-                      shares: row.shares,
-                      engagements: row.engagements,
-                      updatedAt: row.fetchedAt.toISOString(),
-                      hasData: [row.views, row.likes, row.comments, row.shares].some((v) => v !== null),
-                    }
-                  : undefined,
-              };
-            }),
+            ...(web &&
+              delivery.status === "failed" && {
+                unsent: reachedNoPlatform(
+                  accountResults,
+                  checkpoints.filter((checkpoint) => checkpoint.postId === delivery.id),
+                ),
+              }),
+            accounts: [
+              ...delivery.accounts.map((account) => {
+                if (!web)
+                  return { platform: account.platform, displayName: account.displayName, username: account.username };
+                const result = (accountResults as AccountResultsMap | null)?.[account.id];
+                const row = lookup.get(delivery.id + "/" + account.id);
+                return {
+                  ...account,
+                  success: result?.platformData?.status === "FAILED" ? false : result?.success,
+                  publicationConfirmed: result?.platformData?.status === "PUBLISH_COMPLETE",
+                  completedAt: result?.completedAt,
+                  ...(result?.success === false && {
+                    message: result.message,
+                    reconnect: result.error === "CREDENTIALS_ERROR",
+                    unknown: result.error === "PUBLISH_OUTCOME_UNKNOWN",
+                  }),
+                  postUrl: result?.postUrl && /^https?:\/\//i.test(result.postUrl) ? result.postUrl : undefined,
+                  analytics: row?.fetchedAt
+                    ? {
+                        views: row.views,
+                        likes: row.likes,
+                        comments: row.comments,
+                        shares: row.shares,
+                        engagements: row.engagements,
+                        updatedAt: row.fetchedAt.toISOString(),
+                        hasData: [row.views, row.likes, row.comments, row.shares].some((v) => v !== null),
+                      }
+                    : undefined,
+                };
+              }),
+              ...(web && delivery.status === "failed"
+                ? disconnectedDestinations(review.snapshot, delivery.accounts, accountResults)
+                : []),
+            ],
           })),
         })),
       }));

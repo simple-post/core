@@ -18,21 +18,12 @@ function analyticsRestScope(req: NextRequest): McpScope | undefined {
     : "posts:write";
 }
 
-/** Apply the same scopes to personal and team destinations, including for older grants. */
-export function enforcesMcpRestScopes(req: NextRequest): boolean {
-  const path = req.nextUrl.pathname;
-  return (
-    path.startsWith("/api/connect/") ||
-    /^\/api\/v1\/accounts(?:\/|$)/.test(path) ||
-    analyticsRestScope(req) !== undefined ||
-    socialInboxRestScope(req) !== undefined
-  );
-}
-
 function socialInboxRestScope(req: NextRequest): McpScope | undefined {
   const path = req.nextUrl.pathname;
   if (!path.startsWith("/api/v1/social/")) return undefined;
-  return path === "/api/v1/social/inbox" && ["GET", "HEAD"].includes(req.method) ? "posts:read" : "posts:write";
+  return (path === "/api/v1/social/inbox" || path === "/api/v1/social/monitors") && ["GET", "HEAD"].includes(req.method)
+    ? "posts:read"
+    : "posts:write";
 }
 
 /** REST accepts MCP credentials too; it must not bypass narrowed MCP consent. */

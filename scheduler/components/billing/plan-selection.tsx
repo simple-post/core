@@ -10,14 +10,17 @@ import { Button } from "@/components/ui/button";
 import { trackBrowserFunnelEvent } from "@/lib/analytics/browser-events";
 import { startPlanCheckout } from "@/lib/billing/checkout-client";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { BILLING_PLANS, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
+import { pricingEnabled, type Interval, BILLING_PLANS, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
 import { planName, planDescription, accountLimit, postLimit } from "@/lib/i18n/billing-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
+import { IntervalChoice, Included } from "./interval";
 
 interface PlanSelectionProps {
   title?: string;
   description?: string;
   displayCurrency?: BillingDisplayCurrency;
+  initialInterval?: Interval;
   selectedPlanKey?: PlanKey | null;
   /**
    * Drop the page-level width and padding so the grid can sit inside an
@@ -30,27 +33,30 @@ export function PlanSelection({
   title,
   description,
   displayCurrency = DEFAULT_BILLING_DISPLAY_CURRENCY,
+  initialInterval = "monthly",
   selectedPlanKey = null,
   embedded = false,
 }: PlanSelectionProps) {
   const { copy, locale } = useUiCopy();
+  const [interval, setInterval] = useState<Interval>(pricingEnabled() ? initialInterval : "monthly");
   useEffect(() => {
-    trackBrowserFunnelEvent("plan_viewed", selectedPlanKey ?? undefined);
-  }, [selectedPlanKey]);
+    trackBrowserFunnelEvent("plan_viewed", selectedPlanKey ?? undefined, interval);
+  }, [selectedPlanKey, interval]);
+
   const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
 
   const startCheckout = useCallback(
     async (planKey: PlanKey) => {
       setLoadingPlan(planKey);
       try {
-        await startPlanCheckout(planKey, copy);
+        await startPlanCheckout(planKey, copy, interval);
       } catch (error) {
         console.error("Failed to start checkout:", error);
         toast.error(error instanceof Error ? error.message : copy("Failed to start checkout"));
         setLoadingPlan(null);
       }
     },
-    [copy],
+    [copy, interval],
   );
 
   return (
@@ -71,13 +77,12 @@ export function PlanSelection({
         )}
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {description ??
-            copy(
-              "A subscription is required to use the scheduler. Pick a monthly plan to continue in Stripe Checkout.",
-            )}
+            copy("A subscription is required to use the scheduler. Pick a plan to continue in Stripe Checkout.")}
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <IntervalChoice value={interval} onChange={setInterval} />
+      <div className={pricingEnabled() ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-4 lg:grid-cols-3"}>
         {BILLING_PLANS.map((plan) => {
           const loading = loadingPlan === plan.key;
           return (
@@ -100,9 +105,11 @@ export function PlanSelection({
               </p>
               <p className="mt-6 flex items-baseline gap-1.5">
                 <span className="text-4xl font-semibold tracking-[-0.04em] text-foreground">
-                  {getBillingPlanPrice(plan, displayCurrency)}
+                  {getBillingPlanPrice(plan, displayCurrency, interval)}
                 </span>
-                <span className="text-sm text-muted-foreground">{copy("/ month")}</span>
+                <span className="text-sm text-muted-foreground">
+                  {interval === "yearly" ? copy("/ year") : copy("/ month")}
+                </span>
               </p>
 
               <div className="my-6 grid gap-3 rounded-xl border border-border bg-background/70 p-4">
@@ -116,6 +123,7 @@ export function PlanSelection({
                 </div>
               </div>
 
+              <Included plan={plan} />
               <Button
                 type="button"
                 onClick={() => startCheckout(plan.key)}

@@ -457,7 +457,7 @@
   "claudeCodeInstructions": "Run this once in your terminal. Then use /mcp in Claude Code and finish the browser login.",
   "openClawInstructions": "Run these commands, then follow the login instructions.",
   "mcpSetupInstructions": "Use this for any MCP-compatible client that asks for a remote server URL.",
-  "cliSetupInstructions": "Install the CLI, configure secret storage, then connect your accounts. Hosted CLI access requires Advanced, Pro, or an active trial.",
+  "cliSetupInstructions": "Install the CLI, configure secret storage, then connect your accounts.",
   "command": "Command",
   "addServer": "Add server",
   "finishLogin": "Finish login",
@@ -519,10 +519,10 @@
   "otpVerifyTitle": "Verify your email",
   "otpResetTitle": "Your password reset code",
   "otpChangeTitle": "Confirm your new email",
-  "otpEmailSubject": "{{code}} is your SimplePost verification code",
-  "otpEmailCode": "Your SimplePost verification code is {{code}}.",
+  "otpEmailSubject": "SimplePost verification code: {{code}}",
+  "otpEmailCode": "Your verification code: {{code}}",
   "otpEmailInstruction": "Enter this verification code in SimplePost to continue.",
-  "otpEmailExpiry": "This code expires in {{minutes, number}} minutes and can only be used once.",
+  "otpEmailExpiry": "This code expires in ten minutes and can only be used once.",
   "otpEmailUnrequested": "If you didn't request this code, you can ignore this email. Never share your code.",
   "accountConnected": "Account connected",
   "accountConnectInterrupted": "Your account connection did not finish. Try reconnecting. Your saved work is still here.",
@@ -609,5 +609,6 @@
   "continueAccountSetup": "Continue account setup",
   "startingAccountConnection": "Starting your account connection…",
   "calendarItemCount_one": "{{count, number}} item",
-  "calendarItemCount_other": "{{count, number}} items"
+  "calendarItemCount_other": "{{count, number}} items",
+  "otpEmailCodeLabel": "Your verification code:"
 }

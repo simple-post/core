@@ -2,6 +2,8 @@ import { serverMessage } from "@/lib/i18n/server";
 import { ConflictError } from "@/lib/utils/errors";
 import { queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 
+import { reachedNoPlatform } from "./delivery-outcome";
+
 import type { Tx } from "./access";
 
 // Caller holds the billing and workspace locks. Never race a publishing worker.
@@ -17,8 +19,14 @@ export async function removeDeliveries(tx: Tx, workspaceId: string, ownerId: str
     include: { media: true },
   });
   for (const item of deliveries) {
-    if (postId && item.status !== "scheduled")
-      throw new ConflictError(serverMessage("This delivery is no longer scheduled."));
+    const removable =
+      item.status === "scheduled" ||
+      (item.status === "failed" &&
+        reachedNoPlatform(
+          item.accountResults,
+          await tx.publishCheckpoint.findMany({ where: { postId: item.id }, select: { state: true } }),
+        ));
+    if (postId && !removable) throw new ConflictError(serverMessage("This delivery is no longer scheduled."));
     const result = await tx.post.deleteMany({
       where: {
         id: item.id,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { type App } from "@modelcontextprotocol/ext-apps";
 import { createShot, FPS, totalFrames, type VideoProject } from "@simple-post/video-core";
@@ -7,6 +7,8 @@ import { VideoPlayer, type EditorAsset, type VideoHost, type VideoResult } from 
 import { BrowserVideoEditor } from "../../components/browser-video-editor";
 import { Button } from "../../components/ui/button";
 
+import { downloadPreviewAsset, draftTextures, storeDraftVideo } from "./preview-asset";
+
 import type { EditorContent } from "./types";
 
 export function PostVideoEditor({
@@ -14,6 +16,7 @@ export function PostVideoEditor({
   photos,
   sessionId,
   webUrl,
+  prepareUpload,
   onSave,
   onClose,
 }: {
@@ -21,6 +24,7 @@ export function PostVideoEditor({
   photos: EditorContent["media"];
   sessionId: string;
   webUrl: string;
+  prepareUpload: () => Promise<string | undefined>;
   onSave: (video: EditorContent["media"][number]) => void;
   onClose: () => void;
 }) {
@@ -31,16 +35,48 @@ export function PostVideoEditor({
     shots: photos.map((_, index) => createShot(`shot-${index}`, `photo-${index}`)),
   }));
   const [video, setVideo] = useState<VideoResult>();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const urls = useRef(new Set<string>());
+  const [attempt, retry] = useState(0);
+  const [sources, setSources] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState(false);
+  // Keep the transfer alive when the parent rebuilds equivalent media during autosave.
+  const photoUrls = JSON.stringify(photos.map((photo) => photo.url));
+  const texture = useMemo(() => draftTextures(app, sessionId), [app, sessionId]);
   useEffect(() => {
-    const current = urls.current;
-    return () => {
-      for (const url of current) URL.revokeObjectURL(url);
-      current.clear();
-    };
-  }, []);
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailed(false);
+    const urls: string[] = JSON.parse(photoUrls);
+    void Promise.all(
+      [...new Set(urls)].map(async (url) => {
+        // Preserve the direct path for hosts with anonymous image access.
+        const image = new Image();
+        image.crossOrigin = "anonymous";
+        image.src = url;
+        try {
+          await image.decode();
+          return [url, url] as const;
+        } catch {
+          signal.throwIfAborted();
+        }
+        const source = await texture(url, "photo", signal);
+        if (source) return [url, source] as const;
+        const media = await downloadPreviewAsset(app, { sessionId }, { url }, signal);
+        return [url, media.url] as const;
+      }),
+    ).then(
+      (entries) => {
+        if (!signal.aborted) setSources(Object.fromEntries(entries));
+      },
+      () => {
+        if (signal.aborted) return;
+        controller.abort();
+        if (attempt === 0) retry(1);
+        else setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [app, attempt, photoUrls, sessionId, texture]);
+
   const assets = useMemo(
     () =>
       Object.fromEntries(
@@ -48,92 +84,92 @@ export function PostVideoEditor({
           `photo-${index}`,
           {
             id: `photo-${index}`,
-            url: photo.url,
+            url: sources[photo.url],
             name: photo.filename,
             thumbnailUrl: photo.thumbnailUrl ?? undefined,
           } satisfies EditorAsset,
         ]),
       ),
-    [photos],
+    [photos, sources],
   );
 
+  const originalUrls = useMemo(() => new Map(photos.map((photo, index) => [`photo-${index}`, photo.url])), [photos]);
   const host = useMemo<VideoHost>(
     () => ({
-      async prepareDepth(assetId, signal, progress) {
-        progress("Estimating depth");
+      supportsLama: true,
+      async prepareDepth(assetId, signal, progress, lama) {
+        progress(lama ? "Refining edges with LaMa" : "Estimating depth");
+        const url = originalUrls.get(assetId);
+        if (!url) throw new Error("Could not read the selected photo.");
+        const source = await texture(url, lama ? "layers" : "depth", signal);
+        if (source) return source;
         const result = await app.callServerTool({
           name: "prepare_post_video_depth",
-          arguments: { url: assets[assetId].url },
+          arguments: { url, lama },
         });
         signal.throwIfAborted();
         const depth = result._meta?.depthPng;
         if (result.isError || typeof depth !== "string")
           throw new Error(result.content?.[0]?.type === "text" ? result.content[0].text : "Could not prepare depth.");
-        const bytes = Uint8Array.from(atob(depth), (char) => char.codePointAt(0) ?? 0);
-        const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-        urls.current.add(url);
-        return url;
+        return `data:image/png;base64,${depth}`;
       },
     }),
-    [app, assets],
+    [app, originalUrls, texture],
   );
 
-  async function save() {
-    if (!video?.file || saving) return;
-    try {
-      setError("");
-      setSaving(true);
-      const filename = "photo-video.mp4";
-      const result = await app.callServerTool({
-        name: "prepare_post_video_upload",
-        arguments: { sessionId, size: video.file.size },
-      });
-      const { uploadUrl, publicUrl } = result._meta ?? {};
-      if (result.isError || typeof uploadUrl !== "string" || typeof publicUrl !== "string")
-        throw new Error("The video upload could not be prepared.");
-      const response = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": "video/mp4" },
-        body: video.file,
-      });
-      if (!response.ok) throw new Error("Video upload failed. Try again or open the editor in your browser.");
-      onSave({
-        id: crypto.randomUUID(),
-        type: "video",
-        url: publicUrl,
-        filename,
-        size: video.file.size,
-        contentType: "video/mp4",
-        durationSec: totalFrames(cut) / FPS,
-      });
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : "Could not save this video.");
-    } finally {
-      setSaving(false);
-    }
+  // ChatGPT accepts managed HTTPS media for playback, but can reject both blob: and data: MP4s.
+  const playbackUrl = useCallback(
+    (file: Blob, signal: AbortSignal) => storeDraftVideo(app, sessionId, prepareUpload, file, signal),
+    [app, sessionId, prepareUpload],
+  );
+
+  function save() {
+    if (!video?.file) return;
+    onSave({
+      id: crypto.randomUUID(),
+      type: "video",
+      url: video.url,
+      filename: "photo-video.mp4",
+      size: video.file.size,
+      contentType: "video/mp4",
+      durationSec: totalFrames(cut) / FPS,
+    });
   }
 
   return (
     <section className="sp-editor" aria-label="Photo video">
       <header className="sticky top-0 z-10 flex flex-wrap items-center gap-1.5 border-b bg-background p-2">
-        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={onClose}>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Back to draft
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => void app.openLink({ url: webUrl })}>
           Open draft in browser
         </Button>
         {video && (
-          <Button type="button" size="sm" className="ms-auto" disabled={saving} onClick={() => void save()}>
-            {saving ? "Uploading video…" : "Use video in draft"}
+          <Button type="button" size="sm" className="ms-auto" onClick={save}>
+            Use video in draft
           </Button>
         )}
       </header>
-      {error && <p role="alert">{error}</p>}
+      <p className="px-3 py-1 text-xs text-muted-foreground">
+        SimplePost temporarily stores full previews and exports for playback. Choose Use video in draft to replace the
+        photos.
+      </p>
       {typeof VideoEncoder === "undefined" ? (
         <p role="status">Video encoding is unavailable in this chat. Open the draft in your browser to continue.</p>
+      ) : failed ? (
+        <p role="alert">
+          Could not load the draft photos.{" "}
+          <Button type="button" onClick={() => retry((n) => n + 1)}>
+            Retry preview
+          </Button>
+        </p>
+      ) : photos.some((photo) => !sources[photo.url]) ? (
+        <p role="status">Loading draft photos…</p>
       ) : (
         <>
           <BrowserVideoEditor
+            playbackUrl={playbackUrl}
             theme="simple-post"
             value={cut}
             assets={assets}

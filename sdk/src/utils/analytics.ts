@@ -119,6 +119,7 @@ export function postAnalyticsResult(
     ...(fields.url ? { url: fields.url } : {}),
     ...(fields.publishedAt ? { publishedAt: fields.publishedAt } : {}),
     ...(fields.resolvedPostId ? { resolvedPostId: fields.resolvedPostId } : {}),
+    ...(fields.deferred ? { deferred: true } : {}),
     ...(fields.message ? { message: fields.message } : {}),
     fetchedAt: new Date().toISOString(),
   };

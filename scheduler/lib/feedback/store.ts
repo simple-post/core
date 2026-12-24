@@ -67,7 +67,7 @@ async function triggerFacts(
     }
     case "first_publish_result": {
       const first = await prisma.post.findFirst({
-        where: { userId, status: "published", publishedAt: { not: null } },
+        where: { userId, importedNativeAccountId: null, status: "published", publishedAt: { not: null } },
         orderBy: { publishedAt: "asc" },
         select: { publishedAt: true, accounts: { select: { platform: true }, take: 1 } },
       });

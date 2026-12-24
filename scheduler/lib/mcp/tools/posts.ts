@@ -471,6 +471,16 @@ function createManagedPostSchema(includeDocuments = false) {
     updatedAt: z.string(),
     publishedAt: z.string().nullable(),
     status: managedPostStatusSchema,
+    disconnectedPublications: z
+      .array(
+        z.object({
+          // Older receipts can predate the platform field.
+          platform: z.string().optional(),
+          postId: z.string().optional(),
+          postUrl: z.string().optional(),
+        }),
+      )
+      .optional(),
     errorMessage: z.string().nullable(),
     placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
     recovery: recoverySchema.optional(),
@@ -1330,6 +1340,7 @@ export async function updateScheduledPost(
       : input.accountOverrides === null
         ? {}
         : (mergeOverrideThreadMedia(toAccountOverrides(input.accountOverrides), currentPost.accountOverrides) ?? {});
+  if (hasDocumentMedia({ media, thread, accountOverrides })) await requireBigBang(userId);
   assertOverridesTargetAccounts(input.accountOverrides ? accountOverrides : undefined, accountIds);
   const ingested = await ingestPostMedia(
     userId,

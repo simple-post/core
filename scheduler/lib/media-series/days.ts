@@ -37,7 +37,14 @@ export const dayPlan = z
   })
   .refine((p) => groupsSchema.safeParse(p.rows.map((r) => r.assetIds)).success);
 export type DayPlan = z.infer<typeof dayPlan>;
-export type SavedDays = { stages?: (string | null)[]; id: string; revision: number; plan: DayPlan; runId?: string };
+export type SavedDays = {
+  messages?: string[];
+  stages?: (string | null)[];
+  id: string;
+  revision: number;
+  plan: DayPlan;
+  runId?: string;
+};
 export function distribute(ids: string[], count = 3) {
   return Array.from({ length: count }, (_, i) =>
     ids.slice(Math.ceil((i * ids.length) / count), Math.ceil(((i + 1) * ids.length) / count)),

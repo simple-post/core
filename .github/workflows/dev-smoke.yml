@@ -1,0 +1,77 @@
+name: DEV smoke (MCP and web parity)
+'on':
+  schedule:
+  - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      account_ids:
+        description: Comma-separated SimplePost account IDs (optional; defaults to the repository variable or the first text-capable account)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  dev-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+    - name: Check smoke credentials
+      id: credentials
+      env:
+        E2E_DEV_MCP_TOKEN: ${{ secrets.E2E_DEV_MCP_TOKEN }}
+        E2E_DEV_STORAGE_STATE: ${{ secrets.E2E_DEV_STORAGE_STATE }}
+      run: |
+        if [ -n "$E2E_DEV_MCP_TOKEN" ] && [ -n "$E2E_DEV_STORAGE_STATE" ]; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        echo "ready=false" >> "$GITHUB_OUTPUT"
+        missing=""
+        [ -n "$E2E_DEV_MCP_TOKEN" ] || missing="$missing E2E_DEV_MCP_TOKEN"
+        [ -n "$E2E_DEV_STORAGE_STATE" ] || missing="$missing E2E_DEV_STORAGE_STATE"
+        {
+          echo "### DEV smoke skipped"
+          echo
+          echo "Missing repository secret(s):$missing. Nothing was run against DEV."
+          echo "See e2e/DEV_SMOKE.md to create the DEV test user and its secrets."
+        } >> "$GITHUB_STEP_SUMMARY"
+        echo "::notice title=DEV smoke skipped::Missing repository secret(s):$missing"
+    - name: Checkout code
+      if: steps.credentials.outputs.ready == 'true'
+      uses: actions/checkout@v4
+    - name: Setup Node.js
+      if: steps.credentials.outputs.ready == 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: 26.15.1
+    - name: Enable Corepack
+      if: steps.credentials.outputs.ready == 'true'
+      run: npm install --global corepack@0.36.0 && corepack enable
+    - name: Install dependencies
+      if: steps.credentials.outputs.ready == 'true'
+      run: yarn install --immutable
+    - name: Install end-to-end browser
+      if: steps.credentials.outputs.ready == 'true'
+      run: yarn workspace @simple-post/e2e exec playwright install --with-deps chromium
+    - name: Run DEV smoke
+      if: steps.credentials.outputs.ready == 'true'
+      env:
+        # The runner refuses any host outside its DEV allowlist, including app.simplepost.social.
+        E2E_DEV_BASE_URL: https://dev.simplepost.social
+        E2E_DEV_MCP_TOKEN: ${{ secrets.E2E_DEV_MCP_TOKEN }}
+        E2E_DEV_STORAGE_STATE: ${{ secrets.E2E_DEV_STORAGE_STATE }}
+        E2E_DEV_ACCOUNT_IDS: ${{ inputs.account_ids || vars.E2E_DEV_ACCOUNT_IDS }}
+        E2E_DEV_RUN_ID: gh${{ github.run_id }}-${{ github.run_attempt }}
+        E2E_DEV_ARTIFACTS_DIR: .local/dev-smoke/run
+      run: yarn e2e:dev-smoke
+    - name: Upload failure screenshots and summary
+      if: failure() && steps.credentials.outputs.ready == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: dev-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+        path: e2e/.local/dev-smoke/
+        if-no-files-found: ignore
+        retention-days: 14
+concurrency:
+  group: dev-smoke
+  cancel-in-progress: false

@@ -43,6 +43,7 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
       loadBoards={loadBoards}
       loadTikTokCreator={loadTikTokCreator}
       instagramPublishing={instagramPublishing}
+      instagramAdvanced={hasFeature("INSTAGRAM_ADVANCED")}
     />
   );
 }

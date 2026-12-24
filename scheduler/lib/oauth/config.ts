@@ -130,7 +130,7 @@ const OAUTH_CONFIGS: Record<string, PlatformOAuthConfig> = {
 export function getPlatformOAuthConfig(platform: string, history = false): PlatformOAuthConfig | undefined {
   const config = OAUTH_CONFIGS[platform];
   if (!history) return config;
-  const approved = new Set(process.env.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u));
+  const approved = new Set(appSettings.NATIVE_POST_HISTORY_OAUTH_SCOPES?.split(/[\s,]+/u));
   const optionalScopes: Record<string, string[]> = {
     linkedin: linkedinNativeHistoryEnabled() ? ["r_member_social", "r_organization_social"] : [],
     tiktok: ["video.list"],

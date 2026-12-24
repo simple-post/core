@@ -6,7 +6,7 @@ import { GET as getNext } from "@/app/api/v1/posting-slots/next/route";
 import { GET, PUT } from "@/app/api/v1/posting-slots/route";
 import { createCategory, listCategories, updateCategory } from "@/lib/categories/service";
 import { hasFeature } from "@/lib/features";
-import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
+import { requireAuth, requireBrowserSession, requireReadAuth } from "@/lib/middleware/auth";
 import { computeNextSlotTimes, resolveSchedulingTimeZone } from "@/lib/posting-slots/next-slot";
 import {
   getUserPostingSlots,
@@ -16,7 +16,11 @@ import {
 } from "@/lib/posting-slots/settings";
 
 jest.mock("@/lib/features", () => ({ hasFeature: jest.fn() }));
-jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireReadAuth: jest.fn() }));
+jest.mock("@/lib/middleware/auth", () => ({
+  requireAuth: jest.fn(),
+  requireReadAuth: jest.fn(),
+  requireBrowserSession: jest.fn(),
+}));
 jest.mock("@/lib/posting-slots/settings", () => ({
   ...jest.requireActual("@/lib/posting-slots/settings"),
   getUserPostingSlots: jest.fn(),
@@ -29,6 +33,7 @@ jest.mock("@/lib/posting-slots/next-slot", () => ({
   resolveSchedulingTimeZone: jest.fn(),
 }));
 jest.mock("@/lib/categories/service", () => ({
+  getCategoryWorkspaceId: jest.fn(),
   listCategories: jest.fn(),
   createCategory: jest.fn(),
   updateCategory: jest.fn(),
@@ -50,6 +55,7 @@ function setBigBang(enabled: boolean) {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "u1" } } as never);
   jest.mocked(requireReadAuth).mockResolvedValue({ user: { id: "u1" } } as never);
   jest.mocked(requireAuth).mockResolvedValue({ user: { id: "u1" } } as never);
   jest.mocked(resolveSchedulingTimeZone).mockImplementation(async (_user, zone) => zone || "UTC");

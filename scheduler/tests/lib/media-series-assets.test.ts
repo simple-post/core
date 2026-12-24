@@ -1,4 +1,6 @@
-import { checkVideos, video } from "@/lib/media-series/assets";
+import { downloadToTempFile } from "@simple-post/sdk";
+
+import { assets, checkVideos, video } from "@/lib/media-series/assets";
 import { batchSchema } from "@/lib/media-series/plan";
 import { cutFor } from "@/lib/media-series/video";
 import { createPhotoVideo } from "@/lib/photo-video/service";
@@ -63,4 +65,31 @@ test("check the whole video lineup before scheduling any posts", async () => {
   const videos = Array.from({ length: 5 }, (_, i) => ({ ...row, assetIds: ["a", "photo-" + i] }));
   await expect(checkVideos("user", videos)).rejects.toThrow("4 more");
   await expect(checkVideos("user", videos.slice(0, 4))).resolves.toBeUndefined();
+});
+
+test("the queue reuses authorized originals in selection order and reports each completed photo", async () => {
+  const progress = jest.fn(async (_done: number) => {});
+  const originals = ["b", "a"].map((id) => ({
+    id,
+    url: "https://example.test/" + id,
+    description: "Caption " + id,
+    name: id,
+    status: "ready",
+    mimeType: "image/jpeg",
+    width: 20,
+    height: 20,
+    thumbnailUrl: null,
+    analysis: null,
+    pending: false,
+    memberships: [],
+  }));
+  const files = await assets("user", { ...row, format: "photos" }, ["instagram"], null, { originals, progress });
+  expect(files?.map((f) => f.altText)).toEqual(["Caption a", "Caption b"]);
+  expect(
+    jest
+      .mocked(downloadToTempFile)
+      .mock.calls.slice(-2)
+      .map((c) => c[0]),
+  ).toEqual(["https://example.test/a", "https://example.test/b"]);
+  expect(progress.mock.calls).toEqual([[1], [2]]);
 });

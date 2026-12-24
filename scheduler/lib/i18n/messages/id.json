@@ -457,7 +457,7 @@
   "claudeCodeInstructions": "Jalankan perintah ini sekali di terminal. Lalu gunakan /mcp di Claude Code dan selesaikan proses masuk di browser.",
   "openClawInstructions": "Jalankan perintah-perintah ini, lalu ikuti petunjuk untuk masuk.",
   "mcpSetupInstructions": "Gunakan URL ini untuk klien apa pun yang kompatibel dengan MCP dan meminta URL server jarak jauh.",
-  "cliSetupInstructions": "Instal CLI, siapkan penyimpanan kredensial, lalu hubungkan akun Anda. Akses CLI ke layanan yang dihosting memerlukan paket Advanced, Pro, atau uji coba aktif.",
+  "cliSetupInstructions": "Instal CLI, siapkan penyimpanan kredensial, lalu hubungkan akun Anda.",
   "command": "Perintah",
   "addServer": "Tambahkan server",
   "finishLogin": "Selesaikan proses masuk",
@@ -519,10 +519,10 @@
   "otpVerifyTitle": "Verifikasi email Anda",
   "otpResetTitle": "Kode atur ulang kata sandi Anda",
   "otpChangeTitle": "Konfirmasi email baru Anda",
-  "otpEmailSubject": "{{code}} adalah kode verifikasi SimplePost Anda",
-  "otpEmailCode": "Kode verifikasi SimplePost Anda adalah {{code}}.",
+  "otpEmailSubject": "Kode verifikasi SimplePost: {{code}}",
+  "otpEmailCode": "Kode verifikasi Anda: {{code}}",
   "otpEmailInstruction": "Masukkan kode verifikasi ini di SimplePost untuk melanjutkan.",
-  "otpEmailExpiry": "Kode ini kedaluwarsa dalam {{minutes, number}} menit dan hanya dapat digunakan sekali.",
+  "otpEmailExpiry": "Kode ini kedaluwarsa dalam sepuluh menit dan hanya dapat digunakan sekali.",
   "otpEmailUnrequested": "Jika Anda tidak meminta kode ini, abaikan email ini. Jangan pernah membagikan kode Anda.",
   "accountConnected": "Akun terhubung",
   "accountConnectInterrupted": "Penghubungan akun belum selesai. Coba hubungkan lagi. Pekerjaan yang telah disimpan tetap ada.",
@@ -608,5 +608,6 @@
   "useAnotherSimplePostAccount": "Gunakan akun SimplePost lain",
   "continueAccountSetup": "Lanjutkan penyiapan akun",
   "startingAccountConnection": "Memulai penghubungan akun…",
-  "calendarItemCount_other": "{{count, number}} item"
+  "calendarItemCount_other": "{{count, number}} item",
+  "otpEmailCodeLabel": "Kode verifikasi Anda:"
 }

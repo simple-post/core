@@ -38,11 +38,10 @@ to the sources are listed per platform.
   `POST_ANALYTICS`. Facebook, Instagram, Threads, and TikTok are
   enabled by default for these users. Set `OAUTH_ANALYTICS_SCOPES` to
   override the platform list, `all` to include every supported platform, or
-  an empty value to disable additional analytics requests. Hosted production
-  omits TikTok from the default until its extended scopes are approved. Once
-  approved, set `OAUTH_ANALYTICS_SCOPES=facebook,instagram,threads,tiktok`
-  on production to restore them. A provider can reject the pilot connection
-  when the tester lacks access to a requested scope.
+  an empty value to disable additional analytics requests. The hosted
+  production image defaults to `OAUTH_ANALYTICS_SCOPES=facebook,instagram,threads,tiktok`.
+  The connecting user's analytics grant must also allow the platform.
+  An unrestricted grant allows all platforms.
 - **CLI / self-hosted**: set `SIMPLEPOST_ANALYTICS_SCOPES` the same way (or
   `all`) before running `simplepost account add`. You are an admin/tester of
   your own app, so Meta permissions work without App Review once you add them

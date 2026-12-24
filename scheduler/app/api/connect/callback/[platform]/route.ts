@@ -4,6 +4,7 @@ import { recordFunnelEvent } from "@/lib/analytics/events";
 import { isSocialPlatformEnabled } from "@/lib/config";
 import { env } from "@/lib/env";
 import { hasPlatformFeature } from "@/lib/feature-platforms";
+import { oauthMentionPlatforms } from "@/lib/inbound-mentions";
 import { authLogger, serializeError } from "@/lib/logger";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import {
@@ -167,12 +168,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     let inboxIdentity: string | undefined;
-    const inboxScopes = stateData.inboxAccountId ? enabledInboxScopes(platform) : [];
+    let inboxScopes: readonly string[] = [];
     if (stateData.inboxAccountId) {
       const account = await prisma.connectedAccount.findFirst({
         where: { id: stateData.inboxAccountId, userId: scope.userId, platform, workspaceId: workspaceId ?? null },
         select: { platformAccountId: true },
       });
+      inboxScopes = enabledInboxScopes(
+        platform,
+        account?.platformAccountId,
+        await oauthMentionPlatforms(scope.userId, userId),
+      );
       if (!account || inboxScopes.length === 0) return NextResponse.redirect(errorRedirect("invalid_state"));
       inboxIdentity = account.platformAccountId;
     }

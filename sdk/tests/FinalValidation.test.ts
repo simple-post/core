@@ -77,10 +77,15 @@ it("validates Forem final body, title, tags and front matter", () => {
 });
 it("parses Telegram HTML before measuring length and catches invalid markup", () => {
   expect(validateContentForPlatform("telegram", { text: `<b>${"&amp;".repeat(4096)}</b>` }).isValid).toBe(true);
-  for (const text of ["<b>unclosed", "<script>text</script>", "<b><i>crossed</b></i>", "plain & bad"])
-    expect(validateContentForPlatform("telegram", { text }).errors).toContainEqual(
-      expect.objectContaining({ code: "telegram_entities_invalid" }),
-    );
+  for (const text of ["<b>unclosed", "<script>text</script>", "<b><i>crossed</b></i>", "plain & bad"]) {
+    expect(
+      validateContentForPlatform("telegram", { text }, { telegram: { chatId: "1", parseMode: "HTML" } }).errors,
+    ).toContainEqual(expect.objectContaining({ code: "telegram_entities_invalid" }));
+    expect(validateContentForPlatform("telegram", { text }).isValid).toBe(true);
+  }
+  // The limit applies to what readers see, not to the escaped text.
+  expect(validateContentForPlatform("telegram", { text: "&".repeat(4096) }).isValid).toBe(true);
+  expect(validateContentForPlatform("telegram", { text: "&".repeat(4097) }).isValid).toBe(false);
   expect(
     validateContentForPlatform(
       "telegram",

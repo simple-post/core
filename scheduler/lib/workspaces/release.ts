@@ -58,6 +58,22 @@ async function checkAlreadyReleased(tx: Tx, reviewId: string, content: ReturnTyp
   }
 }
 
+/** Schedules a post that was approved with a planned time. Posts without one wait for a member to choose it. */
+export async function releasePlanned(
+  actor: Actor,
+  workspaceId: string,
+  postId: string,
+  reviewId: string,
+  recordedBy?: Pick<Actor, "id" | "name">,
+) {
+  const planned = await prisma.teamPost.findFirst({
+    where: { id: postId, workspaceId, currentReviewId: reviewId, plannedAt: { not: null }, deliveredAt: null },
+    select: { id: true },
+  });
+  if (planned) await release(actor, workspaceId, postId, reviewId, undefined, false, recordedBy);
+}
+
+/** The actor's membership authorizes the release. A guest has none, so the event can name someone else. */
 export async function release(
   actor: Actor,
   workspaceId: string,
@@ -65,6 +81,7 @@ export async function release(
   reviewId: string,
   plannedAt?: string,
   immediate = false,
+  recordedBy: Pick<Actor, "id" | "name"> = actor,
 ) {
   const { post, content } = await prisma.$transaction((tx) =>
     approved(tx, actor, workspaceId, postId, reviewId, immediate),
@@ -193,7 +210,7 @@ export async function release(
       where: { id: postId },
       data: { plannedAt: scheduledFor, deliveredAt: new Date(), revision: { increment: 1 } },
     });
-    await recordEvent(tx, postId, actor, immediate ? "publish requested" : "scheduled", "", reviewId);
+    await recordEvent(tx, postId, recordedBy, immediate ? "publish requested" : "scheduled", "", reviewId);
     return delivery.id;
   });
   if (immediate && deliveryId) await publishWorkspacePostNow(deliveryId, reviewId);

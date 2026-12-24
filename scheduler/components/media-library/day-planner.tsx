@@ -1,21 +1,23 @@
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Eye, Film, Images, LoaderCircle, Plus, Undo2, X } from "lucide-react";
+import { ArrowUp, Check, Eye, Film, Images, Plus, Trash2, Undo2, X } from "lucide-react";
 
 import { AccountSelector } from "@/components/account-selector";
 import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { dayRows, resize, setGroups, togglePhoto, type DayPlan, type SavedDays } from "@/lib/media-series/days";
-import { maxDays, type PlanSummary, type Setup } from "@/lib/media-series/plan";
+import { draftsReady, maxDays, type PlanSummary, type Setup } from "@/lib/media-series/plan";
 import { videoLabel } from "@/lib/media-series/video";
 import { photoLimit } from "@/lib/photo-video/project";
 import { cn } from "@/lib/utils";
 
+import { ChatMessage, PendingReply } from "./chat-message";
 import { api, Photo, field, shortDate, soft, Time } from "./series-parts";
 import { PreviewVideo } from "./studio";
 
 import type { Item } from "./client";
+import type { Prompt } from "./controls";
 
 const Video = lazy(() => import("./series-video"));
 const colors = [
@@ -51,6 +53,7 @@ export function usePlanner(
   history: (id: string) => void,
   ai: boolean,
   plans: PlanSummary[],
+  confirm: (prompt: Prompt) => void,
 ) {
   const ctx = useContext(MediaContext);
   const workspaceId = ctx?.workspaceId ?? null;
@@ -70,6 +73,7 @@ export function usePlanner(
   const [video, editor] = useState<number>();
   const [busy, work] = useState("");
   const [error, fail] = useState("");
+  const [outgoing, setOutgoing] = useState("");
   const [messages, thread] = useState<string[]>([]);
   const [undo, remember] = useState<DayPlan>();
   const [prompt, setPrompt] = useState("");
@@ -113,6 +117,7 @@ export function usePlanner(
   useEffect(() => {
     if (stale && latest && !dirty && !busy && video === undefined) {
       setDraft(latest);
+      thread(latest.messages ?? []);
       edit(latest.plan);
       remember(undefined);
       focus((i) => Math.min(i, latest.plan.rows.length - 1));
@@ -136,7 +141,8 @@ export function usePlanner(
     focus(0);
     review(false);
     editor(undefined);
-    thread([]);
+    thread(next?.messages ?? []);
+    setOutgoing("");
     setPrompt("");
     remember(undefined);
     fail("");
@@ -226,19 +232,29 @@ export function usePlanner(
     fail("");
     top.current?.scrollIntoView?.({ block: "start" });
   }
+  function removeDays(target: number | "empty") {
+    if (active.runId || busy) return;
+    const kept = current.rows.filter((row, i) => (target === "empty" ? row.assetIds.length > 0 : i !== target));
+    if (kept.length === 0 || kept.length === count) return;
+    change({ ...current, rows: kept });
+    const earlier = current.rows.slice(0, day).filter((row) => kept.includes(row)).length;
+    focus(Math.min(earlier, kept.length - 1));
+  }
   function submit() {
     if (!prompt.trim() || busy) return;
     const request = prompt.trim();
+    setPrompt("");
+    setOutgoing(request);
     void run("Choosing photos", async () => {
-      const result = await api<{ plan: DayPlan; answer: string }>("dayAgent", {
+      const result = await api<{ plan: DayPlan; answer: string; saved?: SavedDays }>("dayAgent", {
+        draft: { id: active.id, revision: active.revision },
         workspaceId,
         plan: current,
         focus: day + 1,
         prompt: request,
-        previous: messages.slice(-6).map((m) => m.slice(0, 2000)),
+        allowDayRemoval: !active.runId,
+        previous: messages.slice(-12).map((m) => m.slice(0, 2000)),
       });
-      thread([...messages, request, result.answer]);
-      setPrompt("");
       if (
         JSON.stringify(result.plan.rows.map((r) => r.assetIds)) !== JSON.stringify(current.rows.map((r) => r.assetIds))
       ) {
@@ -247,12 +263,25 @@ export function usePlanner(
         change(result.plan);
         focus((i) => Math.min(i, result.plan.rows.length - 1));
       }
+      const saved = result.saved;
+      if (saved) {
+        setDraft(saved);
+        edit(saved.plan);
+        client.setQueryData<SavedDays[]>([...root, "day-list"], (old) =>
+          old?.map((item) => (item.id === saved.id && item.revision < saved.revision ? saved : item)),
+        );
+        void list.refetch();
+      }
+      thread(saved?.messages ?? [...messages, request, result.answer]);
+    }).then((ok) => {
+      setOutgoing("");
+      if (!ok) setPrompt(request);
     });
   }
   const chat = ai ? (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 space-y-4 overflow-auto p-4 text-sm" aria-live="polite">
-        {messages.length === 0 && (
+        {messages.length === 0 && !outgoing && (
           <div className="mt-4">
             <h3 className="font-medium">Choose photos by day</h3>
             <p className="mt-2 text-muted-foreground">
@@ -266,22 +295,25 @@ export function usePlanner(
             </button>
           </div>
         )}
-        {messages.map((m, i) => (
-          <p key={i} className={cn("whitespace-pre-wrap", i % 2 === 0 && "ml-6 rounded-xl bg-muted p-3")}>
-            {m}
-          </p>
-        ))}
-        {busy === "Choosing photos" && (
-          <p role="status" className={soft}>
-            Looking through the album…
-          </p>
-        )}
+        <ol className="space-y-4">
+          {messages.map((m, i) => (
+            <ChatMessage key={i} user={i % 2 === 0}>
+              {m}
+            </ChatMessage>
+          ))}
+          {outgoing && (
+            <>
+              <ChatMessage user>{outgoing}</ChatMessage>
+              <PendingReply />
+            </>
+          )}
+        </ol>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div ref={end} />
       </div>
       <div className="border-t p-3">
         <p className={soft}>
-          Editing Day {day + 1} · {assigned} photos selected
+          Day {day + 1} of {count} · {assigned} photos selected
         </p>
         <div className="mt-2 rounded-xl border bg-background p-2 focus-within:ring-1">
           <textarea
@@ -306,7 +338,7 @@ export function usePlanner(
               aria-label="Send message"
               disabled={!!busy || !prompt.trim()}
               onClick={submit}>
-              {busy ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+              <ArrowUp />
             </Button>
           </div>
         </div>
@@ -328,22 +360,69 @@ export function usePlanner(
       history(queued.runId!);
     });
   }
+  function confirmDelete() {
+    const { id, revision, runId } = active;
+    confirm({
+      title: "Delete series?",
+      description:
+        "This permanently deletes “" +
+        current.name +
+        "” and its day selections. " +
+        (runId ? "The individual draft posts will stay in Drafts. " : "") +
+        "Your album and photos will stay unchanged.",
+      label: "Delete series",
+      save: async () => {
+        const queryKey = [...root, "day-list"];
+        const statusKey = [...root, "series-notice"];
+        try {
+          await api("dayDelete", { workspaceId, id, revision });
+        } catch (error) {
+          void list.refetch();
+          void client.invalidateQueries({ queryKey: statusKey });
+          throw error;
+        }
+        // Leave without autosaving the abandoned selections.
+        open();
+        await Promise.all([client.cancelQueries({ queryKey }), client.cancelQueries({ queryKey: statusKey })]);
+        client.setQueryData<SavedDays[]>(queryKey, (old) => old?.filter((d) => d.id !== id));
+        if (runId) client.setQueryData<PlanSummary[]>(statusKey, (old) => old?.filter((s) => s.id !== runId));
+        void list.refetch();
+        void client.invalidateQueries({ queryKey: statusKey });
+      },
+    });
+  }
   const blocked = plan.accountIds.length === 0 || empty !== -1 || waiting || stale || processing;
   const bar = (
     <>
       <div ref={top} className="scroll-mt-24" />
       <div className="sticky top-16 z-10 -mx-1 mb-3 border-b bg-card px-1 pb-2">
-        <div className="flex items-center gap-1 py-1">
-          <strong className="mr-auto min-w-0 truncate">{plan.name}</strong>
-          {status && (
-            <button type="button" className="cursor-pointer text-xs underline" onClick={() => history(status.id)}>
-              {seriesStatus(draft, status)}
-            </button>
-          )}
-          {busy && (
-            <span role="status" className={soft}>
-              {busy}…
-            </span>
+        <div className="flex flex-wrap items-center gap-1 py-1">
+          <div className="mr-auto flex min-w-0 items-center gap-2 max-sm:basis-full">
+            <strong className="min-w-0 truncate">{plan.name}</strong>
+            {status && (
+              <button type="button" className="cursor-pointer text-xs underline" onClick={() => history(status.id)}>
+                {seriesStatus(draft, status)}
+              </button>
+            )}
+            {busy && (
+              <span role="status" className={soft}>
+                {busy}…
+              </span>
+            )}
+          </div>
+          {(!draft.runId || draftsReady(status)) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label="Delete series"
+              title="Delete series"
+              disabled={!!busy || stale}
+              className="mr-auto border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive max-sm:size-9 max-sm:px-0 sm:mr-1"
+              onClick={confirmDelete}>
+              <Trash2 />
+              <span className="hidden sm:inline">Delete</span>
+            </Button>
           )}
           {undo && (
             <Button
@@ -463,13 +542,7 @@ export function usePlanner(
               </button>
             )}
             {!draft.runId && count > 1 && !busy && (
-              <button
-                type="button"
-                className="cursor-pointer underline"
-                onClick={() => {
-                  change({ ...plan, rows: plan.rows.filter((_, i) => i !== day) });
-                  focus(Math.min(day, count - 2));
-                }}>
+              <button type="button" className="cursor-pointer underline" onClick={() => removeDays(day)}>
                 Remove day
               </button>
             )}
@@ -548,6 +621,14 @@ export function usePlanner(
                     " · " +
                     plan.zone
                 : "Choose photos for Day " + (empty + 1) + "."}
+            {!active.runId && assigned > 0 && empty !== -1 && (
+              <button
+                type="button"
+                className="ml-2 cursor-pointer text-foreground underline underline-offset-4"
+                onClick={() => removeDays("empty")}>
+                Remove empty days
+              </button>
+            )}
           </span>
         </fieldset>
       )}
@@ -618,6 +699,18 @@ export function usePlanner(
                 </select>
               )}
             </>
+          )}
+          {!active.runId && count > 1 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ml-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              aria-label={"Remove day " + (index + 1)}
+              onClick={() => removeDays(index)}>
+              <Trash2 />
+              Remove day
+            </Button>
           )}
         </div>
         {row.format === "video" && (

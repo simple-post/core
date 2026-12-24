@@ -2,9 +2,13 @@
 
 Attach two to twelve photos to an editable post, choose **Create video**, export an MP4 and select **Use video in draft**. The browser renders and encodes the file. The draft's attachment changes only after the user selects that action and the existing media upload succeeds.
 
-The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The editor starts with pan and zoom. Changing the parallax direction requests depth for that photo. The editor can read photo URLs from the app or CORS-enabled media storage.
+The optional depth service uses the private worker in `workers/video-depth`. Configure `VIDEO_DEPTH_URL` and `VIDEO_DEPTH_TOKEN` in the scheduler. Keep the token server-side. The default parallax effect requests depth for each photo as needed. Browser previews and MP4 exports use orthographic projection to reduce stretching along foreground edges. The editor can read photo URLs from the app or CORS-enabled media storage.
 
-The ChatGPT video editor uploads to signed R2 URLs. The production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
+The ChatGPT post editor uses the existing post permissions for video. With `posts:read`, the editor receives five-minute photo and depth links in the working copy's widget metadata. Links are limited to owned attachments in the current revision of an active session. They expire when the working copy changes. The editor can also use direct image reads and the app-only photo tool where supported.
+
+The browser encodes the MP4 locally. ChatGPT can block local video playback, so full-cut previews and exports use temporary SimplePost storage. Each render refreshes the working copy with `posts:write` and receives a single-use SimplePost upload URL for that revision in widget metadata. **Use video in draft** attaches the existing export without uploading twice. Unused renders enter the cleanup queue. The endpoint accepts MP4s up to the web upload limit, queues unused uploads for cleanup and expires after five minutes. Hosts without this metadata can still use the app-only upload tool. Neither path requires private Media library access.
+
+For the app-only tool's direct uploads, the production bucket policy is in `scheduler/config/r2-cors.json`, and the development bucket policy is in `scheduler/config/r2-cors-dev.json`. Each widget origin has its own PUT rule for the Content-Type header. Preserve any additional live rules when updating either bucket.
 
 ## Enable the personal-account pilot
 
@@ -24,3 +28,7 @@ Use dedicated accounts for the two review paths.
 4. Sign in as a different user and try to open the result through the composer handoff. Confirm that the project lookup fails and that an account without the grant sees neither the web editor nor the photo video tools. Photo and MP4 media links currently use the managed media CDN and are accessible to anyone with the URL. Scratch projects expire after 24 hours. Media attached to an existing post follows that post's retention.
 
 Hosted renders support 2–12 source photos, up to 30 seconds, and still, zoom or pan motion. The initial limits are five projects and twenty render requests per account in 24 hours. The browser editor retains its existing audio and parallax controls.
+
+## Refined parallax
+
+Choose **Camera motion → Parallax rendering → LaMa · Refined edges** on a moving shot. Standard remains selected for existing projects. LaMa reconstructs hidden background details on the private depth worker. Initial preparation can take several seconds per tile. Check thin edges before exporting. Use `lama: true` in photo-video settings for the whole project or in a shot edit for one photo. Still frames skip reconstruction.

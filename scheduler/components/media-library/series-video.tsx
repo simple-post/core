@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import { SimplePostVideoEditor } from "@/components/browser-video-editor";
+import { MediaContext } from "@/components/partner-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { depthPreview } from "@/components/video-depth-preview";
@@ -8,22 +9,28 @@ import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { Batch } from "@/lib/media-series/plan";
 import { cutFor, saveCut } from "@/lib/media-series/video";
 
+import { VideoProgress } from "./video-progress";
+
 import type { Item } from "./client";
 import type { VideoProject } from "@simple-post/video-core";
+import type { EditorAsset } from "@simple-post/video-editor";
 
-export default function SeriesVideo({
-  rows,
-  index,
-  items,
-  close,
-  save,
-}: {
+type Props = {
   rows: Batch[];
   index: number;
   items: Item[];
   close: () => void;
   save: (rows: Batch[], all: boolean) => Promise<void>;
-}) {
+};
+
+export default function SeriesVideo(props: Props) {
+  const ctx = useContext(MediaContext);
+  const workspaceId = ctx?.workspaceId ?? null;
+  const key = JSON.stringify([ctx?.userId, workspaceId, props.index, props.rows[props.index].assetIds]);
+  return <Editor key={key} {...props} workspaceId={workspaceId} />;
+}
+
+function Editor({ rows, index, items, close, save, workspaceId }: Props & { workspaceId: string | null }) {
   const row = rows[index];
   const { copy } = useUiCopy();
   const [cut, edit] = useState<VideoProject>(() => cutFor(row));
@@ -31,25 +38,57 @@ export default function SeriesVideo({
   const count = rows.filter((r) => r.format === "video").length;
   const [saving, setSaving] = useState(false);
   const [all, setAll] = useState(count > 1 && !row.cut);
-  const assets = useMemo(
-    () =>
-      Object.fromEntries(
-        row.assetIds.map((id, i) => {
-          const item = items.find((item) => item.id === id)!;
-          const key = "photo-" + (i + 1);
-          return [
-            key,
-            {
-              id: key,
-              name: item.name,
-              url: item.url || item.thumbnailUrl || "",
-              thumbnailUrl: item.thumbnailUrl ?? undefined,
-            },
-          ];
-        }),
-      ),
-    [items, row],
+  // The dialog is keyed by scope and ordered asset IDs. Gallery refetches (and
+  // signed URL changes) must not restart an edit or invalidate its textures.
+  const [photos] = useState(() =>
+    row.assetIds.map((assetId, i) => ({
+      assetId,
+      id: "photo-" + (i + 1),
+      name: items.find((item) => item.id === assetId)?.name || "Photo " + (i + 1),
+    })),
   );
+  const [assets, setAssets] = useState<Record<string, EditorAsset>>({});
+  const [attempt, retry] = useState(0);
+  const [done, setDone] = useState(0);
+  const [problem, setProblem] = useState("");
+  const ready = done === photos.length;
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const sources: Record<string, EditorAsset> = {};
+    let next = 0,
+      loaded = 0;
+    async function worker() {
+      while (!signal.aborted && next < photos.length) {
+        const { id, assetId, name } = photos[next++];
+        const response = await fetch("/api/media/series", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "previewPhoto", workspaceId, assetId }),
+          signal,
+        });
+        if (!response.ok || response.headers.get("content-type") !== "image/jpeg") {
+          const info = await response.json().catch(() => null);
+          throw new Error(info?.error || "Could not load a photo for this video.");
+        }
+        const blob = await response.blob();
+        signal.throwIfAborted();
+        sources[id] = { id, name, url: URL.createObjectURL(blob) };
+        if (++loaded === photos.length) setAssets(sources);
+        setDone(loaded);
+      }
+    }
+    const dispose = () => {
+      controller.abort();
+      for (const source of Object.values(sources)) URL.revokeObjectURL(source.url);
+    };
+    void Promise.all(Array.from({ length: Math.min(3, photos.length) }, worker)).catch((error_: Error) => {
+      if (signal.aborted) return;
+      controller.abort();
+      setProblem(error_.message);
+    });
+    return dispose;
+  }, [photos, workspaceId, attempt]);
   const depth = useMemo(() => new Map<string, string>(), []);
   useEffect(
     () => () => {
@@ -59,7 +98,7 @@ export default function SeriesVideo({
     [depth],
   );
   const host = useMemo(
-    () => ({ prepareDepth: depthPreview((id) => assets[id].url, depth, copy) }),
+    () => ({ supportsLama: true, prepareDepth: depthPreview((id) => assets[id].url, depth, copy) }),
     [assets, depth, copy],
   );
   async function apply() {
@@ -103,7 +142,7 @@ export default function SeriesVideo({
               Apply to all {count} videos
             </label>
           )}
-          <Button size="sm" disabled={saving} onClick={apply}>
+          <Button size="sm" disabled={!ready || saving} onClick={apply}>
             {saving ? "Saving…" : all ? "Save all videos" : "Save video"}
           </Button>
         </div>
@@ -113,14 +152,35 @@ export default function SeriesVideo({
           </p>
         )}
         <div inert={saving} className="post-video-composer-editor flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <SimplePostVideoEditor
-            showExport={false}
-            renderMode="browser"
-            value={cut}
-            assets={assets}
-            host={host}
-            onChange={edit}
-          />
+          {problem ? (
+            <div className="m-auto flex flex-col items-center gap-3 p-6">
+              <p role="alert" className="text-sm text-destructive">
+                {problem}
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setProblem("");
+                  setDone(0);
+                  retry((n) => n + 1);
+                }}>
+                Retry preview
+              </Button>
+            </div>
+          ) : ready ? (
+            <SimplePostVideoEditor
+              showExport={false}
+              renderMode="browser"
+              value={cut}
+              assets={assets}
+              host={host}
+              onChange={edit}
+            />
+          ) : (
+            <div className="m-auto">
+              <VideoProgress done={done} total={photos.length} />
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

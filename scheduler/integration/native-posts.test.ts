@@ -1,12 +1,14 @@
 import { listNativePosts, NativePostRequestRejectedError } from "@simple-post/sdk";
 
 import { POST as telegram } from "@/app/api/webhooks/telegram/channel-posts/[accountId]/route";
+import type { PlanKey } from "@/lib/billing/plans";
 import { PostsModel } from "@/lib/db";
 import { tagFor } from "@/lib/import-external";
 import { inspectPosts } from "@/lib/mcp/tools/posts";
 import { configureNativeTracking, importNativePosts, MONTH, runNativePostTracking } from "@/lib/native-posts/import";
 import { getNativeScanPolicy } from "@/lib/native-posts/policy";
 import * as credentialHealth from "@/lib/oauth/credential-health";
+import { getOnboardingState, hasOnboardingPost } from "@/lib/onboarding/state";
 import { refreshPostAnalytics } from "@/lib/post-analytics/service";
 import * as accountLocks from "@/lib/posting/account-lock";
 import { prisma } from "@/lib/prisma";
@@ -20,7 +22,7 @@ jest.mock("@/lib/post-analytics/access", () => ({
 
 const userId = "tracking-integration";
 const HOUR = 60 * 60_000;
-async function setPlan(planKey: "basic" | "advanced" | "pro") {
+async function setPlan(planKey: PlanKey) {
   return prisma.complimentaryAccess.upsert({
     where: { userId },
     create: { userId, planKey, expiresAt: new Date(Date.now() + MONTH) },
@@ -384,6 +386,28 @@ it("reserves one manual sweep per owner across platforms and restores its automa
     statusCode: 429,
   });
   expect(read).toHaveBeenCalledTimes(4);
+});
+
+it("does not count imported posts as the user's own publishing milestone", async () => {
+  const acct = await account("tracking-milestone", "facebook");
+  const publishedAt = new Date(Date.now() - 72 * HOUR);
+  const base = { userId, message: "Post", status: "published", publishedAt, accounts: { connect: { id: acct.id } } };
+  await prisma.post.create({ data: { ...base, importedNativeAccountId: acct.id, importedNativeId: "native-1" } });
+  await expect(hasOnboardingPost(userId)).resolves.toBe(false);
+  await expect(getOnboardingState(userId)).resolves.toMatchObject({ hasPublishedPost: false });
+  await prisma.post.create({ data: base });
+  await expect(hasOnboardingPost(userId)).resolves.toBe(true);
+  await expect(getOnboardingState(userId)).resolves.toMatchObject({ hasPublishedPost: true });
+});
+
+it.each([
+  ["starter", null],
+  ["creator", 24],
+  ["studio", 6],
+  ["agency", 6],
+] as const)("schedules automatic scans for the %s plan", async (planKey, automaticHours) => {
+  await setPlan(planKey);
+  await expect(getNativeScanPolicy(userId)).resolves.toMatchObject({ automaticHours });
 });
 
 it("applies subscription and LinkedIn gates before dispatch or provider reads, including previously enabled imports", async () => {

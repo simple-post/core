@@ -291,6 +291,24 @@ export interface PostAnalyticsView {
   notPublished: boolean;
 }
 
+/** Permission failures can stay cached for a day while the installation's OAuth settings change. */
+function analyticsNotice(
+  account: AnalyticsAccountInfo | undefined,
+  row?: Pick<RowLike, "platform" | "status" | "message">,
+) {
+  if (row && threadsAppAccessDenied(row.platform, row.message)) {
+    return { message: THREADS_ANALYTICS_APP_NOTICE, reconnectRecommended: false };
+  }
+  if (row?.status === "missing_permission" && account && !account.postAnalytics && account.missingScopes.length > 0) {
+    return { message: account.notice, reconnectRecommended: account.reconnectRecommended };
+  }
+  return {
+    message: row?.message ?? (!row || row.status === "ok" ? (account?.notice ?? null) : null),
+    reconnectRecommended:
+      account?.reconnectRecommended || row?.status === "missing_permission" || row?.status === "credentials_error",
+  };
+}
+
 export async function getPostAnalyticsView(
   userId: string,
   postId: string,
@@ -332,7 +350,7 @@ export async function getPostAnalyticsView(
 
   const accountViews = rows.map((row): PostAnalyticsAccountView => {
     const account = accounts.get(row.accountId);
-    const appAccessDenied = threadsAppAccessDenied(row.platform, row.message);
+    const notice = analyticsNotice(account, row);
     const accumulator = new Accumulator();
     accumulator.add(rowColumns(row));
     const totals = accumulator.totals();
@@ -346,15 +364,13 @@ export async function getPostAnalyticsView(
       platformPostId: row.platformPostId,
       postUrl: results[row.accountId]?.postUrl ?? null,
       status: row.status,
-      message: appAccessDenied
-        ? THREADS_ANALYTICS_APP_NOTICE
-        : (row.message ?? (row.status === "ok" ? account?.notice || null : null)),
+      message: notice.message,
       platformMetrics: (row.platformMetrics as Record<string, number> | null) ?? {},
       supportedMetrics: [...getAnalyticsCapability(mapPlatformName(row.platform)).postMetrics],
       fetchedAt: row.fetchedAt?.toISOString() ?? null,
       nextRefreshAt: row.status === "unsupported" ? null : row.nextRefreshAt.toISOString(),
       isStale: row.status !== "unsupported" && isStale(row, row.account, now),
-      reconnectRecommended: !appAccessDenied && (account?.reconnectRecommended ?? false),
+      reconnectRecommended: notice.reconnectRecommended,
     };
   });
 
@@ -430,6 +446,8 @@ export interface SummaryFilters {
   accountIds?: string[];
   /** published: lifetime metrics of posts published in the period. activity: metrics gained during the period. */
   mode?: SummaryMode;
+  /** Include sparse breakdowns for the web dashboard only. */
+  splitTimeline?: boolean;
   compare?: boolean;
   topLimit?: number;
   topSortBy?: SortableMetric;
@@ -452,6 +470,8 @@ export interface PostSummaryItem extends MetricTotals {
   thumbnailUrl: string | null;
   mediaType: "image" | "video" | "document" | null;
 }
+
+type TimelineTotals = MetricTotals & { posts: number };
 
 export interface AnalyticsSummary {
   period: {
@@ -488,7 +508,13 @@ export interface AnalyticsSummary {
       followersChange: number | null;
     }
   >;
-  timeline: Array<{ start: string; posts: number } & MetricTotals>;
+  timeline: Array<
+    TimelineTotals & {
+      start: string;
+      byAccount?: Record<string, TimelineTotals>;
+      byPlatform?: Record<string, TimelineTotals>;
+    }
+  >;
   topPosts: PostSummaryItem[];
   platforms: Platform[];
   bestTimes: {
@@ -626,6 +652,38 @@ async function valuesForPeriod(
     buckets.set(id, rowBuckets);
   }
   return { values, buckets };
+}
+
+class TimelineBucket {
+  private accumulator = new Accumulator();
+  private posts = new Set<string>();
+
+  add(postId: string, columns: ColumnValues | undefined, mode: SummaryMode) {
+    if (columns) this.accumulator.add(columns);
+    // Published posts count even before their first read. Activity needs a positive gain.
+    if (
+      mode === "published" ||
+      (columns && Object.values(columns).some((value) => typeof value === "number" && value > 0))
+    )
+      this.posts.add(postId);
+  }
+
+  totals(): TimelineTotals {
+    return { posts: this.posts.size, ...this.accumulator.totals() };
+  }
+}
+
+function groupBucket(groups: Map<string, TimelineBucket>, id: string) {
+  let group = groups.get(id);
+  if (!group) {
+    group = new TimelineBucket();
+    groups.set(id, group);
+  }
+  return group;
+}
+
+function groupTotals(groups: Map<string, TimelineBucket>) {
+  return Object.fromEntries([...groups].map(([id, group]) => [id, group.totals()]));
 }
 
 async function totalsForPeriod(
@@ -772,26 +830,40 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
   // Timeline
   const bucketKeys = bucketStarts(start, end, granularity, timeZone);
   const timelineMap = new Map(
-    bucketKeys.map((key) => [key.getTime(), { accumulator: new Accumulator(), posts: new Set<string>() }]),
+    bucketKeys.map((key) => [
+      key.getTime(),
+      {
+        total: new TimelineBucket(),
+        groups: filters.splitTimeline
+          ? {
+              byAccount: new Map<string, TimelineBucket>(),
+              byPlatform: new Map<string, TimelineBucket>(),
+            }
+          : undefined,
+      },
+    ]),
   );
-  for (const row of included) {
-    for (const [key, columns] of buckets.get(row.id) ?? []) {
+  for (const row of publishedRows) {
+    const rowBuckets = buckets.get(row.id);
+    // Pending publications have no metrics yet, but still contribute to the post counts.
+    const entries = rowBuckets ?? [[bucketStart(row.publishedAt, granularity, timeZone).getTime(), undefined] as const];
+    for (const [key, columns] of entries) {
       const bucket = timelineMap.get(key);
       if (!bucket) continue;
-      bucket.accumulator.add(columns);
-      // Activity counts the posts that gained anything in the bucket.
-      if (mode === "published" || Object.values(columns).some((value) => typeof value === "number" && value > 0))
-        bucket.posts.add(row.postId);
+      bucket.total.add(row.postId, columns, mode);
+      if (bucket.groups) {
+        groupBucket(bucket.groups.byAccount, row.accountId).add(row.postId, columns, mode);
+        groupBucket(bucket.groups.byPlatform, mapPlatformName(row.platform)).add(row.postId, columns, mode);
+      }
     }
   }
-  if (mode === "published") {
-    // Posts without data yet still count as published in their bucket.
-    for (const row of rows)
-      timelineMap.get(bucketStart(row.publishedAt, granularity, timeZone).getTime())?.posts.add(row.postId);
-  }
   const timeline = bucketKeys.map((key) => {
-    const bucket = timelineMap.get(key.getTime())!;
-    return { start: key.toISOString(), posts: bucket.posts.size, ...bucket.accumulator.totals() };
+    const { total, groups } = timelineMap.get(key.getTime())!;
+    return {
+      start: key.toISOString(),
+      ...total.totals(),
+      ...(groups && { byAccount: groupTotals(groups.byAccount), byPlatform: groupTotals(groups.byPlatform) }),
+    };
   });
 
   // Top posts
@@ -831,19 +903,14 @@ export async function getAnalyticsSummary(userId: string, filters: SummaryFilter
     const failing = publishedRows.find(
       (row) => row.accountId === account.accountId && ["missing_permission", "credentials_error"].includes(row.status),
     );
-    const appAccessDenied = threadsAppAccessDenied(account.platform, failing?.message);
-    const message = appAccessDenied ? THREADS_ANALYTICS_APP_NOTICE : (failing?.message ?? account.notice);
+    const { message, reconnectRecommended } = analyticsNotice(account, failing);
     if (message && (account.reconnectRecommended || failing || !account.postAnalytics))
       notices.push({
         accountId: account.accountId,
         platform: account.platform,
         username: account.username,
         message,
-        reconnectRecommended:
-          !appAccessDenied &&
-          (account.reconnectRecommended ||
-            failing?.status === "missing_permission" ||
-            failing?.status === "credentials_error"),
+        reconnectRecommended,
       });
   }
 

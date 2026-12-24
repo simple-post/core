@@ -17,11 +17,22 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { ownerUsage } from "@/lib/billing/capacity";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { BILLING_PLANS, getBillingPlanPrice, getPlanByKey, type PlanKey } from "@/lib/billing/plans";
+import {
+  pricingEnabled,
+  type Interval,
+  allowances,
+  BILLING_PLANS,
+  getBillingPlanPrice,
+  getPlanByKey,
+  type PlanKey,
+} from "@/lib/billing/plans";
 import { planName, planDescription, accountLimit, postLimit } from "@/lib/i18n/billing-display";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
+import { IntervalChoice, Included } from "./interval";
 
 interface BillingStatusResponse {
   active: boolean;
@@ -32,6 +43,9 @@ interface BillingStatusResponse {
 }
 
 interface ChangePlanSelectionProps {
+  capacity?: Awaited<ReturnType<typeof ownerUsage>> | null;
+  usage?: { connectedAccounts: number; postsThisPeriod: number };
+  currentInterval?: Interval;
   currentPlanKey: PlanKey;
   displayCurrency?: BillingDisplayCurrency;
   onPlanChanged?: (billing: BillingStatusResponse) => void;
@@ -43,6 +57,9 @@ async function parseApiError(response: Response, copy: SourceCopy): Promise<stri
 }
 
 export function ChangePlanSelection({
+  usage,
+  capacity,
+  currentInterval = "monthly",
   currentPlanKey,
   displayCurrency = DEFAULT_BILLING_DISPLAY_CURRENCY,
   onPlanChanged,
@@ -50,6 +67,7 @@ export function ChangePlanSelection({
   const { copy, locale } = useUiCopy();
   const [selectedPlanKey, setSelectedPlanKey] = useState<PlanKey>(currentPlanKey);
   const [pendingPlanKey, setPendingPlanKey] = useState<PlanKey | null>(null);
+  const [interval, setInterval] = useState<Interval>(pricingEnabled() ? currentInterval : "monthly");
   const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
 
   useEffect(() => {
@@ -59,6 +77,31 @@ export function ChangePlanSelection({
   const currentPlan = getPlanByKey(selectedPlanKey);
   const pendingPlan = getPlanByKey(pendingPlanKey);
 
+  const projected = pendingPlan ? allowances[pendingPlan.key] : null;
+  const totals: [string, number, number | null, boolean][] =
+    capacity && usage && pendingPlan && projected
+      ? [
+          [copy("Social accounts"), usage.connectedAccounts, pendingPlan.limits.socialAccounts, true],
+          [copy("Posts this period"), usage.postsThisPeriod, pendingPlan.limits.postsPerMonth, false],
+          [copy("Scheduled"), capacity.scheduled, null, false],
+          [copy("Seats"), capacity.seats, projected.seats, true],
+          [copy("Shared workspaces"), capacity.workspaces, projected.workspaces, true],
+          [copy("Voiceover minutes"), capacity.minutes, projected.minutes, false],
+        ]
+      : [];
+  if (capacity?.media && projected)
+    totals.push(
+      [
+        copy("Media (MiB)"),
+        Math.ceil((capacity.media.storageBytes + capacity.media.pendingBytes) / 1_048_576),
+        projected.storageGB * 1024,
+        true,
+      ],
+      [copy("AI analyses"), capacity.media.analyses, projected.analyses, false],
+    );
+  const blocked =
+    pendingPlanKey !== selectedPlanKey &&
+    totals.some(([, used, max, required]) => required && max !== null && used > max);
   const getActionVerb = (planKey: PlanKey) => {
     const plan = getPlanByKey(planKey);
     if (!currentPlan || !plan) return "Change";
@@ -68,14 +111,14 @@ export function ChangePlanSelection({
   };
 
   const changePlan = async (planKey: PlanKey) => {
-    if (planKey === selectedPlanKey) return;
+    if (planKey === selectedPlanKey && interval === currentInterval) return;
 
     setLoadingPlan(planKey);
     try {
       const response = await fetch("/api/billing/change-plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planKey }),
+        body: JSON.stringify({ planKey, interval }),
       });
 
       if (!response.ok) {
@@ -106,15 +149,16 @@ export function ChangePlanSelection({
         </h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {copy(
-            "Choose a new monthly plan. Upgrades and downgrades are applied in Stripe and reflected here immediately.",
+            "Choose a plan. Changing billing frequency may charge you immediately. Upgrades and downgrades are applied in Stripe and reflected here immediately.",
           )}{" "}
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <IntervalChoice value={interval} onChange={setInterval} />
+      <div className={pricingEnabled() ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-4 lg:grid-cols-3"}>
         {BILLING_PLANS.map((plan) => {
           const loading = loadingPlan === plan.key;
-          const isCurrentPlan = selectedPlanKey === plan.key;
+          const isCurrentPlan = selectedPlanKey === plan.key && interval === currentInterval;
           const actionVerb = getActionVerb(plan.key);
           const name = planName(plan.name, copy);
 
@@ -133,9 +177,11 @@ export function ChangePlanSelection({
               </p>
               <p className="mt-6 flex items-baseline gap-1.5">
                 <span className="text-4xl font-semibold tracking-[-0.04em] text-foreground">
-                  {getBillingPlanPrice(plan, displayCurrency)}
+                  {getBillingPlanPrice(plan, displayCurrency, interval)}
                 </span>
-                <span className="text-sm text-muted-foreground">{copy("/ month")}</span>
+                <span className="text-sm text-muted-foreground">
+                  {interval === "yearly" ? copy("/ year") : copy("/ month")}
+                </span>
               </p>
 
               <div className="my-6 grid gap-3 rounded-xl border border-border bg-background/70 p-4">
@@ -149,6 +195,7 @@ export function ChangePlanSelection({
                 </div>
               </div>
 
+              <Included plan={plan} />
               <Button
                 type="button"
                 onClick={() => setPendingPlanKey(plan.key)}
@@ -178,7 +225,7 @@ export function ChangePlanSelection({
         onOpenChange={(open) => {
           if (!open) setPendingPlanKey(null);
         }}>
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[90vh] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>
               {pendingPlan && getActionVerb(pendingPlan.key) === "Upgrade"
@@ -202,7 +249,8 @@ export function ChangePlanSelection({
               <div className="flex items-center justify-between gap-3">
                 <span className="font-medium">{planName(pendingPlan.name, copy)}</span>
                 <span className="text-muted-foreground">
-                  {copy("{{price}} / month", { price: getBillingPlanPrice(pendingPlan, displayCurrency) })}
+                  {getBillingPlanPrice(pendingPlan, displayCurrency, interval)}{" "}
+                  {interval === "yearly" ? copy("/ year") : copy("/ month")}
                 </span>
               </div>
               <div className="mt-3 grid gap-2">
@@ -218,10 +266,35 @@ export function ChangePlanSelection({
             </div>
           ) : null}
 
+          {totals.length > 0 && (
+            <div className="grid gap-1 text-sm">
+              {totals.map(([label, used, max]) => (
+                <div
+                  key={label}
+                  className={
+                    max !== null && used > max
+                      ? "flex justify-between font-semibold text-destructive"
+                      : "flex justify-between"
+                  }>
+                  <span>{label}</span>
+                  <span>
+                    {used.toLocaleString(locale)}
+                    {max === null ? "" : " / " + max.toLocaleString(locale)}
+                  </span>
+                </div>
+              ))}
+              {blocked && (
+                <a href="/billing" className="underline">
+                  {copy("Manage subscription")}
+                </a>
+              )}
+            </div>
+          )}
+          {capacity === null && <p>{copy("Usage unavailable. Try again later.")}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={loadingPlan !== null}>{copy("Cancel")}</AlertDialogCancel>
             <AlertDialogAction
-              disabled={!pendingPlan || loadingPlan !== null}
+              disabled={!pendingPlan || blocked || loadingPlan !== null}
               onClick={() => {
                 if (pendingPlan) {
                   void changePlan(pendingPlan.key);

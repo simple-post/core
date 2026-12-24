@@ -137,3 +137,13 @@ it("does not write partial state if Stripe enumeration fails", async () => {
   expect(prisma.userSubscription.upsert).not.toHaveBeenCalled();
   expect(prisma.user.update).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["Stripe's period-end flag", { cancel_at_period_end: true }, true],
+  ["a flexible-billing end date at the period end", { cancel_at: 4_000_000_000 }, true],
+  ["an end date after this period", { cancel_at: 4_100_000_000 }, false],
+  ["no cancellation", { cancel_at: null }, false],
+])("records whether the plan ends with the period for %s", async (_, extra, expected) => {
+  subscriptions = [subscription("sub_paid", "active", 200, extra)];
+  expect(await syncStripeSubscription(subscriptions[0])).toMatchObject({ cancelAtPeriodEnd: expected });
+});

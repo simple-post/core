@@ -195,7 +195,8 @@ export function useCategoryMutations(workspaceId: string | null) {
       sendJson(
         withWorkspace(`/api/v1/categories/${encodeURIComponent(id)}`, workspaceId),
         "PATCH",
-        input,
+        // Resuming moves overdue posts to the next slots, which are read in this browser's timezone.
+        input.paused === false ? { ...input, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : input,
         copy("Failed to update category"),
       ),
     onSuccess: invalidate,

@@ -100,7 +100,7 @@ async function prepareEmail(notice: BillingNotification, now: Date): Promise<Not
       const billing = await getBillingStatus(notice.userId);
       if (!billing.active || billing.usage.connectedAccounts > 0) return null;
       const publishedPosts = await prisma.post.count({
-        where: { userId: notice.userId, status: "published" },
+        where: { userId: notice.userId, importedNativeAccountId: null, status: "published" },
         take: 1,
       });
       if (publishedPosts > 0) return null;

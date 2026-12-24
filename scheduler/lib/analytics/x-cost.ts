@@ -1,3 +1,4 @@
+import { PLAN_KEYS } from "@/lib/billing/plans";
 import { createLogger } from "@/lib/logger";
 import { sendTelegramOperatorAlert } from "@/lib/logger/telegram";
 import { prisma } from "@/lib/prisma";
@@ -6,7 +7,7 @@ import { X_COST_ALERT_SHARE, X_REQUEST_PRICES_USD } from "./x-requests";
 
 const log = createLogger("analytics:x-cost");
 const DAY = 86_400_000;
-const PAID_PLANS = new Set(["basic", "advanced", "pro"]);
+const PAID_PLANS = new Set(PLAN_KEYS as readonly string[]);
 
 export interface XCostRow {
   /** Plan held when the request or payment happened. */
@@ -55,6 +56,7 @@ export function evaluateXCost(rows: XCostRow[], alertShare = X_COST_ALERT_SHARE)
 export async function xCostByPlan(end: Date, days = 30): Promise<XCostRow[]> {
   const start = new Date(end.getTime() - days * DAY).toISOString();
   const until = end.toISOString();
+  const earliestAnnual = new Date(+end - (days + 366) * DAY).toISOString();
   const p = X_REQUEST_PRICES_USD;
   const rows = await prisma.$queryRaw<
     Array<{ plan: string; x_cost_usd: number; internal_x_cost_usd: number; net_revenue_minor: number }>
@@ -75,9 +77,14 @@ export async function xCostByPlan(end: Date, days = 30): Promise<XCostRow[]> {
         AND "occurredAt" >= ${start}::timestamp AND "occurredAt" < ${until}::timestamp
     ), revenue AS (
       SELECT properties->>'plan' AS plan,
-             (properties->>'amountPaid')::numeric - coalesce((properties->>'amountTax')::numeric, 0) AS amount
+             ((properties->>'amountPaid')::numeric - coalesce((properties->>'amountTax')::numeric, 0)) *
+             CASE WHEN properties->>'interval'='yearly' THEN
+               extract(epoch FROM least("occurredAt"+interval '1 year',${until}::timestamp)-greatest("occurredAt",${start}::timestamp)) /
+               extract(epoch FROM ("occurredAt"+interval '1 year')-"occurredAt")
+             ELSE 1 END AS amount
       FROM funnel_event
-      WHERE kind = 'invoice_paid' AND "occurredAt" >= ${start}::timestamp AND "occurredAt" < ${until}::timestamp
+      WHERE kind = 'invoice_paid' AND "occurredAt" >= ${earliestAnnual}::timestamp AND "occurredAt" < ${until}::timestamp
+        AND (CASE WHEN properties->>'interval'='yearly' THEN "occurredAt"+interval '1 year'>${start}::timestamp ELSE "occurredAt">=${start}::timestamp END)
       UNION ALL
       SELECT coalesce(properties->>'planAtTime', 'unknown'), -(properties->>'amountRefunded')::numeric
       FROM funnel_event

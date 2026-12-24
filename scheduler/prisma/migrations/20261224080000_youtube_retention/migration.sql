@@ -1,3 +1,4 @@
+-- Install the disconnect handler only. Leave previously disconnected channels for a separate retention review.
 -- Account FKs already cascade tokens, metrics, inbox activity and schedules.
 -- Provider receipts, editor caches and team snapshots are not foreign keys.
 CREATE FUNCTION purge_youtube_connection(channel_id text) RETURNS void LANGUAGE plpgsql AS $$
@@ -49,23 +50,3 @@ BEGIN
 END $$;
 CREATE TRIGGER youtube_disconnect BEFORE DELETE ON connected_account
   FOR EACH ROW WHEN (OLD.platform = 'youtube') EXECUTE FUNCTION on_youtube_disconnect();
-
--- Remove receipts left by channels disconnected before this release.
-DO $$
-DECLARE channel_id text;
-BEGIN
-  FOR channel_id IN
-    SELECT DISTINCT key FROM post p CROSS JOIN LATERAL
-      jsonb_each(COALESCE(NULLIF(p."accountResults",'null'::jsonb),'{}'::jsonb) ||
-                 COALESCE(NULLIF(p."firstCommentResults",'null'::jsonb),'{}'::jsonb) ||
-                 COALESCE(NULLIF(p."repostResults",'null'::jsonb),'{}'::jsonb)) entry
-    WHERE value->>'platform' = 'youtube'
-    UNION SELECT "accountId" FROM publish_attempt WHERE platform = 'youtube'
-    UNION SELECT v->>'accountId' FROM "TeamPost", jsonb_array_elements(variants) v WHERE v->>'platform' = 'youtube'
-    UNION SELECT v->>'accountId' FROM "TeamReview", jsonb_array_elements(snapshot->'variants') v WHERE v->>'platform' = 'youtube'
-  LOOP
-    IF channel_id <> '' AND NOT EXISTS (SELECT 1 FROM connected_account WHERE id = channel_id) THEN
-      PERFORM purge_youtube_connection(channel_id);
-    END IF;
-  END LOOP;
-END $$;

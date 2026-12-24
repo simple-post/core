@@ -5,6 +5,7 @@ import { PostsModel } from "@/lib/db";
 import { createLogger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { snapshotSchema } from "@/lib/workspaces/contracts";
+import { isGuest } from "@/lib/workspaces/guests";
 import { runCommand } from "@/lib/workspaces/posts";
 import { release } from "@/lib/workspaces/release";
 
@@ -21,14 +22,18 @@ async function advance(id: string, userId: string, now: Date) {
     const source = await tx.post.findFirst({
       where: { id, userId, status: "published", repeatRule: { not: Prisma.DbNull } },
       include: {
-        workspaceReview: { include: { post: true } },
+        workspaceReview: { include: { post: { include: { workspace: { select: { creatorId: true } } } } } },
         accounts: { select: { id: true, platform: true, platformAccountId: true, workspaceId: true } },
       },
     });
     if (!source?.scheduledFor) return;
     await tx.post.update({ where: { id }, data: { repeatRule: Prisma.DbNull } });
     const review = source.workspaceReview;
-    const actorId = review?.requestedBy ?? userId;
+    // A guest who approved a draft directly has no account to act with. Create
+    // the next post for the workspace owner and ask for a decision again.
+    const byGuest = !!review && isGuest(review.requestedBy);
+    const requesterId = review?.requestedBy ?? userId;
+    const actorId = byGuest ? review.post.workspace.creatorId : requesterId;
     await requireRecycling(actorId);
     const rule = repeatRuleSchema.parse(source.repeatRule);
     const repository = new PostsModel(userId);
@@ -68,7 +73,7 @@ async function advance(id: string, userId: string, now: Date) {
       );
       if (!saved || !("revision" in saved)) throw new Error("Missing recurring workspace post");
       // Requests submitted for review must get a fresh decision every time.
-      const direct = review.requestedBy === review.decidedBy;
+      const direct = !byGuest && review.requestedBy === review.decidedBy;
       const result = await runCommand(
         actor,
         workspaceId,

@@ -14,7 +14,7 @@ import { listAccounts } from "@/lib/mcp/tools/accounts";
 import { createPost, inspectPosts } from "@/lib/mcp/tools/posts";
 import { getSchedule } from "@/lib/mcp/tools/schedule";
 import { hasOnboardingPost } from "@/lib/onboarding/state";
-import { scheduledInstant } from "@/lib/posting/local-date-time";
+import { localDateTime, scheduledInstant } from "@/lib/posting/local-date-time";
 import { executePostUpdate } from "@/lib/posting/update-post";
 import { readPublishingPreferences, timeZoneSchema } from "@/lib/preferences/publishing";
 import { prisma } from "@/lib/prisma";
@@ -364,11 +364,20 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
       !(current.status === "scheduled" && current.scheduledFor && current.scheduledFor > new Date())
     )
       throw new ConflictError(serverMessage("This post is publishing or no longer editable."));
+    // The editor echoes the earliest delivery even for a text-only edit.
+    // Omit that unchanged time so the update planner keeps each destination's time.
+    const keepTimes =
+      current.accountSchedules?.length &&
+      current.scheduledFor &&
+      scheduledFor &&
+      (input.scheduledFor
+        ? current.scheduledFor.getTime() === Date.parse(scheduledFor)
+        : localDateTime(current.scheduledFor, timeZoneSchema.parse(input.timeZone)) === input.scheduledLocal);
     const result = await executePostUpdate(userId, postId, {
       ...content,
       expectedUpdatedAt: session.baseUpdatedAt?.toISOString(),
       postingMode: input.mode,
-      scheduledFor,
+      scheduledFor: keepTimes ? undefined : scheduledFor,
       imageFit: input.imageFit,
     });
     const saved = await new PostsModel(userId).getPostById(postId);

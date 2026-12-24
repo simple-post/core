@@ -171,6 +171,11 @@ export async function updateCategory(actorId: string, id: string, input: unknown
     await assertNameAvailable(workspace, data.name, id);
   }
   const resuming = data.paused === false && category.paused;
+  // Reject an unusable timezone before the category starts publishing again.
+  if (resuming && data.timeZone) {
+    const { resolveSchedulingTimeZone } = await import("@/lib/posting-slots/next-slot");
+    await resolveSchedulingTimeZone(actorId, data.timeZone);
+  }
   const updated = await prisma.postCategory.update({
     where: { id },
     data: {
@@ -184,7 +189,7 @@ export async function updateCategory(actorId: string, id: string, input: unknown
   });
   if (resuming) {
     const { reflowOverdueCategoryPosts } = await import("@/lib/posting-slots/reflow");
-    await reflowOverdueCategoryPosts(actorId, id, workspace);
+    await reflowOverdueCategoryPosts(actorId, id, workspace, data.timeZone);
   }
   return toSummary(updated);
 }

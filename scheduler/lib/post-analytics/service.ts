@@ -213,6 +213,7 @@ interface ClaimedRow {
   accountId: string;
   platform: string;
   platformPostId: string;
+  sourcePostId: string;
   publishedAt: Date;
   status: string;
   failureCount: number;
@@ -404,6 +405,17 @@ async function refreshAccountRows(
     return results;
   }
 
+  // Older TikTok reads cached rounded int64 IDs on a miss. Resolve the original
+  // upload again so only a verified video ID replaces the cached value.
+  if (platform === "tiktok") {
+    rows = rows.map((row) =>
+      (row.status === "not_found" || row.status === "pending") &&
+      /^[vp]_pub_/u.test(row.sourcePostId) &&
+      /^\d{16,}00$/u.test(row.platformPostId)
+        ? { ...row, platformPostId: row.sourcePostId }
+        : row,
+    );
+  }
   const posts = await prisma.post.findMany({
     where: { id: { in: [...new Set(rows.map((row) => row.postId))] } },
     select: { id: true, accountResults: true, media: { select: { type: true } } },
@@ -687,7 +699,7 @@ async function storeResults(
     const result = resultFor(row, rows, results);
     if (!result) continue;
     const ok = result.status === "ok";
-    const failureCount = ok ? 0 : row.failureCount + 1;
+    const failureCount = ok ? 0 : row.failureCount + (result.deferred ? 0 : 1);
     const columns = ok ? metricColumnsFromMetrics(result.metrics) : undefined;
 
     try {
@@ -710,7 +722,13 @@ async function storeResults(
           ...(options.keepFetchedAt ? {} : { fetchedAt: now }),
           ...(options.unsentXReservations?.has(row.id) ? { xReadReservedAt: null } : {}),
           failureCount,
-          nextRefreshAt: nextRefreshAt({ publishedAt: row.publishedAt, status: result.status, failureCount, now }),
+          nextRefreshAt: nextRefreshAt({
+            publishedAt: row.publishedAt,
+            status: result.status,
+            failureCount,
+            deferred: result.deferred,
+            now,
+          }),
           leaseToken: null,
           leaseUntil: null,
         },

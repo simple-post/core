@@ -5,6 +5,7 @@ import { use } from "react";
 
 import { buildExistingPostDraft } from "@/components/edit-post-draft";
 import { PostDraftProvider } from "@/components/post-draft-context";
+import { ComposerScheduleProvider } from "@/components/scheduling/composer-schedule";
 import { workspaceDraftFromPost } from "@/components/workspaces/composer-draft";
 import { deliveryStatus } from "@/components/workspaces/types";
 import { useTeamWorkspace } from "@/components/workspaces/use-team-workspace";
@@ -42,7 +43,8 @@ function TeamCopy({ workspace, id, children }: { workspace: string; id: string; 
   const { data, isLoading } = useTeamWorkspace(workspace).query;
   const post = data?.posts.find((p) => p.id === id);
   if (isLoading || isPending) return <p role="status">{copy("Loading workspace…")}</p>;
-  if (!hasFeature("BIGBANG") || !data || !post || deliveryStatus(post) !== "published" || data.member.role === "Viewer")
+  const recyclable = !!post && ["published", "failed"].includes(deliveryStatus(post));
+  if (!hasFeature("BIGBANG") || !data || !recyclable || data.member.role === "Viewer")
     return <p>{copy("Post unavailable.")}</p>;
   const draft = workspaceDraftFromPost(workspace, data.files, post);
   return (
@@ -72,7 +74,9 @@ function PersonalCopy({ id, children }: { id: string; children: React.ReactNode 
 
   return (
     <PostDraftProvider key={post.id} initialDraft={draft}>
-      {children}
+      <ComposerScheduleProvider post={post} duplicate>
+        {children}
+      </ComposerScheduleProvider>
     </PostDraftProvider>
   );
 }

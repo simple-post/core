@@ -48,6 +48,7 @@ export function SchedulePostDialog({ post, open, onOpenChange, onScheduled }: Sc
       }}
       scheduledFor={post.scheduledFor}
       busy={submitPostMutation.isPending}
+      invalidRepeat={repeat.invalid}
       renderPicker={(props) => (
         <>
           <SchedulePicker

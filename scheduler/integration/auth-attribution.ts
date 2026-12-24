@@ -22,7 +22,7 @@ async function main() {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     assert.equal(String(input), "https://api.resend.com/emails");
-    sentOtp = JSON.parse(String(init?.body)).subject.match(/^\d{6}/)[0];
+    sentOtp = JSON.parse(String(init?.body)).subject.match(/: (\d{6})$/)[1];
     return Response.json({ id: "local-review-email" });
   };
   await prisma.user.deleteMany({ where: { email: { in: emails } } });

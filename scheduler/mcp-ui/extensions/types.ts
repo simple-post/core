@@ -17,6 +17,7 @@ export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>> & {
   canCollaborate?: boolean;
   imageFittingEnabled: boolean;
   instagramPublishingEnabled?: boolean;
+  instagramAdvancedEnabled?: boolean;
   onboarding?: { dismissalId: string; trialDays: number | null } | null;
   requestedPostId?: string | null;
   videoEditorEnabled?: boolean;

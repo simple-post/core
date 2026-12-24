@@ -10,7 +10,10 @@ import { UiLocaleProvider } from "@/lib/i18n/client";
 import arabic from "@/lib/i18n/messages/ar.json";
 
 jest.mock("@/components/navbar", () => ({ Navbar: () => null }));
-jest.mock("@/hooks/use-billing", () => ({ useWorkspaceReadOnly: () => false }));
+jest.mock("@/hooks/use-billing", () => ({
+  useWorkspaceReadOnly: () => false,
+  useBillingStatus: () => ({ data: null }),
+}));
 jest.mock("@/lib/logger/client", () => ({ logClientError: jest.fn() }));
 
 it("localizes the suggested key name without changing the stored default or an entered name", async () => {

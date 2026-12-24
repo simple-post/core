@@ -1,4 +1,3 @@
-import { appSettings } from "@/lib/config/runtime";
 import { createHash } from "node:crypto";
 
 import { type McpServer } from "@modelcontextprotocol/server";
@@ -18,6 +17,8 @@ import { WORKSPACE_WIDGET_URI, EDITOR_WIDGET_URI } from "@/lib/mcp/ui/resources"
 import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { readPreviewChunk } from "@/lib/photo-video/preview-chunk";
+import { photoBytes } from "@/lib/photo-video/project";
 import { listPinterestBoards } from "@/lib/pinterest/boards";
 import {
   publishingSettingsSchema,
@@ -31,6 +32,8 @@ import { ForbiddenError } from "@/lib/utils/errors";
 import { getExtensionEditorSchemas, sessionCommitSchema } from "./contracts";
 import { EXTENSION_TOOL_ANNOTATIONS } from "./tool-annotations";
 import { EXTENSION_TOOL_DESCRIPTIONS } from "./tool-descriptions";
+import { draftVideoMeta, readDraftTexture } from "./video-preview";
+import { draftUploadMeta } from "./video-upload";
 import {
   commitEditor,
   loadWorkspace,
@@ -42,7 +45,12 @@ import {
   workspaceInputSchema,
 } from "./workspace";
 
-const videoTools = new Set(["open_video_editor", "prepare_post_video_depth", "prepare_post_video_upload"]);
+const videoTools = new Set([
+  "open_video_editor",
+  "read_post_video_photo",
+  "prepare_post_video_depth",
+  "prepare_post_video_upload",
+]);
 
 type ErrorResult = (
   error: unknown,
@@ -69,15 +77,15 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
           serverMessage("Reconnect SimplePost to approve the required access ({{scope}}).", { scope: String(scope) }),
         );
   }
-  function tool<S extends z.ZodObject>(
+  function tool<S extends z.ZodObject, Result>(
     name: keyof typeof EXTENSION_TOOL_ANNOTATIONS,
     title: string,
     schema: S,
     scopes: McpScope[],
-    handler: (input: z.infer<S>) => Promise<unknown>,
+    handler: (input: z.infer<S>) => Promise<Result>,
     extraMeta: Record<string, unknown> = {},
     outputSchema?: z.ZodObject,
-    appPayload = false,
+    appPayload: boolean | ((result: Result) => Record<string, unknown> | undefined) = false,
   ) {
     const requiresVideoEditor = videoTools.has(name);
     if (requiresVideoEditor && !context.videoEditorEnabled) return;
@@ -101,13 +109,14 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
             throw new ForbiddenError();
           const result = await handler(schema.parse(input));
 
-          if (appPayload)
+          if (appPayload === true)
             return {
               structuredContent: { ready: true },
               content: [{ type: "text" as const, text: title }],
               _meta: result as Record<string, unknown>,
             };
           return {
+            ...(appPayload && { _meta: appPayload(result) }),
             // eslint-disable-next-line unicorn/prefer-structured-clone -- Normalize Dates and undefined for MCP JSON.
             structuredContent: JSON.parse(JSON.stringify(result)) as Record<string, unknown>,
             content: [{ type: "text" as const, text: `${title}: ${JSON.stringify(result)}` }],
@@ -133,6 +142,7 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     canCollaborate: hasMcpScope(context.scope, "posts:write"),
     imageFittingEnabled: await hasFeature(context.userId, Feature.IMAGE_FITTING),
     instagramPublishingEnabled: await hasFeature(context.userId, Feature.BIGBANG),
+    instagramAdvancedEnabled: await hasFeature(context.userId, Feature.INSTAGRAM_ADVANCED),
     ...(context.videoEditorEnabled && { videoEditorEnabled: true }),
     ...(canCreatePhotoVideo(context.scope, context.videoEditorEnabled) && { photoVideoEnabled: true }),
     onboarding: context.readOnly
@@ -199,31 +209,38 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     openerMeta(EDITOR_WIDGET_URI, "thread"),
   );
   tool(
+    "read_post_video_photo",
+    "Read draft photo for video preview",
+    z.object({
+      sessionId: z.string().uuid(),
+      url: z.string().url().max(2048),
+      offset: z.number().int().min(0).lt(photoBytes),
+    }),
+    ["posts:read"],
+    async ({ sessionId, url, offset }) => {
+      if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
+      const { content } = await readEditor(context.userId, sessionId);
+      const attached = [content, ...Object.values(content.accountOverrides)].some((variant) =>
+        variant.media?.some((item) => item.type === "image" && item.url === url),
+      );
+      if (!attached) throw new ForbiddenError();
+      return readPreviewChunk(url, offset, photoBytes, (type) =>
+        ["image/jpeg", "image/png", "image/webp"].includes(type),
+      );
+    },
+    { ui: { visibility: ["app"] } },
+    undefined,
+    true,
+  );
+  tool(
     "prepare_post_video_depth",
     "Prepare depth for a draft photo",
-    z.object({ url: z.string().url().max(2048) }),
+    z.object({ url: z.string().url().max(2048), lama: z.boolean().optional() }),
     ["posts:read"],
-    async ({ url }) => {
+    async ({ url, lama }) => {
       if (!getOwnedStorageKeyFromUrl(url, context.userId)) throw new ForbiddenError();
-      const endpoint = appSettings.VIDEO_DEPTH_URL;
-      const token = appSettings.VIDEO_DEPTH_TOKEN;
-      if (!endpoint || !token) throw new Error("Parallax is unavailable. You can still use pan and zoom.");
-      const signal = AbortSignal.timeout(25_000);
-      const photo = await fetch(url, { redirect: "error", signal });
-      const type = photo.headers.get("content-type")?.split(";")[0];
-      if (!photo.ok || !photo.body || !type) throw new Error("Could not read the selected photo.");
-      const options: RequestInit & { duplex: "half" } = {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": type },
-        body: photo.body,
-        duplex: "half",
-        redirect: "error",
-        signal,
-      };
-      const response = await fetch(new URL("/v1/depth", endpoint), options);
-      if (!response.ok || response.headers.get("content-type") !== "image/png")
-        throw new Error("Could not prepare depth.");
-      return { depthPng: Buffer.from(await response.arrayBuffer()).toString("base64") };
+      const { bytes } = await readDraftTexture(url, lama ? "layers" : "depth");
+      return { depthPng: bytes.toString("base64") };
     },
     { ui: { visibility: ["app"] } },
     undefined,
@@ -263,12 +280,22 @@ export function registerExtensionTools(server: McpServer, context: McpToolAuthCo
     z.object({ sessionId: z.string().uuid() }),
     ["posts:read"],
     ({ sessionId }) => readEditor(context.userId, sessionId),
+    {},
+    undefined,
+    context.videoEditorEnabled ? (editor) => draftVideoMeta(context.userId, editor) : false,
   );
   const { sessionUpdateSchema, sessionValidationSchema, proposalSchema } = getExtensionEditorSchemas(
     Boolean(context.bigBangEnabled),
   );
-  tool("update_post_editor_session", "Keep editor changes", sessionUpdateSchema, ["posts:write"], (input) =>
-    updateEditor(context.userId, input),
+  tool(
+    "update_post_editor_session",
+    "Keep editor changes",
+    sessionUpdateSchema,
+    ["posts:write"],
+    (input) => updateEditor(context.userId, input),
+    {},
+    undefined,
+    context.videoEditorEnabled && !context.readOnly ? (editor) => draftUploadMeta(context.userId, editor) : false,
   );
   tool(
     "propose_post_edit",

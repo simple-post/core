@@ -7,6 +7,7 @@ export const EXTENSION_TOOL_ANNOTATIONS = {
   open_simplepost_workspace: readOnly,
   open_post_editor: readOnly,
   open_video_editor: readOnly,
+  read_post_video_photo: readOnly,
   prepare_post_video_depth: readOnly,
   prepare_post_video_upload: scratchWrite,
   get_simplepost_workspace: readOnly,

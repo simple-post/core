@@ -1,8 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { deleteCategory, updateCategory } from "@/lib/categories/service";
-import { requireAuth } from "@/lib/middleware/auth";
-import { requireBigBangScheduling } from "@/lib/scheduling/access";
+import { requireCategorySession } from "@/lib/scheduling/request-auth";
 import { handleApiError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +10,7 @@ export const dynamic = "force-dynamic";
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const session = await requireAuth(req);
-    await requireBigBangScheduling(session.user.id);
+    const session = await requireCategorySession(req, id);
     const category = await updateCategory(session.user.id, id, await req.json());
     return NextResponse.json({ category });
   } catch (error) {
@@ -24,8 +22,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const session = await requireAuth(req);
-    await requireBigBangScheduling(session.user.id);
+    const session = await requireCategorySession(req, id);
     await deleteCategory(session.user.id, id);
     return NextResponse.json({ success: true });
   } catch (error) {

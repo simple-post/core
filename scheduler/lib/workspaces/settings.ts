@@ -1,3 +1,5 @@
+import { checkTeam, occupiesSeat } from "@/lib/billing/capacity";
+import { pricingEnabled } from "@/lib/billing/plans";
 import { serverMessage } from "@/lib/i18n/server";
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/utils/errors";
 
@@ -72,6 +74,13 @@ export async function changeSettings(
         })
       )
         throw new ConflictError(serverMessage("Already a member"));
+      if (pricingEnabled()) {
+        const user = await tx.user.findFirst({
+          where: { email: { equals: cmd.email, mode: "insensitive" } },
+          select: { id: true },
+        });
+        await checkTeam(tx, workspace.creatorId, { member: user?.id ?? null, role: cmd.role, approver: cmd.approver });
+      }
       const previous = await tx.teamInvite.findUnique({
         where: { workspaceId_email: { workspaceId, email: cmd.email } },
       });
@@ -107,11 +116,13 @@ export async function changeSettings(
     case "member":
     case "remove": {
       const where = { workspaceId_userId: { workspaceId, userId: cmd.userId } };
-      const target = await tx.teamMember.findUnique({ where, select: { role: true } });
+      const target = await tx.teamMember.findUnique({ where, select: { role: true, approver: true } });
       if (!target) throw new NotFoundError(serverMessage("Member not found"));
       if (cmd.action === "member") {
         if (cmd.userId === workspace.creatorId && cmd.role !== "Admin")
           throw new BadRequestError(serverMessage("Remove the workspace owner to hand ownership to another admin."));
+        if (!occupiesSeat(target) && occupiesSeat(cmd))
+          await checkTeam(tx, workspace.creatorId, { member: cmd.userId, role: cmd.role, approver: cmd.approver });
         return tx.teamMember.update({ where, data: { role: cmd.role, approver: cmd.approver } });
       }
       if (target.role === "Admin") {
@@ -135,7 +146,17 @@ export async function changeSettings(
         where: { workspaceId, ownerId: cmd.userId },
         data: { ownerId: null, revision: { increment: 1 } },
       });
-      return tx.teamMember.delete({ where });
+      const removed = await tx.teamMember.delete({ where });
+      if (pricingEnabled() && cmd.userId === workspace.creatorId && successor) {
+        const { getBillingStatus } = await import("@/lib/billing/subscriptions");
+        const { assertFits } = await import("@/lib/billing/capacity");
+        const status = await getBillingStatus(successor, tx);
+        if (status.accessType !== "self_hosted") {
+          if (!status.plan) throw new ConflictError("The new owner needs an active subscription.");
+          await assertFits(successor, status, status.plan, tx, workspaceId);
+        }
+      }
+      return removed;
     }
   }
 }

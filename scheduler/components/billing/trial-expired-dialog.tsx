@@ -13,9 +13,11 @@ import { UiCopy } from "@/components/ui-copy";
 import { WorkspaceSwitcher } from "@/components/workspaces/switcher";
 import { startPlanCheckout } from "@/lib/billing/checkout-client";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { BILLING_PLANS, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
+import { pricingEnabled, type Interval, BILLING_PLANS, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
 import { planName, accountAllowance, postAllowance } from "@/lib/i18n/billing-display";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+
+import { IntervalChoice } from "./interval";
 
 /**
  * Inert stand-in for the app behind the dialog. Rendering the real dashboard
@@ -49,6 +51,7 @@ export function TrialExpiredDialog({
   displayCurrency?: BillingDisplayCurrency;
 }) {
   const { copy } = useUiCopy();
+  const [interval, setInterval] = useState<Interval>("monthly");
   const [loadingPlan, setLoadingPlan] = useState<PlanKey | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
@@ -56,7 +59,7 @@ export function TrialExpiredDialog({
     setLoadingPlan(planKey);
     setCheckoutError(null);
     try {
-      await startPlanCheckout(planKey, copy);
+      await startPlanCheckout(planKey, copy, interval);
     } catch (error) {
       console.error("Failed to start checkout:", error);
       setCheckoutError(error instanceof Error ? error.message : copy("Could not open checkout. Please try again."));
@@ -94,7 +97,8 @@ export function TrialExpiredDialog({
               {checkoutError}
             </p>
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <IntervalChoice value={interval} onChange={setInterval} />
+          <div className={pricingEnabled() ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-3 sm:grid-cols-3"}>
             {BILLING_PLANS.map((plan) => (
               <article
                 key={plan.key}
@@ -110,9 +114,11 @@ export function TrialExpiredDialog({
                 <h3 className="text-base font-semibold text-foreground">{planName(plan.name, copy)}</h3>
                 <p className="mt-3 flex items-baseline gap-1.5">
                   <span className="text-2xl font-semibold tracking-[-0.04em] text-foreground">
-                    {getBillingPlanPrice(plan, displayCurrency)}
+                    {getBillingPlanPrice(plan, displayCurrency, interval)}
                   </span>
-                  <span className="text-xs text-muted-foreground">{copy("/ month")}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {interval === "yearly" ? copy("/ year") : copy("/ month")}
+                  </span>
                 </p>
 
                 <ul className="my-4 grid gap-1.5 text-xs text-muted-foreground">

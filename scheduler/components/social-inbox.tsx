@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowUpRight, Eye, Heart, MessageSquare, RefreshCw } fro
 import { PlatformFilter } from "@/components/platform-filter";
 import { PlatformIconBadge } from "@/components/platform-icons";
 import { PlatformSupportCaption, PlatformSupportPanel } from "@/components/platform-support";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getPlatformById } from "@/components/visual/platforms";
@@ -42,10 +43,11 @@ function jsonPost(body: unknown): RequestInit {
 type Receipt = { status: string; errorMessage?: string };
 type InboxFilters = { platforms: string[]; needsReply: boolean; cursor?: string };
 type InboxRefresh = { automatic?: boolean; reset?: boolean; platforms?: string[] };
+type InboxRefreshResult = { newItems?: number };
 
 export const InboxTransport = createContext<{
   list: (filters: InboxFilters) => Promise<InboxPage & { canManage?: boolean }>;
-  refresh: (input: InboxRefresh) => Promise<unknown>;
+  refresh: (input: InboxRefresh) => Promise<InboxRefreshResult>;
   reply: (itemId: string, input: { body: string; idempotencyKey: string }) => Promise<Receipt>;
   like: (itemId: string) => Promise<Receipt>;
 } | null>(null);
@@ -81,7 +83,14 @@ function InboxRow({
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const [showSentReply, setShowSentReply] = useState(false);
   const author = item.author?.name || item.author?.username || copy("Unknown author");
-  const kind = item.kind === "quote" ? copy("Quote post") : item.kind === "reply" ? copy("Reply") : copy("Comment");
+  const kind =
+    item.kind === "story_reply"
+      ? copy("Story reply")
+      : item.kind === "quote"
+        ? copy("Quote post")
+        : item.kind === "reply"
+          ? copy("Reply")
+          : copy("Comment");
   const replyState = sent ? "sent" : item.reply?.status;
   const isLiked = item.liked || liking;
   const likeError = isLiked ? undefined : (likeFeedback ?? item.likeError);
@@ -143,13 +152,19 @@ function InboxRow({
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             <span className="max-w-full truncate text-sm font-semibold text-foreground" title={item.author?.username}>
-              {author}
+              <bdi>{author}</bdi>
             </span>
-            <span>{kind}</span>
+            {item.kind === "story_reply" ? (
+              <Badge variant="secondary" className="max-w-full whitespace-normal wrap-anywhere">
+                {kind}
+              </Badge>
+            ) : (
+              <span>{kind}</span>
+            )}
             {showAccount && (
               <>
                 <span aria-hidden>·</span>
-                <span className="max-w-full truncate">{item.accountName}</span>
+                <bdi className="max-w-full truncate">{item.accountName}</bdi>
               </>
             )}
             <span aria-hidden>·</span>
@@ -162,7 +177,7 @@ function InboxRow({
               }).format(new Date(item.createdAt))}
             </time>
           </div>
-          <p className="mt-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          <p dir="auto" className="mt-1.5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
             {item.body || copy("This item has no text.")}
           </p>
 
@@ -191,7 +206,7 @@ function InboxRow({
                   data-inbox-reply
                   className="gap-1.5 px-2">
                   <MessageSquare className="size-4" aria-hidden />
-                  {copy("Reply")}
+                  {item.kind === "story_reply" ? copy("Reply privately") : copy("Reply")}
                 </Button>
               )}
               {replyState === "sent" && (
@@ -219,7 +234,9 @@ function InboxRow({
           )}
           {showSentReply && item.reply && replyState === "sent" && (
             <div className="mt-2 border-s-2 border-border ps-3 text-sm text-muted-foreground">
-              <p className="wrap-anywhere whitespace-pre-wrap">{item.reply.body}</p>
+              <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
+                {item.reply.body}
+              </p>
               {item.reply.nativeReplyUrl && (
                 <a
                   className="mt-1 inline-block text-xs underline"
@@ -241,7 +258,7 @@ function InboxRow({
                 aria-label={copy("Write a reply")}
                 placeholder={copy("Write a reply…")}
                 autoFocus
-                maxLength={5000}
+                maxLength={item.kind === "story_reply" ? 1000 : 5000}
                 value={body}
                 disabled={replying}
                 onChange={(event) => {
@@ -354,6 +371,7 @@ export function SocialInbox({
   const [needsReply, setNeedsReply] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string>();
+  const [olderCheck, setOlderCheck] = useState<InboxRefreshResult>();
   const queryClient = useQueryClient();
   const queryKey = ["social-inbox", viewerId, workspaceId];
   const feed = useInfiniteQuery({
@@ -436,12 +454,14 @@ export function SocialInbox({
   async function sync(reset: boolean) {
     setSyncing(true);
     setSyncError(undefined);
+    setOlderCheck(undefined);
     try {
       const input = { reset, ...(selectedPlatforms.length > 0 ? { platforms: selectedPlatforms } : {}) };
-      await (transport
+      const result = await (transport
         ? transport.refresh(input)
-        : inboxRequest(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
+        : inboxRequest<InboxRefreshResult>(workspaceHref(`${base}/inbox/refresh`, workspaceId), jsonPost(input)));
       await refresh();
+      if (!reset) setOlderCheck(result);
     } catch (error) {
       setSyncError(error instanceof Error ? error.message : copy("Could not refresh the inbox."));
     } finally {
@@ -647,11 +667,20 @@ export function SocialInbox({
               {copy("No older posts are available for these accounts.")}
             </p>
           )}
-          {showSyncMore && (
-            <div className="mt-2 flex justify-end">
-              <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
-                {copy("Check older posts")}
-              </Button>
+          {(showSyncMore || olderCheck) && (
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <span className="text-sm text-muted-foreground" role="status">
+                {olderCheck?.newItems === undefined
+                  ? null
+                  : olderCheck.newItems > 0
+                    ? copy("New activity on older posts: {{count}}", { count: olderCheck.newItems })
+                    : copy("No new activity in the posts just checked.")}
+              </span>
+              {showSyncMore && (
+                <Button size="sm" variant="ghost" onClick={() => sync(false)} disabled={syncing}>
+                  {copy("Check older posts")}
+                </Button>
+              )}
             </div>
           )}
         </>

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { measurementFailure, recordFunnelEvent } from "@/lib/analytics/events";
+import { pricingEnabled } from "@/lib/billing/plans";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
 import { ensureTrialStarted } from "@/lib/billing/trial";
 import { oauthError } from "@/lib/i18n/oauth-display";
@@ -133,7 +134,11 @@ export async function POST(req: NextRequest) {
     } catch (error) {
       if (
         !(error instanceof PaymentRequiredError) ||
-        (!(hasMcpScope(grantedScope, "posts:write") && (await hasPhotoVideoAccess(session.user.id))) &&
+        (!(
+          !pricingEnabled() &&
+          hasMcpScope(grantedScope, "posts:write") &&
+          (await hasPhotoVideoAccess(session.user.id))
+        ) &&
           !(await hasTeamWorkspaceMcpAccess(session.user.id, grantedScope)))
       )
         throw error;

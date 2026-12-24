@@ -16,7 +16,7 @@ export function PlannerCalendar({
 }: {
   workspace: Workspace;
   open: (id: string) => void;
-  create?: (day: Date, fromSlot?: boolean) => void;
+  create?: (day: Date, slot?: { accountIds?: string[]; platforms?: string[] }) => void;
   /** Open-slot markers for this workspace (BIGBANG). Omit for no markers. */
   slots?: SlotMarkerSet;
 }) {
@@ -39,6 +39,7 @@ export function PlannerCalendar({
         id: post.id,
         message: post.title,
         status,
+        accountIds: post.variants.flatMap((v) => (v.accountId ? [v.accountId] : [])),
         platforms: post.variants.map((v) => v.platform),
         details: <span className="block truncate text-xs font-medium text-foreground">{label}</span>,
       },
@@ -113,7 +114,7 @@ export function PlannerCalendar({
                 }
                 case "slot": {
                   {
-                    create?.(parseSlotOccurrenceKey(target.id) ?? anchor, true);
+                    create?.(parseSlotOccurrenceKey(target.id) ?? anchor, target);
                     // No default
                   }
                   break;

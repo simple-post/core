@@ -812,7 +812,8 @@
           "options": [
             "comment",
             "reply",
-            "quote"
+            "quote",
+            "story_reply"
           ],
           "type": "option"
         },

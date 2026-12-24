@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { PostPreview, type PostPreviewData } from "@simple-post/preview-react";
 
@@ -38,13 +38,30 @@ export function PreviewSwitcher({
     items.findIndex((item) => item.id === selectedId),
   );
   const active = items[activeIndex];
+  const preview = useRef<React.ComponentRef<typeof PostPreview>>(null);
+  useEffect(() => {
+    // Image errors inside the preview element don't cross its shadow boundary.
+    const root = preview.current?.shadowRoot;
+    if (!root || !active?.data) return;
+    const files = [...(active.data.media ?? []), ...(active.data.thread ?? []).flatMap((t) => t.media ?? [])];
+    function recover(event: Event) {
+      const image = event.target;
+      if (!(image instanceof HTMLImageElement) || image.dataset.recovered) return;
+      const file = files.find((f) => f.type === "image" && f.url === image.src);
+      if (!file || !image.src.startsWith("https://")) return;
+      image.dataset.recovered = "true";
+      image.src = file.thumbnailUrl?.startsWith("https://") ? file.thumbnailUrl : image.src;
+    }
+    root.addEventListener("error", recover, true);
+    return () => root.removeEventListener("error", recover, true);
+  }, [active]);
   let panelContent: ReactNode = <p className="preview-empty">{t("selectDestinations")}</p>;
   if (active?.customPreview) {
     panelContent = <div data-testid={`platform-preview-${active.platform}`}>{active.customPreview}</div>;
   } else if (active?.data) {
     panelContent = (
       <div data-testid={`platform-preview-${active.platform}`}>
-        <PostPreview key={active.id} data={{ ...active.data, locale }} />
+        <PostPreview ref={preview} key={active.id} data={{ ...active.data, locale }} />
       </div>
     );
   }

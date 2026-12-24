@@ -30,12 +30,14 @@ export function InstagramOptions({
   media,
   options,
   viaFacebook,
+  advanced = false,
   onChange,
 }: {
   accountId: string;
   media: MediaFile[];
   options: AccountOptionsMap[string];
   viaFacebook: boolean;
+  advanced?: boolean;
   onChange: (updates: Record<string, unknown>) => void;
 }) {
   const { copy } = useUiCopy();
@@ -83,27 +85,29 @@ export function InstagramOptions({
         </p>
       </div>
 
-      <div>
-        <Label htmlFor={`${accountId}-location`} className="text-sm text-muted-foreground">
-          {copy("Location")}
-        </Label>
-        {viaFacebook && !storyOnly && (
-          <TagSearch accountId={accountId} kind="location" choose={(locationId) => onChange({ locationId })} />
-        )}
-        <Input
-          id={`${accountId}-location`}
-          inputMode="numeric"
-          value={asString(settings.locationId)}
-          placeholder={copy("Facebook Page ID of a place")}
-          onChange={(event) => onChange({ locationId: event.target.value.replaceAll(/\D/g, "") || undefined })}
-          className="mt-1 border-border"
-        />
-        <p className="mt-1 text-xs text-muted-foreground">
-          {storyOnly
-            ? copy("Stories cannot tag a location.")
-            : copy("Use the numeric Facebook Page ID of a place. Stories cannot tag a location.")}
-        </p>
-      </div>
+      {advanced && (
+        <div>
+          <Label htmlFor={`${accountId}-location`} className="text-sm text-muted-foreground">
+            {copy("Location")}
+          </Label>
+          {viaFacebook && !storyOnly && (
+            <TagSearch accountId={accountId} kind="location" choose={(locationId) => onChange({ locationId })} />
+          )}
+          <Input
+            id={`${accountId}-location`}
+            inputMode="numeric"
+            value={asString(settings.locationId)}
+            placeholder={copy("Facebook Page ID of a place")}
+            onChange={(event) => onChange({ locationId: event.target.value.replaceAll(/\D/g, "") || undefined })}
+            className="mt-1 border-border"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {storyOnly
+              ? copy("Stories cannot tag a location.")
+              : copy("Use the numeric Facebook Page ID of a place. Stories cannot tag a location.")}
+          </p>
+        </div>
+      )}
 
       <div className="space-y-2">
         <div>
@@ -266,136 +270,138 @@ export function InstagramOptions({
         </Label>
       </div>
 
-      <div className="space-y-3 rounded-lg border border-border p-3">
-        <p className="text-sm font-medium">{copy("Shopping, polls, and brand partners")}</p>
-        <p className="text-xs text-muted-foreground">
-          {viaFacebook
-            ? copy("These use Instagram connected through a Facebook Page. Stories cannot include them.")
-            : copy(
-                "Connect this Instagram account through a Facebook Page to use product tags, polls, comment prompts, and brand partners.",
+      {advanced && (
+        <div className="space-y-3 rounded-lg border border-border p-3">
+          <p className="text-sm font-medium">{copy("Shopping, polls, and brand partners")}</p>
+          <p className="text-xs text-muted-foreground">
+            {viaFacebook
+              ? copy("These use Instagram connected through a Facebook Page. Stories cannot include them.")
+              : copy(
+                  "Connect this Instagram account through a Facebook Page to use product tags, polls, comment prompts, and brand partners.",
+                )}
+          </p>
+          {products.map((product, index) => (
+            <div key={index}>
+              {viaFacebook && !storyOnly && (
+                <TagSearch
+                  accountId={accountId}
+                  kind="product"
+                  choose={(productId) => updateProduct(index, { productId })}
+                />
               )}
-        </p>
-        {products.map((product, index) => (
-          <div key={index}>
-            {viaFacebook && !storyOnly && (
+              <div className="flex gap-2">
+                <Input
+                  aria-label={copy("Product ID")}
+                  placeholder={copy("Product ID")}
+                  inputMode="numeric"
+                  value={product.productId ?? ""}
+                  onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
+                />
+                {photos.length > 0 && (
+                  <>
+                    <PositionInput
+                      label={copy("Horizontal position")}
+                      value={product.x}
+                      change={(x) => updateProduct(index, { x })}
+                    />
+                    <PositionInput
+                      label={copy("Vertical position")}
+                      value={product.y}
+                      change={(y) => updateProduct(index, { y })}
+                    />
+                  </>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const next = products.filter((_, itemIndex) => itemIndex !== index);
+                    onChange({ productTags: next.length > 0 ? next : undefined });
+                  }}>
+                  {copy("Remove")}
+                </Button>
+              </div>
+            </div>
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={products.length >= 5}
+            onClick={() => onChange({ productTags: [...products, { productId: "" }] })}>
+            {copy("Add product tag")}
+          </Button>
+          <div>
+            <Label htmlFor={`${accountId}-sponsors`} className="text-sm text-muted-foreground">
+              {copy("Brand partner IDs")}
+            </Label>
+            {viaFacebook && !storyOnly && sponsors.length < 2 && (
               <TagSearch
                 accountId={accountId}
-                kind="product"
-                choose={(productId) => updateProduct(index, { productId })}
+                kind="partner"
+                choose={(id) => onChange({ brandedContentSponsorIds: [...new Set([...sponsors, id])] })}
               />
             )}
-            <div className="flex gap-2">
+            {(sponsors.length > 0 ? [0, 1] : [0]).map((i) => (
               <Input
-                aria-label={copy("Product ID")}
-                placeholder={copy("Product ID")}
+                key={i}
+                id={i === 0 ? `${accountId}-sponsors` : undefined}
+                aria-label={copy("Brand partner IDs") + " " + (i + 1)}
                 inputMode="numeric"
-                value={product.productId ?? ""}
-                onChange={(e) => updateProduct(index, { productId: e.target.value.replaceAll(/\D/g, "") })}
-              />
-              {photos.length > 0 && (
-                <>
-                  <PositionInput
-                    label={copy("Horizontal position")}
-                    value={product.x}
-                    change={(x) => updateProduct(index, { x })}
-                  />
-                  <PositionInput
-                    label={copy("Vertical position")}
-                    value={product.y}
-                    change={(y) => updateProduct(index, { y })}
-                  />
-                </>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const next = products.filter((_, itemIndex) => itemIndex !== index);
-                  onChange({ productTags: next.length > 0 ? next : undefined });
-                }}>
-                {copy("Remove")}
-              </Button>
-            </div>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={products.length >= 5}
-          onClick={() => onChange({ productTags: [...products, { productId: "" }] })}>
-          {copy("Add product tag")}
-        </Button>
-        <div>
-          <Label htmlFor={`${accountId}-sponsors`} className="text-sm text-muted-foreground">
-            {copy("Brand partner IDs")}
-          </Label>
-          {viaFacebook && !storyOnly && sponsors.length < 2 && (
-            <TagSearch
-              accountId={accountId}
-              kind="partner"
-              choose={(id) => onChange({ brandedContentSponsorIds: [...new Set([...sponsors, id])] })}
-            />
-          )}
-          {(sponsors.length > 0 ? [0, 1] : [0]).map((i) => (
-            <Input
-              key={i}
-              id={i === 0 ? `${accountId}-sponsors` : undefined}
-              aria-label={copy("Brand partner IDs") + " " + (i + 1)}
-              inputMode="numeric"
-              value={sponsors[i] ?? ""}
-              placeholder={copy("Brand partner IDs")}
-              onChange={(event) => {
-                const ids = [...sponsors];
-                ids[i] = event.target.value.replaceAll(/\D/g, "");
-                onChange({ brandedContentSponsorIds: ids.some(Boolean) ? ids.filter(Boolean) : undefined });
-              }}
-              className="mt-1 border-border"
-            />
-          ))}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(["optionA", "optionB", "optionC", "optionD"] as const).map((key, index) => (
-            <div key={key}>
-              <Label htmlFor={`${accountId}-poll-${key}`} className="text-sm text-muted-foreground">
-                {copy("Poll option {{number}}", { number: index + 1 })}
-              </Label>
-              <Input
-                id={`${accountId}-poll-${key}`}
-                value={poll[key] ?? ""}
-                maxLength={25}
+                value={sponsors[i] ?? ""}
+                placeholder={copy("Brand partner IDs")}
                 onChange={(event) => {
-                  const next = { ...poll, [key]: event.target.value || undefined };
-                  const filled = next.optionA || next.optionB || next.optionC || next.optionD;
-                  onChange({ poll: filled ? next : undefined });
+                  const ids = [...sponsors];
+                  ids[i] = event.target.value.replaceAll(/\D/g, "");
+                  onChange({ brandedContentSponsorIds: ids.some(Boolean) ? ids.filter(Boolean) : undefined });
                 }}
                 className="mt-1 border-border"
               />
-            </div>
-          ))}
+            ))}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["optionA", "optionB", "optionC", "optionD"] as const).map((key, index) => (
+              <div key={key}>
+                <Label htmlFor={`${accountId}-poll-${key}`} className="text-sm text-muted-foreground">
+                  {copy("Poll option {{number}}", { number: index + 1 })}
+                </Label>
+                <Input
+                  id={`${accountId}-poll-${key}`}
+                  value={poll[key] ?? ""}
+                  maxLength={25}
+                  onChange={(event) => {
+                    const next = { ...poll, [key]: event.target.value || undefined };
+                    const filled = next.optionA || next.optionB || next.optionC || next.optionD;
+                    onChange({ poll: filled ? next : undefined });
+                  }}
+                  className="mt-1 border-border"
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${accountId}-poll-extended`}
+              checked={poll.extended === true}
+              onCheckedChange={(checked) => onChange({ poll: { ...poll, extended: checked === true || undefined } })}
+            />
+            <Label htmlFor={`${accountId}-poll-extended`} className="text-sm">
+              {copy("Keep the poll open")}
+            </Label>
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`${accountId}-comment-prompt`}
+              checked={settings.commentPrompt === true}
+              onCheckedChange={(checked) => onChange({ commentPrompt: checked === true || undefined })}
+            />
+            <Label htmlFor={`${accountId}-comment-prompt`} className="text-sm">
+              {copy("Ask people to answer the caption in comments")}
+            </Label>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id={`${accountId}-poll-extended`}
-            checked={poll.extended === true}
-            onCheckedChange={(checked) => onChange({ poll: { ...poll, extended: checked === true || undefined } })}
-          />
-          <Label htmlFor={`${accountId}-poll-extended`} className="text-sm">
-            {copy("Keep the poll open")}
-          </Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id={`${accountId}-comment-prompt`}
-            checked={settings.commentPrompt === true}
-            onCheckedChange={(checked) => onChange({ commentPrompt: checked === true || undefined })}
-          />
-          <Label htmlFor={`${accountId}-comment-prompt`} className="text-sm">
-            {copy("Ask people to answer the caption in comments")}
-          </Label>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

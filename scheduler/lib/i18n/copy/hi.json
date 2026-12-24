@@ -1992,5 +1992,14 @@
   "Last updated: December 24, 2026": "आखिरी अपडेट: 24 दिसंबर 2026",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "खाते की ID के अनुसार प्लेटफ़ॉर्म सेटिंग, जैसे Pinterest का boardId या Forem का title। TikTok में autoAddMusic (केवल फ़ोटो Direct Post), photoCoverIndex, title, description और publishMode: draft समर्थित हैं; publishMode: draft वीडियो को TikTok इनबॉक्स में अपलोड करता है, ताकि संगीत, एडिटिंग और प्रकाशन आप खुद कर सकें। इनबॉक्स अपलोड चलाने के लिए postingMode: now इस्तेमाल करें; postingMode: draft केवल SimplePost में सेव करता है। validate_post छूटी हुई आवश्यकताएँ बताता है।",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "जब आप वेब ऐप में किसी अपलोड को मंज़ूरी देते हैं या उसे शेड्यूल करते हैं, तब हम आपका वीडियो और उसकी प्रकाशन सेटिंग YouTube को भेजते हैं।",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost में YouTube चैनल डिस्कनेक्ट करने या डेटा या खाता हटाने का अनुरोध करने पर हम YouTube का सारा संग्रहीत अधिकृत डेटा जल्द से जल्द और 7 कैलेंडर दिनों के भीतर हटा देते हैं। इसमें टोकन, चैनल विवरण, अपलोड के परिणाम, आँकड़े और इनबॉक्स डेटा शामिल हैं।"
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost में YouTube चैनल डिस्कनेक्ट करने या डेटा या खाता हटाने का अनुरोध करने पर हम YouTube का सारा संग्रहीत अधिकृत डेटा जल्द से जल्द और 7 कैलेंडर दिनों के भीतर हटा देते हैं। इसमें टोकन, चैनल विवरण, अपलोड के परिणाम, आँकड़े और इनबॉक्स डेटा शामिल हैं।",
+  "How did you hear about SimplePost? (optional)": "आपने SimplePost के बारे में कैसे सुना? (वैकल्पिक)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "AI असिस्टेंट (ChatGPT, Claude, Perplexity…)",
+  "Google or another search engine": "Google या कोई अन्य सर्च इंजन",
+  "Social media": "सोशल मीडिया",
+  "Friend or colleague": "दोस्त या सहकर्मी",
+  "Article, newsletter or video": "लेख, न्यूज़लेटर या वीडियो",
+  "Ad": "विज्ञापन",
+  "Skip question": "सवाल छोड़ें",
+  "Could not save your answer. You can continue without it.": "आपका जवाब सेव नहीं हो सका। आप इसके बिना आगे बढ़ सकते हैं।"
 }

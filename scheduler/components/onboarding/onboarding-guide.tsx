@@ -76,6 +76,7 @@ export function OnboardingGuide({
   connectAccount,
   connectAssistant,
   writeManually,
+  question,
   onSkip,
 }: {
   trialDays: number | null;
@@ -85,6 +86,7 @@ export function OnboardingGuide({
   connectAccount: ReactNode;
   connectAssistant?: ReactNode;
   writeManually: ReactNode;
+  question?: ReactNode;
   onSkip: () => void;
 }) {
   const { copy } = useUiCopy();
@@ -136,6 +138,8 @@ export function OnboardingGuide({
           {hasConnectedAccount && hasAiConnection && <StarterPrompt manualAction={writeManually} />}
         </SetupStep>
       </ol>
+
+      {question && <div className="mt-7">{question}</div>}
 
       <div className="mt-auto flex flex-wrap items-center justify-end gap-3 px-6 pt-5 pb-4 sm:px-10 sm:pt-7 sm:pb-6">
         <Button type="button" size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onSkip}>

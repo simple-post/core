@@ -1955,5 +1955,14 @@
   "Last updated: December 24, 2026": "最後更新：2026 年 12 月 24 日",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "以帳號 ID 為鍵的平台設定，例如 Pinterest boardId 或 Forem title。TikTok 支援 autoAddMusic（僅限相片 Direct Post）、photoCoverIndex、title、description，以及 publishMode: draft，可上傳至 TikTok 收件匣，再手動加入音樂、編輯與發佈。使用 postingMode: now 執行收件匣上傳；postingMode: draft 只會儲存在 SimplePost 中。validate_post 會回報缺少的必要項目。",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "當你在網頁應用程式中核准上傳或排程上傳時，我們會將你的影片和發佈設定傳送給 YouTube。",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "當你在 SimplePost 中中斷 YouTube 頻道的連結，或要求刪除資料或帳號時，我們會盡快刪除所有儲存的 YouTube 授權資料，最遲不超過 7 個日曆天。這包括權杖、頻道資訊、上傳結果、分析資料和收件匣資料。"
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "當你在 SimplePost 中中斷 YouTube 頻道的連結，或要求刪除資料或帳號時，我們會盡快刪除所有儲存的 YouTube 授權資料，最遲不超過 7 個日曆天。這包括權杖、頻道資訊、上傳結果、分析資料和收件匣資料。",
+  "How did you hear about SimplePost? (optional)": "你是如何得知 SimplePost 的？（選填）",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "AI 助理（ChatGPT、Claude、Perplexity 等）",
+  "Google or another search engine": "Google 或其他搜尋引擎",
+  "Social media": "社群媒體",
+  "Friend or colleague": "朋友或同事",
+  "Article, newsletter or video": "文章、電子報或影片",
+  "Ad": "廣告",
+  "Skip question": "略過此問題",
+  "Could not save your answer. You can continue without it.": "無法儲存你的回答。你可以直接繼續。"
 }

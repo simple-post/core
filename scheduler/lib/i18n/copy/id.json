@@ -1955,5 +1955,14 @@
   "Last updated: December 24, 2026": "Terakhir diperbarui: 24 Desember 2026",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "Pengaturan platform berdasarkan ID akun, misalnya boardId Pinterest atau title Forem. TikTok mendukung autoAddMusic (khusus Direct Post foto), photoCoverIndex, title, description, dan publishMode: draft untuk mengunggah ke kotak masuk TikTok agar musik, pengeditan, dan publikasi dilakukan secara manual. Gunakan postingMode: now untuk menjalankan unggahan ke kotak masuk; postingMode: draft hanya menyimpan di SimplePost. validate_post melaporkan persyaratan yang belum terpenuhi.",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "Kami mengirim video dan setelan publikasi Anda ke YouTube saat Anda menyetujui unggahan atau menjadwalkannya di aplikasi web.",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "Jika Anda memutuskan sambungan channel YouTube di SimplePost atau meminta penghapusan data atau akun, kami menghapus semua data YouTube terotorisasi yang tersimpan sesegera mungkin dan dalam 7 hari kalender. Ini mencakup token, detail channel, hasil unggahan, analitik, dan data kotak masuk."
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "Jika Anda memutuskan sambungan channel YouTube di SimplePost atau meminta penghapusan data atau akun, kami menghapus semua data YouTube terotorisasi yang tersimpan sesegera mungkin dan dalam 7 hari kalender. Ini mencakup token, detail channel, hasil unggahan, analitik, dan data kotak masuk.",
+  "How did you hear about SimplePost? (optional)": "Dari mana Anda mengetahui SimplePost? (opsional)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "Asisten AI (ChatGPT, Claude, Perplexity…)",
+  "Google or another search engine": "Google atau mesin pencari lain",
+  "Social media": "Media sosial",
+  "Friend or colleague": "Teman atau rekan kerja",
+  "Article, newsletter or video": "Artikel, buletin, atau video",
+  "Ad": "Iklan",
+  "Skip question": "Lewati pertanyaan",
+  "Could not save your answer. You can continue without it.": "Jawaban Anda tidak dapat disimpan. Anda dapat melanjutkan tanpa menjawab."
 }

@@ -1955,5 +1955,14 @@
   "Last updated: December 24, 2026": "최종 업데이트: 2026년 12월 24일",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "계정 ID를 키로 하는 플랫폼 설정입니다(예: Pinterest boardId 또는 Forem title). TikTok은 autoAddMusic(사진 Direct Post 전용), photoCoverIndex, title, description, 그리고 음악 추가·편집·게시를 직접 하도록 TikTok 받은 편지함에 업로드하는 publishMode: draft를 지원합니다. 받은 편지함 업로드를 실행하려면 postingMode: now를 사용하세요. postingMode: draft는 SimplePost에 저장만 합니다. 누락된 요구 사항은 validate_post가 알려 줍니다.",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "웹 앱에서 업로드를 승인하거나 예약하면 동영상과 게시 설정을 YouTube로 전송합니다.",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost에서 YouTube 채널 연결을 해제하거나 데이터 또는 계정 삭제를 요청하면 저장된 모든 승인된 YouTube 데이터를 가능한 한 빨리, 늦어도 역일 기준 7일 이내에 삭제합니다. 여기에는 토큰, 채널 정보, 업로드 결과, 분석 및 받은 편지함 데이터가 포함됩니다."
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost에서 YouTube 채널 연결을 해제하거나 데이터 또는 계정 삭제를 요청하면 저장된 모든 승인된 YouTube 데이터를 가능한 한 빨리, 늦어도 역일 기준 7일 이내에 삭제합니다. 여기에는 토큰, 채널 정보, 업로드 결과, 분석 및 받은 편지함 데이터가 포함됩니다.",
+  "How did you hear about SimplePost? (optional)": "SimplePost를 어떻게 알게 되셨나요? (선택 사항)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "AI 어시스턴트(ChatGPT, Claude, Perplexity 등)",
+  "Google or another search engine": "Google 또는 다른 검색 엔진",
+  "Social media": "소셜 미디어",
+  "Friend or colleague": "친구 또는 동료",
+  "Article, newsletter or video": "기사, 뉴스레터 또는 동영상",
+  "Ad": "광고",
+  "Skip question": "질문 건너뛰기",
+  "Could not save your answer. You can continue without it.": "답변을 저장하지 못했습니다. 답변 없이 계속할 수 있습니다."
 }

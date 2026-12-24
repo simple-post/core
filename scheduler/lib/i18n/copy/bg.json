@@ -1992,5 +1992,14 @@
   "Last updated: December 24, 2026": "Последна актуализация: 24 декември 2026 г.",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "Настройки за платформите по идентификатор на акаунта, например boardId за Pinterest или title за Forem. TikTok поддържа autoAddMusic (само за Direct Post със снимки), photoCoverIndex, title, description и publishMode: draft за качване във входящата кутия на TikTok, където музиката, редакцията и публикуването се правят ръчно. Използвайте postingMode: now, за да изпълните качването във входящата кутия; postingMode: draft само запазва в SimplePost. validate_post съобщава за липсващите изисквания.",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "Изпращаме видеоклипа и настройките за публикуване до YouTube, когато одобрите качване или го насрочите в уеб приложението.",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "Когато прекъснете връзката с канал в YouTube в SimplePost или поискате изтриване на данните или акаунта си, изтриваме всички съхранени данни от YouTube, до които сте разрешили достъп, възможно най-скоро и в рамките на 7 календарни дни. Това включва токени, данни за канала, резултати от качвания, анализи и данни от входящата кутия."
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "Когато прекъснете връзката с канал в YouTube в SimplePost или поискате изтриване на данните или акаунта си, изтриваме всички съхранени данни от YouTube, до които сте разрешили достъп, възможно най-скоро и в рамките на 7 календарни дни. Това включва токени, данни за канала, резултати от качвания, анализи и данни от входящата кутия.",
+  "How did you hear about SimplePost? (optional)": "Как научи за SimplePost? (по избор)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "AI асистент (ChatGPT, Claude, Perplexity…)",
+  "Google or another search engine": "Google или друга търсачка",
+  "Social media": "Социални мрежи",
+  "Friend or colleague": "Приятел или колега",
+  "Article, newsletter or video": "Статия, бюлетин или видео",
+  "Ad": "Реклама",
+  "Skip question": "Пропускане на въпроса",
+  "Could not save your answer. You can continue without it.": "Отговорът не можа да бъде запазен. Можеш да продължиш без него."
 }

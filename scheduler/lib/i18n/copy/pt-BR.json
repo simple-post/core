@@ -2029,5 +2029,14 @@
   "Last updated: December 24, 2026": "Última atualização: 24 de dezembro de 2026",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "Configurações de plataforma indexadas pelo ID da conta, por exemplo, boardId do Pinterest ou title do Forem. O TikTok aceita autoAddMusic (somente Direct Post de foto), photoCoverIndex, title, description e publishMode: draft para enviar à caixa de entrada do TikTok e adicionar música, editar e publicar manualmente. Use postingMode: now para executar o envio à caixa de entrada; postingMode: draft apenas salva no SimplePost. validate_post informa os requisitos ausentes.",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "Enviamos seu vídeo e as configurações de publicação ao YouTube quando você aprova um envio ou o agenda no aplicativo web.",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "Quando você desconecta um canal do YouTube no SimplePost ou solicita a exclusão dos dados ou da conta, excluímos todos os dados autorizados do YouTube armazenados o mais rápido possível e em até 7 dias corridos. Isso inclui tokens, dados do canal, resultados de envios, análises e dados da caixa de entrada."
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "Quando você desconecta um canal do YouTube no SimplePost ou solicita a exclusão dos dados ou da conta, excluímos todos os dados autorizados do YouTube armazenados o mais rápido possível e em até 7 dias corridos. Isso inclui tokens, dados do canal, resultados de envios, análises e dados da caixa de entrada.",
+  "How did you hear about SimplePost? (optional)": "Como você conheceu o SimplePost? (opcional)",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "Assistente de IA (ChatGPT, Claude, Perplexity…)",
+  "Google or another search engine": "Google ou outro buscador",
+  "Social media": "Redes sociais",
+  "Friend or colleague": "Amigo ou colega",
+  "Article, newsletter or video": "Artigo, newsletter ou vídeo",
+  "Ad": "Anúncio",
+  "Skip question": "Pular pergunta",
+  "Could not save your answer. You can continue without it.": "Não foi possível salvar sua resposta. Você pode continuar sem ela."
 }

@@ -1955,5 +1955,14 @@
   "Last updated: December 24, 2026": "最終更新日：2026年12月24日",
   "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.": "アカウント ID をキーとするプラットフォーム設定です（例: Pinterest の boardId、Forem の title）。TikTok は autoAddMusic（写真の Direct Post のみ）、photoCoverIndex、title、description、および publishMode: draft に対応しています。publishMode: draft は、音楽の追加、編集、公開を手動で行うために TikTok の受信トレイにアップロードします。受信トレイへのアップロードを実行するには postingMode: now を使用してください。postingMode: draft は SimplePost に保存するだけです。不足している要件は validate_post が報告します。",
   "We send your video and publishing settings to YouTube when you approve an upload or schedule it in the web app.": "ウェブアプリでアップロードを承認するか予約すると、動画と公開設定を YouTube に送信します。",
-  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost で YouTube チャンネルの連携を解除するか、データまたはアカウントの削除を依頼すると、アクセスを許可された保存済みの YouTube データをすべて、可能な限り速やかに、遅くとも 7 暦日以内に削除します。トークン、チャンネル情報、アップロード結果、分析、受信トレイのデータが含まれます。"
+  "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.": "SimplePost で YouTube チャンネルの連携を解除するか、データまたはアカウントの削除を依頼すると、アクセスを許可された保存済みの YouTube データをすべて、可能な限り速やかに、遅くとも 7 暦日以内に削除します。トークン、チャンネル情報、アップロード結果、分析、受信トレイのデータが含まれます。",
+  "How did you hear about SimplePost? (optional)": "SimplePostをどこで知りましたか？（任意）",
+  "AI assistant (ChatGPT, Claude, Perplexity…)": "AIアシスタント（ChatGPT、Claude、Perplexityなど）",
+  "Google or another search engine": "Googleなどの検索エンジン",
+  "Social media": "ソーシャルメディア",
+  "Friend or colleague": "友人または同僚",
+  "Article, newsletter or video": "記事、ニュースレター、動画",
+  "Ad": "広告",
+  "Skip question": "質問をスキップ",
+  "Could not save your answer. You can continue without it.": "回答を保存できませんでした。このまま続けられます。"
 }

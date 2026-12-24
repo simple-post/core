@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 
 import { Check } from "lucide-react";
 
-import { getPlatformName } from "@/components/visual/platforms";
 import { useUiTranslation } from "@/lib/i18n/client";
 
 import "./account-row-picker.css";
@@ -56,12 +55,12 @@ export function AccountRowPicker({
                 className="account-row-toggle"
                 data-testid={`account-toggle-${item.platform}-${item.id}`}
                 aria-label={item.accessibleLabel}
+                title={item.accessibleLabel}
                 aria-pressed={selected}
                 disabled={item.disabled}
                 onClick={() => onToggle(item.id)}>
                 {selected && <Check className="account-row-check" aria-hidden="true" />}
                 <span className="account-row-avatar">{item.avatar}</span>
-                <span className="text-xs font-medium">{getPlatformName(item.platform)}</span>
                 <bdi className="account-row-name">{item.label}</bdi>
               </button>
               {selected && item.action ? <div className="account-row-action">{item.action}</div> : null}

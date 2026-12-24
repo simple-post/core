@@ -233,7 +233,7 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
       name: "list_accounts",
       title: copy("List connected SimplePost accounts"),
       description: copy(
-        "Google limits YouTube to direct use in the signed-in web app. Skip YouTube and tell users to add it manually to scheduled videos. Start here to create posts on this page using WebMCP instead of clicking or filling the form. Returns account IDs and identities, current time and timezone. Next call validate_post, then create_post with the user's authorized intent. No API key is needed; these tools use the signed-in session.",
+        "Start here to create posts on this page using WebMCP instead of clicking or filling the form. Returns account IDs and identities, current time and timezone. Next call validate_post, then create_post with the user's authorized intent. No API key is needed; these tools use the signed-in session. Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. This also applies to agents using these page tools. Skip YouTube, tell the user why and ask them to add it themselves in the composer before the post goes live.",
       ),
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, idempotentHint: true, untrustedContentHint: true },

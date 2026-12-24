@@ -226,9 +226,14 @@ export function assertCliPlatformSupported<T extends string | undefined>(
   platform: T,
 ): asserts platform is Exclude<T, "youtube"> {
   if (platform === "youtube")
-    throw Object.assign(new Error("YOUTUBE_NOT_SUPPORTED: YouTube is unavailable through the SimplePost CLI."), {
-      code: "YOUTUBE_NOT_SUPPORTED",
-    });
+    throw Object.assign(
+      new Error(
+        "YOUTUBE_NOT_SUPPORTED: Google only allows SimplePost to offer YouTube in the signed-in web app. YouTube is unavailable through the SimplePost CLI.",
+      ),
+      {
+        code: "YOUTUBE_NOT_SUPPORTED",
+      },
+    );
 }
 
 export function getAccountPlatformOptions(): Array<{

@@ -10,11 +10,16 @@ export function isExternalRestSession(session: { session?: { token?: string | nu
 }
 
 export function youtubeUnsupported(): never {
-  throw new ApiError("YouTube is unavailable through the SimplePost API and CLI.", 403, "YOUTUBE_NOT_SUPPORTED");
+  throw new ApiError(
+    "Google only allows SimplePost to offer YouTube in the signed-in web app. YouTube is unavailable through the SimplePost API, CLI and MCP.",
+    403,
+    "YOUTUBE_NOT_SUPPORTED",
+  );
 }
 
 export async function assertSupportedAccounts(userId: string, ids: string[]) {
   if (ids.length === 0) return;
+  if (ids.some((id) => id.toLowerCase() === "youtube")) youtubeUnsupported();
   const youtube = await prisma.connectedAccount.findFirst({
     where: { userId, platform: "youtube", id: { in: ids } },
     select: { id: true },
@@ -29,6 +34,7 @@ async function historicalYouTubePosts(userId: string, id?: string) {
     SELECT id FROM post WHERE "userId" = ${userId}
     ${id === undefined ? Prisma.empty : Prisma.sql`AND id = ${id}`}
     AND ("accountResults" @? '$.* ? (@.platform == "youtube")'
+      OR "firstCommentResults" @? '$.* ? (@.platform == "youtube")'
       OR "repostResults" @? '$.* ? (@.platform == "youtube")')
   `;
 }
@@ -50,3 +56,12 @@ export async function assertSupportedPost(userId: string, id: string) {
   const historical = await historicalYouTubePosts(userId, id);
   if (historical.length > 0) youtubeUnsupported();
 }
+
+// A previous review can still be approved, retried or returned in history after
+// the draft changes. Protect the whole team record, including those snapshots.
+export const youtubeTeamPost = {
+  OR: [
+    { variants: { array_contains: [{ platform: "youtube" }] } },
+    { reviews: { some: { snapshot: { path: ["variants"], array_contains: [{ platform: "youtube" }] } } } },
+  ],
+} satisfies Prisma.TeamPostWhereInput;

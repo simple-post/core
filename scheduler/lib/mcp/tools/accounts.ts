@@ -84,7 +84,7 @@ export async function listAccounts(
   workspaceId: string | null = null,
 ): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [connections, billing] = await Promise.all([
-    listConnectionSummaries(userId, workspaceId),
+    listConnectionSummaries(userId, workspaceId, undefined, true),
     workspaceId ? null : getBillingStatus(userId),
   ]);
 

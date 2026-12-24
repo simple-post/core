@@ -51,7 +51,7 @@ export function extractErrorMessage(data: unknown, fallback: string): string {
     }
 
     if (data.code === "YOUTUBE_NOT_SUPPORTED")
-      return "YOUTUBE_NOT_SUPPORTED: YouTube is unavailable through the SimplePost API and CLI.";
+      return "YOUTUBE_NOT_SUPPORTED: Google only allows SimplePost to offer YouTube in the signed-in web app. YouTube is unavailable through the SimplePost CLI.";
 
     if (data.code === "VALIDATION_ERROR") {
       const details = validationDetailMessages(data.details);

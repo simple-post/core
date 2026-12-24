@@ -8,7 +8,7 @@
   "defaultPrompt": [
     "Preview these photos as an Instagram carousel.",
     "Save this announcement as a draft with different versions for LinkedIn and X.",
-    "Show my scheduled TikTok and YouTube posts for next week."
+    "Show my scheduled TikTok and Instagram posts for next week."
   ],
   "countries": [],
   "release_notes": "Adds a Threads browser workflow for posts that require the native Paid Partnership label. ChatGPT can use the signed-in Threads composer when browser access and the profile's labeling controls are available. SimplePost also supports team calendars, engagement analytics, and social inbox conversations on supported accounts.",

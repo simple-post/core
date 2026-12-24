@@ -1,3 +1,10 @@
+jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findMany: jest.fn(async () => []) } } }));
+jest.mock("@/lib/youtube/api-access", () => ({
+  ...jest.requireActual("@/lib/youtube/api-access"),
+  externalPostListFilter: jest.fn(async () => ({})),
+  assertSupportedAccounts: jest.fn(),
+  assertSupportedPost: jest.fn(),
+}));
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 
@@ -251,7 +258,7 @@ describe("posting slot tools", () => {
 
     const result = await tool(calls(), "get_posting_slots").run({});
 
-    expect(listPostingSlotScopes).toHaveBeenCalledWith("user", undefined);
+    expect(listPostingSlotScopes).toHaveBeenCalledWith("user", undefined, true);
     expect(result.structuredContent).toEqual({
       workspaceId: null,
       scopes: [
@@ -277,7 +284,7 @@ describe("posting slot tools", () => {
     await tool(calls(), "get_posting_slots").run({ workspaceId: "ws-1" });
 
     expect(resolveMcpWorkspace).toHaveBeenCalledWith(expect.objectContaining({ userId: "user" }), "ws-1", false);
-    expect(listPostingSlotScopes).toHaveBeenCalledWith("user", "ws-1");
+    expect(listPostingSlotScopes).toHaveBeenCalledWith("user", "ws-1", true);
   });
 
   it("replaces exactly one scope", async () => {

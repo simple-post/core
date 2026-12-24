@@ -134,6 +134,11 @@ export default async function DataDeletionPage() {
                     }}
                   />
                 </h4>
+                <p className="mb-4">
+                  {copy(
+                    "When you disconnect a YouTube channel in SimplePost or request data or account deletion, we delete all stored YouTube authorized data as soon as possible and within 7 calendar days. This includes tokens, channel details, upload results, analytics and inbox data.",
+                  )}
+                </p>
                 <p className="text-muted-foreground ms-8">
                   {copy(
                     "In the SimplePost iOS app, open Account settings and choose Delete account. Review what will be deleted, then confirm your request. You can cancel from the same screen before processing begins.",
@@ -141,9 +146,7 @@ export default async function DataDeletionPage() {
                 </p>
                 <p className="text-muted-foreground ms-8">
                   <UiCopy
-                    source={
-                      'If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject "Data Deletion Request". We may ask you to verify account ownership.'
-                    }
+                    source='If you cannot use the iOS app, send an email from your registered SimplePost address to <part1></part1> with the subject "Data Deletion Request". We may ask you to verify account ownership.'
                     components={{
                       part1: (
                         <a href="mailto:support@simplepost.social" className="text-primary hover:underline font-medium">
@@ -349,7 +352,7 @@ export default async function DataDeletionPage() {
           </Card>
 
           <div className="text-center text-sm text-muted-foreground pt-6 pb-4">
-            <p>{copy("Last updated: July 10, 2026")}</p>
+            <p>{copy("Last updated: December 24, 2026")}</p>
           </div>
         </div>
       </main>

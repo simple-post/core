@@ -23,6 +23,7 @@ import { ApiError, BadRequestError, ConflictError, NotFoundError } from "@/lib/u
 import { assertStorageAvailable, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { hasDocumentMedia } from "@/lib/validation/document-content";
 import { validatePostForAccounts } from "@/lib/validation/sdk-validation";
+import { externalPostListFilter, assertSupportedAccounts, assertSupportedPost } from "@/lib/youtube/api-access";
 
 import {
   editorContentSchema,
@@ -50,7 +51,7 @@ export async function loadWorkspace(
   input: z.infer<typeof workspaceInputSchema>,
   access: Omit<McpToolAuthContext, "userId"> = {},
 ) {
-  const preferences = await readPublishingPreferences(userId);
+  const preferences = await readPublishingPreferences(userId, true);
   const [schedule, accounts, posts, sessions, hasPost, postCounts] = await Promise.all([
     getSchedule(
       userId,
@@ -70,7 +71,7 @@ export async function loadWorkspace(
       select: { id: true, postId: true, payload: true, updatedAt: true, revision: true, committing: true },
     }),
     hasOnboardingPost(userId),
-    new PostsModel(userId).getPostCounts(),
+    new PostsModel(userId, await externalPostListFilter(userId)).getPostCounts(),
   ]);
   return {
     kind: "workspace" as const,
@@ -80,20 +81,26 @@ export async function loadWorkspace(
     hasPost,
     posts,
     postCounts,
-    recovery: sessions.map((session) => ({
-      id: session.id,
-      postId: session.postId,
-      message: editorContentSchema.parse(session.payload).message.slice(0, 100),
-      updatedAt: session.updatedAt.toISOString(),
-      revision: session.revision,
-      committing: session.committing,
-    })),
+    recovery: sessions
+      .filter((session) =>
+        editorContentSchema
+          .parse(session.payload)
+          .accountIds.every((id) => accounts.accounts.some((account) => account.accountId === id)),
+      )
+      .map((session) => ({
+        id: session.id,
+        postId: session.postId,
+        message: editorContentSchema.parse(session.payload).message.slice(0, 100),
+        updatedAt: session.updatedAt.toISOString(),
+        revision: session.revision,
+        committing: session.committing,
+      })),
   };
 }
 
 export async function startEditor(userId: string, postId?: string) {
-  const preferences = await readPublishingPreferences(userId);
-  const post = postId ? await new PostsModel(userId).getPostById(postId) : null;
+  const preferences = await readPublishingPreferences(userId, true);
+  const post = postId ? await new PostsModel(userId).getPostById(postId, true) : null;
   if (postId && !post) throw new NotFoundError(serverMessage("That post is no longer available."));
   const editable =
     !post ||
@@ -176,13 +183,20 @@ function editorResult(
     scheduledFor,
   };
 }
+async function checkSavedSession(userId: string, session: { postId: string | null; payload: unknown }) {
+  const content = editorContentSchema.parse(session.payload);
+  await assertSupportedAccounts(userId, content.accountIds);
+  if (content.quotePostId) await assertSupportedPost(userId, content.quotePostId);
+  if (session.postId) await assertSupportedPost(userId, session.postId);
+}
 export async function readEditor(userId: string, sessionId: string) {
   const session = await prisma.postEditorSession.findFirst({
     where: { id: sessionId, userId, expiresAt: { gt: new Date() } },
   });
   if (!session)
     throw new NotFoundError(serverMessage("This working copy expired or is unavailable. Open the saved draft again."));
-  const post = session.postId ? await new PostsModel(userId).getPostById(session.postId) : null;
+  await checkSavedSession(userId, session);
+  const post = session.postId ? await new PostsModel(userId).getPostById(session.postId, true) : null;
   const editor = editorResult(session, post?.status ?? "new", post?.scheduledFor?.toISOString() ?? null);
   const repost =
     editor.content.repost ??
@@ -294,6 +308,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
     where: { id: input.sessionId, userId, expiresAt: { gt: new Date() } },
   });
   if (!session) throw new NotFoundError(serverMessage("This working copy is unavailable."));
+  await checkSavedSession(userId, session);
   const scheduledFor =
     input.mode === "schedule"
       ? (input.scheduledFor ??
@@ -346,7 +361,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
       );
       postId = created.post.id;
       session.postId = postId;
-      const post = await new PostsModel(userId).getPostById(postId);
+      const post = await new PostsModel(userId).getPostById(postId, true);
       if (!post) throw new NotFoundError(serverMessage("The saved draft could not be loaded."));
       session.baseUpdatedAt = post.updatedAt;
       await prisma.postEditorSession.update({
@@ -354,7 +369,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
         data: { postId, baseUpdatedAt: post.updatedAt },
       });
     }
-    const current = await new PostsModel(userId).getPostById(postId);
+    const current = await new PostsModel(userId).getPostById(postId, true);
     if (!current || current.updatedAt.toISOString() !== session.baseUpdatedAt?.toISOString())
       throw new ConflictError(
         serverMessage("The saved post changed. Your working copy is safe; reload and compare before saving."),
@@ -373,14 +388,20 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
       (input.scheduledFor
         ? current.scheduledFor.getTime() === Date.parse(scheduledFor)
         : localDateTime(current.scheduledFor, timeZoneSchema.parse(input.timeZone)) === input.scheduledLocal);
-    const result = await executePostUpdate(userId, postId, {
-      ...content,
-      expectedUpdatedAt: session.baseUpdatedAt?.toISOString(),
-      postingMode: input.mode,
-      scheduledFor: keepTimes ? undefined : scheduledFor,
-      imageFit: input.imageFit,
-    });
-    const saved = await new PostsModel(userId).getPostById(postId);
+    const result = await executePostUpdate(
+      userId,
+      postId,
+      {
+        ...content,
+        expectedUpdatedAt: session.baseUpdatedAt?.toISOString(),
+        postingMode: input.mode,
+        scheduledFor: keepTimes ? undefined : scheduledFor,
+        imageFit: input.imageFit,
+      },
+      undefined,
+      true,
+    );
+    const saved = await new PostsModel(userId).getPostById(postId, true);
     if (!saved) throw new NotFoundError(serverMessage("The saved post could not be loaded."));
     const next = {
       ...session,
@@ -417,7 +438,7 @@ export async function commitEditor(userId: string, input: z.infer<typeof session
     return json(response);
   } catch (error) {
     // A publish attempt that may have reached a platform must never be automatically restarted.
-    const post = session.postId ? await new PostsModel(userId).getPostById(session.postId) : null;
+    const post = session.postId ? await new PostsModel(userId).getPostById(session.postId, true) : null;
     const terminalPublish = input.mode === "now" && post && ["pending", "published", "failed"].includes(post.status);
     if (!terminalPublish)
       await prisma.postEditorSession.updateMany({ where: { id: session.id, userId }, data: { committing: false } });

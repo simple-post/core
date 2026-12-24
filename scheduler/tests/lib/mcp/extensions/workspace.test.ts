@@ -1,3 +1,9 @@
+jest.mock("@/lib/youtube/api-access", () => ({
+  ...jest.requireActual("@/lib/youtube/api-access"),
+  externalPostListFilter: jest.fn(async () => ({})),
+  assertSupportedAccounts: jest.fn(),
+  assertSupportedPost: jest.fn(),
+}));
 import {
   commitEditor,
   proposeEdit,
@@ -16,6 +22,7 @@ const getPost = jest.fn();
 jest.mock("@/lib/db", () => ({ PostsModel: jest.fn().mockImplementation(() => ({ getPostById: getPost })) }));
 jest.mock("@/lib/prisma", () => ({
   prisma: {
+    connectedAccount: { findMany: jest.fn(async () => []) },
     postEditorSession: {
       count: jest.fn(),
       create: jest.fn(),
@@ -184,6 +191,8 @@ it("saves a new working copy as a draft without publishing it", async () => {
       expectedUpdatedAt: stamp.toISOString(),
       repost: { enabled: true, delayHours: 9 },
     }),
+    undefined,
+    true,
   );
 });
 

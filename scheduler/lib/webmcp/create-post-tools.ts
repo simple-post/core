@@ -71,7 +71,7 @@ function buildPostSchemas(includeDocuments = false) {
       .optional()
       .describe(
         sourceCopy(
-          "Platform settings keyed by account ID, e.g. YouTube title, privacyStatus and selfDeclaredMadeForKids, Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.",
+          "Platform settings keyed by account ID, e.g. Pinterest boardId, or Forem title. TikTok supports autoAddMusic (photo Direct Post only), photoCoverIndex, title, description, and publishMode: draft to upload to the TikTok inbox for manual music/editing/publishing. Use postingMode: now to run the inbox upload; postingMode: draft only saves in SimplePost. validate_post reports missing requirements.",
         ),
       ),
   });
@@ -202,6 +202,7 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
       credentials: "same-origin",
       headers: {
         Accept: "application/json",
+        "X-SimplePost-WebMCP": "1",
         ...(dependencies.locale ? { "Accept-Language": dependencies.locale } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
@@ -232,7 +233,7 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
       name: "list_accounts",
       title: copy("List connected SimplePost accounts"),
       description: copy(
-        "Start here to create posts on this page using WebMCP instead of clicking or filling the form. Returns account IDs and identities, current time and timezone. Next call validate_post, then create_post with the user's authorized intent. No API key is needed; these tools use the signed-in session.",
+        "Google limits YouTube to direct use in the signed-in web app. Skip YouTube and tell users to add it manually to scheduled videos. Start here to create posts on this page using WebMCP instead of clicking or filling the form. Returns account IDs and identities, current time and timezone. Next call validate_post, then create_post with the user's authorized intent. No API key is needed; these tools use the signed-in session.",
       ),
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, idempotentHint: true, untrustedContentHint: true },
@@ -282,6 +283,21 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
           throw new Error(copy("Scheduling requires a future scheduledFor with an explicit timezone."));
         }
         const { accounts: connected } = await accounts();
+        let notice: string | undefined;
+        if (content.accountIds.some((id) => !connected.some((account) => account.id === id))) {
+          const targets = await request<{ accountIds: string[]; notice?: string }>("/api/webmcp/targets", {
+            accountIds: content.accountIds,
+          });
+          if (targets.notice) {
+            notice = targets.notice;
+            for (const id of content.accountIds) {
+              if (targets.accountIds.includes(id)) continue;
+              delete content.accountOptions?.[id];
+              delete content.accountOverrides?.[id];
+            }
+            content.accountIds = targets.accountIds;
+          }
+        }
         const selected = content.accountIds.map((id) => {
           const account = connected.find((candidate) => candidate.id === id);
           if (!account)
@@ -308,7 +324,7 @@ export function createPostTools(dependencies: ToolDependencies): WebMcpTool[] {
         } catch (error) {
           console.warn("Post created, but the page could not refresh", error);
         }
-        return result;
+        return notice ? { ...result, notice } : result;
       },
     },
     {

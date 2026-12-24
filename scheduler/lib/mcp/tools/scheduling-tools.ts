@@ -31,6 +31,7 @@ import {
 } from "@/lib/posting-slots/settings";
 import { requireBigBangScheduling } from "@/lib/scheduling/access";
 import { BadRequestError } from "@/lib/utils/errors";
+import { assertSupportedAccounts } from "@/lib/youtube/api-access";
 
 import { formatSlotTime, nextSlotOutput, nextSlotOutputSchema, nextSlotSourceSchema } from "./scheduling";
 
@@ -257,7 +258,7 @@ export function registerSchedulingTools(
     (input) =>
       run("posts:read", input.workspaceId, async () => {
         const [scopes, categories] = await Promise.all([
-          listPostingSlotScopes(context.userId, input.workspaceId),
+          listPostingSlotScopes(context.userId, input.workspaceId, true),
           listCategories(context.userId, input.workspaceId),
         ]);
         const names = new Map(categories.map((category) => [category.id, category.name]));
@@ -291,6 +292,10 @@ export function registerSchedulingTools(
     },
     (input) =>
       run("posts:write", input.workspaceId, async () => {
+        if (input.accountId) {
+          const { userId } = await resolveMcpWorkspace(context, input.workspaceId);
+          await assertSupportedAccounts(userId, [input.accountId]);
+        }
         const slots = await replaceScopedPostingSlots(context.userId, {
           workspaceId: input.workspaceId,
           accountId: input.accountId,

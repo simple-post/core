@@ -14,7 +14,7 @@ import {
   inboxReplyReceiptSchema,
   inboxReplySchema,
 } from "@/lib/social/schemas";
-import { ApiError, NotFoundError } from "@/lib/utils/errors";
+import { assertSupportedAccounts, youtubeUnsupported } from "@/lib/youtube/api-access";
 
 import { mcpReconnectUrl, mcpWorkspaceId, resolveMcpWorkspace } from "../workspace-scope";
 
@@ -28,6 +28,7 @@ const likeSchema = z.object({ itemId: inboxItemIdSchema, workspaceId: mcpWorkspa
 
 function mcpInboxPlatforms({ platform, platforms }: z.infer<typeof inboxQuerySchema>) {
   const selected = platforms?.length ? platforms : platform ? [platform] : undefined;
+  if (selected?.length && selected.every((name) => name === "youtube")) youtubeUnsupported();
   return selected?.filter((name) => name !== "youtube");
 }
 
@@ -57,10 +58,6 @@ export function registerInboxTools(
         const result = await action(scope, input);
         return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
       } catch (error) {
-        // A direct item ID must not reveal that a hidden account owns the item.
-        if (error instanceof ApiError && error.code === "YOUTUBE_NOT_SUPPORTED") {
-          return onError(new NotFoundError("Social inbox item not found"));
-        }
         return onError(error);
       }
     };
@@ -80,6 +77,7 @@ export function registerInboxTools(
       },
       wrap<z.infer<typeof querySchema>>("posts:read", async ({ userId, workspaceId, canManage }, input) => {
         const platforms = mcpInboxPlatforms(input);
+        if (input.accountId) await assertSupportedAccounts(userId, [input.accountId]);
         const canManageInbox = canManage && !context.readOnly && hasMcpScope(context.scope, "posts:write");
         const empty = { items: [], accounts: [], canManage: canManageInbox };
         if (platforms?.length === 0) return empty;

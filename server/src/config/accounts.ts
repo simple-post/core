@@ -94,7 +94,11 @@ export function getAccounts(): ConfiguredAccount[] {
 export function getAccountById(id: string): ConfiguredAccount | undefined {
   const account = store.get(id);
   if (account?.platform === "youtube")
-    throw new ApiError("YouTube is unavailable through the SimplePost API.", 403, "YOUTUBE_NOT_SUPPORTED");
+    throw new ApiError(
+      "Google only allows SimplePost to offer YouTube in the signed-in web app. YouTube is unavailable through the SimplePost API.",
+      403,
+      "YOUTUBE_NOT_SUPPORTED"
+    );
   return account;
 }
 

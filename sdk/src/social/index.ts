@@ -7,6 +7,8 @@ import { XProvider } from "./x";
 import { YouTubeProvider } from "./youtube";
 
 import type {
+  MentionOptions,
+  MentionPage,
   SocialActivityAccount,
   SocialActivityCapability,
   SocialActivityPage,
@@ -43,6 +45,24 @@ export function getSocialActivityProvider(platform: string): SocialActivityProvi
 
 export function getSocialActivityCapabilities(platform: string): ReadonlySet<SocialActivityCapability> {
   return getSocialActivityProvider(platform)?.getCapabilities() ?? new Set();
+}
+
+export async function getInstagramAccountMention(
+  account: SocialActivityAccount,
+  instagramId: string,
+  mediaId: string,
+  commentId?: string,
+) {
+  if (providerKey(account.platform) !== "facebook")
+    return unsupported<SocialComment | null>(account.platform, "Instagram mentions with Facebook Login");
+  return new MetaProvider("facebook").getInstagramMention(account, instagramId, mediaId, commentId);
+}
+
+export async function listAccountMentions(account: SocialActivityAccount, options: MentionOptions = {}) {
+  const provider = getSocialActivityProvider(account.platform);
+  return provider?.listAccountMentions
+    ? provider.listAccountMentions(account, options)
+    : unsupported<MentionPage>(account.platform, "account mentions");
 }
 
 export async function listSocialPostComments(

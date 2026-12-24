@@ -1,5 +1,5 @@
 import { mediaFormatFailure } from "./media-format-validation";
-import { inspectRemoteMedia, MediaInspectionError } from "./media-inspection";
+import { inspectLocalMedia, inspectRemoteMedia, MediaInspectionError } from "./media-inspection";
 
 import { mapPlatformName } from "../platform-names";
 import { YOUTUBE_MAX_THUMBNAIL_SIZE_BYTES } from "../publishers/youtube/validation";
@@ -106,6 +106,9 @@ function collectMediaUsages(params: RemoteMediaValidationParams): MediaUsage[] {
  */
 export async function hydrateRemoteMediaSizesForAccounts(
   params: RemoteMediaValidationParams,
+  // A server-owned storage adapter can resolve its own objects to files.
+  // Never take a path from media metadata or skip inspection of the bytes.
+  storedFile?: (url: string) => string | undefined,
 ): Promise<ValidationIssue[]> {
   const usagesByUrl = new Map<string, MediaUsage[]>();
 
@@ -127,10 +130,10 @@ export async function hydrateRemoteMediaSizesForAccounts(
         failures.push(
           await (async () => {
             try {
-              const inspection = await inspectRemoteMedia(
-                url,
-                key.startsWith("direct:") ? { maxRedirects: 0 } : undefined,
-              );
+              const path = storedFile?.(url);
+              const inspection = path
+                ? await inspectLocalMedia(path)
+                : await inspectRemoteMedia(url, key.startsWith("direct:") ? { maxRedirects: 0 } : undefined);
               const measuredSize = inspection.size;
               const oversized: ValidationIssue[] = [];
               for (const usage of matchingUsages) {

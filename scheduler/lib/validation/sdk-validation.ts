@@ -17,6 +17,8 @@ import { requireBigBang, requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
 import { recordFittedSource } from "@/lib/media-library/usage";
+import { localSeriesStorage } from "@/lib/media-series/local-storage";
+import { assertMentionAccess } from "@/lib/outbound-mentions";
 import { assertInstagramPublishingAccess } from "@/lib/posting/instagram-publishing-access";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
@@ -71,6 +73,7 @@ export async function validatePostForAccounts(params: {
       id: { in: params.accountIds },
     },
   });
+  await assertMentionAccess(params.userId, accounts, params.accountOptions);
   await assertInstagramPublishingAccess(
     params.userId,
     accounts,
@@ -123,13 +126,17 @@ export async function validatePostForAccounts(params: {
   // boundary is used by the HTTP API, MCP tools, and scheduled posts. Updating
   // the objects in place also ensures create/update callers persist the
   // measured value instead of 0 or stale metadata.
-  const inspectionFailures = await hydrateRemoteMediaSizesForAccounts({
+  const inspectionInput = {
     media: params.media,
     accounts: resolvedAccounts,
     accountOptions: params.accountOptions,
     accountOverrides: params.accountOverrides,
     thread: params.thread,
-  });
+  };
+  const local = localSeriesStorage(params.userId);
+  const inspectionFailures = local
+    ? await hydrateRemoteMediaSizesForAccounts(inspectionInput, local.resolve)
+    : await hydrateRemoteMediaSizesForAccounts(inspectionInput);
 
   const validation = validatePostForResolvedAccounts({
     mediaFormatHints: false,

@@ -23,6 +23,7 @@ function Editor() {
       value: draft.message,
       onChange: (event: React.ChangeEvent<HTMLInputElement>) => draft.setMessage(event.target.value),
     }),
+    createElement("span", { "data-testid": "version" }, draft.expectedUpdatedAt),
     createElement("span", { "data-testid": "accounts" }, draft.selectedAccountIds.join(",")),
     createElement("button", { onClick: () => draft.saveRecoveryDraft("/posts/saved/edit", ["failed"]) }, "Reconnect"),
     createElement("button", { onClick: draft.clearRecoveryDraft }, "Saved successfully"),
@@ -37,6 +38,28 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/posts/saved/edit");
 });
 afterEach(cleanup);
+
+it("keeps the original edit version across a refetch and reconnect", async () => {
+  const view = (updatedAt: Date) =>
+    createElement(PostDraftProvider, {
+      initialDraft: buildExistingPostDraft(
+        { message: "Saved", accountIds: [], updatedAt } as unknown as SocialPost,
+        "edit",
+      ),
+      children: createElement(Editor),
+    });
+  const original = new Date("2030-01-01T10:00:00Z");
+  const newer = new Date("2030-01-01T11:00:00Z");
+  const editor = render(view(original));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Local edit" } });
+  editor.rerender(view(newer));
+  expect(screen.getByTestId("version").textContent).toBe(original.toISOString());
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+  editor.unmount();
+  window.history.replaceState(null, "", "/posts/saved/edit?resumeDraft=1");
+  render(view(newer));
+  await waitFor(() => expect(screen.getByTestId("version").textContent).toBe(original.toISOString()));
+});
 
 it("restores edited content and only failed destinations after a full-page reconnect, once", async () => {
   const editor = mount();

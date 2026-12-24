@@ -13,7 +13,6 @@ import { measureMcpTool } from "@/lib/analytics/tool-measurement";
 import { withErrorContext } from "@/lib/error-reporting";
 import { createServerCopy, serverMessage } from "@/lib/i18n/server";
 import { localizeStandardSchema } from "@/lib/i18n/standard-schema";
-import { filterToolFields } from "@/lib/mcp/filter-tool-fields";
 import { mcpUiTranslation, withMcpUiTranslation } from "@/lib/mcp/locale";
 import { toMcpErrorDiagnostic } from "@/lib/mcp/tool-errors";
 import { PHOTO_VIDEO_TOOLS } from "@/lib/photo-video/access";
@@ -31,7 +30,21 @@ import type {
 
 type Result = CallToolResult | InputRequiredResult;
 type Server = Pick<McpServer, "registerTool">;
-type ToolAccess = { instagramDiscovery?: boolean; bigBangEnabled?: boolean; userId: string; readOnly?: boolean };
+type ToolAccess = {
+  userId: string;
+  readOnly?: boolean;
+  teamOnly?: boolean;
+  videoOnly?: boolean;
+  instagramAdvanced?: boolean;
+};
+// Shopping is hidden from tool instructions without access. Saved tags stay readable and are kept on updates.
+const SHOPPING_FIELDS = new Set(["productTags"]);
+const PERSONAL_TRIAL_READS = new Set([
+  "open_simplepost_workspace",
+  "get_simplepost_workspace",
+  "list_inbox_items",
+  "get_feed_status",
+]);
 const SAVED_DATA_TOOLS = new Set([
   "list_accounts",
   "inspect_posts",
@@ -77,7 +90,6 @@ export function registerMeasuredTool(
   config: McpUiAppToolConfig,
   callback: (input: never, ctx: ServerContext) => Result | Promise<Result>,
 ): RegisteredTool {
-  const hidden = context.instagramDiscovery && context.bigBangEnabled ? undefined : new Set(["productTags"]);
   const locale = mcpUiTranslation().locale;
   const copy = createServerCopy(locale);
   // Preserve schema inference and SDK validation while measuring calls and
@@ -93,7 +105,13 @@ export function registerMeasuredTool(
         async () => {
           if (
             context.readOnly &&
+            !(
+              name === "lookup_mention_candidates" &&
+              context.teamOnly &&
+              (input as { workspaceId?: string }).workspaceId
+            ) &&
             !PHOTO_VIDEO_TOOLS.has(name) &&
+            (context.teamOnly || context.videoOnly || !PERSONAL_TRIAL_READS.has(name)) &&
             (!SAVED_DATA_TOOLS.has(name) || (name === "show_post_preview" && !(input as { postId?: string }).postId))
           ) {
             await recordFunnelEvent(context.userId, "billing_denied", {
@@ -121,12 +139,9 @@ export function registerMeasuredTool(
               _meta: { "simplepost/retryable": false, "simplepost/error": diagnostic },
             };
           }
-          const result = await withErrorContext(
-            { toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" },
-            () => callback(input, ctx),
+          return withErrorContext({ toolName: name, area: "mcp.tool", userId: context.userId, surface: "mcp" }, () =>
+            callback(input, ctx),
           );
-          if (!hidden || !result.structuredContent || typeof result.structuredContent !== "object") return result;
-          return { ...result, structuredContent: filterToolFields(result.structuredContent, hidden) };
         },
         locale,
       ),
@@ -143,7 +158,7 @@ export function registerMeasuredTool(
           ? (config.inputSchema as StandardSchemaWithJSON)
           : z.object((config.inputSchema ?? {}) as z.ZodRawShape),
         copy,
-        hidden,
+        context.instagramAdvanced ? undefined : SHOPPING_FIELDS,
       ),
       ...(config.outputSchema
         ? {
@@ -152,7 +167,6 @@ export function registerMeasuredTool(
                 ? (config.outputSchema as StandardSchemaWithJSON)
                 : z.object(config.outputSchema as z.ZodRawShape),
               copy,
-              hidden,
             ),
           }
         : {}),

@@ -26,6 +26,15 @@ it.each([
   expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({ action: "complete", uploadId: "ticket" });
 });
 
+it.each([
+  ["empty.jpg", "image/jpeg", ""],
+  ["deck.pdf", "application/pdf", "%PDF-1.4"],
+])("rejects %s before reserving photo storage", async (name, type, content) => {
+  const fetcher = jest.spyOn(global, "fetch");
+  await expect(saveToMedia(new File([content], name, { type }))).rejects.toThrow(/empty|Unsupported file format/i);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it("rejects unknown types before starting a reservation", async () => {
   const fetcher = jest.spyOn(global, "fetch");
   await expect(saveToMedia(new File(["data"], "file.xyz"))).rejects.toThrow("Unsupported file format");

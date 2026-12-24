@@ -1,3 +1,5 @@
+import { PLAN_KEYS } from "@/lib/billing/plans";
+
 import type Stripe from "stripe";
 
 /** Only a real, recent, positive-value settled checkout is a paid conversion. */
@@ -7,7 +9,7 @@ export function paidConversion(
     "mode" | "status" | "payment_status" | "livemode" | "amount_total" | "created" | "metadata"
   >,
   now = Date.now(),
-): { plan: string } | null {
+): { plan: string; interval?: string } | null {
   const age = now / 1000 - session.created;
   const plan = session.metadata?.planKey;
   if (
@@ -20,8 +22,8 @@ export function paidConversion(
     age < 0 ||
     age > 86_400 ||
     !plan ||
-    !["basic", "advanced", "pro"].includes(plan)
+    !(PLAN_KEYS as readonly string[]).includes(plan)
   )
     return null;
-  return { plan };
+  return { plan, ...(session.metadata?.interval ? { interval: session.metadata.interval } : {}) };
 }

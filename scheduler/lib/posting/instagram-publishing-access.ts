@@ -1,13 +1,11 @@
 import { Feature } from "@prisma/client";
 
-import { requireInstagramDiscovery, hasFeature } from "@/lib/features";
+import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { ForbiddenError } from "@/lib/utils/errors";
 import type { AccountOptionsMap, AccountOverridesMap, MediaFile } from "@/types";
 
 const BIGBANG_OPTION_KEYS = [
-  "collaborators",
-  "userTags",
   "locationId",
   "shareToFeed",
   "coverUrl",
@@ -53,13 +51,6 @@ export async function assertInstagramPublishingAccess(
   media: MediaFile[] | undefined,
   accountOverrides?: AccountOverridesMap,
 ): Promise<void> {
-  if (
-    accounts.some(
-      (a) =>
-        a.platform.toLowerCase() === "instagram" && optionIsSet("productTags", accountOptions?.[a.id]?.productTags),
-    )
-  )
-    await requireInstagramDiscovery(userId);
   if (!instagramPublishingRequiresBigBang(accounts, accountOptions, media, accountOverrides)) return;
   if (await hasFeature(userId, Feature.BIGBANG)) return;
   throw new ForbiddenError(

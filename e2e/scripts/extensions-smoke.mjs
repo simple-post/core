@@ -320,7 +320,7 @@ window.addEventListener('message', async event => {
    else if(name==='get_workspace_connections'&&args.workspaceId===teamChoice.id) result={accounts:teamAccounts};
    else if(name==='get_tiktok_creator_info') result={creatorInfo:{creatorUsername:'simplepost',privacyLevelOptions:['PUBLIC_TO_EVERYONE','SELF_ONLY'],commentDisabled:false,duetDisabled:false,stitchDisabled:false,canPost:true}};
    else if(name==='upload_media') result={type:'image',url:location.origin+'/test-image.png',filename:'test-image.png',size:10,mimeType:'image/png'};
-   else if(name==='inspect_posts' && args.postId==='quote-source') result={posts:[{id:'quote-source',message:'An earlier launch post.',status:'posted',scheduledFor:null}]};
+   else if(name==='inspect_posts' && args.postId==='quote-source') result={posts:[{id:'quote-source',message:'An earlier launch post.',accountIds:['x'],status:'posted',scheduledFor:null}]};
    else if(name==='list_accounts') result={accounts:launch.accounts,connectionLinks:[{platform:'bluesky',name:'Bluesky',connectionType:'oauth',url:'https://app.simplepost.social/accounts?onboarding=connect&platform=bluesky&handoffToken=fixture'}]};
    else if(name==='update_workspace_post'&&args.workspaceId===teamChoice.id) {
      const command=args.command;
@@ -1054,6 +1054,7 @@ try {
   await page.goto(`${base}/?image-fitting`);
   await ui.getByRole("button", { name: "Create post" }).click();
   await expect(ui.getByText("An earlier launch post.", { exact: true })).toBeVisible();
+  await expect(ui.getByText(/The quoted post is not on LinkedIn\./)).toBeVisible();
   await ui.getByRole("button", { name: "Remove quoted post" }).click();
   await expect(ui.getByText("An earlier launch post.", { exact: true })).toHaveCount(0);
   await expect(ui.getByRole("button", { name: "Fit images…" })).toHaveCount(0);

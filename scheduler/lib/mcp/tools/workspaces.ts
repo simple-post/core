@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { disconnectAccount } from "@/lib/accounts/disconnect";
 import { API_UPLOAD_MAX_BYTES } from "@/lib/media-limits";
+import { allowedPlatforms } from "@/lib/outbound-mentions";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, NotFoundError } from "@/lib/utils/errors";
 import {
@@ -183,7 +184,13 @@ export function registerWorkspaceTools(
       { appOnly: true },
       async ({ workspaceId }) => {
         // Team records use the same JSON representation as the authenticated web screen.
-        const snapshot = JSON.stringify(await readWorkspace(actor, workspaceId));
+        const details = await readWorkspace(actor, workspaceId);
+        const outbound = await allowedPlatforms(details.creatorId, actor.id);
+        const accounts = details.accounts.map((account) => ({
+          ...account,
+          ...(outbound.includes(account.platform) && { outboundMentionsEnabled: true }),
+        }));
+        const snapshot = JSON.stringify({ ...details, accounts });
         return {
           structuredContent: { ready: true },
           content: [{ type: "text", text: "Read a team workspace" }],
@@ -245,7 +252,7 @@ export function registerWorkspaceTools(
     {},
     async ({ workspaceId }) => {
       const scope = await resolveMcpWorkspace(context, workspaceId);
-      const accounts = await listAccounts(scope.userId, workspaceId);
+      const accounts = await listAccounts(scope.userId, workspaceId, scope.canEdit, context.userId);
       const query = new URLSearchParams({ workspace: workspaceId, onboarding: "connect" });
       return result({
         workspaceId,

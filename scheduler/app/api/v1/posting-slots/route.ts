@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { requireAuth, requireReadAuth } from "@/lib/middleware/auth";
 import {
   getUserPostingSlots,
   saveSlotChanges,
@@ -11,6 +10,7 @@ import {
   updateUserPostingSlots,
 } from "@/lib/posting-slots/settings";
 import { isBigBangEnabled, requireBigBangScheduling } from "@/lib/scheduling/access";
+import { requireSchedulingSession } from "@/lib/scheduling/request-auth";
 import { handleApiError } from "@/lib/utils/errors";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +25,9 @@ function workspaceParam(req: NextRequest): string | null {
 // workspace with `?workspace=`.
 export async function GET(req: NextRequest) {
   try {
-    const session = await requireReadAuth(req);
-    const userId = session.user.id;
     const workspaceId = workspaceParam(req);
+    const session = await requireSchedulingSession(req, workspaceId);
+    const userId = session.user.id;
     if (workspaceId) await requireBigBangScheduling(userId);
 
     if (!(await isBigBangEnabled(userId))) {
@@ -46,10 +46,10 @@ export async function GET(req: NextRequest) {
 // are untouched. `accountId`, `categoryId` and `workspace` are BIGBANG-only.
 export async function PUT(req: NextRequest) {
   try {
-    const session = await requireAuth(req);
+    const workspaceId = workspaceParam(req);
+    const session = await requireSchedulingSession(req, workspaceId);
     const userId = session.user.id;
     const body = scopedPostingSlotsRequestSchema.parse(await req.json());
-    const workspaceId = workspaceParam(req);
     const accountId = body.accountId ?? null;
     const categoryId = body.categoryId ?? null;
 
@@ -69,10 +69,11 @@ export async function PUT(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const { user } = await requireAuth(req);
+    const workspaceId = workspaceParam(req);
+    const { user } = await requireSchedulingSession(req, workspaceId);
     await requireBigBangScheduling(user.id);
     const { changes } = slotChangesSchema.parse(await req.json());
-    await saveSlotChanges(user.id, workspaceParam(req), changes);
+    await saveSlotChanges(user.id, workspaceId, changes);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error, req);

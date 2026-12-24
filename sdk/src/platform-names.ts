@@ -193,12 +193,12 @@ export function generatePostUrl(platform: string, postId: string, ctx: PostUrlCo
         : undefined;
     }
     case "telegram": {
-      // Telegram only has public post URLs for public channels (@-handles).
+      // Telegram only has public post URLs for public channels and supergroups.
+      // Their numeric IDs start with -100; a person's username never links to a message.
       const chatId = ctx.platformAccountId || "";
-      if (chatId.startsWith("@")) {
-        return `https://t.me/${chatId.replace("@", "")}/${postId}`;
-      }
-      return undefined;
+      const publicName = chatId.startsWith("-100") ? ctx.username : undefined;
+      const handle = chatId.startsWith("@") ? chatId : publicName;
+      return handle ? `https://t.me/${handle.replace("@", "")}/${postId}` : undefined;
     }
     case "bluesky": {
       if (postId.startsWith("at://")) {

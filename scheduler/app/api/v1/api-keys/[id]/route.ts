@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { assertPlanFeature } from "@/lib/billing/subscriptions";
 import { serverMessage } from "@/lib/i18n/server";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +30,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   try {
     const session = await requireBrowserSession(req);
     const { id } = await params;
-    await assertPlanFeature(session.user.id, "apiAccess", { action: "revoke_api_key" });
+    // Owners can revoke credentials even after downgrading.
     const apiKey = await prisma.apiKey.findUnique({ where: { id } });
 
     if (!apiKey) {

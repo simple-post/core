@@ -11,6 +11,7 @@ import { TeamPosts } from "@/components/workspaces/team-posts";
 import type { FileInfo, Run, Workspace } from "@/components/workspaces/types";
 import { workspaceHref } from "@/components/workspaces/workspace-href";
 import { AccountOptionsView, type PinterestBoard } from "@/features/platform-options/account-options-view";
+import { manualMentions } from "@/features/platform-options/people-tags";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { TikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 
@@ -37,8 +38,8 @@ export function WidgetTeamWorkspace({
   workspaceId,
   appOrigin,
   canCollaborate,
-  instagramDiscovery = false,
   instagramPublishing = false,
+  instagramAdvanced = false,
   view,
   onChange,
 }: {
@@ -46,8 +47,8 @@ export function WidgetTeamWorkspace({
   workspaceId: string;
   appOrigin: string;
   canCollaborate: boolean;
-  instagramDiscovery?: boolean;
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
   view: TeamView | null;
   onChange: (view: TeamView | null) => void;
 }) {
@@ -61,6 +62,10 @@ export function WidgetTeamWorkspace({
   const accounts = useMemo(
     () => (query.data?.accounts ?? []).map((account) => ({ ...account, email: null })),
     [query.data?.accounts],
+  );
+  const outboundAccounts = useMemo(
+    () => accounts.filter((account) => account.outboundMentionsEnabled).map((account) => manualMentions(account)),
+    [accounts],
   );
   const loadBoards = useCallback(
     async (accountId: string) => {
@@ -172,12 +177,13 @@ export function WidgetTeamWorkspace({
               close={() => onChange(post ? { kind: "post", id: post.id } : null)}
               renderAccountOptions={(props) => (
                 <AccountOptionsView
-                  instagramDiscovery={instagramDiscovery}
                   {...props}
                   accounts={accounts}
+                  outbound={outboundAccounts}
                   loadBoards={loadBoards}
                   loadTikTokCreator={loadTikTokCreator}
                   allowThumbnailUpload={!!upload}
+                  instagramAdvanced={instagramAdvanced}
                   instagramPublishing={instagramPublishing}
                 />
               )}

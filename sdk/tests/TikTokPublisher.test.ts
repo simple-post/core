@@ -317,9 +317,13 @@ describe("TikTokPublisher", () => {
       expect(mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.includes("creator_info"))).toHaveLength(
         1,
       );
-      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith("/v2/post/publish/status/fetch/", {
-        publish_id: "publish_3",
-      });
+      expect(mockAxiosInstance.post).toHaveBeenLastCalledWith(
+        "/v2/post/publish/status/fetch/",
+        {
+          publish_id: "publish_3",
+        },
+        expect.objectContaining({ transformResponse: expect.any(Function) }),
+      );
     });
 
     it("stops after three rejected sessions without retaining tokens or signed URLs", async () => {
@@ -378,7 +382,11 @@ describe("TikTokPublisher", () => {
       expect(calls[6][2]?.headers?.["Content-Range"]).toBe(`bytes 0-10485759/${size}`);
       expect(calls.at(-1)?.[2]?.headers?.["Content-Range"]).toBe(`bytes 62914560-${size - 1}/${size}`);
       expect(mockAxiosInstance.post.mock.calls.filter(([url]: [string]) => url.includes("status/fetch"))).toEqual([
-        ["/v2/post/publish/status/fetch/", { publish_id: "publish_2" }],
+        [
+          "/v2/post/publish/status/fetch/",
+          { publish_id: "publish_2" },
+          expect.objectContaining({ transformResponse: expect.any(Function) }),
+        ],
       ]);
     });
 
@@ -711,6 +719,7 @@ describe("TikTokPublisher", () => {
       expect(mockAxiosInstance.post).toHaveBeenCalledWith(
         "/v2/post/publish/status/fetch/",
         expect.objectContaining({ publish_id: "publish_123" }),
+        expect.objectContaining({ transformResponse: expect.any(Function) }),
       );
     });
 

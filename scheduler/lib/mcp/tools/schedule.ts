@@ -6,6 +6,7 @@ import { getConnectAccountsUrl, hasConnectedAccounts } from "@/lib/mcp/connect-g
 import type { McpToolAuthContext } from "@/lib/mcp/server";
 import { mcpWorkspaceId } from "@/lib/mcp/workspace-scope";
 import { localDateTime } from "@/lib/posting/local-date-time";
+import { loadOccupiedMinutes, NEXT_SLOT_HORIZON_DAYS } from "@/lib/posting-slots/next-slot";
 import {
   getUserPostingSlots,
   loadWorkspaceSlotScopes,
@@ -393,7 +394,7 @@ function scopedSlotSources(
 export async function getEditorScheduleSlots(userId: string, timeZone: string, excludePostId?: string) {
   const now = new Date();
   const today = calendarDateForInstant(now, timeZone);
-  const finalDay = addCalendarDays(today, 60);
+  const finalDay = addCalendarDays(today, NEXT_SLOT_HORIZON_DAYS);
   const slots = await getUserPostingSlots(userId);
   const nextSlots = new Map<string, Date>();
 
@@ -409,25 +410,19 @@ export async function getEditorScheduleSlots(userId: string, timeZone: string, e
   }
 
   const upcoming = [...nextSlots].slice(0, 14);
-  const posts =
-    upcoming.length === 0
-      ? []
-      : await prisma.post.findMany({
-          where: {
-            userId,
-            workspaceReviewId: null,
-            status: "scheduled",
-            id: { not: excludePostId },
-            scheduledFor: { gte: now, lt: new Date(upcoming.at(-1)![1].getTime() + 60_000) },
-          },
-          select: { scheduledFor: true },
-        });
-  const occupied = new Set(
-    posts.flatMap((post) => (post.scheduledFor ? [localDateTime(post.scheduledFor, timeZone)] : [])),
-  );
+  // The editor offers one time for all accounts. Reserve a minute if any
+  // destination would conflict, using the same rules as next-slot scheduling.
+  const occupied =
+    upcoming.length > 0
+      ? await loadOccupiedMinutes({ ownerId: userId, workspaceId: null }, timeZone, now, excludePostId)
+      : new Map<string, Set<string>>();
+  const bookings = [...occupied.values()];
   return {
     hasConfiguredSlots: slots.length > 0,
-    slots: upcoming.map(([key, instant]) => ({ date: instant.toISOString(), booked: occupied.has(key) })),
+    slots: upcoming.map(([key, instant]) => ({
+      date: instant.toISOString(),
+      booked: bookings.some((minutes) => minutes.has(key)),
+    })),
   };
 }
 
@@ -612,6 +607,7 @@ export async function getSchedule(
           : occupiedMinutes.has(key);
         if (occupied) continue;
         const instant = zonedDateTimeToInstant(date, slot.time, timeZone);
+        if (localDateTime(instant, timeZone) !== key) continue;
         const isPast = instant <= now;
         entries.push({
           id: source.accountId ? `slot:${key}:${source.accountId}` : `slot:${key}`,

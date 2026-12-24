@@ -14,7 +14,7 @@ export type PostCardData = {
   status: string;
   errorDetails?: Record<string, unknown> | null;
   quotePostId?: string | null;
-  media: Array<{ type: string; url: string; thumbnailUrl?: string | null; filename?: string }>;
+  media: Array<{ type: string; url: string; thumbnailUrl?: string | null; filename?: string; altText?: string | null }>;
 };
 export function PostCardView({
   post,
@@ -57,10 +57,21 @@ export function PostCardView({
               {post.media[0].thumbnailUrl || post.media[0].type === "image" ? (
                 <img
                   src={post.media[0].thumbnailUrl || post.media[0].url}
-                  alt={post.media[0].filename ?? ""}
+                  alt={post.media[0].altText?.trim() || post.media[0].filename || ""}
                   className="w-full h-full object-cover"
                   loading="lazy"
                   onError={(event) => {
+                    const file = post.media[0];
+                    if (
+                      file.type === "image" &&
+                      file.thumbnailUrl &&
+                      event.currentTarget.getAttribute("src") === file.thumbnailUrl &&
+                      file.url &&
+                      file.url !== file.thumbnailUrl
+                    ) {
+                      event.currentTarget.src = file.url;
+                      return;
+                    }
                     if (onImageError) onImageError(event);
                     else event.currentTarget.style.visibility = "hidden";
                   }}

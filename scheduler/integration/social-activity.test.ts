@@ -1,10 +1,18 @@
-import { likeSocialItem, listSocialPostComments, listSocialPostQuotes, replyToSocialComment } from "@simple-post/sdk";
+import {
+  getInstagramAccountMention,
+  listAccountMentions,
+  likeSocialItem,
+  listSocialPostComments,
+  listSocialPostQuotes,
+  replyToSocialComment,
+} from "@simple-post/sdk";
 
 import { upsertConnectedAccount } from "@/lib/oauth/upsert";
 import { prisma } from "@/lib/prisma";
 import { encryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
 import {
   getSocialInbox,
+  receiveInstagramMention,
   refreshSocialInbox,
   runBackgroundInboxRefresh,
   sendSocialLike,
@@ -13,6 +21,8 @@ import {
 
 jest.mock("@simple-post/sdk", () => ({
   ...jest.requireActual("@simple-post/sdk"),
+  getInstagramAccountMention: jest.fn(),
+  listAccountMentions: jest.fn(),
   likeSocialItem: jest.fn(),
   listSocialPostComments: jest.fn(),
   listSocialPostQuotes: jest.fn(),
@@ -40,6 +50,15 @@ beforeEach(async () => {
     data: userIds.map((id) => ({ id, email: `${id}@example.invalid`, name: "Local review" })),
   });
   await prisma.userFeature.create({ data: { userId, feature: "SOCIAL_INBOX" } });
+  await prisma.userFeature.createMany({
+    data: [
+      { userId, feature: "INBOUND_MENTIONS_X" },
+      { userId, feature: "INBOUND_MENTIONS_INSTAGRAM" },
+      { userId, feature: "INBOUND_MENTIONS_TELEGRAM" },
+      { userId, feature: "INBOUND_MENTIONS_BLUESKY" },
+      { userId, feature: "INBOUND_MENTIONS_LINKEDIN" },
+    ],
+  });
   await prisma.connectedAccount.create({
     data: {
       id: accountId,
@@ -386,7 +405,11 @@ it("resumes automatic reads without disturbing manual pagination or prompting re
   });
   expect(listSocialPostQuotes).toHaveBeenCalled();
   const stored = await prisma.socialActivitySync.findUniqueOrThrow({ where: { accountId } });
-  expect(stored).toMatchObject({ providerCursor: "manual-page-next-next", targetIndex: 0, phase: "comments" });
+  expect(stored).toMatchObject({
+    providerCursor: "manual-page-next-next-next-next",
+    targetIndex: 0,
+    phase: "comments",
+  });
   const inbox = await getSocialInbox(userId);
   expect(inbox.accounts[0]).toMatchObject({ hasMore: true });
   expect(inbox.accounts[0].permissionUrl).toBeUndefined();
@@ -499,6 +522,102 @@ it("reads the newest Bluesky roots first, then resumes paginated quotes and thre
     targetIndex: 0,
     phase: "comments",
   });
+});
+
+async function addPosts(targetAccountId: string, days: number[]) {
+  for (const [index, daysAgo] of days.entries()) {
+    const at = new Date(Date.now() - daysAgo * 24 * 60 * 60_000 - index * 60_000);
+    const nativeId = String(9000 + index);
+    await prisma.post.create({
+      data: {
+        userId,
+        message: nativeId,
+        status: "published",
+        createdAt: at,
+        publishedAt: at,
+        accounts: { connect: { id: targetAccountId } },
+        accountResults: { [targetAccountId]: { accountId: targetAccountId, success: true, postId: nativeId } },
+      },
+    });
+  }
+}
+
+function recordReads(commentedPostId?: string) {
+  const reads: string[] = [];
+  jest.mocked(listSocialPostComments).mockImplementation(async (_, { nativePostId }) => {
+    reads.push(`comments ${nativePostId}`);
+    return {
+      ok: true,
+      data: {
+        data:
+          nativePostId === commentedPostId
+            ? [{ nativeId: "late-comment", nativePostId, body: "Comment on an older post", canReply: true }]
+            : [],
+      },
+    };
+  });
+  jest.mocked(listSocialPostQuotes).mockImplementation(async (_, { nativePostId }) => {
+    reads.push(`quotes ${nativePostId}`);
+    return { ok: true, data: { data: [] } };
+  });
+  return reads;
+}
+
+const makeDue = (id: string) =>
+  prisma.socialActivitySync.update({ where: { accountId: id }, data: { lastAttemptAt: new Date(0) } });
+
+it("alternates automatic checks between the newest posts and older ones from the last 30 days", async () => {
+  await prisma.post.deleteMany({ where: { userId } });
+  await prisma.connectedAccount.update({ where: { id: accountId }, data: { platform: "youtube" } });
+  await addPosts(accountId, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 45]);
+  // A post that failed on another network has no publish date.
+  await prisma.post.updateMany({ where: { userId, message: "9011" }, data: { status: "failed", publishedAt: null } });
+  const reads = recordReads("9009");
+  const pass = async () => {
+    reads.length = 0;
+    await runBackgroundInboxRefresh();
+    await makeDue(accountId);
+    return reads.map((read) => read.replace("comments ", ""));
+  };
+  const newest = ["9000", "9001", "9002", "9003", "9004"];
+
+  expect(await pass()).toEqual(newest);
+  // The first older batch only holds posts that were just read.
+  expect(await pass()).toEqual(newest);
+  expect(await pass()).toEqual(["9005", "9006", "9007", "9008", "9009"]);
+  const inbox = await getSocialInbox(userId, { platform: "youtube" });
+  expect(inbox.items).toMatchObject([{ body: "Comment on an older post" }]);
+  expect(await pass()).toEqual(newest);
+  expect(await pass()).toEqual(["9010", "9011"]);
+  expect(await pass()).toEqual(newest);
+});
+
+it("keeps automatic X checks on the newest posts and reads replies before quotes", async () => {
+  await prisma.post.deleteMany({ where: { userId } });
+  await addPosts(accountId, [0, 1, 2, 3, 4, 5, 6]);
+  const reads = recordReads();
+  const newest = ["9000", "9001", "9002", "9003", "9004"];
+  for (let tick = 0; tick < 12; tick += 1) {
+    await runBackgroundInboxRefresh();
+    await makeDue(accountId);
+  }
+  expect(reads).toEqual([
+    ...newest.map((id) => `comments ${id}`),
+    ...newest.map((id) => `quotes ${id}`),
+    "comments 9000",
+    "comments 9001",
+  ]);
+});
+
+it("reaches the tenth newest X post on the second manual check and reports what it found", async () => {
+  await prisma.post.deleteMany({ where: { userId } });
+  await addPosts(accountId, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const reads = recordReads("9009");
+  await expect(refreshSocialInbox(userId, { reset: true })).resolves.toMatchObject({ newItems: 0, hasMore: true });
+  expect(reads).toHaveLength(5);
+  await expect(refreshSocialInbox(userId)).resolves.toMatchObject({ newItems: 1, hasMore: true });
+  expect(reads).toEqual(Array.from({ length: 10 }, (_, index) => `comments ${9000 + index}`));
+  expect(await refreshSocialInbox(userId, { automatic: true })).not.toHaveProperty("newItems");
 });
 
 it("reports provider restrictions and missing X like permissions alongside a connection with no tracked posts", async () => {
@@ -882,4 +1001,133 @@ describe("Threads native replies", () => {
     await expect(sendSocialReply(userId, input)).resolves.toMatchObject({ status: "sent" });
     expect(replyToSocialComment).toHaveBeenCalledTimes(1);
   });
+});
+it("serializes paid mention reads across requests and resumes without an owned post or duplicate rows", async () => {
+  const prior = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "x";
+  try {
+    const mention = {
+      nativeId: "702",
+      nativePostId: "700",
+      kind: "mention" as const,
+      body: "@owner hi",
+      canReply: true,
+    };
+    jest.mocked(listAccountMentions).mockResolvedValue({ ok: true, data: { data: [mention] } });
+    const refresh = () => refreshSocialInbox(userId, { mentions: true, platform: "x", reset: true });
+    await Promise.all([refresh(), refresh()]);
+    await refresh();
+    expect(listAccountMentions).toHaveBeenCalledTimes(1);
+    const inbox = await getSocialInbox(userId, { kind: "mention" });
+    expect(inbox.items).toHaveLength(1);
+    expect(inbox.items[0].postId).toBeUndefined();
+    expect(inbox.items[0].sourcePreview).toBeUndefined();
+    await expect(sendSocialReply(userId, { ...input, itemId: inbox.items[0].id })).resolves.toMatchObject({
+      status: "sent",
+    });
+    await prisma.socialMentionSync.updateMany({ where: { accountId }, data: { nextAttemptAt: new Date(0) } });
+    await refresh();
+    expect(listAccountMentions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ accountId }),
+      expect.objectContaining({ sinceId: "702", limit: 10 }),
+    );
+    expect(await prisma.socialActivityItem.count({ where: { accountId, kind: "mention" } })).toBe(1);
+  } finally {
+    if (prior === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = prior;
+  }
+});
+
+it("queues signed Instagram notifications, retries failure, and hydrates a delivery exactly once", async () => {
+  const prior = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "instagram";
+  try {
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: { platform: "facebook", scope: "instagram_basic instagram_manage_comments pages_manage_metadata" },
+    });
+    await prisma.socialMentionSync.create({ data: { accountId, stream: "instagram", managedInstagramId: "80" } });
+    await Promise.all([receiveInstagramMention("80", "90"), receiveInstagramMention("80", "90")]);
+    expect(await prisma.instagramMentionDelivery.count({ where: { accountId } })).toBe(1);
+    expect(getInstagramAccountMention).not.toHaveBeenCalled();
+    jest.mocked(listAccountMentions).mockResolvedValue({ ok: true, data: { data: [], managedInstagramId: "80" } });
+    jest
+      .mocked(getInstagramAccountMention)
+      .mockResolvedValueOnce({ ok: false, error: { code: "rate_limited", message: "Try again" } })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { nativeId: "ig-mention:90", nativePostId: "90", kind: "mention", body: "@test", canReply: true },
+      });
+    await refreshSocialInbox(userId, { mentions: true, platform: "instagram" });
+    expect(await prisma.instagramMentionDelivery.findFirst({ where: { accountId } })).toMatchObject({
+      attempts: 1,
+      lastError: "rate_limited",
+    });
+    await prisma.instagramMentionDelivery.updateMany({ where: { accountId }, data: { nextAttemptAt: new Date(0) } });
+    await refreshSocialInbox(userId, { mentions: true, platform: "instagram" });
+    expect(await prisma.instagramMentionDelivery.count({ where: { accountId } })).toBe(0);
+    const hydrated = await getSocialInbox(userId, { platform: "instagram" });
+    expect(hydrated.items).toHaveLength(1);
+    await receiveInstagramMention("80", "90");
+    await refreshSocialInbox(userId, { mentions: true, platform: "instagram" });
+    expect(getInstagramAccountMention).toHaveBeenCalledTimes(2);
+  } finally {
+    if (prior === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = prior;
+  }
+});
+
+it("limits LinkedIn mention reads and actions to the connecting owner's web inbox", async () => {
+  await prisma.socialActivityItem.update({
+    where: { id: itemId },
+    data: { kind: "mention", platform: "linkedin", postId: null },
+  });
+  const web = await getSocialInbox(userId);
+  expect(web.items).toMatchObject([{ id: itemId, canReply: false }]);
+  const external = await getSocialInbox(userId, { hideLinkedInMentions: true });
+  expect(external.items).toHaveLength(0);
+  await expect(sendSocialReply(userId, { ...input, hideLinkedInMentions: true })).rejects.toThrow("not found");
+  await expect(sendSocialLike(userId, itemId, null, true, true)).rejects.toThrow("not found");
+});
+
+it("promotes a mention to an owned reply when the same native item is subsequently found in a conversation", async () => {
+  await prisma.socialActivityItem.update({ where: { id: itemId }, data: { kind: "mention", postId: null } });
+  jest.mocked(listSocialPostComments).mockResolvedValue({
+    ok: true,
+    data: {
+      data: [
+        { nativeId: "501", nativePostId: "500", body: "Hello", kind: "reply", author: { id: "99" }, canReply: true },
+      ],
+    },
+  });
+  jest.mocked(listSocialPostQuotes).mockResolvedValue({ ok: true, data: { data: [] } });
+  await refreshSocialInbox(userId, { platform: "x", reset: true });
+  expect(await prisma.socialActivityItem.findUnique({ where: { id: itemId } })).toMatchObject({
+    kind: "reply",
+    postId,
+  });
+});
+
+it("does not fetch LinkedIn mentions for external or non-owner refreshes", async () => {
+  const original = process.env.SOCIAL_MENTION_PLATFORMS;
+  process.env.SOCIAL_MENTION_PLATFORMS = "linkedin";
+  try {
+    await prisma.connectedAccount.update({
+      where: { id: accountId },
+      data: {
+        platform: "linkedin",
+        platformAccountId: "urn:li:organization:123",
+        scope: "rw_organization_admin w_organization_social_feed",
+      },
+    });
+    const web = await getSocialInbox(userId);
+    expect(web.accounts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: accountId, mentionStreams: ["linkedin"] })]),
+    );
+    await refreshSocialInbox(userId, { mentions: true, hideLinkedInMentions: true });
+    expect(listAccountMentions).not.toHaveBeenCalled();
+  } finally {
+    if (original === undefined) delete process.env.SOCIAL_MENTION_PLATFORMS;
+    else process.env.SOCIAL_MENTION_PLATFORMS = original;
+  }
 });

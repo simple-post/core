@@ -9,7 +9,7 @@ import { BLUESKY_CLIENT_ASSERTION_TYPE } from "@/lib/oauth/bluesky-client";
 import { verifyOAuthState } from "@/lib/oauth/state";
 
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: async () => ({ user: { id: "user-1" } }) }));
-jest.mock("@/lib/features", () => ({ hasFeature: async () => false }));
+jest.mock("@/lib/features", () => ({ getUserFeatures: async () => [], hasFeature: async () => false }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/workspaces/connections", () => ({ workspaceConnections: async () => ({ workspaceId: null }) }));
 jest.mock("@/lib/oauth", () => ({

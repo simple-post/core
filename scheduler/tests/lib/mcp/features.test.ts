@@ -126,8 +126,10 @@ it("asks about unchecked TikTok interactions on every publishing tool", () => {
   const calls = jest.mocked(registerAppTool).mock.calls;
   for (const name of ["create_post", "update_scheduled_post", "commit_post_editor_session", "update_workspace_post"]) {
     const description = calls.find((call) => call[1] === name)?.[2].description;
-    expect(description).toContain("explicitly ask which available unchecked interactions");
-    expect(description).toContain("wait for the user's answer");
+    expect(description).toContain("TikTok comments, Duet and Stitch start unchecked");
+    expect(description).toContain("user's explicit choice for each available interaction");
+    expect(description).toContain("a prompt and the user's answer before publication or scheduling");
+    expect(description).toContain("Photo Direct Posts support comments only");
   }
 });
 

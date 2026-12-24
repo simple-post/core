@@ -1,0 +1,14 @@
+# API keys for the AI assistant evals (Claude and ChatGPT against DEV).
+# A separate bundle from the scheduler's runtime secrets (../scheduler/leyna.yaml),
+# so the evals never receive database or auth credentials, and the app never
+# receives eval keys.
+schema: 1
+project: simplepost-e2e
+provider: gcp
+environments:
+  dev:
+    projectId: creafexlab-secrets
+    secret: simplepost-e2e-dev
+required:
+  - ANTHROPIC_API_KEY
+  - OPENAI_API_KEY

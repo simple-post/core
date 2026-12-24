@@ -36,7 +36,7 @@ async function main() {
     const url = String(input instanceof Request ? input.url : input);
     if (url === "https://api.resend.com/emails") {
       const body = JSON.parse(String(init?.body));
-      sentOtp = String(body.subject).match(/^\d{6}/)![0];
+      sentOtp = String(body.subject).match(/: (\d{6})$/)![1];
       return Response.json({ id: "local-review-email" });
     }
     if (url === "https://oauth2.googleapis.com/token") {

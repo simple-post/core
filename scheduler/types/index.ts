@@ -234,6 +234,11 @@ export interface PlatformOptions {
 }
 
 export interface ConnectedAccount {
+  outboundMentionsEnabled?: boolean;
+  canLookupXUsers?: boolean;
+  canSearchMentionFollowers?: boolean;
+  canSearchFacebookPages?: boolean;
+  canLookupInstagramHandles?: boolean;
   id: string;
   userId: string;
   platform: string;
@@ -255,4 +260,11 @@ export interface ConnectedAccount {
   createdAt: Date;
   updatedAt: Date;
   credentialStatus?: ConnectedAccountCredentialStatus;
+  nativeTrackingPolicy?: {
+    automaticHours: number | null;
+    linkedinEnabled: boolean;
+    manualAvailableAt: string | null;
+  };
+  nativeTrackingEnabled?: boolean;
+  nativeTrackingError?: string;
 }

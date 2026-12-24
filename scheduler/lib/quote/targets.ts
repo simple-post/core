@@ -1,8 +1,7 @@
-import { isQuoteCapablePlatform } from "@simple-post/sdk";
-import { mapPlatformName } from "@simple-post/sdk/platform-names";
+import { isQuoteCapablePlatform, mapPlatformName } from "@simple-post/sdk/platform-names";
 
 import type { AccountQuoteTarget } from "@/lib/posting";
-import type { AccountPublishResult, AccountResultsMap } from "@/types";
+import type { AccountPublishResult, AccountResultsMap, SocialPost } from "@/types";
 
 export interface QuoteTargetAccount {
   id: string;
@@ -79,6 +78,34 @@ export function buildQuoteTargets(
 
     return [];
   });
+}
+
+/**
+ * Quote-capable destination platforms that will get a regular post because the
+ * source is not there. A published source is checked the way publishing does;
+ * a scheduled one is expected on every platform it targets.
+ */
+export function platformsMissingQuoteSource(
+  source: Pick<SocialPost, "status" | "accountIds" | "accountResults">,
+  destinationAccounts: QuoteTargetAccount[],
+  allAccounts: QuoteTargetAccount[],
+): string[] {
+  const sourceAccounts = source.accountIds.flatMap((id) => {
+    const platform =
+      allAccounts.find((account) => account.id === id)?.platform ?? source.accountResults?.[id]?.platform;
+    return platform ? [{ id, platform }] : [];
+  });
+  const capable = destinationAccounts.filter((account) => isQuoteCapablePlatform(mapPlatformName(account.platform)));
+  const expected = new Set(sourceAccounts.map((account) => mapPlatformName(account.platform)));
+  const quoted = new Set(
+    buildQuoteTargets({ accountResults: source.accountResults, accounts: sourceAccounts }, capable).map(
+      (target) => target.accountId,
+    ),
+  );
+  const missing = capable.filter((account) =>
+    source.status === "scheduled" ? !expected.has(mapPlatformName(account.platform)) : !quoted.has(account.id),
+  );
+  return [...new Set(missing.map((account) => mapPlatformName(account.platform)))];
 }
 
 export function hasSuccessfulQuoteSourceResult(source: QuoteTargetSource): boolean {

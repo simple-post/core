@@ -28,11 +28,13 @@ import { buildPublishedFirstCommentState, normalizeFirstCommentSettings } from "
 import type { AuthoredMessage } from "@/lib/i18n/server";
 import { authoredError, canonicalMessage, serverMessage, serverT } from "@/lib/i18n/server";
 import { validationMessage, joinedValidationMessages } from "@/lib/i18n/validation-display";
+import { allowedPlatforms } from "@/lib/import-external";
 import { resolveCampaignUtm } from "@/lib/link-utm/access";
 import { tagPostContent } from "@/lib/link-utm/apply";
 import { LINK_UTM_DESCRIPTION, LinkUtmSchema, type LinkUtm } from "@/lib/link-utm/schema";
 import { getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
 import { McpToolError } from "@/lib/mcp/tool-errors";
+import { mcpWorkspaceId, resolveMcpWorkspace } from "@/lib/mcp/workspace-scope";
 import { ingestPostMedia } from "@/lib/media-ingestion";
 import { getCredentialIssuesForPublishTime } from "@/lib/oauth/credential-health";
 import { postToAccounts, getPostingSummary } from "@/lib/posting";
@@ -296,6 +298,13 @@ export function createCreatePostOutputSchema(includeDocuments = false) {
 export const createPostOutputSchema = createCreatePostOutputSchema(false);
 
 export const inspectPostsSchema = z.object({
+  nativeHistory: z
+    .boolean()
+    .optional()
+    .describe(
+      "List only posts tracked from the social platforms, including posts made outside SimplePost. Use status posted or all.",
+    ),
+  workspaceId: mcpWorkspaceId.describe("Optional team workspace for tracked native posts. Omit for Personal."),
   status: z
     .enum(["drafts", "scheduled", "posted", "failed", "all"])
     .default("all")
@@ -462,6 +471,16 @@ function createManagedPostSchema(includeDocuments = false) {
     updatedAt: z.string(),
     publishedAt: z.string().nullable(),
     status: managedPostStatusSchema,
+    disconnectedPublications: z
+      .array(
+        z.object({
+          // Older receipts can predate the platform field.
+          platform: z.string().optional(),
+          postId: z.string().optional(),
+          postUrl: z.string().optional(),
+        }),
+      )
+      .optional(),
     errorMessage: z.string().nullable(),
     placementResults: z.record(z.string(), z.array(PlacementResultSchema)).optional(),
     recovery: recoverySchema.optional(),
@@ -757,8 +776,8 @@ async function platformsByAccount(userId: string, accountIds: string[]): Promise
   );
 }
 
-async function getAccountMap(userId: string) {
-  const result = await listAccounts(userId);
+async function getAccountMap(userId: string, workspaceId?: string | null) {
+  const result = workspaceId ? await listAccounts(userId, workspaceId) : await listAccounts(userId);
   return new Map(result.accounts.map((account) => [account.accountId, account]));
 }
 
@@ -1060,22 +1079,35 @@ export async function previewPost(
 }
 
 export async function inspectPosts(
-  userId: string,
+  actorId: string,
   input: z.infer<typeof inspectPostsSchema>,
-  access: BigBangResultOptions = {},
+  access: BigBangResultOptions & { teamWorkspacesEnabled?: boolean } = {},
 ) {
+  const { teamWorkspacesEnabled } = access;
+  if (input.workspaceId && input.nativeHistory === false)
+    throw new Error("Workspace inspection requires native history.");
+  const scope =
+    input.nativeHistory || input.workspaceId
+      ? await resolveMcpWorkspace({ userId: actorId, teamWorkspacesEnabled }, input.workspaceId)
+      : undefined;
+  const userId = scope?.userId ?? actorId;
+  const nativeScope = scope ? { ...scope, platforms: await allowedPlatforms(userId, actorId) } : undefined;
   if (input.categoryId) await requireBigBangScheduling(userId);
   const bigBang = Boolean(access.bigBangEnabled || input.categoryId);
   const category = input.postId ? undefined : input.categoryId;
+  if (nativeScope && input.status !== "posted" && input.status !== "all" && !input.postId)
+    throw new Error("Tracked native posts are published posts. Use status posted.");
   const repository = new PostsModel(userId);
-  const accountMap = await getAccountMap(userId);
+  const accountMap = await getAccountMap(userId, nativeScope?.workspaceId);
   const page = input.page ?? 1;
   const limit = input.limit ?? 10;
   const guidance: { connectAccountsUrl?: string } =
     accountMap.size === 0 ? { connectAccountsUrl: getConnectAccountsUrl() } : {};
 
   if (input.postId) {
-    const post = await repository.getPostById(input.postId);
+    const post = nativeScope
+      ? await repository.getPostById(input.postId, false, undefined, nativeScope)
+      : await repository.getPostById(input.postId);
     if (!post) {
       throw new Error(POST_NOT_FOUND_MESSAGE);
     }
@@ -1091,9 +1123,11 @@ export async function inspectPosts(
     };
   }
 
-  const status = input.status ?? "all";
+  const status = nativeScope ? "posted" : (input.status ?? "all");
   if (status !== "all") {
-    const result = await getPostsForStatus(repository, status, { page, limit, category });
+    const result = nativeScope
+      ? await repository.getPublishedPosts({ page, limit }, false, nativeScope)
+      : await getPostsForStatus(repository, status, { page, limit, category });
     const posts = result.data.map((post) => mapManagedPost(post, accountMap, bigBang));
 
     return {
@@ -1306,6 +1340,7 @@ export async function updateScheduledPost(
       : input.accountOverrides === null
         ? {}
         : (mergeOverrideThreadMedia(toAccountOverrides(input.accountOverrides), currentPost.accountOverrides) ?? {});
+  if (hasDocumentMedia({ media, thread, accountOverrides })) await requireBigBang(userId);
   assertOverridesTargetAccounts(input.accountOverrides ? accountOverrides : undefined, accountIds);
   const ingested = await ingestPostMedia(
     userId,

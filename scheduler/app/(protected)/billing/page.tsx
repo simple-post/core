@@ -17,8 +17,15 @@ import { Progress } from "@/components/ui/progress";
 import { UiCopy } from "@/components/ui-copy";
 import { useAccounts } from "@/hooks/use-accounts";
 import { trackOnce } from "@/lib/analytics/plausible";
+import type { ownerUsage } from "@/lib/billing/capacity";
 import { DEFAULT_BILLING_DISPLAY_CURRENCY, type BillingDisplayCurrency } from "@/lib/billing/display-currency";
-import { canRecoverSubscriptionPayment, getBillingPlanPrice, type PlanKey } from "@/lib/billing/plans";
+import {
+  allowances,
+  pricingEnabled,
+  canRecoverSubscriptionPayment,
+  getBillingPlanPrice,
+  type PlanKey,
+} from "@/lib/billing/plans";
 import { getPlatformName } from "@/lib/config";
 import { planName, subscriptionStatusLabel } from "@/lib/i18n/billing-display";
 import type { Locale } from "@/lib/i18n/locales";
@@ -51,6 +58,7 @@ interface BillingTrial {
 }
 
 interface BillingStatus {
+  capacity?: Awaited<ReturnType<typeof ownerUsage>> | null;
   active: boolean;
   accessType: "stripe" | "complimentary" | "trial" | "self_hosted" | null;
   displayCurrency: BillingDisplayCurrency;
@@ -58,6 +66,7 @@ interface BillingStatus {
   subscription: {
     status: string;
     stripeSubscriptionId: string | null;
+    interval?: "monthly" | "yearly";
     currentPeriodStart: string | null;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
@@ -74,6 +83,7 @@ interface BillingStatus {
   usage: {
     connectedAccounts: number;
     postsThisPeriod: number;
+    resetsAt?: string;
   };
   selfHosted?: boolean;
   cancellationFeedbackAvailable?: boolean;
@@ -138,7 +148,9 @@ export default function BillingPage() {
   const { data: accounts = [] } = useAccounts();
 
   const loadBillingStatus = useCallback(async (): Promise<BillingStatus> => {
-    const response = await fetch("/api/billing/subscription", { cache: "no-store" });
+    const response = await fetch(pricingEnabled() ? "/api/billing/subscription?usage=1" : "/api/billing/subscription", {
+      cache: "no-store",
+    });
     if (!response.ok) {
       throw new Error(await parseApiError(response, copy));
     }
@@ -428,10 +440,15 @@ export default function BillingPage() {
                             plan: planName(plan.name, copy),
                             date: formatDate(billing.complimentaryAccess?.expiresAt ?? null, locale, copy),
                           })
-                        : copy("{{price}} / month · Current period ends {{date}}", {
-                            price: getBillingPlanPrice(plan, displayCurrency),
-                            date: formatDate(billing.subscription?.currentPeriodEnd ?? null, locale, copy),
-                          })}
+                        : billing.subscription?.interval === "yearly"
+                          ? copy("{{price}} / year · Current period ends {{date}}", {
+                              price: getBillingPlanPrice(plan, displayCurrency, "yearly"),
+                              date: formatDate(billing.subscription.currentPeriodEnd, locale, copy),
+                            })
+                          : copy("{{price}} / month · Current period ends {{date}}", {
+                              price: getBillingPlanPrice(plan, displayCurrency),
+                              date: formatDate(billing.subscription?.currentPeriodEnd ?? null, locale, copy),
+                            })}
                   </p>
                 </div>
 
@@ -560,6 +577,47 @@ export default function BillingPage() {
                   />
                 )}
               </div>
+              {pricingEnabled() && plan && billing.capacity && (
+                <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                  <UsageMeter label={copy("Seats")} used={billing.capacity.seats} limit={allowances[plan.key].seats} />
+                  <UsageMeter
+                    label={copy("Shared workspaces")}
+                    used={billing.capacity.workspaces}
+                    limit={allowances[plan.key].workspaces}
+                  />
+                  {billing.capacity.media && (
+                    <>
+                      <UsageMeter
+                        label={copy("Media (MiB)")}
+                        used={Math.ceil(
+                          (billing.capacity.media.storageBytes + billing.capacity.media.pendingBytes) / 1_048_576,
+                        )}
+                        limit={allowances[plan.key].storageGB * 1024}
+                      />
+                      <UsageMeter
+                        label={copy("AI analyses")}
+                        used={billing.capacity.media.analyses}
+                        limit={allowances[plan.key].analyses}
+                      />
+                    </>
+                  )}
+                  {!isTrial && (
+                    <UsageMeter
+                      label={copy("Voiceover minutes")}
+                      used={billing.capacity.minutes}
+                      limit={allowances[plan.key].minutes}
+                    />
+                  )}
+                  {billing.usage.resetsAt && (
+                    <p className="text-sm">
+                      {copy("Post allowance resets {{date}}", {
+                        date: formatDate(billing.usage.resetsAt, locale, copy),
+                      })}
+                    </p>
+                  )}
+                </div>
+              )}
+              {billing.capacity === null && <p role="status">{copy("Usage unavailable. Try again later.")}</p>}
               {isTrial && connectedPlatforms.length === 0 ? (
                 <p className="mt-4 text-sm text-muted-foreground">
                   {copy("Connect a social account to start using your {{count}} posts per platform.", {

@@ -9,6 +9,8 @@ import type { TikTokCreatorInfo } from "@/lib/tiktok/creator-info";
 
 import { AccountOptionsView, type AccountOptionsProps, type PinterestBoard } from "./account-options-view";
 
+import type { Feature } from "@prisma/client";
+
 export function AccountOptionsComponent({ workspaceId, ...props }: AccountOptionsProps) {
   const { copy } = useUiCopy();
   const { hasFeature } = useFeatures();
@@ -38,12 +40,18 @@ export function AccountOptionsComponent({ workspaceId, ...props }: AccountOption
   return (
     <AccountOptionsView
       {...props}
+      workspaceId={workspaceId}
+      outbound={accounts.filter(
+        (a) =>
+          (!workspaceId || a.outboundMentionsEnabled) &&
+          hasFeature(("OUTBOUND_MENTIONS_" + (a.platform === "twitter" ? "x" : a.platform).toUpperCase()) as Feature),
+      )}
       accounts={accounts}
       loading={isLoading}
       loadBoards={loadBoards}
       loadTikTokCreator={loadTikTokCreator}
-      instagramDiscovery={hasFeature("INSTAGRAM_DISCOVERY")}
       instagramPublishing={instagramPublishing}
+      instagramAdvanced={hasFeature("INSTAGRAM_ADVANCED")}
     />
   );
 }

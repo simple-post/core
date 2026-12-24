@@ -3,6 +3,7 @@ import {
   assertCanConnectAccount,
   assertCanCreatePost,
   assertPlanFeature,
+  getActivePaidPlanKey,
   getBillingStatus,
 } from "@/lib/billing/subscriptions";
 import { prisma } from "@/lib/prisma";
@@ -58,6 +59,11 @@ describe("billing in self-hosted mode", () => {
   it("grants every plan feature", async () => {
     await expect(assertPlanFeature("user-1", "apiAccess")).resolves.toBeUndefined();
     await expect(assertPlanFeature("user-1", "cliAccess")).resolves.toBeUndefined();
+  });
+
+  it("uses Pro for paid-tier checks without reading the database", async () => {
+    await expect(getActivePaidPlanKey("user-1")).resolves.toBe("pro");
+    expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it("allows creating posts without limits", async () => {
@@ -127,6 +133,7 @@ describe("billing when self-hosted mode is off", () => {
     });
     expect(mockPrisma.post.count).toHaveBeenCalledWith({
       where: {
+        importedNativeAccountId: null,
         userId: "user-1",
         createdAt: {
           gte: new Date("2026-07-01T00:00:00.000Z"),

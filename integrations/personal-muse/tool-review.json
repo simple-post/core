@@ -4,6 +4,11 @@
     "scopes": ["accounts:read"],
     "effect": "Returns owned connected accounts, readiness and trial allowance; cannot connect or disconnect them."
   },
+  "lookup_mention_candidates": {
+    "class": "read",
+    "scopes": ["accounts:read"],
+    "effect": "Searches eligible profiles or Pages through one connected account. X profile reads can consume paid credits."
+  },
   "get_tiktok_creator_info": {
     "class": "read",
     "scopes": ["accounts:read"],
@@ -120,6 +125,12 @@
     "scopes": ["posts:read", "accounts:read", "posts:write"],
     "extension": true,
     "effect": "Returns the browser video editor for an editable draft. Saving the generated video requires a separate explicit action."
+  },
+  "read_post_video_photo": {
+    "class": "read",
+    "scopes": ["posts:read"],
+    "extension": true,
+    "effect": "Returns a chunk of an owned photo attached to the active editor session only to the video widget."
   },
   "prepare_post_video_depth": {
     "class": "read",

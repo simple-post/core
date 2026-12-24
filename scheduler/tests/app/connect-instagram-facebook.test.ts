@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GET as start } from "@/app/api/connect/[platform]/route";
 import { GET as callback } from "@/app/api/connect/callback/[platform]/route";
 import { INSTAGRAM_FACEBOOK_SCOPES } from "@/lib/accounts/instagram-facebook";
-import { requireInstagramDiscovery } from "@/lib/features";
+import { requireInstagramAdvanced } from "@/lib/features";
 import { requireAuth, requireBrowserSession } from "@/lib/middleware/auth";
 import { exchangeCodeForToken, handlePlatformCallback } from "@/lib/oauth";
 import { handleInstagramFacebookCallback } from "@/lib/oauth/callbacks/instagram-facebook";
@@ -11,6 +11,8 @@ import { createOAuthState, verifyOAuthState } from "@/lib/oauth/state";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenError } from "@/lib/utils/errors";
 
+const mockPlatform = jest.fn(async (_user: string, _feature: string) => false);
+jest.mock("@/lib/feature-platforms", () => ({ hasPlatformFeature: (u: string, f: string) => mockPlatform(u, f) }));
 let mockAllowNewFacebookConnections = true;
 
 jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
@@ -19,9 +21,9 @@ jest.mock("@/lib/accounts/instagram-facebook-config", () => ({
 jest.mock("@/lib/prisma", () => ({ prisma: { connectedAccount: { findFirst: jest.fn() } } }));
 jest.mock("@/lib/middleware/auth", () => ({ requireAuth: jest.fn(), requireBrowserSession: jest.fn() }));
 jest.mock("@/lib/features", () => ({
+  getUserFeatures: async () => [],
   hasFeature: async () => false,
-  requireBigBang: jest.fn(),
-  requireInstagramDiscovery: jest.fn(),
+  requireInstagramAdvanced: jest.fn(),
 }));
 jest.mock("@/lib/analytics/events", () => ({ recordFunnelEvent: jest.fn(), measurementFailure: () => "test_error" }));
 jest.mock("@/lib/workspaces/connections", () => ({
@@ -50,6 +52,7 @@ jest.mock("@/lib/oauth", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockPlatform.mockResolvedValue(false);
   jest.mocked(prisma.connectedAccount.findFirst).mockReset();
   mockAllowNewFacebookConnections = true;
   process.env.NEXT_PUBLIC_APP_URL = "https://simplepost.example";
@@ -139,6 +142,40 @@ it("keeps the invited admin as OAuth initiator while targeting the workspace own
   );
 });
 
+it.each([
+  ["POST_ANALYTICS", "instagram_manage_insights"],
+  ["SOCIAL_INBOX", "instagram_manage_comments"],
+])("limits Page login to %s", async (grant, permission) => {
+  mockPlatform.mockImplementation(async (_, f) => f === grant);
+  const response = await start(new NextRequest("https://simplepost.example/api/connect/instagram?method=facebook"), {
+    params: Promise.resolve({ platform: "instagram" }),
+  });
+  expect(new URL(response.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual([
+    ...INSTAGRAM_FACEBOOK_SCOPES,
+    permission,
+  ]);
+});
+
+it.each([false, true])("checks both workspace grants before Page inbox reconnect (owner %s)", async (enabled) => {
+  mockPlatform.mockImplementation(async (u, f) => f === "SOCIAL_INBOX" && (u !== "owner" || enabled));
+  jest
+    .mocked(prisma.connectedAccount.findFirst)
+    .mockResolvedValue({ id: "a", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  const res = await start(
+    new NextRequest("https://simplepost.example/api/connect/instagram?workspace=team&inboxAccountId=a"),
+    { params: Promise.resolve({ platform: "instagram" }) },
+  );
+  if (enabled) {
+    expect(new URL(res.headers.get("location")!).searchParams.get("scope")?.split(",")).toContain(
+      "instagram_manage_comments",
+    );
+    expect(prisma.connectedAccount.findFirst).toHaveBeenCalledTimes(1);
+  } else {
+    expect(res.status).toBe(403);
+    expect(prisma.connectedAccount.findFirst).not.toHaveBeenCalled();
+  }
+});
+
 it("never asks for catalog permissions on ordinary Page connections", async () => {
   const response = await start(
     new NextRequest("https://simplepost.example/api/connect/instagram?method=facebook&shopping=1"),
@@ -147,21 +184,27 @@ it("never asks for catalog permissions on ordinary Page connections", async () =
   expect(response.headers.get("location")).not.toMatch(/catalog_management|instagram_shopping_tag_products/);
 });
 
-it.each([false, true])("checks discovery on an explicit shopping reconnect (enabled %s)", async (enabled) => {
+it.each([
+  ["both have access", [], 307],
+  ["the actor lacks access", ["invited-admin"], 403],
+  ["the workspace owner lacks access", ["owner"], 403],
+])("checks shopping reconnects when %s", async (_label, denied, status) => {
+  jest.mocked(requireBrowserSession).mockResolvedValue({ user: { id: "invited-admin" } } as never);
   jest
     .mocked(prisma.connectedAccount.findFirst)
-    .mockResolvedValueOnce({ id: "stored", tokenMetadata: { instagramLogin: "facebook" } } as never);
-  if (!enabled) jest.mocked(requireInstagramDiscovery).mockRejectedValueOnce(new ForbiddenError("Disabled"));
+    .mockResolvedValue({ id: "stored", tokenMetadata: { instagramLogin: "facebook" } } as never);
+  jest.mocked(requireInstagramAdvanced).mockImplementation(async (id) => {
+    if ((denied as string[]).includes(id)) throw new ForbiddenError("Disabled");
+  });
   const result = await start(
-    new NextRequest("https://simplepost.example/api/connect/instagram?reconnectAccountId=stored&shopping=1"),
+    new NextRequest(
+      "https://simplepost.example/api/connect/instagram?workspace=team&reconnectAccountId=stored&shopping=1",
+    ),
     { params: Promise.resolve({ platform: "instagram" }) },
   );
-  expect(requireInstagramDiscovery).toHaveBeenCalledWith("fixture-user");
-  if (enabled) {
-    const scopes = new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",");
-    expect(scopes).toEqual(expect.arrayContaining(["catalog_management", "instagram_shopping_tag_products"]));
-  } else {
-    expect(result.headers.get("location")).toBeNull();
-    expect(result.status).toBe(403);
-  }
+  expect(result.status).toBe(status);
+  if (status === 307)
+    expect(new URL(result.headers.get("location")!).searchParams.get("scope")?.split(",")).toEqual(
+      expect.arrayContaining(["catalog_management", "instagram_shopping_tag_products"]),
+    );
 });

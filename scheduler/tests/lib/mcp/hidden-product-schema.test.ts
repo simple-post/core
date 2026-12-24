@@ -1,24 +1,42 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 
-import { sourceCopy } from "@/lib/i18n/source-copy";
-import { localizeStandardSchema } from "@/lib/i18n/standard-schema";
-import { filterToolFields } from "@/lib/mcp/filter-tool-fields";
-it("omits gated product fields from nested input and output contracts without mutating enabled schemas", () => {
-  const schema = z.object({ content: z.array(z.object({ productTags: z.array(z.string()), locationId: z.string() })) });
-  const options = { target: "draft-2020-12" as const };
-  const hidden = localizeStandardSchema(schema, sourceCopy, new Set(["productTags"]))["~standard"].jsonSchema;
-  for (const render of [hidden.input, hidden.output]) {
-    const json = JSON.stringify(render(options));
-    expect(json).not.toContain("productTags");
-    expect(json).toContain("locationId");
-  }
-  expect(JSON.stringify(localizeStandardSchema(schema, sourceCopy)["~standard"].jsonSchema.input(options))).toContain(
-    "productTags",
-  );
+import { registerMeasuredTool } from "@/lib/mcp/registration";
+
+import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
+
+jest.mock("@modelcontextprotocol/ext-apps/server", () => ({ registerAppTool: jest.fn() }));
+
+const fields = z.object({
+  content: z.array(z.object({ productTags: z.array(z.string()).optional(), locationId: z.string() })),
 });
 
-it("removes nested product tags from structured results without modifying saved data", () => {
-  const post = { options: [{ productTags: [{ id: "abc" }], locationId: "123" }] };
-  expect(filterToolFields(post, new Set(["productTags"]))).toEqual({ options: [{ locationId: "123" }] });
-  expect(post.options[0].productTags).toHaveLength(1);
+function register(instagramAdvanced: boolean) {
+  registerMeasuredTool(
+    { userId: "user", instagramAdvanced },
+    { registerTool: jest.fn() },
+    "fixture_tool",
+    { inputSchema: fields, outputSchema: fields, _meta: {} },
+    jest.fn() as never,
+  );
+  const config = jest.mocked(registerAppTool).mock.lastCall![2] as unknown as Record<
+    "inputSchema" | "outputSchema",
+    StandardSchemaWithJSON
+  >;
+  const json = (schema: StandardSchemaWithJSON) =>
+    JSON.stringify(schema["~standard"].jsonSchema.input({ target: "draft-2020-12" }));
+  return { input: json(config.inputSchema), output: json(config.outputSchema), schema: config.inputSchema };
+}
+
+it("advertises product tags as an input only with advanced Instagram access", () => {
+  expect(register(true).input).toContain("productTags");
+  const { input, output } = register(false);
+  expect(input).not.toContain("productTags");
+  expect(input).toContain("locationId");
+  expect(output).toContain("productTags");
+});
+
+it("keeps saved product tags when an update sends them back", async () => {
+  const value = { content: [{ productTags: ["123"], locationId: "1" }] };
+  await expect(register(false).schema["~standard"].validate(value)).resolves.toEqual({ value });
 });

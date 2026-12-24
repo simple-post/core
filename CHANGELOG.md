@@ -18,8 +18,24 @@ the Scheduler, MCP server, and self-hosted HTTP server.
 
 ### Changed
 
+- TikTok joins X, Bluesky and Pinterest in the platforms that Analytics covers by default. Accounts with an explicit platform list keep that list, and TikTok accounts connected earlier need to reconnect to share their metrics.
+- Inbox finds activity on older posts sooner. Automatic checks alternate between the newest five posts and earlier posts from the last 30 days, except on X, where reads are billed. A manual check covers up to ten posts per account, or five on X, and reports what it found. X replies are read before quotes. `POST /api/v1/social/inbox/refresh` and `refresh_inbox` return `newItems` for manual checks.
+- Sign-in and verification OTP emails now put the code after a colon in the subject, keep it as one contiguous digit run in HTML, pair it with the word “code”, and spell out the expiry without digits so Gmail is more likely to show a Copy code card.
 - TikTok video uploads automatically retry transient failures before the final chunk is sent, with at most two restarts. Final-chunk uncertainty still requires reconciliation. Recovery logs include the failed chunk and HTTP status without credentials or signed URLs.
 - Instagram's Paid Partnership label (`accountOptions[accountId].paidPartnership`, Facebook Login connections only) now applies to photos, carousels and Reels, not just single Reels. A carousel is labeled on its parent container. With placement `both`, the Reel carries the label and the Story is published without it; a Story-only placement still rejects the label.
+
+### Fixed
+
+- Billing shows that a plan ends with the current period after a customer cancels in the Stripe portal under flexible billing, and the cancellation is counted in the funnel.
+- Telegram text posts without a `parseMode` send a literal `&`, `<` or `>` as typed instead of failing validation and blocking every selected network. Telegram's HTML tags still work, and an explicit `parseMode` is still checked strictly.
+- Telegram posts to public channels and supergroups return a post link when the account was connected by its numeric chat ID.
+- A team post publishes to its connected accounts when another account was disconnected, and reports only the disconnected one as failed.
+- A guest's approval schedules a post that has a planned time, like a member's approval. A repeating post that a guest approved directly continues, and its next occurrence asks for a new decision.
+- Failed team posts can be retried, reconnected, edited, moved back to draft or deleted. A retry skips accounts that already published.
+- Resuming a category moves overdue posts to slots in the browser's timezone.
+- Posts that are being sent show Publishing instead of Published, and their pages update without a reload.
+- The composers warn when a quoted post is missing on a selected network.
+- Review history names the guest who approved a post.
 
 ### Release notes
 

@@ -158,7 +158,14 @@ export async function handleInstagramFacebookCallback(
         accounts: eligibleAccounts,
         scope: [
           ...INSTAGRAM_FACEBOOK_SCOPES,
-          ...["catalog_management", "instagram_shopping_tag_products"].filter((permission) => granted.has(permission)),
+          ...[
+            "instagram_manage_insights",
+            "instagram_manage_comments",
+            "instagram_manage_messages",
+            "pages_manage_metadata",
+            "catalog_management",
+            "instagram_shopping_tag_products",
+          ].filter((permission) => granted.has(permission)),
         ].join(","),
         instagramViaFacebook: true,
         ...(ctx.source && { source: ctx.source }),

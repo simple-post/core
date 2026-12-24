@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 import { listConnectionSummaries } from "@/lib/accounts/connection-summaries";
+import { getMentionLookupCapabilities } from "@/lib/accounts/mention-lookup-capabilities";
 import { getBillingStatus } from "@/lib/billing/subscriptions";
 import { normalizePlatformId } from "@/lib/config";
 import { getAccountConnectionLinks, getConnectAccountsUrl } from "@/lib/mcp/connect-guidance";
+import { allowedPlatforms } from "@/lib/outbound-mentions";
 
 export const listAccountsSchema = z.object({});
 
@@ -20,6 +22,11 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
+  outboundMentionsEnabled: z.boolean().optional().describe("Tags and mentions of people are available."),
+  canLookupXUsers: z.boolean().optional(),
+  canSearchMentionFollowers: z.boolean().optional(),
+  canSearchFacebookPages: z.boolean().optional(),
+  canLookupInstagramHandles: z.boolean().optional(),
   trialAllowance: z
     .object({
       limit: z.number(),
@@ -82,16 +89,23 @@ export const listAccountsOutputSchema = z.object({
 export async function listAccounts(
   userId: string,
   workspaceId: string | null = null,
+  canEdit = workspaceId === null,
+  actorId = userId,
 ): Promise<z.infer<typeof listAccountsOutputSchema>> {
   const [connections, billing] = await Promise.all([
     listConnectionSummaries(userId, workspaceId),
     workspaceId ? null : getBillingStatus(userId),
   ]);
 
+  const allowed = await allowedPlatforms(userId, actorId);
   const mappedAccounts = connections.map(({ account, credentialStatus }) => {
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
+      ...(allowed.includes(account.platform) && {
+        outboundMentionsEnabled: true,
+        ...getMentionLookupCapabilities(account, canEdit),
+      }),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

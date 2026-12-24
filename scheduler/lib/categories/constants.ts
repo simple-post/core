@@ -43,8 +43,13 @@ export const updateCategorySchema = z
     position: z.number().int().min(0).max(1000).optional(),
     paused: z.boolean().optional(),
     shuffle: z.boolean().optional(),
+    /** IANA zone the posting slots are read in when resuming moves overdue posts. Not stored. */
+    timeZone: z.string().max(100).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update");
+  .refine(
+    ({ timeZone: _timeZone, ...changes }) => Object.keys(changes).length > 0,
+    "Provide at least one field to update",
+  );
 
 export interface PostCategorySummary {
   id: string;

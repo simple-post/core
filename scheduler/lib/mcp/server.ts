@@ -4,6 +4,8 @@ import { type McpServer } from "@modelcontextprotocol/server";
 import { AccountOptionsValueSchema } from "@simple-post/sdk";
 import { z } from "zod";
 
+import { lookupMentionCandidates } from "@/lib/accounts/mention-candidates";
+import { pricingEnabled } from "@/lib/billing/plans";
 import type { Locale } from "@/lib/i18n/locales";
 import { localizedPostStatus, localizedSchedulePeriod } from "@/lib/i18n/presentation";
 import { authoredError, canonicalMessage, displayError, serverMessage, serverT } from "@/lib/i18n/server";
@@ -57,6 +59,7 @@ import {
   getUploadMediaDescription,
   uploadMedia,
 } from "./tools/media";
+import { lookupMentionCandidatesOutputSchema, lookupMentionCandidatesSchema } from "./tools/mention-candidates";
 import { registerPhotoVideoTools } from "./tools/photo-video";
 import {
   createShowPostPreviewOutputSchema,
@@ -249,6 +252,7 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - Override privacy using \`accountOptions[accountId].privacyLevel\` on \`create_post\`, \`preview_post\`, \`validate_post\`, and \`update_scheduled_post\`. The map is keyed by account ID, not platform name. Everyone/public = \`PUBLIC_TO_EVERYONE\`, mutual friends = \`MUTUAL_FOLLOW_FRIENDS\`, followers = \`FOLLOWER_OF_CREATOR\`, only me/private = \`SELF_ONLY\`.
 - Preserve explicit privacy choices and existing saved settings when editing posts. Creation and inspection results include \`accountOptions\` so you can see the effective audience. Public defaults are saved for scheduled posts as well as immediate posts.
 - TikTok still verifies the audience against the creator's allowed settings when publishing. If the requested or default public audience is unavailable, surface the error and use \`get_tiktok_creator_info\` to inspect allowed choices and posting restrictions. Ask for another audience rather than silently choosing a fallback.
+- Before scheduling or publishing a TikTok Direct Post, explicitly ask which available unchecked interactions to enable or whether to keep them all off, and wait for the user's answer. Preserve choices already made for this post. Only comments apply to photo posts.
 - Keep comments, Duet and Stitch disabled unless the user explicitly enables them and creator info allows them. Pass those choices as \`allowComment\`, \`allowDuet\`, and \`allowStitch\` in the same account options. Respect commercial disclosure choices and creator duration limits.
 - \`postingMode: "draft"\` saves a SimplePost draft without publishing. This differs from TikTok's \`accountOptions[accountId].publishMode: "draft"\`, which uploads to the TikTok inbox for completion there and does not receive a direct-post privacy default.
 
@@ -280,8 +284,11 @@ Example: a long single post on X and LinkedIn plus a thread on Bluesky and Threa
 - It cannot edit or discard posts that are already published, failed, pending, or due for dispatch.`;
 
 export interface McpToolAuthContext {
-  instagramDiscovery?: boolean;
+  monitorPlatforms?: string[];
+  outboundPlatforms?: string[];
+  instagramAdvanced?: boolean;
   mediaEnabled?: boolean;
+  mediaPilot?: boolean;
   partnerPilot?: boolean;
   uiLocale?: Locale;
   readOnly?: boolean;
@@ -308,7 +315,7 @@ export interface McpToolAuthContext {
 /** Return the full inferred schema with feature-specific fields hidden from unentitled callers. */
 function postToolSchema<T extends z.ZodRawShape>(
   schema: z.ZodObject<T>,
-  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "instagramDiscovery">,
+  context: Pick<McpToolAuthContext, "imageFittingEnabled" | "bigBangEnabled" | "outboundPlatforms">,
   withoutBigBang?: z.ZodObject,
 ): z.ZodObject<T> {
   let result: z.ZodObject = !context.bigBangEnabled && withoutBigBang ? withoutBigBang : schema;
@@ -319,9 +326,21 @@ function postToolSchema<T extends z.ZodRawShape>(
     if ("firstComment" in result.shape) omitted.firstComment = true;
   }
   if (Object.keys(omitted).length > 0) result = result.omit(omitted as never);
-  if ((!context.instagramDiscovery || !context.bigBangEnabled) && "accountOptions" in result.shape) {
+  if ("accountOptions" in result.shape) {
+    const visible = new Set(context.outboundPlatforms);
+    const hide = Object.fromEntries(
+      Object.entries({
+        // BIGBANG already includes the basic Instagram tags and collaborators.
+        instagram: ["instagramTags", ...(context.bigBangEnabled ? [] : ["collaborators", "userTags"])],
+        facebook: ["facebookTags", "facebookMentions"],
+        linkedin: ["linkedinMentions"],
+        x: ["taggedUserIds"],
+      })
+        .filter(([platform]) => !visible.has(platform))
+        .flatMap(([, keys]) => keys.map((k) => [k, true])),
+    );
     const current = result.shape.accountOptions;
-    const hidden = z.record(z.string(), AccountOptionsValueSchema.omit({ productTags: true }).optional()).optional();
+    const hidden = z.record(z.string(), AccountOptionsValueSchema.omit(hide as never).optional()).optional();
     result = result.safeExtend({ accountOptions: current.description ? hidden.describe(current.description) : hidden });
   }
   return result as z.ZodObject<T>;
@@ -908,7 +927,11 @@ function formatManagedPosts(posts: Array<Parameters<typeof formatManagedPostDeta
  * The userId is bound to tool handlers so they operate on the authenticated user's data.
  */
 export function registerTools(server: McpServer, context: McpToolAuthContext): void {
-  if (context.mediaEnabled && !context.teamOnly && !context.videoOnly) registerMediaTools(server, context);
+  if (context.mediaEnabled && !context.videoOnly && (!context.teamOnly || pricingEnabled()))
+    registerMediaTools(
+      server,
+      pricingEnabled() && context.readOnly ? { ...context, teamOnly: true, readOnly: false } : context,
+    );
   if (context.partnerPilot && !context.readOnly && hasMcpScope(context.scope, "posts:write"))
     registerPartnerTools(server, context);
   const photoVideo = canCreatePhotoVideo(context.scope, context.videoEditorEnabled);
@@ -947,9 +970,11 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     );
   }
   if (context.bigBangEnabled) {
+    // Team planning uses workspace roles. The original scope guard below
+    // still rejects Personal targets for team-only connections.
     registerSchedulingTools(
       server,
-      context,
+      context.teamOnly ? { ...context, readOnly: false } : context,
       (scope, workspaceId) => requireScope(context, scope, workspaceId),
       (error) => errorResult(error, context),
     );
@@ -1004,6 +1029,32 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
       }
     },
   );
+
+  if (context.outboundPlatforms?.length)
+    registerMeasuredTool(
+      context,
+      server,
+      "lookup_mention_candidates",
+      {
+        title: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates.title,
+        description:
+          "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.",
+        inputSchema: lookupMentionCandidatesSchema,
+        outputSchema: lookupMentionCandidatesOutputSchema,
+        annotations: MCP_TOOL_ANNOTATIONS.lookup_mention_candidates,
+        _meta: { securitySchemes: [{ type: "oauth2", scopes: ["accounts:read"] }] },
+      },
+      async ({ workspaceId, ...input }) => {
+        try {
+          requireScope(context, "accounts:read", workspaceId);
+          const scope = await resolveMcpWorkspace(context, workspaceId);
+          const result = await lookupMentionCandidates({ ...input, ...scope, actorId: context.userId });
+          return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+        } catch (error) {
+          return errorResult(error, context);
+        }
+      },
+    );
 
   registerMeasuredTool(
     context,
@@ -1285,7 +1336,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
         context.linkUtmEnabled,
       ).extend(
         context.mediaEnabled &&
-          context.partnerPilot &&
+          context.mediaPilot &&
           configured() &&
           !context.teamOnly &&
           !context.videoOnly &&
@@ -1395,7 +1446,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     },
     async (input) => {
       try {
-        requireScope(context, "posts:read");
+        requireScope(context, "posts:read", input.workspaceId);
         const result = await inspectPosts(context.userId, input, context);
         const statusBreakdown = [
           result.summary.draftCount > 0 ? plural(result.summary.draftCount, "draft") : "",
@@ -1629,7 +1680,7 @@ export function registerTools(server: McpServer, context: McpToolAuthContext): v
     "update_scheduled_post",
     {
       title: mcpText("mcpUpdateScheduled"),
-      description: `Change a draft or future scheduled SimplePost post. Also reschedule a recoverable TikTok failure or confirmed Meta video placement failure. Use inspect_posts to inspect recovery or placementResults, then pass only the original postId, postingMode='schedule', scheduledFor and expectedUpdatedAt for a retry. Successful placements are skipped. Use the user's exact retry time and timezone. ${TIKTOK_INTERACTION_GUIDANCE}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm tags links in the saved post when publishing." : ""}`,
+      description: `Edits an existing draft or future scheduled post. Draft mode does not publish. Scheduling authorizes future publication. For a recoverable TikTok or confirmed Meta video failure reported by inspect_posts, retry inputs are the original postId, expectedUpdatedAt, postingMode='schedule' and scheduledFor at the user's confirmed time and timezone. Successful placements are skipped. ${TIKTOK_INTERACTION_GUIDANCE}${context.bigBangEnabled ? BIGBANG_POST_TOOL_GUIDANCE : ""}${context.linkUtmEnabled ? " Optional utm tags links in the saved post when publishing." : ""}`,
       inputSchema: linkUtmSchema(
         postToolSchema(bigBangUpdateScheduledPostSchema, context, updateScheduledPostSchema),
         context.linkUtmEnabled,

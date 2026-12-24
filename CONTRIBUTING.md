@@ -34,6 +34,8 @@ yarn workspace @simple-post/scheduler test
 yarn workspace @simple-post/cli test
 ```
 
+Integration tests need a local Postgres. [docs/TESTING.md](docs/TESTING.md) lists every suite, where it runs and when, and how to run the integration tests locally.
+
 To auto-fix lint and formatting issues in a workspace:
 
 ```bash

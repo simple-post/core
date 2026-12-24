@@ -1156,5 +1156,13 @@
   "Your current plan includes {{count, number}} posts per month_one": "Your current plan includes {{count, number}} post per month",
   "Your current plan includes {{count, number}} posts per month_other": "Your current plan includes {{count, number}} posts per month",
   "Your {{plan}} plan includes {{count, number}} social accounts_one": "Your {{plan}} plan includes {{count, number}} social account",
-  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts"
+  "Your {{plan}} plan includes {{count, number}} social accounts_other": "Your {{plan}} plan includes {{count, number}} social accounts",
+  "Facebook feed mentions: use each target Page name once in the post text.": "Facebook feed mentions: use each target Page name once in the post text.",
+  "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.": "Find a tag or mention for a connected publishing account. Exact mode resolves an X or Instagram handle or a LinkedIn Page follower’s profile URL. Search mode finds Facebook Pages, LinkedIn Page followers, or X users by name. X charges $0.01 per user returned at standard rates. Use X name search only when explicitly requested, up to five results. Ask which person the user means when matches are ambiguous. Keep the selected X ID, Facebook Page ID and name, LinkedIn URN and exact display name, or Instagram username in the draft. Ask for the LinkedIn display name if missing. A public Instagram username can be tagged even without a match. Facebook personal profiles cannot be searched.",
+  "Find people and Pages to tag": "Find people and Pages to tag",
+  "Instagram collaborator invitation usernames.": "Instagram collaborator invitation usernames.",
+  "Provide exactly one LinkedIn memberId or organizationId": "Provide exactly one LinkedIn memberId or organizationId",
+  "Saved attachment identity for composer tags.": "Saved attachment identity for composer tags.",
+  "Use the exact display name once in the post text for each LinkedIn mention.": "Use the exact display name once in the post text for each LinkedIn mention.",
+  "X media tags: numeric X user IDs.": "X media tags: numeric X user IDs."
 }

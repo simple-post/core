@@ -20,3 +20,15 @@ If the worker is busy, the scheduler keeps the project queued. The scheduler ret
 ## AI voiceover
 
 To enable script narration, configure `OPENAI_API_KEY` as a runtime secret on this worker. The scheduler checks paid-plan access and monthly audio allowances before calling the worker. It meters successful audio in seconds and uses the same allowance across the web and ChatGPT editors. The worker uses Simple Video’s OpenAI Realtime narration backend with `gpt-realtime-2.1` and streams up to the reserved allowance and returns a WAV of up to 60 seconds. Its authenticated `GET /v1/voiceover` reports availability and `POST /v1/voiceover` generates audio.
+
+## Optional LaMa layers
+
+Deploy this worker before enabling the updated editor. Authenticated `POST /v1/layers` accepts the same photos as `/v1/depth` and returns a private PNG containing two depth fields, a foreground mask and a reconstructed background. The first request or hosted LaMa export downloads and checksum-verifies the 208 MB ONNX model under `SIMPLE_VIDEO_HOME`. Allow outbound Hugging Face model downloads and persistent storage. The atlas contains image data and shares the private seven-day cache limit. A 960-pixel photo can take up to four CPU passes. Cache misses and MP4 exports share a single compute slot. Cache hits remain available during exports.
+
+To avoid the first request waiting for model downloads, run the following command as the service user from the worker directory with the same persistent `SIMPLE_VIDEO_HOME` as the service before sending traffic.
+
+```sh
+node_modules/.bin/simple-video setup --lama-only --yes --no-input --json
+```
+
+This prepares both ONNX models (about 310 MB). The worker can serve standard depth without LaMa weights.

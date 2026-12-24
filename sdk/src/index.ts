@@ -523,9 +523,21 @@ export type { DisplayMessage, DisplayValues } from "./validation/display-message
 export {
   getSocialActivityCapabilities,
   getSocialActivityProvider,
+  getInstagramAccountMention,
+  listAccountMentions,
   listSocialPostComments,
   listSocialPostQuotes,
   likeSocialItem,
   replyToSocialComment,
 } from "./social";
 export type * from "./types/social";
+
+export {
+  searchSocialPosts,
+  queryFor as socialSearchQuery,
+  DiscoveryError,
+  type SocialSearchMatch,
+  type SearchAccount,
+} from "./social/discovery";
+export { listNativePosts, NativePostRequestRejectedError } from "./native-posts";
+export type { NativePost, NativePostPage } from "./native-posts";

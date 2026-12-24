@@ -15,6 +15,7 @@ import { getUiCopy } from "@/lib/i18n/request-copy";
 interface SubscribePageProps {
   searchParams?: Promise<{
     checkout?: string | string[];
+    interval?: string;
     plan?: string | string[];
   }>;
 }
@@ -95,6 +96,7 @@ export default async function SubscribePage({ searchParams }: SubscribePageProps
           </div>
         ) : null}
         <PlanSelection
+          initialInterval={params.interval === "yearly" ? "yearly" : "monthly"}
           title={freeTrial || complimentaryPlan ? copy("Choose a paid plan") : undefined}
           description={
             freeTrial

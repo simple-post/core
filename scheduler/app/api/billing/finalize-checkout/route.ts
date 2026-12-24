@@ -49,7 +49,11 @@ export async function POST(req: NextRequest) {
     await syncCheckoutSession(checkoutSession);
 
     const billing = await getBillingStatus(browserSession.user.id);
-    const displayCurrency = getBillingDisplayCurrencyFromHeaders(req.headers);
+    const currency = billing.subscription?.currency;
+    const displayCurrency =
+      billing.accessType === "stripe" && (currency === "eur" || currency === "usd")
+        ? currency
+        : getBillingDisplayCurrencyFromHeaders(req.headers);
     return NextResponse.json(
       { ...billing, displayCurrency, analyticsConversion: paidConversion(checkoutSession) },
       {

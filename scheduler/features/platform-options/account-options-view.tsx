@@ -24,6 +24,8 @@ import { TIKTOK_PRIVACY_LABELS } from "@/lib/tiktok/creator-info";
 import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
+import { PeopleTags, type OutboundAccount } from "./people-tags";
+
 type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
   Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata" | "instagramViaFacebook"> & {
     credentialStatus?: Pick<NonNullable<ConnectedAccount["credentialStatus"]>, "action" | "severity" | "message"> & {
@@ -33,15 +35,16 @@ type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
 
 export interface AccountOptionsProps {
   workspaceId?: string;
+  /** Selected or not, the accounts allowed to tag and mention people. */
+  outbound?: OutboundAccount[];
   storeThumbnail?: (file: File) => Promise<string>;
   selectedAccountIds: string[];
   options: AccountOptionsMap;
   onOptionsChange: (options: AccountOptionsMap) => void;
   media?: MediaFile[];
   onBlockingChange?: (blocked: boolean) => void;
-  /** Shows Instagram photo tags, collaborators, locations, and the other container options. */
-  instagramDiscovery?: boolean;
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
 }
 
 export interface PinterestBoard {
@@ -217,8 +220,10 @@ export function AccountOptionsView({
   onOptionsChange,
   media = [],
   onBlockingChange,
-  instagramDiscovery = false,
   instagramPublishing = false,
+  instagramAdvanced = false,
+  workspaceId,
+  outbound = [],
 }: AccountOptionsProps & {
   accounts: OptionsAccount[];
   loading?: boolean;
@@ -564,7 +569,7 @@ export function AccountOptionsView({
       {selectedAccounts.map((account: OptionsAccount) => {
         const platformId = account.platform.toLowerCase();
         const platformConfig = getPlatformById(platformId);
-        if (!platformConfig || platformId === "facebook") return null;
+        if (!platformConfig || (platformId === "facebook" && !outbound.some((a) => a.id === account.id))) return null;
 
         const accountOptions = (options[account.id] ?? {}) as Record<string, unknown>;
         const thumbnailUrl = asString(accountOptions.thumbnailUrl);
@@ -1195,7 +1200,8 @@ export function AccountOptionsView({
 
             {account.platform === "instagram" && instagramPublishing && (
               <InstagramOptions
-                discovery={instagramDiscovery}
+                advanced={instagramAdvanced}
+                peopleTags={outbound.some((a) => a.id === account.id)}
                 accountId={account.id}
                 media={media ?? []}
                 options={accountOptions}
@@ -1204,7 +1210,23 @@ export function AccountOptionsView({
               />
             )}
 
-            {/* Bluesky - No additional options needed */}
+            {outbound
+              .filter((a) => a.id === account.id)
+              .map((a) => (
+                <PeopleTags
+                  key={a.id}
+                  account={a}
+                  accounts={outbound}
+                  workspaceId={workspaceId}
+                  options={accountOptions}
+                  media={media}
+                  update={(key, value) => {
+                    if (key === "userTags") {
+                      updateOptions(a.id, { userTags: undefined, instagramTags: value });
+                    } else updateOption(a.id, key, value);
+                  }}
+                />
+              ))}
             {account.platform === "bluesky" && (
               <p className="text-xs text-muted-foreground">
                 {copy(

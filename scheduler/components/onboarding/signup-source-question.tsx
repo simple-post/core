@@ -1,10 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef } from "react";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import {
   SIGNUP_SOURCE_SKIPPED,
@@ -14,6 +13,7 @@ import {
 } from "@/lib/analytics/signup-source";
 import { useSession } from "@/lib/auth/auth-client";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { cn } from "@/lib/utils";
 
 async function fetchQuestion(): Promise<{ ask: boolean }> {
   const response = await fetch("/api/v1/signup-source", { cache: "no-store" });
@@ -35,9 +35,9 @@ export function SignupSourceQuestion() {
   const { copy } = useUiCopy();
   const { data: session } = useSession();
   const id = useId();
-  const [answer, setAnswer] = useState<SignupSource | "">("");
+  const status = useRef<HTMLParagraphElement>(null);
   const userId = session?.user.id;
-  const { data } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: ["signup-source", userId],
     queryFn: fetchQuestion,
     enabled: Boolean(userId),
@@ -57,47 +57,45 @@ export function SignupSourceQuestion() {
     other: copy("Other"),
   };
 
-  if (!data?.ask || (save.isSuccess && save.variables === SIGNUP_SOURCE_SKIPPED)) return null;
+  if (!isPending && !data?.ask) return null;
+  // Lays out inside the guide's footer row, next to "Skip setup". Phones put the label on its own line.
+  // While loading it keeps its space but stays hidden, so the setup steps do not move when it appears.
   return (
-    <div className="grid grid-cols-1 gap-2 border-t border-border px-6 pt-5 sm:px-10">
-      <label htmlFor={id} className="text-sm text-muted-foreground">
-        {copy("How did you hear about SimplePost? (optional)")}
-      </label>
-      <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect
-          id={id}
-          value={answer}
-          disabled={save.isPending}
-          onChange={(event) => {
-            const source = event.target.value as SignupSource;
-            setAnswer(source);
-            save.mutate(source);
-          }}>
-          <option value="" disabled>
-            {copy("Choose…")}
-          </option>
-          {SIGNUP_SOURCES.map((source) => (
-            <option key={source} value={source}>
-              {labels[source]}
+    <div className={cn("contents text-xs text-muted-foreground", isPending && "invisible")}>
+      {save.isIdle && (
+        <>
+          <label htmlFor={id} className="basis-full sm:basis-auto">
+            {copy("How did you hear about SimplePost? (optional)")}
+          </label>
+          <NativeSelect
+            id={id}
+            defaultValue=""
+            className="-ms-1 h-8 w-28 shrink-0 rounded-md border-transparent bg-card px-0 text-xs text-muted-foreground"
+            onChange={(event) => {
+              // The select goes away now. Without this, focus would jump to the dialog and outline all of it.
+              status.current?.focus();
+              save.mutate(event.target.value as SignupSourceAnswer);
+            }}>
+            <option value="" disabled>
+              {copy("Choose…")}
             </option>
-          ))}
-        </NativeSelect>
-        {!answer && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="text-xs text-muted-foreground"
-            disabled={save.isPending}
-            onClick={() => save.mutate(SIGNUP_SOURCE_SKIPPED)}>
-            {copy("Skip question")}
-          </Button>
-        )}
-        <p role="status" className="text-xs text-muted-foreground">
-          {save.isSuccess && copy("Thanks — that helps.")}
-          {save.isError && copy("Could not save your answer. You can continue without it.")}
-        </p>
-      </div>
+            {SIGNUP_SOURCES.map((source) => (
+              <option key={source} value={source}>
+                {labels[source]}
+              </option>
+            ))}
+            <option value={SIGNUP_SOURCE_SKIPPED}>{copy("Skip question")}</option>
+          </NativeSelect>
+        </>
+      )}
+      <p
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        className={cn("outline-none", save.isIdle ? "sr-only" : "min-w-0 flex-1")}>
+        {save.isSuccess && save.variables !== SIGNUP_SOURCE_SKIPPED && copy("Thanks — that helps.")}
+        {save.isError && copy("Could not save your answer. You can continue without it.")}
+      </p>
     </div>
   );
 }

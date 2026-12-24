@@ -33,30 +33,45 @@ afterAll(() => {
   globalThis.fetch = originalFetch;
 });
 
+it("adds no button that could compete with the setup steps", async () => {
+  respond();
+  show();
+  await screen.findByLabelText(LABEL);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("option", { name: "Skip question" })).toBeTruthy();
+});
+
 it("offers the AI assistant option and saves the chosen answer", async () => {
   respond();
   show();
   const select = await screen.findByLabelText(LABEL);
   expect(screen.getByRole("option", { name: "AI assistant (ChatGPT, Claude, Perplexity…)" })).toBeTruthy();
   fireEvent.change(select, { target: { value: "ai_assistant" } });
-  expect(await screen.findByText("Thanks — that helps.")).toBeTruthy();
+  expect(document.activeElement).toBe(await screen.findByText("Thanks — that helps."));
   expect(answers()).toEqual([{ source: "ai_assistant" }]);
-  expect(screen.queryByRole("button", { name: "Skip question" })).toBeNull();
+  expect(screen.queryByLabelText(LABEL)).toBeNull();
 });
 
 it("disappears when skipped", async () => {
   respond();
   show();
-  fireEvent.click(await screen.findByRole("button", { name: "Skip question" }));
+  fireEvent.change(await screen.findByLabelText(LABEL), { target: { value: "skipped" } });
   await waitFor(() => expect(screen.queryByLabelText(LABEL)).toBeNull());
-  expect(answers()).toEqual([{ source: "skipped" }]);
+  await waitFor(() => expect(answers()).toEqual([{ source: "skipped" }]));
+  expect(screen.getByRole("status").textContent).toBe("");
+});
+
+it("is hidden until the account is known to be asked", async () => {
+  respond();
+  show();
+  expect(screen.getByLabelText(LABEL).parentElement?.className).toContain("invisible");
+  await waitFor(() => expect(screen.getByLabelText(LABEL).parentElement?.className).not.toContain("invisible"));
 });
 
 it("stays hidden once answered", async () => {
   respond({ ask: false });
   show();
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  expect(screen.queryByLabelText(LABEL)).toBeNull();
+  await waitFor(() => expect(screen.queryByLabelText(LABEL)).toBeNull());
 });
 
 it("says that setup can continue when the answer is not saved", async () => {

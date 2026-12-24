@@ -108,7 +108,9 @@ export async function start(userId: string, input: z.infer<typeof startSchema>) 
     await lockUserForQuota(tx, userId);
     const previous = await tx.mediaSeries.findUnique({ where: { userId_requestKey: { userId, requestKey } } });
     if (previous) return previous.id;
-    if ((await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done"] } } })) >= 20)
+    if (
+      (await tx.mediaSeries.count({ where: { userId, status: { notIn: ["cancelled", "done", "discarded"] } } })) >= 20
+    )
       throw new LinkError("Finish or stop a series first.", 429);
     const used = list
       ? reserve(list, ids, new Set([...skip, ...(await reservations(userId, tx, scope))]))
@@ -160,7 +162,9 @@ export async function control(
   const change = await prisma.mediaSeries.updateMany({
     where: { id, userId, workspaceId, status: { in: from }, updatedAt: previous?.updatedAt },
     data: {
-      ...(previous && { queue: queueSchema.parse(previous.queue).map(({ row, generate }) => ({ row, generate })) }),
+      ...(previous && {
+        queue: queueSchema.parse(previous.queue).map(({ row, generate, day }) => ({ row, generate, day })),
+      }),
       status: action === "resume" ? "active" : action === "pause" ? "paused" : "cancelled",
       claim: null,
       nextAt: new Date(),
@@ -246,7 +250,7 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
     throw new LinkError("The destination changed. Create a new series.");
   if (config.action !== "draft" && Date.parse(row.at) <= Date.now())
     throw new LinkError("Planned time has passed. Stop this series and choose a new time.");
-  await originals(userId, row.assetIds, scope);
+  const files = await originals(userId, row.assetIds, scope);
   if (current.generate && repeat) {
     const result = await captions(userId, config.workspaceId, [row], repeat.brief, scope);
     row.caption = z.string().trim().min(1).max(5000).parse(result.captions[0]);
@@ -254,11 +258,19 @@ async function processClaim(plan: MediaSeries, claim: string, claimedAt: number)
     const saved = await prisma.mediaSeries.updateMany({ where, data: { queue } });
     if (!saved.count) return;
   }
+  async function progress(prepared: number) {
+    current.prepared = prepared;
+    const updated = await prisma.mediaSeries.updateMany({ where, data: { queue } });
+    if (!updated.count) throw new LinkError("Series preparation was stopped.");
+  }
+  const track = current.day !== undefined && row.format === "photos";
+  if (track) await progress(0);
   const media = await assets(
     userId,
     row,
     selected.map((account) => account.platform),
     scope,
+    { originals: files, progress: track ? progress : undefined },
   );
   if (!media) {
     current.retryAt = Date.now() + 15_000;

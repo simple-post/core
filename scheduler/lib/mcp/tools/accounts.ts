@@ -22,6 +22,7 @@ export const mcpAccountIdentitySchema = z.object({
 });
 
 export const mcpAccountSchema = mcpAccountIdentitySchema.extend({
+  outboundMentionsEnabled: z.boolean().optional().describe("Tags and mentions of people are available."),
   canLookupXUsers: z.boolean().optional(),
   canSearchMentionFollowers: z.boolean().optional(),
   canSearchFacebookPages: z.boolean().optional(),
@@ -101,7 +102,10 @@ export async function listAccounts(
     const trialUsed = billing?.trial?.platformUsage[normalizePlatformId(account.platform)] ?? 0;
     return {
       accountId: account.id,
-      ...(allowed.includes(account.platform) && getMentionLookupCapabilities(account, canEdit)),
+      ...(allowed.includes(account.platform) && {
+        outboundMentionsEnabled: true,
+        ...getMentionLookupCapabilities(account, canEdit),
+      }),
       ...(billing?.accessType === "trial" &&
         billing.trial && {
           trialAllowance: {

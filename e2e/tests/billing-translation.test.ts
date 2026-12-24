@@ -164,7 +164,7 @@ test("translated billing loading, refresh, and checkout failure remain usable", 
     releaseCheckout = resolve;
   });
   await page.route("**/api/billing/checkout", async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ planKey: "basic" });
+    expect(route.request().postDataJSON()).toEqual({ planKey: "basic", interval: "monthly" });
     await checkoutReady;
     await route.fulfill({ status: 503, json: { error: "Test checkout unavailable" } });
   });
@@ -222,7 +222,7 @@ test("translated paid plan changes update the current plan without a boundary cr
   let changeRequests = 0;
   await page.route("**/api/billing/change-plan", async (route) => {
     changeRequests++;
-    expect(route.request().postDataJSON()).toEqual({ planKey: "advanced" });
+    expect(route.request().postDataJSON()).toEqual({ planKey: "advanced", interval: "monthly" });
     await changeReady;
     currentPlan = "advanced";
     await route.fulfill({ json: { active: true, displayCurrency: "usd", plan: { key: currentPlan } } });
@@ -291,3 +291,32 @@ for (const action of ["Manage subscription", "Invoices"]) {
     expect(browserErrors).toEqual([]);
   });
 }
+
+test("yearly plans show ten months of pricing and send the selected interval to checkout", async ({ page }) => {
+  const browserErrors = await mount(page);
+  await page.evaluate(() => {
+    document.documentElement.dataset.pricingV2 = "true";
+  });
+  await page.route("**/api/billing/subscription?usage=1", (route) => route.fulfill({ json: trial }));
+  await page.route("**/api/billing/checkout", (route) =>
+    route.fulfill({ json: { url: "https://billing.test/checkout-success" } }),
+  );
+  await page.addScriptTag({ content: bundle });
+  await page.getByRole("button", { name: /Yearly/ }).click();
+  for (const [plan, price] of [
+    ["Starter", "$90"],
+    ["Creator", "$190"],
+    ["Studio", "$390"],
+    ["Agency", "$790"],
+  ] as const) {
+    const card = page.locator("article").filter({ has: page.getByRole("heading", { name: plan, exact: true }) });
+    await expect(card).toContainText(price);
+    await expect(card).toContainText("/ year");
+  }
+  await expectHealthy(page);
+  const request = page.waitForRequest("**/api/billing/checkout");
+  await page.getByRole("button", { name: "Choose Starter", exact: true }).click();
+  expect((await request).postDataJSON()).toEqual({ planKey: "starter", interval: "yearly" });
+  await expect(page).toHaveURL("https://billing.test/checkout-success");
+  expect(browserErrors).toEqual([]);
+});

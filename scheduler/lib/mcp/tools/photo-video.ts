@@ -154,11 +154,11 @@ export function registerPhotoVideoTools(
       description: "Estimate depth on the server for a photo in the current Simple Video project.",
       annotations: read,
       _meta: appMeta,
-      inputSchema: input.extend({ assetId: z.string().max(128) }).shape,
+      inputSchema: input.extend({ assetId: z.string().max(128), lama: z.boolean().optional() }).shape,
     },
-    ({ videoId, assetId }) =>
+    ({ videoId, assetId, lama }) =>
       guard(
-        () => preparePhotoVideoDepth(context.userId, videoId, assetId),
+        () => preparePhotoVideoDepth(context.userId, videoId, assetId, lama),
         (depthPng) => ({ _meta: { depthPng }, content: [{ type: "text", text: "Depth map is ready." }] }),
       ),
   );

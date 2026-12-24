@@ -26,7 +26,9 @@ await post({
 
 ### `parseMode`
 
-The parse mode for message formatting. Use this to format messages with HTML or Markdown. Possible values are `HTML`, `Markdown`, and `MarkdownV2`. Defaults to `HTML`.
+The parse mode for message formatting. Use this to format messages with HTML or Markdown. Possible values are `HTML`, `Markdown`, and `MarkdownV2`.
+
+Without a `parseMode`, Telegram's HTML tags still work in text posts, and a literal `&`, `<` or `>` is sent as typed. Media captions are sent as plain text. With an explicit `parseMode`, invalid markup fails validation.
 
 ```typescript
 await post({

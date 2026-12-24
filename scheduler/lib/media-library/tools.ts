@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { pricingEnabled } from "@/lib/billing/plans";
 import { hasMcpScope } from "@/lib/mcp/config";
 import { registerMeasuredTool } from "@/lib/mcp/registration";
 import type { McpToolAuthContext } from "@/lib/mcp/server";
@@ -14,7 +15,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 const id = z.string().min(1).max(128),
   assetIds = z.array(id).min(1).max(1000);
 export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
-  if (!ctx.partnerPilot || !configured() || !hasMcpScope(ctx.scope, "media:read")) return;
+  if (!ctx.mediaPilot || !configured() || !hasMcpScope(ctx.scope, "media:read")) return;
   const tool = (
     name: string,
     description: string,
@@ -33,19 +34,32 @@ export function registerMediaTools(server: McpServer, ctx: McpToolAuthContext) {
       {
         title: name.replaceAll("_", " "),
         description,
-        inputSchema,
+        inputSchema: pricingEnabled()
+          ? { ...inputSchema, workspaceId: ctx.teamOnly ? id : id.optional() }
+          : inputSchema,
         annotations: { readOnlyHint: !write },
         _meta: { securitySchemes: [{ type: "oauth2", scopes }] },
       },
       async (input) => {
         try {
+          if (ctx.teamOnly && !input.workspaceId) throw new LinkError("Choose a shared workspace.", 403);
+          if (
+            pricingEnabled() &&
+            input.workspaceId &&
+            (!ctx.teamWorkspacesEnabled || !hasMcpScope(ctx.scope, write ? "posts:write" : "posts:read"))
+          )
+            throw new LinkError("Workspace unavailable.", 403);
           if (dayTools.some(([toolName]) => toolName === name)) {
             if (input.workspaceId && !ctx.teamWorkspacesEnabled) throw new LinkError("Workspace unavailable.", 403);
             const result = await selectionTool(ctx.userId, name, input);
             return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
           }
           if (photoCommand(input)) throw new LinkError("Open SimplePost to edit connected albums.", 403);
-          const result = await library(ctx.userId, { ...input, action: action ?? input.action });
+          const result = await library(
+            ctx.userId,
+            { ...input, action: action ?? input.action },
+            pricingEnabled() ? id.optional().parse(input.workspaceId) : undefined,
+          );
           return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
         } catch (error) {
           const message =

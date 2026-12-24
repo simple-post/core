@@ -133,7 +133,7 @@ interface DuePostFixture {
   tiktokRetryApproved?: boolean;
   errorDetails?: unknown;
   quotePost?: { status: string } | null;
-  workspaceReview?: { post: { workspaceId: string } } | null;
+  workspaceReview?: { snapshot?: unknown; post: { workspaceId: string } } | null;
 }
 
 function duePost(fixture: DuePostFixture) {
@@ -657,19 +657,65 @@ describe("dispatchDueScheduledPosts", () => {
         );
       };
 
-      it.each([
-        { lost: "every destination", linked: [] as string[], selected: ["gone"] },
-        { lost: "one of several destinations", linked: ["t1"], selected: ["t1", "gone"] },
-      ])("fails before sending when $lost was disconnected", async ({ linked, selected }) => {
-        const accounts = linked.map((id) => ({ id, platform: "x" }));
+      it("fails before sending when every destination was disconnected", async () => {
         mockFindMany({
-          due: [duePost({ id: "team", accounts, accountOverrides: overrides(...selected), workspaceReview })],
+          due: [duePost({ id: "team", accounts: [], accountOverrides: overrides("gone"), workspaceReview })],
         });
 
         const result = await dispatchDueScheduledPosts();
 
         expect(result.failedPosts).toBe(1);
         expectFailedUnsent("team");
+      });
+
+      it("publishes to connected accounts and fails only the disconnected one", async () => {
+        const variants = [
+          { accountId: "t1", platform: "x" },
+          { accountId: "gone", platform: "linkedin" },
+        ];
+        const team = duePost({
+          id: "team",
+          accounts: [{ id: "t1", platform: "x" }],
+          accountOverrides: overrides("t1", "gone"),
+          workspaceReview: { ...workspaceReview, snapshot: { variants } },
+        });
+        mockFindMany({ due: [team] });
+        postToAccountsMock.mockResolvedValue(successFor(["t1"]));
+
+        const result = await dispatchDueScheduledPosts();
+
+        expect(postToAccountsMock.mock.calls[0][3]).toEqual(["t1"]);
+        expect(result.failedPosts).toBe(1);
+        const failedUpdate = prismaMock.post.update.mock.calls.find(([args]) => args.data.status === "failed");
+        expect(failedUpdate?.[0].data).toMatchObject({
+          errorMessage: "One or more accounts for this scheduled post no longer exist.",
+          accountResults: {
+            t1: expect.objectContaining({ success: true }),
+            gone: expect.objectContaining({ success: false, error: "ACCOUNT_NOT_FOUND", platform: "linkedin" }),
+          },
+        });
+      });
+
+      it("still requeues a rate-limited account when another one was disconnected", async () => {
+        mockFindMany({
+          due: [
+            duePost({
+              id: "team",
+              accounts: [{ id: "t1", platform: "x" }],
+              accountOverrides: overrides("t1", "gone"),
+              workspaceReview,
+            }),
+          ],
+        });
+        postToAccountsMock.mockResolvedValue([
+          { accountId: "t1", platform: "x", success: false, error: "LOCAL_RATE_LIMIT", message: "Later" },
+        ]);
+
+        await dispatchDueScheduledPosts();
+
+        const statuses = prismaMock.post.update.mock.calls.map(([args]) => args.data.status).filter(Boolean);
+        expect(statuses.at(-1)).toBe("scheduled");
+        expect(statuses).not.toContain("failed");
       });
 
       it("does not count a disconnected destination that already published as unsent", async () => {

@@ -7,12 +7,14 @@ import { ValidationError } from "@/lib/utils/errors";
 /**
  * When a category is resumed, overdue scheduled posts move to the next free
  * slots instead of all publishing at once. Posts that already have a future
- * time are left alone. A post with no free slot stays where it is.
+ * time are left alone. A post with no free slot stays where it is. Slot times
+ * are read in `timeZone`, falling back to the actor's stored preference.
  */
 export async function reflowOverdueCategoryPosts(
   actorId: string,
   categoryId: string,
   workspace: SchedulingWorkspace,
+  timeZone?: string,
 ): Promise<void> {
   const now = new Date();
   const posts = await prisma.post.findMany({
@@ -41,6 +43,7 @@ export async function reflowOverdueCategoryPosts(
         workspaceId: workspace.workspaceId,
         categoryId,
         accountIds,
+        timeZone,
         now,
         excludePostId: post.id,
       });

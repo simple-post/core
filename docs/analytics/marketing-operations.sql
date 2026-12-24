@@ -71,7 +71,7 @@ GROUP BY 1
 ORDER BY 1, 2, 3, 4;
 
 -- 4. X cost as a share of net revenue, per month and plan held at the time. Net revenue is
---    paid invoices less tax and full refunds, before Stripe fees (take fees from Stripe). A daily
+--    paid invoices less tax and refunds, before Stripe fees (take fees from Stripe). A daily
 --    check sends a Telegram alert when estimated X cost reaches 30% of net revenue over the trailing
 --    30 days (POST /api/internal/x-cost/check).
 WITH cost AS (
@@ -91,9 +91,13 @@ WITH cost AS (
   SELECT date_trunc('month', "occurredAt")::date AS month_utc, plan,
          sum(amount_minor * CASE WHEN currency = 'eur' THEN :'eur_usd'::numeric ELSE 1 END) / 100 AS net_revenue_usd
   FROM (
-    SELECT "occurredAt", properties->>'plan' AS plan, properties->>'currency' AS currency,
-           (properties->>'amountPaid')::numeric - coalesce((properties->>'amountTax')::numeric, 0) AS amount_minor
-    FROM funnel_event WHERE kind = 'invoice_paid'
+    SELECT "occurredAt" + month_offset * interval '1 month' AS "occurredAt",
+           properties->>'plan' AS plan, properties->>'currency' AS currency,
+           ((properties->>'amountPaid')::numeric - coalesce((properties->>'amountTax')::numeric, 0)) / months AS amount_minor
+    FROM funnel_event
+    CROSS JOIN LATERAL (SELECT CASE WHEN properties->>'interval' = 'yearly' THEN 12 ELSE 1 END AS months) term
+    CROSS JOIN LATERAL generate_series(0, months-1) AS month_offset
+    WHERE kind = 'invoice_paid' AND "occurredAt" >= :'from'::date - interval '1 year' AND "occurredAt" < :'until'::date
     UNION ALL
     SELECT "occurredAt", coalesce(properties->>'planAtTime', 'unknown'), properties->>'currency',
            -(properties->>'amountRefunded')::numeric
@@ -128,7 +132,7 @@ SELECT month_utc, currency,
        sum(tax) FILTER (WHERE kind = 'invoice_paid') AS tax_minor,
        count(*) FILTER (WHERE kind = 'invoice_paid' AND promotion) AS promoted_invoices,
        sum(discount) FILTER (WHERE kind = 'invoice_paid') AS promotion_discount_minor,
-       count(*) FILTER (WHERE kind = 'refund_recorded') AS refunded_charges,
+       count(*) FILTER (WHERE kind = 'refund_recorded') AS refunds,
        sum(refunded) FILTER (WHERE kind = 'refund_recorded') AS refunds_minor,
        count(*) FILTER (WHERE kind = 'invoice_comped') AS comped_invoices,
        sum(discount) FILTER (WHERE kind = 'invoice_comped') AS comped_list_value_minor,
@@ -136,13 +140,17 @@ SELECT month_utc, currency,
          - coalesce(sum(refunded) FILTER (WHERE kind = 'refund_recorded'), 0) AS net_cash_before_fees_minor
 FROM ledger GROUP BY 1, 2 ORDER BY 1, 2;
 
--- 6. MRR at :until. Active subscriptions valued at their latest paid invoice in the 35 days
---    before :until, less tax (all plans bill monthly). Comped subscriptions add no MRR.
+-- 6. Estimated MRR for current active subscriptions at :until. Use the latest non-proration
+--    invoice less tax, spreading annual receipts across twelve months. A plan or cadence switch
+--    without a new full invoice remains unmatched. Comped subscriptions add no MRR.
 WITH latest AS (
   SELECT DISTINCT ON (f."userId") f."userId", f.kind, f.properties
   FROM funnel_event f
   WHERE f.kind IN ('invoice_paid', 'invoice_comped')
-    AND f."occurredAt" >= :'until'::date - interval '35 days' AND f."occurredAt" < :'until'::date
+    AND f."occurredAt" >= :'until'::date - CASE WHEN f.properties->>'interval' = 'yearly'
+      THEN interval '1 year 5 days' ELSE interval '35 days' END
+    AND f."occurredAt" < :'until'::date
+    AND coalesce(f.properties->>'billingReason', 'subscription_cycle') IN ('subscription_cycle', 'subscription_create')
   ORDER BY f."userId", f."occurredAt" DESC
 )
 SELECT s."planKey" AS plan, coalesce(l.properties->>'currency', 'none') AS currency,
@@ -150,11 +158,14 @@ SELECT s."planKey" AS plan, coalesce(l.properties->>'currency', 'none') AS curre
        count(*) FILTER (WHERE l.kind = 'invoice_comped') AS comped_subscriptions,
        count(*) FILTER (WHERE l.kind = 'invoice_paid' AND coalesce((l.properties->>'promotion')::boolean, false)) AS on_promotion,
        count(*) FILTER (WHERE l."userId" IS NULL) AS active_without_recent_invoice,
-       sum((l.properties->>'amountPaid')::bigint - coalesce((l.properties->>'amountTax')::bigint, 0))
+       sum(((l.properties->>'amountPaid')::numeric - coalesce((l.properties->>'amountTax')::numeric, 0))
+           / CASE WHEN l.properties->>'interval' = 'yearly' THEN 12 ELSE 1 END)
          FILTER (WHERE l.kind = 'invoice_paid') AS mrr_minor
 FROM user_subscription s
 JOIN "user" u ON u.id = s."userId" AND NOT u."isAdmin" AND NOT u."analyticsExcluded"
 LEFT JOIN latest l ON l."userId" = s."userId"
+  AND coalesce(l.properties->>'plan', s."planKey") = s."planKey"
+  AND coalesce(l.properties->>'interval', 'monthly') = coalesce(s."billingInterval", 'monthly')
 WHERE s.status IN ('active', 'past_due') AND s."planKey" IS NOT NULL
 GROUP BY 1, 2 ORDER BY 1, 2;
 

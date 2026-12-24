@@ -29,10 +29,13 @@ it("counts drafts, scheduled posts, and published posts for onboarding", async (
   expect(state.hasPost).toBe(true);
   expect(state.hasPublishedPost).toBe(false);
   expect(prisma.post.count).toHaveBeenNthCalledWith(1, {
-    where: { userId: "user", status: { in: ["draft", "scheduled", "published"] } },
+    where: { userId: "user", importedNativeAccountId: null, status: { in: ["draft", "scheduled", "published"] } },
     take: 1,
   });
-  expect(prisma.post.count).toHaveBeenNthCalledWith(2, { where: { userId: "user", status: "published" }, take: 1 });
+  expect(prisma.post.count).toHaveBeenNthCalledWith(2, {
+    where: { userId: "user", importedNativeAccountId: null, status: "published" },
+    take: 1,
+  });
 });
 it("completes the publishing milestone only after success", async () => {
   (prisma.post.count as jest.Mock).mockResolvedValue(1);

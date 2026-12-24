@@ -17,11 +17,12 @@ import { requireBigBang, requireImageFitting } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
 import { mediaSourceExpiredError } from "@/lib/mcp/tool-errors";
 import { recordFittedSource } from "@/lib/media-library/usage";
-import { allowedPlatforms } from "@/lib/outbound-mentions";
+import { localSeriesStorage } from "@/lib/media-series/local-storage";
+import { assertMentionAccess } from "@/lib/outbound-mentions";
 import { assertInstagramPublishingAccess } from "@/lib/posting/instagram-publishing-access";
 import { prisma } from "@/lib/prisma";
 import { decryptTokenMetadata } from "@/lib/security/connected-account-secrets";
-import { ForbiddenError as MentionDenied, BadRequestError } from "@/lib/utils/errors";
+import { BadRequestError } from "@/lib/utils/errors";
 import { hasUnavailableStorage, queueStorageDeletion } from "@/lib/utils/storage-lifecycle";
 import { validateAccountReadiness } from "@/lib/validation/account-readiness";
 import { validatePostForResolvedAccounts } from "@/lib/validation/post-validation";
@@ -72,27 +73,7 @@ export async function validatePostForAccounts(params: {
       id: { in: params.accountIds },
     },
   });
-  const tags = accounts.filter((a) =>
-    Object.entries(params.accountOptions?.[a.id] ?? {}).some(
-      ([k, v]) =>
-        [
-          "linkedinMentions",
-          "facebookMentions",
-          "facebookTags",
-          "instagramTags",
-          "collaborators",
-          "userTags",
-          "taggedUserIds",
-        ].includes(k) &&
-        Array.isArray(v) &&
-        v.length > 0,
-    ),
-  );
-  if (tags.length > 0) {
-    const platforms = await allowedPlatforms(params.userId);
-    if (tags.some((a) => !platforms.includes(a.platform)))
-      throw new MentionDenied("Mentions are disabled on this platform.");
-  }
+  await assertMentionAccess(params.userId, accounts, params.accountOptions);
   await assertInstagramPublishingAccess(
     params.userId,
     accounts,
@@ -145,13 +126,17 @@ export async function validatePostForAccounts(params: {
   // boundary is used by the HTTP API, MCP tools, and scheduled posts. Updating
   // the objects in place also ensures create/update callers persist the
   // measured value instead of 0 or stale metadata.
-  const inspectionFailures = await hydrateRemoteMediaSizesForAccounts({
+  const inspectionInput = {
     media: params.media,
     accounts: resolvedAccounts,
     accountOptions: params.accountOptions,
     accountOverrides: params.accountOverrides,
     thread: params.thread,
-  });
+  };
+  const local = localSeriesStorage(params.userId);
+  const inspectionFailures = local
+    ? await hydrateRemoteMediaSizesForAccounts(inspectionInput, local.resolve)
+    : await hydrateRemoteMediaSizesForAccounts(inspectionInput);
 
   const validation = validatePostForResolvedAccounts({
     mediaFormatHints: false,

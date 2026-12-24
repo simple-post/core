@@ -10,6 +10,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { Feature } from "@prisma/client";
 
+import { pricingEnabled } from "@/lib/billing/plans";
 import { isExpiredTrialReadOnly } from "@/lib/billing/read-only";
 import { assertActiveSubscription, type BillingStatus } from "@/lib/billing/subscriptions";
 import { withErrorContext, addErrorContext, requestErrorContext } from "@/lib/error-reporting";
@@ -46,10 +47,12 @@ import {
 import { TIKTOK_INTERACTION_GUIDANCE } from "@/lib/mcp/tiktok-interactions";
 import { hasTeamWorkspaceMcpAccess } from "@/lib/mcp/workspace-scope";
 import { youtubeAnalyticsInstructions } from "@/lib/mcp/youtube-analytics";
+import { mediaPilot } from "@/lib/media-library/pilot";
 import { getOnboardingTrialDays } from "@/lib/onboarding/trial-days";
-import { allowedPlatforms } from "@/lib/outbound-mentions";
+import { allowedPlatforms as outboundPlatforms } from "@/lib/outbound-mentions";
 import { pilot } from "@/lib/partner/protocol";
 import { canCreatePhotoVideo, hasPhotoVideoAccess } from "@/lib/photo-video/access";
+import { allowedPlatforms as monitorPlatforms } from "@/lib/social-monitor";
 import { apiErrorLogPayload, PaymentRequiredError } from "@/lib/utils/errors";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
@@ -99,7 +102,11 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
   } catch (error) {
     if (!(error instanceof PaymentRequiredError)) throw error;
     teamOnly = await hasTeamWorkspaceMcpAccess(session.user.id, scope);
-    videoOnly = !teamOnly && hasMcpScope(scope, "posts:write") && (await hasPhotoVideoAccess(session.user.id));
+    videoOnly =
+      !pricingEnabled() &&
+      !teamOnly &&
+      hasMcpScope(scope, "posts:write") &&
+      (await hasPhotoVideoAccess(session.user.id));
     if (!teamOnly && !videoOnly) throw error;
   }
   const readOnly = videoOnly || teamOnly || isExpiredTrialReadOnly(billing);
@@ -113,6 +120,7 @@ async function authenticateRequest(req: Request): Promise<McpToolAuthContext | n
     uiLocale: await mcpRequestLocale(req, session.user.uiLocale),
     userId: session.user.id,
     userEmail: session.user.email,
+    mediaPilot: mediaPilot(session.user) && (!readOnly || (pricingEnabled() && !!session.user.emailVerified)),
     partnerPilot: pilot(session.user) && !readOnly,
     workspaceActor: session.user,
     scope,
@@ -187,13 +195,14 @@ async function createMcpServer(authContext: McpToolAuthContext, locale: Locale):
     hasFeature(authContext.userId, Feature.POST_ANALYTICS),
     hasFeature(authContext.userId, Feature.SOCIAL_INBOX),
     hasFeature(authContext.userId, Feature.TEAM_WORKSPACES),
-    hasFeature(authContext.userId, Feature.VIDEO_EDITOR),
+    pricingEnabled() && authContext.readOnly ? false : hasFeature(authContext.userId, Feature.VIDEO_EDITOR),
     hasFeature(authContext.userId, Feature.FEED),
     hasFeature(authContext.userId, Feature.MEDIA),
   ]);
   authContext = {
     ...authContext,
-    outboundPlatforms: await allowedPlatforms(authContext.userId),
+    monitorPlatforms: socialInboxEnabled ? await monitorPlatforms(authContext.userId) : [],
+    outboundPlatforms: await outboundPlatforms(authContext.userId),
     imageFittingEnabled,
     linkUtmEnabled: bigBangEnabled,
     bigBangEnabled,

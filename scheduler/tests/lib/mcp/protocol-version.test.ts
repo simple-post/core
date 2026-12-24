@@ -247,7 +247,7 @@ it.each([modernRequest, legacyRequest])(
     const toolBody = await toolResponse.json();
     const tools = toolBody.result.tools;
     expect(tools.map((tool: { name: string }) => tool.name)).toEqual(expect.arrayContaining(TOOL_NAMES));
-    expect(tools).toHaveLength(TOOL_NAMES.length + 15);
+    expect(tools).toHaveLength(TOOL_NAMES.length + 16);
     expect(tools).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -256,7 +256,12 @@ it.each([modernRequest, legacyRequest])(
             ui: expect.objectContaining({ resourceUri: "ui://simplepost/post-editor-v1.html" }),
           }),
         }),
-        ...["prepare_post_video_depth", "prepare_post_video_upload", "read_post_editor_options"].map((name) =>
+        ...[
+          "read_post_video_photo",
+          "prepare_post_video_depth",
+          "prepare_post_video_upload",
+          "read_post_editor_options",
+        ].map((name) =>
           expect.objectContaining({
             name,
             _meta: expect.objectContaining({
@@ -360,7 +365,7 @@ it("returns the shared team screen only to the app and respects missing membersh
     );
   jest
     .mocked(readWorkspace)
-    .mockResolvedValueOnce({ name: "Team fixture" } as never)
+    .mockResolvedValueOnce({ name: "Team fixture", creatorId: "owner", accounts: [{ platform: "x" }] } as never)
     .mockRejectedValueOnce(new NotFoundError());
 
   const response = await POST(modernRequest("tools/list"));
@@ -379,7 +384,7 @@ it("returns the shared team screen only to the app and respects missing membersh
   const result = await callTool("get_simplepost_team_workspace", { workspaceId: "team-a" });
   expect(result.structuredContent).toEqual({ ready: true });
   expect(JSON.stringify(result.content)).not.toContain("Team fixture");
-  expect(result._meta).toMatchObject({ name: "Team fixture" });
+  expect(result._meta).toMatchObject({ name: "Team fixture", accounts: [{ platform: "x" }] });
   expect(readWorkspace).toHaveBeenCalledWith(actor, "team-a");
   expect(await callTool("get_simplepost_team_workspace", { workspaceId: "team-b" })).toMatchObject({ isError: true });
 });
@@ -489,6 +494,7 @@ it("reads only the selected workspace's analytics and inbox, and denies non-memb
     await callTool("list_inbox_items", { workspaceId: "team-a", platforms: ["instagram"], needsReply: true }),
   ).toMatchObject({ structuredContent: { canManage: false } });
   expect(getSocialInbox).toHaveBeenCalledWith("owner", {
+    hideLinkedInMentions: true,
     excludeYouTube: true,
     workspaceId: "team-a",
     actorId: actor.id,
@@ -520,11 +526,16 @@ it("uses the authenticated actor for approvals and the scoped owner for Inbox an
   jest.mocked(sendSocialLike).mockResolvedValue({ liked: true, status: "sent" });
   const reply = { itemId: "item", body: "Thanks!", idempotencyKey: "reply-key-123", workspaceId: "team-a" };
   expect(await callTool("reply_to_inbox_item", reply)).toMatchObject({ structuredContent: { status: "sent" } });
-  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, { ...reply, excludeYouTube: true });
+  expect(sendSocialReply).toHaveBeenCalledWith(actor.id, {
+    ...reply,
+    actorId: "signed-in-user",
+    hideLinkedInMentions: true,
+    excludeYouTube: true,
+  });
   expect(await callTool("like_inbox_item", { workspaceId: "team-a", itemId: "item" })).toMatchObject({
     structuredContent: { liked: true },
   });
-  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true);
+  expect(sendSocialLike).toHaveBeenCalledWith(actor.id, "item", "team-a", true, true, "signed-in-user");
 
   jest.mocked(refreshAnalyticsForUser).mockResolvedValue({
     posts: { refreshed: 0, succeeded: 0, failed: 0, skipped: 0 },
@@ -702,6 +713,16 @@ it("requires both the pilot and explicit scopes to expose media operations", asy
       };
       expect(await list("posts:write media:read media:write", false)).not.toContain("list_media");
       expect(await list("posts:write", true)).not.toContain("list_media");
+      check.mockReturnValue(false);
+      expect(await list("posts:read media:read", true)).not.toContain("list_media");
+      const mediaOnly = jest.spyOn(await import("@/lib/media-library/pilot"), "mediaPilot").mockReturnValue(true);
+      try {
+        expect(await list("posts:read media:read", true)).toContain("list_media");
+        expect(await list("posts:write", true)).not.toContain("list_media");
+      } finally {
+        mediaOnly.mockRestore();
+        check.mockReturnValue(true);
+      }
       const read = await list("posts:read media:read", true);
       expect(read).toContain("list_media");
       expect(read).toContain("list_post_series");

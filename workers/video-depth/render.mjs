@@ -88,7 +88,7 @@ async function readInputs(request) {
   return { project, files };
 }
 
-export function createRenderHandler(directory, render = renderProject) {
+export function createRenderHandler(directory, render = renderProject, ensureLama) {
   let busy = false;
   return async (request, response) => {
     if (busy) {
@@ -107,6 +107,7 @@ export function createRenderHandler(directory, render = renderProject) {
         await writeFile(path, bytes, { mode: 0o600 });
         files[id] = path;
       }
+      if (project.shots.some((shot) => shot.lama === true && shot.direction !== "still")) await ensureLama();
       const result = await render(project, { files, profile: "export", root, parallaxEngine: "cpu" });
       const { size } = await stat(result.output);
       if (size > MAX_OUTPUT_BYTES) throw new RenderRequestError(413, "The exported video is too large.");

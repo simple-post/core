@@ -89,7 +89,7 @@ export const XCredentialsSchema = z
   });
 
 const nativeUserId = z.string().regex(/^[0-9]{1,20}$/u);
-const instagramUsername = z.string().regex(/^@?[A-Za-z0-9._]{1,30}$/u);
+const instagramUsername = z.string().trim().regex(/^@?[A-Za-z0-9._]{1,30}$/u);
 const displayName = z
   .string()
   .min(1)

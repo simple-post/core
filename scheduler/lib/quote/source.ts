@@ -1,4 +1,5 @@
 import { serverMessage } from "@/lib/i18n/server";
+import { personalPostScope } from "@/lib/native-posts/personal";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError } from "@/lib/utils/errors";
 
@@ -24,6 +25,7 @@ export async function validateQuoteSource(options: ValidateQuoteSourceOptions) {
   const source = await prisma.post.findFirst({
     where: {
       id: options.quotePostId,
+      ...(!options.workspaceId && personalPostScope),
       userId: options.userId,
       ...(options.workspaceId && { workspaceReview: { post: { workspaceId: options.workspaceId } } }),
     },

@@ -76,3 +76,12 @@ export function accountIdsForPlatforms(
   const wanted = new Set(platforms.map((platform) => normalizePlatformId(platform)));
   return accounts.filter((account) => wanted.has(normalizePlatformId(account.platform))).map((account) => account.id);
 }
+
+/** Undefined keeps the default selection. An unavailable scoped destination must clear it. */
+export function slotDestinations(accounts: Array<{ id: string; platform: string }>, prefill: SlotPrefill) {
+  if (prefill.accountIds.length > 0) {
+    const available = new Set(accounts.map((account) => account.id));
+    return prefill.accountIds.filter((id) => available.has(id));
+  }
+  return prefill.platforms.length > 0 ? accountIdsForPlatforms(accounts, prefill.platforms) : undefined;
+}

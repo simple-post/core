@@ -10,10 +10,24 @@ import type { ConnectedAccount, MediaFile } from "@/types";
 
 import { MentionLookup, VerifyInstagramUsername } from "./mention-lookup";
 
+/** The embedded editors have account summaries, without the lookup flags that need the web app's API. */
+export type OutboundAccount = Pick<ConnectedAccount, "id" | "platform" | "platformAccountId" | "displayName"> &
+  Partial<Omit<ConnectedAccount, "credentialStatus">> & { credentialStatus?: { action?: string } };
+
+/** Keeps manual entry and removes everything that depends on a live lookup or a native platform ID. */
+export function manualMentions<T extends { id: string; platform: string; displayName: string | null }>(account: T) {
+  return {
+    id: account.id,
+    platform: account.platform,
+    displayName: account.displayName,
+    platformAccountId: "",
+  } satisfies OutboundAccount;
+}
+
 type Row = Record<string, string | number | undefined>;
 type Props = {
-  account: ConnectedAccount;
-  accounts: ConnectedAccount[];
+  account: OutboundAccount;
+  accounts: OutboundAccount[];
   workspaceId?: string;
   options: Record<string, unknown>;
   update: (key: string, value: unknown) => void;

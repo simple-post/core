@@ -48,6 +48,10 @@ export const settingsSchema = z.object({
     ])
     .optional(),
   captionStyle: z.enum(captionStyles).optional(),
+  lama: z
+    .boolean()
+    .optional()
+    .describe("Use LaMa to refine parallax edges and reconstruct hidden backgrounds. Adds processing time."),
   parallaxIntensity: z.number().min(0.01).max(0.5).optional(),
   order: z
     .array(z.string())
@@ -60,6 +64,7 @@ export const settingsSchema = z.object({
       z.object({
         id: z.string(),
         caption: z.string().max(300).optional(),
+        lama: z.boolean().optional(),
         captionStyle: z.enum(captionStyles).optional(),
         seconds: seconds.optional(),
       }),
@@ -115,6 +120,7 @@ export function changeVideoProject(project: VideoProject, settings: z.infer<type
       ...(duration !== undefined && { frames: Math.round(duration * FPS) }),
       ...(caption !== undefined && { caption }),
       ...(captionStyle !== undefined && { captionStyle }),
+      ...((edit?.lama ?? settings.lama) !== undefined && { lama: edit?.lama ?? settings.lama }),
       ...(settings.parallaxIntensity !== undefined && { intensity: settings.parallaxIntensity }),
       ...(motion && {
         direction: parallaxDirections[motion] ?? "still",

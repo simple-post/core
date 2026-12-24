@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { usesInstagramFacebookLogin } from "@/lib/accounts/instagram-facebook";
 import { searchInstagramTags } from "@/lib/accounts/instagram-search";
-import { requireBigBang } from "@/lib/features";
+import { requireInstagramAdvanced } from "@/lib/features";
 import { requireBrowserSession } from "@/lib/middleware/auth";
 import { prisma } from "@/lib/prisma";
 import { decryptConnectedAccountSecrets } from "@/lib/security/connected-account-secrets";
@@ -15,7 +15,7 @@ const search = z.object({ kind: z.enum(["partner", "location", "product"]), q: z
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { user } = await requireBrowserSession(req);
-    await requireBigBang(user.id);
+    await requireInstagramAdvanced(user.id);
     const { id } = await params;
     const { kind, q } = search.parse(Object.fromEntries(req.nextUrl.searchParams));
     const account = await prisma.connectedAccount.findFirst({ where: { id, platform: "instagram" } });

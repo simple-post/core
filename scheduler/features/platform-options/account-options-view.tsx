@@ -24,7 +24,7 @@ import { TIKTOK_PRIVACY_LABELS } from "@/lib/tiktok/creator-info";
 import type { TikTokCreatorInfo, TikTokPrivacyLevel } from "@/lib/tiktok/creator-info";
 import type { AccountOptionsMap, ConnectedAccount, MediaFile } from "@/types";
 
-import { PeopleTags } from "./people-tags";
+import { PeopleTags, type OutboundAccount } from "./people-tags";
 
 type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
   Pick<ConnectedAccount, "id" | "platform" | "previewOnly" | "tokenMetadata" | "instagramViaFacebook"> & {
@@ -35,15 +35,16 @@ type OptionsAccount = Parameters<typeof getAccountDisplayName>[0] &
 
 export interface AccountOptionsProps {
   workspaceId?: string;
-  outbound?: ConnectedAccount[];
+  /** Selected or not, the accounts allowed to tag and mention people. */
+  outbound?: OutboundAccount[];
   storeThumbnail?: (file: File) => Promise<string>;
   selectedAccountIds: string[];
   options: AccountOptionsMap;
   onOptionsChange: (options: AccountOptionsMap) => void;
   media?: MediaFile[];
   onBlockingChange?: (blocked: boolean) => void;
-  /** Shows Instagram photo tags, collaborators, locations, and the other container options. */
   instagramPublishing?: boolean;
+  instagramAdvanced?: boolean;
 }
 
 export interface PinterestBoard {
@@ -220,6 +221,7 @@ export function AccountOptionsView({
   media = [],
   onBlockingChange,
   instagramPublishing = false,
+  instagramAdvanced = false,
   workspaceId,
   outbound = [],
 }: AccountOptionsProps & {
@@ -1198,6 +1200,8 @@ export function AccountOptionsView({
 
             {account.platform === "instagram" && instagramPublishing && (
               <InstagramOptions
+                advanced={instagramAdvanced}
+                peopleTags={outbound.some((a) => a.id === account.id)}
                 accountId={account.id}
                 media={media ?? []}
                 options={accountOptions}

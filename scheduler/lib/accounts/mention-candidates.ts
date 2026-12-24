@@ -2,6 +2,7 @@ import { isPreviewOnlyConnectedAccount } from "@/lib/accounts/account-state";
 import { getMentionLookupCapabilities, hasXMentionLookupScope } from "@/lib/accounts/mention-lookup-capabilities";
 import { reserveXMentionLookup } from "@/lib/accounts/x-mention-budget";
 import { assertActiveSubscription } from "@/lib/billing/subscriptions";
+import { appSettings } from "@/lib/config/runtime";
 import { refreshConnectedAccountIfNeeded } from "@/lib/oauth/credential-health";
 import { readMetaError } from "@/lib/oauth/meta-error";
 import { allowsPlatform, allowedPlatforms } from "@/lib/outbound-mentions";
@@ -212,7 +213,7 @@ async function facebookCandidates(account: ConnectedAccount, { mode, query }: Lo
   if (!getMentionLookupCapabilities(account).canSearchFacebookPages)
     throw new BadRequestError("Facebook Page search is unavailable. Select a connected Page or enter its ID.");
   // Hosted Facebook connections store Page tokens, not the user tokens accepted by /pages/search.
-  const token = `${process.env.FACEBOOK_CLIENT_ID}|${process.env.FACEBOOK_CLIENT_SECRET}`;
+  const token = `${appSettings.FACEBOOK_CLIENT_ID}|${appSettings.FACEBOOK_CLIENT_SECRET}`;
   const url = new URL(`${META_GRAPH}/pages/search`);
   url.search = new URLSearchParams({ q: query, fields: "id,name", limit: "10" }).toString();
   const result = await readProvider<{ data?: UserRecord[] }>(url, token, "Facebook");

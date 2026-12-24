@@ -50,7 +50,7 @@ async function main() {
     );
   const send = (email: string) => request("email-otp/send-verification-otp", { email, type: "sign-in" });
   const verify = (email: string, otp: string) => request("sign-in/email-otp", { email, otp });
-  const sentCode = (email: string) => messages.get(email)!.subject.match(/^\d{6}/)![0];
+  const sentCode = (email: string) => messages.get(email)!.subject.match(/: (\d{6})$/)![1];
   const ok = async (response: Response) => assert.equal(response.status, 200, await response.clone().text());
   const rejected = (response: Response) => assert.ok(response.status >= 400 && response.status < 500);
   await prisma.user.deleteMany({ where: { email: { in: emails } } });
@@ -71,7 +71,7 @@ async function main() {
     assert.ok(stored.expiresAt.getTime() - Date.now() > 9 * 60_000);
     const message = messages.get(emails[0])!;
     assert.ok(message.html.includes(`>${code}</p>`));
-    assert.ok(message.text.includes(`verification code is ${code}`));
+    assert.ok(message.text.includes(`verification code: ${code}`));
     rejected(await verify(emails[0], code === "000000" ? "000001" : "000000"));
     const signedIn = await verify(emails[0], code);
     await ok(signedIn);

@@ -2,6 +2,7 @@ import { assertCanCreatePost, type BillingGateContext } from "@/lib/billing/subs
 import type { PostsModel } from "@/lib/db";
 import { hasFeature } from "@/lib/features";
 import { serverMessage } from "@/lib/i18n/server";
+import { personalPostScope } from "@/lib/native-posts/personal";
 import { longestThreadLength } from "@/lib/posting/thread-length";
 import { prisma } from "@/lib/prisma";
 import { BadRequestError, ForbiddenError } from "@/lib/utils/errors";
@@ -30,7 +31,7 @@ export async function recyclingPlan(
   }
   if (input.recycledFromId) {
     const source = await prisma.post.findFirst({
-      where: { id: input.recycledFromId, userId, status: "published", workspaceReviewId: null },
+      where: { ...personalPostScope, id: input.recycledFromId, userId, status: "published", workspaceReviewId: null },
       select: { id: true, recycledFromId: true },
     });
     if (!source) throw new BadRequestError(serverMessage("Post not found"));

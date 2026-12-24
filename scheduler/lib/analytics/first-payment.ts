@@ -1,4 +1,4 @@
-import { getPlanByKey } from "@/lib/billing/plans";
+import { resolvePrice, getPlanByKey } from "@/lib/billing/plans";
 import { prisma } from "@/lib/prisma";
 
 import type Stripe from "stripe";
@@ -7,6 +7,18 @@ function objectId(value: string | { id: string } | null | undefined): string | n
   return typeof value === "string" ? value : value?.id || null;
 }
 
+export function invoiceOffer(invoice: Stripe.Invoice) {
+  const lines = invoice.lines?.data ?? [];
+  for (const line of [...lines].reverse()) {
+    const match = resolvePrice(objectId(line.pricing?.price_details?.price));
+    if (match && line.amount >= 0) return { plan: match.plan.key, interval: match.interval };
+  }
+  const metadata = invoice.parent?.subscription_details?.metadata;
+  return {
+    plan: getPlanByKey(metadata?.planKey)?.key,
+    interval: metadata?.interval === "yearly" ? "yearly" : "monthly",
+  };
+}
 export function subscriptionPayment(invoice: Stripe.Invoice) {
   const details = invoice.parent?.type === "subscription_details" ? invoice.parent.subscription_details : null;
   const subscriptionId = objectId(details?.subscription);
@@ -27,7 +39,7 @@ export function subscriptionPayment(invoice: Stripe.Invoice) {
     paidAt: new Date(paidAt * 1000),
     amountPaid: invoice.amount_paid,
     currency: invoice.currency,
-    planKey: getPlanByKey(details?.metadata?.planKey)?.key || null,
+    planKey: invoiceOffer(invoice).plan || null,
     customerId,
   };
 }

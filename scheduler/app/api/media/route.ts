@@ -6,6 +6,7 @@ import { z } from "zod";
 import { connectedAlbums, mediaScope, library } from "@/lib/media-library/service";
 import { mediaUsage, recordSource } from "@/lib/media-library/usage";
 import { requireBrowserSession } from "@/lib/middleware/auth";
+import { localReviewUser } from "@/lib/middleware/origin";
 import { ownOrigin } from "@/lib/partner/local";
 import { LinkError } from "@/lib/partner/protocol";
 import { prisma } from "@/lib/prisma";
@@ -13,8 +14,10 @@ import { handleApiError } from "@/lib/utils/errors";
 
 export async function POST(req: NextRequest) {
   try {
-    if (req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
+    const reviewer = localReviewUser(req.headers);
+    if (!reviewer && req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
     const session = await requireBrowserSession(req);
+    if (reviewer && session.user.id !== reviewer) return new Response(null, { status: 403 });
     const input = await req.json();
     const headers = { "Cache-Control": "private, no-store" };
     const userId = session.user.id;

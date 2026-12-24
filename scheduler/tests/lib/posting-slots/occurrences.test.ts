@@ -105,3 +105,11 @@ describe("hasEnabledSlots", () => {
     expect(hasEnabledSlots([{ time: "17:00", weekdays: [3] }])).toBe(true);
   });
 });
+
+it("never substitutes a 03:30 slot for a missing Sunday 02:30", () => {
+  // Run under TZ=Europe/Berlin for the spring gap, and under UTC for a normal Sunday.
+  const day = new Date(2027, 2, 28);
+  const end = new Date(2027, 2, 29);
+  const slots = getSlotOccurrencesInRange([{ time: "02:30", weekdays: [0] }], day, end);
+  expect(slots.map((d) => d.getHours())).toEqual(new Date(2027, 2, 28, 2, 30).getHours() === 2 ? [2] : []);
+});

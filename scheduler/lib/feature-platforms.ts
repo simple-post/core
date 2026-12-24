@@ -2,6 +2,7 @@ import { Feature, type Prisma } from "@prisma/client";
 import { PlatformSchema } from "@simple-post/sdk";
 import { mapPlatformName } from "@simple-post/sdk/platform-names";
 
+import { pricingEnabled } from "@/lib/billing/plans";
 import { hasFeature } from "@/lib/features";
 import { prisma } from "@/lib/prisma";
 
@@ -18,6 +19,9 @@ export function storedPlatformNames(platforms: readonly string[]): string[] {
   ];
 }
 
+function releasePlatforms(feature: PlatformFeature) {
+  return storedPlatformNames(feature === "POST_ANALYTICS" ? ["x", "bluesky", "pinterest", "tiktok"] : ["x", "bluesky"]);
+}
 /** No list means inherited access. An empty list grants no platforms. */
 export async function featurePlatforms(
   userId: string,
@@ -28,6 +32,7 @@ export async function featurePlatforms(
     where: { userId_feature: { userId, feature } },
     select: { restrictPlatforms: true, platforms: true },
   });
+  if (pricingEnabled() && !grant) return releasePlatforms(feature);
   return grant?.restrictPlatforms ? storedPlatformNames(grant.platforms) : undefined;
 }
 
@@ -61,7 +66,12 @@ export async function scopedFeaturePlatforms(
 /** Match a row's platform against its owner's explicit allowance in background jobs. */
 export function platformGrantWhere(feature: PlatformFeature) {
   return [
-    { user: { features: { none: { feature, restrictPlatforms: true } } } },
+    ...(pricingEnabled()
+      ? [
+          { platform: { in: releasePlatforms(feature) }, user: { features: { none: { feature } } } },
+          { user: { features: { some: { feature, restrictPlatforms: false } } } },
+        ]
+      : [{ user: { features: { none: { feature, restrictPlatforms: true } } } }]),
     ...PlatformSchema.options.map((platform) => ({
       platform: { in: storedPlatformNames([platform]) },
       user: { features: { some: { feature, restrictPlatforms: true, platforms: { has: platform } } } },

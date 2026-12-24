@@ -8,8 +8,9 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { CreatePostForm } from "@/components/create-post-form";
 import { PostForm } from "@/components/post-form";
 import type { PostLinksModal } from "@/components/post-links-modal";
+import { ComposerScheduleProvider } from "@/components/scheduling/composer-schedule";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { rememberPostAccountIds } from "@/lib/posting/account-selection";
+import { preferredPostAccountIds, rememberPostAccountIds } from "@/lib/posting/account-selection";
 import { ApiResponseError } from "@/lib/utils/api-response-error";
 import type { SocialPost } from "@/types";
 
@@ -126,7 +127,9 @@ function mountForm(element: React.ReactElement) {
   return render(
     createElement(QueryClientProvider, {
       client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-      children: createElement(TooltipProvider, { children: element }),
+      children: createElement(TooltipProvider, {
+        children: createElement(ComposerScheduleProvider, { children: element }),
+      }),
     }),
   );
 }
@@ -265,3 +268,17 @@ it.each(["create", "duplicate"])(
     expect(mockModal.postId).toBeUndefined();
   },
 );
+
+it("clears both browser and shared destination preferences on explicit Clear all", async () => {
+  rememberPostAccountIds(["sent", "failed"], "composer-user");
+  const view = mountForm(createElement(CreatePostForm));
+  await waitFor(() => expect(mockDefaults).toHaveBeenCalled());
+  fireEvent.click(view.getByRole("button", { name: "Clear all" }));
+  await waitFor(() =>
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/publishing-preferences",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ defaultAccountIds: [] }) }),
+    ),
+  );
+  expect(preferredPostAccountIds(fixtureAccounts, "composer-user")).toEqual([]);
+});

@@ -4,9 +4,9 @@ import { z } from "zod";
 
 import { mediaScope } from "@/lib/media-library/service";
 import { albumRequests, albumCommand } from "@/lib/media-series/albums";
-import { video, videoStages } from "@/lib/media-series/assets";
+import { video, videoPreviewPhoto, videoStages } from "@/lib/media-series/assets";
 import { scheduleDays } from "@/lib/media-series/day-run";
-import { dayRequests, dayAgent, listDays, saveDays } from "@/lib/media-series/day-store";
+import { dayRequests, dayAgent, deleteDayDraft, listDays, saveDays } from "@/lib/media-series/day-store";
 import { batchSchema, rowsSchema, sourceSchema, startSchema } from "@/lib/media-series/plan";
 import { control, runSeries, start } from "@/lib/media-series/runner";
 import {
@@ -21,6 +21,7 @@ import {
   summaries,
 } from "@/lib/media-series/sources";
 import { requireBrowserSession } from "@/lib/middleware/auth";
+import { localReviewUser } from "@/lib/middleware/origin";
 import { ownOrigin } from "@/lib/partner/local";
 import { LinkError } from "@/lib/partner/protocol";
 import { runPhotoVideoQueue } from "@/lib/photo-video/service";
@@ -51,6 +52,9 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
   switch (input.action) {
     case "dayList": {
       return videoStages(userId, await listDays(userId, workspaceId));
+    }
+    case "dayDelete": {
+      return deleteDayDraft(userId, workspaceId, input.id, input.revision);
     }
     case "daySave": {
       return saveDays(userId, workspaceId, input);
@@ -132,11 +136,25 @@ async function execute(userId: string, input: z.infer<typeof requests>, workspac
 
 export async function POST(req: NextRequest) {
   try {
-    if (req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
+    const reviewer = localReviewUser(req.headers);
+    if (!reviewer && req.headers.get("origin") !== ownOrigin()) return new Response(null, { status: 403 });
     const session = await requireBrowserSession(req);
+    if (reviewer && session.user.id !== reviewer) return new Response(null, { status: 403 });
     const userId = session.user.id;
     const body = await req.json();
     const workspaceId = await mediaScope(userId, body.workspaceId);
+    if (body.action === "previewPhoto") {
+      const assetId = z.string().min(1).max(128).parse(body.assetId);
+      const photo = await videoPreviewPhoto(userId, assetId, workspaceId);
+      return new Response(new Uint8Array(photo), {
+        headers: {
+          "Content-Type": "image/jpeg",
+          "Cache-Control": "private, no-store",
+          "Cross-Origin-Resource-Policy": "same-origin",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     const input = requests.safeParse(body);
     if (!input.success) throw new LinkError("Check your selection, workspace and series settings.");
     return Response.json(await execute(userId, input.data, workspaceId), {

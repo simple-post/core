@@ -13,6 +13,7 @@ import { AccountAvatar } from "@/components/account-avatar";
 import { AssistantConnectionHandoff } from "@/components/accounts/assistant-connection-handoff";
 import { ConnectionReturn, connectionReturnPlatform } from "@/components/accounts/connection-return";
 import { InstagramReconnectDialog } from "@/components/accounts/instagram-reconnect-dialog";
+import { NativePostTracking } from "@/components/accounts/native-post-tracking";
 import { FeedbackPromptHost } from "@/components/feedback/feedback-prompt-host";
 import { HelpLink } from "@/components/help-link";
 import { Navbar } from "@/components/navbar";
@@ -729,8 +730,15 @@ function ScopedAccountsPage({
                     ) : (
                       accountActions
                     ))
-                  }
-                />
+                  }>
+                  {account.nativeTrackingPolicy && (
+                    <NativePostTracking
+                      account={account}
+                      workspaceId={workspaceId}
+                      canManage={canDisconnect && !readOnly}
+                    />
+                  )}
+                </AccountCardView>
               );
             })}
           </AccountsSection>

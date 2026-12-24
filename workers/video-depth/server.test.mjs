@@ -13,11 +13,14 @@ test("the private API deduplicates identical photos and bounds concurrent depth 
   const entered = Promise.withResolvers();
   const complete = Promise.withResolvers();
   let estimates = 0;
+  let installs = 0;
   const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   const server = await createDepthWorker({
     token: "test-token",
     directory,
-    estimate: async () => {
+    provision: async () => { installs++; },
+    estimate: async (_file, _root, _progress, lama) => {
+      if (lama) return Buffer.concat([png, Buffer.from("layers")]);
       estimates++;
       entered.resolve();
       await complete.promise;
@@ -51,6 +54,18 @@ test("the private API deduplicates identical photos and bounds concurrent depth 
     assert.deepEqual(Buffer.from(await result.arrayBuffer()), png);
   }
   assert.equal(estimates, 1);
+  assert.equal(installs, 0);
+  const layers = () => fetch(url + "/v1/layers", {
+    method: "POST",
+    headers: { authorization: "Bearer test-token", "content-type": "image/png" },
+    body: photo,
+  });
+  for (const response of [await layers(), await layers()]) {
+    assert.equal(response.status, 200);
+    assert.equal(Buffer.from(await response.arrayBuffer()).subarray(png.length).toString(), "layers");
+  }
+  assert.equal(installs, 1);
+  assert.deepEqual(Buffer.from(await (await post(photo)).arrayBuffer()), png);
 });
 
 test("the render endpoint accepts a parallax cut with audio and bounds inputs before rendering", async (t) => {
@@ -64,9 +79,11 @@ test("the render endpoint accepts a parallax cut with audio and bounds inputs be
     audio: { "audio-1": Buffer.from("RIFF0000WAVEdata").toString("base64") },
   });
   let calls = 0;
+  let provisions = 0;
   const server = await createDepthWorker({
     token: "test-token",
     directory,
+    provision: async () => { provisions++; },
     render: async (project, options) => {
       calls++;
       assert.equal(project.shots[0].direction, "left");
@@ -98,6 +115,19 @@ test("the render endpoint accepts a parallax cut with audio and bounds inputs be
   assert.equal(successful.headers.get("content-type"), "video/mp4");
   assert.equal(await successful.text(), "fixture-mp4");
   assert.equal(calls, 1);
+  assert.equal(provisions, 0);
+  // Streaming can finish before the worker releases its temporary directory.
+  const input = body.replace('"frames":60', '"frames":60,"lama":true');
+  let layered = await post(input);
+  for (let retry = 0; layered.status === 429 && retry < 10; retry++) {
+    await layered.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    layered = await post(input);
+  }
+  assert.equal(layered.status, 200);
+  assert.equal(await layered.text(), "fixture-mp4");
+  assert.equal(provisions, 1);
+  assert.equal(calls, 2);
 });
 
 test("the private voiceover endpoint validates access and sends scripts to the narration backend", async (t) => {

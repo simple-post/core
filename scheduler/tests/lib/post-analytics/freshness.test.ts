@@ -23,6 +23,11 @@ describe("analytics freshness", () => {
     expect(delay("not_found", 1)).toBe(7 * 24 * HOUR);
   });
 
+  it("retries deferred lookups promptly even after earlier permission failures", () => {
+    const next = nextRefreshAt({ publishedAt: ago(HOUR), status: "pending", failureCount: 6, deferred: true, now });
+    expect(next.getTime() - now.getTime()).toBe(120_000);
+  });
+
   it("retries permission errors right after the account is reconnected", () => {
     const row = { nextRefreshAt: new Date(now.getTime() + HOUR), fetchedAt: ago(HOUR), status: "missing_permission" };
     expect(isStale(row, { updatedAt: ago(2 * HOUR) }, now)).toBe(false);

@@ -1,5 +1,5 @@
-import { appSettings } from "@/lib/config/runtime";
 import type { BillingDisplayCurrency } from "@/lib/billing/display-currency";
+import { appSettings } from "@/lib/config/runtime";
 
 export const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing"]);
 
@@ -18,8 +18,15 @@ export function canRecoverSubscriptionPayment(
   );
 }
 
-/** The purchasable plans. The free trial is deliberately not one of them. */
-export const PLAN_KEYS = ["basic", "advanced", "pro"] as const;
+export function pricingEnabled() {
+  return typeof document === "undefined" || document.documentElement.dataset.pricingV2 === undefined
+    ? appSettings.PRICING_V2_ENABLED === "true"
+    : document.documentElement.dataset.pricingV2 === "true";
+}
+export const INTERVALS = ["monthly", "yearly"] as const;
+export type Interval = (typeof INTERVALS)[number];
+export const NEW_KEYS = ["starter", "creator", "studio", "agency"] as const;
+export const PLAN_KEYS = ["basic", "advanced", "pro", ...NEW_KEYS] as const;
 
 export type PlanKey = (typeof PLAN_KEYS)[number];
 
@@ -79,9 +86,7 @@ export interface AccessPlan extends Omit<BillingPlan, "key"> {
 }
 
 /**
- * The plan a user is on before they ever pay. Capability is deliberately
- * Pro-level, because the point of the trial is to show the AI/MCP integration
- * rather than ration features, with volume capped per platform, not per month.
+ * The free trial includes AI, CLI and API publishing with a per-platform post allowance.
  * Not part of {@link BILLING_PLANS}, so it can never be selected in Checkout.
  */
 export const TRIAL_PLAN: AccessPlan = {
@@ -90,7 +95,7 @@ export const TRIAL_PLAN: AccessPlan = {
   price: "$0",
   prices: { usd: "$0", eur: "€0" },
   priceMonthly: 0,
-  description: `Every feature for ${TRIAL_DURATION_DAYS} days. No credit card required.`,
+  description: `Schedule posts for ${TRIAL_DURATION_DAYS} days. No credit card required.`,
   stripePriceEnv: "",
   limits: {
     socialAccounts: null,
@@ -111,7 +116,7 @@ export const TRIAL_PLAN: AccessPlan = {
   ],
 };
 
-export const BILLING_PLANS: BillingPlan[] = [
+const legacy: BillingPlan[] = [
   {
     key: "basic",
     name: "Basic",
@@ -193,47 +198,147 @@ export const BILLING_PLANS: BillingPlan[] = [
   },
 ];
 
+function tier(
+  key: (typeof NEW_KEYS)[number],
+  priceMonthly: number,
+  socialAccounts: number,
+  postsPerMonth: number,
+  workspaces: number,
+  seats: number,
+  storageGB: number,
+  analyses: number,
+  minutes: number,
+  description: string,
+) {
+  const apiAccess = key !== "starter";
+  const plan: BillingPlan = {
+    key,
+    name: key[0].toUpperCase() + key.slice(1),
+    priceMonthly,
+    prices: { usd: "$" + priceMonthly, eur: "€" + priceMonthly },
+    price: "$" + priceMonthly,
+    description,
+    featured: key === "creator",
+    stripePriceEnv: "STRIPE_" + key.toUpperCase() + "_MONTHLY_PRICE_ID",
+    limits: {
+      socialAccounts,
+      postsPerMonth,
+      postsPerPlatform: null,
+      maxThreadSegments: null,
+      cliAccess: true,
+      apiAccess,
+    },
+    features: [
+      socialAccounts + " social accounts",
+      postsPerMonth + " posts / month",
+      workspaces + " shared workspaces",
+      seats + " seats",
+      storageGB + " GB Media",
+      analyses + " analyses / month",
+      minutes + " voiceover minutes / month",
+      "CLI and MCP",
+      ...(apiAccess ? ["API keys"] : []),
+    ].map((label) => ({ label, included: true })),
+  };
+  return { plan, allowance: { workspaces, seats, storageGB, analyses, minutes } };
+}
+const starter = tier("starter", 9, 5, 100, 0, 1, 1, 250, 30, "For solo creators posting weekly.");
+const creator = tier("creator", 19, 10, 500, 1, 2, 10, 1000, 90, "For creators and small teams publishing regularly.");
+const studio = tier("studio", 39, 25, 2000, 5, 5, 100, 5000, 180, "For power users, agents, and automated workflows.");
+const agency = tier("agency", 79, 100, 10_000, 25, 20, 500, 20_000, 600, "For agencies managing multiple clients.");
+export const allowances = {
+  starter: starter.allowance,
+  creator: creator.allowance,
+  studio: studio.allowance,
+  agency: agency.allowance,
+  trial: { ...studio.allowance, storageGB: 1, analyses: 50, minutes: 0 },
+  basic: { ...starter.allowance, storageGB: 5 },
+  advanced: { ...creator.allowance, storageGB: 25 },
+  pro: studio.allowance,
+} satisfies Record<AccessPlanKey, typeof starter.allowance>;
+export const current = [starter.plan, creator.plan, studio.plan, agency.plan];
+const all = [...legacy, ...current];
+export const BILLING_PLANS = pricingEnabled() ? current : legacy;
+export function isOffer(key: PlanKey, interval: Interval) {
+  return pricingEnabled()
+    ? current.some((p) => p.key === key)
+    : interval === "monthly" && legacy.some((p) => p.key === key);
+}
+
 export function isPlanKey(value: unknown): value is PlanKey {
   return typeof value === "string" && PLAN_KEYS.includes(value as PlanKey);
 }
-
-export function getPlanByKey(planKey: string | null | undefined): BillingPlan | null {
-  if (!isPlanKey(planKey)) return null;
-  return BILLING_PLANS.find((plan) => plan.key === planKey) ?? null;
-}
-
-export function getStripePriceId(planKey: PlanKey): string | null {
-  const plan = getPlanByKey(planKey);
+export function getPlanByKey(key: string | null | undefined): BillingPlan | null {
+  const plan = all.find((p) => p.key === key);
   if (!plan) return null;
-  return appSettings[plan.stripePriceEnv] || null;
+  if (pricingEnabled() && legacy.includes(plan))
+    return {
+      ...plan,
+      limits: { ...plan.limits, cliAccess: true, apiAccess: key !== "basic" },
+      features: plan.features.map((feature) => ({
+        ...feature,
+        included: feature.label !== "API access" || key !== "basic",
+      })),
+    };
+  return plan;
+}
+export function priceSetting(key: PlanKey, interval: Interval) {
+  const name = getPlanByKey(key)?.stripePriceEnv;
+  return interval === "monthly"
+    ? name
+    : name?.includes("_MONTHLY_")
+      ? name.replace("_MONTHLY_", "_YEARLY_")
+      : undefined;
+}
+export function getStripePriceId(key: PlanKey, interval: Interval = "monthly") {
+  const name = priceSetting(key, interval);
+  return name ? appSettings[name]?.trim() || null : null;
+}
+export function resolvePrice(id: string | null | undefined) {
+  if (!id) return null;
+  const matches = all.flatMap((p) =>
+    INTERVALS.filter((i) => getStripePriceId(p.key, i) === id).map((interval) => ({
+      plan: getPlanByKey(p.key)!,
+      interval,
+    })),
+  );
+  if (matches.length > 1) throw new Error("Duplicate Stripe price configuration");
+  return matches[0] ?? null;
+}
+export function requireStripePriceId(key: PlanKey, interval: Interval = "monthly") {
+  const id = getStripePriceId(key, interval);
+  if (!id || !resolvePrice(id))
+    throw new Error("Missing required environment variable: " + priceSetting(key, interval));
+  return id;
+}
+export function getPlanByStripePriceId(id: string | null | undefined) {
+  return resolvePrice(id)?.plan ?? null;
 }
 
-export function requireStripePriceId(planKey: PlanKey): string {
-  const plan = getPlanByKey(planKey);
-  if (!plan) {
-    throw new Error(`Unknown billing plan: ${planKey}`);
+export function monthlyWindow(anchor: Date, renewal: Date, now: Date) {
+  function boundary(offset: number) {
+    const d = new Date(anchor);
+    d.setUTCMonth(anchor.getUTCMonth() + offset, 1);
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(anchor.getUTCDate(), last));
+    return d;
   }
-
-  const priceId = getStripePriceId(planKey);
-  if (!priceId) {
-    throw new Error(`Missing required environment variable: ${plan.stripePriceEnv}`);
-  }
-
-  return priceId;
-}
-
-export function getPlanByStripePriceId(priceId: string | null | undefined): BillingPlan | null {
-  if (!priceId) return null;
-  return BILLING_PLANS.find((plan) => appSettings[plan.stripePriceEnv] === priceId) ?? null;
+  let i = 0;
+  while (i < 11 && boundary(i + 1) <= now && boundary(i + 1) < renewal) i++;
+  return { start: boundary(i), end: new Date(Math.min(+renewal, +boundary(i + 1))) };
 }
 
 export function getBillingPlanPrice(
   plan: {
     price: string;
+    priceMonthly?: number;
     prices?: Partial<Record<BillingDisplayCurrency, string>>;
   },
   displayCurrency: BillingDisplayCurrency,
+  interval: Interval = "monthly",
 ): string {
+  if (interval === "yearly" && plan.priceMonthly)
+    return (displayCurrency === "eur" ? "€" : "$") + plan.priceMonthly * 10;
   return plan.prices?.[displayCurrency] ?? plan.price;
 }
 

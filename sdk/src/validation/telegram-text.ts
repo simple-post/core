@@ -22,6 +22,23 @@ const tags = new Set([
   "tg-time",
 ]);
 const entities: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"' };
+const literals: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+const escapeLiterals = (text: string) => text.replaceAll(/[&<>]/g, (character) => literals[character]);
+
+/**
+ * HTML for text sent without a chosen format. Telegram's own tags and entities
+ * keep working; any other &, < or > is shown as typed instead of making
+ * Telegram refuse the message. Unbalanced tags are shown as typed too.
+ */
+export function telegramDefaultHtml(text: string): string {
+  if (!telegramText(text, "HTML").error) return text;
+  const escaped = text.replaceAll(
+    /<\/?([a-zA-Z-]+)(?:\s+[\w-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*\s*>|&(?:#[xX][\da-fA-F]+|#\d+|lt|gt|amp|quot);|[&<>]/g,
+    (token, tag?: string) => ((tag ? tags.has(tag.toLowerCase()) : token.length > 1) ? token : escapeLiterals(token)),
+  );
+  return telegramText(escaped, "HTML").error ? escapeLiterals(text) : escaped;
+}
+
 export function telegramText(text: string, mode?: string): { text: string; error?: string; warning?: string } {
   if (!mode) return { text };
   if (mode !== "HTML") return telegramMarkdown(text, mode === "Markdown");

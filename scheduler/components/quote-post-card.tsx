@@ -12,6 +12,8 @@ import { localizedPostStatus } from "@/lib/i18n/presentation";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 import type { SocialPost } from "@/types";
 
+import { QuoteCoverageNotice } from "./quote-coverage-notice";
+
 const QUOTE_CAPABLE_PLATFORM_IDS = new Set<string>([...QUOTE_CAPABLE_PLATFORMS, "twitter"]);
 
 function getPlatformDisplayName(platform: string): string {
@@ -24,6 +26,8 @@ interface QuotePostCardProps {
   isLoading: boolean;
   isError?: boolean;
   selectedPlatforms: string[];
+  /** Selected platforms that support quotes but where the quoted post is not published. */
+  missingPlatforms: string[];
   onRemove: () => void;
   removeDisabled?: boolean;
 }
@@ -33,6 +37,7 @@ export function QuotePostCard({
   isLoading,
   isError = false,
   selectedPlatforms,
+  missingPlatforms,
   onRemove,
   removeDisabled,
 }: QuotePostCardProps) {
@@ -100,19 +105,24 @@ export function QuotePostCard({
         </p>
       ) : null}
 
-      <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span>
-          {fallbackPlatformNames.length > 0 ? (
-            copy("{{platforms}} do not support quotes, so those destinations receive a regular post.", {
-              count: fallbackPlatformNames.length,
-              platforms: new Intl.ListFormat(locale, { type: "conjunction" }).format(fallbackPlatformNames),
-            })
-          ) : (
-            <>{copy("Selected platforms use native quotes whenever the source has a matching platform post.")}</>
-          )}
-        </span>
-      </p>
+      {/* Replaces the general hint below, so picking an account barely moves the form. */}
+      {sourcePost ? <QuoteCoverageNotice missingPlatforms={missingPlatforms} /> : null}
+
+      {fallbackPlatformNames.length > 0 || !sourcePost || missingPlatforms.length === 0 ? (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {fallbackPlatformNames.length > 0 ? (
+              copy("{{platforms}} do not support quotes, so those destinations receive a regular post.", {
+                count: fallbackPlatformNames.length,
+                platforms: new Intl.ListFormat(locale, { type: "conjunction" }).format(fallbackPlatformNames),
+              })
+            ) : (
+              <>{copy("Selected platforms use native quotes whenever the source has a matching platform post.")}</>
+            )}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }

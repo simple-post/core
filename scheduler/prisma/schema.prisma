@@ -437,6 +437,21 @@ model ConnectedAccount {
   @@map("connected_account")
 }
 
+// Filled by the youtube_disconnect trigger. Rows hold an encrypted Google token
+// only until it is revoked, and never longer than the seven-day deletion limit.
+model YouTubeTokenRevocation {
+  accountId     String   @id
+  userId        String
+  channelId     String
+  token         String
+  attempts      Int      @default(0)
+  createdAt     DateTime @default(now())
+  nextAttemptAt DateTime @default(now())
+
+  @@index([nextAttemptAt])
+  @@map("youtube_token_revocation")
+}
+
 // One durable email per confirmed disconnect episode. Credentials are never stored here.
 model AccountDisconnectNotification {
   id                String           @id @default(cuid())

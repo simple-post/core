@@ -61,7 +61,9 @@ export async function POST(req: NextRequest) {
       log.warn({ err: serializeError(error) }, "Background analytics refresh failed; publishing results are preserved");
     }
     after(async () => {
-      await purgeRequestedYouTubeData().catch(() => log.error("YouTube deletion failed and will retry"));
+      await purgeRequestedYouTubeData().catch((error) =>
+        log.error({ err: serializeError(error) }, "YouTube deletion failed and will retry"),
+      );
       try {
         await maintainConnections();
       } catch {

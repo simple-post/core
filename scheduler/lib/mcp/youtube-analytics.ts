@@ -1,9 +1,10 @@
 import { z } from "zod";
 
+import { YOUTUBE_WEB_ONLY_GUIDE_URL, YOUTUBE_WEB_ONLY_NOTICE } from "@/lib/youtube/api-access";
+
 import { getAppBaseUrl } from "./config";
 
-const appOnlyMessage =
-  "Google limits SimplePost’s YouTube access to the signed-in web app. YouTube view counts and other analytics are available only in the signed-in SimplePost app. Chat agents can’t access YouTube analytics.";
+const appOnlyMessage = `${YOUTUBE_WEB_ONLY_NOTICE} YouTube view counts and other analytics are available only in the signed-in SimplePost app. Chat agents can’t access YouTube analytics.`;
 
 export function youtubeAnalyticsLink(workspaceId?: string | null): string {
   const params = new URLSearchParams({ platform: "youtube" });
@@ -31,7 +32,11 @@ export const youtubeAnalyticsToolGuidance =
 
 export function youtubeAnalyticsInstructions(): string {
   return `# YouTube is web-only
-Google only allows SimplePost to offer YouTube in the signed-in web app. MCP cannot connect a channel, access YouTube data or prepare, schedule or publish for YouTube, even with later approval. For YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only. Say YouTube was skipped. For drafts and scheduled videos, tell the user to add YouTube manually in the web app before publication: https://docs.simplepost.social/youtube-web-app. Never suggest the API or CLI as a workaround.
+${YOUTUBE_WEB_ONLY_NOTICE} MCP cannot connect a channel, access YouTube data or prepare, schedule or publish for YouTube, even with later approval.
+
+Tell the user why: Google's YouTube API Services Developer Policies (section III.I) do not allow SimplePost to offer an API service that gives other apps access to YouTube data or functionality. This is Google's rule, not a connection, permission or plan problem, and reconnecting the channel will not change it.
+
+For YouTube alone, explain this without calling a tool. For mixed requests, proceed for the other requested destinations only and say YouTube was skipped. For drafts and scheduled posts, tell the user to add YouTube in the web app before the post goes live. If the other destinations already published, tell them to create a separate YouTube post in the web app. Link ${YOUTUBE_WEB_ONLY_GUIDE_URL}. Never suggest the API, CLI or another integration as a workaround.
 
 # YouTube analytics
 

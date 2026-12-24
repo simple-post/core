@@ -1,12 +1,15 @@
 import { prisma } from "@/lib/prisma";
-import { assertSupportedPost, youtubeUnsupported } from "@/lib/youtube/api-access";
+import {
+  assertSupportedPost,
+  YOUTUBE_WEB_ONLY_GUIDE_URL,
+  YOUTUBE_WEB_ONLY_NOTICE,
+  youtubeUnsupported,
+} from "@/lib/youtube/api-access";
 
-export const youtubeMcpNotice =
-  "Google only allows SimplePost to offer YouTube in the signed-in web app. MCP and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data.";
-export const youtubeMcpHint =
-  "YouTube was skipped. " +
-  youtubeMcpNotice +
-  " To include it, open the draft or scheduled video in SimplePost before it publishes and add YouTube as a destination. https://docs.simplepost.social/youtube-web-app";
+export { YOUTUBE_WEB_ONLY_MESSAGE as youtubeMcpNotice } from "@/lib/youtube/api-access";
+
+// A post published with postingMode "now" can no longer be edited, so cover both outcomes.
+export const youtubeMcpHint = `YouTube was skipped. ${YOUTUBE_WEB_ONLY_NOTICE} To include it, open the draft or scheduled post in the web app and add YouTube before it goes live. If the other destinations have already published, create a separate post with only YouTube there. ${YOUTUBE_WEB_ONLY_GUIDE_URL}`;
 
 type Targets = {
   accountIds?: string[];
@@ -33,7 +36,7 @@ export async function withoutYouTube(userId: string, input: Targets, workspaceId
     },
     select: { id: true, platform: true },
   });
-  const blocked = new Set(rows.filter((row) => row.platform === "youtube").map((row) => row.id));
+  const blocked = new Set(rows.map((row) => row.id));
   for (const id of ids) if (id.toLowerCase() === "youtube") blocked.add(id);
   if (blocked.size === 0) return false;
   const allowed = input.accountIds?.filter((id) => !blocked.has(id));

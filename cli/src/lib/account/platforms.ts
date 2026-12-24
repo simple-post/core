@@ -228,7 +228,7 @@ export function assertCliPlatformSupported<T extends string | undefined>(
   if (platform === "youtube")
     throw Object.assign(
       new Error(
-        "YOUTUBE_NOT_SUPPORTED: Google only allows SimplePost to offer YouTube in the signed-in web app. YouTube is unavailable through the SimplePost CLI.",
+        "YOUTUBE_NOT_SUPPORTED: Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data. Add YouTube in the web app: https://docs.simplepost.social/youtube-web-app",
       ),
       {
         code: "YOUTUBE_NOT_SUPPORTED",

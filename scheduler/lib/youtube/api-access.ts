@@ -9,12 +9,15 @@ export function isExternalRestSession(session: { session?: { token?: string | nu
   return ["api_key", "cli", "mcp"].includes(session.session?.token ?? "");
 }
 
+export const YOUTUBE_WEB_ONLY_GUIDE_URL = "https://docs.simplepost.social/youtube-web-app";
+// Keep this sentence identical to the docs, website, CLI, standalone server and
+// integration READMEs. Its translations are keyed by the English text.
+export const YOUTUBE_WEB_ONLY_NOTICE =
+  "Google requires SimplePost to keep YouTube in the signed-in web app. The MCP server, hosted API, CLI and external AI connectors cannot prepare, schedule or publish YouTube videos or access YouTube data.";
+export const YOUTUBE_WEB_ONLY_MESSAGE = `${YOUTUBE_WEB_ONLY_NOTICE} Add YouTube in the web app: ${YOUTUBE_WEB_ONLY_GUIDE_URL}`;
+
 export function youtubeUnsupported(): never {
-  throw new ApiError(
-    "Google only allows SimplePost to offer YouTube in the signed-in web app. YouTube is unavailable through the SimplePost API, CLI and MCP.",
-    403,
-    "YOUTUBE_NOT_SUPPORTED",
-  );
+  throw new ApiError(YOUTUBE_WEB_ONLY_MESSAGE, 403, "YOUTUBE_NOT_SUPPORTED");
 }
 
 export async function assertSupportedAccounts(userId: string, ids: string[]) {

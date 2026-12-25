@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "Los vídeos de X deben usar YUV 4:2:0 (yuv420p). Vuelve a exportar el vídeo.",
   "X videos require square pixels.": "Los vídeos de X requieren píxeles cuadrados.",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "Puedes registrar como máximo {{MAX_ENDPOINTS_PER_USER}} endpoints de webhook.",
+  "You can switch to yearly billing when your three-month discount ends.": "Podrás cambiar a la facturación anual cuando terminen tus tres meses de descuento.",
   "You don't have permission to access this account": "No tienes permiso para acceder a esta cuenta",
   "You don't have permission to delete this account": "No tienes permiso para eliminar esta cuenta",
   "You don't have permission to modify this API key": "No tienes permiso para modificar esta clave de API",

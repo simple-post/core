@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "X の動画には YUV 4:2:0 (yuv420p) が必要です。動画を再度書き出してください。",
   "X videos require square pixels.": "X の動画には正方形ピクセルが必要です。",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "登録できるWebhookエンドポイントは最大 {{MAX_ENDPOINTS_PER_USER}} 件です。",
+  "You can switch to yearly billing when your three-month discount ends.": "3か月間の割引が終了すると、年間払いに変更できます。",
   "You don't have permission to access this account": "このアカウントにアクセスする権限がありません",
   "You don't have permission to delete this account": "このアカウントを削除する権限がありません",
   "You don't have permission to modify this API key": "このAPIキーを変更する権限がありません",

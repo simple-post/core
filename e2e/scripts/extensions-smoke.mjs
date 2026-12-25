@@ -1155,8 +1155,7 @@ try {
   await expect(ui.getByText("Launch Studio LinkedIn", { exact: true })).toBeVisible();
   await expect(ui.getByText("Test x", { exact: true })).toHaveCount(0);
 
-  await ui.getByRole("button", { name: "Switch workspace: Launch Studio" }).click();
-  await ui.getByRole("menuitem", { name: "Settings for Launch Studio" }).click();
+  await ui.getByRole("link", { name: "Settings for Launch Studio" }).click();
   await expect(ui.getByRole("heading", { name: "Workspace settings" })).toBeVisible();
   await expect(ui.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
   await expect(ui.getByText("editor@example.test")).toBeVisible();

@@ -642,6 +642,7 @@
   "X videos must use YUV 4:2:0 (yuv420p). Re-export the video.": "Video di X harus menggunakan YUV 4:2:0 (yuv420p). Ekspor ulang video.",
   "X videos require square pixels.": "Video di X harus menggunakan piksel persegi.",
   "You can register at most {{MAX_ENDPOINTS_PER_USER}} webhook endpoints.": "Anda dapat mendaftarkan maksimal {{MAX_ENDPOINTS_PER_USER}} endpoint webhook.",
+  "You can switch to yearly billing when your three-month discount ends.": "Anda dapat beralih ke tagihan tahunan setelah diskon tiga bulan berakhir.",
   "You don't have permission to access this account": "Anda tidak memiliki izin untuk mengakses akun ini",
   "You don't have permission to delete this account": "Anda tidak memiliki izin untuk menghapus akun ini",
   "You don't have permission to modify this API key": "Anda tidak memiliki izin untuk mengubah kunci API ini",

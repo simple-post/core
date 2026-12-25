@@ -85,6 +85,8 @@ const routes: Record<string, Route> = {
     });
     return results ? { results } : Response.json(reason, { status: 502 });
   },
+  "POST /api/v1/accounts/:id/mention-candidates": ({ app }, { id, init }) =>
+    callTool(app, "lookup_mention_candidates", { ...json(init), accountId: id }),
 
   "GET /api/v1/posting-slots": async ({ app }, { workspaceId }) => {
     const { scopes } = await callTool<{ scopes: PostingSlotScopeConfig[] }>(app, "get_posting_slots", { workspaceId });

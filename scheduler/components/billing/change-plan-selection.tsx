@@ -23,16 +23,16 @@ import {
   pricingEnabled,
   type Interval,
   allowances,
-  BILLING_PLANS,
   getBillingPlanPrice,
   getPlanByKey,
   type PlanKey,
 } from "@/lib/billing/plans";
-import { planName, planDescription, accountLimit, postLimit } from "@/lib/i18n/billing-display";
+import { planName, accountLimit, postLimit } from "@/lib/i18n/billing-display";
 import type { SourceCopy } from "@/lib/i18n/source-copy";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
 
-import { IntervalChoice, Included } from "./interval";
+import { IntervalChoice } from "./interval";
+import { EveryPlanIncludes, PLAN_ACTION, PlanGrid } from "./plan-grid";
 
 interface BillingStatusResponse {
   active: boolean;
@@ -102,6 +102,7 @@ export function ChangePlanSelection({
   const blocked =
     pendingPlanKey !== selectedPlanKey &&
     totals.some(([, used, max, required]) => required && max !== null && used > max);
+  const isCurrent = (planKey: PlanKey) => selectedPlanKey === planKey && interval === currentInterval;
   const getActionVerb = (planKey: PlanKey) => {
     const plan = getPlanByKey(planKey);
     if (!currentPlan || !plan) return "Change";
@@ -154,71 +155,39 @@ export function ChangePlanSelection({
         </p>
       </div>
 
+      <EveryPlanIncludes />
       <IntervalChoice value={interval} onChange={setInterval} />
-      <div className={pricingEnabled() ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-4 lg:grid-cols-3"}>
-        {BILLING_PLANS.map((plan) => {
+      <PlanGrid
+        interval={interval}
+        displayCurrency={displayCurrency}
+        badge={(plan) => (isCurrent(plan.key) ? <Badge variant="outline">{copy("Current")}</Badge> : null)}
+        action={(plan) => {
           const loading = loadingPlan === plan.key;
-          const isCurrentPlan = selectedPlanKey === plan.key && interval === currentInterval;
           const actionVerb = getActionVerb(plan.key);
           const name = planName(plan.name, copy);
-
           return (
-            <article
-              key={plan.key}
-              className="relative flex h-full flex-col rounded-2xl border border-border bg-card p-6">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="text-xl font-semibold tracking-[-0.025em] text-foreground">
-                  {planName(plan.name, copy)}
-                </h2>
-                {isCurrentPlan ? <Badge variant="outline">{copy("Current")}</Badge> : null}
-              </div>
-              <p className="mt-2 min-h-10 text-sm leading-5 text-muted-foreground">
-                {planDescription(plan.description, copy)}
-              </p>
-              <p className="mt-6 flex items-baseline gap-1.5">
-                <span className="text-4xl font-semibold tracking-[-0.04em] text-foreground">
-                  {getBillingPlanPrice(plan, displayCurrency, interval)}
-                </span>
-                <span className="text-sm text-muted-foreground">
-                  {interval === "yearly" ? copy("/ year") : copy("/ month")}
-                </span>
-              </p>
-
-              <div className="my-6 grid gap-3 rounded-xl border border-border bg-background/70 p-4">
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">{copy("Social accounts")}</span>
-                  <span className="font-medium text-foreground">{accountLimit(plan, locale, copy)}</span>
-                </div>
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">{copy("Posts per month")}</span>
-                  <span className="font-medium text-foreground">{postLimit(plan, locale, copy)}</span>
-                </div>
-              </div>
-
-              <Included plan={plan} />
-              <Button
-                type="button"
-                onClick={() => setPendingPlanKey(plan.key)}
-                disabled={loadingPlan !== null || isCurrentPlan}
-                variant={isCurrentPlan ? "outline" : "default"}
-                className="mt-auto gap-2">
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                <span>
-                  {isCurrentPlan
-                    ? copy("Current plan")
-                    : loading
-                      ? copy("Updating...")
-                      : actionVerb === "Upgrade"
-                        ? copy("Upgrade to {{plan}}", { plan: name })
-                        : actionVerb === "Downgrade"
-                          ? copy("Downgrade to {{plan}}", { plan: name })
-                          : copy("Change to {{plan}}", { plan: name })}
-                </span>
-              </Button>
-            </article>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingPlanKey(plan.key)}
+              disabled={loadingPlan !== null || isCurrent(plan.key)}
+              className={PLAN_ACTION}>
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <span>
+                {isCurrent(plan.key)
+                  ? copy("Current plan")
+                  : loading
+                    ? copy("Updating...")
+                    : actionVerb === "Upgrade"
+                      ? copy("Upgrade to {{plan}}", { plan: name })
+                      : actionVerb === "Downgrade"
+                        ? copy("Downgrade to {{plan}}", { plan: name })
+                        : copy("Change to {{plan}}", { plan: name })}
+              </span>
+            </Button>
           );
-        })}
-      </div>
+        }}
+      />
 
       <AlertDialog
         open={pendingPlanKey !== null}

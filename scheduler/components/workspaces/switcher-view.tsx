@@ -17,8 +17,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SectionLink as Link } from "@/components/visual/section-link";
 import { useUiCopy } from "@/lib/i18n/use-ui-copy";
+import { cn } from "@/lib/utils";
 import { workspaceColorHex } from "@/lib/workspaces/colors";
 
+import { roleName } from "./role-name";
 import { workspaceHref } from "./workspace-href";
 
 import type { WorkspaceIndex } from "./types";
@@ -30,11 +32,14 @@ export type WorkspaceSwitcherCommand =
 export function WorkspaceSwitcherView({
   id,
   data,
+  brandLogo,
   onSelect,
   onSubmit,
 }: {
   id?: string | null;
   data: WorkspaceIndex;
+  /** Stands in for the personal workspace until it has its own logo. */
+  brandLogo: string;
   onSelect: (id?: string) => void;
   onSubmit?: (command: WorkspaceSwitcherCommand) => Promise<void>;
 }) {
@@ -46,6 +51,8 @@ export function WorkspaceSwitcherView({
   const current = data.workspaces.find((w) => w.id === id);
   const personalName = data.personal.name === "Personal Workspace" ? copy("Personal Workspace") : data.personal.name;
   const active = current ?? { ...data.personal, name: personalName };
+  const settingsHref = !id || current?.role === "Admin" ? workspaceHref("/workspaces/settings", id) : undefined;
+  const settingsLabel = copy("Settings for {{workspace}}", { workspace: active.name });
   async function submit(command: WorkspaceSwitcherCommand) {
     if (!onSubmit) return;
     setBusy(true);
@@ -62,19 +69,32 @@ export function WorkspaceSwitcherView({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={copy("Switch workspace: {{workspace}}", {
-              workspace: active?.name ?? copy("Personal Workspace"),
-            })}
-            className="h-11 max-w-full min-w-0 gap-1.5 px-1.5 lg:h-9 lg:px-2">
-            <WorkspaceDot color={active?.color} />
-            <span className="truncate lg:max-w-44">{active?.name ?? copy("Personal Workspace")}</span>
-            <ChevronDown className="size-3 shrink-0" />
-          </Button>
-        </DropdownMenuTrigger>
+        <div className="flex w-fit max-w-full min-w-0 items-stretch rounded-lg lg:border lg:border-border">
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={copy("Switch workspace: {{workspace}}", { workspace: active.name })}
+              className={cn(
+                "h-11 min-w-0 gap-1.5 px-1.5 lg:h-[2.125rem] lg:px-2.5",
+                settingsHref && "lg:rounded-e-none",
+              )}>
+              <WorkspaceDot color={active.color} />
+              <span className="truncate lg:max-w-56">{active.name}</span>
+              <ChevronDown className="size-3 shrink-0" />
+            </Button>
+          </DropdownMenuTrigger>
+          {/* Phones have no room beside the name, so the same link sits in the menu there. */}
+          {settingsHref && (
+            <Link
+              href={settingsHref}
+              aria-label={settingsLabel}
+              title={settingsLabel}
+              className="hidden w-9 shrink-0 place-items-center rounded-e-lg border-s border-border text-foreground transition-colors hover:bg-secondary lg:grid">
+              <Settings className="size-4" aria-hidden />
+            </Link>
+          )}
+        </div>
         <DropdownMenuContent
           onCloseAutoFocus={(event) => {
             // Wait for the menu to release its modal pointer lock before mounting the dialog.
@@ -85,14 +105,13 @@ export function WorkspaceSwitcherView({
             }
           }}
           align="start"
-          className="min-w-64">
+          className="w-80 max-w-[calc(100vw-1.5rem)]">
           <WorkspaceMenuRow
             name={personalName}
             color={data.personal.color}
-            logo={data.personal.logo}
+            logo={data.personal.logo ?? brandLogo}
             active={!id}
             select={() => onSelect()}
-            settingsHref="/workspaces/settings"
           />
           {data.workspaces.map((w) => (
             <WorkspaceMenuRow
@@ -102,7 +121,7 @@ export function WorkspaceSwitcherView({
               logo={w.logo}
               active={id === w.id}
               select={() => onSelect(w.id)}
-              settingsHref={w.role === "Admin" ? workspaceHref("/workspaces/settings", w.id) : undefined}
+              role={roleName(copy, w.role)}
             />
           ))}
           {onSubmit &&
@@ -121,17 +140,23 @@ export function WorkspaceSwitcherView({
                 </span>
               </DropdownMenuItem>
             ))}
+          {(settingsHref || onSubmit) && <DropdownMenuSeparator className={onSubmit ? undefined : "lg:hidden"} />}
+          {settingsHref && (
+            <DropdownMenuItem asChild className="min-h-11 gap-2.5 lg:hidden [&>svg]:mx-1">
+              <Link href={settingsHref}>
+                <Settings /> {copy("Workspace settings")}
+              </Link>
+            </DropdownMenuItem>
+          )}
           {onSubmit && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={() => {
-                  setError("");
-                  createAfterClose.current = true;
-                }}>
-                <Plus /> {copy("Create workspace")}
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem
+              className="min-h-11 gap-2.5 lg:min-h-10 [&>svg]:mx-1"
+              onSelect={() => {
+                setError("");
+                createAfterClose.current = true;
+              }}>
+              <Plus /> {copy("Create workspace")}
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -178,53 +203,46 @@ function WorkspaceDot({ color }: { color?: string }) {
   return accent && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: accent }} />;
 }
 
-function pillForeground(hex: string) {
-  const [red, green, blue] = [1, 3, 5].map((offset) => {
-    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
-    return channel <= 0.040_45 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  return luminance > 0.179 ? "#000" : "#fff";
+/** The workspace's own image, or its initial in its color. */
+function WorkspaceTile({ name, color, logo }: { name: string; color?: string; logo?: string | null }) {
+  const accent = workspaceColorHex(color);
+  if (logo) return <img src={logo} alt="" className="size-6 shrink-0 rounded-md object-cover" />;
+  return (
+    <span
+      aria-hidden
+      className="grid size-6 shrink-0 place-items-center rounded-md bg-secondary text-xs font-semibold text-foreground"
+      style={accent ? { backgroundColor: `color-mix(in srgb, ${accent} 26%, var(--card))` } : undefined}>
+      {[...name][0]?.toLocaleUpperCase()}
+    </span>
+  );
 }
 
 function WorkspaceMenuRow({
   name,
-  color,
-  logo,
+  role,
   active,
   select,
-  settingsHref,
+  ...tile
 }: {
   name: string;
   color: string;
   logo?: string | null;
+  role?: string;
   active: boolean;
   select: () => void;
-  settingsHref?: string;
 }) {
-  const { copy } = useUiCopy();
-  const accent = workspaceColorHex(color);
   return (
-    <div role="group" aria-label={name} className="flex items-stretch gap-0.5">
-      <DropdownMenuItem onSelect={select} className="min-h-10 min-w-0 flex-1 cursor-pointer lg:min-h-0">
-        {logo && <img src={logo} alt="" className="size-4 shrink-0 rounded-sm object-cover" />}
-        <span
-          className="truncate rounded-full bg-muted px-2.5 py-0.5 font-medium text-foreground"
-          style={accent ? { backgroundColor: accent, color: pillForeground(accent) } : undefined}>
-          {name}
-        </span>
-        {active && <Check className="ms-auto shrink-0" aria-hidden />}
-      </DropdownMenuItem>
-      {settingsHref && (
-        <DropdownMenuItem asChild className="cursor-pointer px-2.5">
-          <Link
-            href={settingsHref}
-            aria-label={copy("Settings for {{workspace}}", { workspace: name })}
-            title={copy("Settings for {{workspace}}", { workspace: name })}>
-            <Settings className="size-4" aria-hidden />
-          </Link>
-        </DropdownMenuItem>
-      )}
-    </div>
+    <DropdownMenuItem
+      aria-label={name}
+      aria-current={active || undefined}
+      onSelect={select}
+      className="min-h-11 gap-2.5 lg:min-h-10">
+      <WorkspaceTile name={name} {...tile} />
+      <span className="min-w-0 flex-1 leading-tight font-medium wrap-anywhere">
+        {name}
+        {role && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{role}</span>}
+      </span>
+      {active && <Check className="shrink-0 text-primary" aria-hidden />}
+    </DropdownMenuItem>
   );
 }

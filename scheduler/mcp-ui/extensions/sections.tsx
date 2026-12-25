@@ -128,12 +128,14 @@ function useMcpWorkspaceIndex(app: App) {
 
 export function WidgetWorkspaceSwitcher({
   app,
+  brandLogo,
   workspaceId,
   canCollaborate,
   onSwitch,
   onCreated,
 }: {
   app: App;
+  brandLogo: string;
   workspaceId?: string;
   canCollaborate: boolean;
   onSwitch: (id?: string) => Promise<unknown>;
@@ -154,6 +156,7 @@ export function WidgetWorkspaceSwitcher({
     <WorkspaceSwitcherView
       id={workspaceId}
       data={index.data}
+      brandLogo={brandLogo}
       onSelect={(id) => void onSwitch(id)}
       onSubmit={
         canCollaborate

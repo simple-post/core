@@ -71,29 +71,38 @@ it("lets an invited viewer return to Personal without exposing admin settings", 
   fireEvent.keyDown(screen.getByRole("button", { name: "Switch workspace: Studio" }), { key: "ArrowDown" });
   await screen.findByRole("menuitem", { name: "Personal Workspace" });
   expect(screen.getByRole("menuitem", { name: "Create workspace" })).toBeTruthy();
-  expect(screen.queryByRole("menuitem", { name: "Settings for Studio" })).toBeNull();
-  expect(screen.getByRole("menuitem", { name: "Settings for Personal Workspace" }).getAttribute("href")).toBe(
-    "/workspaces/settings",
-  );
+  expect(screen.queryByTitle("Settings for Studio")).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Workspace settings" })).toBeNull();
 });
 
-it("shows workspace names in readable color pills with the admin gear beside them", async () => {
+it("links to the current workspace's settings beside its name and in the menu", async () => {
+  mount();
+  const toggle = await screen.findByRole("button", { name: "Switch workspace: Personal Workspace" });
+  expect(screen.getByRole("link", { name: "Settings for Personal Workspace" }).getAttribute("href")).toBe(
+    "/workspaces/settings",
+  );
+  fireEvent.keyDown(toggle, { key: "ArrowDown" });
+  const item = await screen.findByRole("menuitem", { name: "Workspace settings" });
+  expect(item.getAttribute("href")).toBe("/workspaces/settings");
+});
+
+it("lists full workspace names with roles and opens settings for the selected admin workspace", async () => {
+  mockParams.set("workspace", "studio");
   mount({
     workspaces: [
       { id: "studio", role: "Admin", name: "Studio", icon: "S", color: "#b12aba", canManage: true },
       { id: "editorial", role: "Viewer", name: "Editorial", icon: "E", color: "lime", canManage: false },
     ],
   });
-  const toggle = await screen.findByRole("button", { name: "Switch workspace: Personal Workspace" });
-  expect(screen.queryByLabelText("Settings for Studio")).toBeNull();
+  const toggle = await screen.findByRole("button", { name: "Switch workspace: Studio" });
+  expect(screen.getByRole("link", { name: "Settings for Studio" }).getAttribute("href")).toBe(
+    "/workspaces/settings?workspace=studio",
+  );
   fireEvent.keyDown(toggle, { key: "ArrowDown" });
-  const gear = await screen.findByRole("menuitem", { name: "Settings for Studio" });
-  expect(gear.getAttribute("href")).toBe("/workspaces/settings?workspace=studio");
-  const studio = screen.getByText("Studio");
-  expect(studio.style.backgroundColor).toBe("rgb(177, 42, 186)");
-  expect(studio.style.color).toBe("rgb(255, 255, 255)");
-  const editorial = screen.getByText("Editorial");
-  expect(editorial.style.backgroundColor).toBe("rgb(163, 230, 53)");
-  expect(editorial.style.color).toBe("rgb(0, 0, 0)");
-  expect(screen.getByText("Personal Workspace", { selector: ".bg-muted" })).toBeTruthy();
+  const studio = await screen.findByRole("menuitem", { name: "Studio" });
+  expect(studio.getAttribute("aria-current")).toBe("true");
+  expect(studio.textContent).toContain("Admin");
+  const editorial = screen.getByRole("menuitem", { name: "Editorial" });
+  expect(editorial.getAttribute("aria-current")).toBeNull();
+  expect(editorial.textContent).toContain("Viewer");
 });

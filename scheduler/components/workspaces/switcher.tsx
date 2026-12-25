@@ -46,6 +46,7 @@ export function WorkspaceSwitcher() {
     <WorkspaceSwitcherView
       id={id}
       data={data}
+      brandLogo="/simplepost-logo.png"
       onSelect={(next) => router.push(workspaceHref(switchPath, next))}
       onSubmit={async (command) => {
         const workspace = await request<{ id: string }>(copy, "/api/v1/workspaces", json(command));
